@@ -2122,6 +2122,7 @@
     screenshotButton: false, // 플레이어 컨트롤의 '스크린샷' 버튼 숨김(true=숨김, 기본 표시)
     speedButton: false, // 다시보기 '재생 속도' 버튼 숨김(true=숨김, 기본 표시)
     qualityButton: true, // 플레이어 '화질 바로 바꾸기' 버튼 숨김(true=숨김, 기본 숨김)
+    networkLagNotice: false, // 라이브 '네트워크 느림' 화질 낮추기 안내 숨김(true=숨김, 기본 표시)
     hideBlockedCards: false, // 차단한 유저 카드(_is_block_)를 탐색/검색 목록에서 완전히 숨김
     clipEditorPrecision: false, // 클립 에디터 시간 눈금·정밀 구간 조정
     commentTimestamp: false,

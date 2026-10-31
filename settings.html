@@ -2986,6 +2986,40 @@
               2초) 늦춥니다. 5분 동안 버퍼링이 없으면 0.5초씩 원래 기준으로
               되돌립니다. '끔'으로 하면 항상 설정한 기준대로 따라잡습니다.
             </p>
+
+            <ul class="settings-list" style="margin-top: 14px">
+              <li class="settings-item" data-new-feature="network-lag-notice">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="네트워크 느림 버퍼링 끊김 화질 낮추기 지연 늘어남"
+                    >네트워크 느림 안내</span
+                  >
+                  <span
+                    class="settings-item-desc"
+                    data-settings-summary="라이브가 1분에 3번 넘게 끊기면 화질을 한 단계 낮추는 버튼을 띄웁니다."
+                    ><span
+                      >라이브에서 버퍼가 바닥나 1분에 3번 이상 끊기면, 지연이 늘고
+                      있다고 알리고 화질을 한 단계 낮추는 버튼을 플레이어에
+                      띄웁니다. 화질은 버튼을 누를 때만 바뀝니다.</span
+                    >
+                    <span
+                      >치지직 라이브에는 '자동' 화질이 없어, 회선이 지금 화질을
+                      받치지 못하면 따라잡기로도 지연이 줄지 않습니다. 닫으면 그
+                      방송에서는 다시 띄우지 않습니다.</span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input
+                    type="checkbox"
+                    data-feature="networkLagNotice"
+                    data-feature-inverted
+                  />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+            </ul>
           </section>
 
           <section

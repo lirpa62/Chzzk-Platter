@@ -93,6 +93,7 @@
     screenshotButton: false, // 스크린샷 버튼 숨김(true=숨김, 기본 표시)
     speedButton: false, // 재생 속도 버튼 숨김(true=숨김, 기본 표시)
     qualityButton: true, // 화질 바로 바꾸기 버튼 숨김(true=숨김, 기본 숨김 — 플래그를 받기 전에도 숨김)
+    networkLagNotice: false, // 네트워크 느림 안내 숨김(true=숨김, 기본 표시)
   };
   // '항상 켜기'(전역) + 첫 사용자 제스처 감지. 제스처 전엔 자동 활성화하지 않는다
   // (AudioContext 자동재생 정책 + 타 확장과의 source 선점 경쟁 회피).
@@ -280,6 +281,8 @@
     featureFlags.screenshotButton = f.screenshotButton === true;
     featureFlags.speedButton = f.speedButton === true;
     featureFlags.qualityButton = f.qualityButton !== false;
+    featureFlags.networkLagNotice = f.networkLagNotice === true;
+    ensureNetLagWatch();
     // 채팅 입력창 안내 문구 숨김 > 지연 시간 표시. 부모 옵션이 꺼져 있으면 쓰지 않는다.
     latencyPlaceholderOn =
       f.chatHideInputPlaceholder === true && f.chatInputLatencyPlaceholder === true;
@@ -9494,6 +9497,143 @@
     }
   }
 
+  // ── 네트워크가 느릴 때 화질 낮추기 안내 ────────────────────────────────────
+  // 치지직 라이브에는 '자동' 화질이 없어, 회선이 지금 화질을 받치지 못하면 버퍼가 바닥나고 지연이
+  // 끝없이 쌓인다(실측: 720p 3.2Mbps 를 평균 3.9Mbps 로 받으며 1분에 17번 버퍼링, 재생 속도 0.79배 →
+  // 480p 로 낮추니 멈춤). 받는 속도가 모자란 것이라 따라잡기로는 풀리지 않는다.
+  // 버퍼가 바닥난 버퍼링이 1분에 3번 이상이면 한 단계 낮추기를 권한다. 화질은 버튼을 누를 때만 바꾼다.
+  const NET_LAG_NOTICE_CLASS = "cheese-net-lag-notice";
+  const NET_LAG_WINDOW_MS = 60000;
+  const NET_LAG_MIN_STALLS = 3;
+  // 화질을 바꾸면 스트림을 다시 받으며 버퍼링이 나므로 그동안은 세지 않는다.
+  const NET_LAG_QUIET_AFTER_CHANGE_MS = 20000;
+  // 이만큼 버퍼가 바닥나지 않으면 안내를 거둔다(회선이 회복됨).
+  const NET_LAG_AUTO_HIDE_MS = 90000;
+  let netLagStalls = [];
+  let netLagLastStallAt = 0;
+  let netLagQuietUntil = 0;
+  let netLagVideo = null;
+  let netLagTimer = 0;
+  let netLagDismissedPage = null; // 닫으면 그 방송에서는 다시 띄우지 않는다
+
+  function netLagWatchWanted() {
+    return (
+      !featureFlags.networkLagNotice &&
+      // 멀티뷰·팝업 칸(iframe)은 좁아 띄우지 않는다. 멀티뷰는 상단 화질 패널이 있다.
+      window.top === window &&
+      !multiviewSlotId &&
+      location.pathname.startsWith("/live/")
+    );
+  }
+
+  function ensureNetLagWatch() {
+    if (!netLagWatchWanted()) {
+      stopNetLagWatch();
+      return;
+    }
+    // 메뉴·위치 조작 시각(lastPlayerMenuAt·lastSeekGestureAt)을 따라잡기와 같이 쓴다.
+    bindSyncGestures();
+    if (!netLagTimer) netLagTimer = window.setInterval(ensureNetLagWatch, 2000);
+    const video = findVideo() || null;
+    if (video !== netLagVideo) {
+      netLagVideo?.removeEventListener("waiting", onNetLagWaiting);
+      netLagVideo = video;
+      netLagVideo?.addEventListener("waiting", onNetLagWaiting);
+    }
+    if (Date.now() - netLagLastStallAt > NET_LAG_AUTO_HIDE_MS) removeNetLagNotice();
+  }
+
+  function stopNetLagWatch() {
+    if (netLagTimer) window.clearInterval(netLagTimer);
+    netLagTimer = 0;
+    netLagVideo?.removeEventListener("waiting", onNetLagWaiting);
+    netLagVideo = null;
+    netLagStalls = [];
+    removeNetLagNotice();
+  }
+
+  function onNetLagWaiting(event) {
+    const now = Date.now();
+    if (now < netLagQuietUntil) return;
+    // 화질·설정 메뉴를 누른 직후, 위치를 옮긴 직후의 버퍼링은 회선 탓이 아니다.
+    if (now - lastPlayerMenuAt < SYNC_MENU_QUIET_MS) return;
+    if (now < ourSeekUntil || now - lastSeekGestureAt < SYNC_SEEK_GESTURE_WINDOW_MS) return;
+    // 버퍼가 남았는데 멈췄다면 받는 속도가 아니라 디코딩 부담이다.
+    if (!isSyncBufferStarved(event.currentTarget)) return;
+    netLagLastStallAt = now;
+    netLagStalls = netLagStalls.filter((at) => now - at < NET_LAG_WINDOW_MS);
+    netLagStalls.push(now);
+    if (netLagStalls.length >= NET_LAG_MIN_STALLS) showNetLagNotice();
+  }
+
+  // 지금 화질과 한 단계 아래 화질. 고를 수 있는 화질을 모르거나 '자동'이면 null.
+  function netLagQualityStep() {
+    const snapshot = playerQualitySnapshot();
+    if (!snapshot?.ready) return null;
+    const fixed = snapshot.choices.filter((choice) => choice.value !== "auto");
+    const index = fixed.findIndex((choice) => choice.selected);
+    if (index < 0) return null;
+    return { current: fixed[index], next: fixed[index + 1] || null, locked: snapshot.locked };
+  }
+
+  function showNetLagNotice() {
+    if (netLagDismissedPage === currentPageKey) return;
+    const player = findPlayer();
+    const step = netLagQualityStep();
+    // 이미 가장 낮은 화질이면 권할 것이 없다.
+    if (!player || !step?.next) return;
+    let box = player.querySelector(`.${NET_LAG_NOTICE_CLASS}`);
+    if (!box) {
+      box = document.createElement("div");
+      box.className = NET_LAG_NOTICE_CLASS;
+      box.setAttribute("role", "status");
+      // 플레이어를 누르면 치지직이 일시정지한다 → 안내 안의 누름은 플레이어로 보내지 않는다.
+      for (const type of ["pointerdown", "mousedown", "mouseup", "dblclick"]) {
+        box.addEventListener(type, (event) => event.stopPropagation());
+      }
+      box.addEventListener("click", onNetLagNoticeClick);
+      player.appendChild(box);
+    }
+    // ⚠ '최대 화질 자동 고정'에서 '수동 변경 존중'을 끄면 고정 화질만 고를 수 있다.
+    const action = step.locked
+      ? `<span class="${NET_LAG_NOTICE_CLASS}-hint">'최대 화질 자동 고정'이 화질을 붙잡고 있습니다. 설정에서 '수동 화질 변경 존중'을 켜면 낮출 수 있습니다.</span>`
+      : `<button type="button" class="${NET_LAG_NOTICE_CLASS}-lower" data-net-lag="lower">${step.next.label}로 낮추기</button>`;
+    box.innerHTML =
+      `<span class="${NET_LAG_NOTICE_CLASS}-text">네트워크가 느려 지연이 늘고 있습니다 (지금 ${step.current.label})</span>` +
+      action +
+      `<button type="button" class="${NET_LAG_NOTICE_CLASS}-close" data-net-lag="close" aria-label="안내 닫기">${closeIcon()}</button>`;
+  }
+
+  function removeNetLagNotice() {
+    document.querySelectorAll(`.${NET_LAG_NOTICE_CLASS}`).forEach((box) => box.remove());
+  }
+
+  function onNetLagNoticeClick(event) {
+    event.stopPropagation();
+    const button = event.target instanceof Element ? event.target.closest("[data-net-lag]") : null;
+    if (!button) return;
+    if (button.dataset.netLag === "close") {
+      netLagDismissedPage = currentPageKey;
+      removeNetLagNotice();
+      return;
+    }
+    const step = netLagQualityStep();
+    if (!step?.next) {
+      removeNetLagNotice();
+      return;
+    }
+    // 화질 버튼과 같은 경로라 직접 고른 화질로 기록된다('최대 화질 자동 고정'이 다시 올리지 않는다).
+    const reason = applyPlayerQualityChoice(step.next.value);
+    if (reason) {
+      const text = button.parentElement?.querySelector(`.${NET_LAG_NOTICE_CLASS}-text`);
+      if (text) text.textContent = "화질을 바꾸지 못했습니다. 톱니바퀴 > 해상도에서 직접 낮춰 주세요.";
+      return;
+    }
+    netLagStalls = [];
+    netLagQuietUntil = Date.now() + NET_LAG_QUIET_AFTER_CHANGE_MS;
+    removeNetLagNotice();
+  }
+
   // ── 라이브 멈춤 자동 복구(옵션, 기본 OFF) ────────────────────────────────
   // 다른 탭에서 돌아온 뒤 재생 위치가 버퍼 끝을 벗어나 seeking 상태가 지속될 수 있다.
   // 관찰된 상태:
@@ -11823,6 +11963,11 @@
       }
       pendingUserEdit = false;
       userEditedDuringLoad = false;
+      // 새 방송 → 버퍼링 횟수·닫은 안내를 새로 센다.
+      netLagStalls = [];
+      netLagQuietUntil = 0;
+      removeNetLagNotice();
+      ensureNetLagWatch();
       stateLoaded = false; // 새 미디어 → 저장 설정 로드 전(자동 활성화 대기)
       resetStateLoadRetry();
       // 커스텀 프리셋과 '기본' 대체값은 채널별 값이 아니라 전역 공유 데이터다.
