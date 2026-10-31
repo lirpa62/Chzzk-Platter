@@ -6774,6 +6774,21 @@ html[data-cheese-channel-view-active]
 ul[data-cheese-channel-skeleton] > li {
   pointer-events: none;
 }
+/* 색은 치지직 수신함 스켈레톤과 같게(실측: 라이트 #f0f1f2 · 다크 #202224). 공용 shimmer 의 브랜드 색 대신.
+   팔로잉 '채널' 탭과 채널 동영상·클립 검색 결과 카드에 쓴다. 치지직은 다크 모드에서 상위 요소에 .theme_dark 를 붙인다. */
+ul[data-cheese-channel-skeleton] .cheese-search-skeleton-shimmer,
+.cheese-search-skeleton-card .cheese-search-skeleton-shimmer {
+  background: #f0f1f2;
+}
+.theme_dark ul[data-cheese-channel-skeleton] .cheese-search-skeleton-shimmer,
+.theme_dark .cheese-search-skeleton-card .cheese-search-skeleton-shimmer {
+  background: #202224;
+}
+/* 공용 shimmer 의 흰 빛(38%)은 어두운 바탕에서 줄무늬처럼 진해 보인다 → 다크 모드에서는 약하게. */
+.theme_dark ul[data-cheese-channel-skeleton] .cheese-search-skeleton-shimmer::after,
+.theme_dark .cheese-search-skeleton-card .cheese-search-skeleton-shimmer::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+}
 /* 치지직 채널 카드 모양(2026-10-31 실측 화면): 프로필 60px 원 · 이름·팔로워 두 줄 · 오른쪽 버튼(팔로잉 알약 ·
    알림 원 · 구독 알약, 높이 34px) */
 .cheese-following-channel-skeleton-card {
