@@ -350,57 +350,103 @@ html.cheese-inbox-community-active #root {
   font-size: 14px;
 }
 
+/* 목록 스켈레톤: 치지직 '알림' 탭 스켈레톤과 같은 모양·값(실측). 줄 높이 60px·간격 20px, 프로필 60px 원,
+   글줄 14px(둥근 7px)·간격 6px·너비 62%/100%/40%, 오른쪽 여백 65px. 색은 라이트 #f0f1f2·다크 #202224,
+   투명도 0.3 에서 0.5초 ease-out 으로 오가며 줄마다 0.1초씩 늦게. */
 .cheese-inbox-community-skeleton {
+  --cheese-skeleton-color: #f0f1f2;
   flex: 1 1 auto;
-  padding: 8px 18px;
+  display: flex;
+  flex-direction: column;
+  row-gap: 20px;
+  padding: 10px 20px 0;
+}
+
+.cheese-inbox-community-section.is-dark .cheese-inbox-community-skeleton {
+  --cheese-skeleton-color: #202224;
 }
 
 .cheese-inbox-community-skeleton > span {
-  display: grid;
-  grid-template-columns: 52px 1fr;
-  grid-template-rows: 16px 14px;
-  gap: 8px 12px;
-  height: 76px;
-  padding: 12px 0;
-  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 60px;
+  padding-right: 65px;
+  opacity: 0.3;
+  animation: cheese-inbox-skeleton-pulse 0.5s ease-out infinite alternate;
 }
 
-.cheese-inbox-community-skeleton i,
-.cheese-inbox-community-skeleton b,
-.cheese-inbox-community-skeleton em {
-  background: var(--cheese-inbox-hover);
-  display: block;
-  animation: cheese-inbox-community-pulse 1.2s ease-in-out infinite;
-}
+.cheese-inbox-community-skeleton > span:nth-child(2) { animation-delay: 0.1s; }
+.cheese-inbox-community-skeleton > span:nth-child(3) { animation-delay: 0.2s; }
+.cheese-inbox-community-skeleton > span:nth-child(4) { animation-delay: 0.3s; }
+.cheese-inbox-community-skeleton > span:nth-child(5) { animation-delay: 0.4s; }
+.cheese-inbox-community-skeleton > span:nth-child(6) { animation-delay: 0.5s; }
 
 .cheese-inbox-community-skeleton i {
-  grid-row: 1 / 3;
-  width: 52px;
-  height: 52px;
+  flex: 0 0 auto;
+  width: 60px;
+  height: 60px;
   border-radius: 50%;
+  background-color: var(--cheese-skeleton-color);
 }
 
 .cheese-inbox-community-skeleton b {
-  width: 34%;
-  height: 14px;
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
 }
 
 .cheese-inbox-community-skeleton em {
-  width: 78%;
-  height: 12px;
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background-color: var(--cheese-skeleton-color);
 }
 
-@keyframes cheese-inbox-community-pulse {
-  50% {
-    opacity: 0.45;
+.cheese-inbox-community-skeleton em:nth-child(1) { width: 62.2711%; }
+.cheese-inbox-community-skeleton em:nth-child(3) { width: 40.293%; }
+
+/* 탭 줄 막대(inboxSkeleton.js placeholder): 치지직 탭 줄 스켈레톤과 같은 모양. 실제 탭 줄 안에 두므로
+   치지직 탭 버튼과 같은 안쪽 여백(12px 15px)을 준다. */
+.cheese-inbox-skeleton-tab {
+  --cheese-skeleton-color: #f0f1f2;
+  display: flex;
+  align-items: center;
+  padding: 12px 15px;
+  opacity: 0.3;
+  animation: cheese-inbox-skeleton-pulse 0.5s ease-out infinite alternate;
+  list-style: none;
+}
+
+.cheese-inbox-skeleton-tab.is-dark {
+  --cheese-skeleton-color: #202224;
+}
+
+.cheese-inbox-skeleton-label {
+  display: block;
+  height: 16px;
+  border-radius: 8px;
+  background-color: var(--cheese-skeleton-color);
+}
+
+@keyframes cheese-inbox-skeleton-pulse {
+  to {
+    opacity: 0.5;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cheese-inbox-community-expand svg,
-  .cheese-inbox-community-skeleton i,
-  .cheese-inbox-community-skeleton b,
-  .cheese-inbox-community-skeleton em {
+  .cheese-inbox-community-skeleton > span,
+  .cheese-inbox-skeleton-tab {
+    opacity: 0.5;
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cheese-inbox-community-expand svg {
     animation: none;
   }
 }

@@ -28340,6 +28340,92 @@ html.cheese-sidebar-resizing div#layout-body {
     }
   }
 
+  // ── 수신함을 여는 동안 덮개 스켈레톤에 우리 탭 막대 ──────────────────────────
+  // 수신함을 열면 치지직은 iframe(game.naver.com/notify)을 불러오는 약 1초 동안 그 위를 덮개 스켈레톤으로
+  // 가린다(실측: iframe 옆 칸 div._layer_ 안 … > div._tab_bar_ > div._tab_list_ > div._tab_ >
+  // div._tab_label_, '알림'·'게임사 메시지' 막대 둘). 이 덮개는 iframe 안이 아니라 바깥 페이지에 있어
+  // iframe 쪽(inboxSkeleton.js)에서는 보이지 않았다. 커뮤니티 소식·통나무파워 탭을 켜 두었으면 그 자리 막대도
+  // 붙인다(치지직 막대를 복제 — 클래스 해시가 바뀌어도 모양이 같다). 덮개가 걷히면 함께 사라진다.
+  // ⚠ 채팅 등으로 문서가 자주 바뀌므로 상시 감시하지 않는다. 수신함 버튼을 누른 뒤 3초만 본다.
+  const INBOX_LAYER_SKELETON_ATTR = "data-cheese-skeleton-tab";
+  // [탭, 막대 폭(px)] — 탭 이름 폭에 가깝게(치지직 '알림' 44px, '게임사 메시지' 110px). inboxSkeleton.js 와 같다.
+  const INBOX_LAYER_SKELETON_TABS = [["community", 84], ["logpower", 66]];
+  const INBOX_LAYER_SKELETON_WATCH_MS = 3000;
+  let inboxLayerSkeletonObserver = null;
+  let inboxLayerSkeletonTimer = 0;
+
+  function inboxLayerSkeletonTabs() {
+    if (!featureFlagsLoaded) return [];
+    // ⚠ 둘 다 숨김 플래그다(true=숨김). 커뮤니티 소식은 기본 숨김이라 직접 켠(false) 경우만.
+    return INBOX_LAYER_SKELETON_TABS.filter(([key]) =>
+      key === "community" ? featureFlags.inboxCommunityNews === false : featureFlags.inboxLogPower !== true,
+    );
+  }
+
+  // 덮개 탭 줄인가: 위로 몇 단계 안에 수신함 iframe 을 함께 담은 조상이 있다.
+  // ⚠ 덮개와 iframe 은 같은 부모 아래가 아니다(실측: 팝업 div._item_ 안에 div._layer_ 두 칸이 나란히 —
+  //   한 칸은 iframe, 다른 칸이 덮개). iframe 의 부모 안에서만 찾아 막대를 붙이지 못했다.
+  const INBOX_LAYER_SKELETON_DEPTH = 6;
+  function isInboxLayerSkeletonList(list) {
+    let node = list;
+    for (let depth = 0; depth < INBOX_LAYER_SKELETON_DEPTH && node; depth += 1) {
+      node = node.parentElement;
+      if (node?.querySelector('iframe[src*="game.naver.com/notify"]')) return true;
+    }
+    return false;
+  }
+
+  function patchInboxLayerSkeleton() {
+    const tabs = inboxLayerSkeletonTabs();
+    if (!tabs.length) return;
+    for (const list of document.querySelectorAll('[class*="_tab_list_"]:not([role="tablist"])')) {
+      if (!isInboxLayerSkeletonList(list)) continue;
+      const sample = [...list.children].find(
+        (child) => !child.hasAttribute(INBOX_LAYER_SKELETON_ATTR) && child.querySelector('[class*="_tab_label_"]'),
+      );
+      if (!sample) continue;
+      for (const [key, width] of tabs) {
+        if (list.querySelector(`:scope > [${INBOX_LAYER_SKELETON_ATTR}="${key}"]`)) continue;
+        const clone = sample.cloneNode(true);
+        clone.setAttribute(INBOX_LAYER_SKELETON_ATTR, key);
+        clone.setAttribute("aria-hidden", "true");
+        const label = clone.querySelector('[class*="_tab_label_"]');
+        // '게임사 메시지' 의 넓은 막대 클래스는 떼고 우리 탭 이름 폭으로 둔다.
+        label.className = [...label.classList].filter((name) => !name.startsWith("_tab_label_wide_")).join(" ");
+        label.style.width = `${width}px`;
+        list.appendChild(clone); // 표 순서(커뮤니티 소식 → 통나무파워)대로 붙는다
+      }
+    }
+  }
+
+  function stopInboxLayerSkeletonWatch() {
+    inboxLayerSkeletonObserver?.disconnect();
+    inboxLayerSkeletonObserver = null;
+    clearTimeout(inboxLayerSkeletonTimer);
+    inboxLayerSkeletonTimer = 0;
+  }
+
+  function watchInboxLayerSkeleton() {
+    if (!inboxLayerSkeletonTabs().length) return;
+    patchInboxLayerSkeleton();
+    if (!inboxLayerSkeletonObserver) {
+      inboxLayerSkeletonObserver = new MutationObserver(patchInboxLayerSkeleton);
+      inboxLayerSkeletonObserver.observe(document.body, { childList: true, subtree: true });
+    }
+    clearTimeout(inboxLayerSkeletonTimer);
+    inboxLayerSkeletonTimer = setTimeout(stopInboxLayerSkeletonWatch, INBOX_LAYER_SKELETON_WATCH_MS);
+  }
+
+  // 수신함 버튼을 누르거나(마우스) Enter·Space 로 열 때부터 본다. 치지직이 덮개를 그리기 전에 감시를 건다.
+  function onInboxButtonOpenIntent(event) {
+    if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+    const target = event.target instanceof Node ? event.target : null;
+    const button = target && findHeaderInboxButton();
+    if (button && button.contains(target)) watchInboxLayerSkeleton();
+  }
+  document.addEventListener("pointerdown", onInboxButtonOpenIntent, true);
+  document.addEventListener("keydown", onInboxButtonOpenIntent, true);
+
   function syncHeaderInboxCommunityDot(unread = inboxCommunityHeaderUnread) {
     inboxCommunityHeaderUnread = unread === true;
     const header = document.getElementById("header");

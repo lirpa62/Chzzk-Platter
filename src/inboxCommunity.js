@@ -39,6 +39,7 @@
   const expandedIds = new Set();
 
   const isDark = new URLSearchParams(location.search).get("theme") === "dark";
+  const SKELETON = globalThis.CheeseInboxSkeleton || null;
 
   function normalizeAttachment(raw) {
     const type = String(raw?.type || "").toUpperCase();
@@ -543,9 +544,10 @@
 
     let body = "";
     if (!cache.items.length && cache.loading) {
-      body = `<div class="cheese-inbox-community-skeleton" aria-label="커뮤니티 소식 불러오는 중">${Array.from(
-        { length: 5 },
-        () => "<span><i></i><b></b><em></em></span>",
+      // 치지직 '알림' 탭 스켈레톤과 같은 모양(프로필 60px 원 + 제목·본문·날짜 세 줄). inboxCommunity.css 참고.
+      body = `<div class="cheese-inbox-community-skeleton" role="status" aria-label="커뮤니티 소식 불러오는 중">${Array.from(
+        { length: 6 },
+        () => "<span><i></i><b><em></em><em></em><em></em></b></span>",
       ).join("")}</div>`;
     } else if (!cache.items.length) {
       body = `<div class="cheese-inbox-community-empty"><strong>${
@@ -640,7 +642,9 @@
         applyActiveState();
       });
       item.appendChild(tab);
-      tabList.appendChild(item);
+      // 탭 줄 막대가 있으면 그 자리, 없으면 통나무파워 탭(막대)보다 앞에(inboxSkeleton.js).
+      if (SKELETON) SKELETON.take("community", tabList, item);
+      else tabList.appendChild(item);
     }
 
     let section = document.getElementById(SECTION_ID);
@@ -666,6 +670,7 @@
 
   function cleanupUi() {
     active = false;
+    SKELETON?.settle("community"); // 탭을 만들지 않으면 기다리며 둔 막대를 걷는다
     document.documentElement.classList.remove("cheese-inbox-community-active");
     document.getElementById(TAB_ID)?.parentElement?.remove();
     document.getElementById(SECTION_ID)?.remove();

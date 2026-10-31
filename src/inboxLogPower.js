@@ -28,6 +28,12 @@
     "https://ssl.pstatic.net/static/nng/glive/image/default_profile_dark.png";
 
   const isDark = new URLSearchParams(location.search).get("theme") === "dark";
+  const SKELETON = globalThis.CheeseInboxSkeleton || null;
+
+  // 탭 줄 막대(inboxSkeleton.js)는 로그인 확인을 기다리는 동안 탭 자리를 지킨다. 탭을 만들지 않게 되면 걷는다.
+  function stopSkeleton() {
+    SKELETON?.settle("logpower");
+  }
 
   let enabled = false;
   // 비로그인이면 통나무파워 자체가 없다 → 탭을 아예 만들지 않는다.
@@ -727,8 +733,9 @@
         applyActiveState();
       });
       item.appendChild(tab);
-      // 커뮤니티 소식 탭이 있으면 그 뒤, 없으면 마지막 자식으로.
-      tabList.appendChild(item);
+      // 탭 줄 막대(placeholder)가 있으면 그 자리, 없으면 커뮤니티 소식 탭 뒤(마지막).
+      if (SKELETON) SKELETON.take("logpower", tabList, item);
+      else tabList.appendChild(item);
     }
 
     let section = document.getElementById(SECTION_ID);
@@ -751,6 +758,7 @@
 
   function cleanupUi() {
     active = false;
+    stopSkeleton();
     document.documentElement.classList.remove("cheese-inbox-logpower-active");
     document.getElementById(TAB_ID)?.parentElement?.remove();
     document.getElementById(SECTION_ID)?.remove();
@@ -795,6 +803,8 @@
     // ⚠ 전용 숨김 플래그를 쓴다. 예전엔 chatLogPower(채팅창 배지 표시)를 함께 봤는데,
     // 그건 '채팅창에 배지를 띄울지'를 정하는 값이라 수신함 탭까지 좌우하는 건 맞지 않다.
     const next = master && hidden?.inboxLogPower !== true && loggedIn;
+    // 탭을 만들지 않게 됐으면(비로그인·꺼짐) 기다리며 둔 막대를 걷는다.
+    if (!next) stopSkeleton();
     const nextDotHidden = hidden?.inboxLogPowerDot === true;
     const dotChanged = nextDotHidden !== dotHidden;
     dotHidden = nextDotHidden;

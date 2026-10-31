@@ -225,6 +225,12 @@
     },
     {
       "matches": ["https://game.naver.com/notify*"],
+      "js": ["src/inboxSkeleton.js"],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": ["https://game.naver.com/notify*"],
       "js": ["src/verifiedMark.js", "src/inboxCommunity.js", "src/inboxLogPower.js"],
       "css": ["src/inboxCommunity.css", "src/inboxLogPower.css"],
       "run_at": "document_idle",
