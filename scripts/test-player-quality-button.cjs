@@ -88,4 +88,29 @@ assert.ok(settingsJs.includes('quality: "화질 바꾸기",'));
 assert.ok(/"speedButton",\n\s*"qualityButton",\n\s*\]\);/.test(settingsJs), "설정 화면 기본 숨김 목록");
 assert.ok(settingsHtml.includes('data-feature="qualityButton"') && settingsHtml.includes('data-new-feature="quality-button"'));
 
+// ── 고를 수 있는 화질 목록: 라이브에는 '자동'이 없다 ───────────────────────
+{
+  // 치지직 라이브 트랙 목록에는 ABR 이 있지만 해상도 메뉴에 '자동'이 없어 고를 수 없다(실측).
+  const snapshotAt = (pathname) => {
+    const tracks = [
+      { _videoQuality: "abr", selected: false },
+      { _videoQuality: "1080p", height: 1080, selected: false },
+      { _videoQuality: "720p", height: 720, selected: true },
+      { _videoQuality: "480p", height: 480, selected: false },
+    ];
+    const ctx = vm.createContext({
+      location: { pathname }, maxQualityAuto: false, maxQualityRespectManual: false, maxQualityCap: 0,
+      findCorePlayer: () => ({ videoTracks: tracks }), findVideo: () => ({ videoWidth: 1280, videoHeight: 720 }),
+      trackIsAudioOnly: () => false,
+      trackHeight: (t) => Number(t.height) || 0,
+      trackSelected: (t) => !!t.selected,
+    });
+    vm.runInContext(fnSrc("trackIsAbr") + fnSrc("isLiveSeekPage") + fnSrc("playerQualitySnapshot") +
+      "\nthis.r=playerQualitySnapshot();", ctx);
+    return ctx.r.choices.map((c) => c.value).join(",");
+  };
+  assert.equal(snapshotAt("/live/" + "a".repeat(32)), "1080,720,480", "라이브: '자동'을 목록에 두지 않는다");
+  assert.equal(snapshotAt("/video/123"), "auto,1080,720,480", "다시보기: '자동'은 메뉴에 있어 그대로 둔다");
+}
+
 console.log("전부 통과");

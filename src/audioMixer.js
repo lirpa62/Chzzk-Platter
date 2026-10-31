@@ -3469,6 +3469,9 @@
     for (const track of tracks) {
       if (trackIsAudioOnly(track)) continue;
       const automatic = trackIsAbr(track);
+      // ⚠ 라이브는 트랙 목록에 ABR 이 있어도 치지직 해상도 메뉴에 '자동'이 없어 고를 수 없다
+      //   (실측: 눌러도 선택되지 않고, 회선을 늦춰도 화질이 그대로). 다시보기는 메뉴에 있어 동작한다.
+      if (automatic && isLiveSeekPage()) continue;
       const height = trackHeight(track);
       if (!automatic && (!Number.isInteger(height) || height < 1 || height > 4320))
         continue;
