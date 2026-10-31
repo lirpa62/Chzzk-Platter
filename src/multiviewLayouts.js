@@ -1369,6 +1369,19 @@
     return { grid, spans, rows: grid.length, cols: grid[0].length };
   }
 
+  // 줄 높이가 같지 않은 배치(예: 2fr 1fr 1fr 2fr)는 줄을 모두 같게 두면 풀리지 않는다. 배치에 정해 둔
+  // 줄 높이 그대로 다시 푼다(줄은 바꾸지 않고 열만 정한다).
+  // ⚠ 예전에는 여기서 null 이라 '위 2·아래 3' 같은 배치도 칸마다 좌우에 띠가 생겼다.
+  function solveWithRowWeights(layout) {
+    if (layout.custom) return null;
+    const rowFr = trackFractions(layout.rows);
+    if (rowFr.every((fr) => fr === rowFr[0])) return null; // 같은 줄 높이로 이미 안 풀렸다
+    const solved = solveColumnsByRows(layout.areas, rowFr);
+    // approx: 여러 줄에 걸친 칸에는 줄 간격(2px)이 끼어 한 줄짜리 칸과 1~2px 어긋난다. 칸 안쪽 상자는
+    //   계속 16:9 를 계산하게 둔다(칸 안 여백은 1~2px, 나머지는 격자 바깥).
+    return solved ? { columns: solved.columns, rows: layout.rows, ratio: solved.ratio, approx: true } : null;
+  }
+
   // 모든 칸이 정확히 16:9 가 되는 열 너비 비율을 푼다.
   //
   // ⚠ 레터박스(검은 여백)를 없애려면 '칸 안에 16:9 를 끼워 넣는' 것으로는 안 된다.
@@ -1388,14 +1401,14 @@
       if (span.c0 !== span.c1) continue;
       const need = R * (span.r1 - span.r0 + 1);
       if (widths[span.c0] !== null && Math.abs(widths[span.c0] - need) > 1e-6) {
-        return null; // 같은 열에 서로 다른 너비를 요구하는 칸이 있다
+        return solveWithRowWeights(layout); // 같은 줄 높이로는 같은 열에 서로 다른 너비가 필요하다
       }
       widths[span.c0] = need;
     }
     if (widths.some((w) => w === null)) {
       // 내 배치: 한 열짜리 칸이 없는 열(대칭 모양의 빈 칸 열 등)이 있으면, 열을 모두 같은 너비로 두고
       // 모든 칸이 16:9 가 되는지 본다(칸마다 너비 = 16/9 × 행 수 ÷ 열 수 가 같아야 한다).
-      if (!layout.custom) return null;
+      if (!layout.custom) return solveWithRowWeights(layout);
       const spansList = Object.values(spans);
       const unit = R * (spansList[0].r1 - spansList[0].r0 + 1) / (spansList[0].c1 - spansList[0].c0 + 1);
       if (!spansList.every((span) => Math.abs(R * (span.r1 - span.r0 + 1) / (span.c1 - span.c0 + 1) - unit) < 1e-6)) return null;
@@ -1406,7 +1419,7 @@
       if (span.c0 === span.c1) continue;
       let sum = 0;
       for (let c = span.c0; c <= span.c1; c += 1) sum += widths[c];
-      if (Math.abs(sum - R * (span.r1 - span.r0 + 1)) > 1e-6) return null;
+      if (Math.abs(sum - R * (span.r1 - span.r0 + 1)) > 1e-6) return solveWithRowWeights(layout);
     }
     return {
       columns: widths.map((w) => `${w.toFixed(6)}fr`).join(" "),
@@ -1414,6 +1427,66 @@
       // 격자 전체가 지켜야 할 가로:세로. 스테이지는 이 비율로 잡아야 칸이 16:9 가 된다.
       ratio: widths.reduce((a, b) => a + b, 0) / rows,
     };
+  }
+
+  // 줄 높이가 서로 다를 수 있는 격자에서 모든 영상 칸이 16:9 가 되는 열 너비를 푼다(solveTracks 의
+  // 일반형). rows: 줄 문자열 배열, rowFr: 줄마다 높이 비율. '.'·'x'(채팅) 칸은 너비를 정하지 않는다.
+  // ratio = 격자 전체 가로:세로. 해가 없으면 null.
+  function solveColumnsByRows(rows, rowFr) {
+    const grid = rows.map((row) => row.replace(/"/g, "").trim().split(/\s+/));
+    if (!grid.length || grid.length !== rowFr.length || rowFr.some((fr) => !(fr > 0))) return null;
+    const cols = grid[0].length;
+    const total = rowFr.reduce((sum, fr) => sum + fr, 0);
+    const spans = {};
+    grid.forEach((row, ri) => row.forEach((slot, ci) => {
+      if (slot === "." || slot === "x") return;
+      const cur = spans[slot] || { r0: ri, r1: ri, c0: ci, c1: ci };
+      cur.r0 = Math.min(cur.r0, ri);
+      cur.r1 = Math.max(cur.r1, ri);
+      cur.c0 = Math.min(cur.c0, ci);
+      cur.c1 = Math.max(cur.c1, ci);
+      spans[slot] = cur;
+    }));
+    const R = 16 / 9;
+    const height = (span) => rowFr.slice(span.r0, span.r1 + 1).reduce((sum, fr) => sum + fr, 0) / total;
+    const widths = new Array(cols).fill(null);
+    for (const span of Object.values(spans)) {
+      if (span.c0 !== span.c1) continue;
+      const need = R * height(span);
+      if (widths[span.c0] !== null && Math.abs(widths[span.c0] - need) > 1e-6) return null;
+      widths[span.c0] = need;
+    }
+    if (widths.some((w) => w === null)) return null;
+    for (const span of Object.values(spans)) {
+      if (span.c0 === span.c1) continue;
+      let sum = 0;
+      for (let c = span.c0; c <= span.c1; c += 1) sum += widths[c];
+      if (Math.abs(sum - R * height(span)) > 1e-6) return null;
+    }
+    return {
+      columns: widths.map((w) => `${w.toFixed(6)}fr`).join(" "),
+      ratio: widths.reduce((a, b) => a + b, 0),
+    };
+  }
+
+  // 빈 칸 채팅 배치: 채팅이 든 칸을 뺀 영상 칸이 모두 16:9 가 되는 스테이지 열. 해가 없으면 null.
+  // ⚠ 예전에는 빈 칸 채팅 배치를 통째로 16:9 계산에서 뺐다. 그래서 칸이 스테이지를 채우고 칸마다
+  //   좌우에 검은 띠가 생겼다(실측 3×3: 칸 718×386 안에 영상 686×386).
+  function chatInsetTracks(layout, hideChat = false) {
+    const grid = chatInsetStageGrid(layout, hideChat);
+    if (!grid) return null;
+    return solveColumnsByRows(grid.areas.match(/"[^"]*"/g) || [], trackFractions(grid.rows));
+  }
+
+  // 채팅 위 영상 배치: 채팅 열을 뺀 격자(core)의 영상 칸이 모두 16:9 가 되는 열. 해가 없으면 null.
+  // ⚠ 채팅 위 영상이 하나인 일반형은 격자 첫 줄 높이가 채팅 위 영상 높이에 묶여(chatTopStageGrid)
+  //   줄 비율이 화면마다 달라 풀 수 없다. 줄 비율이 고정인 두 형태(chatTopSplit·영상 둘)만 푼다.
+  //   채팅을 접거나 분리하면 채팅 열이 영상으로 바뀌어 모양이 달라지므로 풀지 않는다.
+  function chatTopCoreTracks(layout, hideChat = false) {
+    if (!layout?.chatTop || hideChat) return null;
+    if (!layout.chatTopSplit && layout.chatTopVideos !== 2) return null;
+    const macro = macroRows(layout.areas, layout.rows, true);
+    return solveColumnsByRows(macro.map((row) => areaRow(row.cells)), macro.map((row) => row.share));
   }
 
   // 배치 고르기 미리보기. 그 배치의 기본 채팅 자리(빈 칸·채팅 위 영상)를 함께 그린다.
@@ -1473,6 +1546,9 @@
     trackTemplate,
     slotSpans,
     solveTracks,
+    solveColumnsByRows,
+    chatInsetTracks,
+    chatTopCoreTracks,
     CUSTOM_GRID_MAX,
     CUSTOM_MAX,
     CHAT_CELLS,

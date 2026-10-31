@@ -228,8 +228,9 @@ console.log("\n[빈 칸 채팅] 빈 칸이 직사각형 하나로 남는 배치"
   const setup = require("node:fs").readFileSync(
     path.join(__dirname, "..", "src", "multiview.js"), "utf8");
   ok(/const inset = LAYOUTS\.usesChatInset\(layout, side\);[\s\S]{0,1200}applyGridTemplates\(layout, side, inset, hideChat\);/.test(watch) &&
-    /function applyGridTemplates\(layout, side, inset, hideChat\) \{[\s\S]{0,200}const tracks = inset \? null : LAYOUTS\.solveTracks\(layout\);/.test(watch),
-    "시청 화면: '빈 칸' 이면 격자 안 채팅으로 그리고 16:9 트랙을 끈다");
+    /function applyGridTemplates\(layout, side, inset, hideChat\) \{[\s\S]{0,200}const tracks = inset \|\| layout\.chatTop \? null : LAYOUTS\.solveTracks\(layout\);/.test(watch) &&
+    /const insetTracks = inset && !customized \? LAYOUTS\.chatInsetTracks\(layout, hideChat\) : null;/.test(watch),
+    "시청 화면: '빈 칸' 이면 격자 안 채팅으로 그리고, 프레임 격자 대신 스테이지 격자를 16:9 로 맞춘다");
   ok(/if \(!LAYOUTS\.chatSidesFor\(layout\)\.includes\(side\)\) return;/.test(watch) &&
     /const sides = LAYOUTS\.chatSidesFor\(layout\);\s*\$\("mvSidePanel"\)/.test(watch) &&
     /\[LAYOUTS\.CHAT_INSET_SIDE\]: "빈 칸"/.test(watch),
@@ -518,20 +519,70 @@ for (const layout of L.LAYOUTS) {
   }
   // 푼 트랙대로 놓았을 때 각 칸이 실제로 16:9 인지 직접 계산해 확인한다.
   const widths = tracks.columns.split(/\s+/).map((v) => parseFloat(v));
-  const rowCount = tracks.rows.split(/\s+/).length;
+  // 줄 높이가 서로 다를 수 있다(예: 2fr 1fr 1fr 2fr). 격자 전체 비율(ratio)로 열·줄을 같은 단위에 놓고 잰다.
+  const rowFr = tracks.rows.split(/\s+/).map((v) => parseFloat(v));
+  const rowCount = rowFr.length;
+  const sumW = widths.reduce((a, b) => a + b, 0);
+  const sumH = rowFr.reduce((a, b) => a + b, 0);
   const { spans } = L.slotSpans(layout);
   let allSquare = true;
   for (const span of Object.values(spans)) {
     let w = 0;
     for (let c = span.c0; c <= span.c1; c += 1) w += widths[c];
-    const h = span.r1 - span.r0 + 1;
-    if (Math.abs(w / h - 16 / 9) > 1e-6) allSquare = false;
+    let h = 0;
+    for (let r = span.r0; r <= span.r1; r += 1) h += rowFr[r];
+    if (Math.abs(((w / sumW) * tracks.ratio) / (h / sumH) - 16 / 9) > 1e-6) allSquare = false;
   }
   ok(
     allSquare,
     `${layout.id}: 모든 칸이 16:9 (전체 ${tracks.ratio.toFixed(3)})`,
   );
   ok(rowCount === layout.areas.length, `${layout.id}: 행 수가 areas 와 맞는다`);
+}
+
+console.log("\n[바깥 여백] 빈 칸 채팅·채팅 위 영상도 칸이 16:9 가 되는 열을 푼다");
+{
+  const cellRatios = (rows, rowFr, columns, ratio) => {
+    const widths = columns.split(/\s+/).map(parseFloat);
+    const sumW = widths.reduce((a, b) => a + b, 0);
+    const sumH = rowFr.reduce((a, b) => a + b, 0);
+    const grid = rows.map((row) => row.replace(/"/g, "").trim().split(/\s+/));
+    const spans = {};
+    grid.forEach((row, ri) => row.forEach((slot, ci) => {
+      if (slot === "." || slot === "x") return;
+      const cur = spans[slot] || { r0: ri, r1: ri, c0: ci, c1: ci };
+      Object.assign(cur, { r0: Math.min(cur.r0, ri), r1: Math.max(cur.r1, ri), c0: Math.min(cur.c0, ci), c1: Math.max(cur.c1, ci) });
+      spans[slot] = cur;
+    }));
+    return Object.values(spans).map((span) => {
+      let w = 0; for (let c = span.c0; c <= span.c1; c += 1) w += widths[c];
+      let h = 0; for (let r = span.r0; r <= span.r1; r += 1) h += rowFr[r];
+      return ((w / sumW) * ratio) / (h / sumH);
+    });
+  };
+  const fr = (template) => template.replace(/repeat\((\d+),\s*([^)]+)\)/g, (_, n, x) => Array(+n).fill(x.trim()).join(" "))
+    .trim().split(/\s+/).map(parseFloat);
+  let inset = 0, core = 0;
+  for (const layout of L.LAYOUTS) {
+    if (layout.chatInsetOption) {
+      const t = L.chatInsetTracks(layout);
+      if (t) {
+        inset += 1;
+        const grid = L.chatInsetStageGrid(layout);
+        ok(cellRatios(grid.areas.match(/"[^"]*"/g), fr(grid.rows), t.columns, t.ratio).every((r) => Math.abs(r - 16 / 9) < 1e-6),
+          `${layout.id}(빈 칸 채팅): 영상 칸이 모두 16:9`);
+      }
+    }
+    if (layout.chatTop) {
+      const t = L.chatTopCoreTracks(layout);
+      if (!layout.chatTopSplit && layout.chatTopVideos !== 2) ok(t === null, `${layout.id}: 첫 줄이 채팅 위 영상 높이에 묶여 풀지 않는다`);
+      if (t) core += 1;
+    }
+  }
+  ok(inset === 10 && core === 19, `빈 칸 채팅 ${inset}개(10)·채팅 위 영상 ${core}개(19)를 16:9 로 맞춘다`);
+  ok(L.chatInsetTracks(L.layoutById("grid-3x3-8")).ratio.toFixed(3) === "1.778", "3×3 빈 칸 채팅: 격자 전체 16:9(실측 배치)");
+  ok(L.chatTopCoreTracks(L.layoutById("bottom-3-chat-top-2")).ratio.toFixed(3) === "1.333", "아래 3 + 채팅 위 2: 격자 4:3(실측 배치)");
+  ok(L.chatTopCoreTracks(L.layoutById("main-top-chat-top"), true) === null, "채팅을 접으면 채팅 열이 영상이 되어 풀지 않는다");
 }
 
 console.log("[채팅 위 영상 높이] 저장·복원");

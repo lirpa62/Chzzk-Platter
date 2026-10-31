@@ -85,6 +85,9 @@ check(/applyExpandedCell\(layout, side, hideChat\);\s*stage\.style\.flexDirectio
     channelName: (id) => id,
     $: () => ({ classList: { toggle: (name, on) => (on ? stageClasses.add(name) : stageClasses.delete(name)) } }),
     applyLayout: () => ctx.applyExpandedCell(L.layoutById("grid-2x2-chat-top"), "right", false),
+    // 크게 보기를 켜고 끄면 바깥 여백을 다시 맞춘다(크게 보기 중에는 여백을 푼다).
+    fitRequests: 0,
+    scheduleStageFit: () => { ctx.fitRequests += 1; },
   };
   vm.createContext(ctx);
   vm.runInContext(`let expandedChannelId = "";\n${sliceFn("setExpanded")}\n${sliceFn("applyExpandedCell")}
@@ -102,6 +105,7 @@ check(/applyExpandedCell\(layout, side, hideChat\);\s*stage\.style\.flexDirectio
   ctx.applyLayout();
   check(ctx.current() === "" && !c2.classes.has("is-expanded") && !stageClasses.has("has-expanded-cell"),
     "크게 본 채널이 빠지면 풀린다");
+  check(ctx.fitRequests >= 2, "크게 보기를 켜고 끌 때마다 바깥 여백을 다시 맞춘다");
   ctx.setExpanded("없는칸");
   check(ctx.current() === "", "없는 칸은 크게 보지 않는다");
 }

@@ -4515,6 +4515,11 @@ html[data-theme="dark"]
   container-type: size;
   position: relative;
 }
+/* 남는 자리를 바깥 여백(스테이지 padding)으로 둔 동안 래퍼는 격자 크기다. 채널 관리 패널은 스테이지
+   전체를 기준으로 뜨게 래퍼를 기준점에서 뺀다(크게 보기 중에는 여백을 풀어 이 규칙이 걸리지 않는다). */
+.mv-stage.is-fitted .mv-frames-fit {
+  position: static;
+}
 
 /* 빠른 채널 관리. 격자 위 남는 자리에 겹쳐 띄운다.
    ⚠ 격자를 밀어내지 않도록 absolute 로 띄운다(밀어내면 칸 크기가 다시 계산돼
@@ -5106,6 +5111,23 @@ html[data-theme="dark"]
 /* 칸 크기를 사용자가 바꾸면 칸이 16:9 가 아닐 수 있다. 상자는 다시 칸 안에서 16:9 를 지킨다.
    ⚠ 위 is-exact 규칙보다 뒤에 와야 이긴다. */
 .mv-frames.is-exact.has-custom-tracks .mv-cell-inner {
+  height: min(100%, (100cqw * 9 / 16));
+  width: min(100%, (100cqh * 16 / 9));
+}
+/* 줄 높이가 다른 정확 배치(is-approx)는 여러 줄에 걸친 칸에 줄 간격이 끼어 1~2px 어긋난다 →
+   상자가 칸 안에서 16:9 를 계산한다(칸 안 여백은 1~2px, 나머지는 격자 바깥). */
+.mv-frames.is-exact.is-approx .mv-cell-inner {
+  height: min(100%, (100cqw * 9 / 16));
+  width: min(100%, (100cqh * 16 / 9));
+}
+/* 빈 칸 채팅·채팅 위 영상도 칸이 정확히 16:9 로 떨어지면(is-exact-stage) 상자가 칸을 그대로 채운다.
+   남는 자리는 스테이지 안쪽 여백으로 바깥 양 끝에 간다(multiviewWatch.js fitStage).
+   ⚠ min() 규칙보다 뒤에 와야 이긴다. 크게 본 칸은 다시 16:9 를 지킨다. */
+.mv-stage.is-exact-stage .mv-cell-inner {
+  height: 100%;
+  width: 100%;
+}
+.mv-stage.is-exact-stage .mv-cell.is-expanded .mv-cell-inner {
   height: min(100%, (100cqw * 9 / 16));
   width: min(100%, (100cqh * 16 / 9));
 }

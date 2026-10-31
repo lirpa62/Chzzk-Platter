@@ -3203,6 +3203,58 @@ const checks = [];
   // 기간 '직접 선택' 달력: 채널 관리 패널 안에서만 보이고, 달력을 눌러도 패널이 닫히지 않는다.
   // ⚠ 칸 덮개 시험(프레임 준비 신호 20초 안)보다 뒤에 둔다 — 다시보기 검색으로 바꾸면 결과를 불러오느라 시간이 걸린다.
   await test(
+    "남는 자리는 채팅과 영상을 한 덩어리로 묶은 바깥 양 끝에 모인다(칸은 16:9, 크게 보기 중에는 풀린다)",
+    `const stage=document.getElementById('mvStage');
+     const originalId=window.__mvState.layoutId;
+     const originalSide=stage.dataset.chatSide;
+     const setLayout=(id)=>{document.querySelector('[data-mv-pop-toggle="layout"]').click();
+       document.querySelector('[data-mv-set-layout="'+id+'"]').click();};
+     const setSide=(side)=>{document.querySelector('[data-mv-pop-toggle="side"]').click();
+       document.querySelector('[data-mv-set-side="'+side+'"]').click();};
+     const frameBefore=window.frameSrcs.length;
+     const measure=()=>{
+       const st=stage.getBoundingClientRect(), cs=getComputedStyle(stage);
+       const cells=[...document.querySelectorAll('.mv-cell')].map(c=>c.getBoundingClientRect());
+       const chat=document.getElementById('mvChat').getBoundingClientRect();
+       const left=Math.min(chat.left,...cells.map(r=>r.left)), right=Math.max(chat.right,...cells.map(r=>r.right));
+       const top=Math.min(...cells.map(r=>r.top)), bottom=Math.max(...cells.map(r=>r.bottom));
+       return {pl:parseFloat(cs.paddingLeft),pr:parseFloat(cs.paddingRight),pt:parseFloat(cs.paddingTop),pb:parseFloat(cs.paddingBottom),
+         fitted:stage.classList.contains('is-fitted'),
+         ratios:cells.map(r=>+(r.width/r.height).toFixed(3)),
+         outL:left-st.left, outR:st.right-right, outT:top-st.top, outB:st.bottom-bottom,
+         chatH:chat.height, gridH:bottom-top};
+     };
+     // 일반 배치(아래 1)·채팅 오른쪽: 이 창(1280×800)에서는 좌우가 남는다 → 채팅+영상을 묶어 가운데.
+     setLayout('bottom-1'); setSide('right');
+     await wait(80);
+     let m=measure();
+     check(m.fitted&&m.pl>0&&Math.abs(m.pl-m.pr)<=1&&m.pt===0&&m.pb===0,'좌우 바깥 여백이 같지 않다 '+JSON.stringify(m));
+     check(Math.abs(m.outL-m.outR)<=2,'채팅+영상 덩어리가 가운데가 아니다 '+JSON.stringify(m));
+     check(m.ratios.every(r=>Math.abs(r-16/9)<0.02),'칸이 16:9 가 아니다 '+m.ratios.join(','));
+     // 오른쪽 1·채팅 오른쪽: 위아래가 남는다 → 채팅은 제 높이를 지키고 여백은 격자 래퍼 안(위아래)에.
+     setLayout('right-1');
+     await wait(80);
+     m=measure();
+     check(m.pt===0&&m.pb===0&&m.pl===0&&m.pr===0,'옆 채팅인데 위아래 바깥 여백으로 채팅이 줄었다 '+JSON.stringify(m));
+     check(m.chatH>m.gridH+100&&Math.abs(m.outT-m.outB)<=2,'옆 채팅이 제 높이를 잃었거나 격자가 가운데가 아니다 '+JSON.stringify(m));
+     check(m.ratios.every(r=>Math.abs(r-16/9)<0.02),'오른쪽 1 의 칸이 16:9 가 아니다 '+m.ratios.join(','));
+     setLayout('bottom-1');
+     // 크게 보기 중에는 남는 자리까지 쓰도록 여백을 푼다.
+     setSide('right');
+     await wait(60);
+     document.querySelector('.mv-cell .mv-cell-expand').click();
+     await wait(80);
+     m=measure();
+     check(!m.fitted&&m.pl===0&&m.pr===0,'크게 보기 중에도 바깥 여백이 남았다 '+JSON.stringify(m));
+     document.querySelector('.mv-cell.is-expanded .mv-cell-expand').click();
+     await wait(80);
+     check(measure().fitted,'크게 보기를 끝냈는데 바깥 여백을 다시 맞추지 않았다');
+     check(window.frameSrcs.length===frameBefore,'여백을 맞추며 방송을 다시 불러왔다');
+     setLayout(originalId); setSide(originalSide);
+     await wait(60);`,
+  );
+
+  await test(
     "직접 선택 달력은 채널 관리 패널 안에 열리고 눌러도 패널이 닫히지 않는다",
     `const quick=document.getElementById('mvQuick');
      if(quick.hidden){document.getElementById('mvBack').click();await wait(150);}

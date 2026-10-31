@@ -126,6 +126,7 @@ const call = (method, params = {}, sessionId) =>
       }
       frames.style.setProperty('--mv-ratio',tk?String(tk.ratio):'');
       frames.classList.toggle('is-exact',Boolean(tk));
+      frames.classList.toggle('is-approx',Boolean(tk&&tk.approx));
       frames.innerHTML='';
       for(let i=0;i<n;i++){
         const cell=document.createElement('div');

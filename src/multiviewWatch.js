@@ -2134,6 +2134,7 @@
       button.setAttribute("aria-label", `${channelName(channelId)} ${label}`);
       button.setAttribute("aria-pressed", String(on));
     }
+    scheduleStageFit();
   }
 
   // ── 칸 크기 조절(칸 사이 경계 끌기) ──────────────────────────────────────
@@ -2230,20 +2231,38 @@
 
   // 배치의 격자 템플릿을 스테이지(채팅 위·빈 칸 채팅) 또는 프레임 격자(일반)에 쓴다.
   // 끄는 동안에도 이것만 다시 불러 크기를 바꾼다. 반환: 크기를 조절하는 격자 요소.
+  // 바깥 여백 맞추기(fitStage) 상태. applyGridTemplates 가 정한다.
+  let stageFit = null;
+  let stageFitFrame = 0;
   function applyGridTemplates(layout, side, inset, hideChat) {
     const frames = $("mvFrames");
     const stage = $("mvStage");
-    const tracks = inset ? null : LAYOUTS.solveTracks(layout);
+    const tracks = inset || layout.chatTop ? null : LAYOUTS.solveTracks(layout);
     const custom = customTracksFor(layout, LAYOUTS.resizeGrid(layout, inset, hideChat));
+    const customized = Boolean(custom.columns || custom.rows);
+    // 모든 영상 칸이 16:9 가 되는 비율로 놓을 수 있으면, 남는 자리를 배치 바깥 양 끝에 모은다(fitStage).
+    //  frames: 일반 배치 — 프레임 격자의 비율, 채팅 열·손잡이는 그 옆에 붙는다
+    //  stage : 빈 칸 채팅 — 채팅까지 든 스테이지 격자 전체의 비율
+    //  core  : 채팅 위 영상 — 채팅 열을 뺀 격자의 비율
+    // ⚠ 칸 크기를 손으로 바꾼 배치는 칸이 16:9 가 아니므로 예전처럼 칸 안에서 16:9 를 지킨다.
+    const insetTracks = inset && !customized ? LAYOUTS.chatInsetTracks(layout, hideChat) : null;
+    const coreTracks = layout.chatTop && !customized ? LAYOUTS.chatTopCoreTracks(layout, hideChat) : null;
+    stageFit = customized ? null
+      : tracks ? { kind: "frames", ratio: tracks.ratio }
+        : insetTracks ? { kind: "stage", ratio: insetTracks.ratio }
+          : coreTracks ? { kind: "core", ratio: coreTracks.ratio }
+            : null;
     if (layout.chatTop || inset) {
       const grid = layout.chatTop
         ? LAYOUTS.chatTopStageGrid(
-          custom.columns ? { ...layout, coreColumns: LAYOUTS.trackTemplate(custom.columns) } : layout,
+          custom.columns ? { ...layout, coreColumns: LAYOUTS.trackTemplate(custom.columns) }
+            : coreTracks ? { ...layout, coreColumns: coreTracks.columns } : layout,
           side,
           hideChat,
         )
         : LAYOUTS.chatInsetStageGrid(layout, hideChat);
-      stage.style.gridTemplateColumns = inset && custom.columns ? LAYOUTS.trackTemplate(custom.columns) : grid.columns;
+      stage.style.gridTemplateColumns = inset && custom.columns ? LAYOUTS.trackTemplate(custom.columns)
+        : insetTracks ? insetTracks.columns : grid.columns;
       stage.style.gridTemplateRows = inset && custom.rows ? LAYOUTS.trackTemplate(custom.rows) : grid.rows;
       stage.style.gridTemplateAreas = grid.areas;
       frames.style.gridTemplateColumns = "";
@@ -2261,9 +2280,82 @@
     }
     frames.style.setProperty("--mv-ratio", tracks ? String(tracks.ratio) : "");
     frames.classList.toggle("is-exact", Boolean(tracks));
+    frames.classList.toggle("is-approx", Boolean(tracks?.approx));
     // 사용자 크기면 칸이 16:9 가 아닐 수 있다. 영상 상자가 칸 안에서 16:9 를 지키게 한다.
     frames.classList.toggle("has-custom-tracks", Boolean(custom.columns || custom.rows));
+    // 빈 칸 채팅·채팅 위 영상도 칸이 정확히 16:9 면 안쪽 상자가 칸을 그대로 채운다.
+    stage.classList.toggle("is-exact-stage", Boolean(insetTracks || coreTracks));
+    scheduleStageFit();
     return layout.chatTop || inset ? stage : frames;
+  }
+
+  // ── 남는 자리를 배치 바깥 양 끝에 ──────────────────────────────────────────
+  // 영상 칸이 모두 16:9 가 되는 크기로 채팅과 영상을 한 덩어리로 묶고, 남는 자리는 스테이지 안쪽 여백
+  // (padding)으로 양 끝에 둔다. 칸마다 좌우에 검은 띠가 생기던 것을 바깥 여백 하나로 모은다.
+  // ⚠ iframe 을 옮기거나 다시 만들지 않는다(여백만 바뀐다 — 재생이 끊기지 않는다).
+  function scheduleStageFit() {
+    if (stageFitFrame) return;
+    stageFitFrame = requestAnimationFrame(() => {
+      stageFitFrame = 0;
+      fitStage();
+    });
+  }
+  // 줄 간격은 비율 계산에서 뺀다(다른 정확 배치와 같다 — 1~2px 차이는 칸 안쪽 상자가 흡수한다).
+  const STAGE_FIT_CHAT_GRIP_PX = 6; // 채팅 위 영상 배치의 채팅 열 손잡이(z) 폭
+  function fitStage() {
+    const stage = $("mvStage");
+    const fit = stageFit;
+    const setPadding = (value) => {
+      // 여백을 둔 동안 채널 관리 패널은 스테이지 전체를 기준으로 뜬다(CSS .is-fitted, quickStage).
+      stage.classList.toggle("is-fitted", Boolean(value));
+      if (stage.style.padding === value) return;
+      stage.style.padding = value;
+      scheduleTrackHandles();
+      clampQuickSize();
+    };
+    // 크게 보기는 남는 자리까지 다 쓴다(예전처럼). 원래대로 돌아오면 다시 맞춘다.
+    if (!fit || !(fit.ratio > 0) || stage.classList.contains("has-expanded-cell")) {
+      setPadding("");
+      return;
+    }
+    const box = stage.getBoundingClientRect();
+    if (box.width < 40 || box.height < 40) return;
+    const style = getComputedStyle(stage);
+    let fixedX = 0;
+    let fixedY = 0;
+    if (fit.kind === "frames") {
+      // 채팅 열·손잡이·간격처럼 격자 밖에 붙는 몫 = 지금 안쪽 크기 − 격자 래퍼 크기(래퍼가 나머지를 채운다).
+      const innerW = box.width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const innerH = box.height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const fitBox = $("mvFramesFit").getBoundingClientRect();
+      if (style.flexDirection.startsWith("column")) fixedY = Math.max(0, innerH - fitBox.height);
+      else fixedX = Math.max(0, innerW - fitBox.width);
+    } else if (fit.kind === "core") {
+      const gap = parseFloat(style.columnGap) || 0;
+      fixedX = $("mvChat").getBoundingClientRect().width + STAGE_FIT_CHAT_GRIP_PX + 2 * gap;
+    }
+    const maxW = box.width - fixedX;
+    const maxH = box.height - fixedY;
+    if (maxW <= 0 || maxH <= 0) {
+      setPadding("");
+      return;
+    }
+    let gridW = maxW;
+    let gridH = maxW / fit.ratio;
+    if (gridH > maxH) {
+      gridH = maxH;
+      gridW = gridH * fit.ratio;
+    }
+    let padX = Math.max(0, Math.floor((maxW - gridW) / 2));
+    let padY = Math.max(0, Math.floor((maxH - gridH) / 2));
+    // 채팅이 옆(또는 아래)에 붙은 일반 배치는 채팅이 붙는 방향으로만 여백을 둔다. 반대 방향까지 두면
+    // 채팅이 영상 높이(너비)로 줄어든다(실측: 창이 세로로 길 때 채팅 255px, 위아래 500px 빈 자리).
+    // 그 방향의 남는 자리는 예전처럼 격자 래퍼 안에서 격자를 가운데 둔다.
+    if (fit.kind === "frames") {
+      if (fixedY) padX = 0;
+      else padY = 0;
+    }
+    setPadding(padX || padY ? `${padY}px ${padX}px` : "");
   }
 
   // 손잡이 위치는 실제 칸의 화면 위치로 정한다(채팅 위 배치는 행이 채팅 열과 섞여 있어
@@ -7110,7 +7202,7 @@
   const quickResizeMinHeight = 260;
 
   function quickStage() {
-    return $("mvStage").matches(".is-chat-top-layout, .is-chat-inset-layout")
+    return $("mvStage").matches(".is-chat-top-layout, .is-chat-inset-layout, .is-fitted")
       ? $("mvStage")
       : $("mvFramesFit");
   }
@@ -9088,6 +9180,11 @@
     observer.observe($("mvStage"));
     // 채팅 폭·채팅 위 영상 높이를 바꾸면 스테이지 크기는 그대로여도 칸이 움직인다.
     new ResizeObserver(scheduleTrackHandles).observe($("mvChat"));
+    // 창 크기·채팅 폭(접기·분리 포함)이 바뀌면 바깥 여백을 다시 맞춘다.
+    // ⚠ 스테이지는 테두리 상자만 본다 — 여백(padding)을 바꾸면 안쪽 상자가 바뀌어 다시 불리는 고리를 막는다.
+    const fitObserver = new ResizeObserver(scheduleStageFit);
+    fitObserver.observe($("mvStage"), { box: "border-box" });
+    fitObserver.observe($("mvChat"), { box: "border-box" });
   } else {
     window.addEventListener(
       "resize",
