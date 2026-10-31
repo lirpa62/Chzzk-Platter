@@ -77,7 +77,7 @@ function call(method, params = {}, sessionId) {
       '<span class="mv-main-badge">메인</span>'+
       '<span class="mv-quick-tag">메인</span>'+
       '<span class="mv-card-picked">선택됨</span>'+
-      '<ul><li class="mv-chosen-item"><span class="mv-chosen-rank">메인</span></li></ul>'+
+      '<ol class="mv-chosen-list"><li class="mv-chosen-item is-main"><span class="mv-chosen-rank">메인</span></li></ol>'+
       '<button class="mv-cell-retry is-primary">다시</button>'+
       '<button class="mv-vol-enable">소리</button>';
   `);

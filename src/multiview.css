@@ -1706,6 +1706,8 @@ button.mv-live-more {
   width: 100%;
 }
 .mv-chosen-list {
+  /* 끄는 줄을 목록 안에 가두는 기준 */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -1725,6 +1727,20 @@ button.mv-live-more {
 .mv-chosen-item:active {
   cursor: grabbing;
 }
+.mv-chosen-item {
+  touch-action: none;
+  user-select: none;
+}
+/* 끄는 동안 나머지 줄은 들어갈 자리를 비켜 미끄러진다. */
+.mv-chosen-list.is-sorting .mv-chosen-item:not(.is-dragging) {
+  transition: transform 0.15s ease;
+}
+.mv-chosen-item.is-dragging {
+  position: relative;
+  z-index: 2;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  cursor: grabbing;
+}
 .mv-chosen-item img {
   border-radius: 50%;
   flex: none;
@@ -1740,7 +1756,8 @@ button.mv-live-more {
   padding: 2px 4px;
   text-align: center;
 }
-.mv-chosen-item:first-child .mv-chosen-rank {
+/* 메인 순번. 끄는 동안 들어갈 자리에 따라 옮겨 붙는다(multiview.js 고른 채널 순서 바꾸기). */
+.mv-chosen-item.is-main .mv-chosen-rank {
   background: var(--popup-brand, #00ffa3);
   color: #fff;
   font-weight: 700;
@@ -6343,7 +6360,7 @@ html[data-theme="dark"]
 :root[data-theme="dark"] .mv-main-badge,
 :root[data-theme="dark"] .mv-quick-tag,
 :root[data-theme="dark"] .mv-card-picked,
-:root[data-theme="dark"] .mv-chosen-item:first-child .mv-chosen-rank,
+:root[data-theme="dark"] .mv-chosen-item.is-main .mv-chosen-rank,
 :root[data-theme="dark"] .mv-vol-enable {
   color: #05170f;
 }

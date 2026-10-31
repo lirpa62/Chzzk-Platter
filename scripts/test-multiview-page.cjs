@@ -775,6 +775,67 @@ const checks = [];
   );
 
   await test(
+    "고른 채널은 끌어서 순서를 바꾸고, 끄는 줄은 목록 밖으로 나가지 않으며 나머지 줄이 비켜 간다",
+    `// ⚠ 예전에는 브라우저 기본 끌어 놓기라 복사본이 목록 밖까지 따라가고 나머지 줄은 제자리였다.
+     const ids=()=>[...document.querySelectorAll('[data-mv-chosen]')].map(n=>n.dataset.mvChosen);
+     // 뒤 검사들이 쓰는 상태(고른 채널·순서)를 끝에 그대로 돌려 둔다.
+     const original=ids();
+     const added=[];
+     while(document.querySelectorAll('#mvChosenList .mv-chosen-item').length<3){
+       const card=[...document.querySelectorAll('#mvChannelList .mv-card')].find(c=>!c.classList.contains('is-on'));
+       card.click(); await wait(50);
+       added.push(ids().find(id=>!original.includes(id)&&!added.includes(id)));
+     }
+     const before=ids();
+     const list=document.getElementById('mvChosenList');
+     const items=[...list.querySelectorAll('.mv-chosen-item')];
+     const first=items[0], second=items[1];
+     const r0=first.getBoundingClientRect(), r1=second.getBoundingClientRect(), lr=list.getBoundingClientRect();
+     const ev=(type,y,target=first)=>target.dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,
+       pointerId:7,button:0,buttons:1,clientX:r0.left+40,clientY:y,isPrimary:true}));
+     ev('pointerdown',r0.top+r0.height/2);
+     ev('pointermove',r0.top+r0.height/2+2);
+     check(!first.classList.contains('is-dragging'),'조금 움직였는데(4px 미만) 끌기가 시작됐다');
+     // 둘째 줄 가운데를 넘어 끌면 둘째 줄이 위로 비켜 가고 순번이 바뀐다.
+     ev('pointermove',r1.top+r1.height/2+6);
+     check(first.classList.contains('is-dragging')&&list.classList.contains('is-sorting'),'끌기가 시작되지 않았다');
+     check(/translateY\\(-/.test(second.style.transform),'둘째 줄이 위로 비켜 가지 않았다: '+second.style.transform);
+     check(second.querySelector('.mv-chosen-rank').textContent==='메인'&&second.classList.contains('is-main'),
+       '끄는 동안 순번이 따라 바뀌지 않았다');
+     // 목록 밖(한참 아래)으로 끌어도 끄는 줄은 목록 아래 끝을 넘지 않는다.
+     ev('pointermove',lr.bottom+400);
+     const dragged=first.getBoundingClientRect();
+     check(dragged.bottom<=lr.bottom+1,'끄는 줄이 목록 밖으로 나갔다: '+dragged.bottom+' > '+lr.bottom);
+     ev('pointermove',r1.top+r1.height/2+6);
+     ev('pointerup',r1.top+r1.height/2+6);
+     await wait(30);
+     const after=ids();
+     check(after[0]===before[1]&&after[1]===before[0]&&after[2]===before[2],'순서가 바뀌지 않았다: '+after.join());
+     check(!list.classList.contains('is-sorting')&&!list.querySelector('.is-dragging'),'끌기 표시가 남았다');
+     check(document.querySelector('.mv-chosen-item').classList.contains('is-main'),'새 맨 위 줄이 메인으로 표시되지 않았다');
+     // 끊긴 끌기(pointercancel)는 순서를 바꾸지 않는다.
+     const again=document.querySelector('.mv-chosen-item');
+     const a0=again.getBoundingClientRect();
+     again.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,cancelable:true,pointerId:8,button:0,buttons:1,clientX:a0.left+40,clientY:a0.top+5}));
+     again.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,cancelable:true,pointerId:8,buttons:1,clientX:a0.left+40,clientY:a0.top+80}));
+     again.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:8}));
+     await wait(30);
+     check(ids().join()===after.join(),'끊긴 끌기가 순서를 바꿨다');
+     check(document.querySelector('.mv-chosen-rank').textContent==='메인','끊긴 끌기 뒤 순번이 되돌아가지 않았다');
+     check(!document.querySelector('.mv-chosen-item[draggable]'),'브라우저 기본 끌어 놓기가 남아 있다');
+     // 원래대로: 더한 채널을 빼고 처음 두 줄 순서를 되돌린다.
+     for(const id of added){document.querySelector('[data-mv-remove="'+id+'"]')?.click(); await wait(50);}
+     if(ids().join()!==original.join()){
+       const top=document.querySelectorAll('.mv-chosen-item');
+       const t0=top[0].getBoundingClientRect(), t1=top[1].getBoundingClientRect();
+       const pe=(type,y)=>top[0].dispatchEvent(new PointerEvent(type,{bubbles:true,cancelable:true,pointerId:9,button:0,buttons:1,clientX:t0.left+40,clientY:y}));
+       pe('pointerdown',t0.top+t0.height/2); pe('pointermove',t1.top+t1.height/2+6); pe('pointerup',t1.top+t1.height/2+6);
+       await wait(30);
+     }
+     check(ids().join()===original.join(),'고른 채널을 원래대로 돌리지 못했다: '+ids().join());`,
+  );
+
+  await test(
     "채널을 고르고 풀 때 목록을 다시 그리지 않는다",
     `// ⚠ 예전에는 고를 때마다 renderList() 가 돌아 목록이 통째로 새로 그려졌다
      //   (API 재호출 + 깜빡임). 카드 노드가 그대로 살아 있어야 한다.

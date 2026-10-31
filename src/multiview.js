@@ -864,7 +864,7 @@
     list.innerHTML = state.chosen
       .map(
         (c, i) =>
-          `<li class="mv-chosen-item" draggable="true" data-mv-chosen="${esc(c.channelId)}">` +
+          `<li class="mv-chosen-item${i === 0 ? " is-main" : ""}" data-mv-chosen="${esc(c.channelId)}">` +
           `<span class="mv-chosen-rank">${i === 0 ? "메인" : i}</span>` +
           SOURCES.profileImg(c.channelImageUrl) +
           `<span class="mv-chosen-name">${esc(c.channelName)}</span>` +
@@ -2002,36 +2002,130 @@
   });
 
   // 고른 채널 순서 바꾸기(맨 위가 메인).
-  let dragId = "";
-  document.addEventListener("dragstart", (event) => {
-    const item = event.target.closest?.("[data-mv-chosen]");
-    if (!item) return;
-    dragId = item.dataset.mvChosen;
-    event.dataTransfer.effectAllowed = "move";
-  });
-  document.addEventListener("dragover", (event) => {
-    if (!dragId || !event.target.closest?.("#mvChosenList")) return;
-    event.preventDefault();
-  });
-  document.addEventListener("drop", (event) => {
-    const target = event.target.closest?.("[data-mv-chosen]");
-    if (!dragId || !target) return;
-    event.preventDefault();
-    const from = state.chosen.findIndex((c) => c.channelId === dragId);
-    const to = state.chosen.findIndex(
-      (c) => c.channelId === target.dataset.mvChosen,
-    );
-    dragId = "";
-    if (from < 0 || to < 0 || from === to) return;
-    const [moved] = state.chosen.splice(from, 1);
-    state.chosen.splice(to, 0, moved);
-    // 순서만 바뀐다. 목록은 그대로 두어 깜빡이지 않게 한다.
+  // ⚠ 브라우저 기본 끌어 놓기(draggable)는 반투명 복사본이 마우스를 따라 목록 밖까지 나가고, 나머지 줄은
+  //   놓을 때까지 제자리라 어디에 들어갈지 보이지 않았다. 포인터로 직접 끈다: 끄는 줄은 목록 안에서
+  //   위아래로만 움직이고, 나머지 줄은 들어갈 자리를 비켜 미끄러지며, 순번('메인'·1·2…)도 따라 바뀐다.
+  const CHOSEN_DRAG_START_PX = 4; // 이만큼 움직여야 끌기로 본다(빼기 버튼·클릭과 구분)
+  const CHOSEN_EDGE_SCROLL_PX = 28; // 목록 칸 위·아래 끝에서 이만큼 안이면 스크롤한다
+  let chosenDrag = null;
+
+  function chosenRankLabel(index) {
+    return index === 0 ? "메인" : String(index);
+  }
+
+  function startChosenDrag(drag) {
+    const list = $("mvChosenList");
+    const items = [...list.querySelectorAll(".mv-chosen-item")];
+    const rects = items.map((item) => item.getBoundingClientRect());
+    const from = items.indexOf(drag.item);
+    const next = rects[from + 1] || rects[from - 1];
+    // 한 칸 = 줄 높이 + 줄 사이 간격
+    drag.step = next ? Math.abs(next.top - rects[from].top) : rects[from].height;
+    drag.items = items;
+    drag.rects = rects;
+    drag.from = from;
+    drag.to = from;
+    drag.listRect = list.getBoundingClientRect();
+    drag.started = true;
+    list.classList.add("is-sorting");
+    drag.item.classList.add("is-dragging");
+    try {
+      drag.item.setPointerCapture(drag.pointerId);
+    } catch {}
+  }
+
+  function moveChosenDrag(clientY) {
+    const drag = chosenDrag;
+    const box = $("mvChosenList").closest(".mv-chosen");
+    // 목록 칸이 스크롤되면 그만큼 줄들이 움직인 것이다.
+    const scrolled = (box?.scrollTop || 0) - drag.scrollTop;
+    const own = drag.rects[drag.from];
+    // 끄는 줄은 목록 위·아래 끝을 넘지 않는다.
+    const min = drag.listRect.top - own.top;
+    const max = drag.listRect.bottom - own.bottom;
+    const dy = Math.min(max, Math.max(min, clientY - drag.startY + scrolled));
+    drag.item.style.transform = `translateY(${dy}px)`;
+    // 끄는 줄의 가운데가 넘은 줄 수만큼 자리를 옮긴다.
+    // ⚠ 목록 끝에 가두면 맨 끝까지 끌었을 때 가운데가 마지막 줄 가운데와 딱 같아진다 → 같아도 넘은 것으로
+    //   본다(아니면 맨 끝 자리로는 옮길 수 없다).
+    const center = own.top + own.height / 2 + dy;
+    let to = drag.from;
+    drag.rects.forEach((rect, index) => {
+      if (index === drag.from) return;
+      const middle = rect.top + rect.height / 2;
+      if (index > drag.from && center >= middle) to = Math.max(to, index);
+      if (index < drag.from && center <= middle) to = Math.min(to, index);
+    });
+    drag.to = to;
+    const order = drag.items.map((_, index) => index);
+    order.splice(to, 0, order.splice(drag.from, 1)[0]);
+    drag.items.forEach((item, index) => {
+      if (index !== drag.from) {
+        let shift = 0;
+        if (drag.from < to && index > drag.from && index <= to) shift = -drag.step;
+        if (drag.from > to && index >= to && index < drag.from) shift = drag.step;
+        item.style.transform = shift ? `translateY(${shift}px)` : "";
+      }
+      const position = order.indexOf(index);
+      item.classList.toggle("is-main", position === 0);
+      const rank = item.querySelector(".mv-chosen-rank");
+      if (rank) rank.textContent = chosenRankLabel(position);
+    });
+    // 목록이 칸보다 길면 끝에 닿았을 때 칸을 스크롤한다.
+    if (box && box.scrollHeight > box.clientHeight) {
+      const edge = box.getBoundingClientRect();
+      if (clientY < edge.top + CHOSEN_EDGE_SCROLL_PX) box.scrollTop -= 8;
+      else if (clientY > edge.bottom - CHOSEN_EDGE_SCROLL_PX) box.scrollTop += 8;
+    }
+  }
+
+  function endChosenDrag(commit) {
+    const drag = chosenDrag;
+    chosenDrag = null;
+    if (!drag?.started) return;
+    const list = $("mvChosenList");
+    list.classList.remove("is-sorting");
+    drag.item.classList.remove("is-dragging");
+    for (const item of drag.items) item.style.transform = "";
+    if (commit && drag.to !== drag.from) {
+      const [moved] = state.chosen.splice(drag.from, 1);
+      state.chosen.splice(drag.to, 0, moved);
+    }
+    // 순서가 그대로여도 끄는 동안 바꿔 둔 순번을 되돌리려면 다시 그린다.
     renderChosen();
+  }
+
+  document.addEventListener("pointerdown", (event) => {
+    if (event.button !== 0 || chosenDrag) return;
+    const item = event.target.closest?.("#mvChosenList .mv-chosen-item");
+    if (!item || event.target.closest("[data-mv-remove]")) return;
+    // 글자가 선택되며 끌리지 않게 한다.
+    event.preventDefault();
+    chosenDrag = {
+      item,
+      pointerId: event.pointerId,
+      startY: event.clientY,
+      scrollTop: $("mvChosenList").closest(".mv-chosen")?.scrollTop || 0,
+      started: false,
+    };
   });
-  // ⚠ 엉뚱한 곳에 놓거나 취소해도 여기로는 반드시 온다. 여기서 비우지 않으면
-  //   다음 클릭이 이전 드래그 상태로 처리될 수 있다.
-  document.addEventListener("dragend", () => {
-    dragId = "";
+  document.addEventListener("pointermove", (event) => {
+    if (!chosenDrag || event.pointerId !== chosenDrag.pointerId) return;
+    if (!chosenDrag.started) {
+      if (Math.abs(event.clientY - chosenDrag.startY) < CHOSEN_DRAG_START_PX) return;
+      startChosenDrag(chosenDrag);
+    }
+    event.preventDefault();
+    moveChosenDrag(event.clientY);
+  });
+  document.addEventListener("pointerup", (event) => {
+    if (!chosenDrag || event.pointerId !== chosenDrag.pointerId) return;
+    endChosenDrag(true);
+  });
+  // ⚠ 창을 벗어나 손을 떼는 등으로 끌기가 끊기면 순서를 바꾸지 않고 제자리로 돌린다.
+  document.addEventListener("pointercancel", (event) => {
+    if (!chosenDrag || event.pointerId !== chosenDrag.pointerId) return;
+    endChosenDrag(false);
   });
 
   // 시작
