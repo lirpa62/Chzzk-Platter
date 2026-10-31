@@ -678,6 +678,8 @@
   const SYNC_ADAPT_DECAY_MS = 5 * 60 * 1000;
   // 사용자가 위치를 옮기려고 조작한 뒤 이 시간 안의 seek 만 '사용자 되감기'로 본다.
   const SYNC_SEEK_GESTURE_WINDOW_MS = 2500;
+  const SYNC_PRE_SEEK_FRESH_MS = 1500; // 이보다 오래된 지연 기록은 '옮기기 전' 값으로 쓰지 않는다
+  const SYNC_ONLIVE_RECENT_MS = 2500; // 라이브 지점 표시를 이만큼 안에 봤으면 '라이브에 있다가' 옮긴 것
   // 화질·설정 메뉴를 누른 뒤 이 시간 안의 버퍼링은 따라잡기 탓으로 보지 않는다(화질을 바꾸면 스트림을 다시 받는다).
   const SYNC_MENU_QUIET_MS = 8000;
   const SYNC_SKIP_KEEP_S = 1; // 건너뛴 뒤에도 남겨 둘 앞쪽 버퍼(초)
@@ -8407,6 +8409,9 @@
   // 사용자가 직접 과거로 옮겨 보고 있는가. 지연이 시작 기준 아래로 돌아오면(라이브로 복귀) 풀린다.
   // 즉시 이동 기준을 넘는 큰 지연도 이게 아니면 '저절로 밀린 것'으로 보고 자동으로 따라잡는다.
   let syncUserBehind = false;
+  // 치지직이 '라이브 지점에 있다'고 표시한 마지막 시각(플레이어 pzp-pc--onlive). 과거로 옮기면 빠지고
+  // 라이브 버튼을 누르면 붙는다(실측). 회선이 느려 20초 넘게 밀려도 빠지므로 이것만으로는 판단하지 않는다.
+  let lastOnLiveSeenAt = 0;
   let rewindButtonSeekUntil = 0; // 되감기 버튼이 일으킨 seek의 seeked까지 유효(짧은 되감기 판별)
   let syncSeekVideo = null; // seeked 리스너를 건 video(중복 등록 방지)
   let ourSeekUntil = 0; // 이 시각 이전의 seeked는 우리(jumpToLiveEdge)가 일으킨 것 → 무시
@@ -9445,7 +9450,16 @@
   // seek(ourSeekUntil)은 제외한다 — 그땐 다시 끌어당겨도 의도와 어긋나지 않는다.
   function onUserSeeking() {
     if (Date.now() < ourSeekUntil) return; // 우리가 일으킨 seek → 스냅샷 불필요
-    preSeekLatency = getLiveLatencySeconds();
+    // ⚠ seeking 이 올 때는 재생 위치가 이미 새 위치라 여기서 재면 '옮긴 뒤' 지연이 나온다(실측: 타임머신으로
+    //   50분 뒤로 가도 전·후 지연이 같았다). 따라잡기 버튼이 1초마다 잰 마지막 값(옮기기 전)을 쓴다.
+    preSeekLatency =
+      Date.now() - lastLiveLatencyAt < SYNC_PRE_SEEK_FRESH_MS
+        ? lastLiveLatencyValue
+        : getLiveLatencySeconds();
+  }
+
+  function playerOnLive() {
+    return findPlayer()?.classList.contains("pzp-pc--onlive") === true;
   }
 
   function onUserSeeked() {
@@ -9463,7 +9477,11 @@
     const after = getLiveLatencySeconds();
     // 과거로(뒤로) seek = 지연이 의미있게 늘어남. 앞으로/라이브 복귀(지연 감소)는 무시.
     // 측정 불가(NaN)일 땐 보수적으로 차단해 의도치 않은 끌어당김을 막는다.
+    // 치지직이 방금까지 라이브 지점이라고 표시하다가 이 조작으로 표시를 뗐다 = 타임머신으로 과거로 갔다.
+    const leftLive =
+      Date.now() - lastOnLiveSeenAt < SYNC_ONLIVE_RECENT_MS && !playerOnLive();
     const movedBack =
+      leftLive ||
       !Number.isFinite(preSeekLatency) ||
       !Number.isFinite(after) ||
       after - preSeekLatency >= SYNC_BACK_SEEK_MIN_S;
@@ -9902,7 +9920,11 @@
     // 백오프 리셋 판단용: 임계 이상이면 '불안정' 시각을 갱신. 일정 시간 임계 아래로
     // 안정되면 canAutoCatchUp에서 쿨다운을 기본값으로 되돌린다.
     if (overThreshold) syncLastUnstableAt = Date.now();
-    // 시작 기준 아래로 돌아왔으면 사용자가 과거에서 라이브로 돌아온 것이다.
+    // 시작 기준 아래로 돌아왔거나 치지직이 라이브 지점이라고 표시하면 사용자가 라이브로 돌아온 것이다.
+    if (playerOnLive()) {
+      lastOnLiveSeenAt = Date.now();
+      syncUserBehind = false;
+    }
     if (Number.isFinite(lat) && lat < syncEnableS()) syncUserBehind = false;
     // 발동 임계 이상이면 자동 발동 대상. 점프 임계 이상은 사용자가 직접 과거로 옮겨 보는 중이면
     // 발동하지 않는다(라이브 복귀는 수동 버튼).

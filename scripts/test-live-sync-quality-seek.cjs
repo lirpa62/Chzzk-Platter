@@ -41,8 +41,9 @@ const constValue = (name) => {
     latency: [],
   });
   vm.runInContext(
-    "var ourSeekUntil=0,rewindButtonSeekUntil=0,lastUserSeekAt=0,autoCatchUpPauseUntil=0,preSeekLatency=NaN,lastSeekGestureAt=0;" +
-      "function getLiveLatencySeconds(){return latency.shift();}" +
+    "var ourSeekUntil=0,rewindButtonSeekUntil=0,lastUserSeekAt=0,autoCatchUpPauseUntil=0,preSeekLatency=NaN,lastSeekGestureAt=0," +
+      "syncUserBehind=false,lastOnLiveSeenAt=0,lastLiveLatencyAt=0,lastLiveLatencyValue=null,SYNC_PRE_SEEK_FRESH_MS=1500,SYNC_ONLIVE_RECENT_MS=2500;" +
+      "function getLiveLatencySeconds(){return latency.shift();} function playerOnLive(){return false;}" +
       fnSrc(mixer, "onUserSeeking") +
       fnSrc(mixer, "onUserSeeked") +
       "\nthis.seek=(before,after,{gestureAgo=null,shortRewind=false}={})=>{autoCatchUpPauseUntil=0;" +

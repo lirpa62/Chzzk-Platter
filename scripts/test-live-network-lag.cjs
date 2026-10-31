@@ -35,7 +35,8 @@ const constValue = (name) => {
   vm.runInContext(
     `var SYNC_BUTTON_CLASS="x", syncCatchUp=null, syncCfg={enable:3,target:2}, syncLastUnstableAt=0,
       syncFreshLiveEntry=false, freshEntryDeadline=0, lastAutoCatchUpAt=0, syncAutoCooldownMs=15000,
-      SYNC_AUTO_COOLDOWN_MAX_MS=120000, syncUserBehind=false, lat=0, fired=0;
+      SYNC_AUTO_COOLDOWN_MAX_MS=120000, syncUserBehind=false, lat=0, fired=0, onLive=false, lastOnLiveSeenAt=0;
+    function playerOnLive(){return onLive;}
     var btn={classList:{toggle(){},add(){},remove(){}}};
     var document={querySelector:()=>btn};
     function ensureSeekListener(){} function autoSyncActive(){return true;} function decaySyncAdapt(){}
@@ -44,7 +45,7 @@ const constValue = (name) => {
     function startSyncCatchUp(){fired++;} function setSyncButtonLocked(){} function setSyncIcon(){}
     function setSyncTooltip(){} function updateSyncTooltipFromPointer(){}
     ${fnSrc("updateSyncButtonState")}
-    this.run=(latency,behind)=>{lat=latency;syncUserBehind=behind;fired=0;updateSyncButtonState();return {fired,behind:syncUserBehind};};`,
+    this.run=(latency,behind,live=false)=>{lat=latency;syncUserBehind=behind;onLive=live;fired=0;updateSyncButtonState();return {fired,behind:syncUserBehind};};`,
     ctx,
   );
   check(ctx.run(8, false).fired === 1, "시작 기준~즉시 이동 기준 사이 지연은 예전처럼 자동으로 따라잡는다");
@@ -52,6 +53,7 @@ const constValue = (name) => {
   check(ctx.run(30, true).fired === 0, "사용자가 직접 과거로 옮겨 보는 중이면 큰 지연은 끌어오지 않는다");
   check(ctx.run(8, true).fired === 1, "과거로 옮긴 뒤라도 지연이 즉시 이동 기준 아래면 예전처럼 따라잡는다(멈춤 시간은 canAutoCatchUp 이 본다)");
   check(ctx.run(2, true).behind === false, "지연이 시작 기준 아래로 돌아오면(라이브 복귀) 과거 표시를 푼다");
+  check(ctx.run(30, true, true).behind === false, "치지직이 라이브 지점이라고 표시하면(라이브 버튼) 과거 표시를 푼다");
 }
 {
   // 직접 되감으면 과거 표시를 세운다(onUserSeeked 원본).
@@ -62,16 +64,30 @@ const constValue = (name) => {
     SYNC_SEEK_GESTURE_WINDOW_MS: constValue("SYNC_SEEK_GESTURE_WINDOW_MS") });
   vm.runInContext(
     `var ourSeekUntil=0,rewindButtonSeekUntil=0,lastUserSeekAt=0,autoCatchUpPauseUntil=0,preSeekLatency=NaN,
-      lastSeekGestureAt=0,syncUserBehind=false,latency=[];
-    function getLiveLatencySeconds(){return latency.shift();}
-    ${fnSrc("onUserSeeking")}${fnSrc("onUserSeeked")}
-    this.seek=(before,after,gesture)=>{syncUserBehind=false;lastSeekGestureAt=gesture?Date.now():0;latency=[before,after];
-      onUserSeeking();onUserSeeked();return syncUserBehind;};`,
+      lastSeekGestureAt=0,syncUserBehind=false,latency=[],lastLiveLatencyAt=0,lastLiveLatencyValue=null,
+      lastOnLiveSeenAt=0,onLive=false,SYNC_PRE_SEEK_FRESH_MS=${constValue("SYNC_PRE_SEEK_FRESH_MS")},
+      SYNC_ONLIVE_RECENT_MS=${constValue("SYNC_ONLIVE_RECENT_MS")};
+    function getLiveLatencySeconds(){const v=latency.shift();lastLiveLatencyValue=v;lastLiveLatencyAt=Date.now();return v;}
+    ${fnSrc("onUserSeeking")}${fnSrc("playerOnLive").replace(/findPlayer\(\)\?\.classList\.contains\("pzp-pc--onlive"\) === true/, "onLive")}${fnSrc("onUserSeeked")}
+    this.seek=(before,after,gesture)=>{syncUserBehind=false;lastLiveLatencyAt=0;lastSeekGestureAt=gesture?Date.now():0;latency=[before,after];
+      onUserSeeking();onUserSeeked();return syncUserBehind;};
+    // 실측 순서: 1초마다 잰 값(옮기기 전) → seeking 때는 이미 옮긴 뒤라 잰 값이 '후'와 같다
+    this.seekLate=({ticked,atSeeking,after,gesture=true,wasLive=false,nowLive=false})=>{syncUserBehind=false;
+      lastLiveLatencyValue=ticked;lastLiveLatencyAt=Date.now();lastOnLiveSeenAt=wasLive?Date.now()-500:0;onLive=nowLive;
+      lastSeekGestureAt=gesture?Date.now():0;latency=[atSeeking,after];onUserSeeking();onUserSeeked();return syncUserBehind;};`,
     ctx,
   );
   check(ctx.seek(4, 30, true) === true, "재생바로 과거로 옮기면 '직접 과거를 보는 중'으로 표시한다");
   check(ctx.seek(4, 30, false) === false, "조작 없이 지연이 늘어난 seek(재연결·화질 변경)는 과거 보기로 치지 않는다");
   check(ctx.seek(30, 4, true) === false, "라이브 쪽으로 옮기면 과거 보기가 아니다");
+  check(ctx.seekLate({ ticked: 3.9, atSeeking: 3095.8, after: 3095.8 }) === true,
+    "타임머신으로 50분 뒤로: seeking 때 잰 값이 이미 '옮긴 뒤'여도 1초 전에 잰 값으로 과거 이동을 안다");
+  check(ctx.seekLate({ ticked: 3095.8, atSeeking: 3095.8, after: 3095.8, wasLive: true, nowLive: false }) === true,
+    "라이브 지점 표시가 있다가 조작으로 빠지면 지연 값과 상관없이 과거로 간 것이다");
+  check(ctx.seekLate({ ticked: 41, atSeeking: 30, after: 30, wasLive: false, nowLive: false }) === false,
+    "회선 탓에 이미 밀려 라이브 표시가 없던 중 앞으로 옮긴 것은 과거 보기가 아니다");
+  check(ctx.seekLate({ ticked: 3.9, atSeeking: 3095.8, after: 3095.8, gesture: false }) === false,
+    "조작 없는 seek(재연결)는 크게 밀려도 과거 보기가 아니다");
 }
 check(/function armFreshLiveEntry\(\) \{[^}]*syncUserBehind = false;/.test(mixer), "새 방송에 들어가면 과거 표시를 푼다");
 
