@@ -373,6 +373,11 @@
   // ── 그리기 ──
   // 항목의 입력칸(시작 시간)을 고치는 중에는 다시 그리지 않는다(글자가 날아간다). 끝나면 그린다.
   function render() {
+    // 끄는 동안 다시 그리면 끄던 줄이 사라진다 → 놓은 뒤 그린다.
+    if (drag) {
+      state.renderQueued = true;
+      return;
+    }
     const active = document.activeElement;
     if (active?.closest?.("#plItems") && active.matches("input[data-start]")) {
       state.renderQueued = true;
@@ -850,73 +855,133 @@
   }
 
   // ── 순서 바꾸기(끌기) ──
+  // 손잡이를 끌면 그 줄이 목록 안에서 위아래로만 움직이고, 나머지 줄은 들어갈 자리를 비켜 미끄러지며
+  // 순번도 따라 바뀐다(멀티뷰 고르기의 '고른 채널'과 같은 방식). 예전에는 줄을 흐리게 두고 놓을 자리에
+  // 구분선만 그어 어디에 들어갈지 한눈에 보이지 않았다.
+  // 목록이 화면보다 길 수 있어 좌표는 페이지 기준으로 두고, 화면 위·아래 끝에서는 페이지를 스크롤한다.
+  const DRAG_EDGE_SCROLL_PX = 56;
+  const DRAG_EDGE_SCROLL_MAX = 18; // 한 프레임에 스크롤할 최대 px(끝에 가까울수록 빠르다)
   let drag = null;
   function itemIndex(li) {
     return [...$("plItems").children].indexOf(li);
   }
-  // 놓을 자리는 줄에 그림자를 주지 않고, 줄 사이에 따로 그린 구분선으로 보인다.
-  function dropDivider() {
-    let line = document.getElementById("plDropDivider");
-    if (!line) {
-      line = document.createElement("div");
-      line.id = "plDropDivider";
-      line.className = "pl-drop-divider";
-      line.setAttribute("aria-hidden", "true");
-      line.hidden = true;
-      $("plDetail").append(line);
-    }
-    return line;
-  }
-  function clearDropMarks() {
-    dropDivider().hidden = true;
-  }
-  function showDropDivider(y) {
-    const line = dropDivider();
-    const box = $("plDetail").getBoundingClientRect();
-    const list = $("plItems").getBoundingClientRect();
-    line.style.top = `${Math.round(y - box.top)}px`;
-    line.style.left = `${Math.round(list.left - box.left)}px`;
-    line.style.width = `${Math.round(list.width)}px`;
-    line.hidden = false;
-  }
   function onHandlePointerDown(event) {
     const handle = event.target.closest("[data-handle]");
-    if (!handle || event.button !== 0) return;
+    if (!handle || event.button !== 0 || drag) return;
     const li = handle.closest(".pl-item");
     event.preventDefault();
     try {
       handle.setPointerCapture(event.pointerId);
     } catch {}
-    drag = { li, handle, from: itemIndex(li), to: itemIndex(li), pointerId: event.pointerId };
+    const list = $("plItems");
+    const rows = [...list.children];
+    const pageY = window.scrollY;
+    const rects = rows.map((row) => {
+      const rect = row.getBoundingClientRect();
+      return { top: rect.top + pageY, height: rect.height };
+    });
+    const from = rows.indexOf(li);
+    const near = rects[from + 1] || rects[from - 1];
+    const box = list.getBoundingClientRect();
+    drag = {
+      li,
+      rows,
+      rects,
+      from,
+      to: from,
+      shown: from, // 순번·비켜 가기를 마지막으로 맞춘 자리
+      pointerId: event.pointerId,
+      startY: event.clientY + pageY,
+      clientY: event.clientY,
+      // 한 칸 = 줄 높이 + 줄 사이 간격
+      step: near ? Math.abs(near.top - rects[from].top) : rects[from].height,
+      listTop: box.top + pageY,
+      listBottom: box.bottom + pageY,
+      frame: 0,
+    };
+    list.classList.add("is-sorting");
     li.classList.add("is-dragging");
+    drag.frame = requestAnimationFrame(dragFrame);
+  }
+  // 화면 끝에서 스크롤하고 끄는 줄을 다시 놓는다(손을 움직이지 않아도 스크롤되면 따라가야 한다).
+  function dragFrame() {
+    if (!drag) return;
+    const y = drag.clientY;
+    let speed = 0;
+    if (y < DRAG_EDGE_SCROLL_PX) speed = -Math.ceil(((DRAG_EDGE_SCROLL_PX - y) / DRAG_EDGE_SCROLL_PX) * DRAG_EDGE_SCROLL_MAX);
+    else if (y > window.innerHeight - DRAG_EDGE_SCROLL_PX) {
+      speed = Math.ceil(((y - (window.innerHeight - DRAG_EDGE_SCROLL_PX)) / DRAG_EDGE_SCROLL_PX) * DRAG_EDGE_SCROLL_MAX);
+    }
+    if (speed) window.scrollBy(0, speed);
+    layoutDrag();
+    drag.frame = requestAnimationFrame(dragFrame);
+  }
+  function layoutDrag() {
+    const own = drag.rects[drag.from];
+    // 끄는 줄은 목록 위·아래 끝을 넘지 않는다.
+    const min = drag.listTop - own.top;
+    const max = drag.listBottom - (own.top + own.height);
+    const dy = Math.min(max, Math.max(min, drag.clientY + window.scrollY - drag.startY));
+    drag.li.style.transform = `translateY(${dy}px)`;
+    // 끄는 줄의 가운데가 넘은 줄 수만큼 자리를 옮긴다. 목록 끝에 가두면 맨 끝 줄 가운데와 딱 같아지므로
+    // 같아도 넘은 것으로 본다.
+    const center = own.top + own.height / 2 + dy;
+    let to = drag.from;
+    drag.rects.forEach((rect, index) => {
+      if (index === drag.from) return;
+      const middle = rect.top + rect.height / 2;
+      if (index > drag.from && center >= middle) to = Math.max(to, index);
+      if (index < drag.from && center <= middle) to = Math.min(to, index);
+    });
+    drag.to = to;
+    if (to === drag.shown) return;
+    // 바뀐 구간의 줄만 고친다(항목이 많아도 끄는 동안 가볍게).
+    const low = Math.min(drag.shown, to, drag.from);
+    const high = Math.max(drag.shown, to, drag.from);
+    drag.shown = to;
+    for (let index = low; index <= high; index += 1) {
+      const row = drag.rows[index];
+      let position = index;
+      if (index === drag.from) position = to;
+      else if (drag.from < to && index > drag.from && index <= to) position = index - 1;
+      else if (drag.from > to && index >= to && index < drag.from) position = index + 1;
+      if (index !== drag.from) {
+        const shift = (position - index) * drag.step;
+        row.style.transform = shift ? `translateY(${shift}px)` : "";
+      }
+      const label = row.querySelector(".pl-index");
+      if (label) label.textContent = String(position + 1);
+    }
   }
   function onHandlePointerMove(event) {
     if (!drag || event.pointerId !== drag.pointerId) return;
-    // 끄는 줄을 뺀 나머지 중 가운데가 손가락보다 위인 줄 수 = 빼고 다시 넣을 자리.
-    const others = [...$("plItems").children].filter((row) => row !== drag.li);
-    const to = others.filter((row) => {
-      const rect = row.getBoundingClientRect();
-      return rect.top + rect.height / 2 < event.clientY;
-    }).length;
-    drag.to = to;
-    if (to === drag.from) {
-      clearDropMarks();
-      return;
-    }
-    // 줄 사이 틈(4px)의 가운데에 선을 긋는다.
-    const y = to > drag.from
-      ? others[to - 1].getBoundingClientRect().bottom + 2
-      : others[to].getBoundingClientRect().top - 2;
-    showDropDivider(y);
+    drag.clientY = event.clientY;
+    layoutDrag();
+  }
+  function endDrag() {
+    const ended = drag;
+    drag = null;
+    cancelAnimationFrame(ended.frame);
+    $("plItems").classList.remove("is-sorting");
+    ended.li.classList.remove("is-dragging");
+    for (const row of ended.rows) row.style.transform = "";
+    return ended;
   }
   async function onHandlePointerUp(event) {
     if (!drag || event.pointerId !== drag.pointerId) return;
-    const { li, from, to } = drag;
-    drag = null;
-    li.classList.remove("is-dragging");
-    clearDropMarks();
-    if (from === to) return;
+    const { from, to } = endDrag();
+    if (from === to) {
+      // 순번을 되돌리고, 끄는 동안 미뤄 둔 그리기도 마저 한다.
+      render();
+      return;
+    }
     await moveTo(from, to);
+  }
+  // ⚠ 창을 벗어나 손을 떼는 등으로 끌기가 끊기면 순서를 바꾸지 않는다.
+  function onHandlePointerCancel(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    endDrag();
+    render();
   }
   async function moveTo(from, to, focusHandle = false) {
     const list = currentList();
@@ -1042,7 +1107,7 @@
   items.addEventListener("pointerdown", onHandlePointerDown);
   items.addEventListener("pointermove", onHandlePointerMove);
   items.addEventListener("pointerup", (event) => void onHandlePointerUp(event));
-  items.addEventListener("pointercancel", (event) => void onHandlePointerUp(event));
+  items.addEventListener("pointercancel", onHandlePointerCancel);
   items.addEventListener("click", async (event) => {
     const li = event.target.closest(".pl-item");
     if (!li) return;

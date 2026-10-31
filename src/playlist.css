@@ -366,6 +366,8 @@ body {
 }
 .pl-item {
   align-items: center;
+  /* 썸네일 배지(z-index 5)를 줄 안에 가둔다. 아니면 끌어 옮길 때 다른 줄의 배지가 끄는 줄 위로 올라온다. */
+  isolation: isolate;
   background: var(--popup-surface);
   border: 1px solid var(--popup-border-soft, var(--popup-border));
   border-radius: 10px;
@@ -374,42 +376,17 @@ body {
   grid-template-columns: auto auto 22px 112px minmax(0, 1fr) auto;
   padding: 6px 8px;
 }
+/* 끄는 줄은 위에 떠서 따라오고, 나머지 줄은 들어갈 자리를 비켜 미끄러진다(playlist.js 순서 바꾸기). */
+.pl-items.is-sorting .pl-item:not(.is-dragging) {
+  transition: transform 0.15s ease;
+}
 .pl-item.is-dragging {
-  opacity: 0.4;
-}
-/* 끌어 옮길 때 놓을 자리: 줄 사이에 따로 그리는 구분선(playlist.js showDropDivider). */
-.pl-detail {
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.28);
   position: relative;
+  z-index: 2;
 }
-.pl-drop-divider {
-  background: var(--popup-brand);
-  border-radius: 2px;
-  height: 3px;
-  margin-top: -1px;
-  pointer-events: none;
-  position: absolute;
-  z-index: 5;
-}
-.pl-drop-divider::before,
-.pl-drop-divider::after {
-  background: var(--popup-surface);
-  border: 2px solid var(--popup-brand);
-  border-radius: 50%;
-  box-sizing: border-box;
-  content: "";
-  height: 9px;
-  position: absolute;
-  top: -3px;
-  width: 9px;
-}
-.pl-drop-divider::before {
-  left: -4px;
-}
-.pl-drop-divider::after {
-  right: -4px;
-}
-.pl-drop-divider[hidden] {
-  display: none;
+.pl-items.is-sorting {
+  user-select: none;
 }
 .pl-item.is-selected {
   background: var(--popup-soft-bg);

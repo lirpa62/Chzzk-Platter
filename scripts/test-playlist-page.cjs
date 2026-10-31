@@ -276,16 +276,29 @@ const check = (condition, label) => {
     const rects = await ev(`[...document.querySelectorAll('#plItems .pl-item')].map((li) => { const h = li.querySelector('[data-handle]').getBoundingClientRect(); const r = li.getBoundingClientRect(); return { hx: h.x + h.width / 2, hy: h.y + h.height / 2, top: r.top, bottom: r.bottom }; })`);
     const mouse = (type, x, y, buttons = 1) => call("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons, clickCount: 1 }, sessionId);
     await mouse("mousePressed", rects[2].hx, rects[2].hy);
-    await mouse("mouseMoved", rects[2].hx, (rects[1].top + rects[1].bottom) / 2 + 5);
+    await mouse("mouseMoved", rects[2].hx, (rects[1].top + rects[1].bottom) / 2 - 5);
     await mouse("mouseMoved", rects[2].hx, rects[0].top + 4);
-    const mark = await ev(`(() => { const d = document.getElementById('plDropDivider'); const first = document.querySelector('#plItems .pl-item').getBoundingClientRect();
-      const r = d.getBoundingClientRect(); const rows = [...document.querySelectorAll('#plItems .pl-item')].map((li) => getComputedStyle(li).boxShadow);
-      return !d.hidden && Math.abs(r.top + 1 - (first.top - 2)) < 3 && Math.abs(r.width - first.width) < 2 && rows.every((x) => x === 'none'); })()`);
+    // 끄는 줄이 따라 올라오고, 나머지 줄은 아래로 비켜 가며, 순번이 놓일 자리 기준으로 바뀐다.
+    const live = await ev(`(() => { const rows = [...document.querySelectorAll('#plItems .pl-item')];
+      const idx = rows.map((li) => li.querySelector('.pl-index').textContent).join(',');
+      return { idx, sorting: document.getElementById('plItems').classList.contains('is-sorting'),
+        dragging: rows[2].classList.contains('is-dragging'), lift: rows[2].style.transform,
+        pushed: rows.slice(0, 2).every((li) => /translateY\\(\\d/.test(li.style.transform)) }; })()`);
+    // 목록 위로 한참 끌어도 끄는 줄은 목록 위 끝을 넘지 않는다.
+    await mouse("mouseMoved", rects[2].hx, rects[0].top - 300);
+    const keptInList = await ev(`(() => { const rows = [...document.querySelectorAll('#plItems .pl-item')];
+      return rows[2].getBoundingClientRect().top >= document.getElementById('plItems').getBoundingClientRect().top - 1; })()`);
+    await mouse("mouseMoved", rects[2].hx, rects[0].top + 4);
     await mouse("mouseReleased", rects[2].hx, rects[0].top + 4, 0);
     await until("document.querySelector('#plItems .pl-item-title').textContent.startsWith('다시보기 404')", "끌기");
-    check(mark && await order() === "다시보기 404 (정보 없음)|클립 제목|합방 다시보기",
-      "손잡이를 끌어 맨 위로 옮긴다(놓을 자리는 줄 그림자가 아니라 줄 사이 구분선)");
-    check(await ev("document.getElementById('plDropDivider').hidden"), "놓으면 구분선을 숨긴다");
+    check(live.sorting && live.dragging && /translateY\(-/.test(live.lift) && live.pushed && live.idx === "2,3,1",
+      `끄는 동안 줄이 따라오고 나머지 줄이 비켜 가며 순번이 바뀐다 ${JSON.stringify(live)}`);
+    check(keptInList, "끄는 줄은 목록 위 끝을 넘지 않는다");
+    check(await order() === "다시보기 404 (정보 없음)|클립 제목|합방 다시보기", "손잡이를 끌어 맨 위로 옮긴다");
+    check(await ev(`!document.getElementById('plItems').classList.contains('is-sorting') && !document.querySelector('#plItems .is-dragging')
+      && [...document.querySelectorAll('#plItems .pl-item')].every((li) => !li.style.transform)
+      && [...document.querySelectorAll('#plItems .pl-index')].map((x) => x.textContent).join(',') === '1,2,3'`),
+      "놓으면 끌기 표시를 거두고 순번이 1·2·3 으로 맞는다");
 
     // ── 시작 시간 ──
     const setStart = (index, value) => ev(`(() => { const i = document.querySelectorAll('#plItems [data-start]')[${index}]; i.focus(); i.value = ${JSON.stringify(value)}; i.dispatchEvent(new Event('change', { bubbles: true })); return i.getAttribute('aria-invalid'); })()`);
@@ -621,7 +634,9 @@ const check = (condition, label) => {
     const customBtn = await ev("document.querySelector('[data-clip-search-custom]').textContent");
     check(cal.todayLabel && cal.futureDisabled && cal.applyDisabled && !(await ev("!!document.querySelector('.cheese-date-range')")) &&
       customApi.includes(`startDate=${cal.first} 00:00:00`) && customApi.includes(`endDate=${cal.today} `) &&
-      customBtn === `${cal.first.slice(2).replace(/-/g, ".")}~${cal.today.slice(2).replace(/-/g, ".")}` &&
+      // 매달 1일에는 시작(1일)과 끝(오늘)이 같은 날이라 버튼에 날짜 하나만 보인다.
+      customBtn === (cal.first === cal.today ? cal.today.slice(2).replace(/-/g, ".")
+        : `${cal.first.slice(2).replace(/-/g, ".")}~${cal.today.slice(2).replace(/-/g, ".")}`) &&
       (cal.first === cal.today || (picked2.band >= 0 && /년 \d+월 1일$/.test(picked2.start))),
       `기간 '직접': 치지직과 같은 달력(오늘·미래 막힘), 뒤 날짜를 먼저 눌러도 순서를 맞춰 적용하고 버튼에 날짜를 보인다 ${JSON.stringify({ cal, picked2, customApi, customBtn })}`);
     check(await ev("JSON.parse(localStorage.getItem('cheesePlaylistClipSearch')).period === 'CUSTOM'"), "직접 고른 기간도 기억한다");
