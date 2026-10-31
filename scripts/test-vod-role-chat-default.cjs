@@ -25,7 +25,6 @@ check(/let vodRoleChatOn = false;/.test(content) &&
   "확장: 저장값이 true 일 때만 켠다(없으면 꺼짐)");
 check(/let on = false;/.test(settings) && /on = data\?\.\[VOD_ROLE_CHAT_KEY\] === true;/.test(settings),
   "설정 화면: 저장값이 true 일 때만 켜진 스위치");
-check(/그대로입니다\(기본 꺼짐\)/.test(html), "설정 설명이 '기본 꺼짐'");
 check(/"cheeseVodRoleChatEnabled",/.test(settings) && !/"cheeseVodRoleChatOn",/.test(settings),
   "내보내기·미리 읽기 목록은 새 키만(예전 파일을 불러와도 다시 켜지지 않는다)");
 

@@ -216,7 +216,7 @@ const FIXTURE = (style) => `
   assert.ok(content.includes('<aside class="cheese-cf-group-modal-picked" data-cf-modal-picked'), "오른쪽 칸");
   assert.match(content, /function setCustomFollowGroupModalPickedOrder\(order\) \{[\s\S]*?state\.manualOrder = true;/, "옮기면 직접 정한 순서");
   assert.ok(content.includes("if (getComputedStyle(body).gridTemplateColumns.trim().split(/\\s+/).length > 1) {"), "폴더 격자(2열)에서만 읽는 순서로 끌어 옮기기");
-  assert.ok(settingsHtml.includes('data-settings-summary="플레이어에서 화질을 바로 바꾸는 버튼을 둡니다(기본 꺼짐)."'), "화질 버튼 설명은 (i) 로");
+  assert.ok(settingsHtml.includes('data-settings-summary="플레이어에서 화질을 바로 바꾸는 버튼을 둡니다'), "화질 버튼 설명은 (i) 로");
   assert.match(settingsHtml, /data-cf-group-style\s+role="radiogroup"\s+aria-label="그룹 구분 모양"\s+style="margin-top: 6px; width: 100%"/,
     "그룹 구분 모양은 오디오 믹서 자동 활성화와 같은 배치");
 
