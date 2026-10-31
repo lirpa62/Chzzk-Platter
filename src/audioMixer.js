@@ -434,10 +434,26 @@
       applyMaxQuality();
     }
     // 전역 기본값 재방문 동작(global | channel, 기본 global).
+    const prevGlobalDefaultMode = globalDefaultMode;
+    const prevGlobalGainDefaultMode = globalGainDefaultMode;
     globalDefaultMode =
       e.data.mixerGlobalDefaultMode === "channel" ? "channel" : "global";
     globalGainDefaultMode =
       e.data.mixerGlobalGainDefaultMode === "channel" ? "channel" : "global";
+    // ⚠ 채널 저장값 응답이 이 메시지보다 먼저 오면, 그때는 기본값(global)으로 전역값을
+    //   덮어 버린다. '직접 조절 우선'인데 채널에서 맞춘 게인 대신 전역 게인이 나오던
+    //   원인이다. 이미 불러온 채널에서 정책이 바뀌었으면 저장값부터 다시 불러와
+    //   새 정책으로 적용한다(설정 화면에서 바꿨을 때도 같다).
+    if (
+      stateLoaded &&
+      currentMediaId &&
+      shouldApplyConfiguredGlobals() &&
+      ((prevGlobalDefaultMode !== globalDefaultMode && globalDefaultPreset.enabled) ||
+        (prevGlobalGainDefaultMode !== globalGainDefaultMode && globalGainDefault.enabled))
+    ) {
+      flushPendingStateSave();
+      beginStateLoad(currentMediaId);
+    }
     // 게인 슬라이더 범위와 조절 간격(전역). 값이 바뀌면 현재 게인을 새 범위로
     // 클램프하고 플레이어/패널 슬라이더를 다시 그려 즉시 반영한다.
     applyLoadedGainRange(e.data);
