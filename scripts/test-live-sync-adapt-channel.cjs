@@ -163,7 +163,7 @@ assert.match(mixer, /function armFreshLiveEntry\(\) \{\n\s*resetSyncAdapt\(\);/,
 assert.match(mixer, /syncAutoCooldownMs = SYNC_AUTO_COOLDOWN_BASE_MS;\n\s*resetSyncAdapt\(\);/, "민감도를 바꾸면 되돌린다");
 assert.match(mixer, /const autoOn = autoSyncActive\(\);/);
 assert.match(mixer, /if \(autoOn && autoEligible && canAutoCatchUp\(\)\) \{/);
-assert.match(mixer, /lat >= syncEnableS\(\) &&\n\s*lat < syncJumpLatencyS\(\);/, "자동은 늦춘 기준으로 판단한다");
+assert.match(mixer, /lat >= syncEnableS\(\) &&\n\s*\(lat < syncJumpLatencyS\(\) \|\| !syncUserBehind\);/, "자동은 늦춘 기준으로 판단한다");
 assert.ok(mixer.includes("const overThreshold = Number.isFinite(lat) && lat >= syncCfg.enable;"), "수동 버튼은 원래 기준 그대로");
 assert.ok(mixer.includes('data-sync-channel="${mode}"'), "우클릭 메뉴에 이 채널 설정");
 assert.match(mixer, /if \(channelAutoSyncMode\(\) === "on"\) \{\n\s*setChannelAutoSync\(autoSyncEnabled \? "off" : "inherit"\);/, "이 채널만 켜 둔 경우 정지 버튼은 그 채널 설정만 푼다");

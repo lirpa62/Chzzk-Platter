@@ -8401,6 +8401,9 @@
   let lastAutoCatchUpAt = 0; // 자동 발동 쿨다운용
   let lastUserSeekAt = 0; // 사용자가 직접 seek한 시각(자동 따라잡기 일시 중단용)
   let autoCatchUpPauseUntil = 0; // 이 시각까지 자동 따라잡기 중단(seek 크기에 따라 길이 가변)
+  // 사용자가 직접 과거로 옮겨 보고 있는가. 지연이 시작 기준 아래로 돌아오면(라이브로 복귀) 풀린다.
+  // 즉시 이동 기준을 넘는 큰 지연도 이게 아니면 '저절로 밀린 것'으로 보고 자동으로 따라잡는다.
+  let syncUserBehind = false;
   let rewindButtonSeekUntil = 0; // 되감기 버튼이 일으킨 seek의 seeked까지 유효(짧은 되감기 판별)
   let syncSeekVideo = null; // seeked 리스너를 건 video(중복 등록 방지)
   let ourSeekUntil = 0; // 이 시각 이전의 seeked는 우리(jumpToLiveEdge)가 일으킨 것 → 무시
@@ -9463,6 +9466,7 @@
       after - preSeekLatency >= SYNC_BACK_SEEK_MIN_S;
     if (movedBack) {
       lastUserSeekAt = Date.now();
+      syncUserBehind = true;
       // 되감기 버튼으로 10초 이내만 되감았으면 짧게(10초)만 멈춘다. 그 외(재생바를
       // 크게 끌어 과거를 보는 등)는 기존대로 60초 멈춘다.
       autoCatchUpPauseUntil =
@@ -9758,13 +9762,17 @@
     // 백오프 리셋 판단용: 임계 이상이면 '불안정' 시각을 갱신. 일정 시간 임계 아래로
     // 안정되면 canAutoCatchUp에서 쿨다운을 기본값으로 되돌린다.
     if (overThreshold) syncLastUnstableAt = Date.now();
-    // 발동 임계 이상 + 점프 임계 미만이면 자동 발동 대상. 점프 임계 이상은 '타임머신으로
-    // 과거를 보는 중'으로 간주해 자동 발동하지 않는다(라이브 복귀는 수동 버튼).
+    // 시작 기준 아래로 돌아왔으면 사용자가 과거에서 라이브로 돌아온 것이다.
+    if (Number.isFinite(lat) && lat < syncEnableS()) syncUserBehind = false;
+    // 발동 임계 이상이면 자동 발동 대상. 점프 임계 이상은 사용자가 직접 과거로 옮겨 보는 중이면
+    // 발동하지 않는다(라이브 복귀는 수동 버튼).
+    // ⚠ 예전에는 점프 임계 이상을 모두 '과거를 보는 중'으로 봤다. 회선이 느려 버퍼링이 쌓이며
+    //   지연이 12초를 넘으면 자동은 영영 발동하지 않고 버튼을 눌러야만 따라잡았다.
     // ⚠ 자동은 이 방송에서 늦춘 기준(syncEnableS)을 쓴다. 수동 버튼은 원래 기준 그대로.
     const autoEligible =
       Number.isFinite(lat) &&
       lat >= syncEnableS() &&
-      lat < syncJumpLatencyS();
+      (lat < syncJumpLatencyS() || !syncUserBehind);
 
     // 라이브 최초 진입 1회: 쿨다운/사용자 seek 차단을 무시하고 따라잡는다. 지연이
     // 측정되어 판단이 끝나면 플래그를 소진한다(임계 미만이면 발동 없이 소진). 평소
@@ -9902,6 +9910,7 @@
   function armFreshLiveEntry() {
     resetSyncAdapt();
     syncSkipMode = false;
+    syncUserBehind = false;
     syncFreshLiveEntry = true;
     freshEntryDeadline = Date.now() + SYNC_FRESH_ENTRY_WINDOW_MS;
   }
