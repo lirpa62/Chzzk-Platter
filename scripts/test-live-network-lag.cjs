@@ -97,13 +97,14 @@ function noticeCtx({ starved = true, flags = {} } = {}) {
     NET_LAG_WINDOW_MS: constValue("NET_LAG_WINDOW_MS"),
     NET_LAG_MIN_STALLS: constValue("NET_LAG_MIN_STALLS"),
     SYNC_MENU_QUIET_MS: constValue("SYNC_MENU_QUIET_MS"),
-    SYNC_SEEK_GESTURE_WINDOW_MS: constValue("SYNC_SEEK_GESTURE_WINDOW_MS") });
+    SYNC_SEEK_GESTURE_WINDOW_MS: constValue("SYNC_SEEK_GESTURE_WINDOW_MS"),
+    NET_LAG_SEEK_QUIET_MS: constValue("NET_LAG_SEEK_QUIET_MS") });
   vm.runInContext(
     `var netLagStalls=[],netLagLastStallAt=0,netLagQuietUntil=0,lastPlayerMenuAt=0,lastSeekGestureAt=0,ourSeekUntil=0,
-      shown=0, starved=${starved};
+      netLagLastSeekAt=0, seeking=false, shown=0, starved=${starved};
     function isSyncBufferStarved(){return starved;} function showNetLagNotice(){shown++;}
     ${fnSrc("onNetLagWaiting")}
-    this.wait=()=>{onNetLagWaiting({currentTarget:{}});return shown;};
+    this.wait=()=>{onNetLagWaiting({currentTarget:{seeking}});return shown;};
     this.set=(o)=>{for(const k in o) eval(k+'='+JSON.stringify(o[k]));};`,
     ctx,
   );
@@ -131,6 +132,12 @@ function noticeCtx({ starved = true, flags = {} } = {}) {
   ctx.set({ lastSeekGestureAt: 0, netLagQuietUntil: Date.now() + 20000 });
   ctx.wait(); ctx.wait();
   check(ctx.wait() === 0, "화질을 낮춘 직후(스트림을 다시 받는 동안)는 세지 않는다");
+  ctx.set({ netLagQuietUntil: 0, netLagLastSeekAt: Date.now() });
+  ctx.wait(); ctx.wait();
+  check(ctx.wait() === 0, "seek 직후의 버퍼링(타임머신에서 라이브로 돌아오며 플레이어가 연달아 seek)은 세지 않는다");
+  ctx.set({ netLagLastSeekAt: 0, seeking: true });
+  ctx.wait(); ctx.wait();
+  check(ctx.wait() === 0, "seek 중인 버퍼링은 세지 않는다");
 }
 {
   const ctx = noticeCtx();

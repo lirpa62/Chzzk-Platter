@@ -9533,6 +9533,13 @@
   let netLagVideo = null;
   let netLagTimer = 0;
   let netLagDismissedPage = null; // 닫으면 그 방송에서는 다시 띄우지 않는다
+  let netLagLastSeekAt = 0;
+  // seek 직후의 버퍼링은 그 지점을 새로 받는 것이다(실측: 타임머신에서 라이브로 돌아오며 플레이어가
+  // 0.2초마다 seek 하고 버퍼링해 안내가 잘못 떴다). 회선이 느린 경우는 seek 없이 끊긴다.
+  const NET_LAG_SEEK_QUIET_MS = 3000;
+  function onNetLagSeeking() {
+    netLagLastSeekAt = Date.now();
+  }
 
   function netLagWatchWanted() {
     return (
@@ -9555,8 +9562,10 @@
     const video = findVideo() || null;
     if (video !== netLagVideo) {
       netLagVideo?.removeEventListener("waiting", onNetLagWaiting);
+      netLagVideo?.removeEventListener("seeking", onNetLagSeeking);
       netLagVideo = video;
       netLagVideo?.addEventListener("waiting", onNetLagWaiting);
+      netLagVideo?.addEventListener("seeking", onNetLagSeeking);
     }
     if (Date.now() - netLagLastStallAt > NET_LAG_AUTO_HIDE_MS) removeNetLagNotice();
   }
@@ -9565,6 +9574,7 @@
     if (netLagTimer) window.clearInterval(netLagTimer);
     netLagTimer = 0;
     netLagVideo?.removeEventListener("waiting", onNetLagWaiting);
+    netLagVideo?.removeEventListener("seeking", onNetLagSeeking);
     netLagVideo = null;
     netLagStalls = [];
     removeNetLagNotice();
@@ -9576,6 +9586,7 @@
     // 화질·설정 메뉴를 누른 직후, 위치를 옮긴 직후의 버퍼링은 회선 탓이 아니다.
     if (now - lastPlayerMenuAt < SYNC_MENU_QUIET_MS) return;
     if (now < ourSeekUntil || now - lastSeekGestureAt < SYNC_SEEK_GESTURE_WINDOW_MS) return;
+    if (event.currentTarget?.seeking || now - netLagLastSeekAt < NET_LAG_SEEK_QUIET_MS) return;
     // 버퍼가 남았는데 멈췄다면 받는 속도가 아니라 디코딩 부담이다.
     if (!isSyncBufferStarved(event.currentTarget)) return;
     netLagLastStallAt = now;
