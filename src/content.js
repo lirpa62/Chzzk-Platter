@@ -31390,6 +31390,7 @@ html.cheese-sidebar-resizing div#layout-body {
     playbackCache: new Map(), // channelId → {m3u8, at}
     fetching: "",
     fetchController: null,
+    fetchPromise: null, // 받는 중인 live-detail(같은 채널이면 함께 기다린다)
     session: 0,
     viewersController: null,
     mediaGeneration: 0,
@@ -31437,6 +31438,7 @@ html.cheese-sidebar-resizing div#layout-body {
     followPreviewState.fetchController?.abort();
     followPreviewState.fetchController = null;
     followPreviewState.fetching = "";
+    followPreviewState.fetchPromise = null;
   }
 
   function clearNativeCardMuteTimers() {
@@ -39992,9 +39994,19 @@ html.cheese-sidebar-resizing div#layout-body {
     pruneFollowPreviewCache();
     const cached = followPreviewState.playbackCache.get(channelId);
     if (cached) return cached;
-    if (followPreviewState.fetching === channelId) return null;
+    // 같은 채널을 받는 중이면 그 요청을 함께 기다린다. 호버 순간 미리 받기(onFollowPreviewMouseOver)를
+    // 패널을 열 때 이어받는다. ⚠ 예전에는 여기서 null 을 돌려줘, 받는 중에 열면 '정보 없음' 으로 닫혔다.
+    if (followPreviewState.fetching === channelId && followPreviewState.fetchPromise) {
+      return followPreviewState.fetchPromise;
+    }
 
     abortFollowPreviewFetch();
+    const promise = requestLivePreviewData(channelId);
+    followPreviewState.fetchPromise = promise;
+    return promise;
+  }
+
+  async function requestLivePreviewData(channelId) {
     const controller = new AbortController();
     followPreviewState.fetching = channelId;
     followPreviewState.fetchController = controller;
@@ -40052,6 +40064,7 @@ html.cheese-sidebar-resizing div#layout-body {
       if (followPreviewState.fetchController === controller) {
         followPreviewState.fetchController = null;
         followPreviewState.fetching = "";
+        followPreviewState.fetchPromise = null;
       }
     }
   }
@@ -40075,6 +40088,8 @@ html.cheese-sidebar-resizing div#layout-body {
       `<div class="cheese-follow-preview-body">` +
       `<div class="cheese-follow-preview-loading" aria-hidden="true"><i></i><i></i><i></i></div>` +
       `<video class="cheese-follow-preview-video" muted autoplay playsinline controlslist="nodownload noremoteplayback noplaybackrate"></video>` +
+      // 첫 프레임이 그려질 때까지 영상 위에 겹쳐 두는 라이브 스냅샷(그린 뒤 서서히 걷는다).
+      `<img class="cheese-follow-preview-poster" alt="" aria-hidden="true" />` +
       `<img class="cheese-follow-preview-thumb" alt="" />` +
       // 영상 위 시청자 수 뱃지(치지직 라이브 카드식). 카드 레이아웃일 때만 CSS로 표시.
       `<div class="cheese-follow-preview-live-badge" aria-hidden="true"><i></i><b></b></div>` +
@@ -40462,7 +40477,8 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!li?.isConnected) return;
     const pathname = location.pathname;
     const session = ++followPreviewState.session;
-    abortFollowPreviewFetch();
+    // 호버 순간 미리 받기 시작한 같은 채널 요청은 이어받는다(다른 채널 요청만 끊는다).
+    if (followPreviewState.fetching !== channelId) abortFollowPreviewFetch();
     stopFollowPreviewElapsedTimer();
     stopFollowPreviewViewersTimer();
     teardownFollowPreviewMedia();
@@ -40476,6 +40492,7 @@ html.cheese-sidebar-resizing div#layout-body {
     // 한다(고정 중엔 호버로 안 열리니 movedPos가 안 남는다 — 이건 호버 신규 진입).
     followPreviewState.movedPos = null;
     const el = ensureFollowPreviewEl();
+    setFollowPreviewPoster(el, ""); // 이전 채널의 겹침 썸네일이 남지 않게
     const oldThumb = el.querySelector(".cheese-follow-preview-thumb");
     if (oldThumb) {
       oldThumb.onload = null;
@@ -40491,6 +40508,11 @@ html.cheese-sidebar-resizing div#layout-body {
     el.dataset.badgePos = followPreviewBadgePos;
     applyFollowPreviewColors(el);
     applyFollowPreviewHiddenParts(el);
+    // 정보가 오기 전부터 헤더 자리를 실제와 같은 높이로 잡는다(자리 막대). 빈 헤더로 뜬 뒤 정보가 오면
+    // 헤더가 늘어 패널이 13~49px 툭 커졌다(실측). 미리 받아 둔 정보가 있으면 바로 그린다.
+    const ready = followPreviewState.playbackCache.get(channelId);
+    if (ready?.meta) renderFollowPreviewMeta(el, ready.meta);
+    else renderFollowPreviewMetaPlaceholder(el);
     positionFollowPreview(el, li, anchorKind);
     scheduleFollowPreviewTooltipPosition(el, li, anchorKind);
     setFollowPreviewLoading(el, true);
@@ -40529,14 +40551,49 @@ html.cheese-sidebar-resizing div#layout-body {
   //   ::-webkit-media-controls-loading-panel 을 숨기는 방법은 통하지 않는다
   //   (실측: 규칙은 남지만 적용되지 않아 computed display 가 그대로 inline).
   //   그래서 로딩이 끝난 뒤에 controls 를 붙인다 — 스피너가 뜰 창 자체를 없앤다.
-  function setFollowPreviewLoading(el, loading) {
+  // controls: false 면 컨트롤 막대는 붙이지 않는다(영상 전환이 끝난 뒤 따로 붙인다).
+  function setFollowPreviewLoading(el, loading, { controls = true } = {}) {
     if (!el) return;
     el.classList.toggle("is-loading", loading);
     el.classList.toggle("is-ready", !loading);
     const video = el.querySelector(".cheese-follow-preview-video");
     if (!video) return;
     if (loading) video.removeAttribute("controls");
-    else video.setAttribute("controls", "");
+    else if (controls) video.setAttribute("controls", "");
+  }
+
+  // 겹침 썸네일(첫 프레임 전까지 영상 위).
+  // ⚠ 예전에는 video.poster 를 썼는데, 첫 프레임이 오면 몇 초 전 스냅샷이 실제 장면으로 즉시 바뀌고 같은
+  //   순간 로딩 표시가 사라지고 컨트롤 막대가 붙어, 재생이 매끄러운데도(실측: 시작 뒤 멈춤 없음) '살짝
+  //   끊겼다가 재생' 되는 것처럼 보였다. 첫 프레임을 실제로 그린 뒤 FOLLOW_PREVIEW_POSTER_FADE_MS 동안
+  //   서서히 걷고, 컨트롤 막대는 그다음에 붙인다.
+  const FOLLOW_PREVIEW_POSTER_FADE_MS = 200;
+  function setFollowPreviewPoster(el, url) {
+    const img = el?.querySelector(".cheese-follow-preview-poster");
+    if (!img) return;
+    el.classList.remove("is-poster-fading");
+    if (url) {
+      img.src = url;
+      el.classList.add("has-poster");
+    } else {
+      img.removeAttribute("src");
+      el.classList.remove("has-poster");
+    }
+  }
+  function revealFollowPreviewVideo(el, video, isCurrent) {
+    const reveal = () => {
+      if (!isCurrent()) return;
+      setFollowPreviewLoading(el, false, { controls: false });
+      if (el.classList.contains("has-poster")) el.classList.add("is-poster-fading");
+      setTimeout(() => {
+        if (!isCurrent()) return;
+        el.classList.remove("has-poster", "is-poster-fading");
+        video.setAttribute("controls", "");
+      }, FOLLOW_PREVIEW_POSTER_FADE_MS);
+    };
+    // loadeddata 는 '그릴 수 있다' 일 뿐이라, 실제로 첫 프레임을 그린 뒤 걷는다.
+    if (typeof video.requestVideoFrameCallback === "function") video.requestVideoFrameCallback(() => reveal());
+    else requestAnimationFrame(() => requestAnimationFrame(reveal));
   }
 
   // 썸네일 모드 표시(이미지 로드되면 ready). 영상과 달리 소리/트래픽이 없다.
@@ -40580,10 +40637,25 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   // 메타 바 — 프로필 | (제목 / 채널명·인증·카테고리) | (현재 시청자 / 경과시간).
-  function renderFollowPreviewMeta(el, meta) {
+  // 헤더 자리 막대: 실제 헤더와 같은 구조에 그럴듯한 길이의 글을 넣고, 글자는 투명하게 막대로만 보인다
+  // (CSS .is-placeholder). 정보가 오면 같은 자리에 글자만 바뀌어 패널 높이가 그대로다.
+  const FOLLOW_PREVIEW_META_PLACEHOLDER = {
+    title: "방송 제목을 불러오는 중입니다",
+    channelName: "채널 이름",
+    category: "카테고리",
+    viewers: "0,000",
+  };
+  function renderFollowPreviewMetaPlaceholder(el) {
+    renderFollowPreviewMeta(el, { ...FOLLOW_PREVIEW_META_PLACEHOLDER, openAt: Date.now() }, { placeholder: true });
+  }
+
+  function renderFollowPreviewMeta(el, meta, { placeholder = false } = {}) {
     const bar = el.querySelector(".cheese-follow-preview-meta");
     if (!bar || !meta) return;
-    followPreviewState.lastMeta = meta; // 옵션 변경 시 즉시 재렌더용 보관
+    bar.classList.toggle("is-placeholder", placeholder);
+    bar.setAttribute("aria-busy", String(placeholder));
+    // 옵션 변경 시 즉시 재렌더용 보관(자리 막대는 보관하지 않는다).
+    if (!placeholder) followPreviewState.lastMeta = meta;
     const elapsed = formatLiveElapsed(meta.openAt);
     const imageUrl = meta.channelImageUrl
       ? `${meta.channelImageUrl}${meta.channelImageUrl.includes("?") ? "&" : "?"}type=f120_120_na`
@@ -40591,9 +40663,10 @@ html.cheese-sidebar-resizing div#layout-body {
     // 영상 위 시청자 뱃지(카드 레이아웃 전용 — 표시 여부는 CSS가 정한다).
     const badge = el.querySelector(".cheese-follow-preview-live-badge");
     if (badge) {
+      const viewers = placeholder ? "" : meta.viewers;
       const b = badge.querySelector("b");
-      if (b) b.textContent = meta.viewers ? `${meta.viewers}명` : "";
-      badge.classList.toggle("is-empty", !meta.viewers);
+      if (b) b.textContent = viewers ? `${viewers}명` : "";
+      badge.classList.toggle("is-empty", !viewers);
     }
     // 라이브 카드식 배치: 제목이 위 한 줄을 다 쓰고, 그 아래 프로필·채널명 / 경과시간·
     // 카테고리. 숨김 파트(cheese-fp-hide-*)는 같은 요소 클래스를 쓰므로 그대로 적용된다.
@@ -40925,9 +40998,7 @@ html.cheese-sidebar-resizing div#layout-body {
       isSessionCurrent() && followPreviewState.mediaGeneration === generation;
     // HLS가 첫 프레임을 준비하는 동안 검은 배경 대신 API의 라이브 스냅샷을 보여준다.
     // poster는 loadeddata 이후 브라우저가 실제 영상 프레임으로 자연스럽게 교체한다.
-    const poster = makeFreshFollowPreviewThumbUrl(thumb);
-    if (poster) video.poster = poster;
-    else video.removeAttribute("poster");
+    setFollowPreviewPoster(el, makeFreshFollowPreviewThumbUrl(thumb));
     // 소리 상태를 설정값으로 강제(controls로 사용자가 바꿔도 다음 미리보기에선 일관).
     // 새 채널이므로 '사용자가 직접 조작함' 표시도 함께 리셋한다.
     followPreviewUserAudioTouched = false;
@@ -40971,14 +41042,13 @@ html.cheese-sidebar-resizing div#layout-body {
       });
     }
     const onReady = () => {
-      if (isCurrent()) {
-        setFollowPreviewLoading(el, false);
-      }
+      if (isCurrent()) revealFollowPreviewVideo(el, video, isCurrent);
     };
     // 영상 로드가 끝내 실패하면 썸네일로 대체해 보여준다(빈 검은 화면 방지).
     const fallbackToThumb = () => {
       if (!isSessionCurrent()) return;
       teardownFollowPreviewMedia(video);
+      setFollowPreviewPoster(el, "");
       el.classList.add("is-thumb-only"); // 영상 숨기고 썸네일 이미지 표시
       showFollowPreviewThumb(el, thumb, channelId);
     };
@@ -41355,6 +41425,9 @@ html.cheese-sidebar-resizing div#layout-body {
     // 방금 자동 종료된 같은 채널이면 재오픈 억제(li를 벗어나야 풀림).
     if (found.channelId === followPreviewSuppressedChannelId) return;
     clearFollowPreviewOpenTimer();
+    // 기다리는(FOLLOW_PREVIEW_HOVER_DELAY_MS) 동안 방송 정보를 미리 받는다. 패널이 뜨자마자 헤더가 채워지고
+    // 영상도 그만큼 일찍 시작한다. 다른 채널로 옮기면 이 요청은 취소되고, 30초 캐시라 같은 채널은 다시 안 부른다.
+    void fetchLivePreviewData(found.channelId);
     const pathname = location.pathname;
     const tryOpen = () => {
       followPreviewState.openTimer = 0;

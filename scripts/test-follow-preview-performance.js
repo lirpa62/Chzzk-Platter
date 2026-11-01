@@ -58,10 +58,13 @@ function mediaHarness() {
     makeFreshFollowPreviewThumbUrl: (url) => url, ensureHlsLoaded: async () => true,
     fetchLivePreviewData: async () => null, showFollowPreviewThumb: () => {}, renderFollowPreviewMeta: () => {},
     document: { getElementById: () => el.isConnected ? el : null }, FOLLOW_PREVIEW_ID: "preview",
+    // 첫 프레임을 그린 뒤 겹침 썸네일을 걷는다(revealFollowPreviewVideo). 시험에서는 바로 부른다.
+    requestAnimationFrame: (callback) => callback(), setTimeout: (callback) => callback(),
   });
   for (const name of ["restoreNativeCardPreviewAudio", "clearFollowPreviewOpenTimer", "clearFollowPreviewCloseTimer",
     "clearFollowPreviewTooltipPositionTimer", "abortFollowPreviewFetch", "stopFollowPreviewElapsedTimer",
     "stopFollowPreviewViewersTimer", "stopFollowPreviewMaxLifeTimer"]) context[name] = () => {};
+  vm.runInContext(section("  function setFollowPreviewLoading(", "  // 썸네일 모드 표시"), context);
   vm.runInContext(section("  function attachFollowPreviewSource(", "  // 잠깐의 유예 후 닫기"), context);
   return { context, state, el, video, instances,
     attach: () => context.attachFollowPreviewSource(el, "fixture.m3u8", state.currentChannelId, "thumb"),
@@ -191,7 +194,7 @@ test("A-B-A metadata responses only attach the latest session and stop old media
   const requests = [], attached = [];
   let stopped = 0;
   const el = { isConnected: true, classList: classes(), dataset: {}, querySelector: () => null };
-  const state = { session: 0 };
+  const state = { session: 0, playbackCache: new Map() };
   const context = vm.createContext({ CheeseVerifiedMark, followPreviewState: state,
     followPreviewOn: true, cardLivePreviewOn: false, document: { hidden: false },
     followPreviewThumbOnly: false, followPreviewFullTitle: false, followPreviewHeaderBottom: false,
@@ -208,7 +211,8 @@ test("A-B-A metadata responses only attach the latest session and stop old media
   for (const name of ["abortFollowPreviewFetch", "stopFollowPreviewElapsedTimer", "stopFollowPreviewViewersTimer",
     "muteNativeCardPreviewForCustomPreview", "startFollowPreviewMaxLifeTimer", "applyFollowPreviewHeaderFont",
     "applyFollowPreviewHeaderVisibility", "applyFollowPreviewColors", "applyFollowPreviewHiddenParts",
-    "positionFollowPreview", "scheduleFollowPreviewTooltipPosition", "renderFollowPreviewMeta", "startFollowPreviewViewersTimer"])
+    "positionFollowPreview", "scheduleFollowPreviewTooltipPosition", "renderFollowPreviewMeta", "startFollowPreviewViewersTimer",
+    "renderFollowPreviewMetaPlaceholder", "setFollowPreviewPoster"])
     context[name] = () => {};
   vm.runInContext(section("  async function openFollowPreview(", "  // 썸네일 모드 표시"), context);
   const runs = [context.openFollowPreview({ isConnected: true }, "A"),
@@ -226,7 +230,7 @@ test("A-B-A metadata responses only attach the latest session and stop old media
 });
 
 function navigationHarness() {
-  const timers = new Map(), opened = [], listeners = [];
+  const timers = new Map(), opened = [], listeners = [], prefetched = [];
   let next = 0, closed = 0, now = 1000;
   const state = { session: 1, currentChannelId: "A", openTimer: 0, pinned: true };
   const context = vm.createContext({ CheeseVerifiedMark, followPreviewState: state,
@@ -240,6 +244,8 @@ function navigationHarness() {
     clearFollowPreviewOpenTimer: () => { timers.delete(state.openTimer); state.openTimer = 0; },
     clearFollowPreviewCloseTimer: () => {}, onFollowPreviewScroll: () => {}, scheduleCloseFollowPreview: () => {},
     openFollowPreview: (...args) => opened.push(args),
+    // 기다리는 동안 방송 정보를 미리 받는다(onFollowPreviewMouseOver).
+    fetchLivePreviewData: (id) => { prefetched.push(id); return Promise.resolve(null); },
     closeFollowPreview: () => {
       closed++; state.session++; state.currentChannelId = ""; state.pinned = false;
       timers.delete(state.openTimer); state.openTimer = 0;
@@ -253,7 +259,7 @@ function navigationHarness() {
     closest: (selector) => selector === "a[href]" ? (link ? {} : null) : (inside ? {} : null),
   });
   const event = (node = target(), x = 10, y = 20) => ({ target: node, clientX: x, clientY: y, isTrusted: true });
-  return { context, state, timers, opened, listeners, target, event, closed: () => closed,
+  return { context, state, timers, opened, listeners, prefetched, target, event, closed: () => closed,
     blocked: () => vm.runInContext("followPreviewNavigationPointer", context),
     advance: () => { now += 10000; },
     flush: () => { const pending = [...timers.values()]; timers.clear(); pending.forEach((fn) => fn()); },
@@ -265,6 +271,8 @@ test("navigation cancels pending hover and blocks replacement nodes of the click
   h.state.pinned = false; h.state.currentChannelId = "";
   h.context.onFollowPreviewMouseOver(h.event());
   assert.equal(h.timers.size, 1);
+  // 기다리는 동안(타이머가 돌기 전에) 방송 정보를 미리 받기 시작한다.
+  assert.deepEqual(h.prefetched, ["A"]);
   h.context.onFollowPreviewDocClick(h.event());
   assert.equal(h.timers.size, 0);
   assert.equal(h.closed(), 1);
