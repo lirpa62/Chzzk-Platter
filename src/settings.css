@@ -1439,6 +1439,49 @@ html.settings-tab-view .settings-item-desc {
   color: var(--popup-muted);
 }
 
+/* 긴 설명을 글머리 목록으로 나누고 핵심어를 강조한다(실시간 따라잡기 탭).
+   ⚠ 항목 설명은 label 안의 span 이라 ul 을 못 쓴다 → span 묶음도 같은 모양으로 그린다. */
+.settings-desc-points {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-desc-points > * {
+  position: relative;
+  padding-left: 12px;
+}
+
+.settings-desc-points > *::before {
+  content: "";
+  position: absolute;
+  left: 3px;
+  top: 0.68em;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.settings-desc-rich b {
+  color: var(--popup-text);
+  font-size: 1.06em;
+  font-weight: 700;
+}
+
+.settings-desc-hl {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: rgba(3, 199, 90, 0.14);
+  color: var(--popup-text);
+  font-style: normal;
+  font-weight: 600;
+}
+
 /* 세그먼트 컨트롤(따라잡기 민감도 낮음/보통/높음) */
 /* ⚠ 1fr 의 기본 최소 크기는 auto(콘텐츠 최소 너비)다. 버튼 안 설명이 길면
    열이 그만큼 벌어져 세그먼트가 설정 창 밖으로 삐져나온다.

@@ -489,6 +489,9 @@
         e.data.syncMode,
         e.data.syncAdaptive,
       );
+    // 지연이 커도 배속으로(끔·버튼만·버튼과 자동) + 즉시 이동 기준(초).
+    applySyncLongRate(e.data.syncLongRate, e.data.syncJumpLatency);
+    syncMenuFold = normalizeSyncMenuFold(e.data.syncMenuFold);
     // EQ 대역 배치(전역). 바뀌면 값 보관함을 갈아 끼우고 패널을 다시 그린다.
     if (typeof e.data.eqBandMode === "string") {
       if (applyEqBandMode(e.data.eqBandMode)) {
@@ -629,9 +632,21 @@
   // 따라잡는 동안 우리가 의도한 배속(0 = 따라잡기 아님).
   let syncIntendedRate = 0;
   const SYNC_MAX_DURATION_MS = 30000; // 안전: 최대 따라잡기 시간
+  // '지연이 커도 배속으로'는 남은 지연을 그 배속으로 따라잡는 데 드는 시간에 이만큼 여유를 더한다.
+  // ⚠ 30초 상한 그대로면 30초를 되감고 1.5배속일 때 절반(15초)만 따라잡고 멈춘다.
+  const SYNC_LONG_RATE_TIME_MARGIN = 1.5;
+  // 즉시 이동 기준 이상일 때도 배속으로 따라잡는 범위: "off" | "manual"(버튼·Shift+F) | "all"(자동 포함).
+  let syncLongRate = "off";
+  // 우클릭 메뉴 묶음을 펼쳐 둘지 { custom?: boolean, long?: boolean }. 없으면 플레이어 크기로 정한다.
+  let syncMenuFold = {};
   const SYNC_NO_PROGRESS_MS = 4000; // 이 시간 동안 지연이 의미있게 안 줄면(스톨) 중단
   const SYNC_PROGRESS_EPS_S = 0.3; // '진전'으로 인정할 최소 지연 감소(초)
-  const SYNC_JUMP_LATENCY_S = 12; // 이 지연(초) 이상이면 1.5배속 대신 라이브로 즉시 점프(시작 지연이 크면 늦춤)
+  // 이 지연(초) 이상이면 배속 대신 라이브로 즉시 점프(설정으로 6~60초, 시작 지연이 크면 늦춤)
+  const SYNC_JUMP_LATENCY_DEFAULT_S = 12;
+  const SYNC_JUMP_LATENCY_MIN_S = 6;
+  const SYNC_JUMP_LATENCY_MAX_S = 60;
+  const SYNC_JUMP_ADJUST_STEP_S = 1; // 우클릭 메뉴에서 즉시 이동 기준을 바꾸는 단위
+  let syncJumpCfgS = SYNC_JUMP_LATENCY_DEFAULT_S;
   const SYNC_CUSTOM_TARGET_MAX_S = 20; // 커스텀 목표 지연 상한(설정 화면·우클릭 메뉴 공통)
   const SYNC_CUSTOM_ENABLE_MAX_S = 30;
   const SYNC_ADJUST_STEP_S = 0.5; // 우클릭 메뉴에서 시작·목표 지연을 바꾸는 단위
@@ -6204,7 +6219,7 @@
   // 시작점'일 수 있다(비결정적: 5번 중 3번은 지연 ~30초, 2번은 3~4초).
   //
   // 처리: 재초기화가 안정돼 지연이 관측되기 시작하면, 기존 라이브 따라잡기(startSyncCatchUp)
-  // 를 한 번 발동시킨다. 이 함수가 '큰 지연(SYNC_JUMP_LATENCY_S=12초 이상)이면 라이브 엣지로
+  // 를 한 번 발동시킨다. 이 함수가 '큰 지연(즉시 이동 기준 이상)이면 라이브 엣지로
   // 즉시 점프, 그 미만이면 1.5배속으로 목표(syncCfg.target)까지 부드럽게 따라잡기'를 이미
   // 다 한다(스톨 감지·안전 시간·컨트롤 유지 포함). 직접 seek 을 만들지 않고 검증된 경로를
   // 재사용한다 → 큰 지연만 점프, 중간 지연은 배속으로 자연스럽게(화면 급전환 최소화).
@@ -8437,7 +8452,13 @@
   const syncEnableS = () => syncCfg.enable + syncAdaptBoost;
   // 이 지연 이상이면 배속 대신 라이브로 바로 옮긴다. 시작 지연을 크게 잡은 사용자(커스텀 목표 20초까지)는
   // 그만큼 늦춘다 — 고정 12초면 시작 지연 12초 이상에서 자동이 영영 발동하지 않았다(지연 ≥ 시작 && < 12).
-  const syncJumpLatencyS = () => Math.max(SYNC_JUMP_LATENCY_S, syncEnableS() + 4);
+  const syncJumpLatencyS = () => Math.max(syncJumpCfgS, syncEnableS() + 4);
+  // 이 경로(manual=버튼·Shift+F, auto=자동 따라잡기)가 즉시 이동 기준 이상에서도 배속을 쓰는가.
+  // 라이브 첫 진입·화질 전환 직후 따라잡기는 밀린 장면을 볼 이유가 없어 늘 즉시 이동한다.
+  const syncLongRateFor = (source) =>
+    SYNC_MODE !== "jump" &&
+    ((source === "manual" && syncLongRate !== "off") ||
+      (source === "auto" && syncLongRate === "all"));
   // 배속 중 디코딩이 못 따라가 멈춘 방송: 배속 대신 받아 둔 구간 안에서 건너뛴다(새 방송에서 되돌림).
   let syncSkipMode = false;
   const syncTargetS = () =>
@@ -9889,9 +9910,10 @@
         : "실시간 따라잡기";
     } else if (
       Number.isFinite(lat) &&
-      (SYNC_MODE === "jump" || lat >= syncJumpLatencyS())
+      (SYNC_MODE === "jump" || (lat >= syncJumpLatencyS() && !syncLongRateFor("manual")))
     ) {
       // 점프 모드는 항상 '이동'이라고 알린다(배속으로 서서히 줄지 않으므로).
+      // '지연이 커도 배속으로'를 켜면 버튼은 배속으로 따라잡으므로 이동이라 하지 않는다.
       text = `라이브로 이동 (지연 ${formatLatency(lat)})`;
     } else {
       text = Number.isFinite(lat)
@@ -9952,7 +9974,7 @@
 
     // 라이브 최초 진입 1회: 쿨다운/사용자 seek 차단을 무시하고 따라잡는다. 지연이
     // 측정되어 판단이 끝나면 플래그를 소진한다(임계 미만이면 발동 없이 소진). 평소
-    // 자동 로직과 달리 점프 임계(SYNC_JUMP_LATENCY_S) 이상도 발동시킨다 — 진입 직후
+    // 자동 로직과 달리 점프 임계(syncJumpLatencyS) 이상도 발동시킨다 — 진입 직후
     // 큰 지연은 '과거를 보는 중'이 아니라 단순 진입 지연이므로 라이브로 끌어온다.
     if (autoOn && syncFreshLiveEntry) {
       if (Date.now() > freshEntryDeadline) {
@@ -9979,7 +10001,7 @@
         SYNC_AUTO_COOLDOWN_MAX_MS,
         syncAutoCooldownMs * 2,
       );
-      startSyncCatchUp();
+      startSyncCatchUp({ source: "auto" });
       return;
     }
 
@@ -10044,6 +10066,27 @@
     syncAutoCooldownMs = SYNC_AUTO_COOLDOWN_BASE_MS;
     resetSyncAdapt();
     updateSyncButtonState();
+  }
+
+  // 즉시 이동 기준은 정수 초(6~60). 이상한 값은 기본 12초.
+  function normalizeSyncJumpLatency(value) {
+    const n = Math.round(Number(value));
+    if (!Number.isFinite(n)) return SYNC_JUMP_LATENCY_DEFAULT_S;
+    return Math.min(SYNC_JUMP_LATENCY_MAX_S, Math.max(SYNC_JUMP_LATENCY_MIN_S, n));
+  }
+
+  function normalizeSyncMenuFold(value) {
+    const out = {};
+    for (const key of ["custom", "long"]) {
+      if (typeof value?.[key] === "boolean") out[key] = value[key];
+    }
+    return out;
+  }
+
+  // '지연이 커도 배속으로' 범위 + 즉시 이동 기준. content.js 브리지·우클릭 메뉴에서 호출.
+  function applySyncLongRate(mode, jumpLatency) {
+    syncLongRate = mode === "manual" || mode === "all" ? mode : "off";
+    syncJumpCfgS = normalizeSyncJumpLatency(jumpLatency);
   }
 
   // 따라잡기 배속 + 쿨다운 튜닝 적용. content.js 브리지에서 호출.
@@ -10138,11 +10181,12 @@
     return true;
   }
 
+  // 버튼 클릭·Shift+F(수동)만 이 경로를 쓴다. 자동 따라잡기는 startSyncCatchUp({ source: "auto" }) 를 직접 부른다.
   function toggleSyncCatchUp() {
     if (syncCatchUp) {
       stopSyncCatchUp();
     } else {
-      startSyncCatchUp();
+      startSyncCatchUp({ source: "manual" });
     }
   }
 
@@ -10476,7 +10520,7 @@
     true,
   );
 
-  function startSyncCatchUp() {
+  function startSyncCatchUp({ source = "entry" } = {}) {
     if (syncCatchUp) return;
     const core = findCorePlayer();
     const video = findVideo();
@@ -10485,8 +10529,11 @@
     if (!Number.isFinite(lat) || lat < syncCfg.enable) return;
 
     // 설정이 '즉시 점프'면 지연 크기와 무관하게 바로 라이브 엣지로 당긴다.
-    // 지연이 크면(타임머신 등) 배속 모드에서도 점프가 유일한 현실적 수단이다.
-    if (SYNC_MODE === "jump" || lat >= syncJumpLatencyS()) {
+    // 지연이 크면(타임머신 등) 배속 모드에서도 점프한다 — 오래 빨라지지 않게.
+    // 단 '지연이 커도 배속으로'가 이 경로(버튼, 또는 자동까지)에 켜져 있으면 끝까지 배속으로 따라잡는다
+    // (되감은 장면을 빠르게 다시 보며 돌아오는 쓰임). 진전·버퍼·배속 변경 안전장치는 그대로다.
+    const longRate = syncLongRateFor(source) && lat >= syncJumpLatencyS();
+    if (SYNC_MODE === "jump" || (lat >= syncJumpLatencyS() && !longRate)) {
       jumpToLiveEdge(core, video);
       return;
     }
@@ -10510,6 +10557,13 @@
       video,
       bestLat: lat, // 지금까지 본 최저 지연
       lastProgressAt: now, // 최저 지연이 의미있게 갱신된 마지막 시각
+      // 최대 따라잡기 시간. 큰 지연을 배속으로 따라잡을 때는 남은 지연에 맞춰 늘린다.
+      maxDurationMs: longRate
+        ? Math.max(
+          SYNC_MAX_DURATION_MS,
+          ((lat - syncTargetS()) / Math.max(0.1, SYNC_RATE - 1)) * 1000 * SYNC_LONG_RATE_TIME_MARGIN,
+        )
+        : SYNC_MAX_DURATION_MS,
     };
     // 따라잡는 동안 재생바가 사라지지 않게 유지(지연 숫자 호버 확인 가능).
     const player = findPlayer();
@@ -10555,13 +10609,16 @@
       // 목표에 닿았으면 그 직후의 버퍼링을 지켜본다(나면 이 방송은 기준을 늦춘다).
       if (Number.isFinite(cur) && cur <= syncTargetS()) {
         syncAdaptWatch = { video, until: tnow + SYNC_ADAPT_WATCH_MS };
+        // 되감은 뒤 배속으로 라이브에 닿았으면 되감기 보호(치지직 라이브 끝 강제 이동 막기)를 푼다.
+        // 즉시 이동은 jumpToLiveEdge 가 푼다. 안 풀면 그 뒤 지연을 치지직이 바로잡지 못한다.
+        unlockHlsForRewind();
         stopSyncCatchUp();
         return;
       }
       // 측정 불가 / 안전 시간 초과 / 진전 없음(스톨) / 사용자 속도 변경 시 종료.
       if (
         cur == null ||
-        elapsed > SYNC_MAX_DURATION_MS ||
+        elapsed > syncCatchUp.maxDurationMs ||
         stalled ||
         // ⚠ '배속이 우리 값과 다르다'만 보면 다른 확장(VSC 등)이 값을 조금
         //    바꿔도 즉시 중단됐다. 사용자가 '느리게' 돌린 경우에만 중단하고,
@@ -10778,12 +10835,29 @@
 
   // 따라잡기 버튼 클릭 위임.
   document.addEventListener("click", (e) => {
+    // 묶음 접기·펴기(메뉴는 닫지 않는다)
+    const foldHead = e.target.closest?.(`#${SYNC_MENU_ID} [data-sync-fold]`);
+    if (foldHead) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleSyncMenuFold(foldHead);
+      return;
+    }
     // 시작·목표 지연 조절(메뉴는 닫지 않는다)
     const adjust = e.target.closest?.(`#${SYNC_MENU_ID} [data-sync-adjust]`);
     if (adjust) {
       e.preventDefault();
       e.stopPropagation();
-      adjustSyncCustom(adjust.dataset.syncAdjust, Number(adjust.dataset.delta));
+      if (adjust.dataset.syncAdjust === "jump") adjustSyncJumpLatency(Number(adjust.dataset.delta));
+      else adjustSyncCustom(adjust.dataset.syncAdjust, Number(adjust.dataset.delta));
+      return;
+    }
+    // 지연이 클 때 배속 범위(메뉴는 닫지 않는다)
+    const longRateItem = e.target.closest?.(`#${SYNC_MENU_ID} [data-sync-long-rate]`);
+    if (longRateItem) {
+      e.preventDefault();
+      e.stopPropagation();
+      setSyncLongRate(longRateItem.dataset.syncLongRate);
       return;
     }
     // 메뉴 항목 클릭(자동 토글)
@@ -11086,18 +11160,62 @@
       : "";
     // 시작·목표 지연을 바로 바꾼다(설정 화면까지 가지 않게). 바꾸면 민감도가 '커스텀' 으로 저장된다.
     const presetName = { low: "낮음", normal: "보통", high: "높음", custom: "커스텀" }[syncPresetKey] || "";
-    const adjustRow = (field, label, value) =>
+    const adjustRow = (field, label, value, step = SYNC_ADJUST_STEP_S) =>
       `<div class="cheese-sync-adjust-row">` +
       `<span class="cheese-sync-adjust-name">${label}</span>` +
-      `<button type="button" class="cheese-sync-adjust-btn" data-sync-adjust="${field}" data-delta="-${SYNC_ADJUST_STEP_S}" aria-label="${label} ${SYNC_ADJUST_STEP_S}초 줄이기">−</button>` +
+      `<button type="button" class="cheese-sync-adjust-btn" data-sync-adjust="${field}" data-delta="-${step}" aria-label="${label} ${step}초 줄이기">−</button>` +
       `<span class="cheese-sync-adjust-value" data-sync-adjust-value="${field}">${formatSyncSeconds(value)}</span>` +
-      `<button type="button" class="cheese-sync-adjust-btn" data-sync-adjust="${field}" data-delta="${SYNC_ADJUST_STEP_S}" aria-label="${label} ${SYNC_ADJUST_STEP_S}초 늘리기">+</button>` +
+      `<button type="button" class="cheese-sync-adjust-btn" data-sync-adjust="${field}" data-delta="${step}" aria-label="${label} ${step}초 늘리기">+</button>` +
       `</div>`;
-    const adjustItems =
-      `<p class="cheese-sync-menu-label">따라잡기 기준${presetName ? ` · ${presetName}` : ""}</p>` +
+    // 접는 묶음. 머리줄에 지금 값을 함께 보여 접어 두어도 상태를 안다. 저장한 적이 없으면 펼쳐 그린 뒤
+    // 플레이어에 다 들어가지 않을 때 아래에서 접는다(applySyncMenuDefaultFold).
+    const foldSection = (key, label, summary, body) => {
+      const open = syncMenuFold[key] !== false;
+      return (
+        `<div class="cheese-sync-fold" data-sync-fold-section="${key}">` +
+        `<button type="button" class="cheese-sync-fold-head" data-sync-fold="${key}" aria-expanded="${open}">` +
+        `<svg class="cheese-sync-fold-chevron" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 1.8 6.7 5 3.5 8.2"/></svg>` +
+        `<span class="cheese-sync-fold-name">${label}</span>` +
+        `<span class="cheese-sync-fold-summary">${summary}</span></button>` +
+        `<div class="cheese-sync-fold-body"${open ? "" : " hidden"}>${body}</div></div>`
+      );
+    };
+    const adjustItems = foldSection(
+      "custom",
+      "따라잡기 기준",
+      `${presetName ? `${presetName} · ` : ""}${formatSyncSeconds(syncCfg.enable).replace("초", "")}→${formatSyncSeconds(syncCfg.target)}`,
       adjustRow("enable", "시작 지연", syncCfg.enable) +
-      adjustRow("target", "목표 지연", syncCfg.target) +
-      `<p class="cheese-sync-menu-hint cheese-sync-adjust-hint">바꾸면 민감도가 ‘커스텀’으로 저장됩니다.</p>`;
+        adjustRow("target", "목표 지연", syncCfg.target) +
+        `<p class="cheese-sync-menu-hint cheese-sync-adjust-hint">바꾸면 민감도가 ‘커스텀’으로 저장됩니다.</p>`,
+    );
+    // 지연이 클 때(즉시 이동 기준 이상): 기준 조절 + 배속을 쓸 범위(한 줄 세 칸). 즉시 이동 방식이면 늘 이동이라 뺀다.
+    const jumpFloored = syncJumpLatencyS() > syncJumpCfgS;
+    const longRateModes = [
+      ["off", "바로 이동", "라이브로 바로 이동"],
+      ["manual", "버튼만 배속", "따라잡기 버튼·Shift+F 는 끝까지 배속으로"],
+      ["all", "자동도 배속", "버튼과 자동 따라잡기 모두 끝까지 배속으로"],
+    ];
+    const longRateName = longRateModes.find(([mode]) => mode === syncLongRate)?.[1] || "";
+    const longRateItems =
+      SYNC_MODE === "jump"
+        ? ""
+        : foldSection(
+          "long",
+          "지연이 클 때",
+          `${formatSyncSeconds(syncJumpLatencyS())} · ${longRateName}`,
+          adjustRow("jump", "즉시 이동 기준", syncJumpCfgS, SYNC_JUMP_ADJUST_STEP_S) +
+            (jumpFloored
+              ? `<p class="cheese-sync-menu-hint cheese-sync-adjust-hint">시작 지연 + 4초인 ${formatSyncSeconds(syncJumpLatencyS())}가 적용됩니다.</p>`
+              : "") +
+            `<div class="cheese-sync-seg" role="radiogroup" aria-label="즉시 이동 기준 이상일 때">` +
+            longRateModes
+              .map(
+                ([mode, label, title]) =>
+                  `<button type="button" class="cheese-sync-seg-btn" data-sync-long-rate="${mode}" role="radio" aria-checked="${syncLongRate === mode}" title="${title}">${label}</button>`,
+              )
+              .join("") +
+            `</div>`,
+        );
     menu.innerHTML = `
       <button type="button" class="cheese-sync-menu-item" data-sync-auto role="menuitemcheckbox" aria-checked="${autoSyncEnabled}">
         <span class="cheese-sync-menu-check" aria-hidden="true">${autoSyncEnabled ? "✓" : ""}</span>
@@ -11105,13 +11223,18 @@
       </button>
       ${channelItems}
       ${adjustItems}
+      ${longRateItems}
       <p class="cheese-sync-menu-hint">지연이 ${syncEnableS()}초를 넘으면 자동으로 따라잡습니다.<br>타임머신으로 과거를 볼 땐 자동 따라잡기를 멈춥니다.${adaptNote}${skipNote}</p>`;
     root.appendChild(menu);
     // 버튼 위쪽에 배치(재생바 위로 뜨도록). 아이콘 오른쪽 끝 기준에서 조금 더
     // 오른쪽(-12px)·살짝 더 위(+14px)로.
     const rootRect = root.getBoundingClientRect();
     const btnRect = btn.getBoundingClientRect();
-    menu.style.bottom = `${rootRect.bottom - btnRect.top + 14}px`;
+    const bottom = rootRect.bottom - btnRect.top + 14;
+    menu.style.bottom = `${bottom}px`;
+    // 항목이 늘어 작은 플레이어에서는 위로 넘친다 → 플레이어 안에 맞추고 나머지는 스크롤.
+    menu.style.maxHeight = `${Math.max(160, root.clientHeight - bottom - 8)}px`;
+    applySyncMenuDefaultFold(menu);
     let right = rootRect.right - btnRect.right - 100;
     right = Math.max(
       8,
@@ -11119,6 +11242,37 @@
     );
     menu.style.right = `${right}px`;
     keepControlsVisible(root, "sync-menu");
+  }
+
+  function setSyncMenuFoldOpen(menu, key, open) {
+    const head = menu.querySelector?.(`[data-sync-fold="${key}"]`);
+    const body = head?.nextElementSibling;
+    if (!head || !body) return;
+    head.setAttribute("aria-expanded", String(open));
+    body.hidden = !open;
+  }
+
+  // 접고 편 적이 없는 묶음은 메뉴가 플레이어에 다 들어가지 않을 때만 접는다(위 묶음부터).
+  function applySyncMenuDefaultFold(menu) {
+    for (const key of ["custom", "long"]) {
+      if (!(menu.scrollHeight > menu.clientHeight)) return;
+      if (typeof syncMenuFold[key] === "boolean") continue;
+      setSyncMenuFoldOpen(menu, key, false);
+    }
+  }
+
+  // 머리줄을 누르면 그 자리에서 접고 펴고(다시 그리지 않아 스크롤 위치 유지), 상태를 저장한다.
+  function toggleSyncMenuFold(head) {
+    const key = head.dataset.syncFold;
+    if (key !== "custom" && key !== "long") return;
+    const open = head.getAttribute("aria-expanded") !== "true";
+    const menu = document.getElementById(SYNC_MENU_ID);
+    if (menu) setSyncMenuFoldOpen(menu, key, open);
+    syncMenuFold = { ...syncMenuFold, [key]: open };
+    window.postMessage(
+      { source: "cheese-audio-mixer", type: "save-sync-menu-fold", fold: syncMenuFold },
+      BRIDGE_ORIGIN,
+    );
   }
 
   function formatSyncSeconds(value) {
@@ -11146,8 +11300,40 @@
       { source: "cheese-audio-mixer", type: "save-sync-custom", custom: next },
       BRIDGE_ORIGIN,
     );
+    reopenSyncMenu();
+  }
+
+  // 우클릭 메뉴의 즉시 이동 기준 조절. 1초 단위로 바꿔 적용·저장한다.
+  function adjustSyncJumpLatency(delta) {
+    if (!Number.isFinite(delta) || delta === 0) return;
+    const next = normalizeSyncJumpLatency(syncJumpCfgS + delta);
+    if (next === syncJumpCfgS) return;
+    applySyncLongRate(syncLongRate, next);
+    window.postMessage(
+      { source: "cheese-audio-mixer", type: "save-sync-long-rate", mode: syncLongRate, jumpLatency: next },
+      BRIDGE_ORIGIN,
+    );
+    reopenSyncMenu();
+  }
+
+  function setSyncLongRate(mode) {
+    applySyncLongRate(mode, syncJumpCfgS);
+    window.postMessage(
+      { source: "cheese-audio-mixer", type: "save-sync-long-rate", mode: syncLongRate, jumpLatency: syncJumpCfgS },
+      BRIDGE_ORIGIN,
+    );
+    reopenSyncMenu();
+  }
+
+  // 값을 바꾼 뒤 메뉴를 같은 자리에 다시 그린다(열려 있을 때만). 스크롤 위치도 그대로 둔다.
+  function reopenSyncMenu() {
     const btn = document.querySelector(`.${SYNC_BUTTON_CLASS}`);
-    if (btn && document.getElementById(SYNC_MENU_ID)) openSyncMenu(btn);
+    const menu = document.getElementById(SYNC_MENU_ID);
+    if (!btn || !menu) return;
+    const scrollTop = menu.scrollTop || 0;
+    openSyncMenu(btn);
+    const next = document.getElementById(SYNC_MENU_ID);
+    if (next && scrollTop) next.scrollTop = scrollTop;
   }
 
   function closeSyncMenu() {

@@ -785,6 +785,25 @@
   // 버퍼링이 나면 그 방송의 따라잡기 기준을 0.5초씩 늦추기(기본 ON).
   const SYNC_ADAPTIVE_KEY = "cheeseSyncAdaptive";
   let syncAdaptive = true;
+  // 지연이 즉시 이동 기준 이상이어도 배속으로 따라잡는 범위: "off"(기본) | "manual"(버튼) | "all"(자동 포함).
+  const SYNC_LONG_RATE_KEY = "cheeseSyncLongRate";
+  let syncLongRate = "off";
+  const normalizeSyncLongRate = (v) => (v === "manual" || v === "all" ? v : "off");
+  // 따라잡기 버튼 우클릭 메뉴 묶음을 펼쳐 둘지 { custom?, long? }(없으면 플레이어 크기로 정한다).
+  const SYNC_MENU_FOLD_KEY = "cheeseSyncMenuFold";
+  let syncMenuFold = {};
+  const normalizeSyncMenuFold = (v) => {
+    const out = {};
+    for (const key of ["custom", "long"]) if (typeof v?.[key] === "boolean") out[key] = v[key];
+    return out;
+  };
+  // 즉시 이동 기준(초, 6~60 정수, 기본 12).
+  const SYNC_JUMP_LATENCY_KEY = "cheeseSyncJumpLatency";
+  let syncJumpLatency = 12;
+  const normalizeSyncJumpLatency = (v) => {
+    const n = Math.round(Number(v));
+    return Number.isFinite(n) ? Math.min(60, Math.max(6, n)) : 12;
+  };
   // 오디오 믹서 '항상 켜기'(전역). MAIN world(audioMixer)에 함께 전달.
   const MIXER_ALWAYS_ON_KEY = "cheeseMixerAlwaysOn";
   const MIXER_DEFAULT_ON_KEY = "cheeseMixerDefaultOn";
@@ -55343,6 +55362,9 @@ html.cheese-sidebar-resizing div#layout-body {
         syncCooldownEnabled, // 자동 따라잡기 쿨다운 on/off
         syncCooldownCustom, // {base,max}(초) 또는 null
         syncAdaptive, // 버퍼링 시 기준 자동 늦추기 on/off
+        syncLongRate, // 지연이 커도 배속으로(끔·버튼만·버튼과 자동)
+        syncJumpLatency, // 즉시 이동 기준(초)
+        syncMenuFold, // 우클릭 메뉴 묶음 펼침 상태
         mixerAlwaysOn, // 오디오 믹서 항상 켜기(전역)
         mixerDefaultOn, // 오디오 믹서 기본 켜짐(전역)
         // 체크된 시작 옵션은 첫 목표만 적용한다. 그 뒤부터 전역 자동 고정 설정을
@@ -55451,6 +55473,9 @@ html.cheese-sidebar-resizing div#layout-body {
     SYNC_COOLDOWN_ENABLED_KEY,
     SYNC_COOLDOWN_CUSTOM_KEY,
     SYNC_ADAPTIVE_KEY,
+    SYNC_LONG_RATE_KEY,
+    SYNC_JUMP_LATENCY_KEY,
+    SYNC_MENU_FOLD_KEY,
     MIXER_ALWAYS_ON_KEY,
     MIXER_DEFAULT_ON_KEY,
     MAX_QUALITY_KEY,
@@ -55755,6 +55780,9 @@ html.cheese-sidebar-resizing div#layout-body {
       syncModeValue = normalizeSyncMode(data?.[SYNC_MODE_KEY]);
       syncCooldownEnabled = data?.[SYNC_COOLDOWN_ENABLED_KEY] !== false; // 기본 ON
       syncAdaptive = data?.[SYNC_ADAPTIVE_KEY] !== false; // 기본 ON
+      syncLongRate = normalizeSyncLongRate(data?.[SYNC_LONG_RATE_KEY]); // 기본 끔
+      syncJumpLatency = normalizeSyncJumpLatency(data?.[SYNC_JUMP_LATENCY_KEY]);
+      syncMenuFold = normalizeSyncMenuFold(data?.[SYNC_MENU_FOLD_KEY]);
       syncCooldownCustom = normalizeSyncCooldownCustom(
         data?.[SYNC_COOLDOWN_CUSTOM_KEY],
       );
@@ -55856,6 +55884,15 @@ html.cheese-sidebar-resizing div#layout-body {
       }
       if (changes[SYNC_ADAPTIVE_KEY]) {
         syncAdaptive = changes[SYNC_ADAPTIVE_KEY].newValue !== false;
+      }
+      if (changes[SYNC_LONG_RATE_KEY]) {
+        syncLongRate = normalizeSyncLongRate(changes[SYNC_LONG_RATE_KEY].newValue);
+      }
+      if (changes[SYNC_JUMP_LATENCY_KEY]) {
+        syncJumpLatency = normalizeSyncJumpLatency(changes[SYNC_JUMP_LATENCY_KEY].newValue);
+      }
+      if (changes[SYNC_MENU_FOLD_KEY]) {
+        syncMenuFold = normalizeSyncMenuFold(changes[SYNC_MENU_FOLD_KEY].newValue);
       }
       if (changes[SYNC_COOLDOWN_CUSTOM_KEY]) {
         syncCooldownCustom = normalizeSyncCooldownCustom(
@@ -56821,6 +56858,9 @@ html.cheese-sidebar-resizing div#layout-body {
         changes[SYNC_COOLDOWN_ENABLED_KEY] ||
         changes[SYNC_COOLDOWN_CUSTOM_KEY] ||
         changes[SYNC_ADAPTIVE_KEY] ||
+        changes[SYNC_LONG_RATE_KEY] ||
+        changes[SYNC_JUMP_LATENCY_KEY] ||
+        changes[SYNC_MENU_FOLD_KEY] ||
         changes[MIXER_ALWAYS_ON_KEY] ||
         changes[MIXER_DEFAULT_ON_KEY] ||
         changes[MAX_QUALITY_KEY] ||
@@ -58616,6 +58656,22 @@ html.cheese-sidebar-resizing div#layout-body {
       ) return;
       void chrome.storage.local
         .set({ [SYNC_PRESET_KEY]: "custom", [SYNC_CUSTOM_KEY]: { enable, target } })
+        .catch(() => {});
+      return;
+    }
+    // 우클릭 메뉴의 '지연이 클 때'(배속 범위·즉시 이동 기준)
+    if (data.type === "save-sync-long-rate") {
+      void chrome.storage.local
+        .set({
+          [SYNC_LONG_RATE_KEY]: normalizeSyncLongRate(data.mode),
+          [SYNC_JUMP_LATENCY_KEY]: normalizeSyncJumpLatency(data.jumpLatency),
+        })
+        .catch(() => {});
+      return;
+    }
+    if (data.type === "save-sync-menu-fold") {
+      void chrome.storage.local
+        .set({ [SYNC_MENU_FOLD_KEY]: normalizeSyncMenuFold(data.fold) })
         .catch(() => {});
       return;
     }

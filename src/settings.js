@@ -355,6 +355,10 @@
     "cheeseSyncMode",
     "cheeseSyncCooldownEnabled",
     "cheeseSyncAdaptive",
+    // 수동 따라잡기는 지연이 커도 배속으로(기본 끔)
+    "cheeseSyncLongRate",
+    "cheeseSyncJumpLatency",
+    "cheeseSyncMenuFold",
     "cheeseSyncCooldownCustom",
     "cheeseVideoFilterAlwaysOn",
     "cheeseVideoFilterDefaultOn",
@@ -13801,6 +13805,50 @@
         cachedStorageSet({ [SYNC_MODE_KEY]: v });
       } catch {}
     });
+  });
+
+  // ── 지연이 클 때: 배속 범위(끔·버튼만·버튼과 자동, 기본 끔) + 즉시 이동 기준(6~60초, 기본 12) ──
+  const SYNC_LONG_RATE_KEY = "cheeseSyncLongRate";
+  const SYNC_JUMP_LATENCY_KEY = "cheeseSyncJumpLatency";
+  const SYNC_LONG_RATE_ALLOWED = ["off", "manual", "all"];
+  const syncLongRateButtons = Array.from(
+    document.querySelectorAll("[data-sync-long-rate]"),
+  );
+  const syncJumpLatencyInput = document.getElementById("syncJumpLatency");
+  function reflectSyncLongRate(v) {
+    const val = SYNC_LONG_RATE_ALLOWED.includes(v) ? v : "off";
+    syncLongRateButtons.forEach((btn) => {
+      const active = btn.dataset.syncLongRate === val;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-checked", String(active));
+    });
+  }
+  const normalizeJumpLatency = (v) => Math.round(clamp(v, 6, 60, 12));
+  (async () => {
+    try {
+      const d = await cachedStorageGet([SYNC_LONG_RATE_KEY, SYNC_JUMP_LATENCY_KEY]);
+      reflectSyncLongRate(d?.[SYNC_LONG_RATE_KEY]);
+      if (syncJumpLatencyInput)
+        syncJumpLatencyInput.value = String(normalizeJumpLatency(d?.[SYNC_JUMP_LATENCY_KEY]));
+    } catch {
+      reflectSyncLongRate("off");
+    }
+  })();
+  syncLongRateButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const v = btn.dataset.syncLongRate;
+      reflectSyncLongRate(v);
+      try {
+        cachedStorageSet({ [SYNC_LONG_RATE_KEY]: v });
+      } catch {}
+    });
+  });
+  syncJumpLatencyInput?.addEventListener("change", () => {
+    const v = normalizeJumpLatency(syncJumpLatencyInput.value);
+    syncJumpLatencyInput.value = String(v);
+    try {
+      cachedStorageSet({ [SYNC_JUMP_LATENCY_KEY]: v });
+    } catch {}
   });
 
   const SYNC_RATE_KEY = "cheeseSyncRate";

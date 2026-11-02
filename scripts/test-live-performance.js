@@ -206,7 +206,7 @@ test("reused rows and newly added wrappers are still captured", () => {
 });
 
 function syncHarness() {
-  const video = { playbackRate: 1, isConnected: true, paused: false, readyState: 4 };
+  const video = { playbackRate: 1, isConnected: true, paused: false, readyState: 4, addEventListener() {}, removeEventListener() {} };
   let latency = 5;
   let reads = 0;
   let writes = 0;
@@ -232,6 +232,17 @@ function syncHarness() {
     keepControlsVisible() {},
     releaseControlsVisible() {},
     updateSyncButtonState() {},
+    syncTargetS: () => 2,
+    syncJumpLatencyS: () => 12,
+    syncLongRateFor: () => false,
+    syncSkipMode: false,
+    syncBufferAhead: () => 10,
+    isSyncBufferStarved: () => false,
+    raiseSyncAdapt() {},
+    unlockHlsForRewind() {},
+    SYNC_MIN_BUFFER_AHEAD_S: 0.5,
+    SYNC_ADAPT_WATCH_MS: 10000,
+    syncAdaptWatch: null,
   });
   const constants = mixer.match(/^  const SYNC_(?:CATCH_UP_CHECK_MS|MAX_DURATION_MS|NO_PROGRESS_MS|PROGRESS_EPS_S|JUMP_LATENCY_S) = .*$/gm);
   vm.runInContext(constants.join("\n"), clock.context);
