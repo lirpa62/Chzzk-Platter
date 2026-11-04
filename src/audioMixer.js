@@ -3983,7 +3983,19 @@
   // ⚠ 이 표시가 있어야 '우리가 억지로 남긴 클래스' 와 '원래 켜져 있던 클래스' 를
   //   구분해 안전하게 정리할 수 있다. 전역 boolean 하나면 플레이어가 바뀔 때
   //   상태가 섞인다.
-  const controlsRestoredByUs = new WeakMap(); // player -> true
+  const controlsRestoredByUs = new WeakMap(); // player -> 마지막으로 되살린 시각(performance.now)
+  // 잡고 있는 동안 플레이어 위에서 포인터가 마지막으로 움직인 시각. 되살린 뒤 움직였다면
+  // 치지직이 숨김 타이머를 다시 돌리고 있다.
+  let controlsPointerMovedAt = 0;
+  document.addEventListener(
+    "pointermove",
+    (e) => {
+      if (controlsRoot && controlsRoot.contains(e.target)) {
+        controlsPointerMovedAt = performance.now();
+      }
+    },
+    { capture: true, passive: true },
+  );
 
   function keepControlsVisible(root, reason = "panel") {
     controlsHolders.add(reason);
@@ -3994,7 +4006,7 @@
       controlsObserver = new MutationObserver(() => {
         if (controlsRoot && !controlsRoot.classList.contains(CONTROLS_CLASS)) {
           // 치지직이 지운 것을 되돌린다 — 나중에 정리할 수 있게 표시해 둔다.
-          controlsRestoredByUs.set(controlsRoot, true);
+          controlsRestoredByUs.set(controlsRoot, performance.now());
           controlsRoot.classList.add(CONTROLS_CLASS);
         }
       });
@@ -4004,19 +4016,32 @@
       });
     }
     if (!root.classList.contains(CONTROLS_CLASS)) {
-      controlsRestoredByUs.set(root, true);
+      controlsRestoredByUs.set(root, performance.now());
       root.classList.add(CONTROLS_CLASS);
     }
   }
 
-  function releaseControlsVisible(reason = "panel") {
+  // pointerLeft: 포인터가 플레이어를 벗어난 것을 확인한 호출(휠 볼륨 이탈).
+  function releaseControlsVisible(reason = "panel", { pointerLeft = false } = {}) {
     controlsHolders.delete(reason);
     if (controlsHolders.size > 0) return; // 아직 유지를 원하는 사유가 남음
+    const root = controlsRoot;
     if (controlsObserver) {
       controlsObserver.disconnect();
       controlsObserver = null;
     }
     controlsRoot = null;
+    // 우리가 붙인(되살린) 클래스는 치지직이 다시 떼지 않는다. 치지직은 플레이어 위에서
+    // 포인터가 움직일 때만 숨김 타이머를 돌리므로, 포인터가 밖에 있거나 가만히 있으면
+    // 자동 따라잡기가 끝난 뒤에도 재생바가 계속 떠 있었다. 되살린 뒤 포인터가 움직이지
+    // 않았다면 숨김까지 돌려준다. 움직였다면 치지직 타이머가 이어받는다.
+    const restoredAt = root && controlsRestoredByUs.get(root);
+    if (!restoredAt) return;
+    if (!pointerLeft && controlsPointerMovedAt > restoredAt) return;
+    // 되감기 바 호버·말풍선 유지 중이면 그쪽이 컨트롤을 원한다.
+    if (seekBarHovered || seekBarDragging || controlsKeepAlive) return;
+    controlsRestoredByUs.delete(root);
+    root.classList.remove(CONTROLS_CLASS);
   }
 
   let refreshingPanel = false;
@@ -11674,13 +11699,7 @@
       nativeWheelControlsReleaseTimer = 0;
     }
     if (!controlsHolders.has(NATIVE_WHEEL_CONTROLS_HOLDER)) return;
-    releaseControlsVisible(NATIVE_WHEEL_CONTROLS_HOLDER);
-    if (controlsHolders.size > 0) return; // 다른 사유가 컨트롤을 잡고 있다
-    if (!player || !controlsRestoredByUs.get(player)) return;
-    controlsRestoredByUs.delete(player);
-    // 되감기 바 호버 중이면 그쪽 로직이 컨트롤을 유지해야 한다.
-    if (seekBarHovered || seekBarDragging) return;
-    player.classList.remove(CONTROLS_CLASS);
+    releaseControlsVisible(NATIVE_WHEEL_CONTROLS_HOLDER, { pointerLeft: !!player });
   }
 
   // 포인터가 플레이어 밖으로 실제로 나갔을 때만 정리한다(자식 간 이동 제외).

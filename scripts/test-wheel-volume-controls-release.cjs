@@ -138,6 +138,7 @@ const cleanup = () => {
       window.controlsHolders=new Set();
       window.controlsRestoredByUs=new WeakMap();
       window.seekBarHovered=false; window.seekBarDragging=false;
+      window.controlsKeepAlive=false; window.controlsPointerMovedAt=0;
       window.findPlayer=()=>document.getElementById('P');
       window.eventTargetElement=(t)=>t instanceof Element?t:null;
       window.playerOfEventTarget=(t)=>{const el=window.eventTargetElement(t);
@@ -397,23 +398,89 @@ const cleanup = () => {
     ok(s.oldHasClass === true, "이전 플레이어를 임의로 바꾸지 않는다");
   }
 
+  console.log("\n[자동 따라잡기] 끝나면 우리가 띄운 컨트롤을 내린다");
+  {
+    // 포인터가 밖이고 컨트롤이 숨은 상태에서 자동 따라잡기가 컨트롤을 띄운다.
+    // ⚠ 고치기 전에는 끝난 뒤에도 클래스가 남아, 마우스를 올렸다 빼야 내려갔다.
+    await setup();
+    await chzzkHide();
+    await ev(`keepControlsVisible(document.getElementById('P'), 'sync')`);
+    ok((await state()).controls === true, "따라잡는 동안 컨트롤을 띄운다");
+    await chzzkHide(); // 치지직이 숨기려 해도 유지
+    await wait(30);
+    ok((await state()).controls === true, "치지직이 숨겨도 되살린다");
+    await ev(`releaseControlsVisible('sync')`);
+    const fin = await state();
+    ok(fin.controls === false, `끝나면 내린다 (${fin.controls})`);
+    ok(fin.bar === false, "되감기 바도 내려간다");
+    ok(fin.obs === false && fin.holders.length === 0, "감시·holder 를 정리한다");
+  }
+  {
+    // 포인터는 플레이어 위지만 가만히 있다(전체 화면 등): 치지직이 숨긴 뒤로 움직임이 없다.
+    await setup();
+    await ev(`keepControlsVisible(document.getElementById('P'), 'sync')`);
+    await wait(30);
+    await chzzkHide();
+    await wait(30);
+    await ev(`releaseControlsVisible('sync')`);
+    ok((await state()).controls === false, "포인터가 가만히 있으면 내린다");
+  }
+  {
+    // 되살린 뒤 포인터가 움직였다 → 치지직 숨김 타이머가 다시 돈다. 우리가 내리지 않는다.
+    await setup();
+    await chzzkHide();
+    await ev(`keepControlsVisible(document.getElementById('P'), 'sync')`);
+    await wait(30);
+    await ev(`window.controlsPointerMovedAt=performance.now()`);
+    await ev(`releaseControlsVisible('sync')`);
+    ok((await state()).controls === true, "되살린 뒤 움직였으면 치지직에 맡긴다");
+  }
+  {
+    // 처음부터 떠 있었고(호버 중) 치지직이 숨기려 한 적이 없다 → 건드리지 않는다.
+    await setup();
+    await ev(`keepControlsVisible(document.getElementById('P'), 'sync')`);
+    await ev(`releaseControlsVisible('sync')`);
+    ok((await state()).controls === true, "원래 떠 있던 컨트롤은 그대로 둔다");
+  }
+  {
+    // 스트림 정보 패널이 함께 잡고 있으면 마지막 holder 가 풀릴 때 내린다.
+    await setup();
+    await chzzkHide();
+    await ev(`keepControlsVisible(document.getElementById('P'), 'sync')`);
+    await ev(`keepControlsVisible(document.getElementById('P'), 'stats')`);
+    await ev(`releaseControlsVisible('sync')`);
+    ok((await state()).controls === true, "다른 holder 가 남으면 유지한다");
+    await ev(`releaseControlsVisible('stats')`);
+    ok((await state()).controls === false, "마지막 holder 가 풀리면 내린다");
+  }
+  {
+    // 말풍선 유지(keepControlsAlive) 중이면 내리지 않는다.
+    await setup();
+    await chzzkHide();
+    await ev(`keepControlsVisible(document.getElementById('P'), 'sync')`);
+    await ev(`window.controlsKeepAlive=true`);
+    await ev(`releaseControlsVisible('sync')`);
+    ok((await state()).controls === true, "말풍선 유지 중에는 그대로 둔다");
+  }
+
   console.log("\n[소스] 우회 수정을 쓰지 않았다");
   {
     const rel = sliceFn("releaseNativeWheelControls");
+    const common = sliceFn("releaseControlsVisible");
     ok(
       /controlsHolders\.has\(NATIVE_WHEEL_CONTROLS_HOLDER\)/.test(rel),
       "휠 holder 가 있을 때만 동작한다",
     );
     ok(
-      /if \(controlsHolders\.size > 0\) return;/.test(rel),
+      /if \(controlsHolders\.size > 0\) return;/.test(common),
       "다른 사유가 남으면 클래스를 건드리지 않는다",
     );
     ok(
-      /controlsRestoredByUs\.get\(player\)/.test(rel),
+      /controlsRestoredByUs\.get\(root\)/.test(common),
       "우리가 되살린 클래스일 때만 정리한다",
     );
     ok(
-      /seekBarHovered \|\| seekBarDragging/.test(rel),
+      /seekBarHovered \|\| seekBarDragging/.test(common),
       "바 호버·드래그 중에는 유지한다",
     );
     // ⚠ 금지된 우회들.
