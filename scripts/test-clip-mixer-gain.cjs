@@ -85,7 +85,7 @@ check(["src/clipAudioMixer.js", "src/clipVideoFilter.js"].every((file) => {
 check(/if \(enabled && audio\.connected\) \{[\s\S]{0,200}?wheelAction === "gain" \? "휠: 게인 조절" : "휠: 프리셋 전환"/.test(mixer) &&
   /if \(enabled && appliedVideo\) \{[\s\S]{0,200}?"휠: 프리셋 전환"/.test(filter),
   "켜져 있을 때만 툴팁에 휠 안내(믹서는 설정대로 프리셋 전환/게인 조절, 필터는 프리셋 전환)");
-check(/└ 믹서 버튼 위 휠 동작<\/span\s*>\s*<span\s*class="settings-item-desc"\s*data-settings-summary="/.test(html),
+check(/└ 믹서 버튼 위 휠 동작<\/span\s*>\s*<span\s*class="settings-item-desc[^"]*"\s*data-settings-summary="/.test(html),
   "설정: '믹서 버튼 위 휠 동작' 설명은 짧은 요약 + (i) 상세");
 
 (async () => {

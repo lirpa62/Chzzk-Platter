@@ -351,7 +351,7 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       check(visible.length===1&&visible[0]==='치지직 수신함에 통나무파워 내역 탭을 추가합니다.','summary only: '+JSON.stringify(visible));
       const btn=r.querySelector('.settings-item-name [data-settings-info]');
       const panel=r.querySelector('[data-settings-info-panel]');
-      check(btn&&panel&&panel.hidden&&panel.querySelectorAll(':scope > span').length===3,'info button and hidden 3-paragraph panel');
+      check(btn&&panel&&panel.hidden&&panel.querySelectorAll(':scope > .settings-desc-points > span').length===4,'info button and hidden 4-point panel');
       btn.click();
       check(!panel.hidden&&btn.getAttribute('aria-expanded')==='true','info panel did not open');
       btn.click();

@@ -27,12 +27,12 @@ const itemAfter = (name) => {
 
 const progress = itemAfter("‘적립 중’ 표시 위치");
 check(/data-settings-summary="적립되는 동안 ‘적립 중’을 어디에 보일지: 끔 \/ 배지\(인라인\) \/ 호버 툴팁"/.test(progress) &&
-  /1분마다\s+보유량을 확인/.test(progress) && /약 5~6분이\s+걸리고/.test(progress) && /최대 6분/.test(progress),
+  /1분마다\s+보유량을 확인/.test(progress.replace(/<[^>]+>/g, "")) && /약\s+5~6분이\s+걸리고/.test(progress.replace(/<[^>]+>/g, "")) && /최대 6분/.test(progress),
   "'적립 중' 표시 위치: 요약은 그대로, (i)에 5분 보상·1분 확인·약 5~6분 지연을 적는다");
 const timer = itemAfter("1시간 타이머 표시 위치");
 check(/data-settings-summary="1시간 보상까지 남은 시간을 어디에 보일지: 끔 \/ 배지\(인라인\) \/ 호버 툴팁"/.test(timer) &&
-  /자동\s+획득’으로 1시간 보상을 받은 순간부터/.test(timer) && /자동 획득이 꺼져 있으면 표시되지 않고/.test(timer) &&
-  /첫 1시간 보상을 받기 전에는 표시되지 않습니다/.test(timer),
+  /통나무파워\s+자동\s+획득’?으로\s+1시간\s+보상을\s+받은\s+순간부터/.test(timer.replace(/<[^>]+>/g, "")) &&
+  /자동\s+획득이\s+꺼져\s+있으면\s+표시되지\s+않고/.test(timer) && /첫\s+1시간\s+보상을\s+받기\s+전에는\s+표시되지\s+않습니다/.test(timer),
   "1시간 타이머 표시 위치: (i)에 자동 획득 1시간 보상부터 센다는 조건을 적는다");
 check(/data-logpower-timer-auto-note\s+hidden/.test(timer), "타이머 항목에 자동 획득 꺼짐 안내 자리가 있다(기본 숨김)");
 const color = itemAfter("적립 중 배지 색 변경");
