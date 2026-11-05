@@ -101,6 +101,7 @@
   let showChatOsIcon = false;
   // 투명 닉네임 구분 표시. 기본 OFF.
   let showTransparentNickMark = false;
+  let transparentNickPosition = "nickname"; // device | time | badge | nickname | message
   // 채팅 이어보기는 격리 world(content.js)에서 저장하지만, 안정적인 메시지 키는
   // React props를 볼 수 있는 MAIN world에서만 읽을 수 있다. 이어보기가 켜진 동안만
   // 각 행에 키를 남겨 DOM 재렌더/새로고침 뒤에도 같은 메시지를 정확히 식별한다.
@@ -1123,26 +1124,29 @@
     const timeSpan = row.querySelector(":scope .cheese-chat-time");
     if (timeSpan?.parentNode === parent) {
       if (chatOsIconPosition === "before") {
-        if (span.parentNode === parent && timeSpan.previousSibling === span) {
+        if (span.parentNode === parent && siblingPastTnickMark(timeSpan, "previousSibling") === span) {
           return true;
         }
         parent.insertBefore(span, timeSpan);
       } else {
-        if (span.parentNode === parent && timeSpan.nextSibling === span) {
+        if (span.parentNode === parent && siblingPastTnickMark(timeSpan, "nextSibling") === span) {
           return true;
         }
         timeSpan.insertAdjacentElement("afterend", span);
       }
     } else {
-      // 투명 닉네임 표시는 닉네임 바로 앞에 둔다. 아이콘은 그 앞으로 온다.
-      const mark = row.querySelector(":scope .cheese-tnick-mark");
-      const anchor = mark?.parentNode === parent ? mark : nicknameBtn;
-      if (span.parentNode === parent && anchor.previousSibling === span) {
+      if (span.parentNode === parent && siblingPastTnickMark(nicknameBtn, "previousSibling") === span) {
         return true;
       }
-      parent.insertBefore(span, anchor);
+      parent.insertBefore(span, nicknameBtn);
     }
     return true;
+  }
+
+  // 투명 닉네임 표시는 자리를 고를 수 있어 아이콘과 시간 사이에도 온다. 그 표시는 건너뛰고 비교한다.
+  function siblingPastTnickMark(node, direction) {
+    const sibling = node[direction];
+    return sibling?.classList?.contains("cheese-tnick-mark") ? sibling[direction] : sibling;
   }
 
   function readChatOsNativeScale(element) {
@@ -1283,6 +1287,7 @@
   const TNICK_STORE_KEY = "cheeseTransparentNickMarks";
   const TNICK_STORE_ROOM_LIMIT = 1000;
   const TNICK_LABEL = "투명 닉네임 구분 표시: 이 채널에서 오늘 같은 표시면 같은 사람입니다";
+  const TNICK_POSITIONS = ["device", "time", "badge", "nickname", "message"];
   let tnickCache = { key: "", combos: new Map() };
 
   // 치지직이 정한 표시 색의 알파가 00 이면 투명이다. 색 데이터가 없을 때만 코드(SS001)로 본다.
@@ -1364,6 +1369,36 @@
     return userHash && room ? transparentNickCombo(room, userHash) : -1;
   }
 
+  // 고른 자리의 [부모, 바로 뒤 요소]. 기기·시간이 꺼져 있으면 채팅 줄 순서대로 다음 항목 앞이 된다.
+  // 치지직 행 구조: 시간·기기, button._nickname_ > _container_ > (_wrapper_ 배지, _nickname_ 이름), 내용.
+  function transparentNickSlot(row, nicknameBtn, span) {
+    const parent = nicknameBtn.parentNode;
+    if (transparentNickPosition === "nickname") {
+      const name = nicknameBtn.querySelector(
+        "[class*='_container_'] > [class*='_nickname_']",
+      );
+      return name ? [name.parentNode, name] : [parent, nicknameBtn];
+    }
+    if (transparentNickPosition === "message") {
+      const text = getRowMessageSpan(row);
+      if (text?.parentNode === parent) return [parent, text];
+      const next = nicknameBtn.nextSibling;
+      return [parent, next === span ? span.nextSibling : next];
+    }
+    const inParent = (selector) => {
+      const element = row.querySelector(`:scope ${selector}`);
+      return element?.parentNode === parent ? element : null;
+    };
+    const os = inParent(".cheese-chat-os");
+    const time = inParent(".cheese-chat-time");
+    const head = chatOsIconPosition === "before"
+      ? [["device", os], ["time", time]]
+      : [["time", time], ["device", os]];
+    const from = head.findIndex(([key]) => key === transparentNickPosition);
+    const anchor = from < 0 ? null : head.slice(from).find(([, element]) => element)?.[1];
+    return [parent, anchor || nicknameBtn];
+  }
+
   function applyTransparentNickMark(row, chatMessage) {
     const combo = readTransparentNickCombo(chatMessage);
     let span = row.querySelector(":scope .cheese-tnick-mark");
@@ -1388,8 +1423,9 @@
       }</svg>`;
     }
     syncChatOsNativeScale(row, span);
-    if (nicknameBtn.previousSibling !== span) {
-      nicknameBtn.parentNode.insertBefore(span, nicknameBtn);
+    const [parent, next] = transparentNickSlot(row, nicknameBtn, span);
+    if (span.parentNode !== parent || span.nextSibling !== next) {
+      parent.insertBefore(span, next);
     }
     return true;
   }
@@ -2752,6 +2788,18 @@
     }
   }
 
+  function setTransparentNickPosition(value) {
+    const next = TNICK_POSITIONS.includes(value) ? value : "nickname";
+    if (next === transparentNickPosition) return;
+    transparentNickPosition = next;
+    if (!showTransparentNickMark) return;
+    document
+      .querySelectorAll("[data-cheese-tnick-done]")
+      .forEach((row) => delete row.dataset.cheeseTnickDone);
+    if (isChatObserverHealthy()) sweepExistingRows(observedChatContainers);
+    else ensureChatRowObserver();
+  }
+
   function refreshChatOsIcons() {
     removeAllOsIcons();
     document
@@ -2842,6 +2890,7 @@
     setShowChatTimestamp(f.chatShowTime === true);
     setChatTimeSeek(f.chatShowTime === true && f.chatTimeSeek === true, e.data.chatTimeSeekOffset);
     setShowChatOsIcon(f.chatShowOsIcon === true);
+    setTransparentNickPosition(e.data.chatTnickPosition);
     setShowTransparentNickMark(f.chatTransparentNickMark === true);
     setHideChatNickname(f.chatHideNickname === true);
     setHideChatBadge(f.chatHideBadge === true);

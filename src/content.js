@@ -18973,6 +18973,13 @@
   function normalizeChatOsIconPosition(value) {
     return value === "before" ? "before" : "after";
   }
+  const CHAT_TNICK_POSITION_KEY = "cheeseChatTnickPosition";
+  let chatTnickPosition = "nickname";
+  function normalizeChatTnickPosition(value) {
+    return ["device", "time", "badge", "nickname", "message"].includes(value)
+      ? value
+      : "nickname";
+  }
   function normalizeChatOsCustomIcons(value) {
     const source = value && typeof value === "object" ? value : {};
     const icons = {};
@@ -55453,6 +55460,7 @@ html.cheese-sidebar-resizing div#layout-body {
         chatTimeFormat, // 24h | 12h-en(AM/PM) | 12h-ko(오전/오후)
         chatOsCustomIcons, // {PC,AOS,IOS}: 정제된 사용자 SVG/WebP(없으면 기본 아이콘)
         chatOsIconPosition, // before | after (채팅 시간 기준)
+        chatTnickPosition, // 투명 닉네임 표시 자리: device | time | badge | nickname | message
         chatTimeSeekOffset, // 다시보기 채팅 시간 클릭 이동: 채팅 시점보다 몇 초 앞
       },
       BRIDGE_ORIGIN,
@@ -55523,6 +55531,7 @@ html.cheese-sidebar-resizing div#layout-body {
     CHAT_TIME_COLORS_KEY,
     CHAT_OS_ICONS_KEY,
     CHAT_OS_ICON_POSITION_KEY,
+    CHAT_TNICK_POSITION_KEY,
     CHAT_DONATION_TOOLS_KEY,
     CHAT_TIME_SEEK_OFFSET_KEY,
     CHAT_BUTTON_WRAP_KEY,
@@ -55835,6 +55844,7 @@ html.cheese-sidebar-resizing div#layout-body {
       chatOsIconPosition = normalizeChatOsIconPosition(
         data?.[CHAT_OS_ICON_POSITION_KEY],
       );
+      chatTnickPosition = normalizeChatTnickPosition(data?.[CHAT_TNICK_POSITION_KEY]);
       chatDonationTools = normalizeChatDonationTools(data?.[CHAT_DONATION_TOOLS_KEY]);
       chatTimeSeekOffset = normalizeChatTimeSeekOffset(data?.[CHAT_TIME_SEEK_OFFSET_KEY]);
       chatButtonWrap = data?.[CHAT_BUTTON_WRAP_KEY] !== false; // 미설정/true=ON
@@ -56273,6 +56283,11 @@ html.cheese-sidebar-resizing div#layout-body {
       if (changes[CHAT_OS_ICON_POSITION_KEY]) {
         chatOsIconPosition = normalizeChatOsIconPosition(
           changes[CHAT_OS_ICON_POSITION_KEY].newValue,
+        );
+      }
+      if (changes[CHAT_TNICK_POSITION_KEY]) {
+        chatTnickPosition = normalizeChatTnickPosition(
+          changes[CHAT_TNICK_POSITION_KEY].newValue,
         );
       }
       if (changes[CHAT_TIME_SEEK_OFFSET_KEY]) {
@@ -56889,6 +56904,7 @@ html.cheese-sidebar-resizing div#layout-body {
         changes[CHAT_TIME_FORMAT_KEY] ||
         changes[CHAT_OS_ICONS_KEY] ||
         changes[CHAT_OS_ICON_POSITION_KEY] ||
+        changes[CHAT_TNICK_POSITION_KEY] ||
         changes[CHAT_TIME_SEEK_OFFSET_KEY] ||
         changes[SEEK_STEP_KEY] ||
         changes[CLIP_EDITOR_ARROW_STEP_KEY] ||

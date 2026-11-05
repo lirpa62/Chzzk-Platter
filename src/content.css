@@ -9601,6 +9601,7 @@ html.cheese-chat-nickname-message-split
       var(--cheese-chat-os-native-scale, 1)
   );
   flex: none;
+  align-self: center;
   margin-right: calc(
     4px * var(--cheese-chat-font-scale, 1) *
       var(--cheese-chat-os-native-scale, 1)

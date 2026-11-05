@@ -1606,6 +1606,7 @@ html.settings-tab-view .settings-item-desc {
 .settings-item:has([data-sidebar-top-menu-order]),
 .settings-item:has([data-sidebar-multiview-position]),
 .settings-item:has([data-chat-os-position]),
+.settings-item:has([data-tnick-position]),
 .settings-item:has([data-chat-time-seek-offset]),
 .settings-item:has([data-chat-donation-tools]),
 .settings-item:has([data-clip-vault-limit-usage]),
@@ -2608,6 +2609,53 @@ body > .clr-picker .clr-preview {
 }
 .settings-segmented button:disabled:hover {
   border-color: var(--popup-border);
+}
+
+/* 투명 닉네임 표시 위치: 채팅 줄 항목 사이의 자리를 고른다 */
+.settings-tnick-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  width: 100%;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  background: var(--popup-surface);
+}
+.settings-tnick-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  color: var(--popup-text);
+}
+.settings-tnick-slot button {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 2px solid var(--popup-border);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    border-color 0.12s ease,
+    background 0.12s ease;
+}
+.settings-tnick-slot button:hover:not(:disabled) {
+  border-color: var(--popup-brand-strong);
+}
+.settings-tnick-slot button.is-active {
+  border-color: var(--popup-brand-strong);
+  background: var(--popup-brand-strong);
+  box-shadow: inset 0 0 0 3px var(--popup-surface);
+}
+.settings-tnick-slot button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
 }
 
 /* 플레이어 하단 버튼 순서·위치: 좌/우 드래그 목록 */

@@ -141,6 +141,7 @@
     "cheeseChatTimeColors",
     "cheeseChatOsIcons",
     "cheeseChatOsIconPosition",
+    "cheeseChatTnickPosition",
     "cheeseChatDonationTools",
     "cheeseChatTimeSeekOffset",
     "cheeseWatchTime",
@@ -2052,6 +2053,31 @@
     return value === "before" ? "before" : "after";
   }
 
+  const CHAT_TNICK_POSITION_KEY = "cheeseChatTnickPosition";
+  const chatTnickSlots = document.querySelector("[data-tnick-position]");
+  const chatTnickButtons = Array.from(
+    document.querySelectorAll("[data-tnick-position-value]"),
+  );
+  let chatTnickPosition = "nickname";
+  function normalizeChatTnickPosition(value) {
+    return ["device", "time", "badge", "nickname", "message"].includes(value)
+      ? value
+      : "nickname";
+  }
+  // 고르는 줄의 기기·시간 순서는 실제 채팅과 같게 '기기 아이콘 위치' 설정을 따른다.
+  function reflectChatTnickPosition() {
+    chatTnickButtons.forEach((button) => {
+      const active = button.dataset.tnickPositionValue === chatTnickPosition;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-checked", String(active));
+    });
+    const device = chatTnickSlots?.querySelector('[data-tnick-slot="device"]');
+    const time = chatTnickSlots?.querySelector('[data-tnick-slot="time"]');
+    if (!device || !time) return;
+    const [first, second] = chatOsIconPosition === "before" ? [device, time] : [time, device];
+    if (first.nextElementSibling !== second) chatTnickSlots.insertBefore(first, second);
+  }
+
   function sanitizeChatOsSvg(value) {
     const source = String(value || "").trim();
     if (!source || source.length > 12000) return null;
@@ -2265,6 +2291,7 @@
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-checked", String(active));
     });
+    reflectChatTnickPosition();
   }
 
   function renderChatOsPreview(type) {
@@ -2361,7 +2388,9 @@
       const data = await cachedStorageGet([
         CHAT_OS_ICONS_KEY,
         CHAT_OS_ICON_POSITION_KEY,
+        CHAT_TNICK_POSITION_KEY,
       ]);
+      chatTnickPosition = normalizeChatTnickPosition(data?.[CHAT_TNICK_POSITION_KEY]);
       chatOsCustomIcons = normalizeChatOsCustomIcons(data?.[CHAT_OS_ICONS_KEY]);
       chatOsIconPosition = normalizeChatOsIconPosition(
         data?.[CHAT_OS_ICON_POSITION_KEY],
@@ -2375,6 +2404,13 @@
     reflectChatOsAvailability();
   })();
 
+  chatTnickButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      chatTnickPosition = normalizeChatTnickPosition(button.dataset.tnickPositionValue);
+      reflectChatTnickPosition();
+      cachedStorageSet({ [CHAT_TNICK_POSITION_KEY]: chatTnickPosition });
+    });
+  });
   chatOsPositionButtons.forEach((button) => {
     button.addEventListener("click", () => {
       chatOsIconPosition = normalizeChatOsIconPosition(
@@ -11761,6 +11797,8 @@
           imported[key] = normalizeChatOsCustomIcons(value);
         } else if (key === CHAT_OS_ICON_POSITION_KEY) {
           imported[key] = normalizeChatOsIconPosition(value);
+        } else if (key === CHAT_TNICK_POSITION_KEY) {
+          imported[key] = normalizeChatTnickPosition(value);
         } else {
           const normalized = normalizeImportedSettingValue(key, value);
           if (normalized !== undefined) imported[key] = normalized;

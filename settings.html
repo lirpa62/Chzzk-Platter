@@ -10340,6 +10340,80 @@
                   <i aria-hidden="true"></i>
                 </label>
               </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-new-feature="chat-transparent-nick-mark"
+              >
+                <div>
+                  <span class="settings-item-name">└ 표시 위치</span>
+                  <span class="settings-item-desc"
+                    >채팅 줄에서 표시를 넣을 자리를 고릅니다. 기기나 시간 표시를
+                    꺼 두었으면 그다음 항목 앞에 붙습니다(기본: 닉네임 앞)</span
+                  >
+                </div>
+                <div
+                  class="settings-tnick-slots"
+                  data-tnick-position
+                  role="radiogroup"
+                  aria-label="투명 닉네임 표시 위치"
+                >
+                  <span class="settings-tnick-slot" data-tnick-slot="time">
+                    <button
+                      type="button"
+                      data-tnick-position-value="time"
+                      role="radio"
+                      aria-checked="false"
+                      aria-label="시간 앞"
+                      title="시간 앞"
+                    ></button>
+                    <span>시간</span>
+                  </span>
+                  <span class="settings-tnick-slot" data-tnick-slot="device">
+                    <button
+                      type="button"
+                      data-tnick-position-value="device"
+                      role="radio"
+                      aria-checked="false"
+                      aria-label="기기 앞"
+                      title="기기 앞"
+                    ></button>
+                    <span>기기</span>
+                  </span>
+                  <span class="settings-tnick-slot" data-tnick-slot="badge">
+                    <button
+                      type="button"
+                      data-tnick-position-value="badge"
+                      role="radio"
+                      aria-checked="false"
+                      aria-label="배지 앞"
+                      title="배지 앞"
+                    ></button>
+                    <span>배지</span>
+                  </span>
+                  <span class="settings-tnick-slot" data-tnick-slot="nickname">
+                    <button
+                      type="button"
+                      data-tnick-position-value="nickname"
+                      role="radio"
+                      aria-checked="true"
+                      aria-label="닉네임 앞"
+                      title="닉네임 앞"
+                    ></button>
+                    <span>닉네임</span>
+                  </span>
+                  <span class="settings-tnick-slot" data-tnick-slot="message">
+                    <button
+                      type="button"
+                      data-tnick-position-value="message"
+                      role="radio"
+                      aria-checked="false"
+                      aria-label="채팅 앞"
+                      title="채팅 앞"
+                    ></button>
+                    <span>채팅</span>
+                  </span>
+                </div>
+              </li>
               <li class="settings-item">
                 <label>
                   <span class="settings-item-name">닉네임 숨김</span>

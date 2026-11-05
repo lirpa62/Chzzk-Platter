@@ -166,6 +166,17 @@ console.log("\n[색] 라이트·다크 대비와 서로 구분");
 console.log("\n[연결] 설정·기본값·다른 기능");
 check(/chatTransparentNickMark: false/.test(CONTENT), "기본은 꺼짐");
 check(/data-feature="chatTransparentNickMark"/.test(HTML), "설정 스위치가 있다");
+{
+  const slots = [...HTML.matchAll(/data-tnick-position-value="(\w+)"/g)].map((m) => m[1]);
+  check(slots.join() === "time,device,badge,nickname,message", "자리 5개가 기본 채팅 순서로 있다");
+  const settings = read("src/settings.js");
+  check(/"cheeseChatTnickPosition",/.test(settings), "설정 내보내기·불러오기에 포함된다");
+  check(/key === CHAT_TNICK_POSITION_KEY[\s\S]{0,60}normalizeChatTnickPosition\(value\)/.test(settings), "불러올 때 값을 검사한다");
+  check(/chatOsIconPosition === "before" \? \[device, time\] : \[time, device\]/.test(settings), "고르는 줄이 기기 아이콘 위치 설정을 따른다");
+  check(/\[data-feature="chatTransparentNickMark"\]', "\[data-tnick-position\]"/.test(read("src/settingsUi.js")), "기능이 꺼져 있으면 자리 고르기를 잠근다");
+  check(/chatTnickPosition, \/\//.test(CONTENT) && /changes\[CHAT_TNICK_POSITION_KEY\] \|\|/.test(CONTENT), "바꾸면 열린 채팅에 바로 전달한다");
+  check(/setTransparentNickPosition\(e\.data\.chatTnickPosition\)/.test(SRC), "받은 자리를 적용한다");
+}
 check(/setShowTransparentNickMark\(f\.chatTransparentNickMark === true\)/.test(SRC), "플래그를 받아 적용한다");
 check(/showChatOsIcon \|\|\s*showTransparentNickMark \|\|/.test(SRC), "이 기능만 켜도 채팅 감시가 돈다");
 check(/OWNED_CHAT_NODE_SELECTOR =\s*"[^"]*\.cheese-tnick-mark/.test(SRC), "우리 노드 변경을 재처리하지 않는다");
@@ -210,19 +221,52 @@ const cleanup = () => {
     return r.result.value;
   };
   await ev(`(()=>{
-    document.body.innerHTML='<div id="R" class="_item_x"><div class="_chatting_message_x"><span class="cheese-chat-time">12:00</span><button class="_nickname_x"><span class="_text_x">이름</span></button><span class="_text_y">내용</span></div></div>';
+    document.body.innerHTML='<div id="R" class="_item_x"><div class="_chatting_message_x"><span class="cheese-chat-time">12:00</span><span class="cheese-chat-os">OS</span><button class="_nickname_x"><span class="_container_x"><span class="_wrapper_x"><img></span><span class="_nickname_y"><span class="_text_x">이름</span></span></span></button><span class="_text_y">내용</span></div></div>';
     window.parseJsonSafe=(t)=>JSON.parse(t);
     window.isVodChatPage=()=>false; window.getLiveChannelId=()=>'room';
     window.readChatSenderHash=(m)=>m.user||''; window.syncChatOsNativeScale=()=>{};
     window.showChatOsIcon=true; window.clearChatOsNativeScaleObserver=()=>{};
-    window.eval(${JSON.stringify(`${CONSTANTS}\n${PIECES}\n${sliceFn("applyTransparentNickMark")}\n${sliceFn("removeAllTransparentNickMarks")}\nwindow.apply=applyTransparentNickMark;window.removeAll=removeAllTransparentNickMarks;`)});
+    window.transparentNickPosition='nickname'; window.chatOsIconPosition='after';
+    window.eval(${JSON.stringify(`${CONSTANTS}\n${PIECES}\n${sliceFn("getRowMessageSpan")}\n${sliceFn("transparentNickSlot")}\n${sliceFn("siblingPastTnickMark")}\n${sliceFn("placeChatOsIcon")}\n${sliceFn("applyTransparentNickMark")}\n${sliceFn("removeAllTransparentNickMarks")}\nwindow.apply=applyTransparentNickMark;window.removeAll=removeAllTransparentNickMarks;window.placeOs=placeChatOsIcon;`)});
     window.T={user:'a',displayNicknameColor:{dark:'#00000000',light:'#FFFFFF00'}};
     window.N={user:'b',displayNicknameColor:{dark:'#123456',light:'#654321'}};
-    window.order=()=>[...document.querySelector('._chatting_message_x').children].map(e=>e.className.split(' ')[0]).join(',');
+    const short=(e)=>({'cheese-chat-time':'시간','cheese-chat-os':'기기','cheese-tnick-mark':'■','_wrapper_x':'배지','_nickname_y':'이름','_text_y':'내용'})[e.className.split(' ')[0]];
+    window.order=()=>{const out=[];const walk=(p)=>{for(const e of p.children){const n=short(e);if(n)out.push(n);else if(e.tagName!=='IMG')walk(e);}};walk(document.querySelector('._chatting_message_x'));return out.join(' ');};
     return true;})()`);
   await ev(`apply(R,T)`);
-  check((await ev(`order()`)) === "cheese-chat-time,cheese-tnick-mark,_nickname_x,_text_y", "시간 뒤, 닉네임 바로 앞에 붙는다");
-  check((await ev(`R.querySelector('._nickname_x').textContent`)) === "이름", "닉네임 버튼 안은 그대로다");
+  check((await ev(`order()`)) === "시간 기기 배지 ■ 이름 내용", "기본: 배지 뒤, 닉네임 바로 앞에 붙는다");
+  check((await ev(`R.querySelector('._nickname_y').textContent`)) === "이름", "닉네임 글자는 그대로다");
+  for (const [position, expected, label] of [
+    ["device", "시간 ■ 기기 배지 이름 내용", "기기 앞"],
+    ["time", "■ 시간 기기 배지 이름 내용", "시간 앞"],
+    ["badge", "시간 기기 ■ 배지 이름 내용", "배지 앞"],
+    ["message", "시간 기기 배지 이름 ■ 내용", "채팅 앞"],
+    ["nickname", "시간 기기 배지 ■ 이름 내용", "닉네임 앞으로 되돌리기"],
+  ]) {
+    await ev(`transparentNickPosition='${position}'; apply(R,T)`);
+    check((await ev(`order()`)) === expected, `${label}: ${expected}`);
+  }
+  {
+    await ev(`chatOsIconPosition='before'; R.querySelector('._chatting_message_x').insertBefore(R.querySelector('.cheese-chat-os'), R.querySelector('.cheese-chat-time'));`);
+    await ev(`transparentNickPosition='time'; apply(R,T)`);
+    check((await ev(`order()`)) === "기기 ■ 시간 배지 이름 내용", "기기가 시간 앞일 때 시간 앞: 그 사이에 온다");
+    await ev(`let moved=0; new MutationObserver((m)=>{moved+=m.length}).observe(R.querySelector('._chatting_message_x'),{childList:true}); window.getMoved=()=>moved; placeOs(R,R.querySelector('.cheese-chat-os'),R.querySelector('._nickname_x')); apply(R,T)`);
+    await new Promise((r) => setTimeout(r, 30));
+    check((await ev(`getMoved()`)) === 0, "표시가 사이에 있어도 아이콘을 다시 옮기지 않는다");
+    await ev(`transparentNickPosition='device'; apply(R,T)`);
+    check((await ev(`order()`)) === "■ 기기 시간 배지 이름 내용", "기기가 시간 앞일 때 기기 앞: 맨 앞에 온다");
+    await ev(`chatOsIconPosition='after'; R.querySelector('._chatting_message_x').insertBefore(R.querySelector('.cheese-chat-time'), R.querySelector('.cheese-chat-os')); document.querySelector('.cheese-tnick-mark').remove();`);
+  }
+  for (const [remove, position, expected, label] of [
+    [".cheese-chat-os", "device", "시간 ■ 배지 이름 내용", "기기가 꺼져 있으면 다음 항목(배지) 앞"],
+    [".cheese-chat-time", "time", "■ 배지 이름 내용", "시간까지 꺼져 있으면 배지 앞"],
+  ]) {
+    await ev(`document.querySelector('${remove}').remove(); transparentNickPosition='${position}'; apply(R,T)`);
+    check((await ev(`order()`)) === expected, label);
+  }
+  await ev(`transparentNickPosition='message'; R.querySelector('._text_y').remove(); apply(R,T); apply(R,T)`);
+  check((await ev(`order()`)) === "배지 이름 ■", "채팅 내용을 못 찾으면 닉네임 뒤에 둔다");
+  await ev(`transparentNickPosition='nickname'; apply(R,T)`);
   const combo = await ev(`document.querySelector('.cheese-tnick-mark').dataset.tnickCombo`);
   await ev(`apply(R,T)`);
   check((await ev(`document.querySelectorAll('.cheese-tnick-mark').length`)) === 1, "다시 처리해도 하나만 있다");
