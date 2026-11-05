@@ -82,6 +82,8 @@
     exit: "right",
     effectMs: 400,
     effectCustom: false,
+    arrival: "sequence",
+    arrivalGapMs: 300, // 한 번에 받은 소식을 차례로 띄울 때의 간격
   });
   const LIMITS = Object.freeze({ maxMin: 1, maxMax: 10, returnMinMin: 1, returnMinMax: 1440 });
 
@@ -91,18 +93,18 @@
     return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
   };
 
-  function snapEffectMs(value) {
-    const n = Number(value ?? DEFAULTS.effectMs);
-    if (!Number.isFinite(n)) return DEFAULTS.effectMs;
+  function snapTimeMs(value, fallback) {
+    const n = Number(value ?? fallback);
+    if (!Number.isFinite(n)) return fallback;
     return Math.min(EFFECT_MAX_MS, Math.max(EFFECT_MIN_MS, Math.round(n / EFFECT_STEP_MS) * EFFECT_STEP_MS));
   }
 
   // 증감 버튼 한 번의 결과. 범위 끝에서는 그대로다.
-  function stepEffectMs(ms, direction) {
-    return snapEffectMs(ms + direction * EFFECT_STEP_MS);
+  function stepTimeMs(ms, direction) {
+    return snapTimeMs(ms + direction * EFFECT_STEP_MS, ms);
   }
 
-  function formatEffectMs(ms) {
+  function formatTimeMs(ms) {
     return `${(ms / 1000).toFixed(2)}초`;
   }
 
@@ -117,7 +119,7 @@
 
   function normalizeSettings(raw) {
     const s = raw && typeof raw === "object" ? raw : {};
-    const effectMs = snapEffectMs(s.effectMs);
+    const effectMs = snapTimeMs(s.effectMs, DEFAULTS.effectMs);
     const enter = pick(s.enter, ENTER_KINDS, DEFAULTS.enter);
     return {
       enabled: s.enabled === true,
@@ -140,6 +142,8 @@
       exit: s.exit === "reverse" ? (OPPOSITE_DIRECTION[enter] || enter) : pick(s.exit, EXIT_KINDS, DEFAULTS.exit),
       effectMs,
       effectCustom: s.effectCustom === true || !EFFECT_PRESETS.includes(effectMs),
+      arrival: pick(s.arrival, ["sequence", "together"], DEFAULTS.arrival),
+      arrivalGapMs: snapTimeMs(s.arrivalGapMs, DEFAULTS.arrivalGapMs),
     };
   }
 
@@ -290,6 +294,11 @@
   const LAB_EXITS = [...LAB_DIRECTIONS, ["fade", "페이드 아웃"], ["zoom", "축소"], ["pop", "튕김"], ["unfold", "접기"], ["blur", "흐림"], ["none", "효과 없음"]];
   const LAB_TIMES = [...EFFECT_PRESETS.map((ms) => [String(ms), `${ms / 1000}초`]), ["custom", "커스텀"]];
   const LAB_MODES = [["sequence", "차례로"], ["together", "한꺼번에"]];
+  const LAB_VIEWS = [["real", "실제"], ["clear", "보기 쉽게"]];
+  const LAB_VIEW_HINTS = Object.freeze({
+    real: "실제 알림과 같은 순서와 간격입니다. 먼저 온 뒤쪽 카드부터 사라집니다.",
+    clear: "효과가 끝난 뒤 다음 카드가 움직이고, 맨 앞 카드부터 사라집니다.",
+  });
 
   async function defaultFetchJson(url) {
     const response = await fetch(url, { credentials: "include" });
@@ -309,7 +318,9 @@
     let lab = null;
     let labDraft = null;
     let labTimers = [];
-    let labMode = "sequence";
+    let arrivalQueue = []; // 차례로 띄울 차례를 기다리는 소식
+    let arrivalTimer = 0;
+    let labView = "real";
     let pendingTestAt = 0;
     let items = []; // 최신이 앞
     let sharedOverflow = 0;
@@ -374,8 +385,10 @@
         clearButton.textContent = "모두 지우기";
         clearButton.addEventListener("click", () => {
           const real = items.filter((item) => !item.entry.test);
-          const ids = new Set(real.map((item) => item.entry.id));
+          // 차례를 기다리는 소식도 함께 지운다. 남겨 두면 지운 뒤에 나타난다.
+          const ids = new Set([...real.map((item) => item.entry.id), ...arrivalQueue.map((entry) => entry.id)]);
           ids.forEach((id) => dismissed.add(id));
+          clearArrivals();
           [...items].forEach(dropCard);
           sharedOverflow = 0;
           labOverflow = 0;
@@ -655,14 +668,60 @@
       sharedOverflow = lastShared.overflow;
       const ids = new Set(lastShared.items.map((card) => card.entry.id));
       items.filter((item) => !item.entry.test && !ids.has(item.entry.id)).forEach(dropCard);
+      arrivalQueue = arrivalQueue.filter((entry) => ids.has(entry.id));
       if (!settings.enabled || heldForFullscreen()) {
+        clearArrivals(); // 목록에는 남아 있어, 전체 화면이 끝나면 다시 고른다
         layout();
         return;
       }
-      const present = new Set(items.map((item) => item.entry.id));
+      const present = new Set([...items, ...arrivalQueue.map((entry) => ({ entry }))].map((item) => item.entry.id));
       const added = lastShared.items.map((card) => card.entry).filter((entry) => !present.has(entry.id) && !dismissed.has(entry.id));
-      if (added.length) show(added, { quiet: quiet || document.hidden });
-      else layout();
+      if (!added.length) {
+        layout();
+        return;
+      }
+      if (quiet || document.hidden) {
+        flushArrivals();
+        show(added, { quiet: true });
+      } else if (settings.arrival === "together") {
+        show(added);
+      } else {
+        queueArrivals(added);
+      }
+    }
+
+    // 한 번에 받은 소식을 간격을 두고 하나씩 띄운다. 오래된 소식부터 들어와 가장 최근 소식이 맨 앞에 쌓인다.
+    function queueArrivals(entries) {
+      const sorted = [...entries].sort((x, y) => (x.at || 0) - (y.at || 0));
+      if (!arrivalTimer && !arrivalQueue.length) show([sorted.shift()]);
+      arrivalQueue.push(...sorted);
+      scheduleArrival();
+    }
+
+    function scheduleArrival() {
+      if (arrivalTimer || !arrivalQueue.length) return;
+      arrivalTimer = setTimeout(() => {
+        arrivalTimer = 0;
+        // 기다리는 사이 탭을 떠났으면 돌아왔을 때 이미 떠 있도록 한꺼번에 맞춘다.
+        if (document.hidden) {
+          flushArrivals();
+          return;
+        }
+        show([arrivalQueue.shift()]);
+        scheduleArrival();
+      }, settings.arrivalGapMs);
+    }
+
+    function flushArrivals() {
+      const waiting = arrivalQueue;
+      clearArrivals();
+      if (waiting.length) show(waiting, { quiet: true });
+    }
+
+    function clearArrivals() {
+      clearTimeout(arrivalTimer);
+      arrivalTimer = 0;
+      arrivalQueue = [];
     }
 
     async function resyncFromStorage(options) {
@@ -688,6 +747,7 @@
 
     function onPageHide() {
       closeLab();
+      clearArrivals(); // 뒤로-앞으로 캐시에서 돌아오면 저장소대로 다시 맞춘다
     }
 
     function sampleEntry(sample, index, now) {
@@ -704,8 +764,12 @@
     function replaySamples(phase = "both") {
       clearLabTimers();
       const after = (ms, task) => labTimers.push(setTimeout(task, ms));
-      const together = labMode === "together";
-      const step = settings.effectMs + LAB_STEP_GAP_MS;
+      const together = settings.arrival === "together";
+      // 실제: 먼저 온 카드의 시간이 먼저 끝나 뒤쪽부터 도착 간격대로 사라진다.
+      // 보기 쉽게: 앞 카드의 효과가 끝난 뒤 다음 카드가 움직이고, 맨 앞부터 사라져 효과가 가려지지 않는다.
+      const clearView = labView === "clear";
+      const clearStep = settings.effectMs + LAB_STEP_GAP_MS;
+      const step = clearView ? clearStep : settings.arrivalGapMs;
       const samples = (now = Date.now()) => SAMPLES.map((sample, index) => sampleEntry(sample, index, now));
       const placeAll = () => show(samples(), { quiet: true });
 
@@ -717,8 +781,8 @@
           after(0, () => shown.forEach(remove));
           return settings.effectMs + 80;
         }
-        shown.forEach((item, index) => after(index * step, () => remove(item)));
-        return shown.length * step;
+        (clearView ? shown : [...shown].reverse()).forEach((item, index) => after(index * step, () => remove(item)));
+        return (shown.length - 1) * step + settings.effectMs + 80;
       };
       // 오래된 소식부터 도착해 가장 최근 소식이 맨 앞에 쌓인다.
       const arrive = (startAt) => {
@@ -775,7 +839,8 @@
         enter: settings.enter,
         exit: settings.exit,
         effectMs: settings.effectCustom ? "custom" : String(settings.effectMs),
-        labMode,
+        arrival: settings.arrival,
+        labView,
       };
       lab.querySelectorAll("[data-lab-key]").forEach((button) => {
         const active = current[button.dataset.labKey] === button.dataset.labValue;
@@ -784,15 +849,46 @@
       });
       const slider = lab.querySelector("input[type=range]");
       if (slider) slider.value = String(settings.x);
-      const stepper = lab.querySelector(".cheese-news-toast-lab-stepper");
-      if (stepper) {
-        stepper.hidden = !settings.effectCustom;
-        stepper.querySelector("output").textContent = formatEffectMs(settings.effectMs);
-        stepper.querySelector("input").value = String(settings.effectMs);
+      const hint = lab.querySelector(".cheese-news-toast-lab-hint");
+      if (hint) hint.textContent = LAB_VIEW_HINTS[labView];
+      lab.querySelectorAll(".cheese-news-toast-lab-stepper").forEach((stepper) => {
+        const key = stepper.dataset.labStepper;
+        const ms = settings[key];
+        stepper.hidden = key === "effectMs" ? !settings.effectCustom : settings.arrival !== "sequence";
+        stepper.querySelector("output").textContent = formatTimeMs(ms);
+        stepper.querySelector("input").value = String(ms);
         stepper.querySelectorAll("button").forEach((button) => {
-          button.disabled = stepEffectMs(settings.effectMs, Number(button.dataset.step)) === settings.effectMs;
+          button.disabled = stepTimeMs(ms, Number(button.dataset.step)) === ms;
         });
-      }
+      });
+    }
+
+    // 증감 버튼과 슬라이더. 끄는 동안에는 값만 바꾸고, 놓았을 때 그 시간으로 보여 준다.
+    function buildLabStepper(key, label, patch, replay) {
+      const stepper = document.createElement("div");
+      stepper.className = "cheese-news-toast-lab-stepper";
+      stepper.dataset.labStepper = key;
+      const stepButton = (direction, text, action) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.step = String(direction);
+        button.textContent = text;
+        button.setAttribute("aria-label", `${label} ${action}`);
+        button.addEventListener("click", () => {
+          setDraft({ ...patch, [key]: stepTimeMs(settings[key], direction) }, { replay });
+        });
+        return button;
+      };
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = String(EFFECT_MIN_MS);
+      slider.max = String(EFFECT_MAX_MS);
+      slider.step = String(EFFECT_STEP_MS);
+      slider.setAttribute("aria-label", label);
+      slider.addEventListener("input", () => setDraft({ ...patch, [key]: Number(slider.value) }));
+      slider.addEventListener("change", () => replaySamples(replay));
+      stepper.append(stepButton(-1, "−", "줄이기"), document.createElement("output"), stepButton(1, "+", "늘리기"), slider);
+      return stepper;
     }
 
     function buildLab() {
@@ -851,41 +947,23 @@
       };
       sliderRow.append(axis("왼쪽"), slider, axis("오른쪽"));
       panel.appendChild(sliderRow);
+      group("효과 보기", "labView", LAB_VIEWS, (value) => {
+        labView = value;
+        reflectLab();
+        replaySamples("both");
+      });
+      const viewHint = document.createElement("p");
+      viewHint.className = "cheese-news-toast-lab-hint";
+      panel.appendChild(viewHint);
       group("나타나는 효과", "enter", LAB_ENTERS, (value) => setDraft({ enter: value }, { replay: "enter" }));
       group("사라지는 효과", "exit", LAB_EXITS, (value) => setDraft({ exit: value }, { replay: "exit" }));
       group("효과 시간", "effectMs", LAB_TIMES, (value) => {
         if (value === "custom") setDraft({ effectCustom: true });
         else setDraft({ effectMs: Number(value), effectCustom: false }, { replay: "both" });
       });
-      const stepper = document.createElement("div");
-      stepper.className = "cheese-news-toast-lab-stepper";
-      const stepButton = (direction, text, label) => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.dataset.step = String(direction);
-        button.textContent = text;
-        button.setAttribute("aria-label", label);
-        button.addEventListener("click", () => {
-          setDraft({ effectMs: stepEffectMs(settings.effectMs, direction), effectCustom: true }, { replay: "both" });
-        });
-        return button;
-      };
-      const timeSlider = document.createElement("input");
-      timeSlider.type = "range";
-      timeSlider.min = String(EFFECT_MIN_MS);
-      timeSlider.max = String(EFFECT_MAX_MS);
-      timeSlider.step = String(EFFECT_STEP_MS);
-      timeSlider.setAttribute("aria-label", "효과 시간");
-      // 끄는 동안에는 값만 바꾸고, 놓았을 때 그 시간으로 보여 준다.
-      timeSlider.addEventListener("input", () => setDraft({ effectMs: Number(timeSlider.value), effectCustom: true }));
-      timeSlider.addEventListener("change", () => replaySamples("both"));
-      stepper.append(stepButton(-1, "−", "효과 시간 줄이기"), document.createElement("output"), stepButton(1, "+", "효과 시간 늘리기"), timeSlider);
-      panel.appendChild(stepper);
-      group("소식이 오는 모습(테스트 전용)", "labMode", LAB_MODES, (value) => {
-        labMode = value;
-        reflectLab();
-        replaySamples("both");
-      });
+      panel.appendChild(buildLabStepper("effectMs", "효과 시간", { effectCustom: true }, "both"));
+      group("여러 소식이 한 번에 올 때", "arrival", LAB_MODES, (value) => setDraft({ arrival: value }, { replay: "enter" }));
+      panel.appendChild(buildLabStepper("arrivalGapMs", "차례로 들어오는 간격", {}, "enter"));
 
       const actions = document.createElement("div");
       actions.className = "cheese-news-toast-lab-actions";
@@ -1058,6 +1136,7 @@
       if (ready && inboxWanted()) void pollInbox();
       if (!settings.enabled) {
         closeLab();
+        clearArrivals();
         [...items].forEach(dropCard);
         void mutateShared((shared) => (shared.items.length || shared.overflow ? { items: [], overflow: 0 } : shared));
         return;
@@ -1115,8 +1194,8 @@
     TEST_OPEN_KEY,
     TEST_PAGE_URL,
     EFFECT_PRESETS,
-    stepEffectMs,
-    formatEffectMs,
+    stepTimeMs,
+    formatTimeMs,
     RETURN_STOPS,
     returnStopIndex,
     DEFAULTS,

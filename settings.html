@@ -5443,7 +5443,7 @@
                     >토스트 알림 테스트</span
                   >
                   <span class="settings-item-desc"
-                    >치지직 탭에 테스트 알림과 조정 패널을 띄웁니다. 위치와 효과, 효과 시간을 그 화면에서 바꿔 보고 바로 적용할 수 있으며, 소식이 차례로 올 때와 한꺼번에 올 때의 모습을 볼 수 있습니다. 치지직 탭이 없으면 새로 엽니다</span
+                    >치지직 탭에 테스트 알림과 조정 패널을 띄웁니다. 위치와 효과, 효과 시간을 그 화면에서 바꿔 보고 바로 적용할 수 있으며, 여러 소식이 차례로 올 때와 한꺼번에 올 때의 모습도 볼 수 있습니다. 치지직 탭이 없으면 새로 엽니다</span
                   >
                 </label>
                 <button type="button" class="settings-order-reset" data-news-toast-test>
@@ -6180,7 +6180,7 @@
                     커스텀
                   </button>
                 </div>
-                <div class="settings-news-toast-stepper" data-news-toast-stepper hidden>
+                <div class="settings-news-toast-stepper" data-news-toast-stepper="effectMs" hidden>
                   <button type="button" data-news-toast-step="-1" aria-label="효과 시간 줄이기">−</button>
                   <output data-news-toast-step-value>0.40초</output>
                   <button type="button" data-news-toast-step="1" aria-label="효과 시간 늘리기">+</button>
@@ -6189,8 +6189,55 @@
                     min="50"
                     max="1000"
                     step="50"
-                    data-news-toast-effect-range
+                    data-news-toast-time-range
                     aria-label="효과 시간"
+                  />
+                  <small>0.05~1.00초, 0.05초 단위</small>
+                </div>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">여러 소식이 한 번에 올 때</span>
+                  <span class="settings-item-desc"
+                    >차례로는 정한 간격으로 하나씩 들어와, 탭으로 돌아왔을 때처럼 소식이 몰려도 알아채기 쉽습니다(기본 0.3초). 한꺼번에는 동시에 나타납니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-2"
+                  data-news-toast-seg="arrival"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="sequence"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    차례로
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="together"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    한꺼번에
+                  </button>
+                </div>
+                <div class="settings-news-toast-stepper" data-news-toast-stepper="arrivalGapMs" hidden>
+                  <button type="button" data-news-toast-step="-1" aria-label="차례로 들어오는 간격 줄이기">−</button>
+                  <output data-news-toast-step-value>0.30초</output>
+                  <button type="button" data-news-toast-step="1" aria-label="차례로 들어오는 간격 늘리기">+</button>
+                  <input
+                    type="range"
+                    min="50"
+                    max="1000"
+                    step="50"
+                    data-news-toast-time-range
+                    aria-label="차례로 들어오는 간격"
                   />
                   <small>0.05~1.00초, 0.05초 단위</small>
                 </div>

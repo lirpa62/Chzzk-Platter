@@ -14283,11 +14283,10 @@
   const LOUNGE_REFRESH_KEY = "cheeseLoungeRefreshMin";
   // 새 소식 토스트: 값 하나에 모두 저장한다.
   {
-    const { SETTINGS_KEY, TEST_KEY, TEST_OPEN_KEY, TEST_PAGE_URL, DEFAULTS, normalizeSettings, stepEffectMs, formatEffectMs, RETURN_STOPS, returnStopIndex } = CheeseNewsToast;
-    const stepper = document.querySelector("[data-news-toast-stepper]");
-    const stepButtons = [...document.querySelectorAll("[data-news-toast-step]")];
-    const stepValue = document.querySelector("[data-news-toast-step-value]");
-    const effectRange = document.querySelector("[data-news-toast-effect-range]");
+    const { SETTINGS_KEY, TEST_KEY, TEST_OPEN_KEY, TEST_PAGE_URL, DEFAULTS, normalizeSettings, stepTimeMs, formatTimeMs, RETURN_STOPS, returnStopIndex } = CheeseNewsToast;
+    // 효과 시간(커스텀)과 차례로 들어오는 간격: 같은 모양의 증감 버튼과 슬라이더.
+    const timeSteppers = [...document.querySelectorAll("[data-news-toast-stepper]")];
+    const stepperPatch = (key, ms) => (key === "effectMs" ? { effectMs: ms, effectCustom: true } : { [key]: ms });
     const rangeInputs = [...document.querySelectorAll("[data-news-toast-range]")];
     let newsToast = normalizeSettings(null);
     let lastMax = DEFAULTS.max;
@@ -14324,15 +14323,19 @@
       });
       if (newsToast.max) lastMax = newsToast.max;
       if (maxRow) maxRow.hidden = newsToast.max === 0;
-      if (stepper) stepper.hidden = !newsToast.effectCustom;
-      if (stepValue) stepValue.textContent = formatEffectMs(newsToast.effectMs);
-      if (effectRange) effectRange.value = String(newsToast.effectMs);
+      timeSteppers.forEach((stepper) => {
+        const key = stepper.dataset.newsToastStepper;
+        const ms = newsToast[key];
+        stepper.hidden = key === "effectMs" ? !newsToast.effectCustom : newsToast.arrival !== "sequence";
+        stepper.querySelector("[data-news-toast-step-value]").textContent = formatTimeMs(ms);
+        stepper.querySelector("[data-news-toast-time-range]").value = String(ms);
+        stepper.querySelectorAll("[data-news-toast-step]").forEach((button) => {
+          button.disabled = stepTimeMs(ms, Number(button.dataset.newsToastStep)) === ms;
+        });
+      });
       rangeInputs.forEach((input) => {
         const key = input.dataset.newsToastRange;
         input.value = String(key === "returnMin" ? returnStopIndex(newsToast.returnMin) : newsToast[key] || lastMax);
-      });
-      stepButtons.forEach((button) => {
-        button.disabled = stepEffectMs(newsToast.effectMs, Number(button.dataset.newsToastStep)) === newsToast.effectMs;
       });
       settingsDisclosures?.refresh?.();
     };
@@ -14367,16 +14370,20 @@
         });
       });
     });
-    effectRange?.addEventListener("input", () => save({ effectMs: Number(effectRange.value), effectCustom: true }));
+    timeSteppers.forEach((stepper) => {
+      const key = stepper.dataset.newsToastStepper;
+      const range = stepper.querySelector("[data-news-toast-time-range]");
+      range.addEventListener("input", () => save(stepperPatch(key, Number(range.value))));
+      stepper.querySelectorAll("[data-news-toast-step]").forEach((button) => {
+        button.addEventListener("click", () => {
+          save(stepperPatch(key, stepTimeMs(newsToast[key], Number(button.dataset.newsToastStep))));
+        });
+      });
+    });
     rangeInputs.forEach((input) => {
       const key = input.dataset.newsToastRange;
       input.addEventListener("input", () => {
         save({ [key]: key === "returnMin" ? RETURN_STOPS[Number(input.value)] : Number(input.value) });
-      });
-    });
-    stepButtons.forEach((button) => {
-      button.addEventListener("click", () => {
-        save({ effectMs: stepEffectMs(newsToast.effectMs, Number(button.dataset.newsToastStep)), effectCustom: true });
       });
     });
     // 치지직 탭이 없으면 새로 열고, 보이는 탭이 없으면 있던 탭으로 옮겨 바로 테스트하게 한다.

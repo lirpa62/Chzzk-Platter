@@ -115,10 +115,10 @@ console.log("\n[효과] 나타나고 사라지는 애니메이션");
   check(effect({ effectMs: 1500 }).join() === "1000,false" && effect({ effectMs: 7 }).join() === "50,true", "효과 시간은 0.05~1.00초로 제한한다");
   check(effect({ effectMs: 330 }).join() === "350,true", "효과 시간은 0.05초 단위로 맞춘다");
   check(effect({ effectMs: 600, effectCustom: true }).join() === "600,true" && effect({ effectMs: "abc" }).join() === "400,false", "커스텀을 고르면 프리셋과 같은 값이어도 커스텀으로 남고, 잘못된 값은 기본값");
-  check(T.stepEffectMs(400, 1) === 450 && T.stepEffectMs(400, -1) === 350 && T.stepEffectMs(1000, 1) === 1000 && T.stepEffectMs(50, -1) === 50, "증감 버튼은 0.05초씩이고 범위 끝에서 멈춘다");
+  check(T.stepTimeMs(400, 1) === 450 && T.stepTimeMs(400, -1) === 350 && T.stepTimeMs(1000, 1) === 1000 && T.stepTimeMs(50, -1) === 50, "증감 버튼은 0.05초씩이고 범위 끝에서 멈춘다");
   check(T.returnStopIndex(1) === 0 && T.RETURN_STOPS[T.returnStopIndex(10)] === 10 && T.RETURN_STOPS[T.returnStopIndex(7)] === 5 && T.RETURN_STOPS[T.returnStopIndex(1440)] === 1440, "돌아왔을 때 슬라이더는 가장 가까운 자리에 놓인다");
   check(T.RETURN_STOPS.length === 19 && /data-news-toast-range="returnMin"/.test(HTML) && /max="18"/.test(HTML), "슬라이더 칸 수가 값 목록과 맞다");
-  check(T.formatEffectMs(50) === "0.05초" && T.formatEffectMs(1000) === "1.00초", "시간 표시");
+  check(T.formatTimeMs(50) === "0.05초" && T.formatTimeMs(1000) === "1.00초", "시간 표시");
   check(T.EFFECT_PRESETS.join() === "200,400,600,800,1000", "1.5초는 없다");
   // 없어진 '반대 방향' 값은 나타나는 효과에 맞는 값으로 옮긴다.
   const moved = (enter) => T.normalizeSettings({ enter, exit: "reverse" }).exit;
@@ -274,7 +274,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const start = (settings, createOptions = "") => ev(`(async()=>{
     listeners.forEach(l=>l({cheeseNewsToast:{newValue:{enabled:false,enter:'none',exit:'none'}}},'local')); // 앞 케이스의 토스트를 끈다
     document.querySelectorAll('.cheese-news-toast-stack').forEach(e=>e.remove());
-    store={cheeseNewsToast:${JSON.stringify({ enabled: true, enter: "none", exit: "none", ...settings })},cheeseNewsToastSeen:{community:[],lounge:[]}};
+    store={cheeseNewsToast:${JSON.stringify({ enabled: true, enter: "none", exit: "none", arrival: "together", ...settings })},cheeseNewsToastSeen:{community:[],lounge:[]}};
     window.panels=[];listeners.length=0;
     window.calls=[];window.inbox={unread:0,items:[],listCode:200};
     window.fakeFetch=async(u)=>{calls.push(u);return u.endsWith('/new')?{code:200,content:{hasUnRead:inbox.unread>0,unReadCount:inbox.unread}}:{code:inbox.listCode,content:{result:{today:inbox.items}}}};
@@ -447,6 +447,58 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(60);
   check((await ev(`(store.${cardsKey}?.items||[]).length`)) === 0, "기능을 끄면 목록도 비운다");
 
+  // 한 번에 받은 소식이 차례로 들어온다.
+  check(T.normalizeSettings({}).arrival === "sequence" && T.normalizeSettings({ arrival: "x" }).arrival === "sequence" && T.normalizeSettings({ arrival: "together" }).arrival === "together", "도착 방식 기본은 차례로");
+  await start({ duration: 0, max: 5, arrival: "sequence" });
+  await send(entry("q1", 3), entry("q2", 2), entry("q3", 1));
+  check((await cards()).join() === "제목 q1", "차례로: 가장 오래된 소식부터 바로 들어온다");
+  check((await stored()).split(",").length === 3, "차례로: 목록에는 바로 들어가 다른 탭과 어긋나지 않는다");
+  await wait(300);
+  check((await cards()).length === 2, "차례로: 0.3초 뒤 다음 소식이 들어온다");
+  await wait(320);
+  check((await cards()).length === 3 && (await ev(`[...document.querySelectorAll('.cheese-news-toast-card')].sort((x,y)=>y.style.zIndex-x.style.zIndex)[0].querySelector('strong').textContent`)) === "제목 q3", "차례로: 가장 최근 소식이 맨 앞에 쌓인다");
+  await send(entry("q4", 0));
+  check((await cards()).length === 4, "차례로: 하나만 오면 기다리지 않는다");
+
+  await start({ duration: 0, max: 5, arrival: "sequence" });
+  await send(entry("w1", 3), entry("w2", 2), entry("w3", 1));
+  await ev(`fakeStorage.local.set({${cardsKey}:{items:store.${cardsKey}.items.filter(c=>c.entry.id!=='w3'),overflow:0}})`);
+  await wait(700);
+  check((await cards()).length === 2 && !(await cards()).join().includes("w3"), "차례로: 기다리는 사이 다른 탭에서 닫은 소식은 들어오지 않는다");
+
+  await start({ duration: 0, max: 5, arrival: "sequence" });
+  await send(entry("x1", 3), entry("x2", 2), entry("x3", 1));
+  await wait(310);
+  await ev(`${stack}.dispatchEvent(new MouseEvent('mouseenter'));document.querySelector('.cheese-news-toast-clear').click()`);
+  await wait(400);
+  check((await cards()).length === 0 && (await stored()) === "", "차례로: 모두 지우면 기다리던 소식도 지운다");
+
+  await start({ duration: 0, max: 5, arrival: "sequence" });
+  await send(entry("y1", 3), entry("y2", 2), entry("y3", 1));
+  await ev(`hide=true`);
+  await wait(320);
+  check((await cards()).length === 3, "차례로: 기다리는 사이 탭을 떠나면 한꺼번에 맞춰 둔다");
+  await ev(`hide=false`);
+
+  await start({ duration: 0, max: 5, arrival: "sequence" });
+  await ev(`hide=true;fakeStorage.local.set({${cardsKey}:{items:${JSON.stringify([entry("z1", 2), entry("z2", 1)].map((e) => ({ entry: e, sharedAt: 1 })))},overflow:0}});hide=false`);
+  await wait(20);
+  check((await cards()).length === 2, "차례로: 숨은 탭은 기다리지 않고 맞춰 둔다");
+
+  check(T.normalizeSettings({}).arrivalGapMs === 300 && T.normalizeSettings({ arrivalGapMs: 620 }).arrivalGapMs === 600 && T.normalizeSettings({ arrivalGapMs: 5000 }).arrivalGapMs === 1000 && T.normalizeSettings({ arrivalGapMs: 1 }).arrivalGapMs === 50, "차례로 간격은 0.05~1.00초, 기본 0.3초");
+  await start({ duration: 0, max: 5, arrival: "sequence", arrivalGapMs: 100 });
+  await send(entry("g1", 3), entry("g2", 2), entry("g3", 1));
+  await wait(190);
+  check((await cards()).length === 3, "차례로: 정한 간격으로 들어온다(0.1초)");
+  await start({ duration: 0, max: 5, arrival: "sequence", arrivalGapMs: 1000 });
+  await send(entry("g4", 3), entry("g5", 2));
+  await wait(400);
+  check((await cards()).length === 1, "차례로: 간격이 길면 그만큼 기다린다(1초)");
+
+  await start({ duration: 0, max: 5, arrival: "together" });
+  await send(entry("t1", 2), entry("t2", 1), entry("t3", 0));
+  check((await cards()).length === 3, "한꺼번에: 동시에 나타난다");
+
   // 제한 없음과 스크롤.
   for (const vertical of ["top", "bottom"]) {
     await start({ duration: 0, max: 0, vertical });
@@ -471,17 +523,17 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   }
 
   // 테스트 패널.
-  await start({ duration: 3, vertical: "top", x: 100, enter: "none", exit: "none", click: "panel" });
+  await start({ duration: 3, vertical: "top", x: 100, enter: "none", exit: "none", click: "panel", arrival: "sequence" });
   const lab = `document.querySelector('.cheese-news-toast-lab')`;
   const labBtn = (key, value) => `document.querySelector('.cheese-news-toast-lab [data-lab-key="${key}"][data-lab-value="${value}"]')`;
   await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);
   await wait(40);
   check((await ev(`${lab}!==null`)) && (await cards()).join() === "테스트 알림 1", "토스트 알림 테스트: 패널을 띄우고 가장 오래된 테스트 카드부터 들어온다");
   check((await ev(`(store.cheeseNewsToastCards?.items||[]).length`)) === 0, "토스트 알림 테스트: 테스트 카드는 다른 탭과 공유하지 않는다");
-  check((await ev(`${labBtn("labMode", "sequence")}.getAttribute('aria-checked')`)) === "true", "토스트 알림 테스트: 기본은 차례로 보기");
-  await wait(800);
-  check((await cards()).length === 2, "토스트 알림 테스트: 효과 시간과 쉬는 시간 뒤에 다음 카드가 들어온다");
-  await wait(800);
+  check((await ev(`${labBtn("arrival", "sequence")}.getAttribute('aria-checked')`)) === "true", "토스트 알림 테스트: 저장된 도착 방식을 보여 준다");
+  await wait(320);
+  check((await cards()).length === 2, "토스트 알림 테스트: 실제 알림과 같은 0.3초 간격으로 다음 카드가 들어온다");
+  await wait(320);
   check((await cards()).length === 3, "토스트 알림 테스트: 세 카드가 차례로 쌓인다");
   check((await ev(`[...document.querySelectorAll('.cheese-news-toast-card')].sort((x,y)=>y.style.zIndex-x.style.zIndex)[0].querySelector('strong').textContent`)) === "테스트 알림 3", "토스트 알림 테스트: 마지막에 온 카드가 맨 앞에 온다");
   check((await ev(`${labBtn("corner", "top-right")}.getAttribute('aria-checked')`)) === "true", "토스트 알림 테스트: 지금 설정을 패널에 보여 준다");
@@ -503,9 +555,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check(/#5b4bd6/.test(await ev(`getComputedStyle(${labRanges}[0]).accentColor.replace(/rgb\\((\\d+), (\\d+), (\\d+)\\)/,(m,r,g,b)=>'#'+[r,g,b].map(n=>Number(n).toString(16).padStart(2,'0')).join(''))`)) && (await ev(`getComputedStyle(${labRanges}[0]).height`)) === "4px", "패널 슬라이더는 설정 화면과 같은 모양이다");
   const firstIds = await ev(`[...document.querySelectorAll('.cheese-news-toast-card')].length`);
   await ev(`window.animated=[];window.animatedTargets=[];window.oa=Element.prototype.animate;Element.prototype.animate=function(f,o){animated.push(JSON.stringify(f)+JSON.stringify(o));animatedTargets.push(this.className);return oa.call(this,f,o)}`);
-  await ev(`${labBtn("labMode", "together")}.click()`);
+  await ev(`${labBtn("arrival", "together")}.click()`);
   await wait(30);
-  check((await ev(`${labBtn("labMode", "together")}.getAttribute('aria-checked')`)) === "true", "한꺼번에 보기를 고를 수 있다");
+  check((await ev(`${labBtn("arrival", "together")}.getAttribute('aria-checked')`)) === "true", "한꺼번에 보기를 고를 수 있다");
   await ev(`${labBtn("effectMs", "600")}.click()`);
   await wait(30);
   await wait(800);
@@ -525,10 +577,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(400);
   check((await cards()).length === 3 && (await ev(`animated.length`)) === 3, "사라진 뒤 효과 없이 되돌아와 다음 테스트을 할 수 있다");
   // 차례로 보기에서도 고른 효과만 보인다.
-  await ev(`animated.length=0;${labBtn("labMode", "sequence")}.click();${labBtn("enter", "zoom")}.click()`);
+  await ev(`animated.length=0;${labBtn("arrival", "sequence")}.click();${labBtn("enter", "zoom")}.click()`);
   await wait(30);
   check((await cards()).length === 1 && (await ev(`animated.every(f=>f.includes('"fill":"none"'))`)) === true, "차례로 보기: 나타나는 효과를 고르면 지우는 효과 없이 하나부터 들어온다");
-  await ev(`${labBtn("labMode", "together")}.click()`);
+  await ev(`${labBtn("arrival", "together")}.click()`);
   await wait(40);
   await ev(`animated.length=0;${labBtn("exit", "zoom")}.click()`);
   await wait(30);
@@ -545,7 +597,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);
   await wait(40);
   check((await ev(`${labBtn("corner", "top-right")}.getAttribute('aria-checked')`)) === "true", "취소한 값은 다음 테스트에 남지 않는다");
-  await ev(`${labBtn("corner", "bottom-left")}.click();${labBtn("enter", "fade")}.click();${labBtn("exit", "fade")}.click()`);
+  await ev(`${labBtn("corner", "bottom-left")}.click();${labBtn("enter", "fade")}.click();${labBtn("exit", "fade")}.click();${labBtn("arrival", "together")}.click()`);
   await wait(30);
   const labStepper = `document.querySelector('.cheese-news-toast-lab-stepper')`;
   check((await ev(`${labStepper}.hidden`)) === true, "패널: 프리셋이면 증감 버튼을 숨긴다");
@@ -572,10 +624,49 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await ev(`[...document.querySelectorAll('.cheese-news-toast-lab-actions button')].find(b=>b.textContent==='적용').click()`);
   await wait(1000);
   const applied = await ev(`store.cheeseNewsToast`);
-  check(applied.vertical === "bottom" && applied.x === 0 && applied.enter === "fade" && applied.exit === "fade" && applied.effectMs === 800 && applied.effectCustom === true, "적용: 위치와 효과, 커스텀 효과 시간을 저장한다");
+  check(applied.vertical === "bottom" && applied.x === 0 && applied.enter === "fade" && applied.exit === "fade" && applied.effectMs === 800 && applied.effectCustom === true && applied.arrival === "together", "적용: 위치와 효과, 커스텀 효과 시간, 도착 방식을 저장한다");
   check(applied.duration === 3 && applied.click === "panel" && applied.enabled === true, "적용: 다른 설정은 그대로 둔다");
   check((await ev(`${lab}===null`)) && (await cards()).length === 0, "적용: 패널과 테스트 카드를 닫는다");
   await ev(`Element.prototype.animate=oa`);
+
+  // 효과 보기: 실제는 뒤쪽 카드부터 도착 간격대로, 보기 쉽게는 맨 앞부터 효과가 끝난 뒤 다음 카드.
+  await start({ duration: 3, enter: "none", exit: "none", effectMs: 200, effectCustom: false, arrival: "sequence", arrivalGapMs: 100 });
+  await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);
+  await wait(300);
+  check((await cards()).length === 3 && (await ev(`${labBtn("labView", "real")}.getAttribute('aria-checked')`)) === "true", "효과 보기: 기본은 실제이고 정한 간격으로 들어온다");
+  check((await ev(`document.querySelector('.cheese-news-toast-lab-hint').textContent`)).includes("뒤쪽"), "효과 보기: 실제의 설명을 보여 준다");
+  await ev(`${labBtn("exit", "none")}.click()`);
+  await wait(30);
+  check(!(await cards()).join().includes("테스트 알림 1") && (await cards()).join().includes("테스트 알림 3"), "실제: 먼저 온 뒤쪽 카드부터 사라진다");
+  await wait(120);
+  check((await cards()).join() === "테스트 알림 3", "실제: 도착 간격대로 사라진다");
+  await wait(700);
+  await ev(`${labBtn("labView", "clear")}.click()`);
+  await wait(2450);
+  check((await ev(`document.querySelector('.cheese-news-toast-lab-hint').textContent`)).includes("맨 앞"), "효과 보기: 보기 쉽게의 설명으로 바뀐다");
+  check((await cards()).length === 3, "보기 쉽게: 다시 세 장이 된다");
+  await ev(`${labBtn("exit", "none")}.click()`);
+  await wait(30);
+  check(!(await cards()).join().includes("테스트 알림 3") && (await cards()).join().includes("테스트 알림 1"), "보기 쉽게: 맨 앞 카드부터 사라진다");
+  await wait(130);
+  check((await cards()).length === 2, "보기 쉽게: 효과 시간과 쉬는 시간이 지나야 다음 카드가 사라진다");
+  await wait(1500);
+  await ev(`${labBtn("enter", "none")}.click()`);
+  await wait(30);
+  check((await cards()).length === 1, "보기 쉽게: 나타날 때도 하나부터");
+  await wait(150);
+  check((await cards()).length === 1, "보기 쉽게: 효과 시간과 쉬는 시간이 지나야 다음 카드가 들어온다");
+  await ev(`store.cheeseNewsToast.arrivalGapMs`);
+  const gapStepper = `document.querySelector('[data-lab-stepper="arrivalGapMs"]')`;
+  check((await ev(`${gapStepper}.hidden`)) === false && (await ev(`${gapStepper}.querySelector('output').textContent`)) === "0.10초", "패널: 차례로면 간격 조절이 보인다");
+  await ev(`${gapStepper}.querySelector('[data-step="1"]').click()`);
+  check((await ev(`${gapStepper}.querySelector('output').textContent`)) === "0.15초" && (await ev(`store.cheeseNewsToast.arrivalGapMs`)) === 100, "패널: 간격을 바꿔도 적용 전에는 저장하지 않는다");
+  await ev(`${labBtn("arrival", "together")}.click()`);
+  check((await ev(`${gapStepper}.hidden`)) === true, "패널: 한꺼번에면 간격 조절을 숨긴다");
+  await ev(`${labBtn("arrival", "sequence")}.click();[...document.querySelectorAll('.cheese-news-toast-lab-actions button')].find(b=>b.textContent==='적용').click()`);
+  await wait(30);
+  check((await ev(`store.cheeseNewsToast.arrivalGapMs`)) === 150, "패널: 적용하면 간격을 저장한다");
+  await wait(320);
 
   // 숨은 탭과 새로 연 탭의 테스트 신호.
   await start({ duration: 0 });
