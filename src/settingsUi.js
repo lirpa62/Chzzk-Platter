@@ -19,7 +19,6 @@
   const EXPANDED_KEY = "cheeseSettingsExpandedFeatures";
   const DISCLOSURES = [
     ["update-notice", "[data-update-notice-enabled]"],
-    ["news-toast", "[data-news-toast-enabled]"],
     ["wheel-volume", "[data-wheel-volume]"],
     ["action-overlay", "[data-action-overlay]"],
     ["mixer-exclusions", "[data-mixer-auto-enable]"],

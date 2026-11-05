@@ -16,9 +16,10 @@
   const INBOX_LIMIT = 20; // 실측: limit=50 은 코드 30002 로 거부된다
   const INBOX_ORIGIN = "https://chzzk.naver.com";
   // 제목(customTitle)에 이미 '…님의 라이브 시작' 처럼 내용이 있어 이름표는 짧은 종류만 적는다.
-  const INBOX_LABELS = Object.freeze({ live: "라이브", video: "동영상", gift: "구독권", other: "수신함" });
+  const INBOX_LABELS = Object.freeze({ live: "라이브", video: "동영상", gift: "구독권" });
   const RETURN_GRACE_MS = 60000; // 돌아온 직후 받아 오는 소식까지 '돌아왔을 때' 기준으로 본다
   const HIDDEN_POLL_MS = 5000; // visibilitychange 가 안 오는 페이지가 있어 함께 살핀다
+  const TIME_REFRESH_MS = 20000; // 오래 떠 있는 카드의 '…분 전'이 도착 당시 값에 멈추지 않게 한다
   const ANIMATION_MS = 240;
   const ANIMATION_OFFSET_PX = 40;
   const PEEK_PX = 9;
@@ -39,7 +40,6 @@
     live: true,
     video: true,
     gift: true,
-    other: false,
     inboxMin: 2,
     vertical: "top",
     x: 100,
@@ -68,7 +68,6 @@
       live: s.live !== false,
       video: s.video !== false,
       gift: s.gift !== false,
-      other: s.other === true,
       inboxMin: pick(Number(s.inboxMin), [1, 2, 3, 5, 10], DEFAULTS.inboxMin),
       vertical: pick(s.vertical, ["top", "bottom"], DEFAULTS.vertical),
       x: clampInt(s.x, 0, 100, DEFAULTS.x),
@@ -100,12 +99,12 @@
     };
   }
 
-  // 실측 종류: 라이브 시작, 다시보기·새 동영상(같은 종류), 구독권 선물. 나머지는 어떤 알림인지 몰라 기본으로 끈다.
+  // 실측 종류: 라이브 시작, 다시보기·새 동영상(같은 종류), 구독권 선물. 나머지는 어떤 알림인지 몰라 띄우지 않는다.
   function inboxKind(type) {
     if (type === "GLIVE_LIVE_OPEN") return "live";
     if (type === "GLIVE_VIDEO_UPLOAD") return "video";
     if (type === "CHZZK_SUBSCRIPTION_GIFT") return "gift";
-    return "other";
+    return "";
   }
 
   // 응답 주소는 "/live/…" 처럼 상대 경로이거나 전체 주소로 온다. 현재 탭 이동에 쓰이므로 https 만 받는다.
@@ -132,7 +131,7 @@
       .flatMap((group) => (Array.isArray(group) ? group : []))
       .flatMap((item) => {
         const kind = inboxKind(item?.notificationType);
-        if (!item?.notificationId || item.read === true || settings[kind] === false) return [];
+        if (!kind || !item?.notificationId || item.read === true || settings[kind] === false) return [];
         return [{
           id: String(item.notificationId),
           source: "inbox",
@@ -198,7 +197,8 @@
     const minutes = Math.floor((now - at) / 60000);
     if (minutes < 1) return "방금";
     if (minutes < 60) return `${minutes}분 전`;
-    return `${Math.floor(minutes / 60)}시간 전`;
+    if (minutes < 1440) return `${Math.floor(minutes / 60)}시간 전`;
+    return `${Math.floor(minutes / 1440)}일 전`;
   }
 
   const BELL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/><path d="M3.3 15.3A1 1 0 0 0 4 17h16a1 1 0 0 0 .7-1.7C19.4 14 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.4 6-2.7 7.3"/></svg>';
@@ -215,7 +215,7 @@
   }
 
   // openPanel(entry): '소식 창 열기'를 고르면 부를 함수. onReturn(): 탭으로 돌아왔을 때 부를 함수.
-  function create({ openPanel, onReturn, storage = chrome.storage, fetchJson = defaultFetchJson }) {
+  function create({ openPanel, onReturn, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS }) {
     let settings = normalizeSettings(null);
     let root = null;
     let clearButton = null;
@@ -226,6 +226,7 @@
     let wasHidden = document.hidden;
     let returnedAt = Date.now();
     let waitingForFullscreenExit = [];
+    let timeTicker = 0;
     let inboxTimer = 0;
     let inboxBusy = false;
     let inboxBaselineDone = false;
@@ -274,6 +275,7 @@
       const host = fullscreenHost() || document.body;
       if (root.parentElement !== host) host.appendChild(root);
       root.classList.toggle("is-bottom", settings.vertical === "bottom");
+      root.classList.toggle("is-left", settings.x < 50);
       root.classList.toggle("is-fullscreen", Boolean(fullscreenHost()));
       root.style.setProperty("--cheese-news-toast-x", String(settings.x / 100));
       return root;
@@ -331,10 +333,31 @@
       items.forEach(timersPaused ? stopTimer : startTimer);
     }
 
+    function refreshTimes() {
+      const now = Date.now();
+      items.forEach((item) => {
+        const text = relativeTime(item.entry.at, now);
+        if (item.time.textContent !== text) item.time.textContent = text;
+      });
+    }
+
+    // 카드가 있는 동안만 돈다. 숨은 탭은 돌아올 때 한 번에 맞춘다.
+    function syncTimeTicker() {
+      if (items.length && !timeTicker) {
+        timeTicker = setInterval(() => {
+          if (!document.hidden) refreshTimes();
+        }, timeRefreshMs);
+      } else if (!items.length && timeTicker) {
+        clearInterval(timeTicker);
+        timeTicker = 0;
+      }
+    }
+
     function setExpanded(next) {
       if (expanded === next) return;
       expanded = next;
       root?.classList.toggle("is-expanded", expanded);
+      refreshTimes();
       layout();
       syncTimers();
     }
@@ -345,6 +368,7 @@
       items.splice(index, 1);
       stopTimer(item);
       animate(item.inner, "exit", () => item.card.remove());
+      syncTimeTicker();
       if (items.length === 0) {
         overflow = 0;
         setExpanded(false);
@@ -421,7 +445,7 @@
       inner.append(main, close);
       card.appendChild(inner);
 
-      const item = { entry, card, inner, main, more, remaining: settings.duration * 1000, timer: 0, startedAt: 0 };
+      const item = { entry, card, inner, main, more, time, remaining: settings.duration * 1000, timer: 0, startedAt: 0 };
       main.addEventListener("click", () => onActivate(item));
       close.addEventListener("click", () => remove(item));
       return item;
@@ -443,6 +467,7 @@
         oldest.card.remove();
         overflow += 1;
       }
+      syncTimeTicker();
       layout();
       syncTimers();
     }
@@ -498,7 +523,7 @@
       } catch {}
     }
 
-    const inboxWanted = () => settings.enabled && (settings.live || settings.video || settings.gift || settings.other);
+    const inboxWanted = () => settings.enabled && (settings.live || settings.video || settings.gift);
 
     // 안 읽은 개수는 가벼운 요청이라 먼저 보고, 달라졌을 때만 목록을 받는다.
     async function pollInbox({ force = false } = {}) {
@@ -537,6 +562,7 @@
       if (!wasHidden) return;
       wasHidden = false;
       returnedAt = Date.now();
+      refreshTimes();
       syncTimers();
       onReturn?.();
       void pollInbox({ force: true });

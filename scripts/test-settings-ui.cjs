@@ -240,6 +240,22 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       const reset=[...document.querySelectorAll('.settings-tabs .settings-tab')].map(el=>el.dataset.tab);
       check(reset[reset.indexOf('customfollow')+1]==='multiview','reset did not restore default multiview position');
     `);
+    await test('news toast options live in their own tab',`
+      search('');
+      const tab=document.querySelector('[data-tab="newsToast"]');
+      check(tab,'news toast tab missing');
+      tab.click();
+      const panels=[...document.querySelectorAll('[data-panel="newsToast"]')];
+      check(panels.length===4&&panels.every(shown),'news toast groups not shown');
+      check(!document.querySelector('[data-panel="layout"] [data-news-toast-enabled], [data-panel="layout"] [data-news-toast-child]'),'options left in header tab');
+      check(document.querySelectorAll('[data-panel="newsToast"] [data-news-toast-child]').length===15,'child rows moved');
+      check(!document.querySelector('[data-news-toast-type="other"]'),'unknown notification switch remains');
+      const child=row('[data-news-toast-seg="duration"]');
+      check(child.classList.contains('is-locked')&&getComputedStyle(child).paddingLeft==='12px','children stay locked while off, without indent');
+      check(!document.querySelector('[data-news-toast-enabled]').closest('.settings-item').querySelector('.settings-disclosure-button'),'own tab has nothing to fold');
+      check(document.querySelector('[data-panel="newsToast"]').textContent.includes('조금 차이가 날 수 있습니다'),'delay notice missing');
+      document.querySelector('[data-tab="all"]').click();
+    `);
     await test('multiview tab outline ends with a shortcut that opens multiview',`
       // 왼쪽 메뉴 멀티뷰 탭 아래 목차 맨 끝에 '멀티뷰 열기' 바로가기(머리의 멀티뷰 버튼을 대신 누른다)
       const tab=document.querySelector('[data-tab="multiview"]');

@@ -9815,10 +9815,11 @@ html.cheese-chat-nickname-message-split
   height: 12px;
 }
 
+/* 화면 안쪽 끝에 둔다: 스택이 오른쪽에 있으면 왼쪽 끝, 왼쪽에 있으면 오른쪽 끝. */
 .cheese-news-toast-clear {
   position: absolute;
   top: 0;
-  right: 0;
+  left: 0;
   height: 22px;
   padding: 0 10px;
   border: 1px solid var(--cheese-news-toast-border);
@@ -9829,6 +9830,11 @@ html.cheese-chat-nickname-message-split
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.cheese-news-toast-stack.is-left .cheese-news-toast-clear {
+  left: auto;
+  right: 0;
 }
 
 .cheese-news-toast-stack.is-bottom .cheese-news-toast-clear {

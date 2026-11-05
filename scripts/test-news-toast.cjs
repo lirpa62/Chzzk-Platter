@@ -78,15 +78,16 @@ console.log("\n[수신함] 응답 해석");
     ],
     recentMonth: [item(4, "GLIVE_LIVE_OPEN", { read: true })], etc: [],
   } } };
-  const on = T.normalizeSettings({ enabled: true, other: true });
+  const on = T.normalizeSettings({ enabled: true });
   const entries = T.inboxEntries(body, on);
-  check(entries.map((e) => e.id).join() === "1,2,3,5", "묶음을 모두 읽고 이미 읽은 알림은 뺀다");
-  check(entries.map((e) => e.label).join() === "라이브,동영상,수신함,구독권", "종류별 이름");
+  check(entries.map((e) => e.id).join() === "1,2,5", "묶음을 모두 읽고, 이미 읽은 알림과 모르는 종류는 뺀다");
+  check(entries.map((e) => e.label).join() === "라이브,동영상,구독권", "종류별 이름");
   check(entries[0].url === "https://chzzk.naver.com/live/abc", "상대 주소를 치지직 주소로 바꾼다");
-  check(entries[3].url === "https://chzzk.naver.com/abc" && entries[3].title.includes("선물받았어요"), "구독권 선물: 전체 주소와 제목을 그대로 쓴다");
-  check(entries[2].url === "" && entries[2].title === "수신함", "주소·제목이 없어도 띄울 수 있다");
-  check(T.normalizeSettings(null).other === false && T.normalizeSettings(null).gift === true, "구독권 선물은 켜짐, 그 밖의 알림은 꺼짐이 기본");
-  check(T.inboxEntries(body, T.normalizeSettings({})).map((e) => e.id).join() === "1,2,5", "기본값이면 모르는 종류는 띄우지 않는다");
+  check(entries[2].url === "https://chzzk.naver.com/abc" && entries[2].title.includes("선물받았어요"), "구독권 선물: 전체 주소와 제목을 그대로 쓴다");
+  const bare = T.inboxEntries({ code: 200, content: { result: { today: [item(9, "GLIVE_LIVE_OPEN", { landingPcUrl: null, customTitle: null })] } } }, on);
+  check(bare[0].url === "" && bare[0].title === "라이브", "주소·제목이 없어도 띄울 수 있다");
+  check(T.normalizeSettings(null).gift === true && !("other" in T.normalizeSettings({ other: true })), "구독권 선물은 켜짐이 기본이고, 그 밖의 알림 설정은 없다");
+  check(T.relativeTime(1000, 1000 + 86400000) === "1일 전" && T.relativeTime(1000, 1000 + 3600000) === "1시간 전", "오래 떠 있는 카드는 일 단위까지 표시한다");
   check(entries[0].at === Date.UTC(2026, 10, 5, 13, 41, 48), "시간대 +09 를 읽는다");
   check(entries[0].source === "inbox", "소식 창은 수신함을 연다");
   check(T.inboxEntries(body, T.normalizeSettings({ live: false })).map((e) => e.id).join() === "2,5", "라이브 시작을 끌 수 있다");
@@ -249,6 +250,30 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(320);
   check((await cards()).length === 0 && (await ev(`${stack}===null`)), "모두 지우면 스택도 사라진다");
 
+  for (const [x, label, edge] of [[100, "오른쪽", "left"], [0, "왼쪽", "right"]]) {
+    await start({ x, vertical: "top", duration: 0, max: 3 });
+    await send(entry(`edge${x}a`), entry(`edge${x}b`));
+    await ev(`${stack}.dispatchEvent(new MouseEvent('mouseenter'))`);
+    const gap = await ev(`Math.abs(document.querySelector('.cheese-news-toast-clear').getBoundingClientRect().${edge}-${stack}.getBoundingClientRect().${edge})`);
+    check(gap < 1, `스택이 ${label}에 있으면 모두 지우기를 안쪽(${edge === "left" ? "왼쪽" : "오른쪽"} 끝)에 둔다`);
+  }
+
+  // 표시 시간이 '계속'이면 오래 떠 있으니 '…분 전'이 도착 당시 값에 멈추면 안 된다.
+  await start({ duration: 0, max: 3 });
+  await ev(`nt=CheeseNewsToast.create({storage:fakeStorage,fetchJson:fakeFetch,timeRefreshMs:60})`);
+  await wait(30);
+  await ev(`nt.report('community',[])`);
+  await wait(30);
+  await ev(`nt.report('community',[{id:'tick',source:'community',title:'t',at:Date.now()-59850}])`);
+  await wait(30);
+  const tickTexts = () => ev(`[...document.querySelectorAll('.cheese-news-toast-card')].filter(c=>c.querySelector('strong').textContent==='t').map(c=>c.querySelector('.cheese-news-toast-meta span:nth-child(2)').textContent).join()`);
+  const before = await tickTexts();
+  await wait(300);
+  const after = await tickTexts();
+  check(before.includes("방금") && after.includes("1분 전"), `떠 있는 카드의 시간이 저절로 바뀐다(${before}→${after})`);
+  await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false}})`);
+  await wait(320);
+
   await start({ duration: 3, max: 3 });
   await send(entry("t1"));
   await ev(`${stack}.dispatchEvent(new MouseEvent('mouseenter'))`);
@@ -331,7 +356,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.ok(backCards === 2 || backCards === 3, `돌아옴 카드 ${backCards}`);
   }
   {
-    await start({ duration: 0, live: false, video: false, gift: false, other: false });
+    await start({ duration: 0, live: false, video: false, gift: false });
     await ev(`calls.length=0;inbox.unread=5`);
     await ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`);
     await wait(40);

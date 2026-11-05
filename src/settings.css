@@ -3945,3 +3945,15 @@ label.settings-memo-channel:hover {
 [data-affinity-sub].is-locked {
   opacity: 0.55;
 }
+
+/* 새 소식 토스트 탭은 탭 전체가 한 기능이라 하위 옵션도 들여 쓰지 않고 묶음으로 나눈다.
+   잠금·검색 경로는 그대로 쓰므로 부모-자식 관계는 두고 모양만 되돌린다. */
+[data-panel="newsToast"] .settings-item-child {
+  padding-left: 12px;
+  isolation: auto;
+}
+
+[data-panel="newsToast"] .settings-item-child::before,
+[data-panel="newsToast"] .settings-item-child::after {
+  content: none;
+}

@@ -291,6 +291,15 @@
           <button
             type="button"
             class="settings-tab"
+            data-tab="newsToast"
+            role="tab"
+            aria-selected="false"
+          >
+            새 소식 토스트
+          </button>
+          <button
+            type="button"
+            class="settings-tab"
             data-tab="sidebar"
             role="tab"
             aria-selected="false"
@@ -5249,542 +5258,6 @@
                   <i aria-hidden="true"></i>
                 </label>
               </li>
-              <li class="settings-item" data-new-feature="news-toast">
-                <label>
-                  <span
-                    class="settings-item-name"
-                    data-settings-search-aliases="토스트 알림 새 글 알림 수신함 라운지"
-                    >새 소식 토스트 알림</span
-                  >
-                  <span class="settings-item-desc settings-desc-rich"
-                    ><span class="settings-desc-points"
-                      ><span
-                        >수신함 알림(라이브 시작·다시보기·구독권 선물)과 커뮤니티·라운지
-                        새 글을 치지직 페이지에 <b>토스트</b>로 띄웁니다.</span
-                      ><span
-                        >여러 개가 오면 <b>겹쳐 쌓이고</b>, 마우스를 올리면
-                        펼쳐집니다.</span
-                      ><span
-                        >보고 있는 탭 하나에만 띄우며, 수신함·라운지의
-                        <b>읽음 상태는 바꾸지 않습니다</b>.</span
-                      ></span
-                    ></span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input type="checkbox" data-news-toast-enabled />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
-                <label>
-                  <span class="settings-item-name">└ 커뮤니티 새 글</span>
-                  <span class="settings-item-desc"
-                    >수신함 팔로잉 커뮤니티 탭에 들어오는 새 글을 알립니다. 위 팔로잉 커뮤니티 탭을 표시해야 동작합니다</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input type="checkbox" data-news-toast-type="community" />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
-                <label>
-                  <span class="settings-item-name">└ 라운지 새 글</span>
-                  <span class="settings-item-desc"
-                    >라운지 게시판의 새 글을 알립니다. 게시판마다 최신 글 하나만 확인합니다. 위 라운지 소식을 표시해야 동작합니다</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input type="checkbox" data-news-toast-type="lounge" />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
-                <label>
-                  <span class="settings-item-name">└ 라이브 시작</span>
-                  <span class="settings-item-desc"
-                    >치지직 수신함으로 오는 라이브 시작 알림을 띄웁니다. 치지직에서 알림을 켠 채널만 옵니다</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input type="checkbox" data-news-toast-type="live" />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
-                <label>
-                  <span class="settings-item-name">└ 다시보기·새 동영상</span>
-                  <span class="settings-item-desc"
-                    >치지직 수신함으로 오는 다시보기와 새 동영상 업로드 알림을 띄웁니다</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input type="checkbox" data-news-toast-type="video" />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
-                <label>
-                  <span class="settings-item-name">└ 구독권 선물</span>
-                  <span class="settings-item-desc"
-                    >구독권을 선물받았다는 수신함 알림을 띄웁니다</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input type="checkbox" data-news-toast-type="gift" />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
-                <label>
-                  <span class="settings-item-name">└ 그 밖의 알림</span>
-                  <span class="settings-item-desc"
-                    >위 세 종류를 뺀 나머지 수신함 알림을 띄웁니다(기본 꺼짐)</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input type="checkbox" data-news-toast-type="other" />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li
-                class="settings-item settings-item-stacked"
-                data-news-toast-child
-                data-new-feature="news-toast"
-              >
-                <div>
-                  <span class="settings-item-name">└ 수신함 확인 주기</span>
-                  <span class="settings-item-desc"
-                    >안 읽은 알림 수를 확인하는 간격이며, 수가 바뀌었을 때만 목록을 받습니다(기본 2분). 숨겨진 탭에서는 확인을 멈춥니다</span
-                  >
-                </div>
-                <div
-                  class="settings-segmented settings-segmented-5"
-                  data-news-toast-seg="inboxMin"
-                  role="radiogroup"
-                >
-                  <button
-                    type="button"
-                    data-news-toast-value="1"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    1분
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="2"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    2분
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="3"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    3분
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="5"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    5분
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="10"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    10분
-                  </button>
-                </div>
-              </li>
-              <li
-                class="settings-item settings-item-stacked"
-                data-news-toast-child
-                data-new-feature="news-toast"
-              >
-                <div>
-                  <span class="settings-item-name">└ 위치</span>
-                  <span class="settings-item-desc"
-                    >네 모서리 중 하나를 고르고, 슬라이더로 좌우 위치를 조절합니다</span
-                  >
-                </div>
-                <div
-                  class="settings-segmented settings-segmented-4"
-                  data-news-toast-seg="corner"
-                  role="radiogroup"
-                >
-                  <button
-                    type="button"
-                    data-news-toast-value="top-left"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    왼쪽 위
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="top-right"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    오른쪽 위
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="bottom-left"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    왼쪽 아래
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="bottom-right"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    오른쪽 아래
-                  </button>
-                </div>
-                <div class="settings-osd-row">
-                  <span class="settings-osd-axis">왼쪽</span>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    step="1"
-                    data-news-toast-x
-                    aria-label="토스트 좌우 위치"
-                  />
-                  <span class="settings-osd-axis">오른쪽</span>
-                </div>
-              </li>
-              <li
-                class="settings-item settings-item-stacked"
-                data-news-toast-child
-                data-new-feature="news-toast"
-              >
-                <div>
-                  <span class="settings-item-name">└ 표시 시간</span>
-                  <span class="settings-item-desc"
-                    >마우스를 올린 동안과 다른 탭에 있는 동안에는 멈춥니다. 계속은 닫을 때까지 떠 있습니다</span
-                  >
-                </div>
-                <div
-                  class="settings-segmented settings-segmented-5"
-                  data-news-toast-seg="duration"
-                  role="radiogroup"
-                >
-                  <button
-                    type="button"
-                    data-news-toast-value="3"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    3초
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="5"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    5초
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="10"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    10초
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="15"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    15초
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="0"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    계속
-                  </button>
-                </div>
-              </li>
-              <li
-                class="settings-item settings-item-stacked"
-                data-news-toast-child
-                data-new-feature="news-toast"
-              >
-                <div>
-                  <span class="settings-item-name">└ 쌓을 최대 개수</span>
-                  <span class="settings-item-desc"
-                    >넘치면 오래된 소식부터 빠지고 맨 앞 카드에 ‘외 N건’으로 표시합니다(1~10개, 기본 3개)</span
-                  >
-                </div>
-                <div class="settings-custom-row">
-                  <label class="settings-custom-field">
-                    <span>최대 개수</span>
-                    <span class="settings-custom-input">
-                      <input
-                        type="number"
-                        min="1"
-                        max="10"
-                        step="1"
-                        inputmode="numeric"
-                        data-news-toast-number="max"
-                      />
-                      <small>개</small>
-                    </span>
-                  </label>
-                </div>
-              </li>
-              <li
-                class="settings-item settings-item-stacked"
-                data-news-toast-child
-                data-new-feature="news-toast"
-              >
-                <div>
-                  <span class="settings-item-name">└ 클릭했을 때</span>
-                  <span class="settings-item-desc"
-                    >글을 새 탭이나 현재 탭에서 엽니다. 소식 창은 커뮤니티 글이면 수신함을, 라운지 글이면 라운지 소식 창을 엽니다</span
-                  >
-                </div>
-                <div
-                  class="settings-segmented settings-segmented-4"
-                  data-news-toast-seg="click"
-                  role="radiogroup"
-                >
-                  <button
-                    type="button"
-                    data-news-toast-value="new"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    새 탭
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="current"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    현재 탭
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="panel"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    소식 창
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="none"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    안 함
-                  </button>
-                </div>
-              </li>
-              <li
-                class="settings-item settings-item-stacked"
-                data-news-toast-child
-                data-new-feature="news-toast"
-              >
-                <div>
-                  <span class="settings-item-name">└ 전체 화면일 때</span>
-                  <span class="settings-item-desc"
-                    >전체 화면을 끝낸 뒤 보여 주거나, 전체 화면 안에 바로 보여 줍니다</span
-                  >
-                </div>
-                <div
-                  class="settings-segmented settings-segmented-2"
-                  data-news-toast-seg="fullscreen"
-                  role="radiogroup"
-                >
-                  <button
-                    type="button"
-                    data-news-toast-value="after"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    끝난 뒤
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="inside"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    전체 화면 안
-                  </button>
-                </div>
-              </li>
-              <li
-                class="settings-item settings-item-stacked"
-                data-news-toast-child
-                data-new-feature="news-toast"
-              >
-                <div>
-                  <span class="settings-item-name">└ 탭으로 돌아왔을 때</span>
-                  <span class="settings-item-desc"
-                    >다른 탭에 있는 동안 도착한 소식 중, 이 시간 안에 올라온 소식을 보여 줍니다(1~1440분, 기본 10분)</span
-                  >
-                </div>
-                <div class="settings-custom-row">
-                  <label class="settings-custom-field">
-                    <span>최근</span>
-                    <span class="settings-custom-input">
-                      <input
-                        type="number"
-                        min="1"
-                        max="1440"
-                        step="1"
-                        inputmode="numeric"
-                        data-news-toast-number="returnMin"
-                      />
-                      <small>분</small>
-                    </span>
-                  </label>
-                </div>
-              </li>
-              <li
-                class="settings-item settings-item-stacked"
-                data-news-toast-child
-                data-new-feature="news-toast"
-              >
-                <div>
-                  <span class="settings-item-name">└ 나타나는 효과</span>
-                  <span class="settings-item-desc"
-                    >토스트가 나타나는 방향이나 효과를 고릅니다</span
-                  >
-                </div>
-                <div
-                  class="settings-segmented settings-segmented-3"
-                  data-news-toast-seg="enter"
-                  role="radiogroup"
-                >
-                  <button
-                    type="button"
-                    data-news-toast-value="down"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    위 → 아래
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="up"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    아래 → 위
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="right"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    왼쪽 → 오른쪽
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="left"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    오른쪽 → 왼쪽
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="fade"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    페이드 인
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="none"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    효과 없음
-                  </button>
-                </div>
-              </li>
-              <li
-                class="settings-item settings-item-stacked"
-                data-news-toast-child
-                data-new-feature="news-toast"
-              >
-                <div>
-                  <span class="settings-item-name">└ 사라지는 효과</span>
-                  <span class="settings-item-desc"
-                    >반대 방향은 나타날 때의 반대로 사라집니다. 페이드 인이면 페이드 아웃, 효과 없음이면 바로 사라집니다</span
-                  >
-                </div>
-                <div
-                  class="settings-segmented settings-segmented-3"
-                  data-news-toast-seg="exit"
-                  role="radiogroup"
-                >
-                  <button
-                    type="button"
-                    data-news-toast-value="reverse"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    반대 방향
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="fade"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    페이드 아웃
-                  </button>
-                  <button
-                    type="button"
-                    data-news-toast-value="none"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    효과 없음
-                  </button>
-                </div>
-              </li>
-              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
-                <label>
-                  <span class="settings-item-name">└ 시험 표시</span>
-                  <span class="settings-item-desc"
-                    >열려 있는 치지직 탭에 시험 알림 3개를 띄워 위 설정을 확인합니다</span
-                  >
-                </label>
-                <button type="button" class="settings-order-reset" data-news-toast-test>
-                  띄우기
-                </button>
-              </li>
             </ul>
           </section>
 
@@ -5920,6 +5393,577 @@
               사이드바를 숨기면 선택한 항목을 헤더에 아이콘으로 표시해 바로
               이동할 수 있습니다. 체크하면 표시됩니다.
             </p>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="newsToast"
+            aria-label="새 소식 토스트"
+          >
+            <h2 class="settings-group-title">새 소식 토스트</h2>
+            <ul class="settings-list">
+              <li class="settings-item" data-new-feature="news-toast">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="토스트 알림 새 글 알림 수신함 라운지"
+                    >새 소식 토스트 알림</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    ><span class="settings-desc-points"
+                      ><span
+                        >수신함 알림(라이브 시작·다시보기·구독권 선물)과 커뮤니티·라운지
+                        새 글을 치지직 페이지에 <b>토스트</b>로 띄웁니다.</span
+                      ><span
+                        >여러 개가 오면 <b>겹쳐 쌓이고</b>, 마우스를 올리면
+                        펼쳐집니다.</span
+                      ><span
+                        >보고 있는 탭 하나에만 띄우며, 수신함·라운지의
+                        <b>읽음 상태는 바꾸지 않습니다</b>.</span
+                      ><span
+                        >모바일 푸시처럼 바로 오는 알림이 아니라 치지직 수신함을 일정
+                        간격으로 확인해 보여 주므로, 실제 시간과
+                        <b>조금 차이가 날 수 있습니다</b>.</span
+                      ></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-enabled />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child>
+                <label>
+                  <span class="settings-item-name">시험 표시</span>
+                  <span class="settings-item-desc"
+                    >열려 있는 치지직 탭에 시험 알림 3개를 띄워 아래 설정을 확인합니다</span
+                  >
+                </label>
+                <button type="button" class="settings-order-reset" data-news-toast-test>
+                  띄우기
+                </button>
+              </li>
+            </ul>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="newsToast"
+            aria-label="토스트로 알릴 소식"
+          >
+            <h2 class="settings-group-title">알릴 소식</h2>
+            <ul class="settings-list">
+              <li class="settings-item" data-news-toast-child>
+                <label>
+                  <span class="settings-item-name">커뮤니티 새 글</span>
+                  <span class="settings-item-desc"
+                    >수신함 팔로잉 커뮤니티 탭에 들어오는 새 글을 알립니다. 헤더 탭의 ‘수신함 커뮤니티 소식 표시’를 켜야 동작합니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="community" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child>
+                <label>
+                  <span class="settings-item-name">라운지 새 글</span>
+                  <span class="settings-item-desc"
+                    >라운지 게시판의 새 글을 알립니다. 게시판마다 최신 글 하나만 확인합니다. 헤더 탭의 ‘라운지 소식 표시’를 켜야 동작합니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="lounge" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child>
+                <label>
+                  <span class="settings-item-name">라이브 시작</span>
+                  <span class="settings-item-desc"
+                    >치지직 수신함으로 오는 라이브 시작 알림을 띄웁니다. 치지직에서 알림을 켠 채널만 옵니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="live" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child>
+                <label>
+                  <span class="settings-item-name">다시보기·새 동영상</span>
+                  <span class="settings-item-desc"
+                    >치지직 수신함으로 오는 다시보기와 새 동영상 업로드 알림을 띄웁니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="video" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child>
+                <label>
+                  <span class="settings-item-name">구독권 선물</span>
+                  <span class="settings-item-desc"
+                    >구독권을 선물받았다는 수신함 알림을 띄웁니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="gift" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">수신함 확인 주기</span>
+                  <span class="settings-item-desc"
+                    >안 읽은 알림 수를 확인하는 간격이며, 수가 바뀌었을 때만 목록을 받습니다(기본 2분). 짧을수록 알림이 빨리 뜹니다. 숨겨진 탭에서는 확인을 멈춥니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-5"
+                  data-news-toast-seg="inboxMin"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="1"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    1분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="2"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    2분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="3"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    3분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="5"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    5분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="10"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    10분
+                  </button>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="newsToast"
+            aria-label="토스트 표시"
+          >
+            <h2 class="settings-group-title">표시</h2>
+            <ul class="settings-list">
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">위치</span>
+                  <span class="settings-item-desc"
+                    >네 모서리 중 하나를 고르고, 슬라이더로 좌우 위치를 조절합니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-4"
+                  data-news-toast-seg="corner"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="top-left"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    왼쪽 위
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="top-right"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    오른쪽 위
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="bottom-left"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    왼쪽 아래
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="bottom-right"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    오른쪽 아래
+                  </button>
+                </div>
+                <div class="settings-osd-row">
+                  <span class="settings-osd-axis">왼쪽</span>
+                  <input
+                    type="range"
+                    min="0"
+                    max="100"
+                    step="1"
+                    data-news-toast-x
+                    aria-label="토스트 좌우 위치"
+                  />
+                  <span class="settings-osd-axis">오른쪽</span>
+                </div>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">표시 시간</span>
+                  <span class="settings-item-desc"
+                    >마우스를 올린 동안과 다른 탭에 있는 동안에는 멈춥니다. 계속은 닫을 때까지 떠 있습니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-5"
+                  data-news-toast-seg="duration"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="3"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    3초
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="5"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    5초
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="10"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    10초
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="15"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    15초
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="0"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    계속
+                  </button>
+                </div>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">쌓을 최대 개수</span>
+                  <span class="settings-item-desc"
+                    >넘치면 오래된 소식부터 빠지고 맨 앞 카드에 ‘외 N건’으로 표시합니다(1~10개, 기본 3개)</span
+                  >
+                </div>
+                <div class="settings-custom-row">
+                  <label class="settings-custom-field">
+                    <span>최대 개수</span>
+                    <span class="settings-custom-input">
+                      <input
+                        type="number"
+                        min="1"
+                        max="10"
+                        step="1"
+                        inputmode="numeric"
+                        data-news-toast-number="max"
+                      />
+                      <small>개</small>
+                    </span>
+                  </label>
+                </div>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">클릭했을 때</span>
+                  <span class="settings-item-desc settings-desc-rich"
+                    ><span class="settings-desc-points"
+                      ><span
+                        ><b>새 탭·현재 탭</b>: 소식의 주소를 엽니다.</span
+                      ><span
+                        ><b>소식 창</b>: 라운지 글이면 라운지 소식 창을, 나머지는
+                        수신함을 엽니다.</span
+                      ><span
+                        ><b>누른 카드만</b> 사라지고 다른 카드는 남습니다. 현재 탭은
+                        페이지가 바뀌므로 남은 카드도 함께 사라집니다.</span
+                      ><span
+                        ><b>안 함</b>: 눌러도 카드가 남으며, 닫기 버튼으로 지웁니다.</span
+                      ></span
+                    ></span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-4"
+                  data-news-toast-seg="click"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="new"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    새 탭
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="current"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    현재 탭
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="panel"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    소식 창
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="none"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    안 함
+                  </button>
+                </div>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">전체 화면일 때</span>
+                  <span class="settings-item-desc"
+                    >전체 화면을 끝낸 뒤 보여 주거나, 전체 화면 안에 바로 보여 줍니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-2"
+                  data-news-toast-seg="fullscreen"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="after"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    끝난 뒤
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="inside"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    전체 화면 안
+                  </button>
+                </div>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">탭으로 돌아왔을 때</span>
+                  <span class="settings-item-desc"
+                    >다른 탭에 있는 동안 도착한 소식 중, 이 시간 안에 올라온 소식을 보여 줍니다(1~1440분, 기본 10분)</span
+                  >
+                </div>
+                <div class="settings-custom-row">
+                  <label class="settings-custom-field">
+                    <span>최근</span>
+                    <span class="settings-custom-input">
+                      <input
+                        type="number"
+                        min="1"
+                        max="1440"
+                        step="1"
+                        inputmode="numeric"
+                        data-news-toast-number="returnMin"
+                      />
+                      <small>분</small>
+                    </span>
+                  </label>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="newsToast"
+            aria-label="토스트 효과"
+          >
+            <h2 class="settings-group-title">효과</h2>
+            <ul class="settings-list">
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">나타나는 효과</span>
+                  <span class="settings-item-desc"
+                    >토스트가 나타나는 방향이나 효과를 고릅니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-3"
+                  data-news-toast-seg="enter"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="down"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    위 → 아래
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="up"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    아래 → 위
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="right"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    왼쪽 → 오른쪽
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="left"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    오른쪽 → 왼쪽
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="fade"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    페이드 인
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="none"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    효과 없음
+                  </button>
+                </div>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">사라지는 효과</span>
+                  <span class="settings-item-desc"
+                    >반대 방향은 나타날 때의 반대로 사라집니다. 페이드 인이면 페이드 아웃, 효과 없음이면 바로 사라집니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-3"
+                  data-news-toast-seg="exit"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="reverse"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    반대 방향
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="fade"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    페이드 아웃
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="none"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    효과 없음
+                  </button>
+                </div>
+              </li>
+            </ul>
           </section>
 
           <section
