@@ -2101,6 +2101,7 @@
     chatShowTime: false, // 채팅 메시지에 시간 표시(MAIN world chatTimestamp.js)
     chatTimeSeek: false, // └ 다시보기 채팅 시간을 누르면 그 장면으로 이동(chatTimestamp.js)
     chatShowOsIcon: false, // 채팅 작성 기기(PC/AOS/IOS) 아이콘 표시(chatTimestamp.js)
+    chatTransparentNickMark: false, // 투명 닉네임 구분 표시(이름은 드러내지 않음, chatTimestamp.js)
     chatHideNickname: false, // 채팅 닉네임 숨김(방장·매니저·파트너 제외, chatTimestamp.js)
     chatHideBadge: false, // 채팅 배지 숨김(방장·매니저·파트너 제외, chatTimestamp.js)
     chatHideEmoticon: false, // 채팅 스트림의 이모티콘 전체 숨김(chatTimestamp.js)
@@ -46401,7 +46402,7 @@ html.cheese-sidebar-resizing div#layout-body {
       .querySelectorAll("[data-cheese-os-done], [data-cheese-row-done]")
       .forEach(strip);
     clone
-      .querySelectorAll("script, style, iframe, object, embed, form")
+      .querySelectorAll("script, style, iframe, object, embed, form, .cheese-tnick-mark")
       .forEach((element) => element.remove());
     [clone, ...clone.querySelectorAll("*")].forEach((element) => {
       for (const name of element.getAttributeNames()) {

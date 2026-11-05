@@ -99,6 +99,8 @@
   // 치지직이 모든 시청자에게 보내는 값이지만 치지직 UI 에는 없는 정보라, 시청자가
   // 노출을 예상하지 못한다. 원하는 사람만 켜도록 기본은 끈 채로 둔다.
   let showChatOsIcon = false;
+  // 투명 닉네임 구분 표시. 기본 OFF.
+  let showTransparentNickMark = false;
   // 채팅 이어보기는 격리 world(content.js)에서 저장하지만, 안정적인 메시지 키는
   // React props를 볼 수 있는 MAIN world에서만 읽을 수 있다. 이어보기가 켜진 동안만
   // 각 행에 키를 남겨 DOM 재렌더/새로고침 뒤에도 같은 메시지를 정확히 식별한다.
@@ -210,7 +212,7 @@
   const CHAT_HISTORY_ID_ATTR = "data-cheese-history-id";
   const CHAT_HISTORY_PREVIOUS_ID_ATTR = "data-cheese-history-prev-id";
   const OWNED_CHAT_NODE_SELECTOR =
-    ".cheese-chat-time, .cheese-chat-os, .cheese-blind-restored-text, .cheese-blind-emoji";
+    ".cheese-chat-time, .cheese-chat-os, .cheese-tnick-mark, .cheese-blind-restored-text, .cheese-blind-emoji";
   const pendingChatRows = new Set();
   const pendingHiddenChatIdentityRows = new WeakSet();
   const PENDING_CHAT_ROW_MAX = 240;
@@ -1132,10 +1134,13 @@
         timeSpan.insertAdjacentElement("afterend", span);
       }
     } else {
-      if (span.parentNode === parent && nicknameBtn.previousSibling === span) {
+      // 투명 닉네임 표시는 닉네임 바로 앞에 둔다. 아이콘은 그 앞으로 온다.
+      const mark = row.querySelector(":scope .cheese-tnick-mark");
+      const anchor = mark?.parentNode === parent ? mark : nicknameBtn;
+      if (span.parentNode === parent && anchor.previousSibling === span) {
         return true;
       }
-      parent.insertBefore(span, nicknameBtn);
+      parent.insertBefore(span, anchor);
     }
     return true;
   }
@@ -1154,7 +1159,7 @@
 
   function updateChatOsNativeScale(container) {
     const scale = String(readChatOsNativeScale(container));
-    container.querySelectorAll(".cheese-chat-os").forEach((icon) => {
+    container.querySelectorAll(".cheese-chat-os, .cheese-tnick-mark").forEach((icon) => {
       if (icon.style.getPropertyValue("--cheese-chat-os-native-scale") !== scale) {
         icon.style.setProperty("--cheese-chat-os-native-scale", scale);
       }
@@ -1255,7 +1260,143 @@
 
   function removeAllOsIcons() {
     document.querySelectorAll(".cheese-chat-os").forEach((el) => el.remove());
-    clearChatOsNativeScaleObserver();
+    if (!showTransparentNickMark) clearChatOsNativeScaleObserver();
+  }
+
+  // ── 투명 닉네임 구분 표시 ──────────────────────────────────────────────────
+  // 치트키 '닉네임 투명화'를 쓰는 사람끼리 글자 수가 비슷하면 구별되지 않는다. 사람마다 다른
+  // 색×모양 점을 닉네임 앞에 붙여 구분만 하게 한다.
+  // ⚠ 투명화는 이름을 숨기려고 결제한 기능이다. 채팅 데이터에 실제 닉네임이 함께 오지만
+  //   읽지도 표시하지도 않는다. 투명 글자색도 건드리지 않는다.
+  // ⚠ 표시는 채널·날짜(한국 시간)를 섞어 정한다. 다른 방송이나 다른 날로 같은 사람을
+  //   이어 볼 수 없게 하기 위해서다. 저장도 사용자 해시 대신 이 값을 섞은 값으로 한다.
+  const TNICK_COLOR_COUNT = 8; // content.css 의 data-tnick-color 와 같은 수
+  const TNICK_SHAPE_SVG = [
+    '<circle cx="6" cy="6" r="5"/>',
+    '<rect x="1.25" y="1.25" width="9.5" height="9.5" rx="1"/>',
+    '<path d="M6 .4 11.6 6 6 11.6.4 6z"/>',
+    '<path d="M6 1 11.6 11H.4z"/>',
+    '<path d="m6 .4 1.7 3.6 3.9.5-2.9 2.7.8 3.9L6 8.7l-3.5 1.9.8-3.9L.4 4.5 4.3 4z"/>',
+    '<path d="M4.2.8h3.6v3.4h3.4v3.6H7.8v3.4H4.2V7.8H.8V4.2h3.4z"/>',
+  ];
+  const TNICK_COMBO_COUNT = TNICK_COLOR_COUNT * TNICK_SHAPE_SVG.length;
+  const TNICK_STORE_KEY = "cheeseTransparentNickMarks";
+  const TNICK_STORE_ROOM_LIMIT = 1000;
+  const TNICK_LABEL = "투명 닉네임 구분 표시: 이 채널에서 오늘 같은 표시면 같은 사람입니다";
+  let tnickCache = { key: "", combos: new Map() };
+
+  // 치지직이 정한 표시 색의 알파가 00 이면 투명이다. 색 데이터가 없을 때만 코드(SS001)로 본다.
+  function isTransparentNickname(chatMessage) {
+    const display = chatMessage?.displayNicknameColor;
+    if (display?.dark || display?.light) {
+      return [display.dark, display.light].every(
+        (color) => !color || /^#[0-9a-f]{6}00$/i.test(String(color)),
+      );
+    }
+    let profile = chatMessage?.profile;
+    if (typeof profile === "string") profile = parseJsonSafe(profile);
+    const code = profile?.streamingProperty?.nicknameColor?.colorCode;
+    return String(code || "").toUpperCase() === "SS001";
+  }
+
+  function tnickHash(text) {
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i += 1) {
+      hash ^= text.charCodeAt(i);
+      hash = Math.imul(hash, 0x01000193);
+    }
+    return hash >>> 0;
+  }
+
+  function readTnickStore(day) {
+    try {
+      const data = JSON.parse(localStorage.getItem(TNICK_STORE_KEY));
+      if (data?.day === day && data.rooms && typeof data.rooms === "object") {
+        return data;
+      }
+    } catch {}
+    return { day, rooms: {} }; // 다른 날의 배정은 버린다
+  }
+
+  // 같은 방·같은 날에는 새로고침해도 같은 표시. 해시로 첫 후보를 정하고, 다른 사람이 쓰고
+  // 있으면 다음 빈 조합을 쓴다(사람이 조합 수보다 많으면 겹친다).
+  function transparentNickCombo(room, userHash) {
+    const day = Math.floor((Date.now() + 9 * 3600000) / 86400000);
+    const cacheKey = `${room}|${day}`;
+    if (tnickCache.key !== cacheKey) {
+      tnickCache = { key: cacheKey, combos: new Map() };
+    }
+    const cached = tnickCache.combos.get(userHash);
+    if (cached !== undefined) return cached;
+    const hash = tnickHash(`${room}|${day}|${userHash}`);
+    const digest = hash.toString(36);
+    const store = readTnickStore(day);
+    const assigned = store.rooms[room] || (store.rooms[room] = {});
+    let combo = assigned[digest];
+    if (!Number.isInteger(combo) || combo < 0 || combo >= TNICK_COMBO_COUNT) {
+      const used = new Set([
+        ...Object.values(assigned),
+        ...tnickCache.combos.values(),
+      ]);
+      const first = hash % TNICK_COMBO_COUNT;
+      combo = first;
+      for (let i = 0; i < TNICK_COMBO_COUNT && used.has(combo); i += 1) {
+        combo = (first + i + 1) % TNICK_COMBO_COUNT;
+      }
+      if (used.has(combo)) combo = first;
+      if (Object.keys(assigned).length < TNICK_STORE_ROOM_LIMIT) {
+        assigned[digest] = combo;
+        try {
+          localStorage.setItem(TNICK_STORE_KEY, JSON.stringify(store));
+        } catch {}
+      }
+    }
+    tnickCache.combos.set(userHash, combo);
+    return combo;
+  }
+
+  function readTransparentNickCombo(chatMessage) {
+    if (!isTransparentNickname(chatMessage) || isVodChatPage()) return -1;
+    const userHash = readChatSenderHash(chatMessage);
+    let extras = chatMessage?.extras;
+    if (typeof extras === "string") extras = parseJsonSafe(extras);
+    const room = getLiveChannelId() || String(extras?.streamingChannelId || "");
+    return userHash && room ? transparentNickCombo(room, userHash) : -1;
+  }
+
+  function applyTransparentNickMark(row, chatMessage) {
+    const combo = readTransparentNickCombo(chatMessage);
+    let span = row.querySelector(":scope .cheese-tnick-mark");
+    if (combo < 0) {
+      span?.remove(); // 행 재사용
+      return true;
+    }
+    const nicknameBtn =
+      row.querySelector("button[class*='_nickname_']") ||
+      row.querySelector("[class*='_nickname_']");
+    if (!nicknameBtn?.parentNode) return false;
+    if (span?.dataset.tnickCombo !== String(combo)) {
+      span?.remove();
+      span = document.createElement("span");
+      span.className = "cheese-tnick-mark";
+      span.dataset.tnickCombo = String(combo);
+      span.dataset.tnickColor = String(combo % TNICK_COLOR_COUNT);
+      span.title = TNICK_LABEL;
+      span.setAttribute("aria-label", TNICK_LABEL);
+      span.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true">${
+        TNICK_SHAPE_SVG[Math.floor(combo / TNICK_COLOR_COUNT)]
+      }</svg>`;
+    }
+    syncChatOsNativeScale(row, span);
+    if (nicknameBtn.previousSibling !== span) {
+      nicknameBtn.parentNode.insertBefore(span, nicknameBtn);
+    }
+    return true;
+  }
+
+  function removeAllTransparentNickMarks() {
+    document.querySelectorAll(".cheese-tnick-mark").forEach((el) => el.remove());
+    if (!showChatOsIcon) clearChatOsNativeScaleObserver();
   }
 
   // ── 닉네임 숨김 ───────────────────────────────────────────────────────────
@@ -1892,6 +2033,8 @@
       // (osType 없는 메시지가 매 tick 재처리된다). 켜진 뒤 아직 한 번도 처리되지
       // 않은 행만 다시 본다 — data-cheese-os-done 로 1회 처리 여부를 표시한다.
       const osIconMissing = showChatOsIcon && !row.dataset.cheeseOsDone;
+      const tnickMarkMissing =
+        showTransparentNickMark && !row.dataset.cheeseTnickDone;
       // 닉네임 숨김은 클래스 유무로 판정할 수 없다(예외 행은 원래 클래스가 없음).
       // done 마킹된 행이라도 기능이 켜져 있으면 한 번 더 평가한다 — 비용은
       // classList.toggle 한 번이라 가볍다.
@@ -1906,6 +2049,7 @@
       if (
         !timestampMissing &&
         !osIconMissing &&
+        !tnickMarkMissing &&
         !nickHideNeedsCheck &&
         !restorePending &&
         !restoredSpanStale
@@ -2002,6 +2146,13 @@
         done = false;
       }
     }
+    if (showTransparentNickMark) {
+      if (applyTransparentNickMark(row, chatMessage)) {
+        row.dataset.cheeseTnickDone = "1";
+      } else {
+        done = false;
+      }
+    }
     // (닉네임/배지 판정은 위쪽 게이트 이전에서 이미 처리했다.)
 
     const hidden = isHiddenRow(row);
@@ -2088,6 +2239,9 @@
       .querySelectorAll("[data-cheese-os-done]")
       .forEach((el) => delete el.dataset.cheeseOsDone);
     document
+      .querySelectorAll("[data-cheese-tnick-done]")
+      .forEach((el) => delete el.dataset.cheeseTnickDone);
+    document
       .querySelectorAll("[data-cheese-nick-done]")
       .forEach((el) => delete el.dataset.cheeseNickDone);
   }
@@ -2123,6 +2277,7 @@
     return (
       showChatTimestamp ||
       showChatOsIcon ||
+      showTransparentNickMark ||
       chatHistoryCaptureOn ||
       hideChatNickname ||
       hideChatBadge ||
@@ -2580,6 +2735,23 @@
     }
   }
 
+  function setShowTransparentNickMark(next) {
+    next = next === true;
+    if (next === showTransparentNickMark) {
+      if (next && !isChatObserverHealthy()) ensureChatRowObserver();
+      return;
+    }
+    showTransparentNickMark = next;
+    if (next) {
+      clearRowDoneMarkers();
+      if (isChatObserverHealthy()) sweepExistingRows(observedChatContainers);
+      else ensureChatRowObserver();
+    } else {
+      removeAllTransparentNickMarks();
+      if (!anyChatEnhanceOn()) stopChatRowObserver();
+    }
+  }
+
   function refreshChatOsIcons() {
     removeAllOsIcons();
     document
@@ -2670,6 +2842,7 @@
     setShowChatTimestamp(f.chatShowTime === true);
     setChatTimeSeek(f.chatShowTime === true && f.chatTimeSeek === true, e.data.chatTimeSeekOffset);
     setShowChatOsIcon(f.chatShowOsIcon === true);
+    setShowTransparentNickMark(f.chatTransparentNickMark === true);
     setHideChatNickname(f.chatHideNickname === true);
     setHideChatBadge(f.chatHideBadge === true);
     setHideChatEmoticon(f.chatHideEmoticon === true);
