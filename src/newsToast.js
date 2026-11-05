@@ -289,9 +289,10 @@
     { title: "테스트 알림 1", body: "적용을 누르면 저장하고, 취소하면 되돌립니다.", label: "테스트" },
   ];
   const LAB_CORNERS = [["top-left", "왼쪽 위"], ["top-right", "오른쪽 위"], ["bottom-left", "왼쪽 아래"], ["bottom-right", "오른쪽 아래"]];
-  const LAB_DIRECTIONS = [["down", "위 → 아래"], ["up", "아래 → 위"], ["right", "왼쪽 → 오른쪽"], ["left", "오른쪽 → 왼쪽"]];
-  const LAB_ENTERS = [...LAB_DIRECTIONS, ["fade", "페이드 인"], ["zoom", "확대"], ["pop", "튕김"], ["unfold", "펼치기"], ["blur", "흐림"], ["none", "효과 없음"]];
-  const LAB_EXITS = [...LAB_DIRECTIONS, ["fade", "페이드 아웃"], ["zoom", "축소"], ["pop", "튕김"], ["unfold", "접기"], ["blur", "흐림"], ["none", "효과 없음"]];
+  // 값, 버튼 글자, 전체 이름. 패널 폭에 다섯 칸으로 들어가도록 글자를 줄이고 전체 이름은 탭과 말풍선에 쓴다.
+  const LAB_DIRECTIONS = [["down", "↓", "위 → 아래"], ["up", "↑", "아래 → 위"], ["right", "→", "왼쪽 → 오른쪽"], ["left", "←", "오른쪽 → 왼쪽"]];
+  const LAB_ENTERS = [...LAB_DIRECTIONS, ["fade", "페이드", "페이드 인"], ["zoom", "확대", "확대"], ["pop", "튕김", "튕김"], ["unfold", "펼치기", "펼치기"], ["blur", "흐림", "흐림"], ["none", "없음", "효과 없음"]];
+  const LAB_EXITS = [...LAB_DIRECTIONS, ["fade", "페이드", "페이드 아웃"], ["zoom", "축소", "축소"], ["pop", "튕김", "튕김"], ["unfold", "접기", "접기"], ["blur", "흐림", "흐림"], ["none", "없음", "효과 없음"]];
   const LAB_TIMES = [...EFFECT_PRESETS.map((ms) => [String(ms), `${ms / 1000}초`]), ["custom", "커스텀"]];
   const LAB_MODES = [["sequence", "차례로"], ["together", "한꺼번에"]];
   const LAB_VIEWS = [["real", "실제"], ["clear", "보기 쉽게"]];
@@ -321,6 +322,8 @@
     let arrivalQueue = []; // 차례로 띄울 차례를 기다리는 소식
     let arrivalTimer = 0;
     let labView = "real";
+    let labEffectTab = "enter";
+    let clearing = false; // 모두 지우기를 차례로 재생하는 동안에는 남은 카드의 자리를 옮기지 않는다
     let pendingTestAt = 0;
     let items = []; // 최신이 앞
     let sharedOverflow = 0;
@@ -389,7 +392,8 @@
           const ids = new Set([...real.map((item) => item.entry.id), ...arrivalQueue.map((entry) => entry.id)]);
           ids.forEach((id) => dismissed.add(id));
           clearArrivals();
-          [...items].forEach(dropCard);
+          if (settings.arrival === "sequence") clearInTurn();
+          else [...items].forEach(dropCard);
           sharedOverflow = 0;
           labOverflow = 0;
           void mutateShared((shared) => {
@@ -409,7 +413,7 @@
     }
 
     function layout() {
-      if (!root) return;
+      if (!root || clearing) return;
       const direction = settings.vertical === "bottom" ? -1 : 1;
       const showClear = expanded && items.length >= 2;
       const placed = layoutStack({
@@ -522,6 +526,40 @@
         }, settings.effectMs + 40);
       }
       layout();
+    }
+
+    // 모두 지우기(차례로): 오래된 카드부터 화면에 보이는 카드만 효과로 지운다. 스크롤 밖 카드까지 기다리면 오래 걸린다.
+    // ⚠ 저장소 신호가 먼저 오면 카드가 한꺼번에 지워지므로 목록에서 먼저 빼고, 끝날 때까지 자리를 그대로 둔다.
+    function clearInTurn() {
+      const area = root?.classList.contains("is-scroll")
+        ? scroller.getBoundingClientRect()
+        : { top: 0, bottom: window.innerHeight };
+      const inView = (item) => {
+        const rect = item.card.getBoundingClientRect();
+        return rect.bottom > area.top && rect.top < area.bottom;
+      };
+      const targets = [...items];
+      const visible = targets.filter(inView).reverse();
+      targets.forEach(stopTimer);
+      targets.filter((item) => !visible.includes(item)).forEach((item) => item.card.remove());
+      items = [];
+      syncTimeTicker();
+      clearing = true;
+      clearButton.hidden = true;
+      visible.forEach((item, index) => {
+        setTimeout(() => animate(item.card, "exit", () => item.card.remove()), index * settings.arrivalGapMs);
+      });
+      const finishAt = Math.max(0, visible.length - 1) * settings.arrivalGapMs + settings.effectMs + 40;
+      setTimeout(() => {
+        clearing = false;
+        if (items.length) {
+          layout();
+          syncTimers();
+          return;
+        }
+        setExpanded(false);
+        dropRoot();
+      }, finishAt);
     }
 
     function remove(item) {
@@ -851,6 +889,17 @@
       if (slider) slider.value = String(settings.x);
       const hint = lab.querySelector(".cheese-news-toast-lab-hint");
       if (hint) hint.textContent = LAB_VIEW_HINTS[labView];
+      const fullName = (list, value) => list.find(([key]) => key === value)?.[2] || "";
+      const tabText = { enter: `나타남: ${fullName(LAB_ENTERS, settings.enter)}`, exit: `사라짐: ${fullName(LAB_EXITS, settings.exit)}` };
+      lab.querySelectorAll("[data-lab-tab]").forEach((tab) => {
+        const active = tab.dataset.labTab === labEffectTab;
+        tab.textContent = tabText[tab.dataset.labTab];
+        tab.classList.toggle("is-active", active);
+        tab.setAttribute("aria-selected", String(active));
+      });
+      lab.querySelectorAll("[data-lab-effects]").forEach((box) => {
+        box.hidden = box.dataset.labEffects !== labEffectTab;
+      });
       lab.querySelectorAll(".cheese-news-toast-lab-stepper").forEach((stepper) => {
         const key = stepper.dataset.labStepper;
         const ms = settings[key];
@@ -907,25 +956,35 @@
       hint.textContent = "바꾸면 바로 반영됩니다. 적용을 눌러야 저장됩니다.";
       panel.append(title, hint);
 
-      const group = (name, key, options, onPick) => {
-        const label = document.createElement("span");
-        label.className = "cheese-news-toast-lab-label";
-        label.textContent = name;
+      // showLabel 이 false 면 이름표 없이 버튼 칸만 만든다(탭이 이름표를 대신한다).
+      const group = (name, key, options, onPick, { columns = options.length, showLabel = true } = {}) => {
         const seg = document.createElement("div");
         seg.className = "cheese-news-toast-lab-seg";
+        seg.style.setProperty("--cheese-news-toast-lab-cols", String(columns));
         seg.setAttribute("role", "radiogroup");
         seg.setAttribute("aria-label", name);
-        options.forEach(([value, text]) => {
+        options.forEach(([value, text, full]) => {
           const button = document.createElement("button");
           button.type = "button";
           button.setAttribute("role", "radio");
           button.dataset.labKey = key;
           button.dataset.labValue = value;
           button.textContent = text;
+          if (full) {
+            button.title = full;
+            button.setAttribute("aria-label", full);
+          }
           button.addEventListener("click", () => onPick(value));
           seg.appendChild(button);
         });
-        panel.append(label, seg);
+        if (showLabel) {
+          const label = document.createElement("span");
+          label.className = "cheese-news-toast-lab-label";
+          label.textContent = name;
+          panel.appendChild(label);
+        }
+        panel.appendChild(seg);
+        return seg;
       };
       group("위치", "corner", LAB_CORNERS, (value) => {
         const [vertical, side] = value.split("-");
@@ -955,8 +1014,24 @@
       const viewHint = document.createElement("p");
       viewHint.className = "cheese-news-toast-lab-hint";
       panel.appendChild(viewHint);
-      group("나타나는 효과", "enter", LAB_ENTERS, (value) => setDraft({ enter: value }, { replay: "enter" }));
-      group("사라지는 효과", "exit", LAB_EXITS, (value) => setDraft({ exit: value }, { replay: "exit" }));
+      const effectTabs = document.createElement("div");
+      effectTabs.className = "cheese-news-toast-lab-tabs";
+      effectTabs.setAttribute("role", "tablist");
+      ["enter", "exit"].forEach((side) => {
+        const tab = document.createElement("button");
+        tab.type = "button";
+        tab.setAttribute("role", "tab");
+        tab.dataset.labTab = side;
+        // 탭을 바꾸는 것만으로는 재생하지 않는다.
+        tab.addEventListener("click", () => {
+          labEffectTab = side;
+          reflectLab();
+        });
+        effectTabs.appendChild(tab);
+      });
+      panel.appendChild(effectTabs);
+      group("나타나는 효과", "enter", LAB_ENTERS, (value) => setDraft({ enter: value }, { replay: "enter" }), { columns: 5, showLabel: false }).dataset.labEffects = "enter";
+      group("사라지는 효과", "exit", LAB_EXITS, (value) => setDraft({ exit: value }, { replay: "exit" }), { columns: 5, showLabel: false }).dataset.labEffects = "exit";
       group("효과 시간", "effectMs", LAB_TIMES, (value) => {
         if (value === "custom") setDraft({ effectCustom: true });
         else setDraft({ effectMs: Number(value), effectCustom: false }, { replay: "both" });

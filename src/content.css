@@ -9928,13 +9928,29 @@ html.cheese-chat-nickname-message-split
 
 .cheese-news-toast-lab-seg {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  grid-template-columns: repeat(var(--cheese-news-toast-lab-cols, 4), minmax(0, 1fr));
   gap: 4px;
+}
+
+.cheese-news-toast-lab-seg[hidden] {
+  display: none;
+}
+
+.cheese-news-toast-lab-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.cheese-news-toast-lab-tabs button {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .cheese-news-toast-lab button {
   min-height: 28px;
-  padding: 0 8px;
+  padding: 0 4px;
   border: 1px solid var(--cheese-news-toast-border);
   border-radius: 8px;
   background: none;

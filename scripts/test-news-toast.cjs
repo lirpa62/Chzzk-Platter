@@ -499,6 +499,55 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await send(entry("t1", 2), entry("t2", 1), entry("t3", 0));
   check((await cards()).length === 3, "한꺼번에: 동시에 나타난다");
 
+  // 모두 지우기는 도착 방식을 따른다.
+  const clearAll = `${stack}.dispatchEvent(new MouseEvent('mouseenter'));document.querySelector('.cheese-news-toast-clear').click()`;
+  await start({ duration: 0, max: 0, arrival: "sequence", arrivalGapMs: 200, effectMs: 200, effectCustom: false });
+  await send(entry("c1", 3), entry("c2", 2), entry("c3", 1));
+  await wait(450);
+  await ev(`${stack}.dispatchEvent(new MouseEvent('mouseenter'))`);
+  const placedCards = `(()=>{const o={};document.querySelectorAll('.cheese-news-toast-card').forEach(c=>o[c.querySelector('strong').textContent]=Math.round(c.getBoundingClientRect().top));return o})()`;
+  await wait(320);
+  const beforeClear = await ev(placedCards);
+  await ev(`document.querySelector('.cheese-news-toast-clear').click()`);
+  await wait(30);
+  check((await cards()).join() === "제목 c3,제목 c2" || (await cards()).join() === "제목 c2,제목 c3", "모두 지우기(차례로): 오래된 소식부터 사라진다");
+  check((await stored()) === "", "모두 지우기(차례로): 목록은 바로 비워 다른 탭에도 적용된다");
+  const midClear = await ev(placedCards);
+  check(midClear["제목 c3"] === beforeClear["제목 c3"] && midClear["제목 c2"] === beforeClear["제목 c2"], "모두 지우기(차례로): 남은 카드는 자리를 옮기지 않는다");
+  await wait(200);
+  check((await cards()).join() === "제목 c3", "모두 지우기(차례로): 간격을 두고 다음 카드가 사라진다");
+  await wait(420);
+  check((await cards()).length === 0 && (await ev(`${stack}===null`)), "모두 지우기(차례로): 끝나면 스택도 사라진다");
+
+  await start({ duration: 0, max: 0, arrival: "sequence", arrivalGapMs: 100, effectMs: 200, effectCustom: false, enter: "none", exit: "none" });
+  await send(...Array.from({ length: 14 }, (_, i) => entry(`v${i}`, (14 - i) / 2, { body: "내용 ".repeat(30) })));
+  await wait(1500);
+  await ev(`${stack}.dispatchEvent(new MouseEvent('mouseenter'))`);
+  await wait(320);
+  const seen = await ev(`(()=>{const r=document.querySelector('.cheese-news-toast-scroll').getBoundingClientRect();return [...document.querySelectorAll('.cheese-news-toast-card')].filter(c=>{const b=c.getBoundingClientRect();return b.bottom>r.top&&b.top<r.bottom}).length})()`);
+  check(seen < 14, `제한 없음: 화면에 보이는 카드는 일부다(${seen}장)`);
+  await ev(`document.querySelector('.cheese-news-toast-clear').click()`);
+  await wait(20);
+  check((await cards()).length <= seen, "모두 지우기(차례로): 화면 밖 카드는 바로 지운다");
+  await wait(100 * seen + 300);
+  check((await cards()).length === 0, `모두 지우기(차례로): 보이는 카드만 기다려 금방 끝난다(${seen}장)`);
+
+  await start({ duration: 0, max: 5, arrival: "sequence", arrivalGapMs: 100, enter: "none", exit: "none", effectMs: 200, effectCustom: false });
+  await send(entry("n1", 2), entry("n2", 1));
+  await wait(150);
+  await ev(clearAll);
+  await send(entry("n3", 0));
+  check((await cards()).join().includes("제목 n3"), "모두 지우는 중에 온 새 소식은 지워지지 않는다");
+  await wait(400);
+  check((await cards()).join() === "제목 n3" && (await ev(`${stack}!==null`)), "모두 지운 뒤에도 새 소식은 남는다");
+
+  await start({ duration: 0, max: 5, arrival: "together", effectMs: 200, effectCustom: false });
+  await send(entry("o1", 2), entry("o2", 1), entry("o3", 0));
+  await ev(clearAll);
+  await wait(30);
+  check((await cards()).length === 0, "모두 지우기(한꺼번에): 동시에 사라진다");
+  await wait(300);
+
   // 제한 없음과 스크롤.
   for (const vertical of ["top", "bottom"]) {
     await start({ duration: 0, max: 0, vertical });
@@ -628,6 +677,30 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check(applied.duration === 3 && applied.click === "panel" && applied.enabled === true, "적용: 다른 설정은 그대로 둔다");
   check((await ev(`${lab}===null`)) && (await cards()).length === 0, "적용: 패널과 테스트 카드를 닫는다");
   await ev(`Element.prototype.animate=oa`);
+
+  // 패널 구성: 효과 버튼은 탭으로 한쪽씩만 보인다.
+  await start({ duration: 0, enter: "pop", exit: "fade", arrival: "together" });
+  await call("Emulation.setDeviceMetricsOverride", { width: 1200, height: 1000, deviceScaleFactor: 1, mobile: false }, sessionId);
+  await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);
+  await wait(40);
+  const labTab = (side) => `document.querySelector('[data-lab-tab="${side}"]')`;
+  const visibleEffects = `[...document.querySelectorAll('.cheese-news-toast-lab [data-lab-key="enter"],.cheese-news-toast-lab [data-lab-key="exit"]')].filter(b=>b.offsetParent!==null)`;
+  check((await ev(`${visibleEffects}.length`)) === 10 && (await ev(`${visibleEffects}.every(b=>b.dataset.labKey==='enter')`)), "패널: 처음에는 나타나는 효과 버튼 10개만 보인다");
+  check((await ev(`${labTab("enter")}.textContent`)) === "나타남: 튕김" && (await ev(`${labTab("exit")}.textContent`)) === "사라짐: 페이드 아웃", "패널: 다른 쪽에 고른 값도 탭 이름으로 보인다");
+  await ev(`window.animTabs=0;window.oa3=Element.prototype.animate;Element.prototype.animate=function(f,o){animTabs+=1;return oa3.call(this,f,o)};${labTab("exit")}.click()`);
+  await wait(30);
+  check((await ev(`${visibleEffects}.length`)) === 10 && (await ev(`${visibleEffects}.every(b=>b.dataset.labKey==='exit')`)) && (await ev(`animTabs`)) === 0, "패널: 탭을 바꿔도 재생하지 않는다");
+  check((await ev(`${labTab("exit")}.getAttribute('aria-selected')`)) === "true", "패널: 고른 탭을 표시한다");
+  await ev(`Element.prototype.animate=oa3;${labBtn("exit", "up")}.click()`);
+  await wait(30);
+  check((await ev(`${labTab("exit")}.textContent`)) === "사라짐: 아래 → 위", "패널: 줄인 버튼을 고르면 탭에 전체 이름이 보인다");
+  check((await ev(`${labBtn("exit", "up")}.textContent`)) === "↑" && (await ev(`${labBtn("exit", "up")}.title`)) === "아래 → 위" && (await ev(`${labBtn("exit", "up")}.getAttribute('aria-label')`)) === "아래 → 위", "패널: 화살표 버튼은 말풍선과 접근성 이름에 전체 이름을 쓴다");
+  const labBox = await ev(`(()=>{const p=document.querySelector('.cheese-news-toast-lab');return {h:p.offsetHeight,clipped:[...p.querySelectorAll('button')].filter(b=>b.offsetParent&&b.scrollWidth>b.clientWidth+1&&!b.dataset.labTab).map(b=>b.textContent)}})()`);
+  check(labBox.h <= 640, `패널: 높이를 줄였다(${labBox.h}px)`);
+  check(labBox.clipped.length === 0, `패널: 버튼 글자가 잘리지 않는다(${labBox.clipped.join()})`);
+  await call("Emulation.setDeviceMetricsOverride", { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false }, sessionId);
+  await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false,enter:'none',exit:'none'}})`);
+  await wait(40);
 
   // 효과 보기: 실제는 뒤쪽 카드부터 도착 간격대로, 보기 쉽게는 맨 앞부터 효과가 끝난 뒤 다음 카드.
   await start({ duration: 3, enter: "none", exit: "none", effectMs: 200, effectCustom: false, arrival: "sequence", arrivalGapMs: 100 });
