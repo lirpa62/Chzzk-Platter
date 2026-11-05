@@ -2472,9 +2472,25 @@ body > .clr-picker .clr-preview {
 .settings-osd-row:has([data-news-toast-x]) {
   width: 100%;
 }
-.settings-osd-row:has([data-news-toast-x]) .settings-osd-axis {
+.settings-osd-row:has([data-news-toast-x]) .settings-osd-axis,
+.settings-osd-row:has([data-news-toast-range]) .settings-osd-axis {
   width: auto;
   white-space: nowrap;
+}
+
+/* 숫자 칸 옆 슬라이더. 칸의 입력 상자와 높이를 맞춘다. */
+.settings-news-toast-range-row {
+  align-items: flex-end;
+  width: 100%;
+}
+
+.settings-news-toast-range-row .settings-custom-field {
+  flex: none;
+}
+
+.settings-news-toast-range-row .settings-osd-row {
+  flex: 1 1 200px;
+  min-height: 36px;
 }
 
 .settings-osd-row:has([data-live-seek-bar-bottom]) {
@@ -3953,7 +3969,62 @@ label.settings-memo-channel:hover {
   isolation: auto;
 }
 
+html.settings-tab-view [data-panel="newsToast"] .settings-item-child {
+  padding-left: 16px;
+}
+
 [data-panel="newsToast"] .settings-item-child::before,
 [data-panel="newsToast"] .settings-item-child::after {
   content: none;
+}
+
+/* 효과 시간 커스텀: 0.05초 단위 증감. */
+.settings-news-toast-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.settings-news-toast-stepper input[type="range"] {
+  flex: 1 1 160px;
+  min-width: 0;
+  height: 4px;
+  accent-color: var(--popup-slider-accent, #5b4bd6);
+  cursor: pointer;
+}
+
+.settings-news-toast-stepper[hidden] {
+  display: none;
+}
+
+.settings-news-toast-stepper button {
+  width: 34px;
+  height: 30px;
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-news-toast-stepper button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.settings-news-toast-stepper output {
+  min-width: 56px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.settings-news-toast-stepper small {
+  flex-basis: 100%;
+  color: var(--popup-muted);
+  font-size: 11px;
 }

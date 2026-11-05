@@ -35,7 +35,7 @@ console.log("[설정] 기본값과 정규화");
   check(d.max === 3, "쌓을 최대 개수 기본 3개");
   const bad = T.normalizeSettings({ max: 99, x: -5, returnMin: 0, duration: 7, click: "x", enter: "x", exit: "x", vertical: "x", fullscreen: "x" });
   check(bad.max === 10 && bad.x === 0 && bad.returnMin === 1, "범위 밖 숫자는 한계값으로 맞춘다");
-  check(bad.duration === 5 && bad.click === "new" && bad.enter === "left" && bad.exit === "reverse" && bad.vertical === "top" && bad.fullscreen === "after", "모르는 값은 기본값으로");
+  check(bad.duration === 5 && bad.click === "new" && bad.enter === "left" && bad.exit === "right" && bad.vertical === "top" && bad.fullscreen === "after", "모르는 값은 기본값으로");
   check(T.normalizeSettings({ duration: "0" }).duration === 0, "닫을 때까지(0)를 받는다");
   check(T.normalizeSettings({ community: false }).community === false && T.normalizeSettings({}).lounge === true, "종류별 스위치");
 }
@@ -104,16 +104,77 @@ console.log("\n[효과] 나타나고 사라지는 애니메이션");
     const frames = T.animationFrames(enter, exit, phase);
     return frames ? JSON.parse(JSON.stringify(frames)) : null;
   };
-  check(shift("down", "reverse", "enter")[0].transform === "translate(0px, -40px)", "위에서 아래로");
-  check(shift("up", "reverse", "enter")[0].transform === "translate(0px, 40px)", "아래에서 위로");
-  check(shift("right", "reverse", "enter")[0].transform === "translate(-40px, 0px)", "왼쪽에서 오른쪽으로");
-  check(shift("left", "reverse", "enter")[0].transform === "translate(40px, 0px)", "오른쪽에서 왼쪽으로");
-  check(shift("fade", "reverse", "enter")[0].transform === "translate(0px, 0px)" && shift("fade", "reverse", "enter")[0].opacity === 0, "페이드 인");
-  check(shift("none", "reverse", "enter") === null, "효과 없이 나타남");
-  check(shift("down", "reverse", "exit")[1].transform === "translate(0px, -40px)", "반대 방향으로 사라짐");
-  check(shift("down", "fade", "exit")[1].transform === "translate(0px, 0px)" && shift("down", "fade", "exit")[1].opacity === 0, "페이드 아웃");
+  check(shift("down", "right", "enter")[0].translate === "0px -70px", "위에서 아래로");
+  check(shift("up", "right", "enter")[0].translate === "0px 70px", "아래에서 위로");
+  check(shift("right", "right", "enter")[0].translate === "-120px 0px", "왼쪽에서 오른쪽으로");
+  check(shift("left", "right", "enter")[0].translate === "120px 0px", "오른쪽에서 왼쪽으로");
+  check(shift("fade", "right", "enter")[0].translate === "0px 0px" && shift("fade", "right", "enter")[0].opacity === 0, "페이드 인");
+  check(shift("down", "right", "enter")[1].opacity === undefined && shift("down", "up", "exit")[0].opacity === undefined, "보이는 쪽 투명도는 카드의 현재 값을 쓴다");
+  const effect = (raw) => { const n = T.normalizeSettings(raw); return [n.effectMs, n.effectCustom]; };
+  check(effect({}).join() === "400,false", "효과 시간 기본은 0.4초");
+  check(effect({ effectMs: 1500 }).join() === "1000,false" && effect({ effectMs: 7 }).join() === "50,true", "효과 시간은 0.05~1.00초로 제한한다");
+  check(effect({ effectMs: 330 }).join() === "350,true", "효과 시간은 0.05초 단위로 맞춘다");
+  check(effect({ effectMs: 600, effectCustom: true }).join() === "600,true" && effect({ effectMs: "abc" }).join() === "400,false", "커스텀을 고르면 프리셋과 같은 값이어도 커스텀으로 남고, 잘못된 값은 기본값");
+  check(T.stepEffectMs(400, 1) === 450 && T.stepEffectMs(400, -1) === 350 && T.stepEffectMs(1000, 1) === 1000 && T.stepEffectMs(50, -1) === 50, "증감 버튼은 0.05초씩이고 범위 끝에서 멈춘다");
+  check(T.returnStopIndex(1) === 0 && T.RETURN_STOPS[T.returnStopIndex(10)] === 10 && T.RETURN_STOPS[T.returnStopIndex(7)] === 5 && T.RETURN_STOPS[T.returnStopIndex(1440)] === 1440, "돌아왔을 때 슬라이더는 가장 가까운 자리에 놓인다");
+  check(T.RETURN_STOPS.length === 19 && /data-news-toast-range="returnMin"/.test(HTML) && /max="18"/.test(HTML), "슬라이더 칸 수가 값 목록과 맞다");
+  check(T.formatEffectMs(50) === "0.05초" && T.formatEffectMs(1000) === "1.00초", "시간 표시");
+  check(T.EFFECT_PRESETS.join() === "200,400,600,800,1000", "1.5초는 없다");
+  // 없어진 '반대 방향' 값은 나타나는 효과에 맞는 값으로 옮긴다.
+  const moved = (enter) => T.normalizeSettings({ enter, exit: "reverse" }).exit;
+  check(moved("down") === "up" && moved("up") === "down" && moved("left") === "right" && moved("right") === "left", "옛 값 반대 방향: 방향은 반대쪽으로 옮긴다");
+  check(moved("fade") === "fade" && moved("zoom") === "zoom" && moved("none") === "none", "옛 값 반대 방향: 나머지는 짝이 되는 효과로 옮긴다");
+  check(T.normalizeSettings({}).enter === "left" && T.normalizeSettings({}).exit === "right", "기본은 오른쪽에서 들어와 오른쪽으로 나간다");
+  check(shift("left", "fade", "exit")[1].opacity === 0 && shift("left", "fade", "exit")[1].translate === "0px 0px", "페이드 아웃은 제자리에서 사라진다");
+  check(shift("left", "none", "exit") === null, "효과 없음은 바로 사라진다");
+  check(shift("left", "zoom", "exit")[1].scale === "0.8" && shift("left", "unfold", "exit")[1].scale === "1 0.1" && shift("left", "blur", "exit")[1].filter === "blur(10px)", "축소·접기·흐림");
+  const popIn = shift("pop", "fade", "enter"), popOut = shift("left", "pop", "exit");
+  check(popIn.length === 3 && popIn[1].scale === "1.06" && popIn[1].offset === 0.65 && popIn[2].scale === "1", "튕김: 살짝 커졌다 제 크기로 돌아온다");
+  check(Math.abs(popOut[1].offset - 0.35) < 1e-9 && popOut[2].scale === "0.7", "튕김의 반대는 시간 순서도 거꾸로다");
+  // 사라지는 효과를 직접 고르면 나타난 효과와 상관없고, 고른 방향으로 움직인다.
+  check(shift("fade", "up", "exit")[1].translate === "0px -70px" && shift("fade", "down", "exit")[1].translate === "0px 70px", "같은 방향 값은 사라질 때도 같은 쪽으로 움직인다: 위아래");
+  check(shift("fade", "left", "exit")[1].translate === "-120px 0px" && shift("fade", "right", "exit")[1].translate === "120px 0px", "같은 방향 값은 사라질 때도 같은 쪽으로 움직인다: 좌우");
+  check(!/"reverse"|반대 방향/.test(HTML.slice(HTML.indexOf('data-news-toast-seg="exit"') - 900, HTML.indexOf('data-news-toast-seg="effectMs"'))), "설정에 반대 방향이 없다");
+  const labels = (key) => [...HTML.slice(HTML.indexOf(`data-news-toast-seg="${key}"`)).split("</div>")[0].matchAll(/aria-checked="false"\s*>\s*([^<]+?)\s*</g)].map((m) => m[1]).slice(0, 4).join();
+  check(labels("enter") === labels("exit") && labels("exit").startsWith("위 → 아래"), "나타나는 효과와 사라지는 효과의 방향 표기가 같다");
+  check(shift("left", "zoom", "exit")[1].scale === "0.8" && shift("left", "zoom", "exit")[1].translate === "0px 0px", "나타난 방향과 상관없이 고른 효과로 사라진다");
+  for (const kind of ["zoom", "pop", "unfold", "blur"]) check(T.normalizeSettings({ enter: kind, exit: kind }).enter === kind && T.normalizeSettings({ enter: kind, exit: kind }).exit === kind, `새 효과 ${kind} 를 저장할 수 있다`);
+  check(T.normalizeSettings({ enter: "reverse" }).enter === "left", "나타나는 효과에 반대 방향은 없다");
+  check(shift("none", "right", "enter") === null, "효과 없이 나타남");
   check(shift("down", "none", "exit") === null, "효과 없이 사라짐");
-  check(shift("fade", "reverse", "exit")[1].opacity === 0 && shift("none", "reverse", "exit") === null, "페이드·없음의 반대는 같은 모양");
+}
+
+console.log("\n[읽음] 눌러서 연 글의 빨간 점");
+{
+  const fn = CONTENT.slice(CONTENT.indexOf("function markNewsToastRead"), CONTENT.indexOf("function openNewsToastPanel"));
+  const run = (readMap, items, entry, latestMap = {}) => {
+    const out = { writes: [], synced: 0, lounge: [] };
+    const box = {
+      inboxCommunityReadMap: readMap,
+      INBOX_COMMUNITY_READ_KEY: "readKey",
+      loungeLatestMap: latestMap,
+      markLoungeTabRead: (id) => out.lounge.push(id),
+      makeInboxCommunityReadBaseline: () => { const b = {}; items.forEach((i) => { if (b[i.channelId] == null) b[i.channelId] = i.commentId; }); return b; },
+      syncInboxCommunityUnreadFromCache: () => { out.synced += 1; },
+      chrome: { storage: { local: { set: (v) => out.writes.push(v) } } },
+    };
+    vm.runInNewContext(`${fn}\nmarkNewsToastRead(${JSON.stringify(entry)})`, box);
+    out.map = box.inboxCommunityReadMap;
+    return out;
+  };
+  const items = [{ channelId: "a", commentId: "a2" }, { channelId: "a", commentId: "a1" }, { channelId: "b", commentId: "b1" }];
+  const opened = run({ a: "a1", b: "b0" }, items, { source: "community", channelId: "a", commentId: "a2" });
+  check(opened.map.a === "a2" && opened.map.b === "b0", "최신 글을 열면 그 채널만 읽음으로 기록한다(다른 채널 점은 남는다)");
+  check(opened.writes[0]?.readKey?.a === "a2" && opened.synced === 1, "저장하고 빨간 점을 바로 다시 계산한다");
+  const older = run({ a: "a0" }, items, { source: "community", channelId: "a", commentId: "a1" });
+  check(older.map.a === "a0" && older.writes.length === 0, "더 새 글이 있으면 읽음으로 기록하지 않는다");
+  check(run(null, items, { source: "community", channelId: "a", commentId: "a2" }).writes.length === 0, "기준선이 없으면 기록하지 않는다");
+  check(run({ a: "a2" }, items, { source: "community", channelId: "a", commentId: "a2" }).writes.length === 0, "이미 읽었으면 다시 저장하지 않는다");
+  check(run({}, items, { source: "lounge", boardId: "n", feedId: 7 }, { n: 7 }).lounge.join() === "n", "라운지 최신 글을 열면 게시판을 읽음 처리한다");
+  check(run({}, items, { source: "lounge", boardId: "n", feedId: 6 }, { n: 7 }).lounge.length === 0, "라운지도 더 새 글이 있으면 그대로 둔다");
+  check(run({}, items, { source: "inbox", id: "1" }).writes.length === 0, "수신함 알림은 치지직 읽음 상태라 건드리지 않는다");
+  check(/onOpen: markNewsToastRead/.test(CONTENT) && !/notification\/read/.test(CONTENT.slice(CONTENT.indexOf("function markNewsToastRead"), CONTENT.indexOf("function openNewsToastPanel"))), "카드 열기에 연결하고 읽음 API 는 부르지 않는다");
+  check(/channelId: item\.channelId,\s*commentId: item\.commentId/.test(CONTENT) && /boardId: tab\.id,\s*feedId: item\.feedId/.test(CONTENT), "카드에 읽음 기록에 필요한 값을 담는다");
 }
 
 console.log("\n[쌓기] 겹침과 펼침");
@@ -127,7 +188,11 @@ console.log("\n[쌓기] 겹침과 펼침");
   check(expanded.cards[1].y === 78 && expanded.cards[1].height === 90 && expanded.clearY === 176, "펼치면 원래 높이로 차례로 놓는다");
   check(T.layoutStack({ heights: [70, 90], expanded: true, direction: -1, availableHeight: 800 }).cards[1].y === -78, "아래쪽 위치에서는 위로 펼친다");
   const tight = T.layoutStack({ heights: [100, 100, 100], expanded: true, direction: 1, availableHeight: 220 });
-  check(tight.hiddenCount === 1 && tight.cards[2].visible === false, "화면에 안 들어가는 카드는 개수로만 센다");
+  check(tight.scroll === true && tight.viewHeight === 220 && tight.contentHeight === 316 && tight.cards.every((c) => c.visible), "화면을 넘으면 카드를 숨기지 않고 스크롤한다");
+  const tightClear = T.layoutStack({ heights: [100, 100, 100], expanded: true, direction: -1, availableHeight: 220, clearHeight: 28 });
+  check(tightClear.height === 220 && tightClear.viewHeight === 184 && tightClear.clearY === -192, "스크롤할 때 모두 지우기는 카드 영역 끝에 고정한다");
+  check(T.layoutStack({ heights: [100], expanded: true, direction: 1, availableHeight: 220 }).scroll === false, "화면에 들어가면 스크롤하지 않는다");
+  check(T.normalizeSettings({ max: 0 }).max === 0 && T.normalizeSettings({ max: "0" }).max === 0 && T.normalizeSettings({ max: 99 }).max === 10 && T.normalizeSettings({}).max === 3, "최대 개수 0 은 제한 없음");
 }
 
 console.log("\n[연결]");
@@ -145,7 +210,7 @@ console.log("\n[연결]");
   const code = MODULE.split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");
   check(!/notification\/read|READ_KEY|ReadMap/.test(code), "읽음 상태를 건드리지 않는다");
   check(!/innerHTML = (?!BELL_SVG|CLOSE_SVG)/.test(code), "소식 내용은 HTML 로 넣지 않는다");
-  for (const value of ["down", "up", "right", "left", "fade", "none", "reverse", "after", "inside", "new", "current", "panel", "top-left", "bottom-right"]) {
+  for (const value of ["down", "up", "right", "left", "fade", "none", "after", "inside", "new", "current", "panel", "top-left", "bottom-right"]) {
     assert.ok(HTML.includes(`data-news-toast-value="${value}"`), `설정에 ${value} 가 없다`);
   }
   check(true, "설정에 위치·효과·클릭·전체 화면 선택지가 모두 있다");
@@ -206,14 +271,14 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     window.fs=null;Object.defineProperty(document,'fullscreenElement',{get:()=>window.fs,configurable:true});
     window.hide=false;Object.defineProperty(document,'hidden',{get:()=>window.hide,configurable:true});
     return true;})()`);
-  const start = (settings) => ev(`(async()=>{
+  const start = (settings, createOptions = "") => ev(`(async()=>{
     listeners.forEach(l=>l({cheeseNewsToast:{newValue:{enabled:false,enter:'none',exit:'none'}}},'local')); // 앞 케이스의 토스트를 끈다
     document.querySelectorAll('.cheese-news-toast-stack').forEach(e=>e.remove());
     store={cheeseNewsToast:${JSON.stringify({ enabled: true, enter: "none", exit: "none", ...settings })},cheeseNewsToastSeen:{community:[],lounge:[]}};
     window.panels=[];listeners.length=0;
     window.calls=[];window.inbox={unread:0,items:[],listCode:200};
     window.fakeFetch=async(u)=>{calls.push(u);return u.endsWith('/new')?{code:200,content:{hasUnRead:inbox.unread>0,unReadCount:inbox.unread}}:{code:inbox.listCode,content:{result:{today:inbox.items}}}};
-    window.nt=CheeseNewsToast.create({openPanel:(e)=>panels.push(e.id),storage:fakeStorage,fetchJson:fakeFetch});
+    window.openedEntries=[];window.nt=CheeseNewsToast.create({openPanel:(e)=>panels.push(e.id),storage:fakeStorage,fetchJson:fakeFetch,${createOptions}});
     await nt.report('community',[]);return true;})()`);
   const entry = (id, minutes = 0, extra = {}) => ({ id, source: "community", label: "커뮤니티", title: `제목 ${id}`, body: "<img src=x onerror=alert(1)>", at: Date.now() - minutes * 60000, url: `https://chzzk.naver.com/${id}`, ...extra });
   const send = async (...entries) => { await ev(`nt.report('community',${JSON.stringify(entries)})`); await wait(30); };
@@ -247,7 +312,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await ev(`${stack}.dispatchEvent(new MouseEvent('mouseleave'))`);
   check((await ev(`${stack}.offsetHeight`)) === collapsedH, "빼면 다시 겹친다");
   await ev(`${stack}.dispatchEvent(new MouseEvent('mouseenter'));document.querySelector('.cheese-news-toast-clear').click()`);
-  await wait(320);
+  await wait(480);
   check((await cards()).length === 0 && (await ev(`${stack}===null`)), "모두 지우면 스택도 사라진다");
 
   for (const [x, label, edge] of [[100, "오른쪽", "left"], [0, "왼쪽", "right"]]) {
@@ -259,11 +324,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   }
 
   // 표시 시간이 '계속'이면 오래 떠 있으니 '…분 전'이 도착 당시 값에 멈추면 안 된다.
-  await start({ duration: 0, max: 3 });
-  await ev(`nt=CheeseNewsToast.create({storage:fakeStorage,fetchJson:fakeFetch,timeRefreshMs:60})`);
-  await wait(30);
-  await ev(`nt.report('community',[])`);
-  await wait(30);
+  await start({ duration: 0, max: 3 }, "timeRefreshMs:60");
   await ev(`nt.report('community',[{id:'tick',source:'community',title:'t',at:Date.now()-59850}])`);
   await wait(30);
   const tickTexts = () => ev(`[...document.querySelectorAll('.cheese-news-toast-card')].filter(c=>c.querySelector('strong').textContent==='t').map(c=>c.querySelector('.cheese-news-toast-meta span:nth-child(2)').textContent).join()`);
@@ -271,7 +332,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await wait(300);
   const after = await tickTexts();
   check(before.includes("방금") && after.includes("1분 전"), `떠 있는 카드의 시간이 저절로 바뀐다(${before}→${after})`);
-  await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false}})`);
+  await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false,enter:'none',exit:'none'}})`);
   await wait(320);
 
   await start({ duration: 3, max: 3 });
@@ -294,7 +355,245 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     if (click === "panel") check((await ev(`panels[0]`)) === "click-panel", `클릭: ${label}을 연다`);
     if (click === "none") check((await cards()).length === 1 && (await ev(`opened`)) === null, `클릭: ${label}`);
   }
-  check(/settings\.click === "current"\) location\.assign\(entry\.url\)/.test(MODULE), "클릭: 현재 탭에서 연다");
+  check(/navigate\?\.\(entry\.url\) !== true\) \{\s*void remove\(item\)\.finally\(\(\) => location\.assign\(entry\.url\)\)/.test(MODULE), "클릭: 현재 탭은 다시 읽지 않고 옮길 수 없을 때만, 목록에서 뺀 뒤 전체 이동한다");
+  check(/target\.origin !== location\.origin\) return false;\s*spaNavigate\(/.test(CONTENT), "치지직 안 주소만 페이지를 다시 읽지 않고 옮긴다");
+
+  // 눌러서 열 때만 읽음으로 기록한다.
+  await start({ click: "new", duration: 0, max: 3 }, "onOpen:(e)=>openedEntries.push(e.id)");
+  await send(entry("r1", 2), entry("r2", 1));
+  const cardOf = (title) => `[...document.querySelectorAll('.cheese-news-toast-card')].find(c=>c.querySelector('strong').textContent==='${title}')`;
+  await ev(`${cardOf("제목 r1")}.querySelector('.cheese-news-toast-close').click()`);
+  await wait(30);
+  check((await ev(`openedEntries.length`)) === 0, "닫기만 하면 읽음으로 기록하지 않는다");
+  await ev(`${cardOf("제목 r2")}.querySelector('.cheese-news-toast-main').click()`);
+  await wait(30);
+  check((await ev(`openedEntries.join()`)) === "r2", "카드를 눌러 열면 그 소식만 읽음으로 기록한다");
+  await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:true,enter:'none',exit:'none',click:'none',duration:0}})`);
+  await send(entry("r3", 0));
+  await ev(`${cardOf("제목 r3")}.querySelector('.cheese-news-toast-main').click()`);
+  await wait(30);
+  check((await ev(`openedEntries.includes('r3')`)) === false, "클릭 동작이 안 함이면 읽음으로 기록하지 않는다");
+
+  // 현재 탭: 페이지를 다시 읽지 않고 옮기면 나머지 카드는 그대로 있다.
+  await start({ click: "current", duration: 0, max: 3 }, "navigate:(u)=>{window.navigated=u;return true}");
+  await send(entry("n1", 2), entry("n2", 1));
+  const here = await cards();
+  await ev(`document.querySelector('.cheese-news-toast-card:last-of-type .cheese-news-toast-main').click()`);
+  await wait(30);
+  check((await ev(`navigated`)).includes("/n") && (await cards()).length === here.length - 1, "현재 탭: 누른 카드만 사라지고 옮긴 뒤에도 나머지가 남는다");
+
+  // 탭 공유: 두 탭이 같은 저장소를 본다(화면에서는 스택이 둘).
+  const cardsKey = "cheeseNewsToastCards";
+  const stored = () => ev(`(store.${cardsKey}?.items||[]).map(c=>c.entry.id).join()`);
+  const stacks = `document.querySelectorAll('.cheese-news-toast-stack')`;
+  const stackCards = (i) => ev(`[...${stacks}[${i}].querySelectorAll('.cheese-news-toast-card')].map(c=>c.querySelector('strong').textContent).join()`);
+  await start({ duration: 0, max: 3 });
+  await ev(`window.tab2=CheeseNewsToast.create({storage:fakeStorage,fetchJson:fakeFetch})`);
+  await wait(30);
+  await send(entry("s1", 2), entry("s2", 1));
+  check((await ev(`${stacks}.length`)) === 2 && (await stackCards(0)).includes("제목 s1") && (await stackCards(1)).includes("제목 s2"), "한 탭이 받은 소식이 다른 탭에도 뜬다");
+  await ev(`tab2.report('community',${JSON.stringify([entry("s1", 2)])})`);
+  await wait(30);
+  check((await cards()).length === 4, "같은 소식을 다른 탭이 다시 받아도 한 번만 뜬다");
+  await ev(`${stacks}[1].querySelector('.cheese-news-toast-close').click()`);
+  await wait(30);
+  check((await cards()).length === 2 && (await stored()).split(",").length === 1, "한 탭에서 닫으면 모든 탭에서 사라진다");
+  await ev(`${stacks}[0].dispatchEvent(new MouseEvent('mouseenter'))`);
+  await send(entry("s3", 0));
+  await ev(`${stacks}[0].querySelector('.cheese-news-toast-clear').click()`);
+  await wait(30);
+  check((await cards()).length === 0 && (await stored()) === "", "모두 지우기도 모든 탭에 적용된다");
+  await ev(`${stacks}[0]?.dispatchEvent(new MouseEvent('mouseleave'))`);
+
+  await start({ duration: 3, max: 3 });
+  await ev(`window.tab2=CheeseNewsToast.create({storage:fakeStorage,fetchJson:fakeFetch})`);
+  await wait(30);
+  await send(entry("s4"));
+  await wait(3250);
+  check((await cards()).length === 0 && (await stored()) === "", "표시 시간이 끝나면 모든 탭에서 사라진다");
+
+  // 숨은 탭은 효과 없이 맞춰 두고, 돌아오면 이미 떠 있다.
+  await start({ duration: 3, max: 3, enter: "fade", exit: "fade" });
+  await ev(`window.animated2=0;window.oa2=Element.prototype.animate;Element.prototype.animate=function(f,o){animated2+=1;return oa2.call(this,f,o)};hide=true`);
+  await ev(`fakeStorage.local.set({${cardsKey}:{items:[{entry:${JSON.stringify(entry("h1"))},sharedAt:Date.now()}],overflow:0}})`);
+  await wait(30);
+  check((await cards()).length === 1 && (await ev(`animated2`)) === 0, "숨은 탭: 다른 탭이 받은 카드를 효과 없이 맞춰 둔다");
+  await wait(3200);
+  check((await cards()).length === 1, "숨은 탭: 표시 시간을 세지 않는다");
+  await ev(`hide=false;window.dispatchEvent(new Event('focus'));Element.prototype.animate=oa2`);
+  await wait(30);
+  check((await cards()).length === 1, "돌아오면 카드가 이미 떠 있다");
+
+  // 페이지를 새로 읽으면 저장소대로 그린다. 뒤로-앞으로 캐시도 얼어 있던 동안의 변경을 맞춘다.
+  await start({ duration: 0, max: 3 });
+  const seedCards = (extra) => `store.${cardsKey}={items:[${extra}],overflow:0}`;
+  await send(entry("b1", 2), entry("b2", 1));
+  await ev(`window.dispatchEvent(new PageTransitionEvent('pagehide',{persisted:true}));store.${cardsKey}={items:store.${cardsKey}.items.filter(c=>c.entry.id==='b1'),overflow:0};window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true}))`);
+  await wait(40);
+  check((await cards()).join() === "제목 b1", "뒤로 가기: 다른 페이지에서 닫은 카드는 돌아오지 않는다");
+  await start({ duration: 0, max: 3 });
+  await ev(`${seedCards(`{entry:${JSON.stringify(entry("r1"))},sharedAt:1}`)};nt=CheeseNewsToast.create({storage:fakeStorage,fetchJson:fakeFetch})`);
+  await wait(60);
+  check((await cards()).join().includes("제목 r1"), "새로 읽은 페이지: ‘계속’ 카드는 오래되어도 남는다");
+  await start({ duration: 5, max: 3, returnMin: 10 });
+  await ev(`${seedCards(`{entry:${JSON.stringify(entry("old"))},sharedAt:Date.now()-601000},{entry:${JSON.stringify(entry("new"))},sharedAt:Date.now()-1000}`)};window.fresh=CheeseNewsToast.create({storage:fakeStorage,fetchJson:fakeFetch})`);
+  await wait(60);
+  check((await stored()) === "new", "새로 읽은 페이지: 오래된 카드는 ‘돌아왔을 때’ 시간으로 거른다");
+  await ev(`store.${cardsKey}={items:[{entry:{id:'bad',url:'javascript:alert(1)',title:'x'}}],overflow:0};listeners.forEach(l=>l({${cardsKey}:{newValue:store.${cardsKey}}},'local'))`);
+  await wait(30);
+  check((await cards()).every((t) => t !== "x"), "저장된 값의 주소가 https 가 아니면 그리지 않는다");
+  await ev(`store.${cardsKey}={items:[{entry:${JSON.stringify(entry("off"))},sharedAt:Date.now()}],overflow:0}`);
+  await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false,enter:'none',exit:'none'}})`);
+  await wait(60);
+  check((await ev(`(store.${cardsKey}?.items||[]).length`)) === 0, "기능을 끄면 목록도 비운다");
+
+  // 제한 없음과 스크롤.
+  for (const vertical of ["top", "bottom"]) {
+    await start({ duration: 0, max: 0, vertical });
+    const many = Array.from({ length: 14 }, (_, i) => entry(`m${i}`, (14 - i) / 2, { body: "내용 ".repeat(30) }));
+    await send(...many);
+    check((await cards()).length === 14 && (await ev(`document.querySelector('.cheese-news-toast-more:not([hidden])')`)) === null, `제한 없음(${vertical}): 모두 쌓고 ‘외 N건’이 없다`);
+    await ev(`${stack}.dispatchEvent(new MouseEvent('mouseenter'))`);
+    await wait(320);
+    const box = await ev(`(()=>{const s=document.querySelector('.cheese-news-toast-scroll'),r=s.getBoundingClientRect(),clear=document.querySelector('.cheese-news-toast-clear').getBoundingClientRect(),front=[...document.querySelectorAll('.cheese-news-toast-card')].find(c=>c.querySelector('strong').textContent==='제목 m13').getBoundingClientRect();
+      return {scrollable:s.scrollHeight>s.clientHeight,overflowY:getComputedStyle(s).overflowY,overscroll:getComputedStyle(s).overscrollBehaviorY,top:r.top,bottom:r.bottom,clearTop:clear.top,clearBottom:clear.bottom,frontTop:front.top,frontBottom:front.bottom,vh:innerHeight,scrollTop:s.scrollTop,max:s.scrollHeight-s.clientHeight}})()`);
+    check(box.scrollable && box.overflowY === "auto" && box.overscroll === "contain", `제한 없음(${vertical}): 펼치면 스크롤되고 휠이 페이지로 넘어가지 않는다`);
+    check(box.frontTop >= box.top - 1 && box.frontBottom <= box.bottom + 1, `제한 없음(${vertical}): 가장 최근 소식부터 보인다`);
+    check(box.top >= 0 && box.bottom <= box.vh && box.clearTop >= 0 && box.clearBottom <= box.vh, `제한 없음(${vertical}): 카드 영역과 모두 지우기가 화면 안에 있다`);
+    check(vertical === "top" ? box.clearTop >= box.bottom : box.clearBottom <= box.top, `제한 없음(${vertical}): 모두 지우기는 스크롤 영역 밖에 고정된다`);
+    const scrolled = await ev(`(()=>{const s=document.querySelector('.cheese-news-toast-scroll');s.scrollTop=${vertical === "top" ? "s.scrollHeight" : "0"};const r=s.getBoundingClientRect(),last=[...document.querySelectorAll('.cheese-news-toast-card')].find(c=>c.querySelector('strong').textContent==='제목 m0').getBoundingClientRect();return last.top>=r.top-1&&last.bottom<=r.bottom+1})()`);
+    check(scrolled, `제한 없음(${vertical}): 끝까지 스크롤하면 가장 오래된 소식이 보인다`);
+    await ev(`${stack}.dispatchEvent(new MouseEvent('mouseleave'))`);
+    await wait(40);
+    check((await ev(`${stack}.classList.contains('is-scroll')`)) === false, `제한 없음(${vertical}): 빼면 다시 겹친다`);
+    await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false,enter:'none',exit:'none'}})`);
+    await wait(40);
+  }
+
+  // 테스트 패널.
+  await start({ duration: 3, vertical: "top", x: 100, enter: "none", exit: "none", click: "panel" });
+  const lab = `document.querySelector('.cheese-news-toast-lab')`;
+  const labBtn = (key, value) => `document.querySelector('.cheese-news-toast-lab [data-lab-key="${key}"][data-lab-value="${value}"]')`;
+  await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);
+  await wait(40);
+  check((await ev(`${lab}!==null`)) && (await cards()).join() === "테스트 알림 1", "토스트 알림 테스트: 패널을 띄우고 가장 오래된 테스트 카드부터 들어온다");
+  check((await ev(`(store.cheeseNewsToastCards?.items||[]).length`)) === 0, "토스트 알림 테스트: 테스트 카드는 다른 탭과 공유하지 않는다");
+  check((await ev(`${labBtn("labMode", "sequence")}.getAttribute('aria-checked')`)) === "true", "토스트 알림 테스트: 기본은 차례로 보기");
+  await wait(800);
+  check((await cards()).length === 2, "토스트 알림 테스트: 효과 시간과 쉬는 시간 뒤에 다음 카드가 들어온다");
+  await wait(800);
+  check((await cards()).length === 3, "토스트 알림 테스트: 세 카드가 차례로 쌓인다");
+  check((await ev(`[...document.querySelectorAll('.cheese-news-toast-card')].sort((x,y)=>y.style.zIndex-x.style.zIndex)[0].querySelector('strong').textContent`)) === "테스트 알림 3", "토스트 알림 테스트: 마지막에 온 카드가 맨 앞에 온다");
+  check((await ev(`${labBtn("corner", "top-right")}.getAttribute('aria-checked')`)) === "true", "토스트 알림 테스트: 지금 설정을 패널에 보여 준다");
+  await wait(3300);
+  check((await cards()).length === 3, "토스트 알림 테스트: 카드는 표시 시간이 지나도 남는다");
+  await ev(`document.querySelector('.cheese-news-toast-main:not([style*=hidden])').click()`);
+  await wait(30);
+  check((await ev(`panels.length`)) === 0 && (await cards()).length === 3, "테스트 카드를 눌러도 다른 화면을 열지 않는다");
+  const beforeLeft = await ev(`${stack}.getBoundingClientRect().left`);
+  await ev(`${labBtn("corner", "bottom-left")}.click()`);
+  await wait(30);
+  const placedAt = await ev(`(()=>{const r=${stack}.getBoundingClientRect();return {left:r.left,bottomGap:innerHeight-r.bottom}})()`);
+  check(placedAt.left < beforeLeft && placedAt.left < 20 && placedAt.bottomGap < 40, "패널에서 위치를 고르면 바로 옮겨 간다");
+  check((await ev(`store.cheeseNewsToast.vertical`)) === "top", "패널에서 바꿔도 적용 전에는 저장하지 않는다");
+  await ev(`(()=>{const s=document.querySelector('.cheese-news-toast-lab input[type=range]');s.value='40';s.dispatchEvent(new Event('input'))})()`);
+  await wait(30);
+  check((await ev(`${stack}.getBoundingClientRect().left`)) > placedAt.left + 100, "패널 슬라이더가 좌우 위치에 바로 반영된다");
+  const labRanges = `document.querySelectorAll('.cheese-news-toast-lab input[type=range]')`;
+  check(/#5b4bd6/.test(await ev(`getComputedStyle(${labRanges}[0]).accentColor.replace(/rgb\\((\\d+), (\\d+), (\\d+)\\)/,(m,r,g,b)=>'#'+[r,g,b].map(n=>Number(n).toString(16).padStart(2,'0')).join(''))`)) && (await ev(`getComputedStyle(${labRanges}[0]).height`)) === "4px", "패널 슬라이더는 설정 화면과 같은 모양이다");
+  const firstIds = await ev(`[...document.querySelectorAll('.cheese-news-toast-card')].length`);
+  await ev(`window.animated=[];window.animatedTargets=[];window.oa=Element.prototype.animate;Element.prototype.animate=function(f,o){animated.push(JSON.stringify(f)+JSON.stringify(o));animatedTargets.push(this.className);return oa.call(this,f,o)}`);
+  await ev(`${labBtn("labMode", "together")}.click()`);
+  await wait(30);
+  check((await ev(`${labBtn("labMode", "together")}.getAttribute('aria-checked')`)) === "true", "한꺼번에 보기를 고를 수 있다");
+  await ev(`${labBtn("effectMs", "600")}.click()`);
+  await wait(30);
+  await wait(800);
+  check((await cards()).length === 3, "효과 시간을 고르면 다시 보여 준다");
+  // 나타나는 효과를 고르면 사라지는 효과 없이 나타나는 효과만 보인다.
+  await ev(`animated.length=0;animatedTargets.length=0;${labBtn("enter", "right")}.click()`);
+  await wait(30);
+  check(firstIds === 3 && (await cards()).length === 3, "나타나는 효과를 고르면 바로 다시 나타난다");
+  check((await ev(`animated.length`)) === 3 && (await ev(`animated.every(f=>f.includes('-120px 0px')&&f.includes('"fill":"none"')&&f.includes('"duration":600'))`)) === true, "나타나는 효과를 고르면 고른 시간으로 나타나는 효과만 재생한다");
+  await wait(700);
+  // 사라지는 효과를 고르면 나타나는 효과 없이 사라지는 효과만 보인다.
+  await ev(`animated.length=0;${labBtn("exit", "fade")}.click()`);
+  await wait(30);
+  check((await cards()).length >= 3 && (await ev(`animated.length`)) === 3 && (await ev(`animated.every(f=>f.includes('"fill":"forwards"'))`)) === true, "사라지는 효과를 고르면 사라지는 효과만 재생한다");
+  await wait(620);
+  check((await cards()).length === 0, "사라지는 효과가 끝나면 카드가 사라진다");
+  await wait(400);
+  check((await cards()).length === 3 && (await ev(`animated.length`)) === 3, "사라진 뒤 효과 없이 되돌아와 다음 테스트을 할 수 있다");
+  // 차례로 보기에서도 고른 효과만 보인다.
+  await ev(`animated.length=0;${labBtn("labMode", "sequence")}.click();${labBtn("enter", "zoom")}.click()`);
+  await wait(30);
+  check((await cards()).length === 1 && (await ev(`animated.every(f=>f.includes('"fill":"none"'))`)) === true, "차례로 보기: 나타나는 효과를 고르면 지우는 효과 없이 하나부터 들어온다");
+  await ev(`${labBtn("labMode", "together")}.click()`);
+  await wait(40);
+  await ev(`animated.length=0;${labBtn("exit", "zoom")}.click()`);
+  await wait(30);
+  check((await ev(`animated.every(f=>f.includes('"fill":"forwards"'))`)) === true, "사라지는 중에 다시 골라도 나타나는 효과가 끼지 않는다");
+  await wait(1100);
+  check((await cards()).length === 3, "다시 고른 뒤에도 카드 세 장으로 돌아온다");
+  await ev(`${labBtn("exit", "fade")}.click()`);
+  await wait(1100);
+  check((await ev(`animatedTargets.every(c=>c==='cheese-news-toast-card'||c.startsWith('cheese-news-toast-card '))`)) === true, "틀에 잘리지 않도록 카드 전체를 움직인다");
+  await ev(`[...document.querySelectorAll('.cheese-news-toast-lab-actions button')].find(b=>b.textContent==='취소').click()`);
+  await wait(320);
+  check((await ev(`${lab}===null`)) && (await cards()).length === 0, "취소: 패널과 테스트 카드를 닫는다");
+  check((await ev(`store.cheeseNewsToast.vertical`)) === "top" && (await ev(`store.cheeseNewsToast.enter`)) === "none", "취소: 저장값이 그대로다");
+  await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);
+  await wait(40);
+  check((await ev(`${labBtn("corner", "top-right")}.getAttribute('aria-checked')`)) === "true", "취소한 값은 다음 테스트에 남지 않는다");
+  await ev(`${labBtn("corner", "bottom-left")}.click();${labBtn("enter", "fade")}.click();${labBtn("exit", "fade")}.click()`);
+  await wait(30);
+  const labStepper = `document.querySelector('.cheese-news-toast-lab-stepper')`;
+  check((await ev(`${labStepper}.hidden`)) === true, "패널: 프리셋이면 증감 버튼을 숨긴다");
+  await ev(`${labBtn("effectMs", "custom")}.click()`);
+  await wait(30);
+  check((await ev(`${labStepper}.hidden`)) === false && (await ev(`${labBtn("effectMs", "custom")}.getAttribute('aria-checked')`)) === "true", "패널: 커스텀을 고르면 증감 버튼이 보인다");
+  await ev(`${labStepper}.querySelector('[data-step="1"]').click()`);
+  await wait(30);
+  check((await ev(`${labStepper}.querySelector('output').textContent`)) === "0.45초", "패널: + 를 누르면 0.05초 늘어난다");
+  await ev(`for(let i=0;i<20;i++)${labStepper}.querySelector('[data-step="1"]').click()`);
+  await wait(30);
+  check((await ev(`${labStepper}.querySelector('output').textContent`)) === "1.00초" && (await ev(`${labStepper}.querySelector('[data-step="1"]').disabled`)) === true, "패널: 1.00초에서 멈추고 + 가 잠긴다");
+  await ev(`${labStepper}.querySelector('[data-step="-1"]').click()`);
+  await ev(`${labStepper}.querySelector('[data-step="-1"]').click()`);
+  await ev(`${labStepper}.querySelector('[data-step="-1"]').click()`);
+  await ev(`${labStepper}.querySelector('[data-step="-1"]').click()`);
+  await wait(30);
+  await ev(`(()=>{const r=${labStepper}.querySelector('input');r.value='250';r.dispatchEvent(new Event('input'))})()`);
+  await wait(30);
+  check((await ev(`${labStepper}.querySelector('output').textContent`)) === "0.25초", "패널: 슬라이더로 효과 시간을 옮긴다");
+  await ev(`(()=>{const r=${labStepper}.querySelector('input');r.value='800';r.dispatchEvent(new Event('input'))})()`);
+  await wait(30);
+  check((await ev(`store.cheeseNewsToast.effectMs`)) === undefined, "효과 시간도 적용 전에는 저장하지 않는다");
+  await ev(`[...document.querySelectorAll('.cheese-news-toast-lab-actions button')].find(b=>b.textContent==='적용').click()`);
+  await wait(1000);
+  const applied = await ev(`store.cheeseNewsToast`);
+  check(applied.vertical === "bottom" && applied.x === 0 && applied.enter === "fade" && applied.exit === "fade" && applied.effectMs === 800 && applied.effectCustom === true, "적용: 위치와 효과, 커스텀 효과 시간을 저장한다");
+  check(applied.duration === 3 && applied.click === "panel" && applied.enabled === true, "적용: 다른 설정은 그대로 둔다");
+  check((await ev(`${lab}===null`)) && (await cards()).length === 0, "적용: 패널과 테스트 카드를 닫는다");
+  await ev(`Element.prototype.animate=oa`);
+
+  // 숨은 탭과 새로 연 탭의 테스트 신호.
+  await start({ duration: 0 });
+  await ev(`hide=true;fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);
+  await wait(30);
+  check((await ev(`${lab}===null`)), "숨은 탭은 테스트을 바로 시작하지 않는다");
+  await ev(`hide=false;window.dispatchEvent(new Event('focus'))`);
+  await wait(40);
+  check((await ev(`${lab}!==null`)), "숨은 탭으로 돌아오면 테스트을 시작한다");
+  await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false,enter:'none',exit:'none'}})`);
+  await wait(40);
+  check((await ev(`${lab}===null`)), "기능을 끄면 패널도 닫는다");
+  await start({ duration: 0 });
+  await ev(`store.cheeseNewsToastTestOpen=Date.now();nt=CheeseNewsToast.create({storage:fakeStorage,fetchJson:fakeFetch})`);
+  await wait(60);
+  check((await ev(`${lab}!==null`)) && (await ev(`'cheeseNewsToastTestOpen' in store`)) === false, "새로 연 치지직 탭이 테스트을 시작하고 신호를 지운다");
+  await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false,enter:'none',exit:'none'}})`);
+  await wait(40);
 
   await start({ fullscreen: "after", duration: 0 });
   await ev(`fs=document.body`);
@@ -365,8 +664,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await start({ vertical: "top", x: 50, duration: 0 });
   await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);
   await wait(30);
-  check((await cards()).length >= 3, "시험 표시 신호로 시험 알림을 띄운다");
-  await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false}})`);
+  check((await cards()).length >= 1, "토스트 알림 테스트 신호로 테스트 알림을 띄운다");
+  await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false,enter:'none',exit:'none'}})`);
   await wait(320);
   check((await cards()).length === 0, "끄면 떠 있던 토스트도 지운다");
 

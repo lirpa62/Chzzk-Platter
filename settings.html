@@ -5418,8 +5418,10 @@
                         >여러 개가 오면 <b>겹쳐 쌓이고</b>, 마우스를 올리면
                         펼쳐집니다.</span
                       ><span
-                        >보고 있는 탭 하나에만 띄우며, 수신함·라운지의
-                        <b>읽음 상태는 바꾸지 않습니다</b>.</span
+                        ><b>모든 치지직 탭</b>에 같은 카드가 뜨고, 한 탭에서 닫으면 모든
+                        탭에서 사라집니다. 토스트가 뜨는 것만으로는 <b>읽음
+                        상태가 바뀌지 않으며</b>, 커뮤니티·라운지 카드를 눌러 열면 그
+                        글의 빨간 점이 사라집니다.</span
                       ><span
                         >모바일 푸시처럼 바로 오는 알림이 아니라 치지직 수신함을 일정
                         간격으로 확인해 보여 주므로, 실제 시간과
@@ -5435,9 +5437,13 @@
               </li>
               <li class="settings-item" data-news-toast-child>
                 <label>
-                  <span class="settings-item-name">시험 표시</span>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="시험 표시 미리보기"
+                    >토스트 알림 테스트</span
+                  >
                   <span class="settings-item-desc"
-                    >열려 있는 치지직 탭에 시험 알림 3개를 띄워 아래 설정을 확인합니다</span
+                    >치지직 탭에 테스트 알림과 조정 패널을 띄웁니다. 위치와 효과, 효과 시간을 그 화면에서 바꿔 보고 바로 적용할 수 있으며, 소식이 차례로 올 때와 한꺼번에 올 때의 모습을 볼 수 있습니다. 치지직 탭이 없으면 새로 엽니다</span
                   >
                 </label>
                 <button type="button" class="settings-order-reset" data-news-toast-test>
@@ -5706,10 +5712,32 @@
                 <div>
                   <span class="settings-item-name">쌓을 최대 개수</span>
                   <span class="settings-item-desc"
-                    >넘치면 오래된 소식부터 빠지고 맨 앞 카드에 ‘외 N건’으로 표시합니다(1~10개, 기본 3개)</span
+                    >개수를 정하면 넘칠 때 오래된 소식부터 빠지고 맨 앞 카드에 ‘외 N건’으로 표시합니다(1~10개, 기본 3개). 제한 없음은 모두 쌓아 두고, 펼쳤을 때 화면을 넘으면 스크롤로 봅니다</span
                   >
                 </div>
-                <div class="settings-custom-row">
+                <div
+                  class="settings-segmented settings-segmented-2"
+                  data-news-toast-seg="maxMode"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="limit"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    개수 지정
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="unlimited"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    제한 없음
+                  </button>
+                </div>
+                <div class="settings-custom-row settings-news-toast-range-row" data-news-toast-max-row>
                   <label class="settings-custom-field">
                     <span>최대 개수</span>
                     <span class="settings-custom-input">
@@ -5724,6 +5752,18 @@
                       <small>개</small>
                     </span>
                   </label>
+                  <div class="settings-osd-row">
+                    <span class="settings-osd-axis">1개</span>
+                    <input
+                      type="range"
+                      min="1"
+                      max="10"
+                      step="1"
+                      data-news-toast-range="max"
+                      aria-label="쌓을 최대 개수"
+                    />
+                    <span class="settings-osd-axis">10개</span>
+                  </div>
                 </div>
               </li>
               <li
@@ -5740,8 +5780,8 @@
                         ><b>소식 창</b>: 라운지 글이면 라운지 소식 창을, 나머지는
                         수신함을 엽니다.</span
                       ><span
-                        ><b>누른 카드만</b> 사라지고 다른 카드는 남습니다. 현재 탭은
-                        페이지가 바뀌므로 남은 카드도 함께 사라집니다.</span
+                        ><b>누른 카드만</b> 사라지고, 다른 카드는 페이지를 옮기거나 뒤로
+                        가도 남습니다.</span
                       ><span
                         ><b>안 함</b>: 눌러도 카드가 남으며, 닫기 버튼으로 지웁니다.</span
                       ></span
@@ -5830,7 +5870,7 @@
                     >다른 탭에 있는 동안 도착한 소식 중, 이 시간 안에 올라온 소식을 보여 줍니다(1~1440분, 기본 10분)</span
                   >
                 </div>
-                <div class="settings-custom-row">
+                <div class="settings-custom-row settings-news-toast-range-row">
                   <label class="settings-custom-field">
                     <span>최근</span>
                     <span class="settings-custom-input">
@@ -5845,6 +5885,18 @@
                       <small>분</small>
                     </span>
                   </label>
+                  <div class="settings-osd-row">
+                    <span class="settings-osd-axis">1분</span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="18"
+                      step="1"
+                      data-news-toast-range="returnMin"
+                      aria-label="탭으로 돌아왔을 때 보여 줄 시간"
+                    />
+                    <span class="settings-osd-axis">24시간</span>
+                  </div>
                 </div>
               </li>
             </ul>
@@ -5863,8 +5915,15 @@
               >
                 <div>
                   <span class="settings-item-name">나타나는 효과</span>
-                  <span class="settings-item-desc"
-                    >토스트가 나타나는 방향이나 효과를 고릅니다</span
+                  <span class="settings-item-desc settings-desc-rich"
+                    ><span class="settings-desc-points"
+                      ><span>토스트가 나타나는 방향이나 효과를 고릅니다.</span
+                      ><span
+                        ><b>튕김</b>은 살짝 커졌다 제 크기로 돌아오고,
+                        <b>펼치기</b>는 위아래로 펼쳐지며, <b>흐림</b>은 흐릿했다
+                        또렷해집니다.</span
+                      ></span
+                    ></span
                   >
                 </div>
                 <div
@@ -5914,6 +5973,38 @@
                   </button>
                   <button
                     type="button"
+                    data-news-toast-value="zoom"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    확대
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="pop"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    튕김
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="unfold"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    펼치기
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="blur"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    흐림
+                  </button>
+                  <button
+                    type="button"
                     data-news-toast-value="none"
                     role="radio"
                     aria-checked="false"
@@ -5928,8 +6019,14 @@
               >
                 <div>
                   <span class="settings-item-name">사라지는 효과</span>
-                  <span class="settings-item-desc"
-                    >반대 방향은 나타날 때의 반대로 사라집니다. 페이드 인이면 페이드 아웃, 효과 없음이면 바로 사라집니다</span
+                  <span class="settings-item-desc settings-desc-rich"
+                    ><span class="settings-desc-points"
+                      ><span>토스트가 사라지는 방향이나 효과를 고릅니다.</span
+                      ><span
+                        >화살표는 카드가 <b>움직이는 쪽</b>으로, 나타나는 효과와 같은
+                        뜻입니다.</span
+                      ></span
+                    ></span
                   >
                 </div>
                 <div
@@ -5939,11 +6036,35 @@
                 >
                   <button
                     type="button"
-                    data-news-toast-value="reverse"
+                    data-news-toast-value="down"
                     role="radio"
                     aria-checked="false"
                   >
-                    반대 방향
+                    위 → 아래
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="up"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    아래 → 위
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="right"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    왼쪽 → 오른쪽
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="left"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    오른쪽 → 왼쪽
                   </button>
                   <button
                     type="button"
@@ -5955,12 +6076,123 @@
                   </button>
                   <button
                     type="button"
+                    data-news-toast-value="zoom"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    축소
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="pop"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    튕김
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="unfold"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    접기
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="blur"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    흐림
+                  </button>
+                  <button
+                    type="button"
                     data-news-toast-value="none"
                     role="radio"
                     aria-checked="false"
                   >
                     효과 없음
                   </button>
+                </div>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+              >
+                <div>
+                  <span class="settings-item-name">효과 시간</span>
+                  <span class="settings-item-desc"
+                    >나타나고 사라지는 효과가 진행되는 시간입니다(기본 0.4초). 길수록 효과가 또렷이 보입니다. 커스텀은 아래 버튼과 슬라이더로 조절합니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-3"
+                  data-news-toast-seg="effectMs"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="200"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    0.2초
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="400"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    0.4초
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="600"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    0.6초
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="800"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    0.8초
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="1000"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    1초
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="custom"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    커스텀
+                  </button>
+                </div>
+                <div class="settings-news-toast-stepper" data-news-toast-stepper hidden>
+                  <button type="button" data-news-toast-step="-1" aria-label="효과 시간 줄이기">−</button>
+                  <output data-news-toast-step-value>0.40초</output>
+                  <button type="button" data-news-toast-step="1" aria-label="효과 시간 늘리기">+</button>
+                  <input
+                    type="range"
+                    min="50"
+                    max="1000"
+                    step="50"
+                    data-news-toast-effect-range
+                    aria-label="효과 시간"
+                  />
+                  <small>0.05~1.00초, 0.05초 단위</small>
                 </div>
               </li>
             </ul>

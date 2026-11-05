@@ -27939,6 +27939,8 @@ html.cheese-sidebar-resizing div#layout-body {
           title: item.title,
           at: Number.isFinite(at) ? at : 0,
           url: item.link,
+          boardId: tab.id,
+          feedId: item.feedId,
         }];
       }),
       { periodMs: loungePeriodMs() },
@@ -27959,9 +27961,28 @@ html.cheese-sidebar-resizing div#layout-body {
         image: item.channelImageUrl,
         at: parseInboxCommunityDate(item.createdDate),
         url: item.link,
+        channelId: item.channelId,
+        commentId: item.commentId,
       })),
       { periodMs: inboxCommunityPeriodMs() },
     );
+  }
+  // 카드를 눌러 연 글은 읽은 것으로 기록한다. 글마다가 아니라 채널·게시판의 최신 글 하나만 기록하는 구조라,
+  // 그보다 새 글이 이미 있으면 그대로 둔다(아직 안 읽은 새 글의 빨간 점이 꺼지면 안 된다).
+  function markNewsToastRead(entry) {
+    if (entry.source === "lounge") {
+      if (loungeLatestMap[entry.boardId] === entry.feedId) markLoungeTabRead(entry.boardId);
+      return;
+    }
+    if (entry.source !== "community" || !inboxCommunityReadMap || !entry.channelId) return;
+    const latest = makeInboxCommunityReadBaseline()[entry.channelId];
+    if (latest != null && latest !== entry.commentId) return;
+    if (inboxCommunityReadMap[entry.channelId] === entry.commentId) return;
+    inboxCommunityReadMap = { ...inboxCommunityReadMap, [entry.channelId]: entry.commentId };
+    try {
+      chrome.storage.local.set({ [INBOX_COMMUNITY_READ_KEY]: inboxCommunityReadMap });
+    } catch {}
+    syncInboxCommunityUnreadFromCache();
   }
   function openNewsToastPanel(entry) {
     const button = entry.source === "lounge"
@@ -27970,11 +27991,20 @@ html.cheese-sidebar-resizing div#layout-body {
     if (button) button.click();
     else if (entry.url) window.open(entry.url, "_blank", "noopener");
   }
+  // 치지직 안 주소는 페이지를 다시 읽지 않고 옮긴다. 떠 있는 카드와 재생 화면 전환이 끊기지 않는다.
+  function navigateNewsToast(url) {
+    const target = new URL(url);
+    if (target.origin !== location.origin) return false;
+    spaNavigate(`${target.pathname}${target.search}${target.hash}`);
+    return true;
+  }
   function initNewsToast() {
     if (newsToast || !IS_TOP_FRAME || location.hostname !== "chzzk.naver.com" || isStandaloneChatPopup()) return;
     newsToast = CheeseNewsToast.create({
       openPanel: openNewsToastPanel,
       onReturn: reportInboxCommunityToast,
+      navigate: navigateNewsToast,
+      onOpen: markNewsToastRead,
     });
   }
 

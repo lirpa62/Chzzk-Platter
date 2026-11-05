@@ -2,15 +2,20 @@
 // 치지직 페이지에 쌓이는 토스트로 보여 준다.
 //
 // 설정 정규화와 새 소식 고르기는 순수 함수이고(설정 화면도 쓴다), 화면은 create() 를 부른 페이지에만 생긴다.
-// ⚠ 토스트를 띄워도 수신함·라운지의 읽음 상태는 바꾸지 않는다. 수신함 목록은 GET 으로 읽어도 읽음 처리되지
+// ⚠ 토스트를 띄우는 것만으로는 읽음 상태를 바꾸지 않는다. 수신함 목록은 GET 으로 읽어도 읽음 처리되지
 //   않는다(실측: 읽기 전후 unReadCount 같음). notification/read 는 부르지 않는다.
-// ⚠ 같은 소식을 탭마다 띄우지 않도록, 본 소식 기록을 저장소에 두고 Web Locks 로 한 번에 한 탭만 고른다.
+//   커뮤니티·라운지의 빨간 점은 확장이 기록하는 값이라, 카드를 눌러 열면 onOpen 으로 읽음 처리한다.
+// ⚠ 새 소식은 보고 있는 탭이 고르고(본 소식 기록은 저장소, Web Locks 로 한 번에 한 탭), 카드 목록도 저장소에 둔다.
+//   모든 치지직 탭이 같은 목록을 그리므로 탭마다 카드가 따로 생기지 않는다.
 (() => {
   if (globalThis.CheeseNewsToast) return;
 
   const SETTINGS_KEY = "cheeseNewsToast";
   const SEEN_KEY = "cheeseNewsToastSeen";
   const TEST_KEY = "cheeseNewsToastTest";
+  const TEST_OPEN_KEY = "cheeseNewsToastTestOpen"; // 치지직 탭이 없어 새로 열 때, 열린 탭이 테스트를 시작하는 신호
+  const TEST_PAGE_URL = "https://chzzk.naver.com/lives"; // 루트는 설정에 따라 다른 주소로 다시 넘어가 테스트 화면이 사라진다
+  const CARDS_KEY = "cheeseNewsToastCards"; // 지금 떠 있는 카드 { items: [{ entry, sharedAt }], overflow }. 내보내지 않는다
   const SEEN_LIMIT = 500;
   const INBOX_API = "https://comm-api.game.naver.com/nng_main/v1/notification";
   const INBOX_LIMIT = 20; // 실측: limit=50 은 코드 30002 로 거부된다
@@ -19,19 +24,44 @@
   const INBOX_LABELS = Object.freeze({ live: "라이브", video: "동영상", gift: "구독권" });
   const RETURN_GRACE_MS = 60000; // 돌아온 직후 받아 오는 소식까지 '돌아왔을 때' 기준으로 본다
   const HIDDEN_POLL_MS = 5000; // visibilitychange 가 안 오는 페이지가 있어 함께 살핀다
+  const TEST_OPEN_MAX_AGE_MS = 30000;
+  const TEST_PENDING_MS = 60000; // 숨은 탭이 테스트 신호를 받았을 때, 이 시간 안에 돌아오면 테스트를 시작한다
   const TIME_REFRESH_MS = 20000; // 오래 떠 있는 카드의 '…분 전'이 도착 당시 값에 멈추지 않게 한다
-  const ANIMATION_MS = 240;
-  const ANIMATION_OFFSET_PX = 40;
+  const SLIDE_X_PX = 120; // 카드 폭이 넓어 가로는 더 길게 움직여야 방향이 보인다
+  const SLIDE_Y_PX = 70;
+  const EASE_ENTER = "cubic-bezier(0.2, 0.7, 0.2, 1)";
+  const EASE_EXIT = "cubic-bezier(0.5, 0, 0.8, 0.4)";
+  const EFFECT_PRESETS = Object.freeze([200, 400, 600, 800, 1000]);
+  const EFFECT_MIN_MS = 50;
+  const EFFECT_MAX_MS = 1000;
+  const EFFECT_STEP_MS = 50;
+  // 1~1440분을 고르게 나누면 짧은 시간을 고르기 어려워, 슬라이더는 자주 쓰는 값들을 지난다.
+  const RETURN_STOPS = Object.freeze([1, 2, 3, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 360, 480, 720, 1080, 1440]);
+  const ENTER_KINDS = ["down", "up", "right", "left", "fade", "zoom", "pop", "unfold", "blur", "none"];
+  const EXIT_KINDS = ENTER_KINDS;
+  const OPPOSITE_DIRECTION = Object.freeze({ down: "up", up: "down", right: "left", left: "right" });
+  // 움직임 말고 모양이 바뀌는 효과. 보이는 쪽과 숨은 쪽의 값이고, 사라질 때는 거꾸로 쓴다.
+  const EFFECT_SHAPES = Object.freeze({
+    zoom: { hidden: { scale: "0.8", transformOrigin: "center" }, shown: { scale: "1", transformOrigin: "center" } },
+    pop: {
+      hidden: { scale: "0.7", transformOrigin: "center" },
+      shown: { scale: "1", transformOrigin: "center" },
+      middle: { offset: 0.65, frame: { opacity: 1, scale: "1.06", transformOrigin: "center" } },
+    },
+    unfold: { hidden: { scale: "1 0.1" }, shown: { scale: "1 1" } },
+    blur: { hidden: { filter: "blur(10px)" }, shown: { filter: "blur(0px)" } },
+  });
+  const LAB_STEP_GAP_MS = 300; // 차례로 보기에서 앞 카드의 효과가 끝난 뒤 다음 카드까지 쉬는 시간
   const PEEK_PX = 9;
   const GAP_PX = 8;
   const CARD_BORDER_PX = 2;
   const VIEWPORT_MARGIN_PX = 100;
 
   const ENTER_OFFSETS = Object.freeze({
-    down: [0, -ANIMATION_OFFSET_PX],
-    up: [0, ANIMATION_OFFSET_PX],
-    right: [-ANIMATION_OFFSET_PX, 0],
-    left: [ANIMATION_OFFSET_PX, 0],
+    down: [0, -SLIDE_Y_PX],
+    up: [0, SLIDE_Y_PX],
+    right: [-SLIDE_X_PX, 0],
+    left: [SLIDE_X_PX, 0],
   });
   const DEFAULTS = Object.freeze({
     enabled: false,
@@ -49,7 +79,9 @@
     fullscreen: "after",
     returnMin: 10,
     enter: "left",
-    exit: "reverse",
+    exit: "right",
+    effectMs: 400,
+    effectCustom: false,
   });
   const LIMITS = Object.freeze({ maxMin: 1, maxMax: 10, returnMinMin: 1, returnMinMax: 1440 });
 
@@ -59,8 +91,34 @@
     return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : fallback;
   };
 
+  function snapEffectMs(value) {
+    const n = Number(value ?? DEFAULTS.effectMs);
+    if (!Number.isFinite(n)) return DEFAULTS.effectMs;
+    return Math.min(EFFECT_MAX_MS, Math.max(EFFECT_MIN_MS, Math.round(n / EFFECT_STEP_MS) * EFFECT_STEP_MS));
+  }
+
+  // 증감 버튼 한 번의 결과. 범위 끝에서는 그대로다.
+  function stepEffectMs(ms, direction) {
+    return snapEffectMs(ms + direction * EFFECT_STEP_MS);
+  }
+
+  function formatEffectMs(ms) {
+    return `${(ms / 1000).toFixed(2)}초`;
+  }
+
+  // 슬라이더 자리. 직접 입력한 값은 가장 가까운 자리에 놓는다.
+  function returnStopIndex(minutes) {
+    let best = 0;
+    RETURN_STOPS.forEach((stop, index) => {
+      if (Math.abs(stop - minutes) < Math.abs(RETURN_STOPS[best] - minutes)) best = index;
+    });
+    return best;
+  }
+
   function normalizeSettings(raw) {
     const s = raw && typeof raw === "object" ? raw : {};
+    const effectMs = snapEffectMs(s.effectMs);
+    const enter = pick(s.enter, ENTER_KINDS, DEFAULTS.enter);
     return {
       enabled: s.enabled === true,
       community: s.community !== false,
@@ -73,11 +131,15 @@
       x: clampInt(s.x, 0, 100, DEFAULTS.x),
       duration: pick(Number(s.duration), [3, 5, 10, 15, 0], DEFAULTS.duration),
       click: pick(s.click, ["new", "current", "panel", "none"], DEFAULTS.click),
-      max: clampInt(s.max, LIMITS.maxMin, LIMITS.maxMax, DEFAULTS.max),
+      // 0 은 제한 없음.
+      max: s.max === 0 || s.max === "0" ? 0 : clampInt(s.max, LIMITS.maxMin, LIMITS.maxMax, DEFAULTS.max),
       fullscreen: pick(s.fullscreen, ["after", "inside"], DEFAULTS.fullscreen),
       returnMin: clampInt(s.returnMin, LIMITS.returnMinMin, LIMITS.returnMinMax, DEFAULTS.returnMin),
-      enter: pick(s.enter, ["down", "up", "right", "left", "fade", "none"], DEFAULTS.enter),
-      exit: pick(s.exit, ["reverse", "fade", "none"], DEFAULTS.exit),
+      enter,
+      // 없어진 값 '반대 방향'은 나타나는 효과에 맞는 값으로 옮긴다.
+      exit: s.exit === "reverse" ? (OPPOSITE_DIRECTION[enter] || enter) : pick(s.exit, EXIT_KINDS, DEFAULTS.exit),
+      effectMs,
+      effectCustom: s.effectCustom === true || !EFFECT_PRESETS.includes(effectMs),
     };
   }
 
@@ -145,14 +207,23 @@
       });
   }
 
-  // 사라지는 방향은 나타난 방향의 반대다. 페이드·없음으로 나타나면 그 모양을 그대로 쓴다.
+  // 방향 값은 나타날 때나 사라질 때나 움직이는 쪽을 뜻한다. 'down' 은 어느 쪽이든 위에서 아래로 움직인다.
   function animationFrames(enter, exit, phase) {
-    const kind = phase === "exit" && exit !== "reverse" ? exit : enter;
+    const exiting = phase === "exit";
+    const kind = exiting ? exit : enter;
     if (kind === "none") return null;
     const [x, y] = ENTER_OFFSETS[kind] || [0, 0];
-    const hidden = { opacity: 0, transform: `translate(${x}px, ${y}px)` };
-    const shown = { opacity: 1, transform: "translate(0, 0)" };
-    return phase === "exit" ? [shown, hidden] : [hidden, shown];
+    // 표는 나타날 때의 출발 위치라, 사라질 때의 도착 위치는 부호가 반대다.
+    const sign = exiting ? -1 : 1;
+    const shape = EFFECT_SHAPES[kind] || {};
+    // 자리는 transform 이 맡고 있어 translate·scale 로 따로 움직인다. 보이는 쪽 투명도는 비워 두어
+    // 겹친 뒤 카드의 현재 투명도에서 이어지게 한다.
+    const hidden = { opacity: 0, translate: `${x * sign}px ${y * sign}px`, ...shape.hidden };
+    const shown = { translate: "0px 0px", ...shape.shown };
+    const middle = shape.middle
+      ? [{ translate: "0px 0px", ...shape.middle.frame, offset: exiting ? 1 - shape.middle.offset : shape.middle.offset }]
+      : [];
+    return exiting ? [shown, ...middle, hidden] : [hidden, ...middle, shown];
   }
 
   // 겹친 카드(최신이 맨 앞)와 펼친 목록의 자리. 카드 높이만 받아 계산한다.
@@ -168,27 +239,32 @@
           visible: depth <= 2,
         })),
         height: front + Math.min(heights.length - 1, 2) * PEEK_PX,
-        hiddenCount: 0,
+        scroll: false,
+        contentHeight: 0,
+        viewHeight: 0,
         clearY: null,
       };
     }
     let used = 0;
-    let hiddenCount = 0;
-    const cards = heights.map((height, index) => {
-      const fits = index === 0 || used + height + clearHeight <= availableHeight;
-      if (!fits) {
-        hiddenCount += 1;
-        return { y: direction * used, scale: 1, opacity: 0, height, visible: false };
-      }
+    const cards = heights.map((height) => {
       const card = { y: direction * used, scale: 1, opacity: 1, height, visible: true };
       used += height + GAP_PX;
       return card;
     });
+    const contentHeight = Math.max(0, used - GAP_PX);
+    const clearSpace = clearHeight ? clearHeight + GAP_PX : 0;
+    const viewHeight = availableHeight - clearSpace;
+    if (contentHeight <= viewHeight) {
+      return { cards, height: used + clearHeight, scroll: false, contentHeight, viewHeight: 0, clearY: clearHeight ? direction * used : null };
+    }
+    // 화면을 넘으면 카드만 스크롤하고 모두 지우기는 그 끝에 고정한다.
     return {
       cards,
-      height: used + clearHeight,
-      hiddenCount,
-      clearY: clearHeight ? direction * used : null,
+      height: viewHeight + clearSpace,
+      scroll: true,
+      contentHeight,
+      viewHeight,
+      clearY: clearHeight ? direction * (viewHeight + GAP_PX) : null,
     };
   }
 
@@ -204,10 +280,16 @@
   const BELL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/><path d="M3.3 15.3A1 1 0 0 0 4 17h16a1 1 0 0 0 .7-1.7C19.4 14 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.4 6-2.7 7.3"/></svg>';
   const CLOSE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
   const SAMPLES = [
-    { title: "시험 알림 3", body: "가장 최근 소식이 맨 앞에 옵니다. 마우스를 올리면 펼쳐집니다.", label: "시험" },
-    { title: "시험 알림 2", body: "표시 시간이 지나면 차례로 사라집니다.", label: "시험" },
-    { title: "시험 알림 1", body: "설정의 위치와 애니메이션이 그대로 적용됩니다.", label: "시험" },
+    { title: "테스트 알림 3", body: "가장 최근 소식이 맨 앞에 옵니다. 마우스를 올리면 펼쳐집니다.", label: "테스트" },
+    { title: "테스트 알림 2", body: "패널에서 위치와 효과를 바꾸면 바로 반영됩니다.", label: "테스트" },
+    { title: "테스트 알림 1", body: "적용을 누르면 저장하고, 취소하면 되돌립니다.", label: "테스트" },
   ];
+  const LAB_CORNERS = [["top-left", "왼쪽 위"], ["top-right", "오른쪽 위"], ["bottom-left", "왼쪽 아래"], ["bottom-right", "오른쪽 아래"]];
+  const LAB_DIRECTIONS = [["down", "위 → 아래"], ["up", "아래 → 위"], ["right", "왼쪽 → 오른쪽"], ["left", "오른쪽 → 왼쪽"]];
+  const LAB_ENTERS = [...LAB_DIRECTIONS, ["fade", "페이드 인"], ["zoom", "확대"], ["pop", "튕김"], ["unfold", "펼치기"], ["blur", "흐림"], ["none", "효과 없음"]];
+  const LAB_EXITS = [...LAB_DIRECTIONS, ["fade", "페이드 아웃"], ["zoom", "축소"], ["pop", "튕김"], ["unfold", "접기"], ["blur", "흐림"], ["none", "효과 없음"]];
+  const LAB_TIMES = [...EFFECT_PRESETS.map((ms) => [String(ms), `${ms / 1000}초`]), ["custom", "커스텀"]];
+  const LAB_MODES = [["sequence", "차례로"], ["together", "한꺼번에"]];
 
   async function defaultFetchJson(url) {
     const response = await fetch(url, { credentials: "include" });
@@ -215,17 +297,29 @@
   }
 
   // openPanel(entry): '소식 창 열기'를 고르면 부를 함수. onReturn(): 탭으로 돌아왔을 때 부를 함수.
-  function create({ openPanel, onReturn, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS }) {
-    let settings = normalizeSettings(null);
+  // navigate(url): 페이지를 다시 읽지 않고 옮겼으면 true 를 돌려주는 함수(치지직 안 주소).
+  // onOpen(entry): 카드를 눌러 소식을 열었을 때 부를 함수.
+  function create({ openPanel, onReturn, navigate, onOpen, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session }) {
+    let savedSettings = normalizeSettings(null);
+    let settings = savedSettings; // 테스트 패널을 쓰는 동안에는 저장값 위에 패널 값을 얹은 것
     let root = null;
+    let scroller = null;
+    let track = null;
     let clearButton = null;
+    let lab = null;
+    let labDraft = null;
+    let labTimers = [];
+    let labMode = "sequence";
+    let pendingTestAt = 0;
     let items = []; // 최신이 앞
-    let overflow = 0;
+    let sharedOverflow = 0;
+    let labOverflow = 0;
+    let lastShared = null;
+    const dismissed = new Set(); // 이 탭에서 닫은 카드. 늦게 도착한 저장소 신호로 되살아나지 않게 한다
     let expanded = false;
     let timersPaused = false;
     let wasHidden = document.hidden;
     let returnedAt = Date.now();
-    let waitingForFullscreenExit = [];
     let timeTicker = 0;
     let inboxTimer = 0;
     let inboxBusy = false;
@@ -240,7 +334,13 @@
         done?.();
         return;
       }
-      const animation = element.animate(frames, { duration: ANIMATION_MS, easing: "cubic-bezier(0.22, 1, 0.36, 1)" });
+      const exiting = phase === "exit";
+      // 끝난 모습을 유지해야 카드를 지우기 전 한순간 제자리로 돌아와 깜빡이지 않는다.
+      const animation = element.animate(frames, {
+        duration: settings.effectMs,
+        easing: exiting ? EASE_EXIT : EASE_ENTER,
+        fill: exiting ? "forwards" : "none",
+      });
       animation.onfinish = () => done?.();
       animation.oncancel = () => done?.();
     }
@@ -256,6 +356,12 @@
         root.className = "cheese-news-toast-stack";
         root.setAttribute("role", "status");
         root.setAttribute("aria-label", "새 소식 알림");
+        scroller = document.createElement("div");
+        scroller.className = "cheese-news-toast-scroll";
+        track = document.createElement("div");
+        track.className = "cheese-news-toast-track";
+        scroller.appendChild(track);
+        root.appendChild(scroller);
         root.addEventListener("mouseenter", () => setExpanded(true));
         root.addEventListener("mouseleave", () => setExpanded(false));
         root.addEventListener("focusin", () => setExpanded(true));
@@ -267,8 +373,16 @@
         clearButton.className = "cheese-news-toast-clear";
         clearButton.textContent = "모두 지우기";
         clearButton.addEventListener("click", () => {
-          [...items].forEach(remove);
-          overflow = 0;
+          const real = items.filter((item) => !item.entry.test);
+          const ids = new Set(real.map((item) => item.entry.id));
+          ids.forEach((id) => dismissed.add(id));
+          [...items].forEach(dropCard);
+          sharedOverflow = 0;
+          labOverflow = 0;
+          void mutateShared((shared) => {
+            const rest = shared.items.filter((card) => !ids.has(card.entry.id));
+            return rest.length === shared.items.length && !shared.overflow ? shared : { items: rest, overflow: 0 };
+          });
         });
         root.appendChild(clearButton);
       }
@@ -303,12 +417,18 @@
         item.card.classList.toggle("is-behind", !expanded && index > 0);
       });
       root.style.height = `${placed.height}px`;
+      const startsScrolling = placed.scroll && !root.classList.contains("is-scroll");
+      root.classList.toggle("is-scroll", placed.scroll);
+      scroller.style.height = placed.scroll ? `${placed.viewHeight}px` : "";
+      track.style.height = placed.scroll ? `${placed.contentHeight}px` : "";
+      // 가장 최근 소식(모서리 쪽 끝)부터 보이게 한다.
+      if (startsScrolling) scroller.scrollTop = direction < 0 ? scroller.scrollHeight : 0;
       clearButton.hidden = !showClear;
       if (showClear) clearButton.style.transform = `translateY(${placed.clearY}px)`;
-      const more = overflow + placed.hiddenCount;
+      const overflow = sharedOverflow + labOverflow;
       items.forEach((item, index) => {
-        item.more.hidden = index !== 0 || !more;
-        item.more.textContent = index === 0 && more ? `외 ${more}건` : "";
+        item.more.hidden = index !== 0 || !overflow;
+        item.more.textContent = index === 0 && overflow ? `외 ${overflow}건` : "";
       });
     }
 
@@ -362,37 +482,58 @@
       syncTimers();
     }
 
-    function remove(item) {
+    function dropRoot() {
+      root?.remove();
+      root = null;
+      scroller = null;
+      track = null;
+    }
+
+    // 이 탭의 화면에서만 뺀다. 목록에서도 빼려면 remove 를 쓴다.
+    function dropCard(item) {
       const index = items.indexOf(item);
       if (index < 0) return;
       items.splice(index, 1);
       stopTimer(item);
-      animate(item.inner, "exit", () => item.card.remove());
+      // ⚠ 카드 틀은 overflow: hidden 이라 안쪽 판을 움직이면 틀 밖으로 나간 부분이 잘린다.
+      animate(item.card, "exit", () => item.card.remove());
       syncTimeTicker();
       if (items.length === 0) {
-        overflow = 0;
+        labOverflow = 0;
         setExpanded(false);
         // 사라지는 애니메이션이 끝난 뒤 비운다.
         setTimeout(() => {
           if (!items.length) {
-            root?.remove();
-            root = null;
+            dropRoot();
           }
-        }, ANIMATION_MS + 40);
+        }, settings.effectMs + 40);
       }
       layout();
     }
 
+    function remove(item) {
+      dropCard(item);
+      if (item.entry.test) return Promise.resolve();
+      dismissed.add(item.entry.id);
+      return dropShared(new Set([item.entry.id]));
+    }
+
     function onActivate(item) {
-      if (settings.click === "none") return;
       const { entry } = item;
+      if (settings.click === "none" || entry.test) return;
+      onOpen?.(entry); // 현재 탭 이동으로 페이지를 떠나기 전에 기록한다
       if (settings.click === "panel") openPanel?.(entry);
-      else if (entry.url && settings.click === "current") location.assign(entry.url);
-      else if (entry.url) window.open(entry.url, "_blank", "noopener");
+      else if (entry.url && settings.click === "current") {
+        // 페이지를 떠나면 저장이 끊길 수 있어, 목록에서 뺀 뒤에 옮긴다. 돌아왔을 때 누른 카드가 되살아나지 않는다.
+        if (navigate?.(entry.url) !== true) {
+          void remove(item).finally(() => location.assign(entry.url));
+          return;
+        }
+      } else if (entry.url) window.open(entry.url, "_blank", "noopener");
       remove(item);
     }
 
-    function buildCard(entry) {
+    function buildCard(entry, remaining) {
       const card = document.createElement("article");
       card.className = "cheese-news-toast-card";
       const inner = document.createElement("div");
@@ -445,51 +586,383 @@
       inner.append(main, close);
       card.appendChild(inner);
 
-      const item = { entry, card, inner, main, more, time, remaining: settings.duration * 1000, timer: 0, startedAt: 0 };
+      // 테스트 카드는 패널에서 위치를 옮겨 보는 동안 사라지면 안 된다.
+      const item = { entry, card, inner, main, more, time, remaining: entry.test ? 0 : remaining ?? settings.duration * 1000, timer: 0, startedAt: 0 };
       main.addEventListener("click", () => onActivate(item));
       close.addEventListener("click", () => remove(item));
       return item;
     }
 
-    function show(entries) {
+    function show(entries, { remainingById = null, quiet = false } = {}) {
       if (!entries.length) return;
-      const host = ensureRoot();
+      ensureRoot();
       // 오래된 것부터 넣어 가장 최근 소식이 맨 앞에 오게 한다.
       [...entries].sort((a, b) => (a.at || 0) - (b.at || 0)).forEach((entry) => {
-        const item = buildCard(entry);
-        host.appendChild(item.card);
+        const item = buildCard(entry, remainingById?.get(entry.id));
+        track.appendChild(item.card);
         items.unshift(item);
-        animate(item.inner, "enter");
+        if (!quiet) animate(item.card, "enter");
       });
-      while (items.length > settings.max) {
-        const oldest = items.pop();
+      // 실제 카드는 목록에 넣을 때 개수를 맞춘다. 여기서는 테스트 카드만 맞춘다.
+      while (settings.max && items.length > settings.max) {
+        const oldest = [...items].reverse().find((item) => item.entry.test);
+        if (!oldest) break;
+        items.splice(items.indexOf(oldest), 1);
         stopTimer(oldest);
         oldest.card.remove();
-        overflow += 1;
+        labOverflow += 1;
       }
       syncTimeTicker();
       layout();
       syncTimers();
     }
 
-    function deliver(entries) {
-      if (!entries.length) return;
-      const inFullscreen = Boolean(document.fullscreenElement);
-      if (inFullscreen && (settings.fullscreen === "after" || !fullscreenHost())) {
-        waitingForFullscreenExit.push(...entries);
+    // 카드 목록은 저장소 한 곳에 두고 모든 치지직 탭이 같은 목록을 그린다. 한 탭에서 닫으면 모든 탭에서 사라지고,
+    // 페이지를 옮기거나 뒤로 가도 저장소에 있는 대로 다시 그리므로 겹치거나 닫은 카드가 돌아오지 않는다.
+    function normalizeShared(raw) {
+      const list = Array.isArray(raw?.items) ? raw.items : [];
+      return {
+        items: list.filter((card) => typeof card?.entry?.id === "string" && (!card.entry.url || /^https:\/\//.test(card.entry.url))),
+        overflow: Math.max(0, Number(raw?.overflow) || 0),
+      };
+    }
+
+    // fn 은 지금 목록을 받아 새 목록을 돌려준다. 바뀌지 않았으면 받은 값을 그대로 돌려준다.
+    function mutateShared(fn) {
+      return Promise.resolve(withLock(async () => {
+        const data = await storage.local.get(CARDS_KEY);
+        const current = normalizeShared(data?.[CARDS_KEY]);
+        const next = fn(current);
+        if (next !== current) await storage.local.set({ [CARDS_KEY]: next });
+        return next;
+      })).catch(() => null);
+    }
+
+    function dropShared(ids) {
+      return mutateShared((shared) => {
+        const rest = shared.items.filter((card) => !ids.has(card.entry.id));
+        if (rest.length === shared.items.length) return shared;
+        return { items: rest, overflow: rest.length ? shared.overflow : 0 };
+      });
+    }
+
+    const heldForFullscreen = () =>
+      Boolean(document.fullscreenElement) && (settings.fullscreen === "after" || !fullscreenHost());
+
+    // 저장된 목록에 맞춰 이 탭의 카드를 고친다. 보이지 않는 탭은 효과 없이 맞춰 두어, 돌아왔을 때 이미 떠 있다.
+    function syncCards(raw, { quiet = false } = {}) {
+      lastShared = normalizeShared(raw);
+      sharedOverflow = lastShared.overflow;
+      const ids = new Set(lastShared.items.map((card) => card.entry.id));
+      items.filter((item) => !item.entry.test && !ids.has(item.entry.id)).forEach(dropCard);
+      if (!settings.enabled || heldForFullscreen()) {
+        layout();
         return;
       }
-      show(entries);
+      const present = new Set(items.map((item) => item.entry.id));
+      const added = lastShared.items.map((card) => card.entry).filter((entry) => !present.has(entry.id) && !dismissed.has(entry.id));
+      if (added.length) show(added, { quiet: quiet || document.hidden });
+      else layout();
+    }
+
+    async function resyncFromStorage(options) {
+      try {
+        const data = await storage.local.get(CARDS_KEY);
+        syncCards(data?.[CARDS_KEY], options);
+      } catch {}
+    }
+
+    // 페이지를 새로 읽을 때 부른다. 모든 탭을 닫아 저장소에 남은 옛 카드는 '돌아왔을 때' 시간으로 거른다.
+    // '계속'은 닫을 때까지 남는 설정이라 거르지 않는다.
+    async function loadShared() {
+      const now = Date.now();
+      const windowMs = settings.returnMin * 60000;
+      const next = await mutateShared((shared) => {
+        if (!settings.enabled) return shared.items.length ? { items: [], overflow: 0 } : shared;
+        if (settings.duration === 0) return shared;
+        const rest = shared.items.filter((card) => now - (Number(card.sharedAt) || 0) <= windowMs);
+        return rest.length === shared.items.length ? shared : { items: rest, overflow: rest.length ? shared.overflow : 0 };
+      });
+      if (next) syncCards(next, { quiet: true });
+    }
+
+    function onPageHide() {
+      closeLab();
+    }
+
+    function sampleEntry(sample, index, now) {
+      return { ...sample, test: true, id: `test:${now}:${index}`, at: now - index * 60000 };
+    }
+
+    function clearLabTimers() {
+      labTimers.forEach(clearTimeout);
+      labTimers = [];
+    }
+
+    // 테스트 카드를 지웠다가 다시 띄워 사라지는 효과와 나타나는 효과를 보여 준다.
+    // 차례로는 소식이 하나씩 도착할 때, 한꺼번에는 여러 소식을 한 번에 받았을 때의 모습이다.
+    function replaySamples(phase = "both") {
+      clearLabTimers();
+      const after = (ms, task) => labTimers.push(setTimeout(task, ms));
+      const together = labMode === "together";
+      const step = settings.effectMs + LAB_STEP_GAP_MS;
+      const samples = (now = Date.now()) => SAMPLES.map((sample, index) => sampleEntry(sample, index, now));
+      const placeAll = () => show(samples(), { quiet: true });
+
+      // 떠 있는 테스트 카드를 효과와 함께 내보내고, 다 나간 시각을 돌려준다.
+      const leave = () => {
+        const shown = items.filter((item) => item.entry.test);
+        if (!shown.length) return 0;
+        if (together) {
+          after(0, () => shown.forEach(remove));
+          return settings.effectMs + 80;
+        }
+        shown.forEach((item, index) => after(index * step, () => remove(item)));
+        return shown.length * step;
+      };
+      // 오래된 소식부터 도착해 가장 최근 소식이 맨 앞에 쌓인다.
+      const arrive = (startAt) => {
+        if (together) {
+          after(startAt, () => show(samples()));
+          return;
+        }
+        [...SAMPLES.keys()].reverse().forEach((sampleIndex, order) => {
+          after(startAt + order * step, () => show([sampleEntry(SAMPLES[sampleIndex], sampleIndex, Date.now())]));
+        });
+      };
+
+      if (phase === "enter") {
+        clearSamplesAtOnce();
+        arrive(0);
+      } else if (phase === "exit") {
+        // 세 장이 다 떠 있는 데서 시작해 사라지는 효과만 보이고, 끝나면 효과 없이 되돌려 둔다.
+        clearSamplesAtOnce();
+        placeAll();
+        after(leave() + LAB_STEP_GAP_MS, placeAll);
+      } else {
+        arrive(leave());
+      }
+    }
+
+    // 고른 효과만 보이도록, 떠 있거나 사라지는 중인 테스트 카드를 효과 없이 바로 치운다.
+    function clearSamplesAtOnce() {
+      items.filter((item) => item.entry.test).forEach((item) => {
+        items.splice(items.indexOf(item), 1);
+        stopTimer(item);
+        item.card.remove();
+      });
+      [...(track?.children || [])].forEach((card) => {
+        if (!items.some((item) => item.card === card)) card.remove();
+      });
+      labOverflow = 0;
+      syncTimeTicker();
+    }
+
+    function setDraft(patch, { replay = "" } = {}) {
+      labDraft = { ...labDraft, ...patch };
+      settings = normalizeSettings({ ...savedSettings, ...labDraft });
+      if (root) ensureRoot();
+      layout();
+      reflectLab();
+      if (replay) replaySamples(replay);
+    }
+
+    function reflectLab() {
+      if (!lab) return;
+      const corner = `${settings.vertical}-${settings.x < 50 ? "left" : "right"}`;
+      const current = {
+        corner,
+        enter: settings.enter,
+        exit: settings.exit,
+        effectMs: settings.effectCustom ? "custom" : String(settings.effectMs),
+        labMode,
+      };
+      lab.querySelectorAll("[data-lab-key]").forEach((button) => {
+        const active = current[button.dataset.labKey] === button.dataset.labValue;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-checked", String(active));
+      });
+      const slider = lab.querySelector("input[type=range]");
+      if (slider) slider.value = String(settings.x);
+      const stepper = lab.querySelector(".cheese-news-toast-lab-stepper");
+      if (stepper) {
+        stepper.hidden = !settings.effectCustom;
+        stepper.querySelector("output").textContent = formatEffectMs(settings.effectMs);
+        stepper.querySelector("input").value = String(settings.effectMs);
+        stepper.querySelectorAll("button").forEach((button) => {
+          button.disabled = stepEffectMs(settings.effectMs, Number(button.dataset.step)) === settings.effectMs;
+        });
+      }
+    }
+
+    function buildLab() {
+      const panel = document.createElement("div");
+      panel.className = "cheese-news-toast-lab";
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-label", "토스트 알림 테스트");
+      // 슬라이더를 방향키로 옮길 때 플레이어 단축키가 함께 동작하지 않게 한다.
+      panel.addEventListener("keydown", (event) => {
+        event.stopPropagation();
+        if (event.key === "Escape") closeLab();
+      });
+      const title = document.createElement("strong");
+      title.textContent = "토스트 알림 테스트";
+      const hint = document.createElement("p");
+      hint.textContent = "바꾸면 바로 반영됩니다. 적용을 눌러야 저장됩니다.";
+      panel.append(title, hint);
+
+      const group = (name, key, options, onPick) => {
+        const label = document.createElement("span");
+        label.className = "cheese-news-toast-lab-label";
+        label.textContent = name;
+        const seg = document.createElement("div");
+        seg.className = "cheese-news-toast-lab-seg";
+        seg.setAttribute("role", "radiogroup");
+        seg.setAttribute("aria-label", name);
+        options.forEach(([value, text]) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.setAttribute("role", "radio");
+          button.dataset.labKey = key;
+          button.dataset.labValue = value;
+          button.textContent = text;
+          button.addEventListener("click", () => onPick(value));
+          seg.appendChild(button);
+        });
+        panel.append(label, seg);
+      };
+      group("위치", "corner", LAB_CORNERS, (value) => {
+        const [vertical, side] = value.split("-");
+        setDraft({ vertical, x: side === "left" ? 0 : 100 });
+      });
+      const sliderRow = document.createElement("div");
+      sliderRow.className = "cheese-news-toast-lab-slider";
+      const slider = document.createElement("input");
+      slider.type = "range";
+      slider.min = "0";
+      slider.max = "100";
+      slider.step = "1";
+      slider.setAttribute("aria-label", "토스트 좌우 위치");
+      slider.addEventListener("input", () => setDraft({ x: Number(slider.value) }));
+      const axis = (text) => {
+        const span = document.createElement("span");
+        span.textContent = text;
+        return span;
+      };
+      sliderRow.append(axis("왼쪽"), slider, axis("오른쪽"));
+      panel.appendChild(sliderRow);
+      group("나타나는 효과", "enter", LAB_ENTERS, (value) => setDraft({ enter: value }, { replay: "enter" }));
+      group("사라지는 효과", "exit", LAB_EXITS, (value) => setDraft({ exit: value }, { replay: "exit" }));
+      group("효과 시간", "effectMs", LAB_TIMES, (value) => {
+        if (value === "custom") setDraft({ effectCustom: true });
+        else setDraft({ effectMs: Number(value), effectCustom: false }, { replay: "both" });
+      });
+      const stepper = document.createElement("div");
+      stepper.className = "cheese-news-toast-lab-stepper";
+      const stepButton = (direction, text, label) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.dataset.step = String(direction);
+        button.textContent = text;
+        button.setAttribute("aria-label", label);
+        button.addEventListener("click", () => {
+          setDraft({ effectMs: stepEffectMs(settings.effectMs, direction), effectCustom: true }, { replay: "both" });
+        });
+        return button;
+      };
+      const timeSlider = document.createElement("input");
+      timeSlider.type = "range";
+      timeSlider.min = String(EFFECT_MIN_MS);
+      timeSlider.max = String(EFFECT_MAX_MS);
+      timeSlider.step = String(EFFECT_STEP_MS);
+      timeSlider.setAttribute("aria-label", "효과 시간");
+      // 끄는 동안에는 값만 바꾸고, 놓았을 때 그 시간으로 보여 준다.
+      timeSlider.addEventListener("input", () => setDraft({ effectMs: Number(timeSlider.value), effectCustom: true }));
+      timeSlider.addEventListener("change", () => replaySamples("both"));
+      stepper.append(stepButton(-1, "−", "효과 시간 줄이기"), document.createElement("output"), stepButton(1, "+", "효과 시간 늘리기"), timeSlider);
+      panel.appendChild(stepper);
+      group("소식이 오는 모습(테스트 전용)", "labMode", LAB_MODES, (value) => {
+        labMode = value;
+        reflectLab();
+        replaySamples("both");
+      });
+
+      const actions = document.createElement("div");
+      actions.className = "cheese-news-toast-lab-actions";
+      const action = (text, onClick, primary) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.textContent = text;
+        button.classList.toggle("is-primary", Boolean(primary));
+        button.addEventListener("click", onClick);
+        actions.appendChild(button);
+      };
+      action("다시 보기", () => replaySamples("both"));
+      action("취소", () => closeLab());
+      action("적용", applyLab, true);
+      panel.appendChild(actions);
+      return panel;
+    }
+
+    function placeLab() {
+      if (!lab) return;
+      const host = fullscreenHost() || document.body;
+      if (lab.parentElement !== host) host.appendChild(lab);
+    }
+
+    function closeLab() {
+      clearLabTimers();
+      if (!lab) return;
+      lab.remove();
+      lab = null;
+      labDraft = null;
+      settings = savedSettings;
+      items.filter((item) => item.entry.test).forEach(remove);
+      if (root) ensureRoot();
+      layout();
+    }
+
+    function applyLab() {
+      const next = normalizeSettings({ ...savedSettings, ...labDraft });
+      savedSettings = next;
+      closeLab();
+      try {
+        void Promise.resolve(storage.local.set({ [SETTINGS_KEY]: next })).catch(() => {});
+      } catch {}
+    }
+
+    function runTest() {
+      if (!settings.enabled) return;
+      if (!lab) {
+        lab = buildLab();
+        placeLab();
+        reflectLab();
+      }
+      replaySamples();
+    }
+
+    // 고른 소식을 목록에 넣는다. 넘치면 오래 있던 카드부터 뺀다. 화면은 저장소 변경 신호를 받아 그린다.
+    function deliver(entries) {
+      if (!entries.length) return Promise.resolve();
+      const now = Date.now();
+      const sorted = [...entries].sort((x, y) => (x.at || 0) - (y.at || 0));
+      return mutateShared((shared) => {
+        const known = new Set(shared.items.map((card) => card.entry.id));
+        const list = [...shared.items, ...sorted.filter((entry) => !known.has(entry.id)).map((entry) => ({ entry, sharedAt: now }))];
+        let overflow = shared.overflow;
+        while (settings.max && list.length > settings.max) {
+          list.shift();
+          overflow += 1;
+        }
+        return { items: list, overflow };
+      });
     }
 
     function onFullscreenChange() {
       if (root) ensureRoot();
+      placeLab();
       layout();
-      if (!document.fullscreenElement && waitingForFullscreenExit.length) {
-        const waiting = waitingForFullscreenExit;
-        waitingForFullscreenExit = [];
-        show(waiting);
-      }
+      if (lastShared) syncCards(lastShared);
     }
 
     function withLock(task) {
@@ -519,7 +992,7 @@
           }
           return picked.fresh;
         });
-        deliver(fresh);
+        await deliver(fresh);
       } catch {}
     }
 
@@ -564,13 +1037,18 @@
       returnedAt = Date.now();
       refreshTimes();
       syncTimers();
+      // 숨은 탭은 멈춰 있는 동안 저장소 신호를 놓칠 수 있다.
+      void resyncFromStorage({ quiet: true });
       onReturn?.();
       void pollInbox({ force: true });
+      if (pendingTestAt && Date.now() - pendingTestAt < TEST_PENDING_MS) runTest();
+      pendingTestAt = 0;
     }
 
     function applySettings(raw) {
-      const previous = settings;
-      settings = normalizeSettings(raw);
+      const previous = savedSettings;
+      savedSettings = normalizeSettings(raw);
+      settings = labDraft ? normalizeSettings({ ...savedSettings, ...labDraft }) : savedSettings;
       // 다시 켤 때는 꺼 둔 동안의 소식을 몰아 보여 주지 않도록 기준선을 새로 잡는다.
       if (settings.enabled && !previous.enabled && previous !== initialSettings) {
         void storage.local.remove(SEEN_KEY);
@@ -579,13 +1057,14 @@
       syncInboxTimer();
       if (ready && inboxWanted()) void pollInbox();
       if (!settings.enabled) {
-        [...items].forEach(remove);
-        overflow = 0;
-        waitingForFullscreenExit = [];
+        closeLab();
+        [...items].forEach(dropCard);
+        void mutateShared((shared) => (shared.items.length || shared.overflow ? { items: [], overflow: 0 } : shared));
         return;
       }
       if (root) ensureRoot();
       layout();
+      reflectLab();
     }
 
     const initialSettings = settings;
@@ -593,22 +1072,38 @@
     ready = storage.local.get(SETTINGS_KEY).then((data) => {
       applySettings(data?.[SETTINGS_KEY]);
     }).catch(() => {});
-    void ready.then(() => {
+    void ready.then(async () => {
+      await loadShared();
       onReturn?.();
-      return pollInbox();
-    });
+      void pollInbox();
+      const data = await storage.local.get(TEST_OPEN_KEY);
+      const askedAt = data?.[TEST_OPEN_KEY];
+      if (!askedAt) return;
+      await storage.local.remove(TEST_OPEN_KEY);
+      if (Date.now() - askedAt < TEST_OPEN_MAX_AGE_MS && !document.hidden) runTest();
+    }).catch(() => {});
     storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
       if (changes[SETTINGS_KEY]) applySettings(changes[SETTINGS_KEY].newValue);
-      if (changes[TEST_KEY] && !document.hidden) {
-        const now = Date.now();
-        deliver(SAMPLES.map((sample, index) => ({ ...sample, id: `test:${now}:${index}`, at: now - index * 60000 })));
+      if (changes[CARDS_KEY]) syncCards(changes[CARDS_KEY].newValue);
+      if (changes[TEST_KEY]) {
+        if (document.hidden) {
+          pendingTestAt = Date.now();
+          wasHidden = true; // 숨김을 아직 알아채기 전이어도 돌아올 때 테스트를 시작한다
+        } else {
+          runTest();
+        }
       }
     });
     document.addEventListener("visibilitychange", checkVisibility);
     window.addEventListener("focus", checkVisibility);
     document.addEventListener("fullscreenchange", onFullscreenChange);
     window.addEventListener("resize", layout);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", (event) => {
+      // 뒤로-앞으로 캐시에서 되살아난 페이지는 얼어 있는 동안의 변경을 받지 못했다.
+      if (event.persisted) void ready.then(() => resyncFromStorage({ quiet: true }));
+    });
     setInterval(checkVisibility, HIDDEN_POLL_MS);
 
     return { report };
@@ -617,6 +1112,13 @@
   globalThis.CheeseNewsToast = Object.freeze({
     SETTINGS_KEY,
     TEST_KEY,
+    TEST_OPEN_KEY,
+    TEST_PAGE_URL,
+    EFFECT_PRESETS,
+    stepEffectMs,
+    formatEffectMs,
+    RETURN_STOPS,
+    returnStopIndex,
     DEFAULTS,
     LIMITS,
     normalizeSettings,

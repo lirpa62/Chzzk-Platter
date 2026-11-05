@@ -9640,7 +9640,41 @@ html.cheese-chat-nickname-message-split
   color: var(--cheese-news-toast-text);
 }
 
-.theme_dark .cheese-news-toast-stack {
+/* 평소에는 없는 상자처럼 두어 카드가 스택 기준으로 놓이고, 화면을 넘을 때만 스크롤 상자가 된다.
+   ⚠ 아래쪽 위치의 카드는 바닥 기준이라 높이를 가진 안쪽 상자가 있어야 위로 스크롤된다. */
+.cheese-news-toast-scroll,
+.cheese-news-toast-track {
+  display: contents;
+}
+
+.cheese-news-toast-stack.is-scroll .cheese-news-toast-scroll {
+  position: absolute;
+  top: 0;
+  left: -12px;
+  right: -12px;
+  display: block;
+  padding: 0 12px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--cheese-news-toast-sub) transparent;
+  scrollbar-width: thin;
+}
+
+/* 폭을 고정해 스크롤 막대가 생겨도 카드 폭이 줄지 않게 한다(막대는 오른쪽 여백 안에 놓인다). */
+.cheese-news-toast-stack.is-scroll .cheese-news-toast-track {
+  position: relative;
+  display: block;
+  width: var(--cheese-news-toast-w);
+}
+
+.cheese-news-toast-stack.is-bottom.is-scroll .cheese-news-toast-scroll {
+  top: auto;
+  bottom: 0;
+}
+
+.theme_dark .cheese-news-toast-stack,
+.theme_dark .cheese-news-toast-lab {
+  --cheese-news-toast-slider: #8b7dff;
   --cheese-news-toast-bg: rgba(38, 41, 47, 0.92);
   --cheese-news-toast-border: rgba(255, 255, 255, 0.1);
   --cheese-news-toast-text: #f4f5f7;
@@ -9844,6 +9878,141 @@ html.cheese-chat-nickname-message-split
 
 .cheese-news-toast-clear[hidden] {
   display: none;
+}
+
+/* 토스트 알림 테스트 패널. 어느 위치의 토스트도 가리지 않도록 화면 가운데에 둔다. */
+.cheese-news-toast-lab {
+  --cheese-news-toast-bg: rgba(255, 255, 255, 0.96);
+  --cheese-news-toast-border: rgba(0, 0, 0, 0.12);
+  --cheese-news-toast-text: #16181c;
+  --cheese-news-toast-sub: #5f6570;
+  --cheese-news-toast-slider: #5b4bd6;
+  position: fixed;
+  z-index: 2147482999;
+  top: 50%;
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  padding: 14px;
+  overflow-y: auto;
+  border: 1px solid var(--cheese-news-toast-border);
+  border-radius: 14px;
+  background: var(--cheese-news-toast-bg);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.3);
+  color: var(--cheese-news-toast-text);
+  font-size: 12px;
+  line-height: 1.4;
+  transform: translate(-50%, -50%);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+.cheese-news-toast-lab strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.cheese-news-toast-lab p {
+  margin: 0;
+  color: var(--cheese-news-toast-sub);
+}
+
+.cheese-news-toast-lab-label {
+  margin-top: 6px;
+  font-weight: 700;
+}
+
+.cheese-news-toast-lab-seg {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+  gap: 4px;
+}
+
+.cheese-news-toast-lab button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid var(--cheese-news-toast-border);
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cheese-news-toast-lab button:hover {
+  background: var(--cheese-news-toast-border);
+}
+
+.cheese-news-toast-lab button.is-active,
+.cheese-news-toast-lab button.is-primary {
+  border-color: #03c75a;
+  background: rgba(3, 199, 90, 0.16);
+  font-weight: 700;
+}
+
+.cheese-news-toast-lab-slider {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--cheese-news-toast-sub);
+}
+
+/* 설정 화면의 슬라이더(.settings-osd-row)와 같은 모양. */
+.cheese-news-toast-lab input[type="range"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 4px;
+  accent-color: var(--cheese-news-toast-slider);
+  cursor: pointer;
+}
+
+.cheese-news-toast-lab-slider span {
+  flex: none;
+  font-weight: 700;
+}
+
+.cheese-news-toast-lab-stepper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.cheese-news-toast-lab-stepper[hidden] {
+  display: none;
+}
+
+.cheese-news-toast-lab-stepper button {
+  width: 36px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.cheese-news-toast-lab-stepper button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.cheese-news-toast-lab-stepper output {
+  min-width: 56px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.cheese-news-toast-lab-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.cheese-news-toast-lab-actions button {
+  padding: 0 14px;
 }
 
 /* 채팅창 접힘 상태 복원 마스킹: 저장된 상태가 '접힘'인데 치지직이 로드 시 자체

@@ -14283,8 +14283,15 @@
   const LOUNGE_REFRESH_KEY = "cheeseLoungeRefreshMin";
   // 새 소식 토스트: 값 하나에 모두 저장한다.
   {
-    const { SETTINGS_KEY, TEST_KEY, normalizeSettings } = CheeseNewsToast;
+    const { SETTINGS_KEY, TEST_KEY, TEST_OPEN_KEY, TEST_PAGE_URL, DEFAULTS, normalizeSettings, stepEffectMs, formatEffectMs, RETURN_STOPS, returnStopIndex } = CheeseNewsToast;
+    const stepper = document.querySelector("[data-news-toast-stepper]");
+    const stepButtons = [...document.querySelectorAll("[data-news-toast-step]")];
+    const stepValue = document.querySelector("[data-news-toast-step-value]");
+    const effectRange = document.querySelector("[data-news-toast-effect-range]");
+    const rangeInputs = [...document.querySelectorAll("[data-news-toast-range]")];
     let newsToast = normalizeSettings(null);
+    let lastMax = DEFAULTS.max;
+    const maxRow = document.querySelector("[data-news-toast-max-row]");
     const enabledInput = document.querySelector("[data-news-toast-enabled]");
     const typeInputs = [...document.querySelectorAll("[data-news-toast-type]")];
     const xInput = document.querySelector("[data-news-toast-x]");
@@ -14302,12 +14309,30 @@
       });
       segments.forEach((segment) => {
         const key = segment.dataset.newsToastSeg;
-        const current = key === "corner" ? cornerOf(newsToast) : String(newsToast[key]);
+        const current = key === "corner"
+          ? cornerOf(newsToast)
+          : key === "maxMode"
+            ? (newsToast.max === 0 ? "unlimited" : "limit")
+            : key === "effectMs" && newsToast.effectCustom
+              ? "custom"
+              : String(newsToast[key]);
         segment.querySelectorAll("[data-news-toast-value]").forEach((button) => {
           const active = button.dataset.newsToastValue === current;
           button.classList.toggle("is-active", active);
           button.setAttribute("aria-checked", String(active));
         });
+      });
+      if (newsToast.max) lastMax = newsToast.max;
+      if (maxRow) maxRow.hidden = newsToast.max === 0;
+      if (stepper) stepper.hidden = !newsToast.effectCustom;
+      if (stepValue) stepValue.textContent = formatEffectMs(newsToast.effectMs);
+      if (effectRange) effectRange.value = String(newsToast.effectMs);
+      rangeInputs.forEach((input) => {
+        const key = input.dataset.newsToastRange;
+        input.value = String(key === "returnMin" ? returnStopIndex(newsToast.returnMin) : newsToast[key] || lastMax);
+      });
+      stepButtons.forEach((button) => {
+        button.disabled = stepEffectMs(newsToast.effectMs, Number(button.dataset.newsToastStep)) === newsToast.effectMs;
       });
       settingsDisclosures?.refresh?.();
     };
@@ -14332,14 +14357,49 @@
           if (key === "corner") {
             const [vertical, side] = value.split("-");
             save({ vertical, x: side === "left" ? 0 : 100 });
+          } else if (key === "maxMode") {
+            save({ max: value === "unlimited" ? 0 : lastMax });
+          } else if (key === "effectMs") {
+            save(value === "custom" ? { effectCustom: true } : { effectMs: value, effectCustom: false });
           } else {
             save({ [key]: value });
           }
         });
       });
     });
+    effectRange?.addEventListener("input", () => save({ effectMs: Number(effectRange.value), effectCustom: true }));
+    rangeInputs.forEach((input) => {
+      const key = input.dataset.newsToastRange;
+      input.addEventListener("input", () => {
+        save({ [key]: key === "returnMin" ? RETURN_STOPS[Number(input.value)] : Number(input.value) });
+      });
+    });
+    stepButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        save({ effectMs: stepEffectMs(newsToast.effectMs, Number(button.dataset.newsToastStep)), effectCustom: true });
+      });
+    });
+    // 치지직 탭이 없으면 새로 열고, 보이는 탭이 없으면 있던 탭으로 옮겨 바로 테스트하게 한다.
     document.querySelector("[data-news-toast-test]")?.addEventListener("click", () => {
-      cachedStorageSet({ [TEST_KEY]: Date.now() });
+      chrome.tabs.query({ url: "https://chzzk.naver.com/*" }, (tabs) => {
+        const list = tabs || [];
+        if (!list.length) {
+          cachedStorageSet({ [TEST_OPEN_KEY]: Date.now() });
+          chrome.tabs.create({ url: TEST_PAGE_URL });
+          return;
+        }
+        cachedStorageSet({ [TEST_KEY]: Date.now() });
+        if (list.some((tab) => tab.active)) return;
+        chrome.tabs.update(list[0].id, { active: true });
+        chrome.windows?.update?.(list[0].windowId, { focused: true });
+      });
+    });
+    // 치지직 페이지의 테스트 패널에서 적용한 값도 이 화면에 바로 보이게 한다.
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[SETTINGS_KEY]) return;
+      if (storageCacheData) storageCacheData[SETTINGS_KEY] = changes[SETTINGS_KEY].newValue;
+      newsToast = normalizeSettings(changes[SETTINGS_KEY].newValue);
+      reflect();
     });
     void cachedStorageGet([SETTINGS_KEY]).then((data) => {
       newsToast = normalizeSettings(data?.[SETTINGS_KEY]);
