@@ -9585,8 +9585,7 @@ html.cheese-chat-nickname-message-split
   height: 89% !important;
 }
 
-/* 투명 닉네임 구분 표시. 색 8가지 × 모양 6가지(모양은 chatTimestamp.js). 색은 라이트·다크
-   배경에서 각각 대비 4.5 이상이고 서로 구분되는 값이다(scripts/test-chat-transparent-nick.cjs). */
+/* 투명 닉네임 구분 표시. 색·모양은 transparentNick.js 가 정한다. */
 .cheese-tnick-mark {
   display: inline-flex;
   align-items: center;
@@ -9620,15 +9619,6 @@ html.cheese-chat-nickname-message-split
   height: 100%;
   fill: currentColor;
 }
-
-.cheese-tnick-mark[data-tnick-color="0"] { --cheese-tnick-light: #d11a2a; --cheese-tnick-dark: #ff6b5e; }
-.cheese-tnick-mark[data-tnick-color="1"] { --cheese-tnick-light: #b35c00; --cheese-tnick-dark: #ff9a3d; }
-.cheese-tnick-mark[data-tnick-color="2"] { --cheese-tnick-light: #787000; --cheese-tnick-dark: #f2cc2e; }
-.cheese-tnick-mark[data-tnick-color="3"] { --cheese-tnick-light: #14824a; --cheese-tnick-dark: #4ade80; }
-.cheese-tnick-mark[data-tnick-color="4"] { --cheese-tnick-light: #0a7c90; --cheese-tnick-dark: #2dd4da; }
-.cheese-tnick-mark[data-tnick-color="5"] { --cheese-tnick-light: #2557e8; --cheese-tnick-dark: #6aa5ff; }
-.cheese-tnick-mark[data-tnick-color="6"] { --cheese-tnick-light: #8338ec; --cheese-tnick-dark: #b794ff; }
-.cheese-tnick-mark[data-tnick-color="7"] { --cheese-tnick-light: #c4168e; --cheese-tnick-dark: #ff7ac6; }
 
 /* 채팅창 접힘 상태 복원 마스킹: 저장된 상태가 '접힘'인데 치지직이 로드 시 자체
    초기화로 채팅창을 잠깐 펼쳤다가 우리가 다시 접는 동안(복원 기간)의 깜빡임을 가린다.

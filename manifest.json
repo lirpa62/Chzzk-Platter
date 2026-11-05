@@ -125,7 +125,7 @@
         "https://chzzk.naver.com/embed/clip/*",
         "https://chzzk.naver.com/clip-editor*"
       ],
-      "js": ["src/screenshotName.js", "src/audioMixer.js", "src/videoFilter.js", "src/chatTimestamp.js"],
+      "js": ["src/screenshotName.js", "src/audioMixer.js", "src/videoFilter.js", "src/transparentNick.js", "src/chatTimestamp.js"],
       "css": ["src/audioMixer.css", "src/videoFilter.css"],
       "run_at": "document_idle",
       "world": "MAIN",
@@ -281,6 +281,7 @@
         "src/multiviewDiagnostics.js",
         "src/multiviewTheme.js",
         "src/multiviewSources.js",
+        "src/transparentNick.js",
         "src/multiviewLayouts.js",
         "fonts/PretendardVariable.woff2",
         "watchTime.html",

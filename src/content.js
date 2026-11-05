@@ -18974,11 +18974,11 @@
     return value === "before" ? "before" : "after";
   }
   const CHAT_TNICK_POSITION_KEY = "cheeseChatTnickPosition";
-  let chatTnickPosition = "nickname";
+  let chatTnickPosition = "message";
   function normalizeChatTnickPosition(value) {
     return ["device", "time", "badge", "nickname", "message"].includes(value)
       ? value
-      : "nickname";
+      : "message";
   }
   function normalizeChatOsCustomIcons(value) {
     const source = value && typeof value === "object" ? value : {};

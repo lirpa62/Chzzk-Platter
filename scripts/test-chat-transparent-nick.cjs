@@ -3,7 +3,7 @@
 // 치트키 '닉네임 투명화'를 쓰는 사람끼리 글자 수가 비슷하면 채팅에서 구별되지 않는다.
 // 실측(2026-11-05): 투명닉은 displayNicknameColor 알파 00(dark #00000000, light #FFFFFF00),
 // colorCode SS001, 글자는 DOM 에 있고 색만 rgba(255,255,255,0). 실제 닉네임도 데이터에 온다.
-// 이름은 쓰지 않고, 채널·날짜를 섞은 색×모양 점으로 사람만 구분한다.
+// 이름은 쓰지 않고, 방·날짜를 섞은 색×모양 점으로 사람만 구분한다.
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
@@ -22,16 +22,8 @@ const sliceFn = (name) => {
   assert.ok(at >= 0, `함수를 찾지 못했다: ${name}`);
   return SRC.slice(at, SRC.indexOf("\n  }\n", at) + 4);
 };
-const sectionStart = SRC.indexOf("  const TNICK_COLOR_COUNT");
-const sectionEnd = SRC.indexOf("  function isTransparentNickname(");
-const CONSTANTS = SRC.slice(sectionStart, sectionEnd);
-const PIECES = [
-  sliceFn("isTransparentNickname"),
-  sliceFn("tnickHash"),
-  sliceFn("readTnickStore"),
-  sliceFn("transparentNickCombo"),
-  sliceFn("readTransparentNickCombo"),
-].join("\n");
+const MODULE = read("src/transparentNick.js");
+const PIECES = sliceFn("readTransparentNickCombo");
 
 let passed = 0;
 const check = (condition, label) => {
@@ -40,21 +32,29 @@ const check = (condition, label) => {
   passed += 1;
 };
 
-const makeCtx = ({ now = Date.UTC(2026, 10, 5, 3), storageThrows = false, vod = false } = {}) => {
-  const data = new Map();
+const makeCtx = ({ now = Date.UTC(2026, 10, 5, 3), storageThrows = false, videoNo = "", store = new Map() } = {}) => {
   const ctx = vm.createContext({
-    Math, JSON, Date: { now: () => ctx.now }, now,
+    Math, JSON, Object, Set, Map, Number, String,
+    Date: { now: () => ctx.now }, now,
     localStorage: {
-      getItem: (k) => { if (storageThrows) throw Error("blocked"); return data.has(k) ? data.get(k) : null; },
-      setItem: (k, v) => { if (storageThrows) throw Error("blocked"); data.set(k, v); },
+      getItem: (k) => { if (storageThrows) throw Error("blocked"); return store.has(k) ? store.get(k) : null; },
+      setItem: (k, v) => { if (storageThrows) throw Error("blocked"); store.set(k, v); },
     },
     parseJsonSafe: (t) => JSON.parse(t),
-    isVodChatPage: () => vod,
+    getVodVideoNo: () => videoNo,
     getLiveChannelId: () => "",
     readChatSenderHash: (m) => m?.user || "",
   });
-  vm.runInContext(`${CONSTANTS}\n${PIECES}\nthis.TOTAL = TNICK_COMBO_COUNT; this.COLORS = TNICK_COLOR_COUNT; this.SHAPES = TNICK_SHAPE_SVG; this.isT = isTransparentNickname; this.combo = transparentNickCombo; this.read = readTransparentNickCombo;`, ctx);
-  ctx.data = data;
+  ctx.globalThis = ctx;
+  vm.runInContext(MODULE, ctx);
+  vm.runInContext(`${PIECES}\nthis.read = readTransparentNickCombo;`, ctx);
+  const api = ctx.CheeseTransparentNick;
+  ctx.TOTAL = api.COMBO_COUNT;
+  ctx.COLORS = api.COLORS.length;
+  ctx.SHAPES = api.SHAPES;
+  ctx.isT = api.isTransparent;
+  ctx.combo = api.comboFor;
+  ctx.data = store;
   return ctx;
 };
 
@@ -80,12 +80,8 @@ console.log("\n[배정] 같은 방·같은 날만 같은 표시, 겹치지 않�
   const combos = Array.from({ length: 47 }, (_, i) => ctx.combo("room", `user-${i}`));
   check(new Set([a, ...combos]).size === 48, "48명까지는 다른 사람과 겹치지 않는다");
 
-  // 새로고침: 저장값으로 복원한다(메모리 캐시 없는 새 문맥, 같은 저장소).
-  const fresh = vm.createContext({
-    Math, JSON, Date: { now: () => Date.UTC(2026, 10, 5, 3) },
-    localStorage: { getItem: (k) => (ctx.data.has(k) ? ctx.data.get(k) : null), setItem: (k, v) => ctx.data.set(k, v) },
-  });
-  vm.runInContext(`${CONSTANTS}\n${sliceFn("tnickHash")}\n${sliceFn("readTnickStore")}\n${sliceFn("transparentNickCombo")}\nthis.combo = transparentNickCombo;`, fresh);
+  // 새로고침: 저장값으로 복원한다(메모리 없는 새 문맥, 같은 저장소).
+  const fresh = makeCtx({ store: ctx.data });
   check(combos.every((combo, i) => fresh.combo("room", `user-${i}`) === combo), "새로고침해도 표시가 유지된다");
 
   const stored = [...ctx.data.values()].join("");
@@ -122,7 +118,9 @@ console.log("\n[배정] 같은 방·같은 날만 같은 표시, 겹치지 않�
   const live = makeCtx();
   const message = { user: "u", displayNicknameColor: { dark: "#00000000", light: "#FFFFFF00" }, extras: { streamingChannelId: "ch" } };
   check(live.read(message) >= 0, "라이브: 채팅 데이터의 채널로 방을 정한다");
-  check(makeCtx({ vod: true }).read(message) === -1, "다시보기에는 붙이지 않는다");
+  const vod = makeCtx({ videoNo: "123" });
+  check(vod.read(message) >= 0, "다시보기: 영상 번호를 방으로 쓴다");
+  check(JSON.stringify(Object.keys(JSON.parse([...vod.data.values()][0]).rooms)) === JSON.stringify(["video:123"]), "다시보기 방은 멀티뷰 다시보기 채팅과 같은 이름이다");
   check(live.read({ ...message, displayNicknameColor: { dark: "#123456" } }) === -1, "일반 닉네임에는 붙이지 않는다");
   check(live.read({ ...message, user: "" }) === -1, "사람을 알 수 없으면 붙이지 않는다");
 }
@@ -131,10 +129,69 @@ console.log("\n[이름] 실제 닉네임을 쓰지 않는다");
 {
   const start = SRC.indexOf("  // ── 투명 닉네임 구분 표시");
   const end = SRC.indexOf("  function removeAllTransparentNickMarks(");
-  const code = SRC.slice(start, end).split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");
+  const code = (SRC.slice(start, end) + MODULE).split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");
   check(!/\.nickname\b|getRowNickname|\[["']nickname["']\]/.test(code), "profile.nickname·DOM 닉네임을 읽지 않는다");
   check(!/\.style\.color|\.textContent\s*=/.test(code), "투명 글자색·글자를 바꾸지 않는다");
-  check(!/_nickname_[^"']*\{|color:\s*(?:inherit|unset|revert)/.test(CSS.slice(CSS.indexOf(".cheese-tnick-mark {"), CSS.indexOf(".cheese-tnick-mark[data-tnick-color=\"7\"]"))), "CSS 가 닉네임 색을 건드리지 않는다");
+  check(!/_nickname_|color:\s*(?:inherit|unset|revert)/.test(CSS.slice(CSS.indexOf(".cheese-tnick-mark {"), CSS.indexOf(".cheese-tnick-mark svg"))), "CSS 가 닉네임 색을 건드리지 않는다");
+}
+
+console.log("\n[멀티뷰 다시보기] 직접 그리는 채팅");
+{
+  const context = { AbortController, DOMException, URL, setTimeout, clearTimeout, Date, Math };
+  context.globalThis = context;
+  for (const file of ["src/verifiedMark.js", "src/transparentNick.js", "src/achievementBadgeMap.js", "src/multiviewVodChat.js"]) {
+    vm.runInNewContext(read(file), context);
+  }
+  const REAL = "진짜이름";
+  const raw = (colorCode) => ({
+    playerMessageTime: 1000, content: "내용", messageTypeCode: 1, messageId: "m",
+    profile: JSON.stringify({ userIdHash: "ABC", nickname: REAL, userRoleCode: "common_user", streamingProperty: { nicknameColor: { colorCode } } }),
+  });
+  const { normalizeMessage } = context.CheeseMultiviewVodChat;
+  const hidden = normalizeMessage(raw("SS001"));
+  check(hidden.transparentNick === true && hidden.transparentUser === "abc", "SS001 이면 투명닉으로 사람을 구분한다");
+  check(!JSON.stringify(hidden).includes(REAL), "실제 이름을 메시지에 남기지 않는다");
+  const normal = normalizeMessage(raw("CC000"));
+  check(normal.transparentNick === false && normal.nickname === REAL, "일반 닉네임은 그대로다");
+
+  const WATCH = read("src/multiviewWatch.js");
+  const fnOf = (name) => {
+    const at = WATCH.indexOf(`  function ${name}(`);
+    return WATCH.slice(at, WATCH.indexOf("\n  }\n", at) + 4);
+  };
+  const row = vm.createContext({ globalThis: null, Boolean, Array, String });
+  row.globalThis = row;
+  vm.runInContext(read("src/transparentNick.js"), Object.assign(row, { Math, JSON, Date, Object, Set, Map, Number, localStorage: { getItem: () => null, setItem() {} } }));
+  row.CheeseMultiviewVodChat = { resolveNicknameStyle: () => "", resolveNicknameColor: () => "" };
+  row.document = { documentElement: { dataset: {} } };
+  vm.runInContext(`var vodChatShowTime=true, vodTnickMarkOn=true, vodTnickPosition="message", vodChatOsIconPosition="after";
+    var state={chatChannelId:"video:1"}, BADGE_CHAT_ROLE_BADGE_URLS=new Set(), BADGE_CHAT_ROLE_BADGE_LABELS=new Set();
+    var vodChatSession={broadcastTimeAt:()=>0}; var formatVodChatTime=()=>"T"; var formatVodBroadcastTime=()=>"T";
+    var esc=(t)=>String(t); var renderVodChatText=(m)=>m.text; var renderVodChatSpecialCard=(m,i)=>i;
+    ${fnOf("vodTransparentMark")}\n${fnOf("renderVodChatRow")}\nthis.render=renderVodChatRow;`, row);
+  const order = (html) => html.replace(/<span class="cheese-tnick-mark"[\s\S]*?<\/svg><\/span>/, " ■ ")
+    .replace(/<time>T<\/time>/, " 시간 ").replace(/<strong[^>]*>[^<]*<\/strong>/, " 이름 ")
+    .replace(/<span class="mv-vod-chat-message">[^<]*<\/span>/, " 내용 ").replace(/<[^>]+>/g, " ").trim().replace(/\s+/g, " ");
+  const message = { ...hidden, at: 1, badges: [], roles: [] };
+  const renderAt = (position, showTime = true) => {
+    vm.runInContext(`vodTnickPosition=${JSON.stringify(position)}`, row);
+    return order(row.render(message, "playback", showTime));
+  };
+  check(renderAt("message") === "시간 이름 ■ 내용", "기본: 닉네임 뒤");
+  check(renderAt("nickname") === "시간 ■ 이름 내용", "닉네임 앞");
+  check(renderAt("badge") === "시간 ■ 이름 내용", "배지 앞(배지가 없을 때)");
+  check(renderAt("time") === "■ 시간 이름 내용", "시간 앞");
+  check(renderAt("device") === "시간 ■ 이름 내용", "기기 앞: 기기 아이콘이 없어 다음 항목 앞");
+  check(renderAt("time", false) === "■ 이름 내용", "시간을 꺼 두면 다음 항목 앞");
+  check(/style="color:transparent;"/.test(row.render(message, "playback")), "이름 자리는 투명하게 그린다");
+  check(!row.render(normal, "playback").includes("cheese-tnick-mark"), "일반 닉네임에는 붙이지 않는다");
+  vm.runInContext(`vodTnickMarkOn=false; vodTnickPosition="message"`, row);
+  check(!row.render(message, "playback").includes("cheese-tnick-mark") && /color:transparent/.test(row.render(message, "playback")), "기능을 꺼도 이름은 드러나지 않는다");
+  vm.runInContext(`vodTnickMarkOn=true`, row);
+  check(!row.render(message, "playback", true, { noTransparentMark: true }).includes("cheese-tnick-mark"), "배지 모아보기 팝업에는 붙이지 않는다");
+  check(/"src\/transparentNick\.js",\s*"src\/multiviewVodChat\.js"/.test(read("src/background.js")), "치지직 페이지 위 멀티뷰에도 공용 파일을 넣는다");
+  check(/transparentNick\.js"><\/script>\s*<script src="src\/multiviewVodChat\.js"/.test(read("multiviewWatch.html")), "확장 페이지 멀티뷰에도 공용 파일을 넣는다");
+  check(/"src\/transparentNick\.js",\s*"src\/chatTimestamp\.js"/.test(read("manifest.json")), "치지직 채팅에도 공용 파일을 먼저 넣는다");
 }
 
 console.log("\n[색] 라이트·다크 대비와 서로 구분");
@@ -148,9 +205,8 @@ console.log("\n[색] 라이트·다크 대비와 서로 구분");
     const l = Math.cbrt(0.4122 * r + 0.5363 * g + 0.0514 * b), m = Math.cbrt(0.2119 * r + 0.6807 * g + 0.1074 * b), s = Math.cbrt(0.0883 * r + 0.2817 * g + 0.63 * b);
     return [0.2105 * l + 0.7936 * m - 0.0041 * s, 1.978 * l - 2.4286 * m + 0.4506 * s, 0.0259 * l + 0.7828 * m - 0.8087 * s];
   };
-  const palette = [...CSS.matchAll(/data-tnick-color="(\d)"\] \{ --cheese-tnick-light: (#[0-9a-f]{6}); --cheese-tnick-dark: (#[0-9a-f]{6}); \}/g)];
-  check(palette.length === makeCtx().COLORS, `CSS 색 수가 코드와 같다(${palette.length})`);
-  for (const [name, index, bg] of [["라이트", 2, "#ffffff"], ["다크", 3, "#141517"]]) {
+  const palette = makeCtx().CheeseTransparentNick.COLORS;
+  for (const [name, index, bg] of [["라이트", 0, "#ffffff"], ["다크", 1, "#141517"]]) {
     const colors = palette.map((m) => m[index]);
     const low = Math.min(...colors.map((c) => contrast(c, bg)));
     let min = 9;
@@ -169,6 +225,9 @@ check(/data-feature="chatTransparentNickMark"/.test(HTML), "설정 스위치가 
 {
   const slots = [...HTML.matchAll(/data-tnick-position-value="(\w+)"/g)].map((m) => m[1]);
   check(slots.join() === "time,device,badge,nickname,message", "자리 5개가 기본 채팅 순서로 있다");
+  check(/let transparentNickPosition = "message";/.test(SRC) && /POSITIONS\.includes\(value\) \? value : "message";/.test(SRC) &&
+    /let chatTnickPosition = "message";/.test(CONTENT) && /let chatTnickPosition = "message";/.test(read("src/settings.js")) &&
+    /data-tnick-position-value="message"\s+role="radio"\s+aria-checked="true"/.test(HTML), "기본 자리는 닉네임 뒤(채팅 앞)다");
   const settings = read("src/settings.js");
   check(/"cheeseChatTnickPosition",/.test(settings), "설정 내보내기·불러오기에 포함된다");
   check(/key === CHAT_TNICK_POSITION_KEY[\s\S]{0,60}normalizeChatTnickPosition\(value\)/.test(settings), "불러올 때 값을 검사한다");
@@ -223,18 +282,19 @@ const cleanup = () => {
   await ev(`(()=>{
     document.body.innerHTML='<div id="R" class="_item_x"><div class="_chatting_message_x"><span class="cheese-chat-time">12:00</span><span class="cheese-chat-os">OS</span><button class="_nickname_x"><span class="_container_x"><span class="_wrapper_x"><img></span><span class="_nickname_y"><span class="_text_x">이름</span></span></span></button><span class="_text_y">내용</span></div></div>';
     window.parseJsonSafe=(t)=>JSON.parse(t);
-    window.isVodChatPage=()=>false; window.getLiveChannelId=()=>'room';
+    window.getLiveChannelId=()=>'room';
     window.readChatSenderHash=(m)=>m.user||''; window.syncChatOsNativeScale=()=>{};
     window.showChatOsIcon=true; window.clearChatOsNativeScaleObserver=()=>{};
     window.transparentNickPosition='nickname'; window.chatOsIconPosition='after';
-    window.eval(${JSON.stringify(`${CONSTANTS}\n${PIECES}\n${sliceFn("getRowMessageSpan")}\n${sliceFn("transparentNickSlot")}\n${sliceFn("siblingPastTnickMark")}\n${sliceFn("placeChatOsIcon")}\n${sliceFn("applyTransparentNickMark")}\n${sliceFn("removeAllTransparentNickMarks")}\nwindow.apply=applyTransparentNickMark;window.removeAll=removeAllTransparentNickMarks;window.placeOs=placeChatOsIcon;`)});
+    window.getVodVideoNo=()=>'';
+    window.eval(${JSON.stringify(`${MODULE}\n${PIECES}\n${sliceFn("getRowMessageSpan")}\n${sliceFn("transparentNickSlot")}\n${sliceFn("siblingPastTnickMark")}\n${sliceFn("placeChatOsIcon")}\n${sliceFn("applyTransparentNickMark")}\n${sliceFn("removeAllTransparentNickMarks")}\nwindow.apply=applyTransparentNickMark;window.removeAll=removeAllTransparentNickMarks;window.placeOs=placeChatOsIcon;`)});
     window.T={user:'a',displayNicknameColor:{dark:'#00000000',light:'#FFFFFF00'}};
     window.N={user:'b',displayNicknameColor:{dark:'#123456',light:'#654321'}};
     const short=(e)=>({'cheese-chat-time':'시간','cheese-chat-os':'기기','cheese-tnick-mark':'■','_wrapper_x':'배지','_nickname_y':'이름','_text_y':'내용'})[e.className.split(' ')[0]];
     window.order=()=>{const out=[];const walk=(p)=>{for(const e of p.children){const n=short(e);if(n)out.push(n);else if(e.tagName!=='IMG')walk(e);}};walk(document.querySelector('._chatting_message_x'));return out.join(' ');};
     return true;})()`);
   await ev(`apply(R,T)`);
-  check((await ev(`order()`)) === "시간 기기 배지 ■ 이름 내용", "기본: 배지 뒤, 닉네임 바로 앞에 붙는다");
+  check((await ev(`order()`)) === "시간 기기 배지 ■ 이름 내용", "닉네임 앞: 배지 뒤, 이름 바로 앞에 붙는다");
   check((await ev(`R.querySelector('._nickname_y').textContent`)) === "이름", "닉네임 글자는 그대로다");
   for (const [position, expected, label] of [
     ["device", "시간 ■ 기기 배지 이름 내용", "기기 앞"],

@@ -4070,6 +4070,25 @@ html.cheese-vod-local-chat-hide-bg
   margin-right: 4px;
   vertical-align: top;
 }
+/* 투명 닉네임 구분 표시. 치지직 페이지 위 멀티뷰는 치지직 테마가 다를 수 있어 이 화면 테마를 따른다. */
+:root .mv-vod-chat-row .cheese-tnick-mark {
+  display: inline-flex;
+  flex: none;
+  width: calc(11px * var(--mv-vod-chat-scale, 1));
+  height: calc(11px * var(--mv-vod-chat-scale, 1));
+  margin-right: 4px;
+  vertical-align: -0.08em;
+  color: var(--cheese-tnick-light);
+}
+:root[data-theme="dark"] .mv-vod-chat-row .cheese-tnick-mark {
+  color: var(--cheese-tnick-dark);
+}
+.mv-vod-chat-row .cheese-tnick-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
 .mv-vod-chat-inline strong,
 .mv-vod-chat-special-head strong {
   color: inherit;

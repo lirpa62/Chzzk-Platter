@@ -2058,11 +2058,11 @@
   const chatTnickButtons = Array.from(
     document.querySelectorAll("[data-tnick-position-value]"),
   );
-  let chatTnickPosition = "nickname";
+  let chatTnickPosition = "message";
   function normalizeChatTnickPosition(value) {
     return ["device", "time", "badge", "nickname", "message"].includes(value)
       ? value
-      : "nickname";
+      : "message";
   }
   // 고르는 줄의 기기·시간 순서는 실제 채팅과 같게 '기기 아이콘 위치' 설정을 따른다.
   function reflectChatTnickPosition() {

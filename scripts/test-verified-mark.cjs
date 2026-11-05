@@ -117,6 +117,7 @@ const patched = VM;
 {
   const ctx = vm.createContext({ CheeseVerifiedMark: patched, console });
   vm.runInContext(read("src/achievementBadgeMap.js"), ctx);
+  vm.runInContext(read("src/transparentNick.js"), ctx);
   vm.runInContext(read("src/multiviewVodChat.js"), ctx);
   const msg = ctx.CheeseMultiviewVodChat.normalizeMessage({
     userIdHash: "u1", content: "안녕", messageTime: 1, playerMessageTime: 1, messageTypeCode: 1,

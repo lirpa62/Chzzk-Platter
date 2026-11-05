@@ -428,6 +428,9 @@
   let nativeChatOpening = false;
   let chatPopoutFeedbackTimer = 0;
   let vodChatSourceId = "";
+  let vodTnickMarkOn = false;
+  let vodTnickPosition = "message";
+  let vodChatOsIconPosition = "after";
   let vodChatRenderSignature = "";
   let vodChatScrollInitialized = false;
   let pendingVodLocalRevealId = "";
@@ -670,6 +673,7 @@
         hideBackground: vodBadgeChatSettings.hidePopupBackground,
         hideBorder: vodBadgeChatSettings.hidePopupBorder,
         roleBadgesOnly: vodBadgeChatSettings.roleBadgesOnly,
+        noTransparentMark: true,
       }),
     }));
     vodBadgeChatList.innerHTML = vodBadgeChatPopupItems
@@ -845,10 +849,20 @@
   });
   reflectVodChatScale();
 
-  const VOD_CHAT_DISPLAY_SETTINGS = ["cheeseFeatureHidden", "cheeseChatTimeFormat"];
+  const VOD_CHAT_DISPLAY_SETTINGS = ["cheeseFeatureHidden", "cheeseChatTimeFormat",
+    "cheeseChatTnickPosition", "cheeseChatOsIconPosition"];
   function applyVodChatDisplaySettings(values = {}) {
     if (Object.hasOwn(values, "cheeseFeatureHidden")) {
       vodChatShowTime = values.cheeseFeatureHidden?.chatShowTime === true;
+      vodTnickMarkOn = values.cheeseFeatureHidden?.chatTransparentNickMark === true;
+    }
+    if (Object.hasOwn(values, "cheeseChatTnickPosition")) {
+      vodTnickPosition = globalThis.CheeseTransparentNick.POSITIONS.includes(values.cheeseChatTnickPosition)
+        ? values.cheeseChatTnickPosition
+        : "message";
+    }
+    if (Object.hasOwn(values, "cheeseChatOsIconPosition")) {
+      vodChatOsIconPosition = values.cheeseChatOsIconPosition === "before" ? "before" : "after";
     }
     if (Object.hasOwn(values, "cheeseChatTimeFormat")) {
       vodChatTimeFormat = values.cheeseChatTimeFormat === "12h-en" ||
@@ -1138,6 +1152,20 @@
       `<div class="mv-vod-chat-special-copy">${content}${party}</div>${amount}</div>`;
   }
 
+  // 투명 닉네임 표시를 넣을 자리. 이 채팅에는 기기 아이콘이 없어 기기 앞은 기기가 있었을 자리의 다음 항목이다.
+  function vodTransparentMark(message, hasTime) {
+    if (!vodTnickMarkOn || !message.transparentUser) return {};
+    const room = state.chatChannelId;
+    if (!room) return {};
+    const html = globalThis.CheeseTransparentNick.markHtml(
+      globalThis.CheeseTransparentNick.comboFor(room, message.transparentUser),
+    );
+    let slot = vodTnickPosition;
+    if (slot === "device") slot = vodChatOsIconPosition === "before" ? "time" : "badge";
+    if (slot === "time" && !hasTime) slot = "badge";
+    return { [slot]: html };
+  }
+
   function renderVodChatRow(message, timeMode, showTime = vodChatShowTime, options = {}) {
     const broadcastAt = message.broadcastAt || (message.local
       ? vodChatSession.broadcastTimeAt(message.at)
@@ -1163,7 +1191,9 @@
     };
     const time = rowTime ? `<time>${rowTime}</time>` : "";
     const nicknameTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-    const nicknameStyleValue = message.donation
+    const nicknameStyleValue = message.transparentNick
+      ? "color:transparent;"
+      : message.donation
       ? ""
       : message.nicknameTitleColor
         ? `color:${message.nicknameTitleColor};`
@@ -1182,7 +1212,10 @@
       )
       : "";
     const badgeMarkup = { before: renderBadges("before"), after: renderBadges("after") };
-    const identity = `<span class="mv-vod-chat-identity">${badgeMarkup.before}` +
+    const tnickSlot = !options.noTransparentMark && !message.donation
+      ? vodTransparentMark(message, Boolean(time))
+      : {};
+    const identity = `<span class="mv-vod-chat-identity">${badgeMarkup.before}${tnickSlot.nickname || ""}` +
       `<strong${nicknameStyle}>${esc(message.nickname)}</strong>${badgeMarkup.after}</span>`;
     if (message.donation) {
       const tone = message.donation.tone ? ` is-tone-${message.donation.tone}` : "";
@@ -1191,7 +1224,7 @@
     }
     const localClass = message.local ? " is-local" : "";
     return `<article class="mv-vod-chat-row${roleClass}${localClass}${popupClasses}" data-chat-id="${esc(message.id)}" data-chat-time="${message.at}">` +
-      `<div class="mv-vod-chat-inline">${time}${identity}` +
+      `<div class="mv-vod-chat-inline">${tnickSlot.time || ""}${time}${tnickSlot.badge || ""}${identity}${tnickSlot.message || ""}` +
       (message.text ? `<span class="mv-vod-chat-message"${roleMessageColor
         ? ` style="color:${esc(roleMessageColor)}"` : ""}>${renderVodChatText(message)}</span>` : "") +
       `</div></article>`;
@@ -1233,6 +1266,7 @@
     const localIdentityRevision = vodLocalChatSession.snapshot().identityRevision;
     const signature = `${snapshot.status}:${snapshot.error}:` +
       `${vodChatTimeMode}:${vodChatShowTime}:${vodChatTimeFormat}:${vodChatEmojiRevision}:${nicknameColorTheme}:` +
+      `${vodTnickMarkOn}:${vodTnickPosition}:${vodChatOsIconPosition}:` +
       `${localIdentityRevision}:` +
       `${globalThis.CheeseMultiviewVodChat.nicknameColorCodeRevision}:` +
       `${visible.map((message) => message.id).join("\u001f")}`;

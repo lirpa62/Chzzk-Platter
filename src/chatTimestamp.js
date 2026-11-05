@@ -101,7 +101,7 @@
   let showChatOsIcon = false;
   // 투명 닉네임 구분 표시. 기본 OFF.
   let showTransparentNickMark = false;
-  let transparentNickPosition = "nickname"; // device | time | badge | nickname | message
+  let transparentNickPosition = "message"; // device | time | badge | nickname | message
   // 채팅 이어보기는 격리 world(content.js)에서 저장하지만, 안정적인 메시지 키는
   // React props를 볼 수 있는 MAIN world에서만 읽을 수 있다. 이어보기가 켜진 동안만
   // 각 행에 키를 남겨 DOM 재렌더/새로고침 뒤에도 같은 메시지를 정확히 식별한다.
@@ -1267,106 +1267,19 @@
     if (!showTransparentNickMark) clearChatOsNativeScaleObserver();
   }
 
-  // ── 투명 닉네임 구분 표시 ──────────────────────────────────────────────────
-  // 치트키 '닉네임 투명화'를 쓰는 사람끼리 글자 수가 비슷하면 구별되지 않는다. 사람마다 다른
-  // 색×모양 점을 닉네임 앞에 붙여 구분만 하게 한다.
-  // ⚠ 투명화는 이름을 숨기려고 결제한 기능이다. 채팅 데이터에 실제 닉네임이 함께 오지만
-  //   읽지도 표시하지도 않는다. 투명 글자색도 건드리지 않는다.
-  // ⚠ 표시는 채널·날짜(한국 시간)를 섞어 정한다. 다른 방송이나 다른 날로 같은 사람을
-  //   이어 볼 수 없게 하기 위해서다. 저장도 사용자 해시 대신 이 값을 섞은 값으로 한다.
-  const TNICK_COLOR_COUNT = 8; // content.css 의 data-tnick-color 와 같은 수
-  const TNICK_SHAPE_SVG = [
-    '<circle cx="6" cy="6" r="5"/>',
-    '<rect x="1.25" y="1.25" width="9.5" height="9.5" rx="1"/>',
-    '<path d="M6 .4 11.6 6 6 11.6.4 6z"/>',
-    '<path d="M6 1 11.6 11H.4z"/>',
-    '<path d="m6 .4 1.7 3.6 3.9.5-2.9 2.7.8 3.9L6 8.7l-3.5 1.9.8-3.9L.4 4.5 4.3 4z"/>',
-    '<path d="M4.2.8h3.6v3.4h3.4v3.6H7.8v3.4H4.2V7.8H.8V4.2h3.4z"/>',
-  ];
-  const TNICK_COMBO_COUNT = TNICK_COLOR_COUNT * TNICK_SHAPE_SVG.length;
-  const TNICK_STORE_KEY = "cheeseTransparentNickMarks";
-  const TNICK_STORE_ROOM_LIMIT = 1000;
-  const TNICK_LABEL = "투명 닉네임 구분 표시: 이 채널에서 오늘 같은 표시면 같은 사람입니다";
-  const TNICK_POSITIONS = ["device", "time", "badge", "nickname", "message"];
-  let tnickCache = { key: "", combos: new Map() };
-
-  // 치지직이 정한 표시 색의 알파가 00 이면 투명이다. 색 데이터가 없을 때만 코드(SS001)로 본다.
-  function isTransparentNickname(chatMessage) {
-    const display = chatMessage?.displayNicknameColor;
-    if (display?.dark || display?.light) {
-      return [display.dark, display.light].every(
-        (color) => !color || /^#[0-9a-f]{6}00$/i.test(String(color)),
-      );
-    }
-    let profile = chatMessage?.profile;
-    if (typeof profile === "string") profile = parseJsonSafe(profile);
-    const code = profile?.streamingProperty?.nicknameColor?.colorCode;
-    return String(code || "").toUpperCase() === "SS001";
-  }
-
-  function tnickHash(text) {
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < text.length; i += 1) {
-      hash ^= text.charCodeAt(i);
-      hash = Math.imul(hash, 0x01000193);
-    }
-    return hash >>> 0;
-  }
-
-  function readTnickStore(day) {
-    try {
-      const data = JSON.parse(localStorage.getItem(TNICK_STORE_KEY));
-      if (data?.day === day && data.rooms && typeof data.rooms === "object") {
-        return data;
-      }
-    } catch {}
-    return { day, rooms: {} }; // 다른 날의 배정은 버린다
-  }
-
-  // 같은 방·같은 날에는 새로고침해도 같은 표시. 해시로 첫 후보를 정하고, 다른 사람이 쓰고
-  // 있으면 다음 빈 조합을 쓴다(사람이 조합 수보다 많으면 겹친다).
-  function transparentNickCombo(room, userHash) {
-    const day = Math.floor((Date.now() + 9 * 3600000) / 86400000);
-    const cacheKey = `${room}|${day}`;
-    if (tnickCache.key !== cacheKey) {
-      tnickCache = { key: cacheKey, combos: new Map() };
-    }
-    const cached = tnickCache.combos.get(userHash);
-    if (cached !== undefined) return cached;
-    const hash = tnickHash(`${room}|${day}|${userHash}`);
-    const digest = hash.toString(36);
-    const store = readTnickStore(day);
-    const assigned = store.rooms[room] || (store.rooms[room] = {});
-    let combo = assigned[digest];
-    if (!Number.isInteger(combo) || combo < 0 || combo >= TNICK_COMBO_COUNT) {
-      const used = new Set([
-        ...Object.values(assigned),
-        ...tnickCache.combos.values(),
-      ]);
-      const first = hash % TNICK_COMBO_COUNT;
-      combo = first;
-      for (let i = 0; i < TNICK_COMBO_COUNT && used.has(combo); i += 1) {
-        combo = (first + i + 1) % TNICK_COMBO_COUNT;
-      }
-      if (used.has(combo)) combo = first;
-      if (Object.keys(assigned).length < TNICK_STORE_ROOM_LIMIT) {
-        assigned[digest] = combo;
-        try {
-          localStorage.setItem(TNICK_STORE_KEY, JSON.stringify(store));
-        } catch {}
-      }
-    }
-    tnickCache.combos.set(userHash, combo);
-    return combo;
-  }
-
+  // ── 투명 닉네임 구분 표시(판별·배정은 transparentNick.js) ─────────────────
   function readTransparentNickCombo(chatMessage) {
-    if (!isTransparentNickname(chatMessage) || isVodChatPage()) return -1;
+    if (!globalThis.CheeseTransparentNick.isTransparent(chatMessage)) return -1;
     const userHash = readChatSenderHash(chatMessage);
     let extras = chatMessage?.extras;
     if (typeof extras === "string") extras = parseJsonSafe(extras);
-    const room = getLiveChannelId() || String(extras?.streamingChannelId || "");
-    return userHash && room ? transparentNickCombo(room, userHash) : -1;
+    const videoNo = getVodVideoNo();
+    const room = videoNo
+      ? `video:${videoNo}`
+      : getLiveChannelId() || String(extras?.streamingChannelId || "");
+    return userHash && room
+      ? globalThis.CheeseTransparentNick.comboFor(room, userHash)
+      : -1;
   }
 
   // 고른 자리의 [부모, 바로 뒤 요소]. 기기·시간이 꺼져 있으면 채팅 줄 순서대로 다음 항목 앞이 된다.
@@ -1415,12 +1328,10 @@
       span = document.createElement("span");
       span.className = "cheese-tnick-mark";
       span.dataset.tnickCombo = String(combo);
-      span.dataset.tnickColor = String(combo % TNICK_COLOR_COUNT);
-      span.title = TNICK_LABEL;
-      span.setAttribute("aria-label", TNICK_LABEL);
-      span.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true">${
-        TNICK_SHAPE_SVG[Math.floor(combo / TNICK_COLOR_COUNT)]
-      }</svg>`;
+      span.setAttribute("style", globalThis.CheeseTransparentNick.markStyle(combo));
+      span.title = globalThis.CheeseTransparentNick.LABEL;
+      span.setAttribute("aria-label", span.title);
+      span.innerHTML = globalThis.CheeseTransparentNick.markSvg(combo);
     }
     syncChatOsNativeScale(row, span);
     const [parent, next] = transparentNickSlot(row, nicknameBtn, span);
@@ -2789,7 +2700,7 @@
   }
 
   function setTransparentNickPosition(value) {
-    const next = TNICK_POSITIONS.includes(value) ? value : "nickname";
+    const next = globalThis.CheeseTransparentNick.POSITIONS.includes(value) ? value : "message";
     if (next === transparentNickPosition) return;
     transparentNickPosition = next;
     if (!showTransparentNickMark) return;

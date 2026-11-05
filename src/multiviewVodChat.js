@@ -388,7 +388,10 @@
     if (!text && !donation) return null;
     const anonymous = extras.isAnonymous === true ||
       String(message.uid || message.userIdHash || user.userIdHash || "").toLowerCase() === "anonymous";
-    const nickname = String(
+    // ⚠ 이 채팅은 우리가 직접 그린다. 투명 닉네임의 실제 이름은 받아 두지 않는다(색 코드표를
+    //   못 받으면 기본 색으로 그려 이름이 그대로 보인다).
+    const transparentNick = globalThis.CheeseTransparentNick.isTransparentCode(nicknameColorCode);
+    const nickname = transparentNick ? "투명 닉네임" : String(
       profile.nickname || user.nickname || message.nickname || message.userNickname ||
       message.userName || userProfile.nickname || (anonymous && donation ? "익명의 후원자" : ""),
     ).trim().slice(0, MAX_NICKNAME_LENGTH);
@@ -424,6 +427,10 @@
       id,
       at: at / 1000,
       nickname: nickname || "알 수 없음",
+      transparentUser: transparentNick
+        ? String(profile.userIdHash || user.userIdHash || message.userIdHash || message.uid || "").toLowerCase()
+        : "",
+      transparentNick,
       text,
       type,
       roles,

@@ -6633,6 +6633,7 @@ const MULTIVIEW_HOST_SCRIPTS = [
   "src/multiviewDiagnostics.js",
   "src/multiviewTooltip.js",
   "src/replayLocalChat.js",
+  "src/transparentNick.js",
   "src/multiviewVodChat.js",
   "src/multiviewVodSync.js",
   "src/multiviewWatch.js",
