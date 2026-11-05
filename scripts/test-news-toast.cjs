@@ -1,4 +1,5 @@
-// 새 소식 토스트: 커뮤니티·라운지 새 글을 치지직 페이지에 쌓이는 토스트로 보여 준다.
+// 새 소식 토스트: 수신함 알림과 커뮤니티·라운지 새 글을 치지직 페이지에 쌓이는 토스트로 보여 준다.
+// 실측(2026-11-05): 목록 GET 은 읽음 처리하지 않는다. limit=50 은 거부(30002), 20 은 된다.
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
@@ -20,7 +21,7 @@ const check = (condition, label) => {
   passed += 1;
 };
 
-const ctx = vm.createContext({});
+const ctx = vm.createContext({ URL });
 ctx.globalThis = ctx;
 vm.runInContext(MODULE, ctx);
 const T = ctx.CheeseNewsToast;
@@ -60,6 +61,40 @@ console.log("\n[고르기] 처음·중복·오래된 소식");
   check(T.maxAgeMs({ returnMin: 10, periodMs: 3600000, returning: true }) === 600000, "돌아왔을 때는 설정한 시간만 본다");
   check(T.maxAgeMs({ returnMin: 10, periodMs: 3600000, returning: false }) === 3900000, "보고 있을 때는 확인 주기보다 늦은 소식도 놓치지 않는다");
   check(T.maxAgeMs({ returnMin: 30, periodMs: 60000, returning: false }) === 1800000, "설정한 시간이 더 길면 그 시간을 쓴다");
+}
+
+console.log("\n[수신함] 응답 해석");
+{
+  // 실측 응답 모양(글자는 지어 낸 값).
+  const item = (id, type, extra = {}) => ({
+    notificationId: id, notificationType: type, content: "내용", customTitle: "제목", landingPcUrl: "/live/abc",
+    mainImageUrl: "https://nng-phinf.pstatic.net/a.png", createdDate: "2026-11-05T22:41:48.000+09", read: false, ...extra,
+  });
+  const body = { code: 200, content: { totalCount: 4, last: false, result: {
+    today: [item(1, "GLIVE_LIVE_OPEN"), item(2, "GLIVE_VIDEO_UPLOAD", { landingPcUrl: "/video/1" })],
+    recentWeek: [
+      item(3, "SOMETHING_ELSE", { landingPcUrl: null, customTitle: null }),
+      item(5, "CHZZK_SUBSCRIPTION_GIFT", { customTitle: "🎁구독권을 선물받았어요", content: "익명의 후원자님이 보낸 구독권 도착!", landingPcUrl: "https://chzzk.naver.com/abc" }),
+    ],
+    recentMonth: [item(4, "GLIVE_LIVE_OPEN", { read: true })], etc: [],
+  } } };
+  const on = T.normalizeSettings({ enabled: true, other: true });
+  const entries = T.inboxEntries(body, on);
+  check(entries.map((e) => e.id).join() === "1,2,3,5", "묶음을 모두 읽고 이미 읽은 알림은 뺀다");
+  check(entries.map((e) => e.label).join() === "라이브,동영상,수신함,구독권", "종류별 이름");
+  check(entries[0].url === "https://chzzk.naver.com/live/abc", "상대 주소를 치지직 주소로 바꾼다");
+  check(entries[3].url === "https://chzzk.naver.com/abc" && entries[3].title.includes("선물받았어요"), "구독권 선물: 전체 주소와 제목을 그대로 쓴다");
+  check(entries[2].url === "" && entries[2].title === "수신함", "주소·제목이 없어도 띄울 수 있다");
+  check(T.normalizeSettings(null).other === false && T.normalizeSettings(null).gift === true, "구독권 선물은 켜짐, 그 밖의 알림은 꺼짐이 기본");
+  check(T.inboxEntries(body, T.normalizeSettings({})).map((e) => e.id).join() === "1,2,5", "기본값이면 모르는 종류는 띄우지 않는다");
+  check(entries[0].at === Date.UTC(2026, 10, 5, 13, 41, 48), "시간대 +09 를 읽는다");
+  check(entries[0].source === "inbox", "소식 창은 수신함을 연다");
+  check(T.inboxEntries(body, T.normalizeSettings({ live: false })).map((e) => e.id).join() === "2,5", "라이브 시작을 끌 수 있다");
+  check(T.inboxEntries(body, T.normalizeSettings({ video: false, gift: false })).map((e) => e.id).join() === "1", "동영상·구독권 선물을 끌 수 있다");
+  check(T.inboxEntries({ code: 30002 }, on).length === 0, "오류 응답은 빈 목록");
+  check(T.inboxUrl("javascript:alert(1)") === "" && T.inboxUrl("http://a.com") === "", "https 주소만 받는다");
+  check(T.inboxEntries({ content: { result: { today: [item(9, "GLIVE_LIVE_OPEN", { content: "1<2 그리고 3>2" })] } } }, on)[0].body === "1<2 그리고 3>2", "제목의 부등호를 태그로 보고 지우지 않는다");
+  check(T.normalizeSettings({ inboxMin: 7 }).inboxMin === 2 && T.normalizeSettings({ inboxMin: "5" }).inboxMin === 5, "확인 주기 값 검사");
 }
 
 console.log("\n[효과] 나타나고 사라지는 애니메이션");
@@ -175,7 +210,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     document.querySelectorAll('.cheese-news-toast-stack').forEach(e=>e.remove());
     store={cheeseNewsToast:${JSON.stringify({ enabled: true, enter: "none", exit: "none", ...settings })},cheeseNewsToastSeen:{community:[],lounge:[]}};
     window.panels=[];listeners.length=0;
-    window.nt=CheeseNewsToast.create({openPanel:(e)=>panels.push(e.id),storage:fakeStorage});
+    window.calls=[];window.inbox={unread:0,items:[],listCode:200};
+    window.fakeFetch=async(u)=>{calls.push(u);return u.endsWith('/new')?{code:200,content:{hasUnRead:inbox.unread>0,unReadCount:inbox.unread}}:{code:inbox.listCode,content:{result:{today:inbox.items}}}};
+    window.nt=CheeseNewsToast.create({openPanel:(e)=>panels.push(e.id),storage:fakeStorage,fetchJson:fakeFetch});
     await nt.report('community',[]);return true;})()`);
   const entry = (id, minutes = 0, extra = {}) => ({ id, source: "community", label: "커뮤니티", title: `제목 ${id}`, body: "<img src=x onerror=alert(1)>", at: Date.now() - minutes * 60000, url: `https://chzzk.naver.com/${id}`, ...extra });
   const send = async (...entries) => { await ev(`nt.report('community',${JSON.stringify(entries)})`); await wait(30); };
@@ -268,6 +305,39 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const mid = await ev(`(()=>{const r=${stack}.getBoundingClientRect();return{center:r.left+r.width/2,top:r.top}})()`);
   check(Math.abs(mid.center - 600) < 2 && mid.top === 68, "슬라이더 값이 좌우 위치에 바로 반영된다");
 
+  {
+    // 수신함: 기준선 → 새 알림 → 개수가 그대로면 목록을 받지 않는다.
+    const ni = (id, read = false) => `{notificationId:${id},notificationType:'GLIVE_LIVE_OPEN',customTitle:'방송 ${id}',content:'시작',landingPcUrl:'/live/x',createdDate:new Date().toISOString().replace('Z','+00'),read:${read}}`;
+    const poll = () => ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`).then(() => wait(60));
+    await start({ duration: 0, max: 5 });
+    await wait(60); // 시작할 때 한 번 확인한다
+    check(Array.isArray(await ev(`store.cheeseNewsToastSeen.inbox`)) && (await cards()).length === 0, "안 읽은 알림이 없어도 기준선을 잡는다");
+    await ev(`inbox.unread=1;inbox.items=[${ni(100)},${ni(99, true)}];calls.length=0`);
+    await poll();
+    check((await cards()).join() === "방송 100", "기준선 뒤 첫 알림을 놓치지 않고, 읽은 알림은 뺀다");
+    await ev(`calls.length=0`);
+    await poll();
+    check((await ev(`calls.some(u=>u.includes('?limit='))`)) === false, "안 읽은 수가 그대로면 목록을 받지 않는다");
+    check((await ev(`calls.every(u=>u.includes('/new')||u.includes('limit=20'))`)) && !(await ev(`calls.some(u=>u.includes('/read'))`)), "읽음 처리 주소를 부르지 않는다");
+    await ev(`inbox.unread=2;inbox.items=[${ni(101)},${ni(100)}]`);
+    await poll();
+    check((await cards()).length === 2, "수가 바뀌면 새 알림만 띄운다");
+    await ev(`hide=true;inbox.unread=3;inbox.items=[${ni(102)},${ni(101)},${ni(100)}];calls.length=0`);
+    await poll();
+    check((await ev(`calls.length`)) === 0, "숨은 탭에서는 확인하지 않는다");
+    await ev(`hide=false;window.dispatchEvent(new Event('focus'))`);
+    await wait(60);
+    const backCards = (await cards()).length;
+    assert.ok(backCards === 2 || backCards === 3, `돌아옴 카드 ${backCards}`);
+  }
+  {
+    await start({ duration: 0, live: false, video: false, gift: false, other: false });
+    await ev(`calls.length=0;inbox.unread=5`);
+    await ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`);
+    await wait(40);
+    check((await ev(`calls.length`)) === 0, "수신함 종류를 모두 끄면 요청하지 않는다");
+  }
+  await start({ vertical: "top", x: 50, duration: 0 });
   await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);
   await wait(30);
   check((await cards()).length >= 3, "시험 표시 신호로 시험 알림을 띄운다");

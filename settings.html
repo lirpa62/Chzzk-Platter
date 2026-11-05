@@ -5259,8 +5259,8 @@
                   <span class="settings-item-desc settings-desc-rich"
                     ><span class="settings-desc-points"
                       ><span
-                        >커뮤니티 새 글과 라운지 새 글을 치지직 페이지에
-                        <b>토스트</b>로 띄웁니다.</span
+                        >수신함 알림(라이브 시작·다시보기·구독권 선물)과 커뮤니티·라운지
+                        새 글을 치지직 페이지에 <b>토스트</b>로 띄웁니다.</span
                       ><span
                         >여러 개가 오면 <b>겹쳐 쌓이고</b>, 마우스를 올리면
                         펼쳐집니다.</span
@@ -5299,6 +5299,112 @@
                   <input type="checkbox" data-news-toast-type="lounge" />
                   <i aria-hidden="true"></i>
                 </label>
+              </li>
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
+                <label>
+                  <span class="settings-item-name">└ 라이브 시작</span>
+                  <span class="settings-item-desc"
+                    >치지직 수신함으로 오는 라이브 시작 알림을 띄웁니다. 치지직에서 알림을 켠 채널만 옵니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="live" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
+                <label>
+                  <span class="settings-item-name">└ 다시보기·새 동영상</span>
+                  <span class="settings-item-desc"
+                    >치지직 수신함으로 오는 다시보기와 새 동영상 업로드 알림을 띄웁니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="video" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
+                <label>
+                  <span class="settings-item-name">└ 구독권 선물</span>
+                  <span class="settings-item-desc"
+                    >구독권을 선물받았다는 수신함 알림을 띄웁니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="gift" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast">
+                <label>
+                  <span class="settings-item-name">└ 그 밖의 알림</span>
+                  <span class="settings-item-desc"
+                    >위 세 종류를 뺀 나머지 수신함 알림을 띄웁니다(기본 꺼짐)</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="other" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-news-toast-child
+                data-new-feature="news-toast"
+              >
+                <div>
+                  <span class="settings-item-name">└ 수신함 확인 주기</span>
+                  <span class="settings-item-desc"
+                    >안 읽은 알림 수를 확인하는 간격이며, 수가 바뀌었을 때만 목록을 받습니다(기본 2분). 숨겨진 탭에서는 확인을 멈춥니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-5"
+                  data-news-toast-seg="inboxMin"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="1"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    1분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="2"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    2분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="3"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    3분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="5"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    5분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="10"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    10분
+                  </button>
+                </div>
               </li>
               <li
                 class="settings-item settings-item-stacked"

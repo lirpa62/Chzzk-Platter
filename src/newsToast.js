@@ -1,7 +1,9 @@
-// 새 소식 토스트: 수신함·라운지에서 감지한 새 글을 치지직 페이지에 쌓이는 토스트로 보여 준다.
+// 새 소식 토스트: 수신함(라이브 시작·다시보기·구독권 선물 등)과 커뮤니티·라운지의 새 소식을
+// 치지직 페이지에 쌓이는 토스트로 보여 준다.
 //
 // 설정 정규화와 새 소식 고르기는 순수 함수이고(설정 화면도 쓴다), 화면은 create() 를 부른 페이지에만 생긴다.
-// ⚠ 토스트를 띄워도 수신함·라운지의 읽음 상태는 바꾸지 않는다.
+// ⚠ 토스트를 띄워도 수신함·라운지의 읽음 상태는 바꾸지 않는다. 수신함 목록은 GET 으로 읽어도 읽음 처리되지
+//   않는다(실측: 읽기 전후 unReadCount 같음). notification/read 는 부르지 않는다.
 // ⚠ 같은 소식을 탭마다 띄우지 않도록, 본 소식 기록을 저장소에 두고 Web Locks 로 한 번에 한 탭만 고른다.
 (() => {
   if (globalThis.CheeseNewsToast) return;
@@ -10,6 +12,11 @@
   const SEEN_KEY = "cheeseNewsToastSeen";
   const TEST_KEY = "cheeseNewsToastTest";
   const SEEN_LIMIT = 500;
+  const INBOX_API = "https://comm-api.game.naver.com/nng_main/v1/notification";
+  const INBOX_LIMIT = 20; // 실측: limit=50 은 코드 30002 로 거부된다
+  const INBOX_ORIGIN = "https://chzzk.naver.com";
+  // 제목(customTitle)에 이미 '…님의 라이브 시작' 처럼 내용이 있어 이름표는 짧은 종류만 적는다.
+  const INBOX_LABELS = Object.freeze({ live: "라이브", video: "동영상", gift: "구독권", other: "수신함" });
   const RETURN_GRACE_MS = 60000; // 돌아온 직후 받아 오는 소식까지 '돌아왔을 때' 기준으로 본다
   const HIDDEN_POLL_MS = 5000; // visibilitychange 가 안 오는 페이지가 있어 함께 살핀다
   const ANIMATION_MS = 240;
@@ -29,6 +36,11 @@
     enabled: false,
     community: true,
     lounge: true,
+    live: true,
+    video: true,
+    gift: true,
+    other: false,
+    inboxMin: 2,
     vertical: "top",
     x: 100,
     duration: 5,
@@ -53,6 +65,11 @@
       enabled: s.enabled === true,
       community: s.community !== false,
       lounge: s.lounge !== false,
+      live: s.live !== false,
+      video: s.video !== false,
+      gift: s.gift !== false,
+      other: s.other === true,
+      inboxMin: pick(Number(s.inboxMin), [1, 2, 3, 5, 10], DEFAULTS.inboxMin),
       vertical: pick(s.vertical, ["top", "bottom"], DEFAULTS.vertical),
       x: clampInt(s.x, 0, 100, DEFAULTS.x),
       duration: pick(Number(s.duration), [3, 5, 10, 15, 0], DEFAULTS.duration),
@@ -81,6 +98,52 @@
       fresh: unseen.filter((entry) => !entry.at || now - entry.at <= maxAge),
       nextSeen: [...seenIds, ...unseen.map((entry) => entry.id)].slice(-SEEN_LIMIT),
     };
+  }
+
+  // 실측 종류: 라이브 시작, 다시보기·새 동영상(같은 종류), 구독권 선물. 나머지는 어떤 알림인지 몰라 기본으로 끈다.
+  function inboxKind(type) {
+    if (type === "GLIVE_LIVE_OPEN") return "live";
+    if (type === "GLIVE_VIDEO_UPLOAD") return "video";
+    if (type === "CHZZK_SUBSCRIPTION_GIFT") return "gift";
+    return "other";
+  }
+
+  // 응답 주소는 "/live/…" 처럼 상대 경로이거나 전체 주소로 온다. 현재 탭 이동에 쓰이므로 https 만 받는다.
+  function inboxUrl(value) {
+    try {
+      const url = new URL(String(value || ""), INBOX_ORIGIN);
+      return value && url.protocol === "https:" ? url.href : "";
+    } catch {
+      return "";
+    }
+  }
+
+  // 응답의 createdDate 는 "2026-11-05T22:41:48.000+09" 라 분이 없는 시간대를 그대로 읽지 못한다.
+  function inboxDate(value) {
+    const at = Date.parse(String(value || "").replace(/([+-]\d{2})$/, "$1:00"));
+    return Number.isFinite(at) ? at : 0;
+  }
+
+  // content.result 는 today·recentWeek·recentMonth·etc 묶음이다. 이미 읽은 알림과 끈 종류는 알리지 않는다.
+  function inboxEntries(body, settings) {
+    const groups = body?.content?.result;
+    if (!groups || typeof groups !== "object") return [];
+    return Object.values(groups)
+      .flatMap((group) => (Array.isArray(group) ? group : []))
+      .flatMap((item) => {
+        const kind = inboxKind(item?.notificationType);
+        if (!item?.notificationId || item.read === true || settings[kind] === false) return [];
+        return [{
+          id: String(item.notificationId),
+          source: "inbox",
+          label: INBOX_LABELS[kind],
+          title: String(item.customTitle || INBOX_LABELS[kind]),
+          body: String(item.content || ""),
+          image: String(item.mainImageUrl || ""),
+          at: inboxDate(item.createdDate),
+          url: inboxUrl(item.landingPcUrl || item.landingUrl),
+        }];
+      });
   }
 
   // 사라지는 방향은 나타난 방향의 반대다. 페이드·없음으로 나타나면 그 모양을 그대로 쓴다.
@@ -146,8 +209,13 @@
     { title: "시험 알림 1", body: "설정의 위치와 애니메이션이 그대로 적용됩니다.", label: "시험" },
   ];
 
+  async function defaultFetchJson(url) {
+    const response = await fetch(url, { credentials: "include" });
+    return response.json();
+  }
+
   // openPanel(entry): '소식 창 열기'를 고르면 부를 함수. onReturn(): 탭으로 돌아왔을 때 부를 함수.
-  function create({ openPanel, onReturn, storage = chrome.storage }) {
+  function create({ openPanel, onReturn, storage = chrome.storage, fetchJson = defaultFetchJson }) {
     let settings = normalizeSettings(null);
     let root = null;
     let clearButton = null;
@@ -158,6 +226,10 @@
     let wasHidden = document.hidden;
     let returnedAt = Date.now();
     let waitingForFullscreenExit = [];
+    let inboxTimer = 0;
+    let inboxBusy = false;
+    let inboxBaselineDone = false;
+    let lastUnread = -1;
 
     const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
@@ -403,7 +475,8 @@
     // 지금 보이는 탭만 고른다. 숨은 탭에서 고르면 보지 못한 채 '본 소식'이 된다.
     async function report(source, entries, { periodMs = 0 } = {}) {
       await ready; // 설정을 읽기 전에 온 소식을 '꺼짐'으로 버리지 않는다
-      if (!settings.enabled || settings[source] === false || document.hidden || !entries.length) return;
+      // ⚠ 빈 목록도 통과시킨다. 안 읽은 알림이 없을 때도 기준선을 잡아야 첫 알림을 놓치지 않는다.
+      if (!settings.enabled || settings[source] === false || document.hidden) return;
       const now = Date.now();
       const returning = now - returnedAt < RETURN_GRACE_MS;
       try {
@@ -425,6 +498,36 @@
       } catch {}
     }
 
+    const inboxWanted = () => settings.enabled && (settings.live || settings.video || settings.gift || settings.other);
+
+    // 안 읽은 개수는 가벼운 요청이라 먼저 보고, 달라졌을 때만 목록을 받는다.
+    async function pollInbox({ force = false } = {}) {
+      if (inboxBusy || !inboxWanted() || document.hidden) return;
+      inboxBusy = true;
+      try {
+        const status = await fetchJson(`${INBOX_API}/new`);
+        if (status?.code !== 200) return; // 로그인 안 함 등
+        const unread = Number(status.content?.unReadCount) || 0;
+        const changed = unread !== lastUnread;
+        lastUnread = unread;
+        if (inboxBaselineDone && (unread === 0 || (!changed && !force))) return;
+        const list = await fetchJson(`${INBOX_API}/?limit=${INBOX_LIMIT}`);
+        if (list?.code !== 200) return;
+        await report("inbox", inboxEntries(list, settings), { periodMs: settings.inboxMin * 60000 });
+        inboxBaselineDone = true;
+      } catch {
+      } finally {
+        inboxBusy = false;
+      }
+    }
+
+    function syncInboxTimer() {
+      clearInterval(inboxTimer);
+      inboxTimer = 0;
+      if (!inboxWanted()) return;
+      inboxTimer = setInterval(() => void pollInbox(), settings.inboxMin * 60000);
+    }
+
     function checkVisibility() {
       if (document.hidden) {
         wasHidden = true;
@@ -436,6 +539,7 @@
       returnedAt = Date.now();
       syncTimers();
       onReturn?.();
+      void pollInbox({ force: true });
     }
 
     function applySettings(raw) {
@@ -444,7 +548,10 @@
       // 다시 켤 때는 꺼 둔 동안의 소식을 몰아 보여 주지 않도록 기준선을 새로 잡는다.
       if (settings.enabled && !previous.enabled && previous !== initialSettings) {
         void storage.local.remove(SEEN_KEY);
+        inboxBaselineDone = false;
       }
+      syncInboxTimer();
+      if (ready && inboxWanted()) void pollInbox();
       if (!settings.enabled) {
         [...items].forEach(remove);
         overflow = 0;
@@ -456,10 +563,14 @@
     }
 
     const initialSettings = settings;
-    const ready = storage.local.get(SETTINGS_KEY).then((data) => {
+    let ready = null;
+    ready = storage.local.get(SETTINGS_KEY).then((data) => {
       applySettings(data?.[SETTINGS_KEY]);
     }).catch(() => {});
-    void ready.then(() => onReturn?.());
+    void ready.then(() => {
+      onReturn?.();
+      return pollInbox();
+    });
     storage.onChanged.addListener((changes, area) => {
       if (area !== "local") return;
       if (changes[SETTINGS_KEY]) applySettings(changes[SETTINGS_KEY].newValue);
@@ -485,6 +596,9 @@
     normalizeSettings,
     maxAgeMs,
     selectFresh,
+    inboxEntries,
+    inboxDate,
+    inboxUrl,
     animationFrames,
     layoutStack,
     relativeTime,
