@@ -87,6 +87,7 @@
         "src/multiviewBadgeChat.js",
         "src/watchTimeStore.js",
         "src/playlistStore.js",
+        "src/newsToast.js",
         "src/content.js",
         "src/subscribeBadge.js"
       ],

@@ -19,6 +19,7 @@
   const EXPANDED_KEY = "cheeseSettingsExpandedFeatures";
   const DISCLOSURES = [
     ["update-notice", "[data-update-notice-enabled]"],
+    ["news-toast", "[data-news-toast-enabled]"],
     ["wheel-volume", "[data-wheel-volume]"],
     ["action-overlay", "[data-action-overlay]"],
     ["mixer-exclusions", "[data-mixer-auto-enable]"],
@@ -110,6 +111,7 @@
     ['[data-feature="chatTimeSeek"]', "[data-chat-time-seek-offset]"],
     ['[data-feature="chatShowOsIcon"]', "[data-chat-os-position], [data-chat-os-image-input]"],
     ['[data-feature="chatTransparentNickMark"]', "[data-tnick-position]"],
+    ["[data-news-toast-enabled]", "[data-news-toast-child]"],
     ["[data-chat-history]", "[data-chat-history-limit]"],
     ["[data-chat-recap-enabled]", "[data-chat-recap-retention], [data-recap-manage-list]"],
     ['[data-feature="chatEmoticonAltClick"]', "[data-emoticon-block-input]"],

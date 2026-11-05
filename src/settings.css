@@ -1607,6 +1607,8 @@ html.settings-tab-view .settings-item-desc {
 .settings-item:has([data-sidebar-multiview-position]),
 .settings-item:has([data-chat-os-position]),
 .settings-item:has([data-tnick-position]),
+.settings-item:has([data-news-toast-seg]),
+.settings-item:has([data-news-toast-number]),
 .settings-item:has([data-chat-time-seek-offset]),
 .settings-item:has([data-chat-donation-tools]),
 .settings-item:has([data-clip-vault-limit-usage]),
@@ -1726,6 +1728,7 @@ html.settings-tab-view .settings-item-desc {
 .settings-segmented[data-mixer-global-gain-default-mode],
 .settings-segmented[data-chat-time-format],
 .settings-segmented[data-chat-os-position],
+.settings-segmented[data-news-toast-seg],
 .settings-segmented[data-chat-time-seek-offset],
 .settings-segmented[data-chat-donation-tools],
 .settings-segmented[data-clip-audio-mixer-gain-min],
@@ -2460,6 +2463,18 @@ body > .clr-picker .clr-preview {
   height: 4px;
   accent-color: var(--popup-slider-accent, #5b4bd6);
   cursor: pointer;
+}
+
+[data-news-toast-test] {
+  flex: none;
+  white-space: nowrap;
+}
+.settings-osd-row:has([data-news-toast-x]) {
+  width: 100%;
+}
+.settings-osd-row:has([data-news-toast-x]) .settings-osd-axis {
+  width: auto;
+  white-space: nowrap;
 }
 
 .settings-osd-row:has([data-live-seek-bar-bottom]) {

@@ -27924,6 +27924,58 @@ html.cheese-sidebar-resizing div#layout-body {
     });
     if (firstSeen) saveLoungeRead();
     syncLoungeDot();
+    // 보드당 최신 글 1건만 받으므로, 확인 사이에 한 보드에 글이 여럿 올라오면 최신 글만 알린다.
+    newsToast?.report(
+      "lounge",
+      results.flatMap((r, i) => {
+        const item = r.status === "fulfilled" ? r.value.items[0] : null;
+        if (!item) return [];
+        const tab = LOUNGE_TABS[i];
+        const at = Date.parse(`${item.updatedDate.replace(/\./g, "-").replace(" ", "T")}:00+09:00`);
+        return [{
+          id: `${tab.id}:${item.feedId}`,
+          source: "lounge",
+          label: `라운지 · ${tab.name}`,
+          title: item.title,
+          at: Number.isFinite(at) ? at : 0,
+          url: item.link,
+        }];
+      }),
+      { periodMs: loungePeriodMs() },
+    );
+  }
+
+  // 새 소식 토스트. 치지직의 보이는 일반 페이지에만 띄운다(칸·독립 채팅 창 제외).
+  let newsToast = null;
+  function reportInboxCommunityToast() {
+    newsToast?.report(
+      "community",
+      inboxCommunityItems.map((item) => ({
+        id: item.id,
+        source: "community",
+        label: "커뮤니티",
+        title: item.channelName,
+        body: item.excerpt,
+        image: item.channelImageUrl,
+        at: parseInboxCommunityDate(item.createdDate),
+        url: item.link,
+      })),
+      { periodMs: inboxCommunityPeriodMs() },
+    );
+  }
+  function openNewsToastPanel(entry) {
+    const button = entry.source === "lounge"
+      ? document.getElementById(LOUNGE_BUTTON_ID)
+      : findHeaderInboxButton();
+    if (button) button.click();
+    else if (entry.url) window.open(entry.url, "_blank", "noopener");
+  }
+  function initNewsToast() {
+    if (newsToast || !IS_TOP_FRAME || location.hostname !== "chzzk.naver.com" || isStandaloneChatPopup()) return;
+    newsToast = CheeseNewsToast.create({
+      openPanel: openNewsToastPanel,
+      onReturn: reportInboxCommunityToast,
+    });
   }
 
   function normalizeLoungeRefreshMin(raw) {
@@ -54650,6 +54702,7 @@ html.cheese-sidebar-resizing div#layout-body {
       loungeRefreshMin = LOUNGE_REFRESH_DEFAULT_MIN;
       inboxCommunityRefreshMin = null;
     }
+    initNewsToast();
     restartLoungeRefresh();
     ensureHeaderNav();
     ensureHeaderFollowNav();
@@ -57263,6 +57316,7 @@ html.cheese-sidebar-resizing div#layout-body {
           inboxCommunityCacheLoaded = false;
         }
         syncInboxCommunityUnreadFromCache();
+        if (stored?.loading !== true) reportInboxCommunityToast();
       }
       if (IS_TOP_FRAME && changes[INBOX_COMMUNITY_READ_KEY]) {
         const stored = changes[INBOX_COMMUNITY_READ_KEY].newValue;

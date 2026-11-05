@@ -142,6 +142,7 @@
     "cheeseChatOsIcons",
     "cheeseChatOsIconPosition",
     "cheeseChatTnickPosition",
+    "cheeseNewsToast",
     "cheeseChatDonationTools",
     "cheeseChatTimeSeekOffset",
     "cheeseWatchTime",
@@ -11141,6 +11142,9 @@
       }
       return { left, top, width, height: height ?? null };
     }
+    if (key === CheeseNewsToast.SETTINGS_KEY) {
+      return CheeseNewsToast.normalizeSettings(value);
+    }
     if (key === "cheeseChzzkPlaylistPanelCollapsed") {
       return typeof value === "boolean" ? value : undefined;
     }
@@ -14277,6 +14281,72 @@
 
   // ── 라운지 소식 새 글 확인 주기(분, 기본 10) ───────────────────────────────
   const LOUNGE_REFRESH_KEY = "cheeseLoungeRefreshMin";
+  // 새 소식 토스트: 값 하나에 모두 저장한다.
+  {
+    const { SETTINGS_KEY, TEST_KEY, normalizeSettings } = CheeseNewsToast;
+    let newsToast = normalizeSettings(null);
+    const enabledInput = document.querySelector("[data-news-toast-enabled]");
+    const typeInputs = [...document.querySelectorAll("[data-news-toast-type]")];
+    const xInput = document.querySelector("[data-news-toast-x]");
+    const numberInputs = [...document.querySelectorAll("[data-news-toast-number]")];
+    const segments = [...document.querySelectorAll("[data-news-toast-seg]")];
+    const cornerOf = ({ vertical, x }) => `${vertical}-${x < 50 ? "left" : "right"}`;
+    const reflect = () => {
+      if (enabledInput) enabledInput.checked = newsToast.enabled;
+      typeInputs.forEach((input) => {
+        input.checked = newsToast[input.dataset.newsToastType];
+      });
+      if (xInput) xInput.value = String(newsToast.x);
+      numberInputs.forEach((input) => {
+        input.value = String(newsToast[input.dataset.newsToastNumber]);
+      });
+      segments.forEach((segment) => {
+        const key = segment.dataset.newsToastSeg;
+        const current = key === "corner" ? cornerOf(newsToast) : String(newsToast[key]);
+        segment.querySelectorAll("[data-news-toast-value]").forEach((button) => {
+          const active = button.dataset.newsToastValue === current;
+          button.classList.toggle("is-active", active);
+          button.setAttribute("aria-checked", String(active));
+        });
+      });
+      settingsDisclosures?.refresh?.();
+    };
+    const save = (patch) => {
+      newsToast = normalizeSettings({ ...newsToast, ...patch });
+      reflect();
+      cachedStorageSet({ [SETTINGS_KEY]: newsToast });
+    };
+    enabledInput?.addEventListener("change", () => save({ enabled: enabledInput.checked }));
+    typeInputs.forEach((input) => {
+      input.addEventListener("change", () => save({ [input.dataset.newsToastType]: input.checked }));
+    });
+    xInput?.addEventListener("input", () => save({ x: Number(xInput.value) }));
+    numberInputs.forEach((input) => {
+      input.addEventListener("change", () => save({ [input.dataset.newsToastNumber]: input.value }));
+    });
+    segments.forEach((segment) => {
+      const key = segment.dataset.newsToastSeg;
+      segment.querySelectorAll("[data-news-toast-value]").forEach((button) => {
+        button.addEventListener("click", () => {
+          const value = button.dataset.newsToastValue;
+          if (key === "corner") {
+            const [vertical, side] = value.split("-");
+            save({ vertical, x: side === "left" ? 0 : 100 });
+          } else {
+            save({ [key]: value });
+          }
+        });
+      });
+    });
+    document.querySelector("[data-news-toast-test]")?.addEventListener("click", () => {
+      cachedStorageSet({ [TEST_KEY]: Date.now() });
+    });
+    void cachedStorageGet([SETTINGS_KEY]).then((data) => {
+      newsToast = normalizeSettings(data?.[SETTINGS_KEY]);
+      reflect();
+    }).catch(() => {});
+  }
+
   const INBOX_COMMUNITY_OPEN_NEW_TAB_KEY = "cheeseInboxCommunityOpenNewTab";
   const LOUNGE_REFRESH_PRESETS = [3, 5, 10, 30, 60];
   const LOUNGE_REFRESH_DEFAULT = 10;

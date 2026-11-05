@@ -9620,6 +9620,226 @@ html.cheese-chat-nickname-message-split
   fill: currentColor;
 }
 
+/* 새 소식 토스트. 겹친 카드(최신이 맨 앞)로 쌓이고, 마우스를 올리면 펼쳐진다. 자리는 newsToast.js 가 계산한다. */
+.cheese-news-toast-stack {
+  --cheese-news-toast-w: min(340px, calc(100vw - 24px));
+  --cheese-news-toast-bg: rgba(255, 255, 255, 0.92);
+  --cheese-news-toast-border: rgba(0, 0, 0, 0.08);
+  --cheese-news-toast-text: #16181c;
+  --cheese-news-toast-sub: #5f6570;
+  position: fixed;
+  z-index: 2147483000;
+  top: 68px;
+  left: calc(
+    12px + (100vw - var(--cheese-news-toast-w) - 24px) *
+      var(--cheese-news-toast-x, 1)
+  );
+  width: var(--cheese-news-toast-w);
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--cheese-news-toast-text);
+}
+
+.theme_dark .cheese-news-toast-stack {
+  --cheese-news-toast-bg: rgba(38, 41, 47, 0.92);
+  --cheese-news-toast-border: rgba(255, 255, 255, 0.1);
+  --cheese-news-toast-text: #f4f5f7;
+  --cheese-news-toast-sub: #aab0ba;
+}
+
+.cheese-news-toast-stack.is-fullscreen {
+  top: 16px;
+}
+
+.cheese-news-toast-stack.is-bottom {
+  top: auto;
+  bottom: 16px;
+}
+
+.cheese-news-toast-card {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+  transform-origin: top center;
+  transition:
+    transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    height 0.26s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease;
+}
+
+.cheese-news-toast-stack.is-bottom .cheese-news-toast-card {
+  top: auto;
+  bottom: 0;
+  transform-origin: bottom center;
+}
+
+.cheese-news-toast-inner {
+  position: relative;
+  border: 1px solid var(--cheese-news-toast-border);
+  border-radius: 14px;
+  background: var(--cheese-news-toast-bg);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+}
+
+/* 겹친 뒤 카드는 빈 판만 보인다. 글자가 앞 카드 아래로 비치면 읽히지 않는다. */
+.cheese-news-toast-card.is-behind :is(.cheese-news-toast-main, .cheese-news-toast-close) {
+  visibility: hidden;
+}
+
+.cheese-news-toast-card.is-behind .cheese-news-toast-inner {
+  height: 100%;
+}
+
+.cheese-news-toast-stack.is-bottom .cheese-news-toast-inner {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.cheese-news-toast-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 11px 32px 11px 12px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cheese-news-toast-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--cheese-news-toast-border);
+  color: var(--cheese-news-toast-sub);
+}
+
+.cheese-news-toast-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cheese-news-toast-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cheese-news-toast-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.cheese-news-toast-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--cheese-news-toast-sub);
+}
+
+.cheese-news-toast-more {
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--cheese-news-toast-border);
+  font-weight: 700;
+}
+
+.cheese-news-toast-more[hidden] {
+  display: none;
+}
+
+.cheese-news-toast-text strong {
+  overflow: hidden;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cheese-news-toast-body {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--cheese-news-toast-sub);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cheese-news-toast-body:empty {
+  display: none;
+}
+
+.cheese-news-toast-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--cheese-news-toast-sub);
+  cursor: pointer;
+}
+
+.cheese-news-toast-close:hover {
+  background: var(--cheese-news-toast-border);
+}
+
+.cheese-news-toast-close svg {
+  width: 12px;
+  height: 12px;
+}
+
+.cheese-news-toast-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 22px;
+  padding: 0 10px;
+  border: 1px solid var(--cheese-news-toast-border);
+  border-radius: 11px;
+  background: var(--cheese-news-toast-bg);
+  color: var(--cheese-news-toast-text);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.cheese-news-toast-stack.is-bottom .cheese-news-toast-clear {
+  top: auto;
+  bottom: 0;
+}
+
+.cheese-news-toast-clear[hidden] {
+  display: none;
+}
+
 /* 채팅창 접힘 상태 복원 마스킹: 저장된 상태가 '접힘'인데 치지직이 로드 시 자체
    초기화로 채팅창을 잠깐 펼쳤다가 우리가 다시 접는 동안(복원 기간)의 깜빡임을 가린다.
    자동 숨김과 동일하게 채팅 aside 를 화면 밖으로(translateX) 밀어내 영상 폭은 그대로
