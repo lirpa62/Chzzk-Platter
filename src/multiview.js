@@ -210,6 +210,7 @@
     root: $("mvChannelList"),
     getJson,
     rowFor: (channelId) => ($("mvChannelList").__rows || []).find((row) => row.channelId === channelId),
+    profileHtml: (row) => SOURCES.profileImg(row.channelImageUrl, 'class="mv-card-ended-avatar"', 120),
   });
   const normalize = (channel, live) => SOURCES.normalize(channel, live);
   const loadFollowing = (sortType) => SOURCES.loadFollowing(sortType);
@@ -1615,8 +1616,10 @@
     const row = rows.find((r) => r.channelId === channelId);
     if (!row) return;
     const at = state.chosen.findIndex((c) => c.channelId === channelId);
+    // 방송이 끝난 채널은 새로 고를 수 없다. 이미 고른 채널은 뺄 수 있다.
+    const ended = document.querySelector(`#mvChannelList [data-mv-pick="${CSS.escape(channelId)}"]`)?.classList.contains("is-ended");
     if (at >= 0) state.chosen.splice(at, 1);
-    else if (state.chosen.length < maxChannels()) state.chosen.push(row);
+    else if (!ended && state.chosen.length < maxChannels()) state.chosen.push(row);
     renderChosen();
     syncPicked();
   }

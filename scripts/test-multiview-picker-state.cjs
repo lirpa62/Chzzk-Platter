@@ -50,6 +50,10 @@ const STUB = `(() => {
     return {};
   };
   window.__detailCalls = [];
+  // 재생 정책·실제 영상은 여기서 보지 않는다. play 는 성공으로 둔다(실패 경로는 __playFails 로 따로 본다).
+  HTMLMediaElement.prototype.play = function () {
+    return window.__playFails && !this.muted ? Promise.reject(new Error("자동 재생 막힘")) : Promise.resolve();
+  };
   window.__hlsList = [];
   window.Hls = class {
     static isSupported() { return true; }
@@ -67,6 +71,7 @@ const STUB = `(() => {
     runtime: { getURL: (p) => "/" + p, sendMessage: async (msg) => {
       if (msg?.type === "MULTIVIEW_API") {
         await new Promise((r) => setTimeout(r, 60));
+        if (window.__netFail && msg.url.includes("live-detail")) return { ok: false, reason: "HTTP 500" };
         return { ok: true, content: content(msg.url) };
       }
       if (msg?.type === "MULTIVIEW_HOST_FIND") return { ok: true, hosts: [] };
@@ -423,11 +428,158 @@ const check = (ok, name) => {
     await leave();
 
     await reload();
+    console.log("미리보기 소리");
+    const sound = () => ev(`(() => {
+      const v = document.querySelector('.mv-card-preview');
+      const c = document.querySelector('.mv-card-preview-volume');
+      return { muted: v?.muted ?? null, volume: v ? Math.round(v.volume * 100) : null, control: Boolean(c),
+        icon: c?.querySelector('button').dataset.muted ?? null, slider: c ? Number(c.querySelector('input').value) : null };
+    })()`);
+    const thumbCenter = (index) => ev(`(() => { const r = document.querySelectorAll('#mvChannelList .mv-card')[${index}].querySelector('.mv-card-thumb').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    const rightClick = async (index) => {
+      const at = await thumbCenter(index);
+      await call("Input.dispatchMouseEvent", { type: "mousePressed", x: at.x, y: at.y, button: "right", buttons: 2, clickCount: 1 }, sessionId);
+      await call("Input.dispatchMouseEvent", { type: "mouseReleased", x: at.x, y: at.y, button: "right", clickCount: 1 }, sessionId);
+      await sleep(40);
+    };
+    const wheelOn = async (index, deltaY) => {
+      const at = await thumbCenter(index);
+      await call("Input.dispatchMouseEvent", { type: "mouseWheel", x: at.x, y: at.y, deltaX: 0, deltaY }, sessionId);
+      await sleep(40);
+    };
+    await setStored("cheeseCardPreviewWheelDelaySec", 0);
+    await setStored("cheeseCardPreviewDefaultVolume", 0.4);
+    await sleep(40);
+    await hoverCard(normal[0]);
+    await sleep(500);
+    let audio = await sound();
+    check(audio.muted === true && audio.control && audio.icon === "true" && audio.slider === 0, `음소거로 시작하고 음량 컨트롤을 보여 준다 ${JSON.stringify(audio)}`);
+    check(await ev(`!document.querySelector('.mv-card-preview-hint')`), "조작 안내 문구를 띄우지 않는다");
+    check(await ev(`(() => { const c = document.querySelector('.mv-card-preview-volume').getBoundingClientRect(), t = document.querySelector('.mv-card-preview').parentElement.getBoundingClientRect(); return c.right <= t.right && c.top >= t.top && c.top - t.top < 20; })()`), "컨트롤이 썸네일 오른쪽 위에 있다");
+    await rightClick(normal[0]);
+    audio = await sound();
+    check(audio.muted === false && audio.volume === 40 && audio.slider === 40, `우클릭하면 설정한 시작 음량으로 소리를 켠다 ${JSON.stringify(audio)}`);
+    await wheelOn(normal[0], -100);
+    audio = await sound();
+    check(audio.volume === 45 && audio.muted === false, `휠을 올리면 음량이 5% 오른다 (${audio.volume})`);
+    await wheelOn(normal[0], 100);
+    check((await sound()).volume === 40, "휠을 내리면 음량이 5% 내린다");
+    check(await ev(`(() => { const e = new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }); document.querySelector('.mv-card-preview').parentElement.dispatchEvent(e); return e.defaultPrevented; })()`), "음량을 조절하는 휠은 목록을 스크롤하지 않는다");
+    await wheelOn(normal[0], -100);
+    await rightClick(normal[0]);
+    check((await sound()).muted === true, "다시 우클릭하면 음소거한다");
+    await ev(`document.querySelector('.mv-card-preview-volume button').click(); 1`);
+    check((await sound()).muted === false, "버튼으로 소리를 켠다");
+    await ev(`(() => { const s = document.querySelector('.mv-card-preview-volume input'); s.value = '70'; s.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+    check((await sound()).volume === 70, "슬라이더로 음량을 바꾼다");
+    await ev(`(() => { const s = document.querySelector('.mv-card-preview-volume input'); s.value = '0'; s.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+    check((await sound()).muted === true, "슬라이더를 0으로 내리면 음소거다");
+    const sliderOpen = () => ev(`document.querySelector('.mv-card-preview-volume input').getBoundingClientRect().height`);
+    const box = await ev(`(() => { const r = document.querySelector('.mv-card-preview-volume').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 10 }; })()`);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y }, sessionId);
+    await sleep(250);
+    check(await sliderOpen() > 80, "컨트롤에 올리면 슬라이더가 펼쳐진다");
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y + 60 }, sessionId);
+    await sleep(50);
+    await call("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x, y: box.y + 60, button: "left", buttons: 1, clickCount: 1 }, sessionId);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x - 60, y: box.y + 70, button: "left", buttons: 1 }, sessionId);
+    await sleep(40);
+    check((await preview()).videos === 1, "슬라이더를 끌다가 밖으로 나가도 닫히지 않는다");
+    await call("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x - 60, y: box.y + 70, button: "left", clickCount: 1 }, sessionId);
+    await sleep(250);
+    check((await preview()).videos === 1 && await sliderOpen() < 5, "밖에서 놓으면 슬라이더가 접힌다(미리보기는 카드 위라 유지)");
+    const buttonOpacity = () => ev(`getComputedStyle(document.querySelector('.mv-card-preview-volume button')).opacity`);
+    check(await buttonOpacity() === "0", "음량을 정하면 음량 버튼도 사라진다");
+    await sleep(220);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y }, sessionId);
+    await sleep(60);
+    check(await buttonOpacity() === "1", "그 자리에 다시 올리면 나타난다");
+    const controlBox = await ev(`(() => { const r = document.querySelector('.mv-card-preview-volume').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 10 }; })()`);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: controlBox.x, y: controlBox.y }, sessionId);
+    await sleep(60);
+    check((await preview()).videos === 1, "컨트롤 위로 옮겨도 닫히지 않는다");
+    await leave();
+    check((await sound()).control === false && (await preview()).videos === 0, "카드를 벗어나면 컨트롤도 닫는다");
+    await hoverCard(normal[0]);
+    await sleep(500);
+    check((await sound()).muted === true, "다시 올려도 음소거로 시작한다");
+    await ev(`window.__playFails = true; 1`);
+    await rightClick(normal[0]);
+    await sleep(30);
+    check((await sound()).muted === true && (await preview()).videos === 1, "브라우저가 소리 재생을 막으면 음소거로 되돌려 영상을 잇는다");
+    await ev(`window.__playFails = false; 1`);
+    await leave();
+    await setStored("cheeseCardPreviewWheelMode", "off");
+    await sleep(40);
+    await hoverCard(normal[0]);
+    await sleep(500);
+    await rightClick(normal[0]);
+    const offVolume = (await sound()).volume;
+    await wheelOn(normal[0], -100);
+    check((await sound()).volume === offVolume, "휠 조절을 끄면 휠로 음량이 바뀌지 않는다");
+    await leave();
+    await setStored("cheeseCardPreviewWheelMode", "wheel");
+    await setStored("cheeseCardPreviewWheelDelaySec", 30);
+    await sleep(40);
+    await hoverCard(normal[0]);
+    await sleep(500);
+    const delayVolume = (await sound()).volume;
+    await wheelOn(normal[0], -100);
+    check((await sound()).muted === true && (await sound()).volume === delayVolume, "머문 시간이 설정보다 짧으면 휠은 음량을 바꾸지 않는다");
+    await leave();
+    await setStored("cheeseCardPreviewWheelDelaySec", 0);
+    await setStored("cheeseCardPreviewAudio", false);
+    await sleep(40);
+    await hoverCard(normal[0]);
+    await sleep(500);
+    audio = await sound();
+    check(audio.control === false && audio.muted === true, "카드 미리보기 음량 조작을 끄면 컨트롤이 없다");
+    await rightClick(normal[0]);
+    check((await sound()).muted === true, "그때는 우클릭해도 소리가 나지 않는다");
+    await leave();
+    await setStored("cheeseCardPreviewAudio", true);
+
+    console.log("방송 종료");
+    await reload();
     await ev(`window.__detailStatus = 'CLOSE'; 1`);
     await hoverCard(normal[0]);
     await sleep(500);
     check((await preview()).videos === 0, "방송이 끝난 채널은 열지 않는다");
+    const ended = () => ev(`(() => {
+      const card = document.querySelectorAll('#mvChannelList .mv-card')[${normal[0]}];
+      const m = card.querySelector('.mv-card-ended');
+      const thumb = card.querySelector('.mv-card-thumb').getBoundingClientRect();
+      const live = card.querySelector('.mv-card-live').getBoundingClientRect();
+      const hidden = (el) => !el || getComputedStyle(el).display === 'none';
+      return { badges: hidden(card.querySelector('.mv-card-live')) && hidden(card.querySelector('.mv-card-viewers')), thumb: hidden(card.querySelector('.mv-card-thumb > img:not(.mv-card-ended-avatar)')),
+        on: card.classList.contains('is-ended'), text: m?.textContent ?? null, avatar: Boolean(m?.querySelector('img.mv-card-ended-avatar')), hover: card.classList.contains('is-on'),
+        avatarCentered: m ? Math.abs((m.querySelector('img').getBoundingClientRect().left + m.querySelector('img').getBoundingClientRect().width / 2) - (thumb.left + thumb.width / 2)) < 2 : null };
+    })()`);
+    let endState = await ended();
+    check(endState.on && endState.text === "다음 라이브를 기대해주세요!" && endState.avatar, `썸네일에 프로필과 안내를 띄운다 ${JSON.stringify(endState)}`);
+    check(endState.avatarCentered, "프로필이 가운데에 있다");
+    check(endState.badges, "LIVE·시청자 수 표시를 없앤다");
+    check(endState.thumb, "기존 썸네일을 없앤다");
+    await ev(`document.querySelectorAll('#mvChannelList .mv-card')[${normal[0]}].click(); 1`);
+    check((await chosen()).length === 0, "방송이 끝난 채널은 새로 고를 수 없다");
+    await ev(`document.querySelectorAll('#mvChannelList .mv-card')[${normal[1]}].click(); 1`);
+    check((await chosen()).length === 1, "다른 채널은 고를 수 있다");
     await leave();
+    await hoverCard(normal[1]);
+    await sleep(500);
+    check(await ev(`document.querySelectorAll('#mvChannelList .mv-card')[${normal[1]}].classList.contains('is-ended')`), "이미 고른 채널도 끝나면 표시한다");
+    await ev(`document.querySelectorAll('#mvChannelList .mv-card')[${normal[1]}].click(); 1`);
+    check((await chosen()).length === 0, "이미 고른 채널은 끝나도 뺄 수 있다");
+    await leave();
+    await ev(`window.__detailStatus = 'OPEN'; 1`);
+    await ev(`window.__netFail = true; 1`);
+    await reload();
+    await ev(`window.__netFail = true; 1`);
+    await hoverCard(normal[0]);
+    await sleep(500);
+    check(await ev(`!document.querySelector('.mv-card-ended')`), "네트워크 오류는 방송 종료로 표시하지 않는다");
+    await leave();
+    await ev(`window.__netFail = false; 1`);
 
     // 실제 hls.js: 처음 호버할 때만 불러오고, 없는 주소면 오류 없이 닫힌다.
     await reload();

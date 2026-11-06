@@ -86,11 +86,12 @@ check(SOURCES.defaultProfileUrl("dark") === DARK && SOURCES.defaultProfileUrl("l
 {
   const setup = read("src/multiview.js");
   const watch = read("src/multiviewWatch.js");
-  check((setup.match(/SOURCES\.profileImg\(/g) || []).length === 3 &&
+  check((setup.match(/SOURCES\.profileImg\(/g) || []).length === 4 &&
+    /SOURCES\.profileImg\(row\.channelImageUrl, 'class="mv-card-ended-avatar"', 120\)/.test(setup) &&
     /SOURCES\.profileImg\(r\.channelImageUrl, 'class="mv-card-avatar"'\)/.test(setup) &&
     /SOURCES\.profileImg\(c\.channelImageUrl\)/.test(setup) &&
     /SOURCES\.profileImg\(channel\.channelImageUrl\)/.test(setup),
-    "고르기 화면: 카드·고른 채널·다시보기 채널 목록");
+    "고르기 화면: 카드·고른 채널·다시보기 채널 목록·방송 종료 표시");
   check((watch.match(/SOURCES\.profileImg\(/g) || []).length === 2 &&
     /SOURCES\.profileImg\(r\.channelImageUrl, 'class="mv-quick-card-avatar"'\)/.test(watch) &&
     /SOURCES\.profileImg\(channel\.channelImageUrl\)/.test(watch),
