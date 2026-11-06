@@ -4,8 +4,8 @@
 // 색×모양 점을 붙여 구분만 하게 한다.
 // ⚠ 투명화는 이름을 숨기려고 결제한 기능이다. 채팅 데이터에 실제 닉네임이 함께 오지만
 //   읽지도 표시하지도 않는다.
-// ⚠ 표시는 방(라이브는 채널, 다시보기는 영상)과 날짜(한국 시간)를 섞어 정한다. 다른 방송이나
-//   다른 날로 같은 사람을 이어 볼 수 없게 하기 위해서다. 저장도 사용자 해시 대신 이 값을 섞은 값으로 한다.
+// ⚠ 표시는 방(라이브는 채널, 다시보기는 영상)과 그 방을 보기 시작한 시각을 섞어 정한다. 3시간 넘게 끊기면
+//   새로 정해, 다른 방송이나 다른 날로 같은 사람을 이어 볼 수 없게 한다. 저장도 사용자 해시 대신 이 값을 섞은 값으로 한다.
 (() => {
   if (globalThis.CheeseTransparentNick) return;
 
@@ -31,9 +31,11 @@
   const COMBO_COUNT = COLORS.length * SHAPES.length;
   const STORE_KEY = "cheeseTransparentNickMarks";
   const STORE_ROOM_LIMIT = 1000;
-  const LABEL = "투명 닉네임 구분 표시: 이 방송에서 오늘 같은 표시면 같은 사람입니다";
+  const SESSION_GAP_MS = 3 * 3600000; // 표시를 이어 가는 최대 끊김. 방송을 보는 중에 자정이 지나도 표시가 바뀌지 않는다
+  const SEEN_SAVE_MS = 60000;
+  const LABEL = "투명 닉네임 구분 표시: 이 방송에서 같은 표시면 같은 사람입니다";
   const CODE = "SS001"; // 실측: 투명닉의 colorCode
-  let memory = { day: -1, rooms: {} };
+  const memory = new Map(); // 방 → { startedAt, seen, savedAt, known }
 
   function parseJson(text) {
     try {
@@ -69,45 +71,81 @@
     return hash >>> 0;
   }
 
-  function readStore(day) {
+  // 끊긴 지 3시간이 넘은 방의 배정은 버린다. 옛 형식(날짜별 저장)은 값 모양이 달라 함께 걸러진다.
+  function readStore(now) {
+    const rooms = {};
     try {
       const data = JSON.parse(localStorage.getItem(STORE_KEY));
-      if (data?.day === day && data.rooms && typeof data.rooms === "object") {
-        return data;
+      for (const [room, entry] of Object.entries(data?.rooms || {})) {
+        if (Number.isFinite(entry?.startedAt) && Number.isFinite(entry?.seen) &&
+          entry.marks && typeof entry.marks === "object" && now - entry.seen <= SESSION_GAP_MS) {
+          rooms[room] = entry;
+        }
       }
     } catch {}
-    return { day, rooms: {} }; // 다른 날의 배정은 버린다
+    return { rooms };
   }
 
-  // 같은 방·같은 날에는 새로고침해도 같은 표시. 해시로 첫 후보를 정하고, 다른 사람이 쓰고
-  // 있으면 다음 빈 조합을 쓴다(사람이 조합 수보다 많으면 겹친다).
+  function writeStore(store) {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(store));
+    } catch {}
+  }
+
+  // 3시간 안에 이어 보면 같은 시작값을 쓴다. 자정을 넘겨도 표시가 바뀌지 않고, 새로고침이나 다른 탭도 이어받는다.
+  function sessionFor(room, now) {
+    const current = memory.get(room);
+    if (current && now - current.seen <= SESSION_GAP_MS) return current;
+    const saved = readStore(now).rooms[room];
+    const session = { startedAt: saved?.startedAt ?? now, seen: now, savedAt: saved?.seen ?? 0, known: new Map() };
+    memory.set(room, session);
+    return session;
+  }
+
+  function storedEntry(store, room, session, now) {
+    const entry = store.rooms[room]?.startedAt === session.startedAt
+      ? store.rooms[room]
+      : { startedAt: session.startedAt, seen: now, marks: {} };
+    store.rooms[room] = entry;
+    return entry;
+  }
+
+  // 해시로 첫 후보를 정하고, 다른 사람이 쓰고 있으면 다음 빈 조합을 쓴다(사람이 조합 수보다 많으면 겹친다).
   function comboFor(room, userHash) {
-    const day = Math.floor((Date.now() + 9 * 3600000) / 86400000);
-    if (memory.day !== day) memory = { day, rooms: {} };
-    const known = memory.rooms[room] || (memory.rooms[room] = new Map());
-    const cached = known.get(userHash);
-    if (cached !== undefined) return cached;
-    const hash = hashText(`${room}|${day}|${userHash}`);
+    const now = Date.now();
+    const session = sessionFor(room, now);
+    session.seen = now;
+    const cached = session.known.get(userHash);
+    if (cached !== undefined) {
+      // 채팅마다 쓰지 않고, 끊김을 판단할 수 있을 만큼만 저장한다.
+      if (now - session.savedAt >= SEEN_SAVE_MS) {
+        const store = readStore(now);
+        storedEntry(store, room, session, now).seen = now;
+        session.savedAt = now;
+        writeStore(store);
+      }
+      return cached;
+    }
+    const hash = hashText(`${room}|${session.startedAt}|${userHash}`);
     const digest = hash.toString(36);
-    const store = readStore(day);
-    const assigned = store.rooms[room] || (store.rooms[room] = {});
+    const store = readStore(now);
+    const entry = storedEntry(store, room, session, now);
+    const assigned = entry.marks;
     let combo = assigned[digest];
     if (!Number.isInteger(combo) || combo < 0 || combo >= COMBO_COUNT) {
-      const used = new Set([...Object.values(assigned), ...known.values()]);
+      const used = new Set([...Object.values(assigned), ...session.known.values()]);
       const first = hash % COMBO_COUNT;
       combo = first;
       for (let i = 0; i < COMBO_COUNT && used.has(combo); i += 1) {
         combo = (first + i + 1) % COMBO_COUNT;
       }
       if (used.has(combo)) combo = first;
-      if (Object.keys(assigned).length < STORE_ROOM_LIMIT) {
-        assigned[digest] = combo;
-        try {
-          localStorage.setItem(STORE_KEY, JSON.stringify(store));
-        } catch {}
-      }
+      if (Object.keys(assigned).length < STORE_ROOM_LIMIT) assigned[digest] = combo;
     }
-    known.set(userHash, combo);
+    entry.seen = now;
+    session.savedAt = now;
+    writeStore(store);
+    session.known.set(userHash, combo);
     return combo;
   }
 

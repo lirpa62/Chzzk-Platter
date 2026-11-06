@@ -70,7 +70,7 @@ console.log("[판별] 실측 데이터 기준");
   check(!isT({}) && !isT(null), "데이터가 없으면 투명이 아니다");
 }
 
-console.log("\n[배정] 같은 방·같은 날만 같은 표시, 겹치지 않음");
+console.log("\n[배정] 이어 보는 동안 같은 표시, 겹치지 않음");
 {
   const ctx = makeCtx();
   check(ctx.TOTAL === 48, `조합 ${ctx.TOTAL}가지(색 ${ctx.COLORS} × 모양 ${ctx.SHAPES.length})`);
@@ -92,22 +92,84 @@ console.log("\n[배정] 같은 방·같은 날만 같은 표시, 겹치지 않�
 
   const rooms = Array.from({ length: 24 }, (_, i) => ctx.combo(`room-${i}`, "user-a"));
   check(new Set(rooms).size > 8, "다른 채널에서는 표시가 이어지지 않는다");
-  const days = Array.from({ length: 24 }, (_, i) => {
-    const dayCtx = makeCtx({ now: Date.UTC(2026, 10, 5 + i, 3) });
-    return dayCtx.combo("room", "user-a");
-  });
-  check(new Set(days).size > 8, "다른 날에는 표시가 이어지지 않는다");
 }
 {
-  // 한국 시간 자정에 넘어간다.
-  const ctx = makeCtx({ now: Date.UTC(2026, 10, 5, 14, 59) });
-  ctx.combo("room", "u");
-  const before = JSON.parse([...ctx.data.values()][0]).day;
-  ctx.now = Date.UTC(2026, 10, 5, 15, 1);
-  ctx.combo("room", "u");
-  const after = JSON.parse([...ctx.data.values()][0]);
-  check(after.day === before + 1, "날짜는 한국 시간 자정에 바뀐다");
-  check(Object.keys(after.rooms.room).length === 1, "지난 날의 배정은 지운다");
+  const HOUR = 3600000;
+  const roomOf = (ctx) => JSON.parse([...ctx.data.values()][0]).rooms;
+  // 한국 시간 자정(UTC 15시)을 넘겨도 바뀌지 않는다.
+  const ctx = makeCtx({ now: Date.UTC(2026, 10, 5, 14, 30) });
+  const before = ctx.combo("room", "u");
+  ctx.now = Date.UTC(2026, 10, 5, 15, 30);
+  check(ctx.combo("room", "u") === before, "보는 중에 자정이 지나도 표시가 바뀌지 않는다");
+  check(ctx.combo("room", "new-person") !== before, "자정 뒤에 처음 온 사람도 겹치지 않는다");
+  const reload = makeCtx({ store: ctx.data, now: ctx.now + HOUR });
+  check(reload.combo("room", "u") === before, "자정 뒤에 새로고침해도 유지된다");
+  const otherTab = makeCtx({ store: ctx.data, now: reload.now });
+  check(otherTab.combo("room", "u") === before, "같은 방송을 연 다른 탭도 같은 표시를 쓴다");
+
+  // 긴 방송: 끊기지 않으면 며칠이 지나도 유지된다.
+  const long = makeCtx({ now: Date.UTC(2026, 10, 5, 3) });
+  const first = long.combo("room", "u");
+  let same = true;
+  for (let i = 1; i <= 60; i += 1) {
+    long.now += HOUR;
+    same = same && long.combo("room", "u") === first;
+  }
+  check(same, "1시간마다 이어 보면 60시간이 지나도 유지된다");
+  const longReload = makeCtx({ store: long.data, now: long.now + 2.9 * HOUR });
+  check(longReload.combo("room", "u") === first, "오래 본 뒤 3시간 안에 새로고침해도 유지된다");
+
+  // 3시간 경계.
+  const edge = makeCtx({ now: Date.UTC(2026, 10, 5, 3) });
+  const edgeFirst = edge.combo("room", "u");
+  const started = roomOf(edge).room.startedAt;
+  edge.now += 3 * HOUR;
+  check(edge.combo("room", "u") === edgeFirst && roomOf(edge).room.startedAt === started, "딱 3시간이면 이어 간다");
+  edge.now += 3 * HOUR + 1;
+  edge.combo("room", "u");
+  check(roomOf(edge).room.startedAt !== started, "3시간이 넘게 끊기면 새로 정한다");
+  check(Object.keys(roomOf(edge).room.marks).length === 1, "지난 방송의 배정은 지운다");
+
+  // 끊긴 뒤에는 같은 사람을 이어 볼 수 없다.
+  const session = makeCtx({ now: Date.UTC(2026, 10, 5, 3) });
+  const sessions = Array.from({ length: 24 }, () => {
+    session.now += 4 * HOUR;
+    return session.combo("room", "user-a");
+  });
+  check(new Set(sessions).size > 8, "3시간이 넘게 끊긴 뒤에는 표시가 이어지지 않는다");
+  const again = makeCtx({ store: session.data, now: session.now + 4 * HOUR });
+  again.combo("room", "user-a");
+  check(!again.data.values().next().value.includes("user-a"), "저장값에 사용자 해시를 남기지 않는다(새 형식)");
+
+  // 다른 방의 오래된 배정은 쓸 때 지운다.
+  const prune = makeCtx({ now: Date.UTC(2026, 10, 5, 3) });
+  prune.combo("old-room", "u");
+  prune.now += 4 * HOUR;
+  prune.combo("room", "u");
+  check(JSON.stringify(Object.keys(roomOf(prune))) === JSON.stringify(["room"]), "끊긴 다른 방의 배정도 지운다");
+
+  // 채팅마다 저장하지 않는다.
+  const writes = makeCtx({ now: Date.UTC(2026, 10, 5, 3) });
+  writes.combo("room", "u");
+  let count = 0;
+  const realSet = writes.localStorage.setItem;
+  writes.localStorage.setItem = (k, v) => { count += 1; realSet(k, v); };
+  for (let i = 0; i < 100; i += 1) {
+    writes.now += 100;
+    writes.combo("room", "u");
+  }
+  check(count === 0, "아는 사람의 채팅은 1분 안에 다시 저장하지 않는다");
+  writes.now += 60000;
+  writes.combo("room", "u");
+  check(count === 1, "1분이 지나면 끊김 판단용 시각을 저장한다");
+
+  // 이전 형식(날짜별 저장)이 남아 있어도 오류 없이 새로 시작한다.
+  const legacy = makeCtx({ now: Date.UTC(2026, 10, 5, 3) });
+  legacy.data.set("cheeseTransparentNickMarks", JSON.stringify({ day: 20000, rooms: { room: { abc: 3 } } }));
+  check(Number.isInteger(legacy.combo("room", "u")) && Number.isFinite(roomOf(legacy).room.startedAt), "이전 형식 저장값은 버리고 새로 시작한다");
+  const broken = makeCtx({ now: Date.UTC(2026, 10, 5, 3) });
+  broken.data.set("cheeseTransparentNickMarks", "{broken");
+  check(Number.isInteger(broken.combo("room", "u")), "망가진 저장값도 오류 없이 넘어간다");
 }
 {
   const ctx = makeCtx({ storageThrows: true });
