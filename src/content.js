@@ -32809,13 +32809,20 @@ html.cheese-sidebar-resizing div#layout-body {
           color: sanitizeCustomFollowGroupColor(group.color),
           ids: new Set(group.channelIds.map((id) => String(id).toLowerCase())) });
       }
+      // 자동 구독 그룹을 켠 경우에만 구독 채널을 받아 온다. 받기 전에는 고른 칩이 풀리지 않게 칩을 남긴다.
+      if (featureFlags.sbFollowGroupSubscribe && (customFollowSubscribedIds.size || !customFollowSubscriptionFetchedAt)) {
+        choices.push({ key: "auto:subscription", name: "구독", icon: "star", color: "#ffcc33",
+          ids: new Set([...customFollowSubscribedIds].map((id) => String(id).toLowerCase())) });
+      }
     }
     return choices;
   }
   // 고른 그룹의 채널 id(고른 그룹이 있을 때만). 아니면 null.
   function followingGroupSelectedIds() {
     if (!followingGroupFilterOn || !followingGroupFilterSelected || !isFollowingPage()) return null;
-    return followingGroupFilterChoices().find((c) => c.key === followingGroupFilterSelected)?.ids || null;
+    // ⚠ 구독 채널을 아직 받지 못했으면(빈 목록) 거르지 않는다. 카드가 모두 사라진다.
+    const ids = followingGroupFilterChoices().find((c) => c.key === followingGroupFilterSelected)?.ids;
+    return ids?.size ? ids : null;
   }
   // 제외 필터와 함께 카드를 숨길 채널 id. 채널 탭은 정렬·상태 필터와 함께 applyFollowingChannelView 가 맡는다.
   function followingGroupFilterChannelIds() {

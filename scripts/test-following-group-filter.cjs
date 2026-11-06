@@ -103,6 +103,9 @@ const FIXTURE = `
       const applyFollowingChannelView = () => {};
       const applyFollowingLiveSections = () => {};
       const isFollowingLiveTab = () => window.__liveTab === true;
+      let customFollowSubscribedIds = new Set();
+      let customFollowSubscriptionFetchedAt = 1;
+      window.__setSubs = (ids, fetchedAt = 1) => { customFollowSubscribedIds = new Set(ids); customFollowSubscriptionFetchedAt = fetchedAt; };
       let followingLiveSectionsOn = false;
       ${["isFollowingPage", "followingGroupFilterChoices", "followingGroupSelectedIds", "followingGroupFilterChannelIds", "followingCardChannelId",
         "findFollowingFilterCards", "findLiveTagFilterTablist", "followingNativeTabFont", "ensureFollowingGroupBar", "setFollowingGroupFilter",
@@ -150,6 +153,29 @@ const FIXTURE = `
       const beforeMicrotask = fresh.classList.contains(LIVE_TAG_FILTER_HIDDEN_CLASS);
       await Promise.resolve();
       out.instantHide = !beforeMicrotask + '|' + fresh.classList.contains(LIVE_TAG_FILTER_HIDDEN_CLASS);
+      // 구독 칩: 자동 구독 그룹을 켠 경우에만.
+      const subChip = () => Boolean(document.querySelector('[data-cf-follow-filter="auto:subscription"]'));
+      setFollowingGroupFilter('');
+      window.__setSubs(['${C}']);
+      ensureFollowingGroupBar();
+      out.subOff = subChip();
+      featureFlags.sbFollowGroupSubscribe = true;
+      ensureFollowingGroupBar();
+      out.subOn = subChip();
+      out.subLabel = document.querySelector('[data-cf-follow-filter="auto:subscription"]').textContent;
+      setFollowingGroupFilter('auto:subscription');
+      out.subShown = shown();
+      // 받기 전: 칩은 남고 거르지 않는다(카드가 모두 사라지면 안 된다). 고른 칩도 풀리지 않는다.
+      window.__setSubs([], 0);
+      ensureFollowingGroupBar();
+      applyLiveTagFilters();
+      out.subLoading = subChip() + '|' + followingGroupFilterSelected + '|' + shown().length;
+      // 받았는데 구독이 없으면 칩이 사라지고 전체로 돌아간다.
+      window.__setSubs([], 1);
+      ensureFollowingGroupBar();
+      applyLiveTagFilters();
+      out.subNone = subChip() + '|' + followingGroupFilterSelected + '|' + shown().length;
+      featureFlags.sbFollowGroupSubscribe = false;
       setFollowingGroupFilter('custom:g1');
       customFollowGroups = [];
       ensureFollowingGroupBar();
@@ -170,6 +196,12 @@ const FIXTURE = `
     assert.equal(result.writes, 0, "다시 적용해도 숨긴 카드의 속성을 바꾸지 않는다(바뀐 카드만 고친다) " + result.writes);
     assert.equal(result.instantHide, "true|true", "새로 붙은 카드는 틱을 기다리지 않고 그리기 전에 거른다");
     assert.equal(result.observerOff, true, "필터를 끄면 카드 감시를 멈춘다");
+    assert.equal(result.subOff, false, "자동 구독 그룹을 끄면 구독 칩이 없다");
+    assert.equal(result.subOn, true, "자동 구독 그룹을 켜면 구독 칩이 있다");
+    assert.ok(result.subLabel.startsWith("구독"), "칩 이름: " + result.subLabel);
+    assert.deepEqual(result.subShown.sort(), ["c", "영상(채널 없음)", "이름C"].sort(), "구독 칩: 구독 채널 카드만 보인다 " + JSON.stringify(result.subShown));
+    assert.equal(result.subLoading, "true|auto:subscription|10", "구독 채널을 받기 전에는 칩이 남고 거르지 않는다");
+    assert.equal(result.subNone, "false||10", "구독이 없으면 칩이 사라지고 전체로 돌아간다");
     assert.equal(result.removed.split("|")[0], "", "고른 그룹이 사라지면 전체로");
     assert.equal(Number(result.removed.split("|")[1]), 10, "그룹이 사라지면 다시 모두 보인다(새로 붙인 카드 포함)");
   } finally {
