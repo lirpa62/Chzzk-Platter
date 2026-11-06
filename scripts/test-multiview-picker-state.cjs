@@ -1,4 +1,4 @@
-// 멀티뷰 채널 고르기 화면: 다음 묶음 스켈레톤이 빈칸·스크롤 튐을 남기지 않는지, F5 뒤에도 탭·고른 채널이 남는지.
+// 멀티뷰 채널 고르기 화면: 다음 묶음 스켈레톤이 빈칸·스크롤 튐을 남기지 않는지, F5 뒤에도 탭·고른 채널이 남는지, 호버 미리보기가 조건대로 열리고 닫히는지.
 //
 // 실제 multiview.html 을 로컬 서버로 띄우고 chrome API·치지직 API 만 스텁으로 바꾼다.
 // 새로고침은 Page.reload 로 실제로 한다(저장소 스텁은 localStorage 에 둬서 새로고침에도 남는다).
@@ -34,7 +34,11 @@ const STUB = `(() => {
     const u = new URL(url);
     if (u.pathname.endsWith("/following-lives")) {
       return { followingList: [1, 2, 3].map((n) => ({ channelId: hex(n), channel: { channelId: hex(n), channelName: "채널" + n, channelImageUrl: "" },
-        streamer: { openLive: true }, liveInfo: { liveTitle: "방송" + n, concurrentUserCount: 100 * n, tags: [], liveCategoryValue: "게임" } })) };
+        streamer: { openLive: true }, adult: n === 3, liveInfo: { liveTitle: "방송" + n, concurrentUserCount: 100 * n, tags: [], liveCategoryValue: "게임" } })) };
+    }
+    if (u.pathname.endsWith("/live-detail")) {
+      window.__detailCalls.push(u.pathname);
+      return { status: window.__detailStatus || "OPEN", livePlaybackJson: JSON.stringify({ media: [{ protocol: "HLS", path: window.__hlsPath || "/stream/master.m3u8" }] }) };
     }
     if (u.pathname.endsWith("/lives")) {
       const at = Number(u.searchParams.get("liveId") || 0);
@@ -44,6 +48,20 @@ const STUB = `(() => {
         page: { next: { concurrentUserCount: 90000 - start - 39, liveId: at + 1 } } };
     }
     return {};
+  };
+  window.__detailCalls = [];
+  window.__hlsList = [];
+  window.Hls = class {
+    static isSupported() { return true; }
+    static Events = { ERROR: "error", MANIFEST_PARSED: "parsed" };
+    constructor(config) { this.config = config; this.handlers = {}; window.__hlsList.push(this); }
+    on(name, handler) { this.handlers[name] = handler; }
+    loadSource(url) { this.url = url; }
+    attachMedia(video) {
+      this.media = video;
+      setTimeout(() => this.handlers.parsed?.("parsed", { levels: [{ height: 1080 }, { height: 360 }, { height: 720 }, { height: 480 }] }), 0);
+    }
+    destroy() { this.destroyed = true; }
   };
   window.chrome = {
     runtime: { getURL: (p) => "/" + p, sendMessage: async (msg) => {
@@ -256,6 +274,136 @@ const check = (ok, name) => {
     check(true, "고치던 내용이 새로고침 뒤에도 남는다");
     await open();
     check((await chosen()).length === 0, "구성 없이 열면 그 구성의 채널이 섞이지 않는다");
+
+    console.log("호버 미리보기");
+    await click('[data-mv-source="following"]');
+    const hoverCard = async (index) => {
+      const at = await ev(`(() => {
+        const r = document.querySelectorAll('#mvChannelList .mv-card')[${index}].querySelector('.mv-card-thumb').getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      })()`);
+      await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y }, sessionId);
+    };
+    const leave = async () => {
+      await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 }, sessionId);
+      await sleep(40);
+    };
+    const preview = () => ev(`(() => {
+      const videos = [...document.querySelectorAll('.mv-card-preview')];
+      const live = window.__hlsList.filter((h) => !h.destroyed);
+      const v = videos[0];
+      return { videos: videos.length, live: live.length, total: window.__hlsList.length, details: window.__detailCalls.length,
+        muted: v?.muted ?? null, inThumb: v ? v.parentElement.matches('.mv-card-thumb') : null, opacity: v ? getComputedStyle(v).opacity : null,
+        url: live[0]?.url ?? null, level: live[0]?.currentLevel ?? null, worker: live[0]?.config.enableWorker ?? null,
+        badgeOnTop: v ? document.elementsFromPoint(v.getBoundingClientRect().left + 20, v.getBoundingClientRect().top + 20)[0] !== v : null };
+    })()`);
+    // 카드 순서는 시청자 많은 순이다: 0=채널3(19세), 1=채널2, 2=채널1.
+    const adultIndex = await ev(`[...document.querySelectorAll('#mvChannelList .mv-card')].findIndex((c) => c.querySelector('.is-adult'))`);
+    const normal = await ev(`[...document.querySelectorAll('#mvChannelList .mv-card')].map((c, i) => c.querySelector('.is-adult') ? -1 : i).filter((i) => i >= 0)`);
+    assert.ok(adultIndex >= 0 && normal.length >= 2, "19세 카드와 일반 카드가 있어야 한다");
+
+    await hoverCard(normal[0]);
+    await sleep(120);
+    await leave();
+    await sleep(400);
+    check((await preview()).details === 0, "잠깐 스쳐 지나가면 요청하지 않는다");
+
+    await hoverCard(adultIndex);
+    await sleep(500);
+    let seen = await preview();
+    check(seen.details === 0 && seen.videos === 0, "19세 방송은 열지 않는다");
+    await leave();
+
+    await hoverCard(normal[0]);
+    await sleep(500);
+    seen = await preview();
+    check(seen.videos === 1 && seen.inThumb && seen.muted === true, `머무르면 썸네일 자리에서 음소거로 연다 ${JSON.stringify(seen)}`);
+    check(seen.url === "/stream/master.m3u8" && seen.worker === false, "live-detail 의 HLS 주소를 쓰고 워커를 쓰지 않는다");
+    check(seen.level === 1, `칸을 채우는 가장 낮은 화질을 고른다 (${seen.level})`);
+    check(Number(seen.opacity) === 0, "재생 전에는 썸네일을 그대로 보여 준다");
+    check(seen.badgeOnTop, "표시 조각이 영상 위에 있다");
+    await ev(`document.querySelector('.mv-card-preview').dispatchEvent(new Event('playing')); 1`);
+    await sleep(250);
+    check(Number((await preview()).opacity) === 1, "재생이 시작되면 영상을 보여 준다");
+    check(await ev(`document.elementFromPoint(...(() => { const r = document.querySelector('.mv-card-preview').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()).closest('.mv-card') !== null`), "영상 위를 눌러도 카드가 눌린다");
+
+    await hoverCard(normal[1]);
+    await sleep(40);
+    seen = await preview();
+    check(seen.videos === 0 && seen.live === 0, "다른 카드로 옮기면 바로 닫는다");
+    await sleep(500);
+    seen = await preview();
+    check(seen.videos === 1 && seen.live === 1, "옮긴 카드에서 하나만 연다");
+    await leave();
+    seen = await preview();
+    check(seen.videos === 0 && seen.live === 0, "카드를 벗어나면 닫고 재생기를 정리한다");
+
+    const callsBefore = (await preview()).details;
+    await hoverCard(normal[1]);
+    await sleep(500);
+    check((await preview()).details === callsBefore, "30초 안에 다시 올리면 상세 정보를 다시 받지 않는다");
+    await ev(`window.__hlsList.at(-1).handlers.error('error', { fatal: true, details: 'x' }); 1`);
+    await sleep(30);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: (await ev(`document.querySelectorAll('#mvChannelList .mv-card')[${normal[1]}].querySelector('.mv-card-thumb').getBoundingClientRect().left`)) + 5, y: (await ev(`document.querySelectorAll('#mvChannelList .mv-card')[${normal[1]}].querySelector('.mv-card-thumb').getBoundingClientRect().top`)) + 5 }, sessionId);
+    await sleep(500);
+    check((await preview()).videos === 0, "재생에 실패하면 카드를 벗어나기 전까지 다시 열지 않는다");
+    await leave();
+
+    await ev(`(() => {
+      const original = window.setTimeout;
+      window.setTimeout = (fn, ms, ...rest) => {
+        if (ms === 30000) { window.__life = fn; return 0; }
+        return original(fn, ms, ...rest);
+      };
+      return 1;
+    })()`);
+    await setStored("cheeseFollowPreviewMaxLifeSec", 30);
+    await hoverCard(normal[0]);
+    await sleep(500);
+    check((await preview()).videos === 1 && await ev(`typeof window.__life === 'function'`), "최대 재생 시간은 사이드바 미리보기 설정을 따른다");
+    await ev(`window.__life(); 1`);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: (await ev(`document.querySelectorAll('#mvChannelList .mv-card')[${normal[0]}].querySelector('.mv-card-thumb').getBoundingClientRect().left`)) + 6, y: (await ev(`document.querySelectorAll('#mvChannelList .mv-card')[${normal[0]}].querySelector('.mv-card-thumb').getBoundingClientRect().top`)) + 6 }, sessionId);
+    await sleep(500);
+    check((await preview()).videos === 0, "시간이 다 되면 닫고, 머물러 있어도 다시 열지 않는다");
+    await leave();
+
+    await hoverCard(normal[0]);
+    await sleep(500);
+    check((await preview()).videos === 1, "벗어났다가 다시 올리면 연다");
+    await setStored("cheeseMultiviewSetupPreview", false);
+    await sleep(30);
+    check((await preview()).videos === 0, "옵션을 끄면 재생 중인 미리보기를 닫는다");
+    await leave();
+    await hoverCard(normal[0]);
+    await sleep(500);
+    check((await preview()).videos === 0, "옵션이 꺼져 있으면 열지 않는다");
+    await leave();
+    await setStored("cheeseMultiviewSetupPreview", true);
+
+    await hoverCard(normal[0]);
+    await sleep(500);
+    await click('[data-mv-source="custom"]');
+    check((await preview()).videos === 0, "목록을 다시 그리면 닫는다");
+    await click('[data-mv-source="following"]');
+    await leave();
+
+    await reload();
+    await ev(`window.__detailStatus = 'CLOSE'; 1`);
+    await hoverCard(normal[0]);
+    await sleep(500);
+    check((await preview()).videos === 0, "방송이 끝난 채널은 열지 않는다");
+    await leave();
+
+    // 실제 hls.js: 처음 호버할 때만 불러오고, 없는 주소면 오류 없이 닫힌다.
+    await reload();
+    check(await ev(`!document.querySelector('script[src*="hls.min"]')`), "호버 전에는 hls.js 를 불러오지 않는다");
+    await ev(`delete window.Hls; window.__hlsPath = '/stream/없는주소.m3u8'; 1`);
+    await hoverCard(normal[0]);
+    await sleep(1500);
+    check(await ev(`!!document.querySelector('script[src*="hls.min"]') && typeof Hls === 'function' && Hls.isSupported()`), "처음 호버할 때 실제 hls.js 를 불러온다");
+    await sleep(2500);
+    check(await ev(`!document.querySelector('.mv-card-preview')`), "재생할 수 없는 주소면 닫는다");
+    await leave();
   } finally {
     browser.kill();
     server.close();

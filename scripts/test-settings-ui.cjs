@@ -43,6 +43,7 @@ for (const key of [
   'cheeseMultiviewSetupTab',
   'cheeseMultiviewRememberSetupTab',
   'cheeseMultiviewRememberSetupChosen',
+  'cheeseMultiviewSetupPreview',
   'cheeseMultiviewTrackResize',
   'cheeseMultiviewTrackMemory',
   'cheeseMultiviewTrackSizes',
@@ -89,6 +90,10 @@ assert.match(
 assert.match(
   settingsSource,
   /\["\[data-multiview-remember-setup-chosen\]", "cheeseMultiviewRememberSetupChosen", true\]/,
+);
+assert.match(
+  settingsSource,
+  /\["\[data-multiview-setup-preview\]", "cheeseMultiviewSetupPreview", true\]/,
 );
 assert.match(
   settingsSource,

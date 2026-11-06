@@ -206,6 +206,11 @@
   );
   const sortPicker = globalThis.CheeseMultiviewSort.attach("mvSort");
   const getJson = (url) => SOURCES.getJson(url);
+  const cardPreview = globalThis.CheeseMultiviewCardPreview?.create({
+    root: $("mvChannelList"),
+    getJson,
+    rowFor: (channelId) => ($("mvChannelList").__rows || []).find((row) => row.channelId === channelId),
+  });
   const normalize = (channel, live) => SOURCES.normalize(channel, live);
   const loadFollowing = (sortType) => SOURCES.loadFollowing(sortType);
 
@@ -534,6 +539,7 @@
     const isVideoList = source === "videos";
     const isChannelSearch = isVideoList && isVideoChannelSearchView();
     const isRerankSearch = isVideoList && !state.videoChannel && state.videoSource === "platter-search";
+    cardPreview?.close();
     renderFolders(source === "custom" ? sections : []);
     $("mvVideoSources").hidden = !isVideoList;
     for (const button of document.querySelectorAll("[data-mv-video-source]")) {
@@ -681,6 +687,7 @@
     const keyword = source === "videos" ? videoSearchKeyword() : $("mvSearch").value;
     const box = $("mvChannelList");
     const channelSearch = source === "videos" && isVideoChannelSearchView();
+    cardPreview?.close();
     box.hidden = channelSearch;
     box.setAttribute("aria-busy", "true");
     box.innerHTML = skeletonCards(8, source);

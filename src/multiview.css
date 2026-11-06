@@ -621,6 +621,20 @@ html[data-cheese-multiview-host]:not([data-theme="dark"]) {
   object-fit: cover;
   width: 100%;
 }
+/* 호버 미리보기. 재생이 시작되기 전까지는 썸네일을 그대로 보여 준다. */
+.mv-card-preview {
+  height: 100%;
+  inset: 0;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  transition: opacity 0.15s ease;
+  width: 100%;
+}
+.mv-card-preview.is-playing {
+  opacity: 1;
+}
 .mv-card-thumb.is-adult::before,
 .mv-quick-card-thumb.is-adult::before {
   background: url(https://ssl.pstatic.net/static/nng/glive/image/age_restriction_small_shadow.png)
