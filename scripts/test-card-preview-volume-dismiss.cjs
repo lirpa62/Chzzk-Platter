@@ -73,9 +73,42 @@ const FUNCTIONS = ["settleCardPreviewVolumeControl", "setCardPreviewVolumeContro
       const markCardPreviewAudible = () => {};
       const preventCardPreviewAnchorDrag = () => {};
       const onCardPreviewVolumeChange = () => syncCardPreviewVolumeControl();
+      ${content.match(/ {2}const CARD_PREVIEW_VOLUME_SYNC_EVENTS = \[[\s\S]*?\];\n/)[0]}
+      // 실측: 치지직 video 는 처음에 muted=false 였다가 volumechange 없이 음소거된다.
+      const startVideo = document.querySelector('video');
+      startVideo.muted = false;
+      window.__silentMute = () => Object.defineProperty(startVideo, 'muted', { configurable: true, get: () => true, set() {} });
+      window.__realMute = () => { delete startVideo.muted; startVideo.muted = true; };
+      window.__sync = () => { const b = document.querySelector('.cheese-card-preview-volume-control button'); return { shown: b.dataset.muted, muted: startVideo.muted }; };
+      window.__removeControl = removeCardPreviewVolumeControl;
+      window.__mount = () => mountCardPreviewVolumeControl(document.getElementById('card'), startVideo);
       mountCardPreviewVolumeControl(document.getElementById('card'), document.querySelector('video'));
       return 1;
     })()`);
+    console.log("음소거 아이콘");
+    check((await ev(`__sync()`)).shown === "false", "그릴 때 소리가 켜져 있으면 소리 아이콘이다");
+    await ev(`__silentMute(); 1`);
+    check((await ev(`__sync()`)).shown === "false", "이벤트 없이 음소거되면 그 순간에는 알 수 없다(실측 상황 재현)");
+    for (const type of ["loadedmetadata", "loadeddata", "canplay", "playing"]) {
+      await ev(`delete document.querySelector('video').muted; document.querySelector('video').muted = false; document.querySelector('video').dispatchEvent(new Event('volumechange')); 1`);
+      await sleep(30);
+      await ev(`__silentMute(); document.querySelector('video').dispatchEvent(new Event('${type}')); 1`);
+      const after = await ev(`__sync()`);
+      check(after.shown === "true" && after.muted === true, `${type} 때 음소거 아이콘으로 맞춘다`);
+    }
+    await ev(`delete document.querySelector('video').muted; document.querySelector('video').muted = false; document.querySelector('video').dispatchEvent(new Event('volumechange')); 1`);
+    await sleep(30);
+    await ev(`__removeControl(); document.querySelector('video').muted = false; __mount(); __silentMute(); 1`);
+    check((await ev(`__sync()`)).shown === "false", "다시 그려도 이벤트 없는 음소거는 아직 모른다");
+    const icon = await ev(`(() => { const r = document.querySelector('.cheese-card-preview-volume-control').getBoundingClientRect(); return { x: r.left + 17, y: r.top + 17 }; })()`);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: icon.x, y: icon.y }, sessionId);
+    await sleep(40);
+    check((await ev(`__sync()`)).shown === "true", "컨트롤에 마우스를 올리면 맞춘다");
+    await ev(`delete document.querySelector('video').muted; document.querySelector('video').muted = true; document.querySelector('video').dispatchEvent(new Event('volumechange')); 1`);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 400 }, sessionId);
+    await sleep(40);
+
+    console.log("치우기");
     const box = await ev(`(() => { const r = document.querySelector('.cheese-card-preview-volume-control button').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
     const move = async (x, y) => { await call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId); await sleep(30); };
     const click = async () => {

@@ -42125,14 +42125,22 @@ html.cheese-sidebar-resizing div#layout-body {
     syncCardPreviewVolumeControl();
   }
 
+  // ⚠ 치지직 미리보기 video 는 처음에 muted=false 였다가 volumechange 없이 음소거된다(실측: 이벤트 0회).
+  //   컨트롤을 그 전에 그리면 소리 아이콘이 남아, 재생이 진행되는 시점에도 다시 맞춘다.
+  const CARD_PREVIEW_VOLUME_SYNC_EVENTS = [
+    "volumechange",
+    "loadedmetadata",
+    "loadeddata",
+    "canplay",
+    "playing",
+  ];
   function bindCardPreviewVolumeVideo(video) {
     if (!video || video === cardPreviewVolumeVideo) return;
-    cardPreviewVolumeVideo?.removeEventListener(
-      "volumechange",
-      onCardPreviewVolumeChange,
-    );
+    for (const type of CARD_PREVIEW_VOLUME_SYNC_EVENTS) {
+      cardPreviewVolumeVideo?.removeEventListener(type, onCardPreviewVolumeChange);
+      video.addEventListener(type, onCardPreviewVolumeChange);
+    }
     cardPreviewVolumeVideo = video;
-    video.addEventListener("volumechange", onCardPreviewVolumeChange);
   }
 
   function resolveCardPreviewVolumeVideo(anchor) {
@@ -42178,10 +42186,9 @@ html.cheese-sidebar-resizing div#layout-body {
   function removeCardPreviewVolumeControl() {
     clearTimeout(cardPreviewVolumeDismissTimer);
     cardPreviewVolumeDismissTimer = 0;
-    cardPreviewVolumeVideo?.removeEventListener(
-      "volumechange",
-      onCardPreviewVolumeChange,
-    );
+    for (const type of CARD_PREVIEW_VOLUME_SYNC_EVENTS) {
+      cardPreviewVolumeVideo?.removeEventListener(type, onCardPreviewVolumeChange);
+    }
     cardPreviewVolumeControl?.remove();
     cardPreviewVolumeAnchor?.removeEventListener(
       "dragstart",
@@ -42328,6 +42335,7 @@ html.cheese-sidebar-resizing div#layout-body {
     });
     control.addEventListener("mouseenter", () => {
       setCardPreviewVolumeControlDismissed(false);
+      syncCardPreviewVolumeControl();
     });
     control.addEventListener("pointermove", (event) => {
       if (!control.classList.contains("is-dismissed")) return;
