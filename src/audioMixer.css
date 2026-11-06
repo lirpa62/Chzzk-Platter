@@ -1879,8 +1879,8 @@
   left: 16px;
   right: 16px;
   /* 설정에서 조절(35~445px). 기본 60px 은 치지직 타임머신 재생바와 겹치지 않는 위치.
-     JS 가 <html> 에 --cheese-live-seek-bar-bottom 을 넣는다. */
-  bottom: var(--cheese-live-seek-bar-bottom, 60px);
+     JS 가 <html> 에 --cheese-live-seek-bar-bottom 을 넣는다. raise 는 전체 화면에서 버튼이 커진 만큼과 간격을 같은 배율로 넓힌 만큼이다. */
+  bottom: calc(var(--cheese-live-seek-bar-bottom, 60px) + var(--cheese-live-seek-bar-raise, 0px));
   height: 16px;
   z-index: 60;
   opacity: 0;

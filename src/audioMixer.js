@@ -474,6 +474,8 @@
         "--cheese-live-seek-bar-bottom",
         `${bottom}px`,
       );
+      // 전체 화면의 올림값은 설정한 거리에 따라 달라진다.
+      if (typeof syncSeekBarRaise === "function") syncSeekBarRaise();
     }
     if (typeof applyLiveSeekBar === "function") applyLiveSeekBar();
     // 따라잡기 민감도 프리셋(낮음/보통/높음/커스텀). content.js가 chrome.storage에서
@@ -9190,6 +9192,41 @@
     return player?.querySelector(".pzp-pc__bottom") || null;
   }
 
+  // 큰 전체 화면에서 치지직이 버튼 묶음만 키운다(실측 1.3배, 버튼 윗부분 44px → 54.8px). 같은 거리의 바는 버튼과
+  // 겹치고, 튀어나온 만큼만 올려도 간격이 그대로라 커진 버튼 옆에서 좁아 보인다(실측 13px → 13px).
+  // 튀어나온 만큼 올린 뒤, 평소 막대(6px)와 버튼 사이 간격도 버튼과 같은 배율로 넓힌다.
+  function syncSeekBarRaise() {
+    const bar = document.querySelector(`.${SEEK_BAR_CLASS}`);
+    const player = bar?.parentElement;
+    const row = player?.querySelector(".pzp-pc__bottom-buttons");
+    if (!row) return;
+    const rowTop = row.getBoundingClientRect().top;
+    let overhang = 0;
+    let scale = 1;
+    player.querySelectorAll(".pzp-pc__bottom-buttons-left, .pzp-pc__bottom-buttons-right").forEach((group) => {
+      const rect = group.getBoundingClientRect();
+      if (!rect.height) return;
+      overhang = Math.max(overhang, rowTop - rect.top);
+      if (group.offsetHeight) scale = Math.max(scale, rect.height / group.offsetHeight);
+    });
+    const TRACK_INSET = 5; // 바 16px 안에서 평소 막대 6px 아래쪽 여백
+    const current = parseFloat(bar.style.getPropertyValue("--cheese-live-seek-bar-raise")) || 0;
+    const trackAboveRow = rowTop - bar.getBoundingClientRect().bottom - current + TRACK_INSET;
+    const raise = overhang + Math.max(0, trackAboveRow) * (scale - 1);
+    const value = `${Math.round(raise * 10) / 10}px`;
+    if (bar.style.getPropertyValue("--cheese-live-seek-bar-raise") !== value) {
+      bar.style.setProperty("--cheese-live-seek-bar-raise", value);
+    }
+  }
+
+  // 전체 화면을 오가거나 창 크기가 바뀌면 배율이 달라진다. 치지직이 클래스를 늦게 바꿀 때를 대비해 한 번 더 잰다.
+  function resyncSeekBarRaise() {
+    syncSeekBarRaise();
+    setTimeout(syncSeekBarRaise, 300);
+  }
+  document.addEventListener("fullscreenchange", resyncSeekBarRaise);
+  window.addEventListener("resize", resyncSeekBarRaise);
+
   function seekBarTimeAt(clientX, barEl, w) {
     const r = barEl.getBoundingClientRect();
     const frac = Math.min(1, Math.max(0, (clientX - r.left) / (r.width || 1)));
@@ -9348,6 +9385,7 @@
         }
         const on = seekBarDragging || player.classList.contains(CONTROLS_CLASS);
         bar.classList.toggle("is-visible", on);
+        if (on) syncSeekBarRaise();
         // 바가 실제로 보일 때만 60fps 렌더 루프를 돌린다. 컨트롤이 숨겨진 대부분의
         // 시청 시간엔 rAF 를 아예 멈춰 메인스레드 부하를 없앤다(지연/버벅임 완화).
         if (on) startSeekBarRender();

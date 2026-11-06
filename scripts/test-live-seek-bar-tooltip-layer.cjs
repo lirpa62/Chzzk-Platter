@@ -172,6 +172,42 @@ const nativeCss = `
       await move(5, 5);
       check(await hit(box.btn.x, y) === "cheese-live-seek-bar__track", "바를 낮게 둬도 버튼 호버가 아니면 겹친 곳에서 바를 잡는다");
     }
+    // 4) 전체 화면에서 버튼이 커지면 버튼과 막대 사이 간격도 같은 배율로 넓어진다(실측: 배율 1.3).
+    {
+      await ev(`window.syncRaise = (() => { const SEEK_BAR_CLASS = 'cheese-live-seek-bar'; ${sliceFn(mixer, "syncSeekBarRaise")}; return syncSeekBarRaise; })(); 1`);
+      const measure = (setting, scale) => ev(`(() => {
+        document.documentElement.style.setProperty('--cheese-live-seek-bar-bottom', '${setting}px');
+        document.body.className = '';
+        const right = document.querySelector('.pzp-pc__bottom-buttons-right');
+        right.style.transformOrigin = '100% 100%';
+        right.style.transform = ${JSON.stringify(scale === 1 ? "none" : `scale(${scale})`)};
+        syncRaise();
+        const bar = document.querySelector('.cheese-live-seek-bar');
+        const pc = document.querySelector('.pzp-pc').getBoundingClientRect();
+        const b = bar.getBoundingClientRect();
+        return {
+          gap: +(right.getBoundingClientRect().top - (b.bottom - 5)).toFixed(1),
+          raise: bar.style.getPropertyValue('--cheese-live-seek-bar-raise'),
+          bottom: +(pc.bottom - b.bottom).toFixed(1),
+        };
+      })()`);
+      const normal = await measure(52, 1);
+      check(normal.raise === "0px" && normal.bottom === 52 && normal.gap === 13, `일반 모드(설정 52px): 설정한 거리 그대로이고 막대 간격은 실측대로 13px 이다 ${JSON.stringify(normal)}`);
+      const big = await measure(52, 1.3);
+      check(big.raise === "14.7px" && big.bottom === 66.7, `전체 화면 1.3배: 튀어나온 10.8px 와 넓어진 간격 3.9px 만큼 올라간다 ${JSON.stringify(big)}`);
+      check(Math.abs(big.gap - normal.gap * 1.3) < 0.2, `전체 화면 1.3배: 막대 간격도 1.3배가 된다 ${normal.gap} → ${big.gap}`);
+      const again = await measure(52, 1.3);
+      check(again.raise === big.raise, `다시 재도 올림값이 쌓이지 않는다 ${big.raise} / ${again.raise}`);
+      const bigger = await measure(52, 1.5);
+      check(Math.abs(bigger.gap - normal.gap * 1.5) < 0.2, `배율이 달라지면(1.5배) 간격도 그 배율을 따른다 ${JSON.stringify(bigger)}`);
+      const other = await measure(44, 1.3);
+      check(Math.abs(other.gap - 5 * 1.3) < 0.2, `설정이 달라도(44px) 그 설정의 간격에 배율을 곱한다 ${JSON.stringify(other)}`);
+      const low = await measure(35, 1.3);
+      check(low.raise === "10.8px", `막대가 버튼 줄과 겹치는 낮은 설정(35px)은 튀어나온 만큼만 올린다 ${JSON.stringify(low)}`);
+      const back = await measure(52, 1);
+      check(back.raise === "0px" && back.bottom === 52, "일반 모드로 돌아오면 원래 거리로 돌아온다");
+      await ev(`document.querySelector('.pzp-pc__bottom-buttons-right').style.cssText = ''`);
+    }
   } finally {
     browser.kill();
     try { rmSync(dir, { recursive: true, force: true }); } catch {}
