@@ -32918,9 +32918,9 @@ html.cheese-sidebar-resizing div#layout-body {
         }).join("") +
         `<span class="cheese-following-channel-count" data-cf-channel-count aria-live="polite"></span>`
       : "";
-    // 라이브 탭: 구역 나누기 스위치. 한 그룹만 보는 동안에는 나누지 않으므로 잠근다.
+    // 라이브 탭: 그룹별로 보기 스위치. 한 그룹만 보는 동안에는 나누지 않으므로 잠근다.
     const toggleHtml = sectionsToggle
-      ? `<label class="cheese-following-sections-toggle"><span>구역 나누기</span>` +
+      ? `<label class="cheese-following-sections-toggle"><span>그룹별로 보기</span>` +
         `<span class="cheese-search-comment-markers-switch"><input type="checkbox" data-cf-live-sections` +
         `${followingLiveSectionsOn ? " checked" : ""}${followingGroupFilterSelected ? " disabled" : ""}><i aria-hidden="true"></i></span></label>`
       : "";
@@ -34088,8 +34088,8 @@ html.cheese-sidebar-resizing div#layout-body {
     );
   }
 
-  // ── 팔로잉 라이브 탭 구역 나누기 ──────────────────────────────────────────
-  // 멀티뷰 전용 팔로잉처럼 즐겨찾기 → 그룹(구독·태그 포함, 사이드바 순서) → 친밀도 → 나머지로 나눠 보여 준다.
+  // ── 팔로잉 라이브 탭 그룹별로 보기 ─────────────────────────────────────────
+  // 멀티뷰 전용 팔로잉처럼 즐겨찾기·그룹(구독·태그 포함)·친밀도·나머지로 나눠 보여 준다. 차례는 followSectionOrder.js.
   // 치지직이 그리는 카드는 옮기지 않고 flex order 만 주며, 제목 li 는 목록 끝에 붙인다. 구역 안의 차례는
   // 치지직 정렬을 그대로 따른다. 한 채널은 처음 들어간 구역에만 나온다.
   // 실측(2026-11-07): following-lives 는 라이브 전체를 한 번에 주고 커서가 없으며 카드 안에 감지 지점이 없다.
@@ -34100,6 +34100,18 @@ html.cheese-sidebar-resizing div#layout-body {
   let followingLiveSectionsOn = false;
   let followingLiveSectionsSig = "";
   let followingLiveNoSectionsSig = ""; // 나눌 구역이 없던 상태. 그대로면 다시 계산하지 않는다.
+  // 그룹별로 보기 하위 옵션: 끄면 그 구역의 채널은 다음 구역으로 간다(기본 모두 켬).
+  const FOLLOWING_LIVE_SECTION_PART_KEYS = {
+    fav: "cheeseFollowingLiveSectionFav",
+    group: "cheeseFollowingLiveSectionGroup",
+    subscription: "cheeseFollowingLiveSectionSubscribe",
+    tag: "cheeseFollowingLiveSectionTag",
+    affinity: "cheeseFollowingLiveSectionAffinity",
+  };
+  let followingLiveSectionParts = {};
+  // 저장된 배치만 쓴다. 설정한 적이 없으면 사이드바 기본값이 아니라 즐겨찾기부터 보여 준다.
+  let followingLiveSectionPlacement = "";
+  let followingLiveAffinityIndex; // 저장값만. 없으면 나머지 바로 앞.
 
   function isFollowingLiveTab() {
     if (!isFollowingPage()) return false;
@@ -34108,32 +34120,30 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function buildFollowingLiveSections(channelIds) {
-    const remaining = new Set(channelIds);
-    const sections = [];
-    const take = (key, label, ids) => {
-      const taken = [];
-      for (const raw of ids) {
-        const id = String(raw || "").toLowerCase();
-        if (remaining.delete(id)) taken.push(id);
-      }
-      if (taken.length) sections.push({ key, label, ids: taken });
-    };
-    if (featureFlags.sbFollowFavEnabled) take("fav", "즐겨찾기", customFollowFavorites);
-    if (featureFlags.sbFollowGroupEnabled) {
-      for (const group of buildCustomFollowDisplayGroups(customFollowItems)) {
-        if (group.offlineOnly) continue;
-        take(group.key, group.name, (group.allItems || group.items).map((item) => item.channelId));
-      }
-    }
-    if (affinityOn && affinityScored?.length) {
-      // ⚠ 남은 라이브 채널로 먼저 추린다. 점수 상위 10개를 먼저 자르면 대부분 오프라인이거나 앞 구역에 들어가 비어 버린다.
-      take("affinity", AFFINITY_LABEL, affinityScored
-        .map((row) => String(row.channelId || "").toLowerCase())
-        .filter((id) => remaining.has(id))
-        .slice(0, AFFINITY_MAX));
-    }
-    if (remaining.size) sections.push({ key: "rest", label: "팔로잉", ids: [...remaining] });
-    return sections;
+    const parts = followingLiveSectionParts;
+    const groups = !featureFlags.sbFollowGroupEnabled ? [] : buildCustomFollowDisplayGroups(customFollowItems)
+      .filter((group) => !group.offlineOnly)
+      .filter((group) => parts[String(group.key).startsWith("custom:") ? "group"
+        : String(group.key).startsWith("tag:") ? "tag" : "subscription"] !== false)
+      .map((group) => ({
+        key: group.key,
+        label: group.name,
+        ids: (group.allItems || group.items).map((item) => item.channelId),
+      }));
+    return globalThis.CheeseFollowSectionOrder.arrange({
+      liveIds: channelIds,
+      favorites: featureFlags.sbFollowFavEnabled && parts.fav !== false
+        ? { key: "fav", label: "즐겨찾기", ids: customFollowFavorites }
+        : null,
+      groups,
+      groupOrder: customFollowGroupOrder,
+      affinity: affinityOn && affinityScored?.length && parts.affinity !== false
+        ? { key: "affinity", label: AFFINITY_LABEL, limit: AFFINITY_MAX, ids: affinityScored.map((row) => row.channelId) }
+        : null,
+      affinityIndex: followingLiveAffinityIndex,
+      rest: { key: "rest", label: "팔로잉" },
+      placement: followingLiveSectionPlacement,
+    });
   }
 
   function clearFollowingLiveSections() {
@@ -34169,7 +34179,10 @@ html.cheese-sidebar-resizing div#layout-body {
       if (id) cardById.set(id, card);
     }
     const font = followingNativeTabFont();
-    const sig = `${customFollowSig(0, 0)}|${font}|${[...cardById.keys()].join(",")}`;
+    const sig = [
+      customFollowSig(0, 0), font, followingLiveSectionPlacement, followingLiveAffinityIndex, customFollowGroupOrder.join(","),
+      JSON.stringify(followingLiveSectionParts), [...cardById.keys()].join(","),
+    ].join("|");
     if (sig === followingLiveSectionsSig && list.classList.contains(FOLLOWING_LIVE_SECTIONED_CLASS) &&
         list.querySelector(`:scope > .${FOLLOWING_LIVE_SECTION_HEAD_CLASS}`) &&
         items.every((card) => !cardById.has(followingCardChannelId(card)) || card.hasAttribute(FOLLOWING_LIVE_SECTION_ATTR))) {
@@ -34233,12 +34246,22 @@ html.cheese-sidebar-resizing div#layout-body {
     } catch {}
   });
   try {
-    chrome.storage?.local?.get(FOLLOWING_LIVE_SECTIONS_KEY).then((data) => {
-      setFollowingLiveSections(data?.[FOLLOWING_LIVE_SECTIONS_KEY]);
+    const partEntries = Object.entries(FOLLOWING_LIVE_SECTION_PART_KEYS);
+    const applyStored = (read) => {
+      followingLiveSectionParts = Object.fromEntries(partEntries.map(([part, key]) => [part, read(key) !== false]));
+      followingLiveSectionPlacement = String(read(CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY) || "");
+      followingLiveAffinityIndex = read(AFFINITY_INDEX_KEY);
+      setFollowingLiveSections(read(FOLLOWING_LIVE_SECTIONS_KEY));
+    };
+    const storedKeys = [FOLLOWING_LIVE_SECTIONS_KEY, CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY, AFFINITY_INDEX_KEY, ...partEntries.map(([, key]) => key)];
+    chrome.storage?.local?.get(storedKeys).then((data) => {
+      applyStored((key) => data?.[key]);
     }).catch(() => {});
     chrome.storage?.onChanged?.addListener((changes, area) => {
-      if (area !== "local" || !changes[FOLLOWING_LIVE_SECTIONS_KEY]) return;
-      setFollowingLiveSections(changes[FOLLOWING_LIVE_SECTIONS_KEY].newValue);
+      if (area !== "local" || !storedKeys.some((key) => changes[key])) return;
+      chrome.storage.local.get(storedKeys).then((data) => {
+        applyStored((key) => data?.[key]);
+      }).catch(() => {});
     });
   } catch {}
 
@@ -57726,7 +57749,7 @@ html.cheese-sidebar-resizing div#layout-body {
       applyCardsPerRow(); // 한 줄당 방송 개수(페이지가 바뀌면 켜고 끈다)
       applyLiveTagFilters(); // 새로 렌더된 라이브 카드에도 제외 필터 즉시 적용
       expandFollowingLiveSection(); // 팔로잉 전체 탭 '라이브' 더보기 자동 펼치기(옵션 시)
-      applyFollowingLiveSections(); // 팔로잉 라이브 탭 구역 나누기(옵션 시, 제외 필터 뒤에)
+      applyFollowingLiveSections(); // 팔로잉 라이브 탭 그룹별로 보기(옵션 시, 제외 필터 뒤에)
       applyLiveViewerCountPlacement(); // 라이브 카드 시청자 수 위치 옵션 적용
       applyChannelProfileRadius(); // 새로 렌더된 채널 프로필에 사용자 모서리 설정 적용
       ensureFollowCleanupButton(); // following?tab=CHANNEL 목록 앞 '팔로잉 정리' 버튼 보장

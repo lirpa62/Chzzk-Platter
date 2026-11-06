@@ -47,8 +47,12 @@ const setup = `
   const LIVE_TAG_FILTER_HIDDEN_CLASS = "cheese-live-tag-filter-hidden";
   const IS_TOP_FRAME = true;
   const AFFINITY_LABEL = "친밀도", AFFINITY_MAX = 10;
+  globalThis.CheeseFollowSectionOrder = "__ORDER__";
   const featureFlags = window.flags = { sbFollowCustom: true, sbFollowFavEnabled: true, sbFollowGroupEnabled: true };
   const customFollowItems = [];
+  const CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY = "cheeseFollowGroupPlacement";
+  const AFFINITY_INDEX_KEY = "cheeseFollowAffinityIndex";
+  const customFollowGroupOrder = window.groupOrder = [];
   let customFollowFavorites = new Set();
   let customFollowDataReady = true;
   let affinityOn = false, affinityScored = null;
@@ -85,6 +89,9 @@ const setup = `
   window.ensureBar = ensureFollowingGroupBar;
   window.setSections = setFollowingLiveSections;
   window.setOn = (v) => { followingLiveSectionsOn = v; };
+  window.setParts = (v) => { followingLiveSectionParts = v; };
+  window.setPlacement = (v) => { followingLiveSectionPlacement = v; };
+  window.setAffinityIndex = (v) => { followingLiveAffinityIndex = v; };
   window.setFav = (ids) => { customFollowFavorites = new Set(ids); };
   window.setAffinity = (rows) => { affinityOn = Boolean(rows); affinityScored = rows; };
   window.setReady = (v) => { customFollowDataReady = v; };
@@ -145,7 +152,8 @@ const page = `
     };
     await new Promise((resolve) => setTimeout(resolve, 200));
     await ev(`(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(css)}; document.head.append(s); ${page} ; 1 })()`);
-    await ev(`(() => { ${setup} ; 1 })()`);
+    await ev(`(() => { const module = { exports: {} }; ${readFileSync(path.join(ROOT, "src/followSectionOrder.js"), "utf8")}; window.CheeseFollowSectionOrder = module.exports; return 1; })()`);
+    await ev(`(() => { ${setup.replace('globalThis.CheeseFollowSectionOrder = "__ORDER__";', "")} ; 1 })()`);
     const items = (nums) => `(${JSON.stringify(nums.map(id))}).map((channelId) => ({ channelId }))`;
     const reset = async (nums) => ev(`window.ver += 1; draw(${JSON.stringify(nums.map(id))})`);
     const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -225,6 +233,30 @@ const page = `
     check((await ev(`view()`))[0] === "[즐겨찾기 1]", "라이브 탭으로 돌아오면 나눈다");
     await ev(`setOn(false); apply(); 1`);
     check(await ev(`clean()`), "옵션을 끄면 원래대로 돌린다");
+
+    console.log("차례·보여 줄 구역");
+    await reset([1, 2, 3, 5]);
+    await ev(`setOn(true); setFav(['${id(5)}']); setAffinity([{ channelId: '${id(1)}' }]); window.groups = [
+      { key: 'custom:g', name: '친구', items: ${items([2])}, allItems: ${items([2])} },
+      { key: 'tag:x', name: '#버튜버', items: ${items([3])}, allItems: ${items([3])} },
+    ]; apply(); 1`);
+    view = await ev(`view()`);
+    check(same(view, ["[즐겨찾기 1]", 5, "[친구 1]", 2, "[#버튜버 1]", 3, "[친밀도 1]", 1]), `배치를 설정한 적이 없으면 즐겨찾기 → 그룹 → 태그 → 친밀도 ${JSON.stringify(view)}`);
+    await ev(`setPlacement('groups-first'); apply(); 1`);
+    view = await ev(`view()`);
+    check(same(view, ["[친구 1]", 2, "[#버튜버 1]", 3, "[즐겨찾기 1]", 5, "[친밀도 1]", 1]), `저장된 배치를 따른다 ${JSON.stringify(view)}`);
+    await ev(`setPlacement(''); setAffinityIndex(0); apply(); 1`);
+    check((await ev(`view()`))[0] === "[친밀도 1]", "친밀도를 맨 위로 옮기면 맨 위에 있다");
+    await ev(`document.querySelector('a[href="/live/${id(1)}"]').closest('li').remove(); document.querySelector('#m ul').insertAdjacentHTML('beforeend', liHtml('${id(1)}') + liHtml('${id(6)}')); setAffinityIndex(3); apply(); 1`);
+    view = await ev(`view()`);
+    check(same(view.slice(-2), ["[친밀도 1]", 1]) && view.includes("[팔로잉 1]") && view.indexOf("[팔로잉 1]") < view.indexOf("[친밀도 1]"), `친밀도를 팔로잉 아래로 옮기면 아래에 있다 ${JSON.stringify(view)}`);
+    await ev(`document.querySelector('a[href="/live/${id(6)}"]').closest('li').remove(); setAffinityIndex(undefined); apply(); 1`);
+    await ev(`setPlacement(''); setParts({ tag: false }); apply(); 1`);
+    view = await ev(`view()`);
+    check(same(view, ["[즐겨찾기 1]", 5, "[친구 1]", 2, "[친밀도 1]", 1, "[팔로잉 1]", 3]), `끈 구역의 채널은 다음 구역으로 간다 ${JSON.stringify(view)}`);
+    await ev(`setParts({ fav: false, group: false, subscription: false, tag: false, affinity: false }); apply(); 1`);
+    check(await ev(`clean()`), "모두 끄면 제목을 만들지 않는다");
+    await ev(`setParts({}); setAffinity(null); window.ver += 1; apply(); 1`);
 
     console.log("글꼴·개수 모양");
     await ev(`setOn(true); apply(); 1`);

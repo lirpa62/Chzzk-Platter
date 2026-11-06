@@ -127,16 +127,18 @@ async function test(name, run) {
     const previousAffinity = global.CheeseChannelAffinity;
     const previousData = global.CheeseChannelAffinityData;
     try {
-      global.CheeseChannelAffinity = { scoreChannels: () => [
-        { channelId: id(2) }, { channelId: id(1) },
-      ] };
-      global.CheeseChannelAffinityData = { collectMetrics: async () => ({}) };
+      // 실제 점수 계산을 쓴다. 가짜로 바꾸면 가중치 순서를 빠뜨려 점수가 0 이 되는 문제를 못 잡는다.
+      delete require.cache[require.resolve("../src/channelAffinity.js")];
+      require("../src/channelAffinity.js");
+      global.CheeseChannelAffinityData = { collectMetrics: async () => ({
+        [id(1)]: { logPower: 10 }, [id(2)]: { logPower: 20 },
+      }) };
       await withApi(() => ({ followingList: [1, 2].map((n) => ({
         channelId: id(n), channel: row(n), streamer: { openLive: true },
         liveInfo: { liveTitle: `방송${n}` },
       })) }), async () => {
         global.chrome.storage = { local: { get: async (keys) =>
-          keys === "cheeseFollowAffinityOn" ? { cheeseFollowAffinityOn: true } : {} } };
+          [].concat(keys).includes("cheeseFollowAffinityOn") ? { cheeseFollowAffinityOn: true } : {} } };
         const sections = await SOURCES.loadCustomSections();
         const affinity = sections.find((section) => section.id === "affinity");
         assert.ok(affinity);
@@ -147,6 +149,45 @@ async function test(name, run) {
       global.CheeseChannelAffinity = previousAffinity;
       global.CheeseChannelAffinityData = previousData;
     }
+  });
+
+  await test("전용 팔로잉 구역은 사이드바 배치·그룹 순서를 따른다", async () => {
+    await withApi(() => ({ followingList: [1, 2, 3, 4].map((n) => ({
+      channelId: id(n), channel: row(n), streamer: { openLive: true },
+      liveInfo: { liveTitle: `방송${n}` },
+    })) }), async () => {
+      const stored = {
+        cheeseFollowFavorites: [id(1)],
+        cheeseFollowCustomGroups: [
+          { id: "a", name: "가", channelIds: [id(2)] },
+          { id: "b", name: "나", channelIds: [id(3)] },
+        ],
+      };
+      global.chrome.storage = { local: { get: async () => stored } };
+      const ids = async () => (await SOURCES.loadCustomSections()).map((section) => section.id);
+      assert.deepEqual(await ids(), ["fav", "group:a", "group:b", "rest"], "설정이 없으면 즐겨찾기부터");
+      stored.cheeseFollowGroupOrder = ["custom:b", "custom:a"];
+      assert.deepEqual(await ids(), ["fav", "group:b", "group:a", "rest"], "저장된 그룹 순서를 따른다");
+      stored.cheeseFollowGroupPlacement = "groups-first";
+      assert.deepEqual(await ids(), ["group:b", "group:a", "fav", "rest"], "저장된 배치를 따른다");
+      stored.cheeseFollowGroupPlacement = "following-first-favorites";
+      assert.deepEqual(await ids(), ["rest", "fav", "group:b", "group:a"], "나머지를 먼저 보여도 다른 구역 채널을 빼앗지 않는다");
+      const previousAffinity = global.CheeseChannelAffinity;
+      const previousData = global.CheeseChannelAffinityData;
+      try {
+        delete require.cache[require.resolve("../src/channelAffinity.js")];
+        require("../src/channelAffinity.js");
+        global.CheeseChannelAffinityData = { collectMetrics: async () => ({ [id(4)]: { logPower: 10 } }) };
+        stored.cheeseFollowAffinityOn = true;
+        delete stored.cheeseFollowGroupPlacement;
+        assert.deepEqual(await ids(), ["fav", "group:b", "group:a", "affinity"], "친밀도 자리를 정하지 않으면 나머지 자리 앞");
+        stored.cheeseFollowAffinityIndex = 0;
+        assert.equal((await ids())[0], "affinity", "저장된 친밀도 자리를 따른다");
+      } finally {
+        global.CheeseChannelAffinity = previousAffinity;
+        global.CheeseChannelAffinityData = previousData;
+      }
+    });
   });
 
   await test("첫 페이지와 다음 커서를 저장한다", async () => {

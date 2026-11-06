@@ -13,6 +13,9 @@
   const API = "https://api.chzzk.naver.com";
   const HASH_RE = /^[0-9a-f]{32}$/i;
   const LIVE_PAGE_SIZE = 40;
+  const AFFINITY_DEFAULT_ORDER = ["logPower", "donation", "chat", "subscribe"];
+  const FOLLOW_SECTION_ORDER = globalThis.CheeseFollowSectionOrder ||
+    (typeof require === "function" ? require("./followSectionOrder.js") : null);
   const LIVE_CURSOR_KEYS = Object.freeze(["concurrentUserCount", "liveId"]);
   const LIVE_CACHE_TTL_MS = 20000;
   // 검색 결과 중 방송 정보를 확인할 최대 채널 수(채널마다 요청이 하나씩 생긴다).
@@ -1521,6 +1524,8 @@
     let favoriteOrder = [];
     let groups = [];
     let groupOrder = [];
+    let placement = "";
+    let affinityIndex;
     let flags = {};
     try {
       const d = await chrome.storage.local.get([
@@ -1528,6 +1533,8 @@
         "cheeseFollowFavOrder",
         "cheeseFollowCustomGroups",
         "cheeseFollowGroupOrder",
+        "cheeseFollowGroupPlacement",
+        "cheeseFollowAffinityIndex",
         "cheeseFeatureHidden",
       ]);
       flags = d?.cheeseFeatureHidden || {};
@@ -1543,6 +1550,8 @@
       groupOrder = Array.isArray(d?.cheeseFollowGroupOrder)
         ? d.cheeseFollowGroupOrder
         : [];
+      placement = String(d?.cheeseFollowGroupPlacement || "");
+      affinityIndex = d?.cheeseFollowAffinityIndex;
     } catch {}
 
     const live = await loadFollowing(sortType);
@@ -1552,68 +1561,31 @@
         .map((v) => String(v || "").toLowerCase())
         .filter((v) => HASH_RE.test(v));
 
-    const sections = [];
-    const used = new Set();
-    const take = (ids) => {
-      const rows = [];
-      for (const id of ids) {
-        const row = byId.get(id);
-        if (!row || used.has(id)) continue;
-        used.add(id);
-        rows.push(row);
-      }
-      return rows;
-    };
-
     const favoriteIds = idsOf(favorites);
     const orderedFavorites = idsOf(favoriteOrder).filter((id) =>
       favoriteIds.includes(id),
     );
-    const favRows = take([...orderedFavorites, ...favoriteIds]);
-    if (favRows.length) {
-      sections.push({
-        id: "fav",
-        label: "즐겨찾기",
-        icon: "star",
-        customOrder: orderedFavorites.length > 0,
-        rows: favRows,
-      });
-    }
-
-    // 사용자가 정한 그룹 순서를 따른다(없으면 저장된 차례대로).
-    const order = groupOrder.filter((id) => groups.some((g) => g?.id === id));
-    const ordered = [
-      ...order.map((id) => groups.find((g) => g?.id === id)),
-      ...groups.filter((g) => g?.id && !order.includes(g.id)),
-    ].filter(Boolean);
-    for (const group of ordered) {
-      const rows = take(idsOf(group.channelIds));
-      if (!rows.length) continue;
-      sections.push({
-        id: `group:${group.id}`,
-        label: String(group.name || "그룹"),
-        icon: group.icon || "folder",
-        color: group.color || "",
-        customOrder: group.manualOrder === true,
-        rows,
-      });
-    }
+    const groupEntries = groups.filter((group) => group?.id).map((group) => ({
+      key: `group:${group.id}`,
+      orderKey: `custom:${group.id}`,
+      label: String(group.name || "그룹"),
+      icon: group.icon || "folder",
+      color: group.color || "",
+      customOrder: group.manualOrder === true,
+      ids: idsOf(group.channelIds),
+    }));
 
     // 자동 '구독' 그룹. 사이드바의 sbFollowGroupSubscribe 와 같은 조건에서만 만든다.
     if (
       flags.sbFollowGroupEnabled === true &&
       flags.sbFollowGroupSubscribe === true
     ) {
-      const subscribed = await loadSubscribedIds();
-      const rows = take([...subscribed]);
-      if (rows.length) {
-        sections.push({
-          id: "auto:subscription",
-          label: "구독",
-          icon: "star",
-          rows,
-        });
-      }
+      groupEntries.push({
+        key: "auto:subscription",
+        label: "구독",
+        icon: "star",
+        ids: [...(await loadSubscribedIds())],
+      });
     }
 
     // 자동 태그 그룹. 같은 태그를 가진 채널을 묶는다(사이드바와 같은 규칙).
@@ -1623,29 +1595,25 @@
     ) {
       const byTag = new Map();
       for (const row of live) {
-        if (used.has(row.channelId)) continue;
         for (const tag of row.tags || []) {
           const key = tag.toLowerCase();
-          if (!byTag.has(key)) byTag.set(key, { name: tag, rows: [] });
-          byTag.get(key).rows.push(row);
+          if (!byTag.has(key)) byTag.set(key, { name: tag, ids: [] });
+          byTag.get(key).ids.push(row.channelId);
         }
       }
       // 두 채널 이상 묶이는 태그만, 많이 묶인 순으로 최대 20개.
-      const tagGroups = [...byTag.entries()]
-        .filter(([, v]) => v.rows.length >= 2)
-        .sort((a, b) => b[1].rows.length - a[1].rows.length)
-        .slice(0, 20);
-      for (const [key, entry] of tagGroups) {
-        const rows = take(entry.rows.map((r) => r.channelId));
-        if (rows.length) {
-          sections.push({
-            id: `tag:${key}`,
+      [...byTag.entries()]
+        .filter(([, v]) => v.ids.length >= 2)
+        .sort((a, b) => b[1].ids.length - a[1].ids.length)
+        .slice(0, 20)
+        .forEach(([key, entry]) => {
+          groupEntries.push({
+            key: `tag:${key}`,
             label: `#${entry.name}`,
             icon: "folder",
-            rows,
+            ids: entry.ids,
           });
-        }
-      }
+        });
     }
 
     // 친밀도(내 활동순). 사이드바의 '내 활동순' 과 같은 점수 계산을 쓰되, 여기서는
@@ -1653,28 +1621,31 @@
     // ⚠ 구독 개월·후원 횟수는 치지직 API 를 직접 불러야 하는데 확장 페이지에서는
     //   CORS 로 막힌다. 그래서 그 둘은 빼고 점수를 낸다 — 사이드바 순서와 완전히
     //   같지는 않다.
-    const affinityRows = await loadAffinitySection(live, used);
-    if (affinityRows.length) {
-      sections.push({
-        id: "affinity",
-        label: "친밀도",
-        icon: "heart",
-        customOrder: true,
-        rows: affinityRows,
-      });
-    }
+    const affinityIds = await loadAffinityIds(live);
 
-    // 어느 구역에도 안 들어간 나머지 팔로잉.
-    const rest = live.filter((r) => !used.has(r.channelId));
-    if (rest.length) {
-      sections.push({
-        id: "rest",
-        label: "팔로잉",
-        icon: "users",
-        rows: rest,
-      });
-    }
-    return sections;
+    const sections = FOLLOW_SECTION_ORDER.arrange({
+      liveIds: live.map((row) => row.channelId),
+      favorites: {
+        key: "fav",
+        label: "즐겨찾기",
+        icon: "star",
+        customOrder: orderedFavorites.length > 0,
+        ids: [...orderedFavorites, ...favoriteIds],
+      },
+      groups: groupEntries,
+      groupOrder,
+      affinity: affinityIds.length
+        ? { key: "affinity", label: "친밀도", icon: "heart", customOrder: true, limit: AFFINITY_MAX, ids: affinityIds }
+        : null,
+      affinityIndex,
+      rest: { key: "rest", label: "팔로잉", icon: "users" },
+      placement,
+    });
+    return sections.map(({ key, orderKey: _orderKey, limit: _limit, ids, ...section }) => ({
+      id: key,
+      ...section,
+      rows: ids.map((id) => byId.get(id)).filter(Boolean),
+    }));
   }
 
   // 모든 목록을 '구역 배열' 로 통일한다. 전용 팔로잉만 여러 구역이고 나머지는 하나다.
@@ -1697,13 +1668,28 @@
 
   // 친밀도 구역. 저장소 지표만으로 점수를 내 상위 채널을 고른다.
   const AFFINITY_MAX = 12;
-  async function loadAffinitySection(live, used) {
+  // 라이브 채널을 점수 순서로 돌려준다.
+  // ⚠ scoreChannels 에 가중치 순서를 꼭 넘긴다. 순서에 없는 지표는 가중치 0 이라, 넘기지 않으면 모든 채널의
+  //   점수가 0 이 되어 친밀도 구역이 늘 비었다(실측: 지표 112개 → 점수 0개).
+  async function loadAffinityIds(live) {
     const API_ = globalThis.CheeseChannelAffinity;
     const DATA_ = globalThis.CheeseChannelAffinityData;
     if (!API_ || !DATA_) return [];
+    let order = [];
+    const skip = ["subscribe", "donation"]; // 이 둘은 치지직 API 를 직접 불러야 해서 확장 페이지에서는 막힌다.
     try {
-      const d = await chrome.storage.local.get("cheeseFollowAffinityOn");
+      const d = await chrome.storage.local.get([
+        "cheeseFollowAffinityOn",
+        "cheeseFollowAffinityOrder",
+        "cheeseChatRecap",
+      ]);
       if (d?.cheeseFollowAffinityOn !== true) return []; // 기본 OFF
+      if (d?.cheeseChatRecap !== true) skip.push("chat"); // 사이드바와 같다.
+      const known = AFFINITY_DEFAULT_ORDER;
+      const saved = Array.isArray(d?.cheeseFollowAffinityOrder)
+        ? d.cheeseFollowAffinityOrder.filter((key) => known.includes(key))
+        : [];
+      order = [...new Set([...saved, ...known])];
     } catch {
       return [];
     }
@@ -1713,24 +1699,19 @@
         chrome.storage.local,
         accountId,
         {
-          // 이 둘은 치지직 API 를 직접 불러야 해서 확장 페이지에서는 막힌다.
-          skip: ["subscribe", "donation"],
+          skip,
           parseKey: globalThis.CheeseChatRecapStore?.parseKey,
         },
       );
-      const scored = API_.scoreChannels(metrics, {});
+      const scored = API_.scoreChannels(metrics, { order, skip });
       if (!Array.isArray(scored) || !scored.length) return [];
       const rank = new Map(
         scored.map((row, i) => [String(row.channelId).toLowerCase(), i]),
       );
       return live
-        .filter((r) => !used.has(r.channelId) && rank.has(r.channelId))
+        .filter((r) => rank.has(r.channelId))
         .sort((a, b) => rank.get(a.channelId) - rank.get(b.channelId))
-        .slice(0, AFFINITY_MAX)
-        .map((r) => {
-          used.add(r.channelId);
-          return r;
-        });
+        .map((r) => r.channelId);
     } catch {
       return [];
     }

@@ -76,6 +76,7 @@
       ],
       "js": [
         "src/verifiedMark.js",
+        "src/followSectionOrder.js",
         "src/searchQuery.js",
         "src/categoryAutocomplete.js",
         "src/chatRecapStore.js",
@@ -281,6 +282,7 @@
         "src/multiviewSync.js",
         "src/multiviewDiagnostics.js",
         "src/multiviewTheme.js",
+        "src/followSectionOrder.js",
         "src/multiviewSources.js",
         "src/transparentNick.js",
         "src/multiviewLayouts.js",

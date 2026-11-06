@@ -6625,6 +6625,7 @@ const MULTIVIEW_SETUP_PAGE = "multiview.html";
 // multiviewBadgeChat 은 치지직 페이지 content script 로 이미 들어 있어 넣지 않는다.
 const MULTIVIEW_HOST_SCRIPTS = [
   "src/multiviewTheme.js",
+  "src/followSectionOrder.js",
   "src/multiviewSources.js",
   "src/searchDateRange.js",
   "src/multiviewVideoSearchControls.js",

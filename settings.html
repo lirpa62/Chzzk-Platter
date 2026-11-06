@@ -4686,27 +4686,72 @@
                 <label>
                   <span
                     class="settings-item-name"
-                    data-settings-search-aliases="팔로잉 라이브 구역 그룹별 구분 나누기"
-                    >팔로잉 라이브 탭 구역 나누기</span
+                    data-settings-search-aliases="팔로잉 라이브 구역 나누기 그룹별 구분"
+                    >팔로잉 라이브 탭 그룹별로 보기</span
                   >
                   <span class="settings-item-desc settings-desc-rich"
-                    data-settings-summary="팔로잉 '라이브' 탭을 즐겨찾기·그룹별 구역으로 나눠 보여 줍니다."
+                    data-settings-summary="팔로잉 '라이브' 탭을 즐겨찾기·그룹별로 나눠 보여 줍니다."
                     ><span class="settings-desc-points"
                       ><span
                         >팔로잉 화면 '라이브' 탭을 멀티뷰 전용 팔로잉처럼
-                        <b>즐겨찾기·그룹·구독·태그·친밀도·팔로잉</b> 구역으로 나눠
-                        보여 줍니다.</span
+                        <b>즐겨찾기·그룹·구독·태그·친밀도·팔로잉</b>으로 나눠 보여
+                        줍니다.</span
                       ><span
-                        >전용 팔로잉 목록에서 켠 구역만 나타나고, 구역 안의 차례는
-                        치지직 정렬을 따릅니다.</span
+                        >차례는 전용 팔로잉 목록 순서를 따릅니다. 아래에서 끈 항목의
+                        채널은 다음 항목으로 넘어갑니다.</span
                       ><span>그룹 칩으로 한 그룹만 볼 때는 나누지 않습니다.</span
-                      ><span>라이브 탭의 <b>구역 나누기</b> 스위치로도 켜고 끌 수
+                      ><span>라이브 탭의 <b>그룹별로 보기</b> 스위치로도 켜고 끌 수
                         있습니다.</span></span
                     ></span
                   >
                 </label>
                 <label class="settings-switch">
                   <input type="checkbox" data-following-live-sections />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">└ 즐겨찾기</span>
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-following-live-section-fav />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">└ 직접 만든 그룹</span>
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-following-live-section-group />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">└ 구독</span>
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-following-live-section-subscribe />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">└ 태그</span>
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-following-live-section-tag />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">└ 친밀도</span>
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-following-live-section-affinity />
                   <i aria-hidden="true"></i>
                 </label>
               </li>
