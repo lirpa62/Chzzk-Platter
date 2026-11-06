@@ -6873,16 +6873,37 @@ ul[data-cheese-channel-skeleton] .cheese-search-skeleton-shimmer,
 .cheese-following-section-head.is-first {
   margin-top: 0 !important;
 }
-.cheese-following-section-head strong {
+.cheese-following-section-head strong,
+.cheese-following-section-head small {
   font-size: 18px;
+}
+.cheese-following-section-head strong {
   font-weight: 700;
 }
 .cheese-following-section-head small {
+  color: var(--cheese-platter-content-brand-weaker);
+}
+.cheese-following-sections-toggle {
+  align-items: center;
   color: var(
     --sem-color-content-neutral-cool-weak,
     var(--cheese-platter-content-neutral-cool-weak, #888)
   );
-  font-size: 14px;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 6px;
+  margin-left: auto;
+}
+/* 비교 패널의 스위치는 어두운 배경용이라, 밝은 화면에서도 보이게 꺼진 상태 색을 바꾼다. */
+.cheese-following-sections-toggle input:not(:checked) + i {
+  background: rgba(128, 128, 128, 0.45);
+  box-shadow: none;
+}
+.cheese-following-sections-toggle:has(input:disabled) {
+  cursor: not-allowed;
+  opacity: 0.5;
 }
 
 .cheese-following-group-bar-label {

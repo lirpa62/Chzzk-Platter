@@ -32857,11 +32857,19 @@ html.cheese-sidebar-resizing div#layout-body {
     }
     return cards;
   }
+  // 글꼴은 치지직 탭 버튼(제외 필터 버튼이 클래스를 가져오는 그 버튼)과 같게.
+  function followingNativeTabFont() {
+    const nativeTab = [...(findLiveTagFilterTablist("following")?.children || [])].find(
+      (item) => item.matches?.('button[role="tab"]') && !item.className.includes("cheese-"),
+    );
+    return nativeTab ? getComputedStyle(nativeTab).fontFamily : "";
+  }
   function ensureFollowingGroupBar() {
     const bars = [...document.querySelectorAll(`.${FOLLOWING_GROUP_BAR_CLASS}`)];
     const choices = followingGroupFilterOn && isFollowingPage() ? followingGroupFilterChoices() : [];
     const channelTools = followingChannelToolsOn && isFollowingChannelPage();
-    const filterBar = choices.length || channelTools
+    const sectionsToggle = featureFlags.sbFollowCustom && isFollowingLiveTab();
+    const filterBar = choices.length || channelTools || sectionsToggle
       ? findLiveTagFilterTablist("following")?.closest('div[class*="_filter_"]')
       : null;
     if (!filterBar) {
@@ -32881,11 +32889,7 @@ html.cheese-sidebar-resizing div#layout-body {
       bar.setAttribute("aria-label", "전용 팔로잉 그룹으로 거르기");
       filterBar.after(bar);
     }
-    // 글꼴은 치지직 탭 버튼(제외 필터 버튼이 클래스를 가져오는 그 버튼)과 같게.
-    const nativeTab = [...(filterBar.querySelector('[role="tablist"]')?.children || [])].find(
-      (item) => item.matches?.('button[role="tab"]') && !item.className.includes("cheese-"),
-    );
-    const font = nativeTab ? getComputedStyle(nativeTab).fontFamily : "";
+    const font = followingNativeTabFont();
     if (font && bar.style.fontFamily !== font) bar.style.fontFamily = font;
     const chip = (key, name, inner, color, count) =>
       `<button type="button" data-cf-follow-filter="${escapeAttribute(key)}" aria-pressed="${followingGroupFilterSelected === key}"` +
@@ -32914,7 +32918,13 @@ html.cheese-sidebar-resizing div#layout-body {
         }).join("") +
         `<span class="cheese-following-channel-count" data-cf-channel-count aria-live="polite"></span>`
       : "";
-    const html = groupHtml + toolsHtml;
+    // 라이브 탭: 구역 나누기 스위치. 한 그룹만 보는 동안에는 나누지 않으므로 잠근다.
+    const toggleHtml = sectionsToggle
+      ? `<label class="cheese-following-sections-toggle"><span>구역 나누기</span>` +
+        `<span class="cheese-search-comment-markers-switch"><input type="checkbox" data-cf-live-sections` +
+        `${followingLiveSectionsOn ? " checked" : ""}${followingGroupFilterSelected ? " disabled" : ""}><i aria-hidden="true"></i></span></label>`
+      : "";
+    const html = groupHtml + toolsHtml + toggleHtml;
     if (bar.dataset.html !== html) {
       bar.dataset.html = html;
       bar.innerHTML = html;
@@ -34116,7 +34126,11 @@ html.cheese-sidebar-resizing div#layout-body {
       }
     }
     if (affinityOn && affinityScored?.length) {
-      take("affinity", AFFINITY_LABEL, affinityScored.slice(0, AFFINITY_MAX).map((row) => row.channelId));
+      // ⚠ 남은 라이브 채널로 먼저 추린다. 점수 상위 10개를 먼저 자르면 대부분 오프라인이거나 앞 구역에 들어가 비어 버린다.
+      take("affinity", AFFINITY_LABEL, affinityScored
+        .map((row) => String(row.channelId || "").toLowerCase())
+        .filter((id) => remaining.has(id))
+        .slice(0, AFFINITY_MAX));
     }
     if (remaining.size) sections.push({ key: "rest", label: "팔로잉", ids: [...remaining] });
     return sections;
@@ -34154,7 +34168,8 @@ html.cheese-sidebar-resizing div#layout-body {
       const id = followingCardChannelId(card);
       if (id) cardById.set(id, card);
     }
-    const sig = `${customFollowSig(0, 0)}|${[...cardById.keys()].join(",")}`;
+    const font = followingNativeTabFont();
+    const sig = `${customFollowSig(0, 0)}|${font}|${[...cardById.keys()].join(",")}`;
     if (sig === followingLiveSectionsSig && list.classList.contains(FOLLOWING_LIVE_SECTIONED_CLASS) &&
         list.querySelector(`:scope > .${FOLLOWING_LIVE_SECTION_HEAD_CLASS}`) &&
         items.every((card) => !cardById.has(followingCardChannelId(card)) || card.hasAttribute(FOLLOWING_LIVE_SECTION_ATTR))) {
@@ -34183,6 +34198,7 @@ html.cheese-sidebar-resizing div#layout-body {
       head.firstChild.textContent = section.label;
       head.lastChild.textContent = String(section.ids.length);
       head.style.order = String(index * 2);
+      if (font) head.style.fontFamily = font;
       head.classList.toggle("is-first", index === 0);
       for (const id of section.ids) {
         const card = cardById.get(id);
@@ -34203,15 +34219,26 @@ html.cheese-sidebar-resizing div#layout-body {
     followingLiveSectionsSig = sig;
   }
 
+  function setFollowingLiveSections(on) {
+    followingLiveSectionsOn = on === true;
+    ensureFollowingGroupBar();
+    applyFollowingLiveSections();
+  }
+  document.addEventListener("change", (event) => {
+    const input = event.target?.closest?.("[data-cf-live-sections]");
+    if (!input) return;
+    setFollowingLiveSections(input.checked);
+    try {
+      chrome.storage?.local?.set({ [FOLLOWING_LIVE_SECTIONS_KEY]: input.checked });
+    } catch {}
+  });
   try {
     chrome.storage?.local?.get(FOLLOWING_LIVE_SECTIONS_KEY).then((data) => {
-      followingLiveSectionsOn = data?.[FOLLOWING_LIVE_SECTIONS_KEY] === true;
-      applyFollowingLiveSections();
+      setFollowingLiveSections(data?.[FOLLOWING_LIVE_SECTIONS_KEY]);
     }).catch(() => {});
     chrome.storage?.onChanged?.addListener((changes, area) => {
       if (area !== "local" || !changes[FOLLOWING_LIVE_SECTIONS_KEY]) return;
-      followingLiveSectionsOn = changes[FOLLOWING_LIVE_SECTIONS_KEY].newValue === true;
-      applyFollowingLiveSections();
+      setFollowingLiveSections(changes[FOLLOWING_LIVE_SECTIONS_KEY].newValue);
     });
   } catch {}
 

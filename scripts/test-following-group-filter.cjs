@@ -102,8 +102,10 @@ const FIXTURE = `
       const isFollowingChannelPage = () => false;
       const applyFollowingChannelView = () => {};
       const applyFollowingLiveSections = () => {};
+      const isFollowingLiveTab = () => window.__liveTab === true;
+      let followingLiveSectionsOn = false;
       ${["isFollowingPage", "followingGroupFilterChoices", "followingGroupSelectedIds", "followingGroupFilterChannelIds", "followingCardChannelId",
-        "findFollowingFilterCards", "findLiveTagFilterTablist", "ensureFollowingGroupBar", "setFollowingGroupFilter",
+        "findFollowingFilterCards", "findLiveTagFilterTablist", "followingNativeTabFont", "ensureFollowingGroupBar", "setFollowingGroupFilter",
         "hiddenLiveTagFilterCards", "clearHiddenLiveTagFilterCards", "unhideLiveTagFilterCard", "isLiveTagFilterCardHidden",
         "hideLiveTagFilterCard", "isLivePaginationSentinel", "preserveLiveTagFilterPaginationAnchors",
         "scheduleLiveTagFilterPaginationCheck", "ensureLiveTagFilterObserver", "applyLiveTagFilters",

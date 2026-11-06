@@ -39,7 +39,7 @@ check(content.indexOf("applyFollowingLiveSections(); // 팔로잉") > content.in
 const id = (n) => n.toString(16).padStart(32, "a");
 const server = http.createServer((req, res) => {
   res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-  res.end("<!doctype html><title>t</title><main id=m></main>");
+  res.end('<!doctype html><title>t</title><div class="_filter_x"><div role="tablist"><button id="LIVE" role="tab" style="font-family:monospace">라이브</button></div></div><main id=m></main>');
 });
 
 const setup = `
@@ -60,6 +60,21 @@ const setup = `
   const customFollowSig = () => String(window.ver);
   const followingGroupSelectedIds = () => window.selected;
   const isFollowingPage = () => location.pathname === "/following";
+  const followingGroupFilterChoices = () => window.choices || [];
+  const FOLLOWING_GROUP_BAR_CLASS = "cheese-following-group-bar";
+  let followingGroupFilterOn = true;
+  window.setSelected = (v) => { followingGroupFilterSelected = v; };
+  let followingGroupFilterSelected = "";
+  const followingChannelToolsOn = false;
+  const isFollowingChannelPage = () => false;
+  let followingChannelCountText = "";
+  const FOLLOWING_CHANNEL_SORTS = [], FOLLOWING_CHANNEL_STATES = [];
+  const followingChannelView = {};
+  const escapeAttribute = (v) => String(v), escapeHtml = (v) => String(v), customFollowLucideIcon = () => "";
+  ${sliceFn("findLiveTagFilterTablist")}
+  ${sliceFn("followingNativeTabFont")}
+  ${sliceFn("ensureFollowingGroupBar")}
+  ${sliceFn("setFollowingLiveSections")}
   ${sliceFn("followingCardChannelId")}
   ${sliceFn("isLivePaginationSentinel")}
   ${sliceFn("isFollowingLiveTab")}
@@ -67,6 +82,8 @@ const setup = `
   ${sliceFn("clearFollowingLiveSections")}
   ${sliceFn("applyFollowingLiveSections")}
   window.apply = applyFollowingLiveSections;
+  window.ensureBar = ensureFollowingGroupBar;
+  window.setSections = setFollowingLiveSections;
   window.setOn = (v) => { followingLiveSectionsOn = v; };
   window.setFav = (ids) => { customFollowFavorites = new Set(ids); };
   window.setAffinity = (rows) => { affinityOn = Boolean(rows); affinityScored = rows; };
@@ -208,6 +225,44 @@ const page = `
     check((await ev(`view()`))[0] === "[즐겨찾기 1]", "라이브 탭으로 돌아오면 나눈다");
     await ev(`setOn(false); apply(); 1`);
     check(await ev(`clean()`), "옵션을 끄면 원래대로 돌린다");
+
+    console.log("글꼴·개수 모양");
+    await ev(`setOn(true); apply(); 1`);
+    const head = await ev(`(() => {
+      const h = document.querySelector('.cheese-following-section-head');
+      const a = getComputedStyle(h.firstChild), b = getComputedStyle(h.lastChild);
+      return { font: h.style.fontFamily, tab: getComputedStyle(document.getElementById('LIVE')).fontFamily, strong: a.fontSize, small: b.fontSize, color: b.color,
+        brand: getComputedStyle(document.documentElement).getPropertyValue('--cheese-platter-content-brand-weaker').trim() };
+    })()`);
+    check(head.font === head.tab && head.font !== "", `제목 글꼴을 치지직 탭 버튼에서 가져온다 ${head.font}`);
+    check(head.strong === head.small, `개수는 이름과 같은 크기다 ${head.small}`);
+    check(/content-brand-weaker\);\s*}/.test(css.slice(css.indexOf(".cheese-following-section-head small {"), css.indexOf(".cheese-following-sections-toggle {"))), "개수 색은 brand-weaker 변수다");
+    check(Boolean(head.brand), "brand-weaker 변수가 정의돼 있다");
+
+    console.log("친밀도");
+    await reset([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+    await ev(`setFav([]); window.groups = []; setAffinity(Array.from({ length: 12 }, (_, i) => ({ channelId: (900 + i).toString(16).padStart(32, 'a') })).concat([{ channelId: '${id(13)}' }])); apply(); 1`);
+    view = await ev(`view()`);
+    check(view[0] === "[친밀도 1]" && view[1] === 13, `점수 상위에 오프라인 채널이 많아도 라이브 채널로 구역을 만든다 ${JSON.stringify(view.slice(0, 3))}`);
+    await ev(`setAffinity(null); window.ver += 1; 1`);
+
+    console.log("라이브 탭 스위치");
+    await reset([1, 2, 5]);
+    await ev(`setFav(['${id(5)}']); setSections(false); 1`);
+    const toggle = () => ev(`(() => { const i = document.querySelector('[data-cf-live-sections]'); return i ? { checked: i.checked, disabled: i.disabled } : null; })()`);
+    check(same(await toggle(), { checked: false, disabled: false }), "칩이 없어도 라이브 탭에 스위치가 있다");
+    check(await ev(`clean()`), "꺼져 있으면 나누지 않는다");
+    await ev(`setSections(true); 1`);
+    check(same(await toggle(), { checked: true, disabled: false }) && (await ev(`view()`))[0] === "[즐겨찾기 1]", "켜면 스위치가 켜지고 바로 나눈다");
+    await ev(`window.choices = [{ key: 'fav', name: '즐겨찾기', icon: 'star', color: '', ids: new Set() }]; setSelected('fav'); window.selected = new Set(['${id(5)}']); setSections(true); 1`);
+    check((await toggle()).disabled === true && await ev(`clean()`), "한 그룹만 보는 동안에는 스위치를 잠근다");
+    await ev(`setSelected(''); window.selected = null; window.choices = []; setSections(true); 1`);
+    check((await toggle()).disabled === false, "칩을 풀면 스위치가 풀린다");
+    await ev(`history.pushState({}, '', '/following?tab=ALL'); ensureBar(); 1`);
+    check(await toggle() === null, "다른 탭에는 스위치가 없다");
+    await ev(`history.pushState({}, '', '/following?tab=LIVE'); ensureBar(); flags.sbFollowCustom = false; ensureBar(); 1`);
+    check(await toggle() === null, "전용 팔로잉을 끄면 스위치가 없다");
+    check(/chrome\.storage\?\.local\?\.set\(\{ \[FOLLOWING_LIVE_SECTIONS_KEY\]: input\.checked \}\)/.test(content), "스위치를 누르면 설정에 저장한다");
   } finally {
     browser.kill();
     server.close();
