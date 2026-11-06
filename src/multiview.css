@@ -107,6 +107,33 @@ html[data-cheese-multiview-host]:not([data-theme="dark"]) {
   flex-direction: column;
   gap: 10px;
   min-height: 0;
+  position: relative;
+}
+/* 채널 목록 맨 위로. 목록을 한참 내렸을 때만 보인다. */
+.mv-list-top {
+  align-items: center;
+  background: var(--popup-brand, #00c73c);
+  border: 0;
+  border-radius: 50%;
+  bottom: 14px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  cursor: pointer;
+  display: flex;
+  height: 40px;
+  justify-content: center;
+  padding: 0;
+  position: absolute;
+  right: 18px;
+  width: 40px;
+  z-index: 8;
+}
+.mv-list-top[hidden] {
+  display: none;
+}
+.mv-list-top:hover,
+.mv-list-top:focus-visible {
+  filter: brightness(1.12);
 }
 /* 치즈 플래터의 기존 탭 버튼 모양(.lps-view-switch)을 그대로 쓴다.
    ⚠ 그 규칙은 logPowerStats.css 에 있고 이 페이지는 그 파일을 읽지 않으므로

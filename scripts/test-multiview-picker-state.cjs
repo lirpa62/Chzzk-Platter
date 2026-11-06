@@ -275,6 +275,26 @@ const check = (ok, name) => {
     await open();
     check((await chosen()).length === 0, "구성 없이 열면 그 구성의 채널이 섞이지 않는다");
 
+    console.log("맨 위로");
+    await click('[data-mv-source="all"]');
+    const listTop = () => ev(`!document.getElementById('mvListTop').hidden`);
+    check(await listTop() === false, "맨 위에서는 보이지 않는다");
+    await ev(`document.getElementById('mvChannelList').scrollTop = 399; 1`);
+    await sleep(60);
+    check(await listTop() === false, "조금 내려서는 보이지 않는다");
+    await ev(`document.getElementById('mvChannelList').scrollTop = 500; 1`);
+    await sleep(60);
+    check(await listTop() === true, "한참 내리면 보인다");
+    check(await ev(`(() => { const t = document.getElementById('mvListTop').getBoundingClientRect(), b = document.getElementById('mvChannelList').getBoundingClientRect(); return t.right <= b.right && t.bottom <= b.bottom && t.left >= b.left; })()`), "목록 안 오른쪽 아래에 있다");
+    await ev(`document.getElementById('mvListTop').click(); 1`);
+    await sleep(900);
+    check(await ev(`document.getElementById('mvChannelList').scrollTop`) === 0 && await listTop() === false, "누르면 맨 위로 가고 버튼이 사라진다");
+    await ev(`document.getElementById('mvChannelList').scrollTop = 500; 1`);
+    await sleep(60);
+    await click('[data-mv-source="following"]');
+    await sleep(60);
+    check(await listTop() === false, "다른 탭으로 바꾸면 사라진다");
+
     console.log("호버 미리보기");
     await click('[data-mv-source="following"]');
     const hoverCard = async (index) => {

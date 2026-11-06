@@ -1985,6 +1985,25 @@
 
   $("mvChannelList")?.addEventListener("scroll", maybeLoadMorePaged, { passive: true });
 
+  // 채널 목록 맨 위로. 스크롤이 연달아 와도 한 프레임에 한 번만 표시를 바꾼다.
+  const LIST_TOP_MIN_SCROLL_PX = 400;
+  let listTopFrame = 0;
+  function syncListTop() {
+    listTopFrame = 0;
+    const box = $("mvChannelList");
+    const top = $("mvListTop");
+    if (!box || !top) return;
+    const shown = !box.hidden && box.scrollTop >= LIST_TOP_MIN_SCROLL_PX;
+    if (top.hidden === shown) top.hidden = !shown;
+  }
+  $("mvChannelList")?.addEventListener("scroll", () => {
+    listTopFrame ||= requestAnimationFrame(syncListTop);
+  }, { passive: true });
+  $("mvListTop")?.addEventListener("click", () => {
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    $("mvChannelList").scrollTo({ top: 0, behavior: reduced ? "auto" : "smooth" });
+  });
+
   $("mvSort")?.addEventListener("change", (event) => {
     const source = state.source;
     const previousType = SOURCES.serverSortType(source, state.sortBySource[source]);
