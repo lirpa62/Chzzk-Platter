@@ -40,6 +40,9 @@ for (const key of [
   'cheeseMultiviewMainBorder',
   'cheeseMultiviewSetupSortBySource',
   'cheeseMultiviewRememberSetupSort',
+  'cheeseMultiviewSetupTab',
+  'cheeseMultiviewRememberSetupTab',
+  'cheeseMultiviewRememberSetupChosen',
   'cheeseMultiviewTrackResize',
   'cheeseMultiviewTrackMemory',
   'cheeseMultiviewTrackSizes',
@@ -78,6 +81,14 @@ assert.match(
 assert.match(
   settingsSource,
   /\["\[data-multiview-remember-setup-sort\]", "cheeseMultiviewRememberSetupSort", true\]/,
+);
+assert.match(
+  settingsSource,
+  /\["\[data-multiview-remember-setup-tab\]", "cheeseMultiviewRememberSetupTab", true\]/,
+);
+assert.match(
+  settingsSource,
+  /\["\[data-multiview-remember-setup-chosen\]", "cheeseMultiviewRememberSetupChosen", true\]/,
 );
 assert.match(
   settingsSource,

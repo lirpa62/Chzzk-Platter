@@ -18,6 +18,10 @@
   const LIVE_LOAD_THRESHOLD_PX = 400;
   const SETUP_SORT_STORAGE_KEY = "cheeseMultiviewSetupSortBySource";
   const REMEMBER_SETUP_SORT_KEY = "cheeseMultiviewRememberSetupSort";
+  const SETUP_TAB_STORAGE_KEY = "cheeseMultiviewSetupTab";
+  const REMEMBER_SETUP_TAB_KEY = "cheeseMultiviewRememberSetupTab";
+  const REMEMBER_SETUP_CHOSEN_KEY = "cheeseMultiviewRememberSetupChosen";
+  const SETUP_TABS = new Set(["following", "custom", "all", "search", "videos"]);
   // 시청 화면에서 마지막으로 고른 채팅 자리(multiviewWatch.js 가 저장한다). 시작할 때 그 배치에서 되면 쓴다.
   const CHAT_SIDE_PREF_KEY = "cheeseMultiviewChatSide";
   let chatSidePref = "";
@@ -80,6 +84,10 @@
     videoChannelView: "search",
   };
   let rememberSetupSort = true;
+  let rememberSetupTab = true;
+  let rememberSetupChosen = true;
+  // 시작할 때 복원을 마치기 전에 그려지면 저장해 둔 구성을 빈 값으로 덮어쓴다.
+  let setupChosenReady = false;
 
   const esc = (s) =>
     String(s ?? "").replace(
@@ -226,6 +234,50 @@
       .catch(() => {});
   }
 
+  function saveSetupTab() {
+    if (!rememberSetupTab || !chrome.storage?.local) return;
+    void chrome.storage.local.set({ [SETUP_TAB_STORAGE_KEY]: state.source }).catch(() => {});
+  }
+
+  // 고른 채널은 그 탭의 sessionStorage 에 둔다. 새로고침에는 남고 탭을 닫으면 사라져, 오래전에 끝난
+  // 방송이 다음에 열 때 골라져 있지 않다. '고르기 화면 열기' 로 들어온 탭은 구성마다 따로 둔다.
+  const setupChosenKey = () => `cheeseMultiviewSetupChosen:${state.handoffId}`;
+
+  function saveSetupChosen() {
+    if (!setupChosenReady) return;
+    try {
+      if (rememberSetupChosen && state.chosen.length) {
+        sessionStorage.setItem(setupChosenKey(), JSON.stringify({
+          chosen: state.chosen,
+          layoutId: state.layoutId,
+          chatSide: state.chatSide,
+        }));
+      } else {
+        sessionStorage.removeItem(setupChosenKey());
+      }
+    } catch {}
+  }
+
+  function validChosen(list) {
+    return (Array.isArray(list) ? list : [])
+      .filter((c) => c && (HASH_RE.test(String(c.channelId || "")) ||
+        (c.mediaType === "video" && SLOT_RE.test(String(c.channelId || "")) &&
+          String(c.channelId) === `video:${c.videoNo}`)))
+      .slice(0, LAYOUTS.MAX_CHANNELS_CUSTOM);
+  }
+
+  function restoreSetupChosen() {
+    if (!rememberSetupChosen) return;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(setupChosenKey()) || "null");
+      const chosen = validChosen(saved?.chosen);
+      if (!chosen.length) return;
+      state.chosen = chosen;
+      if (saved.layoutId) state.layoutId = String(saved.layoutId);
+      if (saved.chatSide) state.chatSide = String(saved.chatSide);
+    } catch {}
+  }
+
   let setupOptionsSaveTimer = 0;
   function saveSetupOptions() {
     clearTimeout(setupOptionsSaveTimer);
@@ -268,6 +320,18 @@
       void chrome.storage.local
         .remove?.(SETUP_SORT_STORAGE_KEY)
         .catch(() => {});
+    }
+  });
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area !== "local") return;
+    if (changes[REMEMBER_SETUP_TAB_KEY]) {
+      rememberSetupTab = changes[REMEMBER_SETUP_TAB_KEY].newValue !== false;
+      if (rememberSetupTab) saveSetupTab();
+      else void chrome.storage.local.remove?.(SETUP_TAB_STORAGE_KEY).catch(() => {});
+    }
+    if (changes[REMEMBER_SETUP_CHOSEN_KEY]) {
+      rememberSetupChosen = changes[REMEMBER_SETUP_CHOSEN_KEY].newValue !== false;
+      saveSetupChosen();
     }
   });
 
@@ -334,6 +398,7 @@
     // 검색 종류 버튼도 필터에 맞춘다(태그 → 채널·태그, 카테고리 → 카테고리).
     state.searchMode = next.kind === "category" ? "category" : "channel";
     state.source = "search";
+    saveSetupTab();
     state.folder = "";
     $("mvFolders").hidden = true;
     for (const b of document.querySelectorAll("[data-mv-source]"))
@@ -882,6 +947,7 @@
       .join("");
     renderLayouts();
     $("mvStart").disabled = state.chosen.length < 2;
+    saveSetupChosen();
   }
 
   // 채널 수가 바뀌어 배치를 자동으로 바꾼 기록(되돌리면 원래 배치로). 이 화면이 열려 있는 동안만.
@@ -1808,6 +1874,7 @@
     const source = event.target.closest?.("[data-mv-source]");
     if (source) {
       state.source = source.dataset.mvSource;
+      saveSetupTab();
       state.folder = ""; // 탭을 바꾸면 구역 선택을 푼다
       if (state.source === "videos") {
         state.videoChannel = null;
@@ -1897,6 +1964,7 @@
       const picked = LAYOUTS.layoutById(state.layoutId);
       if (picked) state.chatSide = LAYOUTS.chatSideForSwitch(picked, state.chatSide);
       renderLayouts();
+      saveSetupChosen();
       return;
     }
     if (event.target.closest?.("#mvStart")) void start();
@@ -2139,6 +2207,9 @@
       const saved = await chrome.storage?.local?.get([
         SETUP_SORT_STORAGE_KEY,
         REMEMBER_SETUP_SORT_KEY,
+        SETUP_TAB_STORAGE_KEY,
+        REMEMBER_SETUP_TAB_KEY,
+        REMEMBER_SETUP_CHOSEN_KEY,
         SETUP_OPTIONS_STORAGE_KEY,
         CHAT_SIZE_STORAGE_KEY,
         CHAT_SIDE_PREF_KEY,
@@ -2171,6 +2242,13 @@
       } else {
         await chrome.storage?.local?.remove?.(SETUP_SORT_STORAGE_KEY);
       }
+      rememberSetupTab = saved?.[REMEMBER_SETUP_TAB_KEY] !== false;
+      if (!rememberSetupTab) {
+        await chrome.storage?.local?.remove?.(SETUP_TAB_STORAGE_KEY);
+      } else if (SETUP_TABS.has(saved?.[SETUP_TAB_STORAGE_KEY])) {
+        state.source = saved[SETUP_TAB_STORAGE_KEY];
+      }
+      rememberSetupChosen = saved?.[REMEMBER_SETUP_CHOSEN_KEY] !== false;
       const setupOptions = saved?.[SETUP_OPTIONS_STORAGE_KEY];
       state.mainHighQuality = setupOptions?.mainHighQuality === true;
       state.startWithoutChat = setupOptions?.startWithoutChat === true;
@@ -2193,11 +2271,7 @@
       try {
         const key = `${HANDOFF_PREFIX}:${handoffId}`;
         const stored = (await chrome.storage.session.get(key))?.[key];
-        const chosen = (Array.isArray(stored?.chosen) ? stored.chosen : [])
-          .filter((c) => c && (HASH_RE.test(String(c.channelId || "")) ||
-            (c.mediaType === "video" && SLOT_RE.test(String(c.channelId || "")) &&
-              String(c.channelId) === `video:${c.videoNo}`)))
-          .slice(0, LAYOUTS.MAX_CHANNELS_CUSTOM);
+        const chosen = validChosen(stored?.chosen);
         if (chosen.length) {
           state.chosen = chosen;
           // 시청 화면이 쓰던 내 배치(그사이 지웠어도 이 구성은 그 모양으로 고친다).
@@ -2219,9 +2293,12 @@
         }
       } catch {}
     }
+    restoreSetupChosen();
+    setupChosenReady = true;
     document
-      .querySelector('[data-mv-source="following"]')
+      .querySelector(`[data-mv-source="${state.source}"]`)
       ?.setAttribute("aria-pressed", "true");
+    $("mvFolders").hidden = state.source !== "custom";
     renderChosen();
     await renderList();
   })();
