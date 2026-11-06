@@ -18,6 +18,8 @@
   const WHEEL_DELAY_KEY = "cheeseCardPreviewWheelDelaySec";
   const WHEEL_MODE_KEY = "cheeseCardPreviewWheelMode";
   const WHEEL_STEP = 0.05;
+  const DISMISS_DELAY_MS = 1000; // 음량을 정한 뒤 컨트롤을 치우기까지. 바로 치우면 손을 떼자마자 사라져 놀란다.
+  const REVEAL_MOVE_PX = 16; // 치운 뒤 이만큼 움직여야 다시 보인다. 손떨림으로 되살아나지 않게 한다.
   const ENDED_TEXT = "다음 라이브를 기대해주세요!";
   const VOLUME_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"></path><path d="M16 9a5 5 0 0 1 0 6"></path><path d="M19.4 18.4a9 9 0 0 0 0-12.8"></path></svg>`;
   const MUTED_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.7a.7.7 0 0 0-1.2-.5L6.4 7.6A1.4 1.4 0 0 1 5.4 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.4a1.4 1.4 0 0 1 1 .4l3.4 3.4a.7.7 0 0 0 1.2-.5z"></path><path d="m22 9-6 6"></path><path d="m16 9 6 6"></path></svg>`;
@@ -72,8 +74,27 @@
     let control = null;
     let sliderDragging = false;
     let rightWheelUsedAt = 0;
+    let dismissTimer = 0;
+    let revealFrom = null;
+
+    function setDismissed(dismissed) {
+      clearTimeout(dismissTimer);
+      dismissTimer = 0;
+      revealFrom = null;
+      control?.classList.toggle("is-dismissed", dismissed);
+    }
+
+    // 마우스로 조작한 뒤에만 치운다. 키보드로 옮긴 초점은 그대로 둔다.
+    function settleAfterAdjust(target) {
+      if (target.matches(":focus-visible")) return;
+      target.blur();
+      clearTimeout(dismissTimer);
+      dismissTimer = setTimeout(() => setDismissed(true), DISMISS_DELAY_MS);
+    }
 
     function removeControl() {
+      clearTimeout(dismissTimer);
+      dismissTimer = 0;
       control?.remove();
       control = null;
       sliderDragging = false;
@@ -196,38 +217,30 @@
       const button = control.querySelector("button");
       const slider = control.querySelector("input");
       button.className = "mv-custom-tooltip";
-      button.addEventListener("click", () => current && toggleMute(current.video));
+      button.dataset.tooltipSide = "left";
+      button.addEventListener("click", () => {
+        if (!current) return;
+        toggleMute(current.video);
+        settleAfterAdjust(button);
+      });
       slider.addEventListener("input", () => {
         if (!current) return;
         const volume = Math.max(0, Math.min(100, Number(slider.value) || 0));
         setSound(current.video, volume / 100, volume === 0);
       });
-      slider.addEventListener("pointerdown", () => { sliderDragging = true; });
-      // 치지직 카드 미리보기처럼, 음량을 정하면 컨트롤을 치워 영상을 가리지 않는다. 다시 올리면 나타난다.
-      let dismissedAt = 0;
-      slider.addEventListener("change", () => {
-        dismissedAt = Date.now();
-        control?.classList.add("is-dismissed");
+      slider.addEventListener("pointerdown", () => {
+        sliderDragging = true;
+        setDismissed(false);
       });
-      const reveal = () => {
-        if (Date.now() - dismissedAt > 200) control?.classList.remove("is-dismissed");
-      };
-      control.addEventListener("mouseenter", reveal);
-      control.addEventListener("pointermove", reveal);
-      const onPointerUp = () => {
-        // ⚠ 마우스로 누른 뒤 초점이 남으면 :focus-within 때문에 슬라이더가 펼쳐진 채 남는다. 키보드 초점은 그대로 둔다.
-        control?.querySelectorAll("button, input").forEach((el) => el.blur());
-        if (!sliderDragging) return;
-        sliderDragging = false;
-        if (control && !control.matches(":hover") && !current?.card.matches(":hover")) {
-          cancelHover();
-          close();
-        }
-      };
-      control.addEventListener("pointerup", onPointerUp);
-      document.addEventListener("pointerup", (event) => {
-        if (sliderDragging && !control?.contains(event.target)) onPointerUp();
-      }, { capture: true });
+      button.addEventListener("pointerdown", () => setDismissed(false));
+      // 치지직 카드 미리보기처럼, 음량을 정하면 컨트롤을 치워 영상을 가리지 않는다. 다시 올리면 나타난다.
+      slider.addEventListener("change", () => settleAfterAdjust(slider));
+      control.addEventListener("mouseenter", () => setDismissed(false));
+      control.addEventListener("pointermove", (event) => {
+        if (!control?.classList.contains("is-dismissed")) return;
+        revealFrom ||= { x: event.clientX, y: event.clientY };
+        if (Math.abs(event.clientX - revealFrom.x) + Math.abs(event.clientY - revealFrom.y) >= REVEAL_MOVE_PX) setDismissed(false);
+      });
       control.addEventListener("mouseleave", (event) => {
         if (sliderDragging || current?.card.contains(event.relatedTarget)) return;
         cancelHover();
@@ -275,6 +288,16 @@
       const volume = Math.max(0, Math.min(1, Math.round(next * 100) / 100));
       setSound(video, volume, up ? false : volume === 0 || video.muted);
     }, { capture: true, passive: false });
+
+    // 슬라이더를 끌다가 컨트롤 밖에서 놓아도 받는다.
+    document.addEventListener("pointerup", () => {
+      if (!sliderDragging) return;
+      sliderDragging = false;
+      if (control && !control.matches(":hover") && !current?.card.matches(":hover")) {
+        cancelHover();
+        close();
+      }
+    }, true);
 
     root.addEventListener("scroll", positionControl, { passive: true });
     window.addEventListener("resize", positionControl);

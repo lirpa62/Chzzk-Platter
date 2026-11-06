@@ -54,6 +54,13 @@
     const margin = 8;
     const viewportWidth = document.documentElement.clientWidth;
     const viewportHeight = document.documentElement.clientHeight;
+    // 오른쪽 끝에 붙은 작은 버튼: 왼쪽에 둔다(data-tooltip-side="left").
+    if (target.getAttribute("data-tooltip-side") === "left") {
+      const top = targetRect.top + (targetRect.height - bounds.height) / 2;
+      tooltip.style.left = `${Math.round(Math.max(margin, targetRect.left - bounds.width - margin))}px`;
+      tooltip.style.top = `${Math.round(Math.max(margin, Math.min(top, viewportHeight - bounds.height - margin)))}px`;
+      return;
+    }
     let left = target.id === "mvChatPopout"
       ? side === "left"
         ? targetRect.left

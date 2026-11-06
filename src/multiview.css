@@ -795,6 +795,11 @@ html[data-cheese-multiview-host]:not([data-theme="dark"]) {
   height: 0 !important;
   margin: 0 !important;
 }
+/* 영상이 나오면 썸네일용 표시를 치운다(선택됨 표시는 남긴다). */
+.mv-card-thumb.is-previewing .mv-card-live,
+.mv-card-thumb.is-previewing .mv-card-viewers {
+  display: none;
+}
 .mv-card-thumb.is-adult.is-previewing::before {
   display: none;
 }

@@ -159,6 +159,7 @@ const check = (ok, name) => {
       }
       throw Error("고르기 화면이 준비되지 않았다");
     };
+    const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     const open = async (url = base) => { await call("Page.navigate", { url }, sessionId); await sleep(150); await ready(); };
     const reload = async () => { await call("Page.reload", {}, sessionId); await sleep(150); await ready(); };
     const tab = () => ev(`document.querySelector('[data-mv-source][aria-pressed="true"]')?.dataset.mvSource`);
@@ -362,9 +363,12 @@ const check = (ok, name) => {
     check(seen.level === 1, `칸을 채우는 가장 낮은 화질을 고른다 (${seen.level})`);
     check(Number(seen.opacity) === 0, "재생 전에는 썸네일을 그대로 보여 준다");
     check(seen.badgeOnTop, "표시 조각이 영상 위에 있다");
+    const badges = () => ev(`(() => { const t = document.querySelector('.mv-card-preview').parentElement; return [t.querySelector('.mv-card-live'), t.querySelector('.mv-card-viewers')].map((el) => getComputedStyle(el).display !== 'none'); })()`);
+    check(same(await badges(), [true, true]), "재생 전에는 LIVE·시청자 수 표시를 그대로 둔다");
     await ev(`document.querySelector('.mv-card-preview').dispatchEvent(new Event('playing')); 1`);
     await sleep(250);
     check(Number((await preview()).opacity) === 1, "재생이 시작되면 영상을 보여 준다");
+    check(same(await badges(), [false, false]), "재생이 시작되면 LIVE·시청자 수 표시를 치운다");
     check(await ev(`document.elementFromPoint(...(() => { const r = document.querySelector('.mv-card-preview').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()).closest('.mv-card') !== null`), "영상 위를 눌러도 카드가 눌린다");
 
     await hoverCard(normal[1]);
@@ -489,11 +493,45 @@ const check = (ok, name) => {
     await sleep(250);
     check((await preview()).videos === 1 && await sliderOpen() < 5, "밖에서 놓으면 슬라이더가 접힌다(미리보기는 카드 위라 유지)");
     const buttonOpacity = () => ev(`getComputedStyle(document.querySelector('.mv-card-preview-volume button')).opacity`);
-    check(await buttonOpacity() === "0", "음량을 정하면 음량 버튼도 사라진다");
-    await sleep(220);
+    check(await buttonOpacity() === "1", "슬라이더에서 손을 떼도 바로 사라지지 않는다");
+    await sleep(900);
+    check(await buttonOpacity() === "0", "잠시 뒤 음량 버튼이 사라진다");
     await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y }, sessionId);
     await sleep(60);
     check(await buttonOpacity() === "1", "그 자리에 다시 올리면 나타난다");
+
+    // 볼륨 아이콘 클릭: 초점이 남아 슬라이더가 펼쳐진 채 있으면 안 된다.
+    const clickIcon = async () => {
+      await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y }, sessionId);
+      await call("Input.dispatchMouseEvent", { type: "mousePressed", x: box.x, y: box.y, button: "left", buttons: 1, clickCount: 1 }, sessionId);
+      await call("Input.dispatchMouseEvent", { type: "mouseReleased", x: box.x, y: box.y, button: "left", clickCount: 1 }, sessionId);
+      await sleep(60);
+    };
+    await sleep(250);
+    const mutedBefore = (await sound()).muted;
+    await clickIcon();
+    check((await sound()).muted !== mutedBefore, "아이콘을 누르면 음소거가 바뀐다");
+    check(await ev(`!document.querySelector('.mv-card-preview-volume').contains(document.activeElement)`), "아이콘을 눌러도 초점이 남지 않는다");
+    check(await sliderOpen() > 80, "누른 직후에는 슬라이더가 그대로다");
+    await sleep(1150);
+    check(await sliderOpen() < 5 && await buttonOpacity() === "0", "마우스가 그 자리에 있어도 잠시 뒤 사라진다");
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + 2, y: box.y + 1 }, sessionId);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x + 4, y: box.y + 2 }, sessionId);
+    await sleep(60);
+    check(await buttonOpacity() === "0", "손떨림 정도로는 다시 나타나지 않는다");
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x - 8, y: box.y + 12 }, sessionId);
+    await sleep(60);
+    check(await buttonOpacity() === "1", "더 움직이면 다시 나타난다");
+    await sleep(250);
+    await clickIcon();
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x - 60, y: box.y + 70 }, sessionId);
+    await sleep(250);
+    check(await sliderOpen() < 5, "누른 뒤 컨트롤을 벗어나면 슬라이더가 접힌다");
+    await sleep(1100);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: box.x, y: box.y }, sessionId);
+    await sleep(100);
+    const tip = await ev(`(() => { const t = document.getElementById('mvTooltip'); if (!t || t.hidden) return null; const a = t.getBoundingClientRect(), b = document.querySelector('.mv-card-preview-volume button').getBoundingClientRect(); return { text: t.textContent, left: a.right <= b.left, middle: Math.abs((a.top + a.height / 2) - (b.top + b.height / 2)) < 2 }; })()`);
+    check(tip?.left === true && tip?.middle === true && tip.text.includes("음소거"), `음량 버튼 툴팁은 버튼 왼쪽에 있다 ${JSON.stringify(tip)}`);
     const controlBox = await ev(`(() => { const r = document.querySelector('.mv-card-preview-volume').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 10 }; })()`);
     await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: controlBox.x, y: controlBox.y }, sessionId);
     await sleep(60);
