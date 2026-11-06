@@ -656,9 +656,9 @@
   // 채널 찾기 창이 받는 동안 보이는 줄(글 대신 스켈레톤)
   const CHANNEL_SKELETON_ROW = '<div class="mv-channel-skeleton-row" aria-hidden="true"><span class="mv-sk-avatar"></span><span class="mv-sk-line"></span></div>';
 
-  function skeletonCards(count = 8, source = "") {
+  function skeletonCardHtml(source = "") {
     const customFollowing = source === "custom";
-    const one = customFollowing
+    return customFollowing
       ? '<div class="mv-card is-skeleton is-custom-following-skeleton" aria-hidden="true">' +
         '<span class="mv-card-thumb"></span>' +
         '<span class="mv-card-body">' +
@@ -675,7 +675,10 @@
         '<span class="mv-skeleton-line"></span>' +
         '<span class="mv-skeleton-line is-short"></span>' +
         "</span></span></div>";
-    return `<section class="mv-section"><div class="mv-cards">${one.repeat(count)}</div></section>`;
+  }
+
+  function skeletonCards(count = 8, source = "") {
+    return `<section class="mv-section"><div class="mv-cards">${skeletonCardHtml(source).repeat(count)}</div></section>`;
   }
 
   // 라이브 방송 카드(썸네일 + 프로필 + 제목 + 시청자 수).
@@ -741,11 +744,13 @@
     section.querySelectorAll(".mv-paged-skeleton").forEach((card) => card.remove());
     section.querySelector(".mv-cards")?.removeAttribute("aria-busy");
     if (!loading && !failed) return;
-    // 다음 묶음을 받는 동안은 목록 끝에 스켈레톤 카드(글 대신), 실패하면 다시 불러오기 버튼
+    // 다음 묶음을 받는 동안은 목록 끝에 스켈레톤 카드(글 대신), 실패하면 다시 불러오기 버튼.
+    // ⚠ 카드만 넣는다. 구역 껍데기째 넣으면 카드를 지운 뒤 빈 껍데기가 격자 한 칸을 차지한 채 남아, 묶음마다
+    //   첫 줄에 빈칸이 늘고 스크롤이 맨 위로 튄다.
     if (loading && !failed) {
       const cards = section.querySelector(".mv-cards");
       if (cards) {
-        cards.insertAdjacentHTML("beforeend", skeletonCards(source === "videos" ? 3 : 4, source).replace(/class="mv-card is-skeleton/g, 'class="mv-card is-skeleton mv-paged-skeleton'));
+        cards.insertAdjacentHTML("beforeend", skeletonCardHtml(source).repeat(source === "videos" ? 3 : 4).replace(/class="mv-card is-skeleton/g, 'class="mv-card is-skeleton mv-paged-skeleton'));
         cards.setAttribute("aria-busy", "true");
         return;
       }
