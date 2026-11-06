@@ -42144,12 +42144,27 @@ html.cheese-sidebar-resizing div#layout-body {
     return cardPreviewVolumeVideo?.isConnected ? cardPreviewVolumeVideo : null;
   }
 
+  const CARD_PREVIEW_VOLUME_DISMISS_DELAY_MS = 1000; // 바로 치우면 손을 떼자마자 사라져 놀란다.
+  const CARD_PREVIEW_VOLUME_REVEAL_MOVE_PX = 16; // 손떨림으로 되살아나지 않게 한다.
+  let cardPreviewVolumeDismissTimer = 0;
+  let cardPreviewVolumeRevealFrom = null;
+  // 마우스로 조작한 뒤에만 치운다. 눌러서 생긴 초점이 남으면 :focus-within 으로 슬라이더가 펼쳐진 채 남는다.
+  function settleCardPreviewVolumeControl(target) {
+    if (target.matches(":focus-visible")) return;
+    target.blur();
+    clearTimeout(cardPreviewVolumeDismissTimer);
+    cardPreviewVolumeDismissTimer = setTimeout(
+      () => setCardPreviewVolumeControlDismissed(true),
+      CARD_PREVIEW_VOLUME_DISMISS_DELAY_MS,
+    );
+  }
   function setCardPreviewVolumeControlDismissed(dismissed) {
+    clearTimeout(cardPreviewVolumeDismissTimer);
+    cardPreviewVolumeDismissTimer = 0;
+    cardPreviewVolumeRevealFrom = null;
     const control = cardPreviewVolumeControl;
     if (!control) return;
     control.classList.toggle("is-dismissed", dismissed);
-    if (dismissed) control.dataset.dismissedAt = String(Date.now());
-    else delete control.dataset.dismissedAt;
     const tabIndex = dismissed ? -1 : 0;
     const button = control.querySelector("button");
     const slider = control.querySelector('input[type="range"]');
@@ -42161,6 +42176,8 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function removeCardPreviewVolumeControl() {
+    clearTimeout(cardPreviewVolumeDismissTimer);
+    cardPreviewVolumeDismissTimer = 0;
     cardPreviewVolumeVideo?.removeEventListener(
       "volumechange",
       onCardPreviewVolumeChange,
@@ -42283,7 +42300,11 @@ html.cheese-sidebar-resizing div#layout-body {
         }
       }
       syncCardPreviewVolumeControl(currentVideo);
+      settleCardPreviewVolumeControl(button);
     });
+    for (const target of [button, slider]) {
+      target?.addEventListener("pointerdown", () => setCardPreviewVolumeControlDismissed(false));
+    }
     slider?.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -42303,16 +42324,18 @@ html.cheese-sidebar-resizing div#layout-body {
     });
     slider?.addEventListener("change", (event) => {
       event.stopPropagation();
-      setCardPreviewVolumeControlDismissed(true);
+      settleCardPreviewVolumeControl(slider);
     });
     control.addEventListener("mouseenter", () => {
       setCardPreviewVolumeControlDismissed(false);
     });
-    control.addEventListener("pointermove", () => {
-      const dismissedAt = Number(control.dataset.dismissedAt) || 0;
+    control.addEventListener("pointermove", (event) => {
+      if (!control.classList.contains("is-dismissed")) return;
+      cardPreviewVolumeRevealFrom ||= { x: event.clientX, y: event.clientY };
       if (
-        control.classList.contains("is-dismissed") &&
-        Date.now() - dismissedAt > 200
+        Math.abs(event.clientX - cardPreviewVolumeRevealFrom.x) +
+          Math.abs(event.clientY - cardPreviewVolumeRevealFrom.y) >=
+        CARD_PREVIEW_VOLUME_REVEAL_MOVE_PX
       ) {
         setCardPreviewVolumeControlDismissed(false);
       }
