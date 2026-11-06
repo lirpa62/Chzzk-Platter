@@ -33465,6 +33465,7 @@ html.cheese-sidebar-resizing div#layout-body {
     ensureFollowingGroupBar();
     applyLiveTagFilters();
     applyFollowingChannelView();
+    applyFollowingLiveSections();
   }
   document.addEventListener("click", (event) => {
     const chip = event.target?.closest?.(`.${FOLLOWING_GROUP_BAR_CLASS} [data-cf-follow-filter]`);
@@ -33500,6 +33501,7 @@ html.cheese-sidebar-resizing div#layout-body {
         ensureFollowingGroupBar();
         applyLiveTagFilters();
         applyFollowingChannelView();
+        applyFollowingLiveSections();
       }, 0);
     });
   } catch {}
@@ -34075,6 +34077,143 @@ html.cheese-sidebar-resizing div#layout-body {
       preserveLiveTagFilterPaginationAnchors(hiddenCards),
     );
   }
+
+  // ── 팔로잉 라이브 탭 구역 나누기 ──────────────────────────────────────────
+  // 멀티뷰 전용 팔로잉처럼 즐겨찾기 → 그룹(구독·태그 포함, 사이드바 순서) → 친밀도 → 나머지로 나눠 보여 준다.
+  // 치지직이 그리는 카드는 옮기지 않고 flex order 만 주며, 제목 li 는 목록 끝에 붙인다. 구역 안의 차례는
+  // 치지직 정렬을 그대로 따른다. 한 채널은 처음 들어간 구역에만 나온다.
+  // 실측(2026-11-07): following-lives 는 라이브 전체를 한 번에 주고 커서가 없으며 카드 안에 감지 지점이 없다.
+  const FOLLOWING_LIVE_SECTIONS_KEY = "cheeseFollowingLiveSections"; // 기본 끔
+  const FOLLOWING_LIVE_SECTIONED_CLASS = "cheese-following-sectioned";
+  const FOLLOWING_LIVE_SECTION_HEAD_CLASS = "cheese-following-section-head";
+  const FOLLOWING_LIVE_SECTION_ATTR = "data-cheese-following-section";
+  let followingLiveSectionsOn = false;
+  let followingLiveSectionsSig = "";
+  let followingLiveNoSectionsSig = ""; // 나눌 구역이 없던 상태. 그대로면 다시 계산하지 않는다.
+
+  function isFollowingLiveTab() {
+    if (!isFollowingPage()) return false;
+    const tab = new URLSearchParams(location.search).get("tab")?.toUpperCase();
+    return tab ? tab === "LIVE" : Boolean(document.querySelector('#LIVE[aria-selected="true"]'));
+  }
+
+  function buildFollowingLiveSections(channelIds) {
+    const remaining = new Set(channelIds);
+    const sections = [];
+    const take = (key, label, ids) => {
+      const taken = [];
+      for (const raw of ids) {
+        const id = String(raw || "").toLowerCase();
+        if (remaining.delete(id)) taken.push(id);
+      }
+      if (taken.length) sections.push({ key, label, ids: taken });
+    };
+    if (featureFlags.sbFollowFavEnabled) take("fav", "즐겨찾기", customFollowFavorites);
+    if (featureFlags.sbFollowGroupEnabled) {
+      for (const group of buildCustomFollowDisplayGroups(customFollowItems)) {
+        if (group.offlineOnly) continue;
+        take(group.key, group.name, (group.allItems || group.items).map((item) => item.channelId));
+      }
+    }
+    if (affinityOn && affinityScored?.length) {
+      take("affinity", AFFINITY_LABEL, affinityScored.slice(0, AFFINITY_MAX).map((row) => row.channelId));
+    }
+    if (remaining.size) sections.push({ key: "rest", label: "팔로잉", ids: [...remaining] });
+    return sections;
+  }
+
+  function clearFollowingLiveSections() {
+    followingLiveSectionsSig = "";
+    document.querySelectorAll(`.${FOLLOWING_LIVE_SECTION_HEAD_CLASS}`).forEach((head) => head.remove());
+    document.querySelectorAll(`[${FOLLOWING_LIVE_SECTION_ATTR}]`).forEach((card) => {
+      card.removeAttribute(FOLLOWING_LIVE_SECTION_ATTR);
+      card.style.removeProperty("order");
+    });
+    document.querySelectorAll(`.${FOLLOWING_LIVE_SECTIONED_CLASS}`).forEach((list) => {
+      list.classList.remove(FOLLOWING_LIVE_SECTIONED_CLASS);
+    });
+  }
+
+  function applyFollowingLiveSections() {
+    const scope = document.querySelector("#layout-body") || document.querySelector("main") || document.body;
+    const anchor = followingLiveSectionsOn && featureFlags.sbFollowCustom && customFollowDataReady &&
+      !followingGroupSelectedIds() && isFollowingLiveTab()
+      ? [...scope.querySelectorAll('li a[href^="/live/"]')].find((a) => !a.closest("#sidebar, aside, header"))
+      : null;
+    const list = anchor?.closest("li")?.parentElement;
+    const items = list ? [...list.children].filter((child) => child.tagName === "LI" &&
+      !child.classList.contains(FOLLOWING_LIVE_SECTION_HEAD_CLASS)) : [];
+    // ⚠ 다음 묶음 감지 지점이 생기면(나눠 받는 목록으로 바뀌면) 그 카드를 옮겼을 때 로딩이 멈춘다. 나누지 않는다.
+    if (!items.length || items.some((card) => [...card.children].some(isLivePaginationSentinel))) {
+      if (followingLiveSectionsSig || document.querySelector(`.${FOLLOWING_LIVE_SECTION_HEAD_CLASS}`)) clearFollowingLiveSections();
+      return;
+    }
+    const cardById = new Map();
+    for (const card of items) {
+      if (card.classList.contains(LIVE_TAG_FILTER_HIDDEN_CLASS) || card.hasAttribute("data-cheese-live-tag-filter-hidden")) continue;
+      const id = followingCardChannelId(card);
+      if (id) cardById.set(id, card);
+    }
+    const sig = `${customFollowSig(0, 0)}|${[...cardById.keys()].join(",")}`;
+    if (sig === followingLiveSectionsSig && list.classList.contains(FOLLOWING_LIVE_SECTIONED_CLASS) &&
+        list.querySelector(`:scope > .${FOLLOWING_LIVE_SECTION_HEAD_CLASS}`) &&
+        items.every((card) => !cardById.has(followingCardChannelId(card)) || card.hasAttribute(FOLLOWING_LIVE_SECTION_ATTR))) {
+      return;
+    }
+    if (sig === followingLiveNoSectionsSig) return;
+    const sections = buildFollowingLiveSections([...cardById.keys()]);
+    if (!sections.some((section) => section.key !== "rest")) {
+      if (followingLiveSectionsSig || document.querySelector(`.${FOLLOWING_LIVE_SECTION_HEAD_CLASS}`)) clearFollowingLiveSections();
+      followingLiveNoSectionsSig = sig;
+      return;
+    }
+    followingLiveNoSectionsSig = "";
+    const heads = new Map([...document.querySelectorAll(`.${FOLLOWING_LIVE_SECTION_HEAD_CLASS}`)]
+      .map((head) => [head.dataset.section, head]));
+    sections.forEach((section, index) => {
+      let head = heads.get(section.key);
+      heads.delete(section.key);
+      if (!head) {
+        head = document.createElement("li");
+        head.className = FOLLOWING_LIVE_SECTION_HEAD_CLASS;
+        head.dataset.section = section.key;
+        head.innerHTML = "<strong></strong><small></small>";
+      }
+      if (head.parentElement !== list) list.appendChild(head);
+      head.firstChild.textContent = section.label;
+      head.lastChild.textContent = String(section.ids.length);
+      head.style.order = String(index * 2);
+      head.classList.toggle("is-first", index === 0);
+      for (const id of section.ids) {
+        const card = cardById.get(id);
+        card.setAttribute(FOLLOWING_LIVE_SECTION_ATTR, section.key);
+        card.style.order = String(index * 2 + 1);
+      }
+    });
+    heads.forEach((head) => head.remove());
+    // 숨긴 카드(제외 필터)의 예전 구역 표시는 지운다.
+    for (const card of items) {
+      const id = followingCardChannelId(card);
+      if (card.hasAttribute(FOLLOWING_LIVE_SECTION_ATTR) && !cardById.has(id)) {
+        card.removeAttribute(FOLLOWING_LIVE_SECTION_ATTR);
+        card.style.removeProperty("order");
+      }
+    }
+    list.classList.add(FOLLOWING_LIVE_SECTIONED_CLASS);
+    followingLiveSectionsSig = sig;
+  }
+
+  try {
+    chrome.storage?.local?.get(FOLLOWING_LIVE_SECTIONS_KEY).then((data) => {
+      followingLiveSectionsOn = data?.[FOLLOWING_LIVE_SECTIONS_KEY] === true;
+      applyFollowingLiveSections();
+    }).catch(() => {});
+    chrome.storage?.onChanged?.addListener((changes, area) => {
+      if (area !== "local" || !changes[FOLLOWING_LIVE_SECTIONS_KEY]) return;
+      followingLiveSectionsOn = changes[FOLLOWING_LIVE_SECTIONS_KEY].newValue === true;
+      applyFollowingLiveSections();
+    });
+  } catch {}
 
   function clearLiveViewerCountPlacement(preserveHidden = false) {
     const badgeClasses = preserveHidden
@@ -57560,6 +57699,7 @@ html.cheese-sidebar-resizing div#layout-body {
       applyCardsPerRow(); // 한 줄당 방송 개수(페이지가 바뀌면 켜고 끈다)
       applyLiveTagFilters(); // 새로 렌더된 라이브 카드에도 제외 필터 즉시 적용
       expandFollowingLiveSection(); // 팔로잉 전체 탭 '라이브' 더보기 자동 펼치기(옵션 시)
+      applyFollowingLiveSections(); // 팔로잉 라이브 탭 구역 나누기(옵션 시, 제외 필터 뒤에)
       applyLiveViewerCountPlacement(); // 라이브 카드 시청자 수 위치 옵션 적용
       applyChannelProfileRadius(); // 새로 렌더된 채널 프로필에 사용자 모서리 설정 적용
       ensureFollowCleanupButton(); // following?tab=CHANNEL 목록 앞 '팔로잉 정리' 버튼 보장

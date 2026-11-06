@@ -101,6 +101,7 @@ const FIXTURE = `
       let followingChannelCountText = '';
       const isFollowingChannelPage = () => false;
       const applyFollowingChannelView = () => {};
+      const applyFollowingLiveSections = () => {};
       ${["isFollowingPage", "followingGroupFilterChoices", "followingGroupSelectedIds", "followingGroupFilterChannelIds", "followingCardChannelId",
         "findFollowingFilterCards", "findLiveTagFilterTablist", "ensureFollowingGroupBar", "setFollowingGroupFilter",
         "hiddenLiveTagFilterCards", "clearHiddenLiveTagFilterCards", "unhideLiveTagFilterCard", "isLiveTagFilterCardHidden",

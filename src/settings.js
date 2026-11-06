@@ -314,6 +314,7 @@
     "cheeseFollowingLiveAutoExpand",
     "cheeseFollowingGroupFilter",
     "cheeseFollowingChannelTools",
+    "cheeseFollowingLiveSections",
     "cheeseFollowingChannelView",
     "cheeseFollowingGroupFilterSelected",
     "cheeseCardsPerRow",
@@ -5628,6 +5629,8 @@
     ["[data-following-group-filter]", "cheeseFollowingGroupFilter", true],
     // 팔로잉 채널 탭 정렬·상태(구독·알림) 칩(기본 켬).
     ["[data-following-channel-tools]", "cheeseFollowingChannelTools", true],
+    // 팔로잉 라이브 탭 구역 나누기(기본 끔).
+    ["[data-following-live-sections]", "cheeseFollowingLiveSections", false],
     // 채팅 프로필 팝업 다듬기. 접힘 상태(cheeseChatProfileMenuFolded)는 팝업의 머리 버튼이 저장한다.
     ["[data-chat-profile-follow-days]", "cheeseChatProfileFollowDays", false],
     ["[data-chat-profile-menu-fold]", "cheeseChatProfileMenuFold", false],

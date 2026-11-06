@@ -6855,6 +6855,36 @@ ul[data-cheese-channel-skeleton] .cheese-search-skeleton-shimmer,
   opacity: 0 !important;
   pointer-events: none !important;
 }
+/* 팔로잉 라이브 탭 구역. 카드 순서는 content.js 가 flex order 로 정한다. 다음 틱 전에 붙은 카드는 맨 뒤에 둔다. */
+.cheese-following-sectioned > li {
+  order: 9999;
+}
+.cheese-following-section-head {
+  align-items: baseline;
+  display: flex;
+  flex: 0 0 100% !important;
+  gap: 6px;
+  list-style: none;
+  margin: 18px 0 0 !important;
+  max-width: 100% !important;
+  min-width: 100% !important;
+  width: 100% !important;
+}
+.cheese-following-section-head.is-first {
+  margin-top: 0 !important;
+}
+.cheese-following-section-head strong {
+  font-size: 18px;
+  font-weight: 700;
+}
+.cheese-following-section-head small {
+  color: var(
+    --sem-color-content-neutral-cool-weak,
+    var(--cheese-platter-content-neutral-cool-weak, #888)
+  );
+  font-size: 14px;
+}
+
 .cheese-following-group-bar-label {
   margin-right: 2px;
   color: var(

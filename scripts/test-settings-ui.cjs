@@ -44,6 +44,7 @@ for (const key of [
   'cheeseMultiviewRememberSetupTab',
   'cheeseMultiviewRememberSetupChosen',
   'cheeseMultiviewSetupPreview',
+  'cheeseFollowingLiveSections',
   'cheeseMultiviewTrackResize',
   'cheeseMultiviewTrackMemory',
   'cheeseMultiviewTrackSizes',
