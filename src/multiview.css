@@ -635,6 +635,9 @@ html[data-cheese-multiview-host]:not([data-theme="dark"]) {
 .mv-card-preview.is-playing {
   opacity: 1;
 }
+.mv-card-thumb.is-adult.is-previewing::before {
+  display: none;
+}
 .mv-card-thumb.is-adult::before,
 .mv-quick-card-thumb.is-adult::before {
   background: url(https://ssl.pstatic.net/static/nng/glive/image/age_restriction_small_shadow.png)

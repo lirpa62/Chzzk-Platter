@@ -2,7 +2,7 @@
 //
 // 사이드바 미리보기와 같은 조건을 지킨다. 소리 없이 짧게 확인하는 용도라, 재생 시간은 같은 설정
 // (cheeseFollowPreviewMaxLifeSec)을 따르고 시간이 다 되면 마우스가 카드를 벗어날 때까지 다시 열지 않는다.
-// 19세 방송은 카드가 가려져 있으므로 열지 않는다.
+// 19세 방송은 치지직이 볼 수 있다고 답한 계정에서만 연다(실측: 비로그인이면 재생 정보 자체가 없다).
 (() => {
   const ENABLED_KEY = "cheeseMultiviewSetupPreview";
   const MAX_LIFE_KEY = "cheeseFollowPreviewMaxLifeSec";
@@ -14,6 +14,8 @@
 
   function playbackUrl(detail) {
     if (detail?.status !== "OPEN") return "";
+    const adult = detail.adult === true || String(detail.adult).toLowerCase() === "true";
+    if (adult && detail.userAdultStatus !== "ADULT") return "";
     try {
       const media = JSON.parse(detail.livePlaybackJson || "{}").media;
       return (Array.isArray(media) ? media : []).find((m) => m?.protocol === "HLS" && m.path)?.path || "";
@@ -63,6 +65,7 @@
       if (!current) return;
       const { video, hls } = current;
       current = null;
+      video.parentElement?.classList.remove("is-previewing");
       try { hls?.destroy(); } catch {}
       video.removeAttribute("src");
       try { video.load(); } catch {}
@@ -87,7 +90,7 @@
       const thumb = card.querySelector(".mv-card-thumb");
       if (!thumb || !HASH_RE.test(channelId)) return;
       const row = rowFor(card.dataset.mvPick);
-      if (!row || row.adult || row.mediaType === "video") return;
+      if (!row || row.mediaType === "video") return;
       close();
       const mine = generation;
       let url = "";
@@ -104,7 +107,10 @@
       video.playsInline = true;
       video.disablePictureInPicture = true;
       video.setAttribute("aria-hidden", "true");
-      video.addEventListener("playing", () => video.classList.add("is-playing"), { once: true });
+      video.addEventListener("playing", () => {
+        video.classList.add("is-playing");
+        thumb.classList.add("is-previewing"); // 19세 카드의 연령 제한 덮개를 걷는다.
+      }, { once: true });
       // 표시 조각(LIVE·시청자 수·선택됨)보다 아래에 깔리도록 맨 앞쪽에 넣는다.
       thumb.prepend(video);
 

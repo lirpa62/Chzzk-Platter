@@ -38,7 +38,7 @@ const STUB = `(() => {
     }
     if (u.pathname.endsWith("/live-detail")) {
       window.__detailCalls.push(u.pathname);
-      return { status: window.__detailStatus || "OPEN", livePlaybackJson: JSON.stringify({ media: [{ protocol: "HLS", path: window.__hlsPath || "/stream/master.m3u8" }] }) };
+      return { status: window.__detailStatus || "OPEN", ...(window.__detailAdult || {}), livePlaybackJson: JSON.stringify({ media: [{ protocol: "HLS", path: window.__hlsPath || "/stream/master.m3u8" }] }) };
     }
     if (u.pathname.endsWith("/lives")) {
       const at = Number(u.searchParams.get("liveId") || 0);
@@ -308,11 +308,26 @@ const check = (ok, name) => {
     await sleep(400);
     check((await preview()).details === 0, "잠깐 스쳐 지나가면 요청하지 않는다");
 
+    await ev(`window.__detailAdult = { adult: true, userAdultStatus: 'NOT_LOGIN_USER' }; 1`);
     await hoverCard(adultIndex);
     await sleep(500);
     let seen = await preview();
-    check(seen.details === 0 && seen.videos === 0, "19세 방송은 열지 않는다");
+    check(seen.videos === 0, "19세 방송: 치지직이 볼 수 없다고 답한 계정이면 열지 않는다");
     await leave();
+    await reload();
+    await ev(`window.__detailAdult = { adult: true, userAdultStatus: 'ADULT' }; 1`);
+    await hoverCard(adultIndex);
+    await sleep(500);
+    seen = await preview();
+    check(seen.videos === 1, "19세 방송: 성인 인증된 계정이면 연다");
+    const overlay = () => ev(`getComputedStyle(document.querySelector('.mv-card-preview').parentElement, '::before').display`);
+    check(await overlay() !== "none", "19세 방송: 재생 전에는 연령 제한 덮개를 그대로 둔다");
+    await ev(`document.querySelector('.mv-card-preview').dispatchEvent(new Event('playing')); 1`);
+    check(await overlay() === "none", "19세 방송: 재생이 시작되면 덮개를 걷는다");
+    await leave();
+    check(await ev(`getComputedStyle(document.querySelectorAll('#mvChannelList .mv-card')[${adultIndex}].querySelector('.mv-card-thumb'), '::before').display`) !== "none", "19세 방송: 닫으면 덮개가 돌아온다");
+    await ev(`window.__detailAdult = null; window.__detailCalls = []; 1`);
+    await reload();
 
     await hoverCard(normal[0]);
     await sleep(500);
