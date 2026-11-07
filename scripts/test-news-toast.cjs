@@ -571,6 +571,23 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await wait(40);
   }
 
+  // 페이지에 자리를 차지하는 스크롤 막대가 있어도 카드의 스크롤 막대가 화면 안에 있어야 한다.
+  await ev(`(()=>{const s=document.createElement('style');s.id='page-bar';s.textContent='html{overflow-y:scroll}html::-webkit-scrollbar{width:15px}';document.head.appendChild(s)})()`);
+  for (const [x, side] of [[100, "오른쪽 끝"], [0, "왼쪽 끝"]]) {
+    await start({ duration: 0, max: 0, vertical: "top", x });
+    await send(...Array.from({ length: 14 }, (_, i) => entry(`bar${i}`, (14 - i) / 2, { body: "내용 ".repeat(30) })));
+    await ev(`${stack}.dispatchEvent(new MouseEvent('mouseenter'))`);
+    await wait(320);
+    const bar = await ev(`(()=>{const s=document.querySelector('.cheese-news-toast-scroll').getBoundingClientRect(),c=document.querySelector('.cheese-news-toast-card').getBoundingClientRect(),w=document.documentElement.clientWidth;return {pageBar:innerWidth-w,right:s.right,left:s.left,cardLeft:c.left,cardRight:c.right,w}})()`);
+    check(bar.pageBar === 15, `페이지 스크롤 막대(${side}): 시험 조건대로 막대가 자리를 차지한다`);
+    check(bar.left >= 0 && bar.right <= bar.w, `페이지 스크롤 막대(${side}): 카드 스크롤 막대가 화면 안에 있다`);
+    check(x === 100 ? bar.w - bar.cardRight === 12 : bar.cardLeft === 12, `페이지 스크롤 막대(${side}): 카드와 화면 끝 사이가 12px 이다`);
+    await ev(`${stack}.dispatchEvent(new MouseEvent('mouseleave'))`);
+    await ev(`fakeStorage.local.set({cheeseNewsToast:{enabled:false,enter:'none',exit:'none'}})`);
+    await wait(40);
+  }
+  await ev(`document.getElementById('page-bar').remove()`);
+
   // 테스트 패널.
   await start({ duration: 3, vertical: "top", x: 100, enter: "none", exit: "none", click: "panel", arrival: "sequence" });
   const lab = `document.querySelector('.cheese-news-toast-lab')`;

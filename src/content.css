@@ -9681,8 +9681,9 @@ html.cheese-chat-nickname-message-split
   position: fixed;
   z-index: 2147483000;
   top: 68px;
+  /* ⚠ 100vw 는 페이지 스크롤 막대 폭까지 포함한다. 오른쪽 끝에서 카드의 스크롤 막대가 페이지 막대 뒤로 들어가 보이지 않았다. */
   left: calc(
-    12px + (100vw - var(--cheese-news-toast-w) - 24px) *
+    12px + (100% - var(--cheese-news-toast-w) - 24px) *
       var(--cheese-news-toast-x, 1)
   );
   width: var(--cheese-news-toast-w);
