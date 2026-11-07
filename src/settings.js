@@ -4415,8 +4415,10 @@
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
       const after = dragAfter(e.clientY);
+      // 자리가 그대로면 옮기지 않는다(같은 자리에 다시 넣어도 다시 그려 끌기가 버벅인다).
+      if (after === dragEl || dragEl.nextElementSibling === after) return;
       if (after == null) tabOrderList.appendChild(dragEl);
-      else if (after !== dragEl) tabOrderList.insertBefore(dragEl, after);
+      else tabOrderList.insertBefore(dragEl, after);
     });
     // ⚠ 저장은 dragend 에서 한다(목록 배치 순서와 같은 이유 — drop 은 여백에
     //   놓으면 발생하지 않아 화면과 저장값이 어긋난다).
@@ -6749,8 +6751,10 @@
       e.preventDefault();
       e.dataTransfer.dropEffect = "move";
       const after = dragAfter(e.clientY);
+      // 자리가 그대로면 옮기지 않는다(같은 자리에 다시 넣어도 다시 그려 끌기가 버벅인다).
+      if (after === dragEl || dragEl.nextElementSibling === after) return;
       if (after == null) listEl.appendChild(dragEl);
-      else if (after !== dragEl) listEl.insertBefore(dragEl, after);
+      else listEl.insertBefore(dragEl, after);
     });
     // ⚠ 저장은 drop 이 아니라 dragend 에서 한다. dragover 가 DOM 을 실시간으로 옮기므로
     // 목록은 이미 새 순서인데, 커서를 항목 사이 여백이나 목록 밖에서 놓으면 drop 이
@@ -13523,6 +13527,10 @@
       let after = getDragAfterElement(ul, e.clientY);
       after = snapPastMixerFilter(ul, after);
       after = snapAfterPlayback(ul, after);
+      // ⚠ 자리가 그대로면 옮기지 않는다. dragover 는 끌 때마다 계속 오는데, 같은 자리에 다시 넣어도 떼었다 붙이는
+      //   것이라 그때마다 다시 그려 끌기가 버벅였다.
+      if (after === dragEl) return;
+      if (dragEl.parentElement === ul && dragEl.nextElementSibling === after) return;
       if (after == null) ul.appendChild(dragEl);
       else ul.insertBefore(dragEl, after);
     }
@@ -14183,8 +14191,10 @@
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
       const after = dragAfter(event.clientY);
+      // 자리가 그대로면 옮기지 않는다(같은 자리에 다시 넣어도 다시 그려 끌기가 버벅인다).
+      if (after === dragEl || dragEl.nextElementSibling === after) return;
       if (after == null) sidebarTopMenuList.appendChild(dragEl);
-      else if (after !== dragEl) sidebarTopMenuList.insertBefore(dragEl, after);
+      else sidebarTopMenuList.insertBefore(dragEl, after);
     });
     sidebarTopMenuList.addEventListener("dragend", () => {
       if (!dragEl) return;

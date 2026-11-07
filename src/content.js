@@ -38877,7 +38877,10 @@ html.cheese-sidebar-resizing div#layout-body {
       if (!body) return;
       const after = getAfterGroup(body, lastOverY, lastOverX);
       if (after) {
-        if (after !== draggedGroupEl) body.insertBefore(draggedGroupEl, after);
+        // 자리가 그대로면 옮기지 않는다(같은 자리에 다시 넣어도 다시 그려 끌기가 버벅인다).
+        if (after !== draggedGroupEl && draggedGroupEl.nextElementSibling !== after) {
+          body.insertBefore(draggedGroupEl, after);
+        }
         return;
       }
       const otherGroups = [
@@ -40059,9 +40062,10 @@ html.cheese-sidebar-resizing div#layout-body {
           draggedSectionEl,
           event.clientY,
         );
+        // 자리가 그대로면 옮기지 않는다(같은 자리에 다시 넣어도 다시 그려 끌기가 버벅인다).
+        if (after === draggedSectionEl || draggedSectionEl.nextElementSibling === after) return;
         if (after == null) nav.appendChild(draggedSectionEl);
-        else if (after !== draggedSectionEl)
-          nav.insertBefore(draggedSectionEl, after);
+        else nav.insertBefore(draggedSectionEl, after);
       },
       true,
     );
