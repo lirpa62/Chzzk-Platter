@@ -2180,6 +2180,7 @@
     sbMultiview: false, // 치즈 플래터 멀티뷰 바로가기(서비스 바로가기 숨김과 별개)
     sbFollowOffline: false, // 팔로잉 섹션의 오프라인 채널 숨김
     sbFollowAutoExpand: false, // 팔로잉 '더보기'를 클릭 없이 자동으로 모두 펼침
+    sbFollowRecover: false, // true=사라진 팔로우 구역을 복구하지 않음(설정 스위치는 반대 의미)
     sbFollowCustom: false, // 네이티브 팔로잉 목록을 치즈 플래터 전용 목록으로 대체(기본 OFF)
     sbFollowCustomAutoExpand: false, // 전용 팔로잉 목록을 처음부터 전부 펼쳐 표시
     sbFollowFavEnabled: true, // 전용 목록에서 즐겨찾기 영역 표시(기본 ON)
@@ -32639,7 +32640,7 @@ html.cheese-sidebar-resizing div#layout-body {
 
   // 지금 페이지가 어느 종류인지. 어디에도 해당하지 않으면 "".
   function getCustomFollowPageFavoriteKind() {
-    if (location.pathname === "/search") return "search";
+    if ((location.pathname.replace(/\/+$/, "") || "/") === "/search") return "search";
     if (/^\/live\//.test(location.pathname)) return "live";
     if (/^\/video\//.test(location.pathname)) return "video";
     return getChannelHomeId() ? "channel" : "";
@@ -32664,7 +32665,7 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!isCustomFollowPageFavoriteKindOn(getCustomFollowPageFavoriteKind())) {
       return [];
     }
-    if (location.pathname === "/search") {
+    if ((location.pathname.replace(/\/+$/, "") || "/") === "/search") {
       const seenControls = new Set();
       return findFollowingActionButtons(scope).flatMap((followingButton) => {
         const controls = followingButton.closest?.('div[class*="_control_"]');
@@ -43421,7 +43422,7 @@ html.cheese-sidebar-resizing div#layout-body {
   // following?tab=CHANNEL 페이지인지. tab 파라미터가 없으면 기본 탭이 CHANNEL 이 아닐 수
   // 있어, 명시적으로 tab=CHANNEL 일 때만 대상으로 한다.
   function isFollowingChannelPage() {
-    if (location.pathname !== "/following") return false;
+    if ((location.pathname.replace(/\/+$/, "") || "/") !== "/following") return false;
     const tab = new URLSearchParams(location.search).get("tab");
     return tab === "CHANNEL";
   }
@@ -48052,7 +48053,7 @@ html.cheese-sidebar-resizing div#layout-body {
 
   function isClipCardListPage() {
     // 치지직 검색(/search)의 클립 카드에도 별표·재생목록 버튼을 단다.
-    return isClipsListPage() || isChannelClipsListPage() || location.pathname === "/search";
+    return isClipsListPage() || isChannelClipsListPage() || (location.pathname.replace(/\/+$/, "") || "/") === "/search";
   }
 
   function ensureClipVaultAccount() {
@@ -50246,7 +50247,7 @@ html.cheese-sidebar-resizing div#layout-body {
 
   // 통합검색(/search). 보관함 패널은 두지 않고 동영상·클립 카드에 버튼만 단다.
   function isIntegratedSearchCardPage() {
-    return location.pathname === "/search";
+    return (location.pathname.replace(/\/+$/, "") || "/") === "/search";
   }
 
   // 통합검색 동영상 카드는 썸네일 위쪽에 '다시보기'·'N회 시청된 라이브' 배지가 길게 붙어 오른쪽 위
@@ -55114,6 +55115,44 @@ html.cheese-sidebar-resizing div#layout-body {
     startCustomFollowRefreshTimer();
   }
 
+  // 사라진 팔로우 구역 복구. 원인과 방법은 followSectionRecovery.js 참고.
+  function startFollowSectionRecovery() {
+    const recovery = globalThis.CheeseFollowSectionRecovery;
+    if (!recovery || !IS_TOP_FRAME || IS_MULTIVIEW_FRAME || IS_POPUP_PLAYER_FRAME) return;
+    if (location.hostname !== "chzzk.naver.com") return;
+    const tracker = recovery.createTracker();
+    let loggedIn = false;
+    let loginChecks = 0;
+    let loginCheckedAt = 0;
+    // 페이지를 열 때 실패하면 구역을 본 적이 없다. 비로그인과 구별하려고 그때만 로그인 상태를 확인한다.
+    const checkLogin = (now) => {
+      if (loggedIn || loginChecks >= recovery.MAX_LOGIN_CHECKS || now - loginCheckedAt < recovery.REFETCH_GATE_MS) return;
+      loginChecks += 1;
+      loginCheckedAt = now;
+      void fetchMyChannelId().then((id) => {
+        loggedIn = Boolean(id);
+      });
+    };
+    setInterval(() => {
+      if (document.hidden) return;
+      const now = Date.now();
+      // 숨겨 둔 구역은 돌아와도 보이지 않으므로 다시 받지 않는다. 전용 목록은 원본 구역 안에 붙어 복구가 필요하다.
+      const wanted =
+        !featureFlags.sbFollowRecover &&
+        !featureFlags.sidebar &&
+        (!featureFlags.sbFollow || featureFlags.sbFollowCustom);
+      const allowed =
+        wanted &&
+        !globalThis.__cheeseMultiviewHost && // 멀티뷰 시청 화면은 사이드바를 쓰지 않는다
+        Boolean(document.getElementById("sidebar")) &&
+        navigator.onLine !== false;
+      const present = Boolean(findSidebarFollowNav());
+      if (!present && allowed && !tracker.hasSeen()) checkLogin(now);
+      const shouldNudge = tracker.step({ now, present, pathname: location.pathname, allowed, loggedIn });
+      if (shouldNudge) recovery.nudgeRoute();
+    }, recovery.CHECK_MS);
+  }
+
   async function loadFollowRefresh() {
     if (!chrome.storage?.local) return;
     try {
@@ -57643,7 +57682,7 @@ html.cheese-sidebar-resizing div#layout-body {
   const FOLLOW_SORT_CONFIRM_FRAMES = 12;
 
   function isFollowingLivePage() {
-    if (location.pathname !== "/following") return false;
+    if ((location.pathname.replace(/\/+$/, "") || "/") !== "/following") return false;
     return new URLSearchParams(location.search).get("tab") === "LIVE";
   }
 
@@ -58910,6 +58949,7 @@ html.cheese-sidebar-resizing div#layout-body {
   void loadFeatureFlags();
   void loadLiveTagFilters();
   void loadFollowRefresh();
+  startFollowSectionRecovery();
   void loadCustomFollowSettings().then(() => ensureCustomFollowList());
   void loadHeaderNav();
   void loadFollowerExact();

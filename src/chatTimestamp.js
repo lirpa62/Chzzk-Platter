@@ -140,7 +140,13 @@
   // 다시보기 채팅은 이미 블라인드 처리된 기록만 내려와 React props에도 원문이 없다.
   // 복원을 시도해도 성공할 수 없고, 빠른 탐색 중 재사용되는 행을 계속 분석하면 채팅
   // 로딩과 메인 스레드에 부담만 준다. 설정값은 유지하되 라이브에서만 유효하게 취급한다.
+  // ⚠ 끝의 / 는 뺀다. 팔로우 구역 복구(followSectionRecovery.js)가 주소 끝에 / 를 잠깐 붙이는데,
+  //   이를 페이지 이동으로 보면 채팅 시간 표시를 모두 지웠다가 다시 그린다.
   function getHostPagePathname() {
+    return readHostPagePathname().replace(/\/+$/, "") || "/";
+  }
+
+  function readHostPagePathname() {
     try {
       if (window.top?.location?.origin === location.origin) {
         return window.top.location.pathname;
