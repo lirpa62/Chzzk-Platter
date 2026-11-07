@@ -811,7 +811,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check(Math.abs(mid.center - 600) < 2 && mid.top === 68, "슬라이더 값이 좌우 위치에 바로 반영된다");
 
   {
-    // 수신함: 기준선 → 새 알림 → 개수가 그대로면 목록을 받지 않는다.
+    // 수신함: 기준선 → 새 알림. 안 읽은 수는 믿지 않는다(실측: 새 알림이 와도 44 그대로).
     const ni = (id, read = false) => `{notificationId:${id},notificationType:'GLIVE_LIVE_OPEN',customTitle:'방송 ${id}',content:'시작',landingPcUrl:'/live/x',createdDate:new Date().toISOString().replace('Z','+00'),read:${read}}`;
     const poll = () => ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`).then(() => wait(60));
     await start({ duration: 0, max: 5 });
@@ -822,11 +822,15 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     check((await cards()).join() === "방송 100", "기준선 뒤 첫 알림을 놓치지 않고, 읽은 알림은 뺀다");
     await ev(`calls.length=0`);
     await poll();
-    check((await ev(`calls.some(u=>u.includes('?limit='))`)) === false, "안 읽은 수가 그대로면 목록을 받지 않는다");
-    check((await ev(`calls.every(u=>u.includes('/new')||u.includes('limit=20'))`)) && !(await ev(`calls.some(u=>u.includes('/read'))`)), "읽음 처리 주소를 부르지 않는다");
-    await ev(`inbox.unread=2;inbox.items=[${ni(101)},${ni(100)}]`);
+    check((await cards()).length === 1, "새 알림이 없으면 카드를 더하지 않는다");
+    check((await ev(`calls.length>0&&calls.every(u=>u.includes('limit=20'))`)) && !(await ev(`calls.some(u=>u.includes('/read'))`)), "목록만 받고 읽음 처리 주소를 부르지 않는다");
+    await ev(`inbox.items=[${ni(101)},${ni(100)}]`);
     await poll();
-    check((await cards()).length === 2, "수가 바뀌면 새 알림만 띄운다");
+    check((await cards()).length === 2, "안 읽은 수가 그대로여도 보고 있는 탭에 새 알림을 띄운다");
+    await ev(`inbox.listCode=401;inbox.items=[${ni(103)},${ni(101)},${ni(100)}]`);
+    await poll();
+    check((await cards()).length === 2, "로그인이 풀려 목록을 못 받으면 띄우지 않는다");
+    await ev(`inbox.listCode=200;inbox.items=[${ni(101)},${ni(100)}]`);
     await ev(`hide=true;inbox.unread=3;inbox.items=[${ni(102)},${ni(101)},${ni(100)}];calls.length=0`);
     await poll();
     check((await ev(`calls.length`)) === 0, "숨은 탭에서는 확인하지 않는다");

@@ -337,8 +337,6 @@
     let timeTicker = 0;
     let inboxTimer = 0;
     let inboxBusy = false;
-    let inboxBaselineDone = false;
-    let lastUnread = -1;
 
     const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
@@ -1151,21 +1149,15 @@
 
     const inboxWanted = () => settings.enabled && (settings.live || settings.video || settings.gift);
 
-    // 안 읽은 개수는 가벼운 요청이라 먼저 보고, 달라졌을 때만 목록을 받는다.
-    async function pollInbox({ force = false } = {}) {
+    // ⚠ 안 읽은 수(notification/new)로 목록 받기를 건너뛰지 않는다. 실측: 새 알림 8건이 오는 동안 수가 44 그대로라,
+    //   보고 있는 탭은 다른 탭으로 옮겨 다시 확인할 때까지 2시간 넘게 토스트를 띄우지 못했다.
+    async function pollInbox() {
       if (inboxBusy || !inboxWanted() || document.hidden) return;
       inboxBusy = true;
       try {
-        const status = await fetchJson(`${INBOX_API}/new`);
-        if (status?.code !== 200) return; // 로그인 안 함 등
-        const unread = Number(status.content?.unReadCount) || 0;
-        const changed = unread !== lastUnread;
-        lastUnread = unread;
-        if (inboxBaselineDone && (unread === 0 || (!changed && !force))) return;
         const list = await fetchJson(`${INBOX_API}/?limit=${INBOX_LIMIT}`);
-        if (list?.code !== 200) return;
+        if (list?.code !== 200) return; // 로그인 안 함 등
         await report("inbox", inboxEntries(list, settings), { periodMs: settings.inboxMin * 60000 });
-        inboxBaselineDone = true;
       } catch {
       } finally {
         inboxBusy = false;
@@ -1193,7 +1185,7 @@
       // 숨은 탭은 멈춰 있는 동안 저장소 신호를 놓칠 수 있다.
       void resyncFromStorage({ quiet: true });
       onReturn?.();
-      void pollInbox({ force: true });
+      void pollInbox();
       if (pendingTestAt && Date.now() - pendingTestAt < TEST_PENDING_MS) runTest();
       pendingTestAt = 0;
     }
@@ -1205,7 +1197,6 @@
       // 다시 켤 때는 꺼 둔 동안의 소식을 몰아 보여 주지 않도록 기준선을 새로 잡는다.
       if (settings.enabled && !previous.enabled && previous !== initialSettings) {
         void storage.local.remove(SEEN_KEY);
-        inboxBaselineDone = false;
       }
       syncInboxTimer();
       if (ready && inboxWanted()) void pollInbox();
