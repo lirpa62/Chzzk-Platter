@@ -194,6 +194,10 @@
     "cheeseMultiviewBtnForward",
     "cheeseMultiviewDisableHidden",
     "cheeseMultiviewVodSpeedButton",
+    "cheeseVodSpeedPanel",
+    "cheeseVodSpeedWheelStep",
+    "cheeseVodSpeedRemember",
+    "cheeseVodSpeedRate",
     "cheeseMultiviewVodTimestamps",
     "cheeseMultiviewVodMyChat",
     "cheeseMultiviewVodChatGraph",
@@ -5606,6 +5610,8 @@
     ["[data-multiview-btn-forward]", "cheeseMultiviewBtnForward", false],
     ["[data-multiview-disable-hidden]", "cheeseMultiviewDisableHidden", false],
     ["[data-multiview-vod-speed]", "cheeseMultiviewVodSpeedButton", false],
+    ["[data-vod-speed-panel]", "cheeseVodSpeedPanel", true],
+    ["[data-vod-speed-remember]", "cheeseVodSpeedRemember", false],
     ["[data-multiview-vod-timestamps]", "cheeseMultiviewVodTimestamps", false],
     ["[data-multiview-vod-my-chat]", "cheeseMultiviewVodMyChat", false],
     ["[data-multiview-vod-chat-graph]", "cheeseMultiviewVodChatGraph", false],
@@ -9008,6 +9014,32 @@
     } catch {}
   });
   loadVodSpeedButton();
+
+  // 재생 속도 휠 조절 단위(기본: 치지직 단계).
+  const VOD_SPEED_WHEEL_STEP_KEY = "cheeseVodSpeedWheelStep";
+  const vodSpeedWheelStepGroup = document.querySelector("[data-vod-speed-wheel-step]");
+  function reflectVodSpeedWheelStep(value) {
+    vodSpeedWheelStepGroup?.querySelectorAll("[data-vod-speed-wheel-step-value]").forEach((button) => {
+      const on = button.dataset.vodSpeedWheelStepValue === value;
+      button.classList.toggle("is-active", on);
+      button.setAttribute("aria-checked", String(on));
+    });
+  }
+  vodSpeedWheelStepGroup?.querySelectorAll("[data-vod-speed-wheel-step-value]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const value = button.dataset.vodSpeedWheelStepValue === "fine" ? "fine" : "preset";
+      reflectVodSpeedWheelStep(value);
+      cachedStorageSet({ [VOD_SPEED_WHEEL_STEP_KEY]: value });
+    });
+  });
+  (async () => {
+    try {
+      const data = await cachedStorageGet(VOD_SPEED_WHEEL_STEP_KEY);
+      reflectVodSpeedWheelStep(data?.[VOD_SPEED_WHEEL_STEP_KEY] === "fine" ? "fine" : "preset");
+    } catch {
+      reflectVodSpeedWheelStep("preset");
+    }
+  })();
 
   // 타임라인 메모(라이브·다시보기 메모 → 다시보기 댓글 붙여넣기). 기본 켜짐.
   const TIMELINE_MEMO_KEY = "cheeseTimelineMemoOn";

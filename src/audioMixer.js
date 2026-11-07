@@ -478,6 +478,11 @@
       if (typeof syncSeekBarRaise === "function") syncSeekBarRaise();
     }
     if (typeof applyLiveSeekBar === "function") applyLiveSeekBar();
+    vodSpeedWheelStep = e.data.vodSpeedWheelStep === "fine" ? "fine" : "preset";
+    vodSpeedPanel = e.data.vodSpeedPanel !== false;
+    if (typeof syncSpeedButton === "function") syncSpeedButton();
+    vodSpeedRemember = e.data.vodSpeedRemember === true;
+    vodSpeedRate = typeof normalizeVodSpeedRate === "function" ? normalizeVodSpeedRate(e.data.vodSpeedRate) : null;
     // 따라잡기 민감도 프리셋(낮음/보통/높음/커스텀). content.js가 chrome.storage에서
     // 읽어 전달. custom이면 syncCustom={enable,target}을 함께 받는다.
     if (typeof applySyncPreset === "function")
@@ -607,6 +612,17 @@
   const CHAT_RECAP_BUTTON_CLASS = "cheese-chat-recap-button";
   const SPEED_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   const SPEED_DEFAULT = 1;
+  const SPEED_FINE_STEP = 0.05;
+  const SPEED_REAPPLY_WINDOW_MS = 3000;
+  const SPEED_MIN = SPEED_STEPS[0];
+  const SPEED_MAX = SPEED_STEPS[SPEED_STEPS.length - 1];
+  let vodSpeedWheelStep = "preset"; // 휠 단위: preset(치지직 단계, 기본) | fine(0.05)
+  let vodSpeedPanel = true; // 호버 패널(기본 켬). 끄면 툴팁만 보인다.
+  let speedControlHovered = false;
+  let vodSpeedRemember = false; // 고른 속도를 다음 다시보기에도 적용(기본 끔)
+  let vodSpeedRate = null; // 기억한 속도(없으면 null)
+  let vodSpeedAppliedVideo = null;
+  let vodSpeedAppliedPath = "";
   // 음량 슬라이더 조절 시 현재 % 값을 보여주는 툴팁.
   const VOLUME_TOOLTIP_CLASS = "cheese-volume-tooltip";
   const VOLUME_TOOLTIP_HIDE_MS = 700; // 조작 멈춘 뒤 이 시간 후 숨김
@@ -10274,46 +10290,56 @@
     return Number.isFinite(rate) && rate > 0 ? rate : SPEED_DEFAULT;
   }
 
-  // 소수점 오차를 감안해 가장 가까운 단계를 찾는다(네이티브 메뉴로 바꾼 값도 잡힌다).
-  function nearestSpeedIndex(rate) {
-    let best = SPEED_STEPS.indexOf(SPEED_DEFAULT);
-    let diff = Infinity;
-    SPEED_STEPS.forEach((step, index) => {
-      const d = Math.abs(step - rate);
-      if (d < diff) {
-        diff = d;
-        best = index;
-      }
-    });
-    return best;
+  // 소수 오차를 없앤다(1.1 + 0.05 = 1.1500000000000001).
+  const roundSpeed = (rate) => Math.round(rate * 100) / 100;
+
+  function normalizeVodSpeedRate(value) {
+    const rate = Number(value);
+    return Number.isFinite(rate) && rate >= SPEED_MIN && rate <= SPEED_MAX ? roundSpeed(rate) : null;
   }
 
-  const formatSpeed = (rate) =>
-    `${Number(rate) % 1 === 0 ? Number(rate).toFixed(0) : String(Number(rate))}x`;
+  const formatSpeed = (rate) => `${roundSpeed(Number(rate))}x`;
 
+  // 라이브 따라잡기가 배속을 쓰고 있으면 건드리지 않는다. 서로 덮어쓰면
+  // 따라잡기가 끝나며 사용자가 고른 속도까지 1로 되돌린다.
+  // (다시보기 전용 버튼이라 실제로 겹칠 일은 거의 없지만 방어해 둔다.)
   function applyPlaybackSpeed(rate) {
     const video = findVideo();
     if (!video) return null;
-    // ⚠ 라이브 따라잡기가 배속을 쓰고 있으면 건드리지 않는다. 서로 덮어쓰면
-    //   따라잡기가 끝나며 사용자가 고른 속도까지 1로 되돌린다.
-    //   (다시보기 전용 버튼이라 실제로 겹칠 일은 거의 없지만 방어해 둔다.)
     if (syncCatchUp && syncCatchUp.video === video) return null;
     const applied = setPlaybackRate(findCorePlayer(), video, rate);
     syncSpeedButton();
+    if (vodSpeedRemember) {
+      vodSpeedRate = normalizeVodSpeedRate(rate);
+      window.postMessage({ source: "cheese-vod-speed", type: "save", rate: vodSpeedRate }, BRIDGE_ORIGIN);
+    }
     return applied;
   }
 
+  // ⚠ 가장 가까운 단계에서 출발하지 않는다. 0.05 단위로 맞춘 1.15 에서는 가까운 1.25 를 건너뛰어 1.5 로 갔다.
+  //   지금 속도보다 큰(작은) 첫 단계로 간다.
+  function nextPresetSpeed(rate, direction) {
+    if (direction > 0) return SPEED_STEPS.find((step) => step > rate + 0.001) ?? SPEED_MAX;
+    return [...SPEED_STEPS].reverse().find((step) => step < rate - 0.001) ?? SPEED_MIN;
+  }
+
+  // 0.05 칸에 맞춰 한 칸 움직인다(칸 사이 값은 가까운 칸이 아니라 움직이는 쪽 칸으로 간다).
+  function nextFineSpeed(rate, direction) {
+    const slot = rate / SPEED_FINE_STEP;
+    const next = direction > 0 ? Math.floor(slot + 1e-6) + 1 : Math.ceil(slot - 1e-6) - 1;
+    return roundSpeed(Math.min(SPEED_MAX, Math.max(SPEED_MIN, next * SPEED_FINE_STEP)));
+  }
+
   // ⚠ 별도 말풍선(showPresetOsd)은 띄우지 않는다. 버튼 라벨에 현재 배속이 그대로
-  //   보이고 호버 툴팁에도 값이 들어가 있어 중복이다. 게다가 말풍선은 떠 있는 동안
+  //   보이고 호버 패널에도 값이 들어가 있어 중복이다. 게다가 말풍선은 떠 있는 동안
   //   keepControlsAlive 로 컨트롤 바를 붙잡는데, 우클릭처럼 포인터가 움직이지 않는
   //   조작에서는 그 사이 네이티브 툴팁이 그대로 고정돼 보였다.
   function stepPlaybackSpeed(direction) {
-    const index = nearestSpeedIndex(currentPlaybackRate());
-    const next = Math.min(
-      SPEED_STEPS.length - 1,
-      Math.max(0, index + (direction > 0 ? 1 : -1)),
-    );
-    applyPlaybackSpeed(SPEED_STEPS[next]);
+    applyPlaybackSpeed(nextPresetSpeed(currentPlaybackRate(), direction));
+  }
+
+  function stepPlaybackSpeedFine(direction) {
+    applyPlaybackSpeed(nextFineSpeed(currentPlaybackRate(), direction));
   }
 
   function resetPlaybackSpeed() {
@@ -10322,8 +10348,134 @@
 
   // 버튼 클릭: 다음 단계로 순환(2배속 다음은 0.25 로 돌아온다).
   function cyclePlaybackSpeed() {
-    const index = nearestSpeedIndex(currentPlaybackRate());
-    applyPlaybackSpeed(SPEED_STEPS[(index + 1) % SPEED_STEPS.length]);
+    const rate = currentPlaybackRate();
+    applyPlaybackSpeed(SPEED_STEPS.find((step) => step > rate + 0.001) ?? SPEED_STEPS[0]);
+  }
+
+  function onSpeedWheel(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    const direction = e.deltaY < 0 ? 1 : -1;
+    if (vodSpeedWheelStep === "fine") stepPlaybackSpeedFine(direction);
+    else stepPlaybackSpeed(direction);
+  }
+
+  // 호버 패널: 0.05 단위 − / + . 치지직 단계는 버튼 클릭·휠로 그대로 쓴다.
+  function createSpeedPanel() {
+    const panel = document.createElement("div");
+    panel.className = "cheese-speed-panel";
+    panel.innerHTML =
+      `<div class="cheese-speed-panel-box">` +
+      `<div class="cheese-speed-panel-row">` +
+      `<button type="button" data-speed-fine="-1" aria-label="0.05배 느리게">\u2212</button>` +
+      `<span class="cheese-speed-panel-value"></span>` +
+      `<button type="button" data-speed-fine="1" aria-label="0.05배 빠르게">+</button>` +
+      `</div>` +
+      `<div class="cheese-speed-panel-hint">클릭 전환 · 휠 조절 · 우클릭 1x</div>` +
+      `</div>`;
+    panel.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const button = e.target.closest?.("[data-speed-fine]");
+      if (!button) return;
+      stepPlaybackSpeedFine(Number(button.dataset.speedFine));
+      button.blur(); // 초점이 남으면 마우스를 치워도 패널이 닫히지 않는다.
+    });
+    panel.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      resetPlaybackSpeed();
+      // 우클릭도 초점을 남긴다. 남으면 마우스를 치워도 패널이 닫히지 않는다.
+      if (panel.contains(document.activeElement)) document.activeElement.blur();
+    });
+    panel.addEventListener("wheel", onSpeedWheel, { passive: false });
+    return panel;
+  }
+
+  // 패널이 플레이어 밖으로 나가지 않게 민다. 전체 화면에서는 버튼 묶음이 커져 있어 배율을 되돌려 계산한다.
+  function positionSpeedPanel(wrap) {
+    const panel = wrap.querySelector(".cheese-speed-panel");
+    const box = panel?.firstElementChild;
+    const player = findPlayer();
+    if (!box || !player) return;
+    panel.style.setProperty("--cheese-speed-panel-shift", "0px");
+    const r = box.getBoundingClientRect();
+    const p = player.getBoundingClientRect();
+    const scale = box.offsetWidth ? r.width / box.offsetWidth : 1;
+    const margin = 8;
+    let shift = 0;
+    if (r.left < p.left + margin) shift = p.left + margin - r.left;
+    else if (r.right > p.right - margin) shift = p.right - margin - r.right;
+    panel.style.setProperty("--cheese-speed-panel-shift", `${Math.round(shift / (scale || 1))}px`);
+  }
+
+  // 광고가 화면에 있는가(content.js isAdPlaying 과 같은 기준). 광고에는 기억한 속도를 적용하지 않는다.
+  const SPEED_AD_MARKER_SEL =
+    "[class*='pzp-ad'], .pzp-ad-click-through-button, [data-role='adVideoContainerEl'], .vod_player_wrap, [data-role='skipBtn'], .ad_info_area, [aria-label*='광고']";
+  function isSpeedAdVisible() {
+    for (const el of document.querySelectorAll(SPEED_AD_MARKER_SEL)) {
+      if (el.closest("aside#aside-chatting, aside#vod-aside")) continue;
+      const rect = el.getBoundingClientRect();
+      const style = getComputedStyle(el);
+      if (rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden") return true;
+    }
+    return false;
+  }
+
+  // ⚠ 플레이어 안에 영상이 여러 개 있다(실측: 페이지를 옮기면 대기 중인 빈 영상이 함께 생긴다). 첫 번째만 보면 빈 영상에
+  //   걸려 적용되지 않는다. 화면에 보이고 불러온 영상 중 가장 큰 것을 고른다.
+  function speedTargetVideo(player) {
+    return [...player.querySelectorAll("video")]
+      .filter((video) => {
+        if (video.ended || video.readyState < 1) return false;
+        const rect = video.getBoundingClientRect();
+        const style = getComputedStyle(video);
+        return rect.width > 0 && rect.height > 0 && style.display !== "none" && style.visibility !== "hidden";
+      })
+      .sort((a, b) => {
+        const ar = a.getBoundingClientRect();
+        const br = b.getBoundingClientRect();
+        return br.width * br.height - ar.width * ar.height;
+      })[0] || null;
+  }
+
+  // 기억한 속도를 새 영상에 한 번 적용한다. 그 뒤 사용자가 바꾼 속도를 덮어쓰지 않는다.
+  // 치지직이 재생 시작 직후 속도를 1로 되돌리므로(실측) 잠시 동안은 되돌림을 다시 맞춘다.
+  function applyRememberedSpeed(player) {
+    if (!vodSpeedRemember || vodSpeedRate == null || !player || isSpeedAdVisible()) return;
+    const video = speedTargetVideo(player);
+    // 속도 0 은 치지직이 재생을 붙잡아 둔 상태다(실측). 끝나면 다시 온다.
+    if (!video || video.playbackRate === 0) return;
+    if (vodSpeedAppliedVideo === video && vodSpeedAppliedPath === location.pathname) return;
+    vodSpeedAppliedVideo = video;
+    vodSpeedAppliedPath = location.pathname;
+    if (Math.abs(video.playbackRate - vodSpeedRate) >= 0.001) setPlaybackRate(findCorePlayer(), video, vodSpeedRate);
+    const until = performance.now() + SPEED_REAPPLY_WINDOW_MS;
+    const reapply = () => {
+      if (performance.now() > until || vodSpeedAppliedVideo !== video) {
+        video.removeEventListener("ratechange", reapply);
+        return;
+      }
+      if (!vodSpeedRemember || vodSpeedRate == null || video.playbackRate === 0 || isSpeedAdVisible()) return;
+      if (Math.abs(video.playbackRate - vodSpeedRate) >= 0.001) setPlaybackRate(findCorePlayer(), video, vodSpeedRate);
+    };
+    video.addEventListener("ratechange", reapply);
+    syncSpeedButton();
+  }
+
+  // 영상을 불러오는 동안에는 DOM 이 바뀌지 않아 틱이 오지 않는다. 영상 쪽 이벤트로도 시도한다.
+  const speedWatchedVideos = new WeakSet();
+  function watchSpeedVideos(player) {
+    for (const video of player.querySelectorAll("video")) {
+      if (speedWatchedVideos.has(video)) continue;
+      speedWatchedVideos.add(video);
+      for (const type of ["loadedmetadata", "playing", "ratechange"]) {
+        video.addEventListener(type, () => {
+          if (isVodSeekPage() && !featureFlags.speedButton) applyRememberedSpeed(findPlayer());
+          if (type === "ratechange") syncSpeedButton();
+        });
+      }
+    }
   }
 
   function createSpeedButton() {
@@ -10353,16 +10505,8 @@
       resetPlaybackSpeed();
       btn.blur();
     });
-    // 버튼 위 휠로도 단계 이동(믹서 버튼과 같은 조작감).
-    btn.addEventListener(
-      "wheel",
-      (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        stepPlaybackSpeed(e.deltaY < 0 ? 1 : -1);
-      },
-      { passive: false },
-    );
+    // 버튼 위 휠로도 조절(믹서 버튼과 같은 조작감). 단위는 설정을 따른다.
+    btn.addEventListener("wheel", onSpeedWheel, { passive: false });
     return btn;
   }
 
@@ -10380,6 +10524,12 @@
     btn.setAttribute("aria-label", tip);
     const tooltip = btn.querySelector(".pzp-button__tooltip");
     if (tooltip) tooltip.textContent = tip;
+    btn.closest(`.${SPEED_CONTROL_CLASS}`)?.classList.toggle("has-panel", vodSpeedPanel);
+    const value = document.querySelector(".cheese-speed-panel-value");
+    if (value) value.textContent = text;
+    document.querySelectorAll("[data-speed-fine]").forEach((button) => {
+      button.disabled = Number(button.dataset.speedFine) > 0 ? rate >= SPEED_MAX - 0.001 : rate <= SPEED_MIN + 0.001;
+    });
   }
 
   function ensureSpeedButton() {
@@ -10403,6 +10553,17 @@
       wrap = document.createElement("div");
       wrap.className = SPEED_CONTROL_CLASS;
       wrap.appendChild(createSpeedButton());
+      wrap.appendChild(createSpeedPanel());
+      // 버튼 위에 있는 동안 컨트롤 바가 숨지 않게 한다. 숨으면 패널과 버튼이 함께 사라져 조절이 끊긴다.
+      wrap.addEventListener("mouseenter", () => {
+        speedControlHovered = true;
+        keepControlsAlive(true);
+        positionSpeedPanel(wrap);
+      });
+      wrap.addEventListener("mouseleave", () => {
+        speedControlHovered = false;
+        keepControlsAlive(false);
+      });
     }
     if (wrap.parentElement !== controls) {
       const anchor =
@@ -10411,10 +10572,16 @@
         controls.firstChild;
       controls.insertBefore(wrap, insertAnchorFor(controls, "speed", anchor));
     }
+    watchSpeedVideos(player);
+    applyRememberedSpeed(player);
     syncSpeedButton();
   }
 
   function removeSpeedButton() {
+    if (speedControlHovered) {
+      speedControlHovered = false;
+      keepControlsAlive(false);
+    }
     document
       .querySelectorAll(`.${SPEED_CONTROL_CLASS}`)
       .forEach((b) => b.remove());
@@ -11103,6 +11270,8 @@
   let controlsKeepAlive = false;
   let controlsKeepAliveObserver = null;
   function keepControlsAlive(on) {
+    // 말풍선 시간이 끝나도 재생 속도 버튼 위에 있으면 계속 붙잡는다.
+    if (!on && speedControlHovered) return;
     const player = findPlayer();
     if (!player) return;
     controlsKeepAlive = on;

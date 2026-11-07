@@ -33,7 +33,78 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums; /* 1x ↔ 1.25x 전환 시 폭이 덜 흔들린다 */
   line-height: 1;
+  white-space: nowrap;
   letter-spacing: -0.02em;
+}
+/* 재생 속도 호버 패널: 0.05 단위 − / + . 위쪽 여백은 버튼에서 패널로 옮기는 동안 호버가 끊기지 않게 한다. */
+.cheese-speed-panel {
+  bottom: 100%;
+  display: none;
+  left: 50%;
+  padding-bottom: 8px;
+  position: absolute;
+  transform: translateX(calc(-50% + var(--cheese-speed-panel-shift, 0px)));
+  z-index: 70;
+}
+.cheese-speed-control.has-panel:hover .cheese-speed-panel,
+.cheese-speed-control.has-panel:focus-within .cheese-speed-panel {
+  display: block;
+}
+/* 패널이 같은 자리에 뜨고 안내 문구도 패널에 있어, 그동안 툴팁은 숨긴다. */
+.cheese-speed-control.has-panel:hover .pzp-button__tooltip,
+.cheese-speed-control.has-panel:focus-within .pzp-button__tooltip {
+  display: none !important;
+}
+.cheese-speed-panel-box {
+  background: rgba(20, 21, 23, 0.94);
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+  color: #fff;
+  padding: 6px 8px;
+  white-space: nowrap;
+}
+.cheese-speed-panel-row {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+}
+.cheese-speed-panel-row button {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.12);
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 16px;
+  font-weight: 700;
+  height: 26px;
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
+  width: 26px;
+}
+.cheese-speed-panel-row button:hover:not(:disabled),
+.cheese-speed-panel-row button:focus-visible {
+  background: rgba(255, 255, 255, 0.24);
+}
+.cheese-speed-panel-row button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+.cheese-speed-panel-value {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 48px;
+  text-align: center;
+}
+.cheese-speed-panel-hint {
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 11px;
+  margin-top: 4px;
+  text-align: center;
 }
 /* 1배속이 아닐 때만 강조 — 평소에는 다른 버튼과 같은 톤으로 둔다. */
 .cheese-speed-button.is-active {

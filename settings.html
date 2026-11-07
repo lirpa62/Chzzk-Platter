@@ -3609,7 +3609,7 @@
                     ><span class="settings-desc-points"
                       ><span
                         >다시보기 플레이어에 현재 배속을 표시하는 버튼을
-                        추가합니다(기본 켜짐).</span
+                        추가합니다(기본 꺼짐).</span
                       ><span
                         ><b>클릭</b>: 다음 단계(0.25~2배, 치지직과 같은 8단계) ·
                         <b>휠</b>: 조절 · <b>우클릭</b>: 1배속 복귀. 설정 메뉴를
@@ -3621,6 +3621,50 @@
                 </label>
                 <label class="settings-switch">
                   <input type="checkbox" data-vod-speed-button />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="vod-speed-panel">
+                <label>
+                  <span class="settings-item-name">└ 호버 패널</span>
+                  <span class="settings-item-desc"
+                    >버튼에 마우스를 올리면 <b>− / +</b> 패널을 띄워 0.05배씩
+                    조절합니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-vod-speed-panel />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item settings-item-stacked" data-new-feature="vod-speed-wheel-step">
+                <div>
+                  <span class="settings-item-name">└ 휠 조절 단위</span>
+                  <span class="settings-item-desc"
+                    >버튼과 패널 위에서 휠을 돌릴 때 바뀌는 폭입니다.</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-2"
+                  data-vod-speed-wheel-step
+                  role="radiogroup"
+                  aria-label="재생 속도 휠 조절 단위"
+                  style="margin-top: 6px; width: 100%"
+                >
+                  <button type="button" class="settings-segmented-btn" data-vod-speed-wheel-step-value="preset" role="radio" aria-checked="true">치지직 단계</button>
+                  <button type="button" class="settings-segmented-btn" data-vod-speed-wheel-step-value="fine" role="radio" aria-checked="false">0.05배</button>
+                </div>
+              </li>
+              <li class="settings-item" data-new-feature="vod-speed-remember">
+                <label>
+                  <span class="settings-item-name">└ 재생 속도 기억</span>
+                  <span class="settings-item-desc"
+                    >재생 속도 버튼으로 고른 속도를 다음 다시보기에도 적용합니다.
+                    멀티뷰에는 적용하지 않습니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-vod-speed-remember />
                   <i aria-hidden="true"></i>
                 </label>
               </li>

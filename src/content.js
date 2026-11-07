@@ -836,6 +836,15 @@
   const LIVE_SEEK_BAR_BOTTOM_MIN = 35;
   const LIVE_SEEK_BAR_BOTTOM_MAX = 445;
   let liveSeekBarBottom = LIVE_SEEK_BAR_BOTTOM_DEFAULT;
+  // 다시보기 재생 속도: 휠 단위(preset 기본 | fine 0.05)·기억(기본 끔)·기억한 속도.
+  const VOD_SPEED_WHEEL_STEP_KEY = "cheeseVodSpeedWheelStep";
+  const VOD_SPEED_PANEL_KEY = "cheeseVodSpeedPanel";
+  let vodSpeedPanel = true;
+  const VOD_SPEED_REMEMBER_KEY = "cheeseVodSpeedRemember";
+  const VOD_SPEED_RATE_KEY = "cheeseVodSpeedRate";
+  let vodSpeedWheelStep = "preset";
+  let vodSpeedRemember = false;
+  let vodSpeedRate = null;
   function normalizeLiveSeekBarBottom(value) {
     // ⚠ null/"" 은 Number() 가 0 으로 바꿔 버려 min(35)로 눌린다. 미설정은 기본값으로.
     if (value == null || value === "") return LIVE_SEEK_BAR_BOTTOM_DEFAULT;
@@ -38889,7 +38898,7 @@ html.cheese-sidebar-resizing div#layout-body {
         ),
       ];
       const last = otherGroups[otherGroups.length - 1];
-      if (last) last.after(draggedGroupEl);
+      if (last && last.nextElementSibling !== draggedGroupEl) last.after(draggedGroupEl);
     };
 
     const clearDragState = () => {
@@ -55730,6 +55739,11 @@ html.cheese-sidebar-resizing div#layout-body {
         liveRewindRestricted: currentLiveRewindRestricted(),
         liveStallRecovery, // 라이브 멈춤 자동 복구(전역)
         liveSeekBarBottom, // 되감기 바 하단 여백(px)
+        vodSpeedWheelStep, // 재생 속도 버튼 휠 단위
+        vodSpeedPanel, // 재생 속도 호버 패널
+        // ⚠ 멀티뷰 칸에는 기억한 속도를 적용하지 않는다. 칸마다 속도가 달라지면 다시보기 싱크가 흐트러진다.
+        vodSpeedRemember: vodSpeedRemember && !IS_MULTIVIEW_FRAME,
+        vodSpeedRate,
         volumePct, // 볼륨 조절 % 표시(전역)
         wheelVolume, // 영상 위 휠로 볼륨 조절(전역)
         wheelVolumeRightClick, // 우클릭+휠일 때만 볼륨 조절
@@ -55810,6 +55824,10 @@ html.cheese-sidebar-resizing div#layout-body {
     LIVE_SEEK_BAR_KEY,
     LIVE_STALL_RECOVERY_KEY,
     LIVE_SEEK_BAR_BOTTOM_KEY,
+    VOD_SPEED_WHEEL_STEP_KEY,
+    VOD_SPEED_PANEL_KEY,
+    VOD_SPEED_REMEMBER_KEY,
+    VOD_SPEED_RATE_KEY,
     PIP_CHAT_HEIGHT_KEY,
     PIP_LAYOUT_KEY,
     PLAYER_DISABLE_HIDDEN_KEY,
@@ -56125,6 +56143,10 @@ html.cheese-sidebar-resizing div#layout-body {
       liveSeekBarBottom = normalizeLiveSeekBarBottom(
         data?.[LIVE_SEEK_BAR_BOTTOM_KEY],
       );
+      vodSpeedWheelStep = data?.[VOD_SPEED_WHEEL_STEP_KEY] === "fine" ? "fine" : "preset";
+      vodSpeedPanel = data?.[VOD_SPEED_PANEL_KEY] !== false;
+      vodSpeedRemember = data?.[VOD_SPEED_REMEMBER_KEY] === true;
+      vodSpeedRate = data?.[VOD_SPEED_RATE_KEY] ?? null;
       pipChatHeight = normalizePipChatHeight(data?.[PIP_CHAT_HEIGHT_KEY]);
       pipLayout = normalizePipLayout(data?.[PIP_LAYOUT_KEY]);
       // 미설정=기본 ON(기존 동작: 숨김이 기능까지 끔)
@@ -56401,6 +56423,16 @@ html.cheese-sidebar-resizing div#layout-body {
           changes[LIVE_SEEK_BAR_BOTTOM_KEY].newValue,
         );
         broadcastFeatureFlags(); // MAIN world(audioMixer.js)에 즉시 반영
+      }
+      if (changes[VOD_SPEED_PANEL_KEY]) {
+        vodSpeedPanel = changes[VOD_SPEED_PANEL_KEY].newValue !== false;
+        broadcastFeatureFlags();
+      }
+      if (changes[VOD_SPEED_WHEEL_STEP_KEY] || changes[VOD_SPEED_REMEMBER_KEY] || changes[VOD_SPEED_RATE_KEY]) {
+        if (changes[VOD_SPEED_WHEEL_STEP_KEY]) vodSpeedWheelStep = changes[VOD_SPEED_WHEEL_STEP_KEY].newValue === "fine" ? "fine" : "preset";
+        if (changes[VOD_SPEED_REMEMBER_KEY]) vodSpeedRemember = changes[VOD_SPEED_REMEMBER_KEY].newValue === true;
+        if (changes[VOD_SPEED_RATE_KEY]) vodSpeedRate = changes[VOD_SPEED_RATE_KEY].newValue ?? null;
+        broadcastFeatureFlags();
       }
       if (changes[LIVE_SEEK_BAR_KEY]) {
         liveSeekBar = changes[LIVE_SEEK_BAR_KEY].newValue === true;
@@ -59252,6 +59284,19 @@ html.cheese-sidebar-resizing div#layout-body {
       );
     } catch {}
   }
+
+  // 재생 속도 기억: MAIN world 는 chrome.storage 를 못 쓴다.
+  window.addEventListener("message", (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (data?.source !== "cheese-vod-speed" || data.type !== "save" || !vodSpeedRemember) return;
+    const rate = Number(data.rate);
+    if (!Number.isFinite(rate) || rate < 0.25 || rate > 2) return;
+    vodSpeedRate = rate;
+    try {
+      chrome.storage?.local?.set({ [VOD_SPEED_RATE_KEY]: rate });
+    } catch {}
+  });
 
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;
