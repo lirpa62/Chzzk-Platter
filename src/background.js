@@ -2592,9 +2592,90 @@ function getTimestampCandidatePriority(candidate) {
 }
 
 function extractTimestampDescriptions(content) {
-  return String(content || "")
+  const lines = String(content || "")
     .split(/\r?\n/)
-    .flatMap((line) => extractTimestampDescriptionsFromLine(line));
+    .map((line) => line.trim());
+  const parsed = lines.map((line) => extractTimestampDescriptionsFromLine(line));
+  const labels = findSeparateLineLabels(lines, parsed);
+  const headers = findBlockHeaders(lines, parsed);
+  return parsed.flatMap((items, index) => {
+    const label = labels[index];
+    const header = headers[index];
+    return items.map((item) => {
+      const description =
+        normalizeTimestampDescription(item.description) ||
+        normalizeTimestampDescription(label);
+      if (!header || !description || description === header) {
+        return { ...item, description };
+      }
+      return { ...item, description: `${header} · ${description}` };
+    });
+  });
+}
+
+// 빈 줄로 나눈 묶음마다 제목을 단 댓글("1경기\n00:37:17 - 00:45:57 노틸러스\n
+// 01:25:14 결과")은 '결과'처럼 같은 설명이 여러 번 나와 구분이 안 되므로 묶음 제목을
+// 앞에 붙인다. 묶음 첫 줄이 짧은 글이고 바로 다음 줄이 설명 달린 시간 줄일 때만
+// 제목으로 보고, 그런 묶음이 2개 이상일 때만 쓴다('타임라인' 한 줄 머리말은 붙이지 않음).
+const TIMESTAMP_BLOCK_HEADER_MAX_LENGTH = 20;
+
+function findBlockHeaders(lines, parsed) {
+  const kinds = getTimestampLineKinds(lines, parsed);
+  const headers = lines.map(() => "");
+  const blocks = [];
+  let start = -1;
+  kinds.concat("blank").forEach((kind, index) => {
+    if (kind !== "blank" && start < 0) start = index;
+    if (kind === "blank" && start >= 0) {
+      blocks.push([start, index]);
+      start = -1;
+    }
+  });
+  const headed = blocks
+    .map(([from, to]) => ({
+      from,
+      to,
+      title: normalizeTimestampDescription(lines[from]),
+    }))
+    .filter(
+      ({ from, to, title }) =>
+        kinds[from] === "text" &&
+        from + 1 < to &&
+        kinds[from + 1] === "described" &&
+        title &&
+        [...title].length <= TIMESTAMP_BLOCK_HEADER_MAX_LENGTH,
+    );
+  if (headed.length < 2) return headers;
+  headed.forEach(({ from, to, title }) => {
+    for (let index = from + 1; index < to; index += 1) headers[index] = title;
+  });
+  return headers;
+}
+
+function getTimestampLineKinds(lines, parsed) {
+  return lines.map((line, index) => {
+    if (!line) return "blank";
+    const items = parsed[index];
+    if (!items.length) return "text";
+    return items.every((item) => !normalizeTimestampDescription(item.description))
+      ? "stamp"
+      : "described";
+  });
+}
+
+// 설명과 시간을 다른 줄에 쓴 댓글("엔더월드 입장\n6:50:52")은 줄 단위 판정으로는
+// 설명이 비므로, 시간만 있는 줄에 바로 붙은 글 줄을 설명으로 쓴다. 설명이 위에
+// 오는지 아래에 오는지는 댓글 전체 모양으로 정한다: 첫 줄이 시간만 있는 줄이고 마지막
+// 줄이 글이면 아래("0:10\n오프닝"), 그 밖에는 위. 빈 줄을 사이에 두면 잇지 않는다.
+function findSeparateLineLabels(lines, parsed) {
+  const kinds = getTimestampLineKinds(lines, parsed);
+  const filled = kinds.filter((kind) => kind !== "blank");
+  const below = filled[0] === "stamp" && filled[filled.length - 1] === "text";
+  return kinds.map((kind, index) => {
+    if (kind !== "stamp") return "";
+    const neighbor = below ? index + 1 : index - 1;
+    return kinds[neighbor] === "text" ? lines[neighbor] : "";
+  });
 }
 
 function extractTimestampDescriptionsFromLine(line) {
@@ -2646,7 +2727,7 @@ function extractTimestampDescriptionsFromLine(line) {
   );
   const labelBefore = Boolean(firstPrefix) && !lastSuffix;
 
-  return timestampMatches.map((match, index) => {
+  const items = timestampMatches.map((match, index) => {
     const timestamp = match[0];
     const { start, end, prevEnd, nextStart } = segmentBounds[index];
     const description = labelBefore
@@ -2663,6 +2744,21 @@ function extractTimestampDescriptionsFromLine(line) {
       description,
     };
   });
+
+  // "00:37:17 - 00:45:57 노틸러스"처럼 구간을 적으면 설명이 한쪽 끝에만 붙으므로
+  // 두 시간이 같은 설명을 쓴다.
+  if (
+    items.length === 2 &&
+    /^\s*[-–—~〜～]\s*$/u.test(
+      trimmedLine.slice(segmentBounds[0].end, segmentBounds[1].start),
+    )
+  ) {
+    const shared =
+      items.find((item) => normalizeTimestampDescription(item.description))
+        ?.description || "";
+    return items.map((item) => ({ ...item, description: shared }));
+  }
+  return items;
 }
 
 // 타임스탬프 '앞'에 오는 레이블(오프닝스킵 02:22)을 추출한다. 이전 타임스탬프 끝
@@ -2719,7 +2815,7 @@ function trimTimestampSegmentDescription(
 function normalizeTimestampDescription(description) {
   const text = String(description || "")
     .replace(
-      /^[\s\-–—_:|/.,~·▶▷\])}>\u3009\u300b\u300d\u300f\u3011\uff09\uff3d\uff5d]+/u,
+      /^[\s\-–—_:|/.,~·▶▷*※•#└├┗┣\])}>\u3009\u300b\u300d\u300f\u3011\uff09\uff3d\uff5d]+/u,
       "",
     )
     .replace(/\s+/g, " ")
