@@ -2725,7 +2725,10 @@ function extractTimestampDescriptionsFromLine(line) {
     last.end - last.start,
     last.nextStart,
   );
-  const labelBefore = Boolean(firstPrefix) && !lastSuffix;
+  // "(질문 1:28:14)" 의 끝 ')' 처럼 괄호·구분자만 남은 뒤쪽은 설명이 없는 것으로 본다.
+  const labelBefore =
+    Boolean(normalizeTimestampDescription(firstPrefix)) &&
+    !normalizeTimestampDescription(lastSuffix);
 
   const items = timestampMatches.map((match, index) => {
     const timestamp = match[0];
@@ -2765,11 +2768,49 @@ function extractTimestampDescriptionsFromLine(line) {
 // (prevEnd)부터 이 타임스탬프 시작(timestampIndex)까지의 텍스트에서 앞뒤 구분자를
 // 정리한다.
 function trimTimestampPrefixDescription(line, prevEnd, timestampIndex) {
-  let description = line.slice(prevEnd, timestampIndex);
-  // 앞쪽 구분자/여는 괄호 제거, 뒤쪽(타임스탬프 바로 앞) 구분자 제거.
-  return description
-    .replace(/^[\s\-–—_:|/.,~·▶▷([{<〈《「『【（［｛]+/u, "")
-    .replace(/[\s\-–—_:|/.,~·)\]}>〉》」』】）］｝]+$/u, "");
+  const pairs = {
+    "(": ")",
+    "[": "]",
+    "{": "}",
+    "<": ">",
+    "〈": "〉",
+    "《": "》",
+    "「": "」",
+    "『": "』",
+    "【": "】",
+    "（": "）",
+    "［": "］",
+    "｛": "｝",
+  };
+  const openers = Object.fromEntries(
+    Object.entries(pairs).map(([open, close]) => [close, open]),
+  );
+  const count = (text, char) => text.split(char).length - 1;
+  let text = line.slice(prevEnd, timestampIndex);
+  // 앞쪽 구분자·닫는 괄호와 뒤쪽 구분자·여는 괄호는 떼고, 앞의 여는 괄호와 뒤의 닫는
+  // 괄호는 짝이 없을 때만 뗀다. "6번째판(막판) 6:12:41" 의 ')' 는 설명의 일부다.
+  for (let guard = 0; guard < 8; guard += 1) {
+    const before = text;
+    text = text
+      .replace(/^[\s\-–—_:|/.,~·▶▷)\]}>〉》」』】）］｝]+/u, "")
+      .replace(/[\s\-–—_:|/.,~·([{<〈《「『【（［｛]+$/u, "");
+    const head = text[0];
+    const tail = text[text.length - 1];
+    if (pairs[head] && count(text, pairs[head]) < count(text, head)) {
+      text = text.slice(1);
+    } else if (openers[tail] && count(text, openers[tail]) < count(text, tail)) {
+      text = text.slice(0, -1);
+    } else if (
+      pairs[head] === tail &&
+      text.length > 2 &&
+      !/[([{<〈《「『【（［｛)\]}>〉》」』】）］｝]/u.test(text.slice(1, -1))
+    ) {
+      // "[오프닝] 02:22" 처럼 통째로 감싼 이름은 괄호를 벗긴다.
+      text = text.slice(1, -1);
+    }
+    if (text === before) break;
+  }
+  return text;
 }
 
 function isTimestampListLine(line) {
