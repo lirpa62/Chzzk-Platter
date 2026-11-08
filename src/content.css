@@ -2868,7 +2868,8 @@ html.cheese-channel-live-profile-custom
   display: inline-flex;
 }
 
-.cheese-search-comment-timestamp-panel {
+.cheese-search-comment-timestamp-panel,
+.cheese-search-comment-marker-group-popover {
   background: rgb(31 39 56 / 96%);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 10px;
@@ -3280,6 +3281,54 @@ html.cheese-channel-live-profile-custom
   outline: 0;
 }
 
+/* 겹치는 마커를 묶은 점: 조금 더 크고 개수를 적는다. 가운데 높이는 하나짜리 점과 같다
+   (하나짜리 점은 8px + 테두리 2px×2 = 12px, top 5px → 가운데 11px). */
+.cheese-search-comment-marker.is-group .cheese-search-comment-marker-dot {
+  align-items: center;
+  /* 하나짜리 점은 currentColor(초록)로 칠한다. 숫자색을 어둡게 바꾸므로 배경은 직접. */
+  background: #25df97;
+  box-sizing: border-box;
+  color: #0d2219;
+  display: flex;
+  font-size: 8px;
+  font-weight: 900;
+  height: 14px;
+  justify-content: center;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  min-width: 14px;
+  padding: 0 2px;
+  top: 4px;
+  width: auto;
+}
+
+/* 묶음 목록: 재생바 위 묶음 점에 맞춰 띄운다(위치·최대 높이는 JS). */
+.cheese-search-comment-marker-group-popover {
+  width: min(300px, calc(100% - 16px));
+}
+
+.cheese-search-comment-marker-group-popover .cheese-search-comment-panel-head {
+  padding: 10px 11px 10px 13px;
+}
+
+.cheese-search-comment-marker-group-popover .cheese-search-comment-panel-head strong {
+  font-size: 13px;
+}
+
+.cheese-search-comment-marker-group-popover .cheese-search-comment-panel-head em {
+  color: rgba(255, 255, 255, 0.58);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cheese-search-comment-marker-group-popover .cheese-search-comment-panel-list {
+  max-height: calc(
+    var(--cheese-search-comment-panel-max-height, 360px) - 46px
+  );
+}
+
 .pzp-pc__seeking-preview:has(.cheese-search-comment-preview-tooltip)
   .pzp-seeking-preview__description {
   overflow: visible;
@@ -3359,6 +3408,18 @@ html.cheese-vod-portrait
   font-size: 11px;
   font-style: normal;
   font-weight: 600;
+}
+
+/* 묶음 툴팁은 항목을 한 줄씩만(높이를 하나짜리 툴팁 이하로 묶어 둔다). */
+.cheese-search-comment-preview-tooltip.is-group
+  .cheese-search-comment-preview-tooltip-line {
+  -webkit-line-clamp: 1;
+}
+
+.cheese-search-comment-preview-tooltip-line em {
+  color: #25df97;
+  font-style: normal;
+  font-weight: 800;
 }
 
 .cheese-search-scroll-top {

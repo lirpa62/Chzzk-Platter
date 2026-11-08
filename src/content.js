@@ -673,6 +673,17 @@
   const VIDEO_COMMENT_PANEL_CLASS = "cheese-search-comment-timestamp-panel";
   const VIDEO_COMMENT_PREVIEW_TOOLTIP_CLASS =
     "cheese-search-comment-preview-tooltip";
+  // 재생바에서 겹치는 마커를 묶은 마커와, 누르면 뜨는 묶음 목록.
+  const VIDEO_COMMENT_MARKER_GROUP_POPOVER_CLASS =
+    "cheese-search-comment-marker-group-popover";
+  // 이웃 마커가 이 거리(px) 안이면 같은 묶음, 묶음 폭은 최대 이만큼(px).
+  const COMMENT_MARKER_GROUP_GAP_PX = 12;
+  const COMMENT_MARKER_GROUP_MAX_SPAN_PX = 48;
+  // 묶음 툴팁은 썸네일 위에 붙으므로 줄 수를 정해 둔다(나머지는 팝오버에서).
+  const COMMENT_MARKER_GROUP_TOOLTIP_LINES = 4;
+  const COMMENT_MARKER_GROUP_POPOVER_MAX_HEIGHT_PX = 360;
+  const COMMENT_MARKER_GROUP_POPOVER_MIN_HEIGHT_PX = 96;
+  const COMMENT_MARKER_GROUP_POPOVER_GAP_PX = 10;
   const COMMENT_BUTTON_INSERT_COOLDOWN_MS = 2000;
   // 채팅 리캡 조회 버튼/패널(댓글 타임스탬프와 같은 팝오버 형태, 별도 버튼).
   const RECAP_BUTTON_CLASS = "cheese-chat-recap-button";
@@ -2838,7 +2849,22 @@
     markersEnabled: true,
     // 댓글 타임스탬프 기능 전체 활성 여부(우클릭 메뉴 토글, 전역 설정 캐시). 디폴트 ON.
     featureEnabled: true,
+    // 재생바에 그린 묶음(마커 배열의 배열, 하나짜리 포함)과 폭 변화 감시.
+    groups: [],
+    layerResizeObserver: null,
+    layerObservedHost: null,
+    layerObservedWidth: 0,
+    groupPopoverIndex: -1,
+    groupCloseTimer: 0,
   };
+
+  function hasOpenCommentPopover() {
+    return Boolean(
+      document.querySelector(
+        `.${VIDEO_COMMENT_PANEL_CLASS}, .${VIDEO_COMMENT_MARKER_GROUP_POPOVER_CLASS}`,
+      ),
+    );
+  }
 
   // 치지직은 마우스 비활성 시 플레이어 루트(.pzp-pc)에서 `pzp-pc--controls`
   // 클래스를 제거해 하단 컨트롤을 숨긴다. 패널이 열린 동안 이 클래스를 강제로
@@ -9732,6 +9758,11 @@
       .querySelectorAll(`.${VIDEO_COMMENT_BUTTON_CLASS}`)
       .forEach((button) => button.remove());
     closeCommentTimestampPanel();
+    closeCommentMarkerGroupPopover();
+    commentMarkerState.layerResizeObserver?.disconnect();
+    commentMarkerState.layerResizeObserver = null;
+    commentMarkerState.layerObservedHost = null;
+    commentMarkerState.groups = [];
     commentMarkerState.markers = [];
     commentMarkerState.loadingVideoNo = "";
     commentMarkerState.renderedSignature = "";
@@ -9950,7 +9981,7 @@
     if (!menu) return;
     menu.remove();
     // 패널이 닫혀 있으면 컨트롤 유지 해제(패널이 잡고 있으면 그대로 둠).
-    if (!document.querySelector(`.${VIDEO_COMMENT_PANEL_CLASS}`)) {
+    if (!hasOpenCommentPopover()) {
       releaseCommentPanelControlsVisible();
     }
   }
@@ -9995,7 +10026,7 @@
     document
       .querySelector(`.${VIDEO_COMMENT_BUTTON_CLASS}`)
       ?.setAttribute("aria-expanded", "false");
-    if (!document.querySelector(`.${VIDEO_COMMENT_PANEL_CLASS}`)) {
+    if (!hasOpenCommentPopover()) {
       releaseCommentPanelControlsVisible();
     }
   }
@@ -10325,6 +10356,11 @@
     //   closest() 가 null 이 된다(실측: 구간 요약의 검색 버튼). 그러면 '안을
     //   눌렀는데 바깥' 으로 판정해 방금 연 화면을 닫는다. 경로로 본다.
     if (eventPathContains(event, `.${VIDEO_COMMENT_PANEL_CLASS}`)) return;
+    if (
+      eventPathContains(event, `.${VIDEO_COMMENT_MARKER_GROUP_POPOVER_CLASS}`)
+    ) {
+      return;
+    }
     if (button) return;
     closeCommentTimestampPanel();
     closeChatRecapPanel();
@@ -10366,6 +10402,7 @@
       document
         .querySelectorAll(`.${VIDEO_COMMENT_MARKER_LAYER_CLASS}`)
         .forEach((layer) => layer.remove());
+      closeCommentMarkerGroupPopover();
       return;
     }
 
@@ -10398,15 +10435,23 @@
     // 레이어 부착처: wrap 루트(전체 폭) 우선, 없으면 기존처럼 첫 세그.
     const layerHost = sliderRoot || slider;
 
-    const markers = commentMarkerState.markers.filter(
-      (marker) =>
-        Number.isFinite(Number(marker?.seconds)) &&
-        Number(marker.seconds) > 0 &&
-        Number(marker.seconds) < duration,
-    );
+    const markers = commentMarkerState.markers
+      .filter(
+        (marker) =>
+          Number.isFinite(Number(marker?.seconds)) &&
+          Number(marker.seconds) > 0 &&
+          Number(marker.seconds) < duration,
+      )
+      .sort((a, b) => Number(a.seconds) - Number(b.seconds));
+    // 겹치는 마커는 재생바 폭(px) 기준으로 묶는다. 전체 화면·창 크기로 폭이 바뀌면
+    // 다시 묶어야 하므로 폭을 서명에 넣고, 폭 변화를 지켜본다.
+    observeCommentMarkerLayerHost(layerHost);
+    const width = Math.round(layerHost.getBoundingClientRect().width);
+    const groups = groupCommentMarkersByPixel(markers, duration, width);
     const signature = [
       videoNo,
       Math.floor(duration),
+      width,
       markers
         .map((marker) => `${marker.seconds}:${marker.comments?.length || 0}`)
         .join(","),
@@ -10426,16 +10471,72 @@
     }
 
     layer.dataset.signature = signature;
-    layer.innerHTML = markers
-      .map((marker) => renderCommentMarker(marker, duration))
+    // 자리가 바뀌므로 열어 둔 묶음 목록은 닫는다.
+    closeCommentMarkerGroupPopover();
+    commentMarkerState.groups = groups;
+    layer.innerHTML = groups
+      .map((group, index) =>
+        group.length > 1
+          ? renderCommentMarkerGroup(group, index, duration)
+          : renderCommentMarker(group[0], duration),
+      )
       .join("");
     layer.querySelectorAll(VIDEO_COMMENT_MARKER_SELECTOR).forEach((marker) => {
+      if (marker.dataset.groupIndex) {
+        // 묶음은 눌러도 그 자리로 옮기지 않고 목록만 연다 → 재생바가 누름을 받아
+        // 탐색을 시작하지 않게 한다.
+        marker.addEventListener("pointerdown", stopCommentMarkerGroupPress);
+        marker.addEventListener("mousedown", stopCommentMarkerGroupPress);
+      }
       marker.addEventListener("click", handleCommentMarkerClick);
       marker.addEventListener("pointerenter", handleCommentMarkerPreviewShow);
       marker.addEventListener("pointerleave", handleCommentMarkerPreviewHide);
       marker.addEventListener("focus", handleCommentMarkerPreviewShow);
       marker.addEventListener("blur", handleCommentMarkerPreviewHide);
     });
+  }
+
+  // 시간순 마커를 화면 거리로 묶는다. 바로 앞 마커와 GAP 안이면 같은 묶음에 잇되, 묶음
+  // 폭이 MAX_SPAN 을 넘으면 새 묶음을 연다(촘촘한 영상에서 한 덩어리가 되지 않게).
+  // 묶음 점은 첫·끝의 가운데에 그리므로, 이웃 묶음의 점끼리도 GAP 이상 떨어진다.
+  function groupCommentMarkersByPixel(markers, duration, width) {
+    const groups = [];
+    if (!(duration > 0)) return groups;
+    const scale = width > 0 ? width / duration : 0;
+    markers.forEach((marker) => {
+      const x = Number(marker.seconds) * scale;
+      const group = groups[groups.length - 1];
+      if (
+        scale &&
+        group &&
+        x - group.lastX < COMMENT_MARKER_GROUP_GAP_PX &&
+        x - group.firstX <= COMMENT_MARKER_GROUP_MAX_SPAN_PX
+      ) {
+        group.markers.push(marker);
+        group.lastX = x;
+        return;
+      }
+      groups.push({ markers: [marker], firstX: x, lastX: x });
+    });
+    return groups.map((group) => group.markers);
+  }
+
+  function observeCommentMarkerLayerHost(host) {
+    if (typeof ResizeObserver !== "function") return;
+    if (commentMarkerState.layerObservedHost === host) return;
+    commentMarkerState.layerResizeObserver?.disconnect();
+    commentMarkerState.layerObservedHost = host;
+    commentMarkerState.layerObservedWidth = Math.round(
+      host.getBoundingClientRect().width,
+    );
+    const observer = new ResizeObserver(() => {
+      const width = Math.round(host.getBoundingClientRect().width);
+      if (width === commentMarkerState.layerObservedWidth) return;
+      commentMarkerState.layerObservedWidth = width;
+      scheduleCommentMarkerRender(150);
+    });
+    observer.observe(host);
+    commentMarkerState.layerResizeObserver = observer;
   }
 
   function retryCommentMarkerRender() {
@@ -12709,9 +12810,44 @@
   `;
   }
 
+  function renderCommentMarkerGroup(group, index, duration) {
+    const first = Number(group[0].seconds);
+    const last = Number(group[group.length - 1].seconds);
+    const percent = Math.max(
+      0,
+      Math.min(100, ((first + last) / 2 / duration) * 100),
+    );
+    const range = formatCommentMarkerGroupRange(group);
+    const count = group.length > 99 ? "99+" : String(group.length);
+    return `
+    <button type="button" class="cheese-search-comment-marker is-group" style="left:${percent}%" data-seconds="${escapeAttribute(first)}" data-group-index="${index}" aria-haspopup="dialog" aria-expanded="false" aria-label="${escapeAttribute(
+      `${range} 댓글 타임스탬프 ${group.length}개`,
+    )}">
+      <span class="cheese-search-comment-marker-dot" aria-hidden="true">${count}</span>
+    </button>
+  `;
+  }
+
+  function formatCommentMarkerGroupRange(group) {
+    const label = (marker) =>
+      marker.timeLabel || formatSeconds(Number(marker.seconds));
+    return `${label(group[0])} ~ ${label(group[group.length - 1])}`;
+  }
+
+  // 툴팁 열쇠: 묶음은 'g번호', 하나짜리는 초.
+  function getCommentMarkerPreviewKey(markerElement) {
+    const groupIndex = markerElement?.dataset?.groupIndex;
+    if (groupIndex) return `g${groupIndex}`;
+    return markerElement?.dataset?.seconds || "";
+  }
+
+  function stopCommentMarkerGroupPress(event) {
+    event.stopPropagation();
+  }
+
   function handleCommentMarkerPreviewShow(event) {
     const markerElement = event.currentTarget;
-    const seconds = markerElement?.dataset?.seconds || "";
+    const seconds = getCommentMarkerPreviewKey(markerElement);
     if (!seconds) return;
     commentMarkerState.activePreviewSeconds = seconds;
     // 매 enter 마다 제거→재생성하면 마커 위를 스칠 때 DOM churn 으로 스타일 재계산이
@@ -12720,7 +12856,7 @@
   }
 
   function handleCommentMarkerPreviewHide(event) {
-    const seconds = event.currentTarget?.dataset?.seconds || "";
+    const seconds = getCommentMarkerPreviewKey(event.currentTarget);
     if (commentMarkerState.activePreviewSeconds !== seconds) return;
     commentMarkerState.activePreviewSeconds = "";
     clearCommentMarkerPreviewTooltipTimer();
@@ -12747,8 +12883,9 @@
       return;
     }
 
-    const marker = findCommentTimestampMarkerBySeconds(seconds);
-    if (!marker) return;
+    const inner = buildCommentMarkerPreviewInnerByKey(seconds);
+    if (!inner) return;
+    const isGroup = String(seconds).startsWith("g");
 
     // 기존 툴팁 재사용: 같은 마커면 그대로, 다른 마커면 내용만 교체(노드 재생성 없음).
     const existing = description.querySelector(
@@ -12757,13 +12894,14 @@
     if (existing) {
       if (existing.dataset.seconds !== String(seconds)) {
         existing.dataset.seconds = String(seconds);
-        existing.innerHTML = buildCommentMarkerPreviewInner(marker);
+        existing.classList.toggle("is-group", isGroup);
+        existing.innerHTML = inner;
       }
       return;
     }
     timeElement.insertAdjacentHTML(
       "afterend",
-      buildCommentMarkerPreviewHtml(marker),
+      `<div class="${VIDEO_COMMENT_PREVIEW_TOOLTIP_CLASS}${isGroup ? " is-group" : ""}" role="tooltip">${inner}</div>`,
     );
     const created = description.querySelector(
       `.${VIDEO_COMMENT_PREVIEW_TOOLTIP_CLASS}`,
@@ -12803,9 +12941,182 @@
   `;
   }
 
-  function buildCommentMarkerPreviewHtml(marker) {
-    return `<div class="${VIDEO_COMMENT_PREVIEW_TOOLTIP_CLASS}" role="tooltip">${buildCommentMarkerPreviewInner(marker)}</div>`;
+  function buildCommentMarkerPreviewInnerByKey(key) {
+    const text = String(key || "");
+    if (text.startsWith("g")) {
+      const group = commentMarkerState.groups[Number(text.slice(1))];
+      return group?.length > 1 ? buildCommentMarkerGroupPreviewInner(group) : "";
+    }
+    const marker = findCommentTimestampMarkerBySeconds(text);
+    return marker ? buildCommentMarkerPreviewInner(marker) : "";
   }
+
+  // ⚠ 툴팁은 치지직 썸네일 바로 아래에 붙어 함께 커진다. 묶음이 크다고 다 넣으면
+  //   썸네일과 합쳐 플레이어보다 높아질 수 있어, 정해 둔 줄 수만 한 줄씩 보이고
+  //   나머지는 눌러서 여는 목록(플레이어 안 높이로 제한, 안에서 스크롤)에 맡긴다.
+  function buildCommentMarkerGroupPreviewInner(group) {
+    const shown = group.slice(0, COMMENT_MARKER_GROUP_TOOLTIP_LINES);
+    const rest = group.length - shown.length;
+    return `
+      <strong>${escapeHtml(formatCommentMarkerGroupRange(group))}</strong>
+      ${shown
+        .map((marker) => {
+          const comments = Array.isArray(marker.comments) ? marker.comments : [];
+          const description = comments[0]
+            ? getCommentTimestampDescription(comments[0])
+            : "";
+          const label =
+            marker.timeLabel || formatSeconds(Number(marker.seconds));
+          return `
+            <span class="cheese-search-comment-preview-tooltip-line">
+              <em>${escapeHtml(label)}</em> ${escapeHtml(description)}
+            </span>
+          `;
+        })
+        .join("")}
+      <span class="cheese-search-comment-preview-tooltip-more">${
+        rest > 0 ? `외 ${rest}개 · ` : ""
+      }눌러서 고르기</span>
+  `;
+  }
+
+  function closeCommentMarkerGroupPopover() {
+    if (commentMarkerState.groupCloseTimer) {
+      clearTimeout(commentMarkerState.groupCloseTimer);
+      commentMarkerState.groupCloseTimer = 0;
+    }
+    commentMarkerState.groupPopoverIndex = -1;
+    const popovers = document.querySelectorAll(
+      `.${VIDEO_COMMENT_MARKER_GROUP_POPOVER_CLASS}`,
+    );
+    if (!popovers.length) return;
+    popovers.forEach((popover) => popover.remove());
+    document
+      .querySelectorAll(`${VIDEO_COMMENT_MARKER_SELECTOR}[aria-expanded="true"]`)
+      .forEach((marker) => marker.setAttribute("aria-expanded", "false"));
+    if (!hasOpenCommentPopover()) releaseCommentPanelControlsVisible();
+  }
+
+  function openCommentMarkerGroupPopover(markerElement) {
+    const index = Number(markerElement?.dataset?.groupIndex);
+    const group = commentMarkerState.groups[index];
+    closeCommentMarkerGroupPopover();
+    if (!group || group.length < 2) return;
+    const root = getCommentTimestampPanelRoot(markerElement);
+    if (!root) return;
+    if (getComputedStyle(root).position === "static") {
+      root.style.position = "relative";
+    }
+    root.style.overflow = "visible";
+    const range = formatCommentMarkerGroupRange(group);
+    const popover = document.createElement("div");
+    popover.className = VIDEO_COMMENT_MARKER_GROUP_POPOVER_CLASS;
+    popover.setAttribute("role", "dialog");
+    popover.setAttribute("aria-label", `댓글 타임스탬프 ${range}`);
+    popover.innerHTML = `
+    <div class="cheese-search-comment-panel-head">
+      <strong>${escapeHtml(range)}</strong>
+      <em>${group.length}개</em>
+      <button type="button" data-comment-group-close aria-label="닫기">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
+        </svg>
+      </button>
+    </div>
+    <ol class="cheese-search-comment-panel-list">
+      ${group.map(renderCommentTimestampPanelItem).join("")}
+    </ol>
+  `;
+    popover.addEventListener("click", handleCommentMarkerGroupPopoverClick);
+    root.append(popover);
+    keepCommentPanelControlsVisible(root);
+    positionCommentMarkerGroupPopover(popover, markerElement, root);
+    commentMarkerState.groupPopoverIndex = index;
+    markerElement.setAttribute("aria-expanded", "true");
+  }
+
+  // 묶음 점 바로 위에 띄운다. 높이는 재생바 위 플레이어 안(화면에 보이는 부분) 남은
+  // 높이를 넘지 않게 정하고, 넘치는 목록은 안에서 스크롤한다.
+  function positionCommentMarkerGroupPopover(popover, markerElement, root) {
+    const rootRect = root.getBoundingClientRect();
+    const markerRect = markerElement.getBoundingClientRect();
+    const barRect = (
+      markerElement.closest(".pzp-ui-slider__wrap") || markerElement
+    ).getBoundingClientRect();
+    const anchorTop = Math.min(barRect.top, markerRect.top);
+    const bottom =
+      rootRect.bottom - anchorTop + COMMENT_MARKER_GROUP_POPOVER_GAP_PX;
+    const available =
+      anchorTop -
+      COMMENT_MARKER_GROUP_POPOVER_GAP_PX -
+      Math.max(rootRect.top, 0) -
+      COMMENT_MARKER_GROUP_POPOVER_GAP_PX;
+    const maxHeight = Math.max(
+      COMMENT_MARKER_GROUP_POPOVER_MIN_HEIGHT_PX,
+      Math.min(COMMENT_MARKER_GROUP_POPOVER_MAX_HEIGHT_PX, available),
+    );
+    popover.style.bottom = `${Math.round(bottom)}px`;
+    popover.style.setProperty(
+      "--cheese-search-comment-panel-max-height",
+      `${Math.floor(maxHeight)}px`,
+    );
+    const width = popover.offsetWidth;
+    const center = markerRect.left + markerRect.width / 2 - rootRect.left;
+    const left = Math.max(
+      8,
+      Math.min(center - width / 2, root.clientWidth - width - 8),
+    );
+    popover.style.left = `${Math.round(left)}px`;
+  }
+
+  function handleCommentMarkerGroupPopoverClick(event) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+    if (target.closest("[data-comment-group-close]")) {
+      closeCommentMarkerGroupPopover();
+      return;
+    }
+    const seek = target.closest("[data-comment-marker-seek]");
+    if (!seek) return;
+    seekVideoToCommentTimestamp(Number(seek.dataset.commentMarkerSeek) || 0);
+    // 목록 패널과 같은 '누른 뒤' 설정(닫기/유지/잠시 뒤 닫기)을 따른다.
+    if (commentMarkerState.groupCloseTimer) {
+      clearTimeout(commentMarkerState.groupCloseTimer);
+      commentMarkerState.groupCloseTimer = 0;
+    }
+    if (commentTsClickAction === "keep" || commentTsClickAction === "delay") {
+      event.currentTarget
+        .querySelectorAll("[data-comment-marker-seek].is-current")
+        .forEach((button) => button.classList.remove("is-current"));
+      seek.classList.add("is-current");
+    }
+    if (commentTsClickAction === "keep") return;
+    if (commentTsClickAction === "delay") {
+      const ms = clampCommentTsClickDelay(commentTsClickDelaySec) * 1000;
+      commentMarkerState.groupCloseTimer = window.setTimeout(() => {
+        commentMarkerState.groupCloseTimer = 0;
+        closeCommentMarkerGroupPopover();
+      }, ms);
+      return;
+    }
+    closeCommentMarkerGroupPopover();
+  }
+
+  // 목록 바깥을 누르거나 Esc 면 닫는다. 합성 클릭은 무시한다(자동 갱신 등).
+  // 마커 클릭은 마커가 전파를 막으므로 여기 오지 않는다(마커 쪽에서 처리).
+  document.addEventListener("click", (event) => {
+    if (!event.isTrusted) return;
+    if (!document.querySelector(`.${VIDEO_COMMENT_MARKER_GROUP_POPOVER_CLASS}`)) {
+      return;
+    }
+    if (eventPathContains(event, `.${VIDEO_COMMENT_MARKER_GROUP_POPOVER_CLASS}`)) {
+      return;
+    }
+    closeCommentMarkerGroupPopover();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeCommentMarkerGroupPopover();
+  });
 
   function removeCommentMarkerPreviewTooltip() {
     document
@@ -12826,7 +13137,21 @@
   function handleCommentMarkerClick(event) {
     event.preventDefault();
     event.stopPropagation();
-    const seconds = Number(event.currentTarget.dataset.seconds || 0);
+    const markerElement = event.currentTarget;
+    if (markerElement.dataset.groupIndex) {
+      if (
+        commentMarkerState.groupPopoverIndex ===
+          Number(markerElement.dataset.groupIndex) &&
+        document.querySelector(`.${VIDEO_COMMENT_MARKER_GROUP_POPOVER_CLASS}`)
+      ) {
+        closeCommentMarkerGroupPopover();
+      } else {
+        openCommentMarkerGroupPopover(markerElement);
+      }
+      return;
+    }
+    closeCommentMarkerGroupPopover();
+    const seconds = Number(markerElement.dataset.seconds || 0);
     seekVideoToCommentTimestamp(seconds);
   }
 
@@ -13796,7 +14121,7 @@
     document
       .querySelector(`.${ROLE_CHAT_BUTTON_CLASS}`)
       ?.setAttribute("aria-expanded", "false");
-    if (!document.querySelector(`.${VIDEO_COMMENT_PANEL_CLASS}`)) {
+    if (!hasOpenCommentPopover()) {
       releaseCommentPanelControlsVisible();
     }
   }
@@ -16923,7 +17248,7 @@
     document
       .querySelector(`.${RECAP_BUTTON_CLASS}`)
       ?.setAttribute("aria-expanded", "false");
-    if (!document.querySelector(`.${VIDEO_COMMENT_PANEL_CLASS}`)) {
+    if (!hasOpenCommentPopover()) {
       releaseCommentPanelControlsVisible();
     }
   }
