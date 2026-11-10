@@ -1,0 +1,386 @@
+/* 수신함 '드롭스' 탭.
+   ⚠ 이 문서(game.naver.com/notify)에는 content.css 가 들어오지 않는다. 색은 여기서 정한다.
+   버튼 색은 네이버 게임 프로필 드롭스 화면(보라 강조·흐린 테두리)에 맞춘다. */
+html.cheese-inbox-drops-active,
+html.cheese-inbox-drops-active body,
+html.cheese-inbox-drops-active #root {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 치지직 섹션의 display 규칙이 hidden 속성을 덮으므로 .is-active 인 탭만 보인다. */
+.cheese-inbox-drops-section {
+  display: none;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  --dr-text: #26262c;
+  --dr-subtle: #7e7f85;
+  --dr-line: rgba(0, 0, 0, 0.08);
+  --dr-accent: #4b3fe0;
+  --dr-accent-text: #fff;
+  --dr-dim: #8f87ec;
+  --dr-dim-line: #c9c4f6;
+  --dr-chip: rgba(0, 0, 0, 0.05);
+  --dr-chip-on: #26262c;
+  --dr-chip-on-text: #fff;
+  --dr-hover: rgba(0, 0, 0, 0.06);
+  --dr-thumb: #f3f3f6;
+  --cheese-skeleton-color: #f0f1f2;
+  color: var(--dr-text);
+}
+
+.cheese-inbox-drops-section.is-active {
+  display: flex;
+}
+
+.cheese-inbox-drops-section.is-dark {
+  --dr-text: rgba(255, 255, 255, 0.88);
+  --dr-subtle: rgba(255, 255, 255, 0.52);
+  --dr-line: rgba(255, 255, 255, 0.12);
+  --dr-accent: #6e63ff;
+  --dr-dim: #a59eff;
+  --dr-dim-line: rgba(165, 158, 255, 0.45);
+  --dr-chip: rgba(255, 255, 255, 0.08);
+  --dr-chip-on: rgba(255, 255, 255, 0.9);
+  --dr-chip-on-text: #141517;
+  --dr-hover: rgba(255, 255, 255, 0.1);
+  --dr-thumb: rgba(255, 255, 255, 0.08);
+  --cheese-skeleton-color: #202224;
+}
+
+html.cheese-inbox-drops-active .cheese-inbox-drops-native-hidden {
+  display: none !important;
+}
+
+.cheese-inbox-drops-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--dr-line);
+  font-family: var(--cheese-inbox-tab-font, inherit);
+}
+
+.cheese-inbox-drops-bar {
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+
+.cheese-inbox-drops-note {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--dr-subtle);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.cheese-inbox-drops-subtabs {
+  display: flex;
+  gap: 6px;
+}
+
+.cheese-inbox-drops-subtab {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--dr-chip);
+  color: var(--dr-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cheese-inbox-drops-subtab[aria-pressed="true"] {
+  background: var(--dr-chip-on);
+  color: var(--dr-chip-on-text);
+}
+
+.cheese-inbox-drops-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.cheese-inbox-drops-refresh,
+.cheese-inbox-drops-open {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--dr-subtle);
+  cursor: pointer;
+}
+
+.cheese-inbox-drops-refresh:hover,
+.cheese-inbox-drops-open:hover {
+  background: var(--dr-hover);
+  color: var(--dr-text);
+}
+
+.cheese-inbox-drops-refresh.is-loading svg {
+  animation: cheese-inbox-drops-spin 0.8s linear infinite;
+}
+
+@keyframes cheese-inbox-drops-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cheese-inbox-drops-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.cheese-inbox-drops-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cheese-inbox-drops-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--dr-line);
+}
+
+.cheese-inbox-drops-thumb {
+  position: relative;
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--dr-thumb);
+}
+
+.cheese-inbox-drops-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cheese-inbox-drops-soldout {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.cheese-inbox-drops-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cheese-inbox-drops-category {
+  overflow: hidden;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cheese-inbox-drops-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.cheese-inbox-drops-desc {
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.cheese-inbox-drops-desc.is-subtle {
+  color: var(--dr-subtle);
+}
+
+.cheese-inbox-drops-desc em {
+  color: var(--dr-accent);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.cheese-inbox-drops-side {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 128px;
+}
+
+.cheese-inbox-drops-date {
+  color: var(--dr-subtle);
+  font-size: 11px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.cheese-inbox-drops-date em {
+  color: var(--dr-accent);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.cheese-inbox-drops-status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  text-decoration: none;
+  word-break: keep-all;
+}
+
+a.cheese-inbox-drops-status.is-highlight {
+  background: var(--dr-accent);
+  color: var(--dr-accent-text);
+}
+
+a.cheese-inbox-drops-status.is-highlight:hover {
+  filter: brightness(1.08);
+}
+
+.cheese-inbox-drops-status.is-dimmed {
+  border-color: var(--dr-dim-line);
+  color: var(--dr-dim);
+}
+
+.cheese-inbox-drops-status.is-done {
+  color: var(--dr-accent);
+}
+
+.cheese-inbox-drops-status.is-done i {
+  width: 12px;
+  height: 7px;
+  margin-top: -3px;
+  border-bottom: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+  transform: rotate(-45deg);
+}
+
+.cheese-inbox-drops-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 48px 20px;
+  color: var(--dr-subtle);
+  font-size: 14px;
+  text-align: center;
+}
+
+.cheese-inbox-drops-empty p {
+  margin: 0;
+}
+
+.cheese-inbox-drops-retry {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--dr-line);
+  border-radius: 15px;
+  background: transparent;
+  color: var(--dr-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* 불러오는 동안: 치지직 알림 목록 스켈레톤과 같은 모양(커뮤니티 소식 탭과 같은 값). */
+.cheese-inbox-drops-skeleton {
+  display: flex;
+  flex-direction: column;
+  row-gap: 20px;
+  padding: 14px 20px 0;
+}
+
+.cheese-inbox-drops-skeleton > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 56px;
+  padding-right: 65px;
+  opacity: 0.3;
+  animation: cheese-inbox-drops-pulse 0.5s ease-out infinite alternate;
+}
+
+.cheese-inbox-drops-skeleton > span:nth-child(2) { animation-delay: 0.1s; }
+.cheese-inbox-drops-skeleton > span:nth-child(3) { animation-delay: 0.2s; }
+.cheese-inbox-drops-skeleton > span:nth-child(4) { animation-delay: 0.3s; }
+.cheese-inbox-drops-skeleton > span:nth-child(5) { animation-delay: 0.4s; }
+
+.cheese-inbox-drops-skeleton i {
+  flex: 0 0 auto;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background-color: var(--cheese-skeleton-color);
+}
+
+.cheese-inbox-drops-skeleton b {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cheese-inbox-drops-skeleton em {
+  display: block;
+  height: 14px;
+  border-radius: 7px;
+  background-color: var(--cheese-skeleton-color);
+}
+
+.cheese-inbox-drops-skeleton em:nth-child(1) { width: 62%; }
+.cheese-inbox-drops-skeleton em:nth-child(3) { width: 40%; }
+
+@keyframes cheese-inbox-drops-pulse {
+  from { opacity: 0.3; }
+  to { opacity: 0.5; }
+}

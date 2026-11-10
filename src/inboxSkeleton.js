@@ -1,5 +1,5 @@
 // 치즈 플래터 - 수신함(game.naver.com/notify) 탭 줄 자리 지키기
-// 커뮤니티 소식·통나무파워 탭이 붙기 전까지 그 자리를 치지직 탭 줄 스켈레톤과 같은 막대로 채운다.
+// 커뮤니티 소식·통나무파워·드롭스 탭이 붙기 전까지 그 자리를 치지직 탭 줄 스켈레톤과 같은 막대로 채운다.
 //
 // 수신함을 열면 치지직은 iframe 을 불러오는 동안 바깥 페이지에 덮개 스켈레톤을 보이고(그 덮개의 막대는
 // content.js patchInboxLayerSkeleton 이 붙인다), 덮개가 걷히면 iframe 안에 실제 탭 줄이 보인다. 그런데
@@ -10,10 +10,14 @@
   "use strict";
   if (globalThis.CheeseInboxSkeleton) return;
   const ATTR = "data-cheese-skeleton-tab";
-  const ORDER = { community: 1, logpower: 2 };
-  const TAB_IDS = { community: "cheese-inbox-community-tab", logpower: "cheese-inbox-logpower-tab" };
+  const ORDER = { community: 1, logpower: 2, drops: 3 };
+  const TAB_IDS = {
+    community: "cheese-inbox-community-tab",
+    logpower: "cheese-inbox-logpower-tab",
+    drops: "cheese-inbox-drops-tab",
+  };
   // 막대 폭 = 탭 이름 폭에 가깝게(치지직 '알림' 44px, '게임사 메시지' 110px).
-  const LABEL_WIDTH = { community: 84, logpower: 66 };
+  const LABEL_WIDTH = { community: 84, logpower: 66, drops: 50 };
   const GIVE_UP_MS = 15000;
   const isDark = new URLSearchParams(location.search).get("theme") === "dark";
   const wanted = new Set(); // 막대를 둘 탭(설정에서 켜진 것)
@@ -23,7 +27,7 @@
   const orderOf = (el) =>
     ORDER[el.getAttribute(ATTR)] || ORDER[el.getAttribute(`${ATTR}-real`)] || 0;
 
-  // 같은 부모 안에서 커뮤니티 소식 → 통나무파워 순서를 지킨다.
+  // 같은 부모 안에서 커뮤니티 소식 → 통나무파워 → 드롭스 순서를 지킨다.
   function insertOrdered(parent, node, key) {
     const next = [...parent.children].find((el) => el !== node && orderOf(el) > ORDER[key]);
     parent.insertBefore(node, next || null);
@@ -97,6 +101,8 @@
       // 커뮤니티 소식은 기본 숨김이라 명시적으로 켠(false) 경우만, 통나무파워는 기본 표시.
       if (hidden.inboxCommunityNews === false) wanted.add("community");
       if (hidden.inboxLogPower !== true) wanted.add("logpower");
+      // 드롭스도 기본 숨김이라 직접 켠(false) 경우만.
+      if (hidden.inboxDrops === false) wanted.add("drops");
       ready = true;
       if (!wanted.size) return stop();
       paint();

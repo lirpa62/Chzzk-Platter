@@ -234,8 +234,8 @@
     },
     {
       "matches": ["https://game.naver.com/notify*"],
-      "js": ["src/verifiedMark.js", "src/inboxCommunity.js", "src/inboxLogPower.js"],
-      "css": ["src/inboxCommunity.css", "src/inboxLogPower.css"],
+      "js": ["src/verifiedMark.js", "src/inboxCommunity.js", "src/inboxLogPower.js", "src/inboxDrops.js"],
+      "css": ["src/inboxCommunity.css", "src/inboxLogPower.css", "src/inboxDrops.css"],
       "run_at": "document_idle",
       "all_frames": true
     }

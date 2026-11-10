@@ -753,6 +753,8 @@
     // 네이버 게임 수신함 안의 팔로잉 커뮤니티 탭도 채널별 API 요청이 필요하므로
     // 기존 사용자에게 자동으로 켜지지 않게 기본 숨김으로 둔다.
     "inboxCommunityNews",
+    // 수신함 드롭스 탭도 탭 줄을 넓히므로 원하는 사람만 켠다.
+    "inboxDrops",
     // 아래 네 가지도 기본 숨김(원하는 사람만 켠다). 플레이어 버튼과 검색 화면이
     // 처음부터 여러 개 붙어 있으면 치지직 기본 UI 와 달라 부담스럽다는 판단.
     "liveSync",
@@ -2134,6 +2136,7 @@
     inboxCommunityNews: false, // 수신함 팔로잉 커뮤니티 탭(숨김 플래그)
     inboxCommunityNewsDot: false, // 헤더 수신함·커뮤니티 탭 새 글 알림 점 숨김
     inboxLogPower: false, // 수신함 통나무파워 탭(숨김 플래그 — true=숨김)
+    inboxDrops: false, // 수신함 드롭스 탭(숨김 플래그 — 기본 숨김은 FEATURE_DEFAULT_TRUE)
     chatRestoreBlind: false, // 가려진(클린봇/블라인드) 채팅 원문 복원(chatTimestamp.js)
     pipChat: false, // PIP(다른 페이지 이동) 중 치지직 PIP 옆에 채팅 iframe 을 붙여 고정
     clipVault: false, // /clips 헤더의 클립 보관함(즐겨찾기·좋아요) 버튼
@@ -19136,14 +19139,17 @@
       featureFlags.hideBlockedCards === true,
     );
     if (featureFlags.hideBlockedCards) markBlockedUserSearchCards();
-    // 수신함 팝오버 폭 확장 게이트. 우리가 탭을 '둘 다' 추가했을 때만 넓힌다 —
-    // 하나만 켜져 있으면 탭이 하나 늘 뿐이라 치지직 기본 450px 로 충분하다.
-    // ⚠ 둘 다 숨김 플래그다(true=숨김).
-    document.documentElement.classList.toggle(
-      "cheese-inbox-wide",
-      featureFlags.inboxLogPower !== true &&
-        featureFlags.inboxCommunityNews !== true,
-    );
+    // 수신함 팝오버 폭 확장 게이트. 커뮤니티 소식·통나무파워를 함께 켰을 때 500px, 드롭스까지
+    // 세 탭 모두면 560px 로 넓힌다. 실측(18px 글자·좌우 15px): 알림 63·게임사 메시지 133px →
+    // 커뮤니티 소식 약 133·통나무파워 약 115·드롭스 약 81px, 탭 줄 좌우 여백 10px. 둘 이하는 450·500px 에 들어간다.
+    // ⚠ 모두 숨김 플래그다(true=숨김).
+    {
+      const community = featureFlags.inboxCommunityNews !== true;
+      const logPower = featureFlags.inboxLogPower !== true;
+      const drops = featureFlags.inboxDrops !== true;
+      document.documentElement.classList.toggle("cheese-inbox-wide", community && logPower);
+      document.documentElement.classList.toggle("cheese-inbox-wider", community && logPower && drops);
+    }
     // 전용 팔로잉 즐겨찾기 구분(별표 고정/테두리·배경) — <html> 게이트 클래스로 CSS 처리.
     document.documentElement.classList.toggle(
       "cheese-cf-favstar",
@@ -28788,21 +28794,25 @@ html.cheese-sidebar-resizing div#layout-body {
   // 수신함을 열면 치지직은 iframe(game.naver.com/notify)을 불러오는 약 1초 동안 그 위를 덮개 스켈레톤으로
   // 가린다(실측: iframe 옆 칸 div._layer_ 안 … > div._tab_bar_ > div._tab_list_ > div._tab_ >
   // div._tab_label_, '알림'·'게임사 메시지' 막대 둘). 이 덮개는 iframe 안이 아니라 바깥 페이지에 있어
-  // iframe 쪽(inboxSkeleton.js)에서는 보이지 않았다. 커뮤니티 소식·통나무파워 탭을 켜 두었으면 그 자리 막대도
+  // iframe 쪽(inboxSkeleton.js)에서는 보이지 않았다. 커뮤니티 소식·통나무파워·드롭스 탭을 켜 두었으면 그 자리 막대도
   // 붙인다(치지직 막대를 복제 — 클래스 해시가 바뀌어도 모양이 같다). 덮개가 걷히면 함께 사라진다.
   // ⚠ 채팅 등으로 문서가 자주 바뀌므로 상시 감시하지 않는다. 수신함 버튼을 누른 뒤 3초만 본다.
   const INBOX_LAYER_SKELETON_ATTR = "data-cheese-skeleton-tab";
   // [탭, 막대 폭(px)] — 탭 이름 폭에 가깝게(치지직 '알림' 44px, '게임사 메시지' 110px). inboxSkeleton.js 와 같다.
-  const INBOX_LAYER_SKELETON_TABS = [["community", 84], ["logpower", 66]];
+  const INBOX_LAYER_SKELETON_TABS = [["community", 84], ["logpower", 66], ["drops", 50]];
   const INBOX_LAYER_SKELETON_WATCH_MS = 3000;
   let inboxLayerSkeletonObserver = null;
   let inboxLayerSkeletonTimer = 0;
 
   function inboxLayerSkeletonTabs() {
     if (!featureFlagsLoaded) return [];
-    // ⚠ 둘 다 숨김 플래그다(true=숨김). 커뮤니티 소식은 기본 숨김이라 직접 켠(false) 경우만.
+    // ⚠ 모두 숨김 플래그다(true=숨김). 커뮤니티 소식·드롭스는 기본 숨김이라 직접 켠(false) 경우만.
     return INBOX_LAYER_SKELETON_TABS.filter(([key]) =>
-      key === "community" ? featureFlags.inboxCommunityNews === false : featureFlags.inboxLogPower !== true,
+      key === "community"
+        ? featureFlags.inboxCommunityNews === false
+        : key === "drops"
+          ? featureFlags.inboxDrops === false
+          : featureFlags.inboxLogPower !== true,
     );
   }
 
@@ -28837,7 +28847,7 @@ html.cheese-sidebar-resizing div#layout-body {
         // '게임사 메시지' 의 넓은 막대 클래스는 떼고 우리 탭 이름 폭으로 둔다.
         label.className = [...label.classList].filter((name) => !name.startsWith("_tab_label_wide_")).join(" ");
         label.style.width = `${width}px`;
-        list.appendChild(clone); // 표 순서(커뮤니티 소식 → 통나무파워)대로 붙는다
+        list.appendChild(clone); // 표 순서(커뮤니티 소식 → 통나무파워 → 드롭스)대로 붙는다
       }
     }
   }

@@ -16452,6 +16452,14 @@ html.cheese-inbox-wide
   width: 500px !important;
 }
 
+/* 커뮤니티 소식·통나무파워·드롭스를 모두 켜면 탭 줄이 약 545px 라 더 넓힌다(content.js 게이트 참고). */
+html.cheese-inbox-wider
+  div[class*="_box_"]
+  > div[class*="_item_"]
+  > div[class*="_layer_"] {
+  width: 560px !important;
+}
+
 /* iframe 은 부모 폭을 그대로 채운다(치지직이 450px 을 직접 지정해 두는 경우 대비). */
 html.cheese-inbox-wide div[class*="_item_"] > div[class*="_layer_"] > iframe {
   width: 100% !important;

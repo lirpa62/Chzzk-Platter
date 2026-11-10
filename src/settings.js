@@ -1374,6 +1374,8 @@
     "loungeNews",
     // 수신함 커뮤니티 소식도 채널별 요청이 필요하므로 opt-in 으로 둔다.
     "inboxCommunityNews",
+    // 수신함 드롭스 탭도 탭 줄을 넓히므로 opt-in.
+    "inboxDrops",
     // 아래 네 가지도 기본 숨김. content.js 의 FEATURE_DEFAULT_TRUE 와 맞춘다.
     "liveSync",
     "liveRewind",
