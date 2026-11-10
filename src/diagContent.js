@@ -194,6 +194,48 @@
     push({ k: "v", kind: "live", e: "attach", size: `${video.videoWidth}×${video.videoHeight}`, rate: round(video.playbackRate, 3) });
   }
 
+  // ── 화면 모드 ──
+  // 좁은·넓은 화면은 플레이어 버튼 이름으로 안다(실측: 넓은 화면이면 버튼 이름이 '좁은 화면'으로 바뀐다).
+  // 전체 화면은 document.fullscreenElement. 모드나 플레이어가 그려지는 크기가 바뀌면 view 로 남긴다.
+  let lastView = "";
+  let lastMode = "";
+  // ⚠ 광고 중에는 이 버튼이 없다(실측) → 모드를 모르면 직전 모드를 그대로 둔다.
+  function viewMode() {
+    if (document.fullscreenElement) return "full";
+    const button = document.querySelector(".pzp-viewmode-button")
+      || document.querySelector('button[aria-label="좁은 화면"], button[aria-label="넓은 화면"]');
+    const label = button?.getAttribute("aria-label") || "";
+    if (label.startsWith("좁은 화면")) return "wide";
+    if (label.startsWith("넓은 화면")) return "narrow";
+    return lastMode;
+  }
+
+  function playerSize() {
+    const box = video?.getBoundingClientRect?.();
+    return box && box.width ? `${Math.round(box.width)}×${Math.round(box.height)}` : "";
+  }
+
+  function checkView() {
+    if (!video) {
+      lastView = "";
+      return "";
+    }
+    const mode = viewMode();
+    lastMode = mode;
+    const size = playerSize();
+    const key = `${mode}:${size}`;
+    if (key !== lastView) {
+      lastView = key;
+      push({ k: "view", kind: "live", mode, size, dpr: round(devicePixelRatio, 2) });
+    }
+    return mode;
+  }
+
+  function onFullscreenChange() {
+    checkView();
+    movePill();
+  }
+
   function sample() {
     checkNav();
     const live = D.pageKind(location.pathname) === "live" && state.areas.includes("live");
@@ -211,9 +253,11 @@
         lastFrames = { dropped: q.droppedVideoFrames, total: q.totalVideoFrames };
       }
     } catch {}
+    const vm = checkView();
     push({
       k: "s",
       kind: "live",
+      vm,
       ba: round(bufferAhead(video)),
       le: round(edgeGap(video)),
       rate: round(video.playbackRate, 3),
@@ -263,7 +307,8 @@
   const COPIED_HIDE_MS = 900; // 완료 카드에서 복사한 뒤 체크를 보여 주고 닫는 시간
   const CHECK_SVG = `<svg class="cheese-diag-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
   const sessionStore = chrome.storage.session || null;
-  let pillPos = null; // 끌어 놓은 자리 {left, top}
+  let pillPos = null; // 끌어 놓은 자리 {left|right, top}
+  let fullPos = null; // 전체 화면에서 끌어 놓은 자리(이 페이지에서만, 일반 화면 자리는 그대로 둔다)
   let finished = null; // 완료 카드 {total, marks, stateId}
   let finishTimer = 0;
   let hoverTimer = 0;
@@ -312,10 +357,26 @@
     return value && Number.isFinite(value.top) && (Number.isFinite(value.left) || Number.isFinite(value.right)) ? value : null;
   }
 
+  // 전체 화면이면 전체 화면 요소 안에 둔다(밖에 두면 그려지지 않는다). 나오면 본문으로 되돌린다.
+  function pillHost() {
+    const full = document.fullscreenElement;
+    return full && full.tagName !== "VIDEO" ? full : document.body || document.documentElement;
+  }
+
+  function movePill() {
+    const pill = document.getElementById(PILL_ID);
+    if (!pill) return;
+    const host = pillHost();
+    if (pill.parentNode !== host) host.append(pill);
+    placePill();
+  }
+
   function placePill() {
     const pill = document.getElementById(PILL_ID);
     if (!pill || drag) return;
-    const pos = pillPos || defaultPillPos();
+    const pos = document.fullscreenElement
+      ? fullPos || { right: EDGE + 4, top: EDGE + 4 } // 전체 화면: 오른쪽 위(채팅이 없다)
+      : pillPos || defaultPillPos();
     const width = pill.offsetWidth || 160;
     const height = pill.querySelector(".cheese-diag-pill-main")?.offsetHeight || 32;
     const top = Math.round(Math.min(Math.max(4, pos.top), innerHeight - height - 4));
@@ -401,8 +462,16 @@
       setCompact(false);
     });
     pill.addEventListener("focusout", scheduleCompact);
+    pill.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    });
     pill.querySelector(".cheese-diag-pill-main").addEventListener("pointerdown", onDragStart);
-    (document.body || document.documentElement).append(pill);
+    // 전체 화면에서는 알약이 플레이어 안에 있다. 치지직은 플레이어를 누르면 일시정지하고 키로 조작하므로
+    // 알약 안의 누름·키는 플레이어로 보내지 않는다(우리 처리는 위에서 이미 끝났다).
+    for (const type of ["pointerdown", "mousedown", "mouseup", "click", "dblclick", "contextmenu", "wheel", "keydown", "keyup"]) {
+      pill.addEventListener(type, (event) => event.stopPropagation());
+    }
+    pillHost().append(pill);
     return pill;
   }
 
@@ -493,10 +562,15 @@
     suppressClick = true; // 끈 뒤 따라오는 click 은 메뉴를 열지 않는다
     setTimeout(() => { suppressClick = false; }, 0);
     const box = pill.getBoundingClientRect();
-    pillPos = box.left + box.width / 2 > innerWidth / 2
+    const pos = box.left + box.width / 2 > innerWidth / 2
       ? { right: Math.round(innerWidth - box.right), top: Math.round(box.top) }
       : { left: Math.round(box.left), top: Math.round(box.top) };
-    savePillPos();
+    if (document.fullscreenElement) {
+      fullPos = pos;
+    } else {
+      pillPos = pos;
+      savePillPos();
+    }
     placePill();
   }
 
@@ -543,10 +617,10 @@
   function onPillClick(event) {
     if (suppressClick) return;
     const action = event.target.closest("[data-diag-action]")?.dataset.diagAction;
+    // 알약을 누르면 연다(닫지 않는다). 올려서 이미 열린 메뉴가 이어진 누름에 닫히면 헷갈렸다.
+    // 닫기는 벗어나기 또는 Esc.
     if (event.target.closest(".cheese-diag-pill-main")) {
-      if (finished) return;
-      const menu = event.currentTarget.querySelector(".cheese-diag-pill-menu");
-      setMenuOpen(menu.hidden);
+      if (!finished) setMenuOpen(true);
       return;
     }
     if (action === "mark" && active) {
@@ -601,12 +675,15 @@
     total = 0;
     marks = 0;
     lastPath = "";
+    lastView = "";
+    lastMode = "";
     void recordEnv();
     checkNav();
     push({ k: "vis", hidden: document.hidden ? 1 : 0 });
     startLongTasks();
     addEventListener("error", onError, true);
     document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
     addEventListener("pagehide", flush);
     flushTimer = setInterval(() => void flush(), FLUSH_MS);
     sampleTimer = setInterval(sample, SAMPLE_MS);
@@ -637,6 +714,7 @@
     longTaskObserver = null;
     removeEventListener("error", onError, true);
     document.removeEventListener("visibilitychange", onVisibility);
+    document.removeEventListener("fullscreenchange", onFullscreenChange);
     removeEventListener("pagehide", flush);
     attachVideo(null);
     tellMain();

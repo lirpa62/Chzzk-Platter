@@ -57,7 +57,9 @@ const rec = (dt, r, tab = "t1") => ({ t: T0 + dt, tab, bt: tab, ...r });
 const records = [
   rec(0, { k: "env", browser: "Chrome 150", os: "Windows", cpu: 8, mem: 8, screen: "1920×1080@1x", features: ["audioMixer"] }),
   rec(10, { k: "nav", path: D.sanitizePath(live, state.salt), kind: "live" }),
-  ...Array.from({ length: 30 }, (_, i) => rec(2000 + i * 2000, { k: "s", kind: "live", ba: i === 10 ? 0.2 : 2.5, le: 3, rate: 1, rs: 4, p: 0, hidden: 0, df: i ? 1 : null, tf: i ? 120 : null })),
+  rec(20, { k: "view", kind: "live", mode: "narrow", size: "1006×566", dpr: 1 }),
+  rec(30000, { k: "view", kind: "live", mode: "full", size: "1920×1080", dpr: 1 }),
+  ...Array.from({ length: 30 }, (_, i) => rec(2000 + i * 2000, { k: "s", kind: "live", vm: 2000 + i * 2000 < 30000 ? "narrow" : "full", ba: i === 10 ? 0.2 : 2.5, le: 3, rate: 1, rs: 4, p: 0, hidden: 0, df: i ? 1 : null, tf: i ? 120 : null })),
   rec(21000, { k: "v", kind: "live", e: "waiting", ba: 0.1 }),
   rec(23100, { k: "v", kind: "live", e: "playing", ba: 1.0 }),
   rec(30000, { k: "v", kind: "live", e: "waiting", ba: 0.3 }),
@@ -90,10 +92,17 @@ const records = [
   check(s.live.catchup.auto === 1 && s.live.catchup.manual === 1 && s.live.jumps === 1 && s.live.rates === 2 && !s.live.rateValues.includes(0), "따라잡기·즉시 이동·배속 변경 수(불러오기 중 배속 0 은 빼고)");
   check(Math.abs(s.live.droppedRatio - 29 / (29 * 120)) < 1e-9, "떨어진 프레임 비율");
   check(s.longTasks.n === 2 && s.longTasks.max === 180 && s.errorCount === 1, "긴 작업·오류");
+  const modes = s.live.modes;
+  check(modes.narrow.ms === 26000 && modes.full.ms === 32000 && modes.wide.ms === 0 && s.live.viewSwitches === 1,
+    `화면 모드별 시청 시간·전환 수 (${modes.narrow.ms}, ${modes.full.ms}, ${s.live.viewSwitches})`);
+  check(modes.narrow.stalls === 1 && modes.full.stalls === 0 && modes.full.size === "1920×1080", "멈춤은 시작한 때의 화면 모드로 센다");
+  check(modes.full.frames === 16 * 120 && modes.full.dropped === 16, "떨어진 프레임도 화면 모드별로 센다");
   const m = s.marks[0];
   check(s.marks.length === 1 && m.stalls === 1 && m.bufferMin === 0.2 && m.longTasks === 1 && m.longTaskMax === 180, "문제 표시 앞뒤 10초의 멈춤·버퍼·긴 작업");
+  check(m.mode === "narrow", "문제 표시를 누른 때의 화면 모드");
   const text = D.formatSummary(s, { version: "1.2.3" });
-  for (const part of ["치즈 플래터 진단 요약 (v1.2.3)", "탭 2개", "멈춤(버퍼링) 1번, 합계 2.1초", "따라잡기 2번(자동 1, 버튼 1, 입장 0)", "즉시 이동 1번", "긴 작업(50ms 이상) 2번", "확장 오류 1건", "⚑ ", "Chrome 150 · Windows"]) {
+  for (const part of ["치즈 플래터 진단 요약 (v1.2.3)", "탭 2개", "멈춤(버퍼링) 1번, 합계 2.1초", "따라잡기 2번(자동 1, 버튼 1, 입장 0)", "즉시 이동 1번", "긴 작업(50ms 이상) 2번", "확장 오류 1건", "⚑ ", "Chrome 150 · Windows",
+    "화면 모드: 좁은 화면 26초 · 전체 화면 32초 (전환 1번)", "· 전체 화면(1920×1080): 멈춤 0번, 떨어진 프레임 0.83%", "· 좁은 화면(1006×566): 멈춤 1번(2.1초)"]) {
     check(text.includes(part), `요약 글: ${part}`);
   }
   const empty = D.formatSummary(D.summarize([rec(0, { k: "env" })], state));

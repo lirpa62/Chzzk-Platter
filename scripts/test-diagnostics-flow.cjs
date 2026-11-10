@@ -19,7 +19,7 @@ function check(ok, message) {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const FAKE_LIVE = `<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>fake live</title></head>
-<body style="margin:0"><div id="live_player_layout" style="position:fixed;left:0;top:0;width:850px;height:600px"><div class="pzp-pc"><video muted playsinline></video></div></div>
+<body style="margin:0"><div id="live_player_layout" style="position:fixed;left:0;top:0;width:850px;height:600px"><div class="pzp-pc" style="position:relative;width:100%;height:100%"><video muted playsinline style="width:100%;height:100%"></video><button aria-label="넓은 화면">넓은 화면</button></div></div>
 <aside id="aside-chatting" style="position:fixed;right:0;top:0;height:100%;background:#222"><div style="width:350px;height:100%"></div></aside></body></html>`;
 
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), "cheese-diag-"));
@@ -121,6 +121,14 @@ async function open(url, width = 1200, height = 800) {
     await wait(200);
     check(!(await live.ev(`document.querySelector('.cheese-diag-pill-menu').hidden`)), "알약에 올리면 메뉴가 열린다");
     check(await live.ev(`(()=>{const p=document.getElementById('cheese-diag-pill');const m=p.querySelector('.cheese-diag-pill-menu').getBoundingClientRect();return m.top>p.querySelector('.cheese-diag-pill-main').getBoundingClientRect().bottom-1})()`), "화면 위쪽 알약은 메뉴를 아래로 연다");
+    await mouse("mousePressed", first.x, first.y);
+    await mouse("mouseReleased", first.x, first.y);
+    await wait(200);
+    check(!(await live.ev(`document.querySelector('.cheese-diag-pill-menu').hidden`)), "올려서 열린 메뉴는 알약을 눌러도 닫히지 않는다");
+    await call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, live.sessionId);
+    await call("Input.dispatchKeyEvent", { type: "keyUp", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, live.sessionId);
+    await wait(200);
+    check(await live.ev(`document.querySelector('.cheese-diag-pill-menu').hidden`), "Esc 로 메뉴를 닫는다");
     await mouse("mouseMoved", 300, 500, { buttons: 0 });
     await wait(500);
     check(await live.ev(`document.querySelector('.cheese-diag-pill-menu').hidden`), "벗어나면 메뉴가 닫힌다");
@@ -142,6 +150,23 @@ async function open(url, width = 1200, height = 800) {
     const otherBox = await other.ev(`(()=>{const b=document.querySelector('#cheese-diag-pill .cheese-diag-pill-main').getBoundingClientRect();return {left:b.left,top:b.top}})()`);
     check(Math.abs(otherBox.left - moved.left) < 2 && Math.abs(otherBox.top - moved.top) < 2, "다른 탭도 옮긴 자리를 쓴다");
     await call("Target.activateTarget", { targetId: live.targetId });
+
+    // ── 화면 모드: 넓은 화면(버튼 이름이 '좁은 화면'으로 바뀐다) → 전체 화면 ──
+    await live.ev(`window.__playerClicks=0;document.querySelector('.pzp-pc').addEventListener('click',()=>{window.__playerClicks+=1});document.querySelector('.pzp-pc button').setAttribute('aria-label','좁은 화면');1`);
+    await wait(2500);
+    await call("Runtime.evaluate", { expression: "document.querySelector('.pzp-pc').requestFullscreen().then(()=>1)", awaitPromise: true, userGesture: true }, live.sessionId);
+    await wait(2500);
+    const full = await live.ev(`(()=>{const p=document.getElementById('cheese-diag-pill');const b=p.querySelector('.cheese-diag-pill-main').getBoundingClientRect();return {inPlayer:p.parentElement===document.fullscreenElement,right:innerWidth-b.right,top:b.top,x:b.left+b.width/2,y:b.top+b.height/2}})()`);
+    check(full.inPlayer && full.right < 30 && full.top < 30, `전체 화면에서는 알약을 플레이어 안 오른쪽 위로 옮긴다 (${Math.round(full.right)},${Math.round(full.top)})`);
+    await mouse("mouseMoved", full.x, full.y, { buttons: 0 });
+    await mouse("mousePressed", full.x, full.y);
+    await mouse("mouseReleased", full.x, full.y);
+    await wait(300);
+    check((await live.ev(`window.__playerClicks`)) === 0, "알약을 눌러도 플레이어로 누름이 가지 않는다(치지직은 누르면 일시정지)");
+    await live.ev(`document.exitFullscreen().then(()=>1)`);
+    await wait(800);
+    check(await live.ev(`document.getElementById('cheese-diag-pill').parentElement===document.body`), "전체 화면에서 나오면 알약을 본문으로 되돌린다");
+    await mouse("mouseMoved", 300, 500, { buttons: 0 });
     // MAIN world 알림(따라잡기)과 모르는 알림·이상한 값
     await live.ev(`window.postMessage({source:'cheese-diag-event',kind:'catchup-start',data:{source:'auto',mode:'rate',v:6.5,rate:1.5,extra:'x'}},location.origin);
       window.postMessage({source:'cheese-diag-event',kind:'steal-cookie',data:{v:1}},location.origin);
@@ -177,7 +202,10 @@ async function open(url, width = 1200, height = 800) {
 
     const recs = await store(`const keys=(await chrome.storage.local.getKeys()).filter(k=>k.startsWith('cheeseDiagLog:'));const d=await chrome.storage.local.get(keys);return keys.flatMap(k=>d[k])`);
     const kinds = new Set(recs.map((r) => r.k + (r.e ? `:${r.e}` : "")));
-    for (const kind of ["env", "nav", "vis", "v:attach", "s", "m:catchup-start", "m:latency", "mark", "end"]) check(kinds.has(kind), `기록 종류 ${kind}`);
+    for (const kind of ["env", "nav", "vis", "view", "v:attach", "s", "m:catchup-start", "m:latency", "mark", "end"]) check(kinds.has(kind), `기록 종류 ${kind}`);
+    const viewModes = recs.filter((r) => r.k === "view").map((r) => r.mode);
+    check(["narrow", "wide", "full"].every((mode) => viewModes.includes(mode)) && recs.some((r) => r.k === "s" && r.vm === "full"),
+      `화면 모드(좁은·넓은·전체 화면)를 기록한다 (${viewModes.join(",")})`);
     check(![...kinds].some((k) => k.includes("steal")), "모르는 알림은 기록하지 않는다");
     const catchup = recs.find((r) => r.e === "catchup-start");
     check(catchup.source === "auto" && catchup.mode === "rate" && catchup.v === 6.5 && !("extra" in catchup), "알림은 정해 둔 필드만 남긴다");
@@ -191,6 +219,7 @@ async function open(url, width = 1200, height = 800) {
     const result = await settings.ev(`({hidden:document.querySelector('[data-diag-result-row]').hidden,summary:document.querySelector('[data-diag-summary]').textContent,status:document.querySelector('[data-diag-status]').textContent,start:!document.querySelector('[data-diag-start]').hidden})`);
     check(!result.hidden && result.start && result.status.startsWith("기록을 마쳤습니다"), "멈추면 설정에 기록 결과가 보인다");
     check(result.summary.includes("치즈 플래터 진단 요약") && result.summary.includes("문제 표시 1번") && result.summary.includes("따라잡기 1번(자동 1"), "요약에 표시·따라잡기가 나온다");
+    check(/화면 모드: .*전체 화면/.test(result.summary), "요약에 화면 모드별 시청 시간이 나온다");
     await call("Browser.grantPermissions", { origin: `chrome-extension://${extId}`, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
     await call("Emulation.setFocusEmulationEnabled", { enabled: true }, settings.sessionId);
     await settings.ev(`document.querySelector('[data-diag-copy]').click();1`);

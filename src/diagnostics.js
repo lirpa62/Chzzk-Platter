@@ -20,7 +20,9 @@
   const MAX_RECORDS_PER_TAB = 8000; // 탭 하나가 남길 수 있는 기록 수(넘으면 표본은 버린다)
   const MARK_WINDOW_MS = 10000; // 문제 표시 앞뒤로 살펴볼 시간
   const STALL_MIN_MS = 300; // 이보다 짧은 멈춤(waiting→playing)은 세지 않는다
-  const RATE_ZERO_RESTORE_MS = 5000; // 배속 0 뒤 이 안에 되돌아온 변화는 치지직 불러오기 동작으로 본다
+  const RATE_ZERO_RESTORE_MS = 5000;
+  const VIEW_MODES = Object.freeze(["narrow", "wide", "full"]);
+  const VIEW_LABEL = Object.freeze({ narrow: "좁은 화면", wide: "넓은 화면", full: "전체 화면" }); // 배속 0 뒤 이 안에 되돌아온 변화는 치지직 불러오기 동작으로 본다
 
   // ── 상태 ──
   function randomHex(bytes = 8) {
@@ -210,28 +212,58 @@
     const longTasks = [];
     const errors = [];
     const marks = [];
+    // 화면 모드별(좁은·넓은·전체 화면) 시청 시간·멈춤·떨어진 프레임·마지막 표시 크기
+    const modes = Object.fromEntries(VIEW_MODES.map((mode) => [mode, { ms: 0, stalls: 0, stallMs: 0, dropped: 0, frames: 0, size: "" }]));
+    let viewSwitches = 0;
+    const markModes = new Map();
     const byTab = new Map();
     for (const r of records) {
       const tab = r.tab || "?";
-      if (!byTab.has(tab)) byTab.set(tab, { waitingAt: 0, lastSampleAt: 0, lastKind: "", zeroAt: 0 });
+      if (!byTab.has(tab)) byTab.set(tab, { waitingAt: 0, waitingMode: "", lastSampleAt: 0, lastKind: "", zeroAt: 0, mode: "" });
       const s = byTab.get(tab);
       if (r.k === "nav") s.lastKind = r.kind;
+      if (r.k === "view" && VIEW_MODES.includes(r.mode)) {
+        if (s.mode && s.mode !== r.mode) viewSwitches += 1;
+        s.mode = r.mode;
+        if (r.size) modes[r.mode].size = r.size;
+      }
+      if (r.k === "mark") markModes.set(r, s.mode);
       if (r.k === "lt") longTasks.push(r);
       if (r.k === "err") errors.push(r);
       if (r.k === "mark") marks.push(r);
       if (r.k === "s" && r.kind === "live") {
-        if (s.lastSampleAt && r.t - s.lastSampleAt < 10000 && !r.hidden) live.ms += r.t - s.lastSampleAt;
+        if (VIEW_MODES.includes(r.vm)) s.mode = r.vm;
+        const mode = modes[s.mode] || null;
+        if (s.lastSampleAt && r.t - s.lastSampleAt < 10000 && !r.hidden) {
+          live.ms += r.t - s.lastSampleAt;
+          if (mode) mode.ms += r.t - s.lastSampleAt;
+        }
         s.lastSampleAt = r.t;
         if (Number.isFinite(r.ba)) live.buffer.push(r.ba);
         if (Number.isFinite(r.le)) live.edge.push(r.le);
-        if (Number.isFinite(r.df)) live.dropped += r.df;
-        if (Number.isFinite(r.tf)) live.frames += r.tf;
+        if (Number.isFinite(r.df)) {
+          live.dropped += r.df;
+          if (mode) mode.dropped += r.df;
+        }
+        if (Number.isFinite(r.tf)) {
+          live.frames += r.tf;
+          if (mode) mode.frames += r.tf;
+        }
       }
       if (r.k === "v" && r.kind === "live") {
-        if (r.e === "waiting" && !s.waitingAt) s.waitingAt = r.t;
+        if (r.e === "waiting" && !s.waitingAt) {
+          s.waitingAt = r.t;
+          s.waitingMode = s.mode;
+        }
         if ((r.e === "playing" || r.e === "pause" || r.e === "emptied") && s.waitingAt) {
           const ms = r.t - s.waitingAt;
-          if (ms >= STALL_MIN_MS) live.stalls.push({ t: s.waitingAt, ms });
+          if (ms >= STALL_MIN_MS) {
+            live.stalls.push({ t: s.waitingAt, ms });
+            if (modes[s.waitingMode]) {
+              modes[s.waitingMode].stalls += 1;
+              modes[s.waitingMode].stallMs += ms;
+            }
+          }
           s.waitingAt = 0;
         }
         // 치지직은 영상을 불러오는 동안 배속을 0 으로 두었다가 되돌린다(실측). 배속 변경으로 세지 않는다.
@@ -270,6 +302,7 @@
       return {
         t: mark.t,
         kind: mark.kind || "",
+        mode: markModes.get(mark) || "",
         stalls: stalls.length,
         stallMs: stalls.reduce((sum, x) => sum + x.ms, 0),
         bufferMin: buffers.length ? Math.min(...buffers) : null,
@@ -306,6 +339,11 @@
         stallFixes: live.stallFixes,
         netLag: live.netLag,
         errors: live.errors,
+        modes: Object.fromEntries(VIEW_MODES.map((mode) => {
+          const m = modes[mode];
+          return [mode, { ...m, droppedRatio: m.frames > 0 ? m.dropped / m.frames : null }];
+        })),
+        viewSwitches,
       },
       longTasks: {
         n: longTasks.length,
@@ -381,6 +419,19 @@
         ` · 따라잡기 ${catchup}번(자동 ${live.catchup.auto}, 버튼 ${live.catchup.manual}, 입장 ${live.catchup.entry})` +
         ` · 즉시 이동 ${live.jumps}번 · 멈춤 복구 ${live.stallFixes}번`,
       );
+      const watched = VIEW_MODES.filter((mode) => live.modes[mode].ms > 0);
+      if (watched.length) {
+        lines.push(
+          ` - 화면 모드: ${watched.map((mode) => `${VIEW_LABEL[mode]} ${duration(live.modes[mode].ms)}`).join(" · ")}` +
+          (live.viewSwitches ? ` (전환 ${live.viewSwitches}번)` : ""),
+        );
+        for (const mode of watched) {
+          const m = live.modes[mode];
+          const parts = [`멈춤 ${m.stalls}번${m.stalls ? `(${sec(m.stallMs / 1000)})` : ""}`];
+          if (m.droppedRatio != null) parts.push(`떨어진 프레임 ${(m.droppedRatio * 100).toFixed(2)}%`);
+          lines.push(`   · ${VIEW_LABEL[mode]}${m.size ? `(${m.size})` : ""}: ${parts.join(", ")}`);
+        }
+      }
       if (live.resizes.length) {
         lines.push(` - 화면 크기 변화: ${live.resizes.slice(0, 6).map((x) => `${x.size}(${clock(x.t)})`).join(" → ")}`);
       }
@@ -407,6 +458,7 @@
           `최소 버퍼 ${m.bufferMin == null ? "-" : sec(m.bufferMin)}`,
           `긴 작업 ${m.longTasks}번${m.longTasks ? `(최대 ${Math.round(m.longTaskMax)}ms)` : ""}`,
         ];
+        if (m.mode) parts.push(VIEW_LABEL[m.mode] || m.mode);
         if (m.rates.length) parts.push(`배속 ${m.rates.map((r) => `${r}×`).join("→")}`);
         if (m.ours.length) parts.push(`확장 동작 ${[...new Set(m.ours)].join(", ")}`);
         lines.push(` ⚑ ${clock(m.t)} — ${parts.join(", ")}`);
