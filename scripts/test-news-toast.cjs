@@ -98,6 +98,31 @@ console.log("\n[수신함] 응답 해석");
   check(T.normalizeSettings({ inboxMin: 7 }).inboxMin === 2 && T.normalizeSettings({ inboxMin: "5" }).inboxMin === 5, "확인 주기 값 검사");
 }
 
+console.log("\n[드롭스] 응답 해석");
+{
+  // 실측 모양(프로필 드롭스 화면의 claims·challenges, 이름은 지어 낸 값).
+  const reward = (no, extra = {}) => ({ rewardNo: no, title: `보상 ${no}`, categoryValue: "테스트 게임", conditionForMinutes: 90,
+    imageUrl: "https://nng-phinf.pstatic.net/r.png", campaign: { state: "RUNNING" }, ...extra });
+  const claims = [reward(1, { createdDate: "2026-10-20 21:02:02" }), reward(2, { imageUrl: "javascript:x", createdDate: "bad" })];
+  const challenges = [reward(3, { challengeStatus: "NOT_WON" }), reward(4, { challengeStatus: "IN_PROGRESS" }), reward(5)];
+  const list = T.dropsEntries(claims, challenges, 1234);
+  check(list.map((e) => e.id).join() === "claim:1,claim:2,lost:3", "획득한 보상과 추첨 미당첨만 소식으로 만든다");
+  check(list[0].label === "드롭스 획득" && list[0].body === "테스트 게임 · 드롭스 방송 1시간 30분 시청 달성" && list[0].url === "https://game.naver.com/profile#drops",
+    "획득 소식: 게임·조건, 누르면 프로필 드롭스 화면");
+  check(list[0].at === Date.UTC(2026, 9, 20, 12, 2, 2), "획득 시각은 시간대 없는 한국 시간으로 읽는다");
+  check(list[1].image === "" && list[1].at === 0, "https 가 아닌 이미지와 읽을 수 없는 시각은 비운다");
+  check(list[2].label === "드롭스 미당첨" && list[2].at === 1234, "미당첨은 시각이 없어 확인한 때를 쓴다");
+  check(list.every((e) => e.source === "drops"), "드롭스 종류로 띄운다");
+  check(T.dropsActive([reward(1, { challengeStatus: "IN_PROGRESS" })]) && T.dropsActive([reward(1, { challengeStatus: "DRAWING_WAITING" })]),
+    "진행·추첨 대기 중이면 도전 중");
+  check(!T.dropsActive([reward(1, { challengeStatus: "IN_PROGRESS", campaign: { state: "TERMINATED" } }), reward(2, { challengeStatus: "NOT_WON" })]),
+    "끝난 캠페인과 결과가 난 추첨은 도전 중이 아니다");
+  check(T.dropsActive([reward(1, { accumWatchMinutes: 30 })]) && !T.dropsActive([reward(1, { accumWatchMinutes: 90 })]) && !T.dropsActive([reward(1)]),
+    "상태 값이 없으면 시청 시간이 쌓이는 중일 때만 도전 중");
+  check(T.normalizeSettings(null).drops === true && T.normalizeSettings({ drops: false }).drops === false, "드롭스 알림은 켜짐이 기본이고 끌 수 있다");
+  check(!/coupon-code|\/claim`|\.put\(|method: "PUT"/.test(MODULE), "쿠폰 코드·신청 요청은 부르지 않는다");
+}
+
 console.log("\n[효과] 나타나고 사라지는 애니메이션");
 {
   const shift = (enter, exit, phase) => {
@@ -276,9 +301,9 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     document.querySelectorAll('.cheese-news-toast-stack').forEach(e=>e.remove());
     store={cheeseNewsToast:${JSON.stringify({ enabled: true, enter: "none", exit: "none", arrival: "together", ...settings })},cheeseNewsToastSeen:{community:[],lounge:[]}};
     window.panels=[];listeners.length=0;
-    window.calls=[];window.inbox={unread:0,items:[],listCode:200};
-    window.fakeFetch=async(u)=>{calls.push(u);return u.endsWith('/new')?{code:200,content:{hasUnRead:inbox.unread>0,unReadCount:inbox.unread}}:{code:inbox.listCode,content:{result:{today:inbox.items}}}};
-    window.openedEntries=[];window.nt=CheeseNewsToast.create({openPanel:(e)=>panels.push(e.id),storage:fakeStorage,fetchJson:fakeFetch,${createOptions}});
+    window.calls=[];window.inbox={unread:0,items:[],listCode:200};window.drops={claims:[],challenges:[],code:200};
+    window.fakePath='/';window.liveDetail={code:200,content:{status:'OPEN',dropsCampaignNo:null}};window.fakeFetch=async(u)=>{calls.push(u);if(u.endsWith('/live-detail'))return liveDetail;if(u.includes('/drops/rewards/'))return{code:drops.code,content:u.endsWith('/claims')?{claimList:drops.claims}:{challengeList:drops.challenges}};return u.endsWith('/new')?{code:200,content:{hasUnRead:inbox.unread>0,unReadCount:inbox.unread}}:{code:inbox.listCode,content:{result:{today:inbox.items}}}};
+    window.openedEntries=[];window.nt=CheeseNewsToast.create({openPanel:(e)=>panels.push(e.id),storage:fakeStorage,fetchJson:fakeFetch,path:()=>fakePath,${createOptions}});
     await nt.report('community',[]);return true;})()`);
   const entry = (id, minutes = 0, extra = {}) => ({ id, source: "community", label: "커뮤니티", title: `제목 ${id}`, body: "<img src=x onerror=alert(1)>", at: Date.now() - minutes * 60000, url: `https://chzzk.naver.com/${id}`, ...extra });
   const send = async (...entries) => { await ev(`nt.report('community',${JSON.stringify(entries)})`); await wait(30); };
@@ -823,7 +848,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await ev(`calls.length=0`);
     await poll();
     check((await cards()).length === 1, "새 알림이 없으면 카드를 더하지 않는다");
-    check((await ev(`calls.length>0&&calls.every(u=>u.includes('limit=20'))`)) && !(await ev(`calls.some(u=>u.includes('/read'))`)), "목록만 받고 읽음 처리 주소를 부르지 않는다");
+    check((await ev(`calls.filter(u=>u.includes('/notification')).length>0&&calls.filter(u=>u.includes('/notification')).every(u=>u.includes('limit=20'))`)) && !(await ev(`calls.some(u=>u.includes('/read'))`)), "목록만 받고 읽음 처리 주소를 부르지 않는다");
     await ev(`inbox.items=[${ni(101)},${ni(100)}]`);
     await poll();
     check((await cards()).length === 2, "안 읽은 수가 그대로여도 보고 있는 탭에 새 알림을 띄운다");
@@ -833,18 +858,76 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await ev(`inbox.listCode=200;inbox.items=[${ni(101)},${ni(100)}]`);
     await ev(`hide=true;inbox.unread=3;inbox.items=[${ni(102)},${ni(101)},${ni(100)}];calls.length=0`);
     await poll();
-    check((await ev(`calls.length`)) === 0, "숨은 탭에서는 확인하지 않는다");
+    check((await ev(`calls.length`)) === 0, "숨은 탭에서는 확인하지 않는다(드롭스 포함)");
     await ev(`hide=false;window.dispatchEvent(new Event('focus'))`);
     await wait(60);
     const backCards = (await cards()).length;
     assert.ok(backCards === 2 || backCards === 3, `돌아옴 카드 ${backCards}`);
   }
   {
-    await start({ duration: 0, live: false, video: false, gift: false });
+    await start({ duration: 0, live: false, video: false, gift: false, drops: false });
     await ev(`calls.length=0;inbox.unread=5`);
     await ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`);
     await wait(40);
-    check((await ev(`calls.length`)) === 0, "수신함 종류를 모두 끄면 요청하지 않는다");
+    check((await ev(`calls.length`)) === 0, "수신함 종류와 드롭스를 모두 끄면 요청하지 않는다");
+  }
+  {
+    // 드롭스: 들어올 때 기준선 → 새 획득·미당첨. 받는 간격은 도전 중이면 5분, 아니면 1시간(들어올 때는 10분).
+    const kst = `new Date(Date.now()+9*3600e3).toISOString().slice(0,19).replace('T',' ')`;
+    const enter = () => ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`).then(() => wait(80));
+    const dropCalls = () => ev(`calls.filter(u=>u.includes('/drops/'))`);
+    await start({ duration: 0, max: 5, live: false, video: false, gift: false });
+    await ev(`drops.claims=[{rewardNo:1,title:'옛 보상',categoryValue:'게임',conditionForMinutes:60,createdDate:'2026-01-01 00:00:00'}]`);
+    await wait(80);
+    const first = await dropCalls();
+    check(first.length === 2 && first.every((u) => /\/drops\/rewards\/(claims|challenges)$/.test(u)), `페이지에 들어오면 드롭스 두 목록을 받는다 ${JSON.stringify(first)}`);
+    check(Array.isArray(await ev(`store.cheeseNewsToastSeen.drops`)) && (await cards()).length === 0, "처음에는 기준선만 잡고 띄우지 않는다");
+    await ev(`calls.length=0`);
+    await enter();
+    check((await dropCalls()).length === 0, "방금 받았으면 다시 받지 않는다(탭끼리 나눠 쓰는 마지막 확인)");
+    await ev(`window.tab2=CheeseNewsToast.create({storage:fakeStorage,fetchJson:fakeFetch})`);
+    await wait(80);
+    check((await dropCalls()).length === 0, "다른 탭이 열려도 같은 시각을 보고 다시 받지 않는다");
+    await ev(`drops.claims=[{rewardNo:2,title:'새 보상',categoryValue:'게임',conditionForMinutes:60,createdDate:${kst}},...drops.claims];
+      drops.challenges=[{rewardNo:3,title:'추첨 보상',categoryValue:'게임',rewardType:'CODE_LOTTERY',challengeStatus:'NOT_WON',campaign:{state:'TERMINATED'}}];
+      store.cheeseNewsToastDropsCheck={at:Date.now()-11*60000,active:false};calls.length=0`);
+    await enter();
+    const got = await ev(`[...document.querySelectorAll('.cheese-news-toast-card')].map(c=>c.querySelector('.cheese-news-toast-meta span').textContent+':'+c.querySelector('strong').textContent)`);
+    // 같은 문서에 두 탭(nt·tab2)이 각자 같은 카드를 그린다. 받기는 한 탭만 한다.
+    check([...new Set(got)].sort().join() === "드롭스 미당첨:추첨 보상,드롭스 획득:새 보상", `10분이 지나 들어오면 다시 받아 새 획득·미당첨을 띄운다 (${got})`);
+    check((await dropCalls()).length === 2, "두 탭이 함께 들어와도 한 번만 받는다");
+    check((await ev(`store.cheeseNewsToastDropsCheck.active`)) === false, "도전 중인 드롭스가 없으면 긴 간격으로 둔다");
+    await ev(`store.cheeseNewsToastDropsCheck={at:Date.now()-6*60000,active:false};calls.length=0`);
+    await enter();
+    check((await dropCalls()).length === 0, "도전 중이 아니면 6분 전에 받은 것은 다시 받지 않는다");
+    await ev(`drops.challenges=[{rewardNo:4,title:'진행',challengeStatus:'IN_PROGRESS',campaign:{state:'RUNNING'}}];store.cheeseNewsToastDropsCheck={at:Date.now()-6*60000,active:true};calls.length=0`);
+    await enter();
+    check((await dropCalls()).length === 0, "도전 중이어도 드롭스 방송을 보고 있지 않으면 6분 전에 받은 것은 다시 받지 않는다");
+    await ev(`store.cheeseNewsToastDropsCheck={at:Date.now()-31*60000,active:true};calls.length=0`);
+    await enter();
+    check((await dropCalls()).length === 2 && (await ev(`store.cheeseNewsToastDropsCheck.active`)) === true, "도전 중이면 30분이 지나면 다시 받고 그 간격을 이어 간다");
+    check(!(await ev(`calls.some(u=>u.endsWith('/live-detail'))`)), "라이브 화면이 아니면 방송 정보를 받지 않는다");
+    const CH = "0123456789abcdef0123456789abcdef";
+    await ev(`fakePath='/live/${CH}';liveDetail={code:200,content:{status:'OPEN',dropsCampaignNo:1989}};store.cheeseNewsToastDropsCheck={at:Date.now()-6*60000,active:false};calls.length=0`);
+    await enter();
+    check((await dropCalls()).length === 2, "드롭스 방송을 보는 중이면 5분이 지나면 다시 받는다");
+    check((await ev(`calls.filter(u=>u.endsWith('/${CH}/live-detail')).length`)) === 1, "방송 정보는 이 방송에 대해 한 번만 받는다");
+    await ev(`store.cheeseNewsToastDropsCheck={at:Date.now()-4*60000,active:false};calls.length=0`);
+    await enter();
+    check((await ev(`calls.length`)) === 0, "드롭스 방송이어도 5분 전에는 다시 받지 않고 방송 정보도 다시 받지 않는다");
+    const CH2 = "fedcba9876543210fedcba9876543210";
+    await ev(`fakePath='/live/${CH2}';liveDetail={code:200,content:{status:'OPEN',dropsCampaignNo:null}};store.cheeseNewsToastDropsCheck={at:Date.now()-6*60000,active:false};calls.length=0`);
+    await enter();
+    check((await ev(`calls.filter(u=>u.endsWith('/${CH2}/live-detail')).length`)) === 1 && (await dropCalls()).length === 0, "드롭스가 없는 방송으로 옮기면 방송 정보를 새로 받고 긴 간격으로 돌아간다");
+    await ev(`fakePath='/'`);
+    check(!(await ev(`calls.some(u=>u.includes('coupon-code')||u.endsWith('/claim'))`)), "쿠폰 코드·신청 주소는 부르지 않는다");
+    await ev(`drops.code=401;store.cheeseNewsToastDropsCheck={at:0,active:false};drops.claims=[{rewardNo:9,title:'로그아웃',createdDate:${kst}}]`);
+    const before = (await cards()).length;
+    await enter();
+    check((await cards()).length === before, "로그인이 풀려 목록을 못 받으면 띄우지 않는다");
+    await ev(`drops.code=200;store.cheeseNewsToast={...store.cheeseNewsToast,drops:false};store.cheeseNewsToastDropsCheck={at:0,active:false};calls.length=0`);
+    await enter();
+    check((await dropCalls()).length === 0, "드롭스 알림을 끄면 받지 않는다");
   }
   await start({ vertical: "top", x: 50, duration: 0 });
   await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);

@@ -279,7 +279,7 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       const panels=[...document.querySelectorAll('[data-panel="newsToast"]')];
       check(panels.length===4&&panels.every(shown),'news toast groups not shown');
       check(!document.querySelector('[data-panel="layout"] [data-news-toast-enabled], [data-panel="layout"] [data-news-toast-child]'),'options left in header tab');
-      check(document.querySelectorAll('[data-panel="newsToast"] [data-news-toast-child]').length===17,'child rows moved');
+      check(document.querySelectorAll('[data-panel="newsToast"] [data-news-toast-child]').length===18,'child rows moved');
       check(!document.querySelector('[data-news-toast-type="other"]'),'unknown notification switch remains');
       const child=row('[data-news-toast-seg="duration"]');
       check(child.classList.contains('is-locked')&&getComputedStyle(child).paddingLeft==='12px','children stay locked while off, without indent');

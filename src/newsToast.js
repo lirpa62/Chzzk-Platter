@@ -22,6 +22,20 @@
   const INBOX_ORIGIN = "https://chzzk.naver.com";
   // 제목(customTitle)에 이미 '…님의 라이브 시작' 처럼 내용이 있어 이름표는 짧은 종류만 적는다.
   const INBOX_LABELS = Object.freeze({ live: "라이브", video: "동영상", gift: "구독권" });
+  // 드롭스: 네이버 게임 프로필 드롭스 화면과 같은 GET 두 개만 쓴다(쿠폰 코드·신청 요청은 부르지 않는다 — inboxDrops.js).
+  const DROPS_API = "https://api.chzzk.naver.com/commercial/v2/drops/rewards";
+  const DROPS_URL = "https://game.naver.com/profile#drops";
+  // 탭끼리 나눠 쓰는 마지막 확인 { at, active }. 보는 동안의 상태라 내보내지 않는다.
+  const DROPS_CHECK_KEY = "cheeseNewsToastDropsCheck";
+  const DROPS_WATCH_MS = 5 * 60000; // 보이는 탭에서 드롭스 방송을 보는 중(보상은 15분 단위로 쌓인다)
+  const DROPS_ACTIVE_MS = 30 * 60000; // 도전 중인 드롭스는 있지만 그 방송을 보고 있지 않을 때(다른 기기·앱 시청)
+  const DROPS_IDLE_MS = 60 * 60000; // 없을 때
+  // 지금 보는 방송이 드롭스 방송인지는 live-detail 의 dropsCampaignNo 로 본다. 채팅창의 '드롭스 캠페인이 진행 중인
+  // 방송입니다!' 줄은 클래스 해시가 배포마다 바뀌고 채팅창을 접으면 그려지지 않는다. 방송마다 한 번 받고 30분 쓴다.
+  const LIVE_DETAIL_API = "https://api.chzzk.naver.com/service/v3/channels";
+  const DROPS_LIVE_TTL_MS = 30 * 60000;
+  const DROPS_LIVE_RETRY_MS = 5 * 60000;
+  const DROPS_ENTRY_MS = 10 * 60000; // 페이지에 들어오거나 탭으로 돌아왔을 때는 이보다 오래됐으면 확인한다
   const RETURN_GRACE_MS = 60000; // 돌아온 직후 받아 오는 소식까지 '돌아왔을 때' 기준으로 본다
   const HIDDEN_POLL_MS = 5000; // visibilitychange 가 안 오는 페이지가 있어 함께 살핀다
   const TEST_OPEN_MAX_AGE_MS = 30000;
@@ -70,6 +84,7 @@
     live: true,
     video: true,
     gift: true,
+    drops: true,
     inboxMin: 2,
     vertical: "top",
     x: 100,
@@ -128,6 +143,7 @@
       live: s.live !== false,
       video: s.video !== false,
       gift: s.gift !== false,
+      drops: s.drops !== false,
       inboxMin: pick(Number(s.inboxMin), [1, 2, 3, 5, 10], DEFAULTS.inboxMin),
       vertical: pick(s.vertical, ["top", "bottom"], DEFAULTS.vertical),
       x: clampInt(s.x, 0, 100, DEFAULTS.x),
@@ -209,6 +225,67 @@
           url: inboxUrl(item.landingPcUrl || item.landingUrl),
         }];
       });
+  }
+
+  let dropsClaimChain = Promise.resolve(null);
+
+  // 드롭스 응답 시각은 시간대 없는 한국 시간이다("2026-10-20 21:02:02").
+  function dropsDate(value) {
+    const m = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
+    if (!m) return 0;
+    const [, y, mo, d, h, mi, sec] = m.map(Number);
+    return Date.UTC(y, mo - 1, d, h - 9, mi, sec || 0);
+  }
+
+  function dropsMinutes(total) {
+    const minutes = Math.max(0, Number(total) || 0);
+    const hours = Math.floor(minutes / 60);
+    const rest = Math.ceil(minutes % 60);
+    return [hours > 0 ? `${hours}시간` : "", rest > 0 ? `${rest}분` : ""].filter(Boolean).join(" ");
+  }
+
+  // 도전 중인 드롭스가 있는가: 끝나지 않은 캠페인에서 진행·추첨 대기 중이거나, 시청 시간이 쌓이는 중.
+  function dropsActive(challenges) {
+    return (Array.isArray(challenges) ? challenges : []).some((item) => {
+      if (!item || item.campaign?.state === "TERMINATED") return false;
+      if (item.challengeStatus === "IN_PROGRESS" || item.challengeStatus === "DRAWING_WAITING") return true;
+      const accum = Number(item.accumWatchMinutes) || 0;
+      return !item.challengeStatus && accum > 0 && accum < (Number(item.conditionForMinutes) || 0);
+    });
+  }
+
+  // 새로 획득한 보상(최신 획득)과 추첨 미당첨(도전 중)을 소식으로 만든다. 미당첨에는 시각이 없어 확인한 때를 쓴다.
+  function dropsEntries(claims, challenges, now = Date.now()) {
+    const text = (value) => String(value ?? "");
+    const image = (value) => (/^https:\/\//.test(text(value)) ? text(value) : "");
+    const won = (Array.isArray(claims) ? claims : []).flatMap((item) => {
+      if (item?.rewardNo == null) return [];
+      const minutes = dropsMinutes(item.conditionForMinutes);
+      return [{
+        id: `claim:${item.rewardNo}`,
+        source: "drops",
+        label: "드롭스 획득",
+        title: text(item.title || "드롭스 보상"),
+        body: [text(item.categoryValue), minutes ? `드롭스 방송 ${minutes} 시청 달성` : ""].filter(Boolean).join(" · "),
+        image: image(item.imageUrl),
+        at: dropsDate(item.createdDate),
+        url: DROPS_URL,
+      }];
+    });
+    const lost = (Array.isArray(challenges) ? challenges : []).flatMap((item) => {
+      if (item?.rewardNo == null || item.challengeStatus !== "NOT_WON") return [];
+      return [{
+        id: `lost:${item.rewardNo}`,
+        source: "drops",
+        label: "드롭스 미당첨",
+        title: text(item.title || "드롭스 보상"),
+        body: [text(item.categoryValue), "추첨에 당첨되지 않았습니다"].filter(Boolean).join(" · "),
+        image: image(item.imageUrl),
+        at: now,
+        url: DROPS_URL,
+      }];
+    });
+    return [...won, ...lost];
   }
 
   // 방향 값은 나타날 때나 사라질 때나 움직이는 쪽을 뜻한다. 'down' 은 어느 쪽이든 위에서 아래로 움직인다.
@@ -309,7 +386,7 @@
   // openPanel(entry): '소식 창 열기'를 고르면 부를 함수. onReturn(): 탭으로 돌아왔을 때 부를 함수.
   // navigate(url): 페이지를 다시 읽지 않고 옮겼으면 true 를 돌려주는 함수(치지직 안 주소).
   // onOpen(entry): 카드를 눌러 소식을 열었을 때 부를 함수.
-  function create({ openPanel, onReturn, navigate, onOpen, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session }) {
+  function create({ openPanel, onReturn, navigate, onOpen, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
     let savedSettings = normalizeSettings(null);
     let settings = savedSettings; // 테스트 패널을 쓰는 동안에는 저장값 위에 패널 값을 얹은 것
     let root = null;
@@ -337,6 +414,7 @@
     let timeTicker = 0;
     let inboxTimer = 0;
     let inboxBusy = false;
+    let dropsBusy = false;
 
     const reducedMotion = () => globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
 
@@ -1148,6 +1226,7 @@
     }
 
     const inboxWanted = () => settings.enabled && (settings.live || settings.video || settings.gift);
+    const dropsWanted = () => settings.enabled && settings.drops;
 
     // ⚠ 안 읽은 수(notification/new)로 목록 받기를 건너뛰지 않는다. 실측: 새 알림 8건이 오는 동안 수가 44 그대로라,
     //   보고 있는 탭은 다른 탭으로 옮겨 다시 확인할 때까지 2시간 넘게 토스트를 띄우지 못했다.
@@ -1164,11 +1243,76 @@
       }
     }
 
+    // 이 탭에서 보는 라이브가 드롭스 방송이면 캠페인 번호, 아니면 null. 라이브 화면이 아니면 받지 않는다.
+    let dropsLive = { channelId: "", campaignNo: null, until: 0 };
+    async function watchingDropsCampaign() {
+      const m = /^\/live\/([0-9a-f]{32})(?:\/|$)/i.exec(String(path() || ""));
+      if (!m) return null;
+      const channelId = m[1].toLowerCase();
+      if (dropsLive.channelId === channelId && Date.now() < dropsLive.until) return dropsLive.campaignNo;
+      let campaignNo = null;
+      let known = false;
+      try {
+        const data = await fetchJson(`${LIVE_DETAIL_API}/${channelId}/live-detail`);
+        if (data?.code === 200) {
+          known = true;
+          const no = Number(data.content?.dropsCampaignNo);
+          if (data.content?.status === "OPEN" && Number.isInteger(no) && no > 0) campaignNo = no;
+        }
+      } catch {}
+      dropsLive = { channelId, campaignNo, until: Date.now() + (known ? DROPS_LIVE_TTL_MS : DROPS_LIVE_RETRY_MS) };
+      return campaignNo;
+    }
+
+    // 드롭스는 수신함 확인 때 함께 보되, 받을 때가 됐을 때만 받는다. 보이는 탭에서 드롭스 방송을 보는 중이면 5분,
+    // 도전 중인 드롭스만 있으면 30분, 없으면 1시간. 페이지에 들어오거나 탭으로 돌아왔을 때(entry)는 마지막 확인이
+    // 10분 넘었으면 받는다. 마지막 확인은 탭끼리 나눠 써서 여러 탭이 열려 있어도 한 번만 받는다.
+    async function pollDrops({ entry = false } = {}) {
+      if (dropsBusy || !dropsWanted() || document.hidden) return;
+      dropsBusy = true;
+      try {
+        const watching = (await watchingDropsCampaign()) != null;
+        if (document.hidden || !dropsWanted()) return;
+        const claim = async () => {
+          const data = await storage.local.get(DROPS_CHECK_KEY);
+          const last = data?.[DROPS_CHECK_KEY] && typeof data[DROPS_CHECK_KEY] === "object" ? data[DROPS_CHECK_KEY] : {};
+          let period = watching ? DROPS_WATCH_MS : last.active === true ? DROPS_ACTIVE_MS : DROPS_IDLE_MS;
+          if (entry) period = Math.min(period, DROPS_ENTRY_MS);
+          const now = Date.now();
+          if (now - (Number(last.at) || 0) < period) return null;
+          await storage.local.set({ [DROPS_CHECK_KEY]: { at: now, active: last.active === true } });
+          return { period };
+        };
+        // 탭끼리는 Web Locks 로 차례를 지킨다. 잠금이 없는 환경에서도 같은 문서 안에서는 차례로 돈다.
+        const locks = globalThis.navigator?.locks;
+        const turn = locks
+          ? await locks.request("cheese-news-toast-drops", claim)
+          : await (dropsClaimChain = dropsClaimChain.then(claim, claim));
+        if (!turn) return;
+        const [claims, challenges] = await Promise.all([
+          fetchJson(`${DROPS_API}/claims`),
+          fetchJson(`${DROPS_API}/challenges`),
+        ]);
+        if (claims?.code !== 200 || challenges?.code !== 200) return; // 로그인 안 함 등
+        const claimList = claims.content?.claimList;
+        const challengeList = challenges.content?.challengeList;
+        if (!Array.isArray(claimList) || !Array.isArray(challengeList)) return;
+        await storage.local.set({ [DROPS_CHECK_KEY]: { at: Date.now(), active: dropsActive(challengeList) } });
+        await report("drops", dropsEntries(claimList, challengeList), { periodMs: turn.period });
+      } catch {
+      } finally {
+        dropsBusy = false;
+      }
+    }
+
     function syncInboxTimer() {
       clearInterval(inboxTimer);
       inboxTimer = 0;
-      if (!inboxWanted()) return;
-      inboxTimer = setInterval(() => void pollInbox(), settings.inboxMin * 60000);
+      if (!inboxWanted() && !dropsWanted()) return;
+      inboxTimer = setInterval(() => {
+        void pollInbox();
+        void pollDrops();
+      }, settings.inboxMin * 60000);
     }
 
     function checkVisibility() {
@@ -1186,6 +1330,7 @@
       void resyncFromStorage({ quiet: true });
       onReturn?.();
       void pollInbox();
+      void pollDrops({ entry: true });
       if (pendingTestAt && Date.now() - pendingTestAt < TEST_PENDING_MS) runTest();
       pendingTestAt = 0;
     }
@@ -1200,6 +1345,7 @@
       }
       syncInboxTimer();
       if (ready && inboxWanted()) void pollInbox();
+      if (ready && dropsWanted()) void pollDrops({ entry: true });
       if (!settings.enabled) {
         closeLab();
         clearArrivals();
@@ -1221,6 +1367,7 @@
       await loadShared();
       onReturn?.();
       void pollInbox();
+      void pollDrops({ entry: true });
       const data = await storage.local.get(TEST_OPEN_KEY);
       const askedAt = data?.[TEST_OPEN_KEY];
       if (!askedAt) return;
@@ -1272,6 +1419,10 @@
     inboxEntries,
     inboxDate,
     inboxUrl,
+    dropsDate,
+    dropsActive,
+    dropsEntries,
+    DROPS_CHECK_KEY,
     animationFrames,
     layoutStack,
     relativeTime,
