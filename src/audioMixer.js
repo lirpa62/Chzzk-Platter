@@ -6444,7 +6444,34 @@
     } catch {}
     lastLiveLatencyValue = value;
     lastLiveLatencyAt = Date.now();
+    diagLatency(value);
     return value;
+  }
+
+  // ── 문제 진단 기록(diagContent.js) ───────────────────────────────────────────
+  // 설정 > 문제 진단에서 기록 중일 때만 확장이 한 동작(따라잡기·즉시 이동·멈춤 복구 등)을 알린다.
+  // ⚠ 진단을 위해 플레이어 함수를 새로 부르지 않는다. 지연도 다른 기능이 이미 잰 값만 넘긴다.
+  const DIAG_LATENCY_MS = 2000;
+  let diagOn = false;
+  let diagLatencyAt = 0;
+  window.addEventListener("message", (event) => {
+    if (event.source === window && event.data?.source === "cheese-diag-state") diagOn = event.data.recording === true;
+  });
+  try {
+    window.postMessage({ source: "cheese-diag-state-request" }, location.origin);
+  } catch {}
+  function diagEvent(kind, data = {}) {
+    if (!diagOn) return;
+    try {
+      window.postMessage({ source: "cheese-diag-event", kind, data }, location.origin);
+    } catch {}
+  }
+  function diagLatency(value) {
+    if (!diagOn || !Number.isFinite(value)) return;
+    const now = Date.now();
+    if (now - diagLatencyAt < DIAG_LATENCY_MS) return;
+    diagLatencyAt = now;
+    diagEvent("latency", { v: value });
   }
 
   // ── 채팅 입력창 안내 문구 자리에 라이브 지연 ─────────────────────────────────
@@ -6520,6 +6547,7 @@
     try {
       if (c && typeof c.seekToLive === "function") {
         c.seekToLive();
+        diagEvent("live-jump", { via: "seek-to-live" });
         return true;
       }
     } catch {}
@@ -6530,6 +6558,7 @@
         if (Number.isFinite(end) && end > 0) {
           ourSeekUntil = Date.now() + 1500; // 곧 발생할 seeked는 우리 것 → 무시
           v.currentTime = Math.max(0, end - syncTargetS());
+          diagEvent("live-jump", { via: "seekable" });
           return true;
         }
       }
@@ -9725,6 +9754,7 @@
       }
       box.addEventListener("click", onNetLagNoticeClick);
       player.appendChild(box);
+      diagEvent("netlag-notice");
     }
     // ⚠ '최대 화질 자동 고정'에서 '수동 변경 존중'을 끄면 고정 화질만 고를 수 있다.
     const action = step.locked
@@ -9887,6 +9917,7 @@
     }
     stallFixes += 1;
     stallLastFixAt = Date.now();
+    diagEvent("stall-fix");
     return true;
   }
 
@@ -10764,11 +10795,13 @@
     // (되감은 장면을 빠르게 다시 보며 돌아오는 쓰임). 진전·버퍼·배속 변경 안전장치는 그대로다.
     const longRate = syncLongRateFor(source) && lat >= syncJumpLatencyS();
     if (SYNC_MODE === "jump" || (lat >= syncJumpLatencyS() && !longRate)) {
+      diagEvent("catchup-start", { source, mode: "jump", v: lat });
       jumpToLiveEdge(core, video);
       return;
     }
     // 배속을 디코딩이 못 따라가는 방송이면 받아 둔 구간 안에서 건너뛴다.
     if (syncSkipMode) {
+      diagEvent("catchup-start", { source, mode: "skip", v: lat });
       skipWithinBuffer(video, lat);
       return;
     }
@@ -10779,6 +10812,7 @@
     // 우리가 마지막으로 '의도한' 배속. 다른 확장(Video Speed Controller 등)이
     // playbackRate 를 덮어써도, 원복 여부를 이 값으로 판단하지 않기 위해 남긴다.
     syncIntendedRate = SYNC_RATE;
+    diagEvent("catchup-start", { source, mode: "rate", v: lat, rate: SYNC_RATE });
     const now = Date.now();
     syncCatchUp = {
       core,
@@ -10873,6 +10907,7 @@
 
   function stopSyncCatchUp() {
     if (!syncCatchUp) return;
+    diagEvent("catchup-stop");
     if (syncCatchUp.timer) window.clearTimeout(syncCatchUp.timer);
     if (syncCatchUp.onWaiting)
       syncCatchUp.video?.removeEventListener("waiting", syncCatchUp.onWaiting);

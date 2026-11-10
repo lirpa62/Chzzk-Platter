@@ -63,7 +63,7 @@ function run({ source, longRate = "off", mode = "rate", lat = 33, jumpCfg = 12, 
     function getLiveLatencySeconds() { return ${lat}; } function syncTargetS() { return 2; }
     function jumpToLiveEdge() { jumped++; } function skipWithinBuffer() {}
     function setPlaybackRate(core, v, rate) { v.playbackRate = rate; return rate; }
-    function findPlayer() { return null; } function keepControlsVisible() {} function updateSyncButtonState() {}
+    function findPlayer() { return null; } function keepControlsVisible() {} function updateSyncButtonState() {} function diagEvent() {}
     function isSyncBufferStarved() { return false; } function raiseSyncAdapt() {} function stopSyncCatchUp() {}
     ${fnSrc("startSyncCatchUp")}
     this.go = () => { startSyncCatchUp(${source ? `{ source: "${source}" }` : ""}); return { jumped, rate: video.playbackRate, max: syncCatchUp && syncCatchUp.maxDurationMs }; };`, ctx);
@@ -120,7 +120,7 @@ function menu({ mode = "rate", longRate = "manual", jumpCfg = 12, enable = 3, fo
     const syncTargetS = () => syncCfg.target;
     ${LONG_RATE_SRC}
     function getPanelRoot() { return root; } function findPlayer() { return root; }
-    function closeSyncMenu() {} function keepControlsVisible() {} function syncChannelId() { return ""; }
+    function closeSyncMenu() {} function keepControlsVisible() {} function syncChannelId() { return ""; } function diagEvent() {}
     function channelAutoSyncMode() { return "inherit"; }
     ${fnSrc("formatSyncSeconds")}
     ${fnSrc("openSyncMenu")}

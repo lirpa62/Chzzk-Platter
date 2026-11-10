@@ -1,0 +1,317 @@
+/* 문제 진단 기록 중 표시(diagContent.js). 자리는 스크립트가 정한다(채팅 쪽 위, 끌어 옮기기). */
+.cheese-diag-pill {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  z-index: 2147483000;
+  display: block;
+  font-family: Pretendard, system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", sans-serif;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+/* 메뉴·완료 카드·안내 묶음. 알약 아래(화면 아래쪽이면 위)에, 오른쪽 절반이면 오른쪽 끝에 맞춰 띄운다. */
+.cheese-diag-pill-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.cheese-diag-pill.is-upward .cheese-diag-pill-pop {
+  top: auto;
+  bottom: calc(100% + 6px);
+  flex-direction: column-reverse;
+}
+
+.cheese-diag-pill.is-end .cheese-diag-pill-pop {
+  left: auto;
+  right: 0;
+  align-items: flex-end;
+}
+
+.cheese-diag-pill-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 16px;
+  background: rgba(20, 21, 23, 0.88);
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+  cursor: grab;
+  touch-action: none;
+  transition: background-color 0.35s ease, border-color 0.35s ease, padding 0.35s ease;
+}
+
+.cheese-diag-pill-main:hover {
+  background: rgba(36, 38, 42, 0.94);
+}
+
+.cheese-diag-pill.is-dragging .cheese-diag-pill-main {
+  cursor: grabbing;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.36);
+}
+
+.cheese-diag-pill-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ff4d4f;
+  animation: cheese-diag-pulse 1.4s ease-in-out infinite;
+  transition: transform 0.25s ease, opacity 0.25s ease, width 0.25s ease;
+}
+
+@keyframes cheese-diag-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* 작게 보기(손대지 않은 지 5초): 글자를 접어 빨간 점과 시간만 남긴다. 오른쪽 기준 알약은 오른쪽 끝이 그대로다. */
+.cheese-diag-pill-label {
+  display: inline-block;
+  max-width: 8em;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: max-width 0.3s ease, opacity 0.2s ease, margin 0.3s ease;
+}
+
+.cheese-diag-pill.is-compact .cheese-diag-pill-label {
+  max-width: 0;
+  margin-left: -7px;
+  opacity: 0;
+}
+
+.cheese-diag-pill.is-compact .cheese-diag-pill-main {
+  padding: 0 11px;
+  background: rgba(20, 21, 23, 0.72);
+}
+
+.cheese-diag-pill-time {
+  color: rgba(255, 255, 255, 0.7);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.cheese-diag-pill-time:empty {
+  display: none;
+}
+
+/* 체크(완료 알약·복사 버튼). 선을 따라 그려진다. */
+.cheese-diag-check {
+  display: none;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+}
+
+@keyframes cheese-diag-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes cheese-diag-pop {
+  0% {
+    transform: scale(0.92);
+  }
+  60% {
+    transform: scale(1.06);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* 완료: 빨간 점이 줄어들고 체크가 그려지며 초록으로 바뀐다. */
+.cheese-diag-pill.is-done .cheese-diag-pill-main {
+  border-color: rgba(0, 199, 60, 0.6);
+  background: #00a832;
+  cursor: grab;
+  animation: cheese-diag-pop 0.45s ease-out;
+}
+
+.cheese-diag-pill.is-done .cheese-diag-pill-dot {
+  width: 0;
+  opacity: 0;
+  animation: none;
+  transform: scale(0);
+}
+
+.cheese-diag-pill.is-done .cheese-diag-pill-main .cheese-diag-check {
+  display: block;
+  margin-left: -7px;
+  animation: cheese-diag-draw 0.45s 0.15s ease-out forwards;
+}
+
+.cheese-diag-pill-menu,
+.cheese-diag-done {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 268px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(20, 21, 23, 0.94);
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+.cheese-diag-pill-menu[hidden],
+.cheese-diag-done[hidden],
+.cheese-diag-pill-toast[hidden] {
+  display: none;
+}
+
+.cheese-diag-pill-menu button {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cheese-diag-pill-menu button:hover,
+.cheese-diag-pill-menu button:focus-visible {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.cheese-diag-pill-info {
+  margin: 4px 10px 4px;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 12px;
+}
+
+/* 완료 카드 */
+.cheese-diag-done {
+  position: relative;
+  gap: 4px;
+  min-width: 240px;
+  padding: 12px 14px;
+  animation: cheese-diag-pop 0.35s ease-out;
+}
+
+.cheese-diag-done-title {
+  margin: 0 22px 0 0;
+  font-weight: 700;
+}
+
+.cheese-diag-done-info {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.62);
+  font-size: 12px;
+}
+
+.cheese-diag-done-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cheese-diag-done-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.25s ease, border-color 0.25s ease;
+}
+
+.cheese-diag-done-actions button:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.cheese-diag-done-actions button.is-primary {
+  border-color: #00a832;
+  background: #00a832;
+}
+
+.cheese-diag-done-actions button.is-copied .cheese-diag-check {
+  display: block;
+  animation: cheese-diag-draw 0.4s ease-out forwards;
+}
+
+.cheese-diag-done-actions button.is-copied {
+  animation: cheese-diag-pop 0.35s ease-out;
+}
+
+.cheese-diag-done-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cheese-diag-done-close:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+.cheese-diag-pill-toast {
+  margin: 0;
+  white-space: nowrap;
+  padding: 7px 12px;
+  border-radius: 8px;
+  background: rgba(20, 21, 23, 0.94);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cheese-diag-pill-label {
+    transition: none;
+  }
+
+  .cheese-diag-pill-dot,
+  .cheese-diag-pill.is-done .cheese-diag-pill-main,
+  .cheese-diag-done,
+  .cheese-diag-done-actions button.is-copied {
+    animation: none;
+  }
+
+  .cheese-diag-check,
+  .cheese-diag-pill.is-done .cheese-diag-pill-main .cheese-diag-check,
+  .cheese-diag-done-actions button.is-copied .cheese-diag-check {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

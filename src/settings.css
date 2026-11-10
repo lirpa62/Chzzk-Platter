@@ -4200,3 +4200,167 @@ html.settings-tab-view [data-panel="newsToast"] .settings-item-child {
   color: var(--popup-muted);
   font-size: 11px;
 }
+
+/* ── 문제 진단(settingsDiagnostics.js) ─────────────────────────────────── */
+.settings-item.settings-diag-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.settings-diag-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settings-diag-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+}
+
+.settings-diag-label {
+  min-width: 56px;
+  color: var(--popup-muted);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.settings-diag-areas {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.8125rem;
+}
+
+.settings-diag-area {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-diag-area.is-fixed {
+  color: var(--popup-muted);
+}
+
+.settings-diag-area.is-fixed::before {
+  content: "✓";
+  width: 13px;
+  text-align: center;
+}
+
+.settings-diag-buttons button {
+  padding: 7px 12px;
+  border: 1px solid var(--popup-border);
+  border-radius: 6px;
+  background: var(--popup-soft-bg);
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.settings-diag-buttons button.settings-diag-primary {
+  border-color: var(--popup-brand);
+  background: var(--popup-brand);
+  color: #fff;
+}
+
+.settings-diag-buttons button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.settings-diag-buttons button[hidden] {
+  display: none;
+}
+
+.settings-diag-status {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--popup-muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+.settings-diag-status:empty {
+  display: none;
+}
+
+.settings-diag-summary {
+  max-height: 260px;
+  margin: 0;
+  padding: 10px 12px;
+  overflow: auto;
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  background: var(--popup-soft-bg);
+  /* 고정폭 글꼴은 한글 사이가 벌어져 읽기 어렵다 → 본문 글꼴 + 숫자 폭만 맞춘다. */
+  font: inherit;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* 요약 복사 완료: 체크가 그려지며 '복사됨'으로 바뀐다. */
+.settings-diag-buttons button[data-diag-copy] {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.settings-diag-check {
+  display: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+}
+
+.settings-diag-buttons button.is-copied {
+  animation: settings-diag-pop 0.35s ease-out;
+}
+
+.settings-diag-buttons button.is-copied .settings-diag-check {
+  display: block;
+  animation: settings-diag-draw 0.4s ease-out forwards;
+}
+
+@keyframes settings-diag-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes settings-diag-pop {
+  0% {
+    transform: scale(0.94);
+  }
+  60% {
+    transform: scale(1.05);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-diag-buttons button.is-copied,
+  .settings-diag-buttons button.is-copied .settings-diag-check {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}

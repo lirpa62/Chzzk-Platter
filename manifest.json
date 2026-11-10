@@ -238,6 +238,17 @@
       "css": ["src/inboxCommunity.css", "src/inboxLogPower.css", "src/inboxDrops.css"],
       "run_at": "document_idle",
       "all_frames": true
+    },
+    {
+      "matches": ["https://chzzk.naver.com/*"],
+      "exclude_matches": [
+        "https://chzzk.naver.com/embed/clip/*",
+        "https://chzzk.naver.com/clip-editor*"
+      ],
+      "js": ["src/diagnostics.js", "src/diagContent.js"],
+      "css": ["src/diagContent.css"],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "action": {

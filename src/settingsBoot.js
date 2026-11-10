@@ -21,6 +21,8 @@
     "src/screenshotName.js",
     "src/playlistStore.js",
     "src/newsToast.js",
+    "src/diagnostics.js",
+    "src/settingsDiagnostics.js",
     "src/settings.js",
   ];
   const REVEAL_FALLBACK_MS = 3000;

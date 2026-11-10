@@ -1,0 +1,658 @@
+// 치즈 플래터 - 문제 진단 기록(치지직 페이지, ISOLATED, 최상위 문서만)
+//
+// 설정 > 문제 진단에서 기록을 시작하면(cheeseDiagState) 이 탭이 정해진 시간 동안 아래를 기록한다.
+//   env  환경(브라우저·OS·화면·확장 버전·숨긴 기능)     nav  페이지 이동(가린 경로)
+//   vis  탭 숨김·표시                                  lt   긴 작업(50ms 이상)
+//   err  확장 스크립트 오류(가린 글)                    mark 사용자가 누른 '문제 발생' 표시
+//   v    라이브 video 이벤트(waiting·playing·ratechange·resize 등)
+//   s    라이브 표본(2초): 앞쪽 버퍼·라이브 끝까지·배속·떨어진 프레임
+//   m    MAIN world(audioMixer.js)가 알린 확장 동작: 따라잡기·즉시 이동·멈춤 복구·지연(이미 잰 값)
+// 기록은 탭마다 200개 덩어리로 chrome.storage.local(cheeseDiagLog:*)에 쓰고, 설정 화면이 모아 요약한다.
+//
+// ⚠ 읽기 전용: 이벤트·DOM·URL·video 요소 속성만 읽는다. 치지직 플레이어 함수는 부르지 않는다.
+// ⚠ 개인정보: 채팅·닉네임·사용자 ID·쿠키·영상 주소 토큰은 남기지 않는다. 경로의 채널·번호는 가린다.
+(() => {
+  "use strict";
+  const D = globalThis.CheeseDiagnostics;
+  if (!D || window.top !== window || globalThis.__cheeseDiagContent) return;
+  globalThis.__cheeseDiagContent = true;
+
+  const SAMPLE_MS = 2000;
+  const FLUSH_MS = 4000;
+  const NAV_POLL_MS = 500;
+  const VIDEO_EVENTS = ["waiting", "stalled", "playing", "pause", "play", "seeking", "seeked", "ratechange", "resize", "error", "emptied", "ended"];
+  const MAIN_EVENTS = new Set(["catchup-start", "catchup-stop", "live-jump", "stall-fix", "netlag-notice", "latency"]);
+  const MAIN_FIELDS = ["source", "mode", "via", "rate", "v", "target"];
+  const PILL_ID = "cheese-diag-pill";
+
+  const storage = chrome.storage.local;
+  const TAB = D.randomHex(4); // 이 문서
+  let BROWSER_TAB = TAB; // 같은 브라우저 탭(새로고침해도 같다) — 탭 수를 셀 때 쓴다
+  try {
+    BROWSER_TAB = sessionStorage.getItem("cheeseDiagTab") || TAB;
+    sessionStorage.setItem("cheeseDiagTab", BROWSER_TAB);
+  } catch {}
+
+  let state = null;
+  let active = false;
+  let chunk = 0;
+  let current = [];
+  let total = 0;
+  let marks = 0;
+  let dirty = false;
+  let flushTimer = 0;
+  let sampleTimer = 0;
+  let navTimer = 0;
+  let stopTimer = 0;
+  let tickTimer = 0;
+  let longTaskObserver = null;
+  let lastPath = "";
+  let video = null;
+  let lastFrames = null;
+
+  const round = (v, digits = 2) => (Number.isFinite(v) ? Number(v.toFixed(digits)) : null);
+
+  function push(record) {
+    if (!active) return;
+    // 넘치면 표본(s)부터 버린다. 사건 기록은 끝까지 남긴다.
+    if (total >= D.MAX_RECORDS_PER_TAB && (record.k === "s" || total >= D.MAX_RECORDS_PER_TAB * 1.2)) return;
+    record.t ??= Date.now();
+    record.tab = TAB;
+    record.bt = BROWSER_TAB;
+    current.push(record);
+    total += 1;
+    dirty = true;
+    if (current.length >= D.CHUNK_SIZE) void flush();
+  }
+
+  async function flush() {
+    if (!state || !dirty) return;
+    dirty = false;
+    const key = D.logKey(state.id, TAB, chunk);
+    const records = current.slice();
+    if (current.length >= D.CHUNK_SIZE) {
+      chunk += 1;
+      current = [];
+    }
+    try {
+      await storage.set({ [key]: records });
+    } catch {}
+  }
+
+  // ── 환경 ──
+  function browserInfo() {
+    const ua = navigator.userAgent || "";
+    const brands = navigator.userAgentData?.brands || [];
+    const known = brands.find((b) => /Edge|Whale|Opera|Brave|Vivaldi/i.test(b.brand))
+      || brands.find((b) => /Chrome/i.test(b.brand));
+    let browser = known ? `${known.brand.replace("Google ", "")} ${known.version}` : "";
+    if (!browser) {
+      const m = /(Firefox|Edg|Whale|OPR|Chrome)\/(\d+)/.exec(ua);
+      browser = m ? `${{ Edg: "Edge", OPR: "Opera" }[m[1]] || m[1]} ${m[2]}` : "알 수 없음";
+    }
+    const platform = navigator.userAgentData?.platform
+      || (/Windows/.test(ua) ? "Windows" : /Mac OS X/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "");
+    return { browser, os: platform };
+  }
+
+  async function recordEnv() {
+    let hidden = {};
+    try {
+      hidden = (await storage.get("cheeseFeatureHidden"))?.cheeseFeatureHidden || {};
+    } catch {}
+    const features = Object.keys(hidden).filter((key) => hidden[key] === true && /^[A-Za-z0-9]+$/.test(key)).sort();
+    push({
+      k: "env",
+      ...browserInfo(),
+      cpu: navigator.hardwareConcurrency || null,
+      mem: navigator.deviceMemory || null,
+      screen: `${screen.width}×${screen.height}@${round(devicePixelRatio, 2)}x`,
+      viewport: `${innerWidth}×${innerHeight}`,
+      ext: chrome.runtime.getManifest?.().version || "",
+      features,
+    });
+  }
+
+  // ── 페이지 ──
+  function checkNav() {
+    const path = location.pathname;
+    if (path === lastPath) return;
+    lastPath = path;
+    push({ k: "nav", path: D.sanitizePath(path, state.salt), kind: D.pageKind(path) });
+    lastFrames = null;
+  }
+
+  function onVisibility() {
+    push({ k: "vis", hidden: document.hidden ? 1 : 0 });
+    if (document.hidden) void flush();
+  }
+
+  function onError(event) {
+    const file = String(event.filename || "");
+    if (!file.includes(chrome.runtime.id)) return; // 확장 스크립트 오류만
+    push({
+      k: "err",
+      src: `${file.split("/").pop()}:${event.lineno || 0}`,
+      msg: D.sanitizeText(event.message, state.salt),
+    });
+  }
+
+  function startLongTasks() {
+    try {
+      longTaskObserver = new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) push({ k: "lt", t: Math.round(performance.timeOrigin + entry.startTime), d: Math.round(entry.duration) });
+      });
+      longTaskObserver.observe({ type: "longtask", buffered: false });
+    } catch {
+      longTaskObserver = null;
+    }
+  }
+
+  // ── 라이브 video ──
+  function findLiveVideo() {
+    return document.querySelector(".pzp-pc video") || document.querySelector(".webplayer-internal-core video") || null;
+  }
+
+  function bufferAhead(v) {
+    try {
+      const t = v.currentTime;
+      for (let i = 0; i < v.buffered.length; i += 1) {
+        if (v.buffered.start(i) <= t + 0.1 && t <= v.buffered.end(i)) return v.buffered.end(i) - t;
+      }
+      return 0;
+    } catch {
+      return null;
+    }
+  }
+
+  function edgeGap(v) {
+    try {
+      if (!v.seekable?.length) return null;
+      const end = v.seekable.end(v.seekable.length - 1);
+      return Number.isFinite(end) ? end - v.currentTime : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function onVideoEvent(event) {
+    const v = event.currentTarget;
+    const record = { k: "v", kind: "live", e: event.type, ba: round(bufferAhead(v)) };
+    if (event.type === "ratechange") record.rate = round(v.playbackRate, 3);
+    if (event.type === "resize") record.size = `${v.videoWidth}×${v.videoHeight}`;
+    if (event.type === "error") record.code = v.error?.code || 0;
+    push(record);
+  }
+
+  function attachVideo(next) {
+    if (video === next) return;
+    if (video) VIDEO_EVENTS.forEach((type) => video.removeEventListener(type, onVideoEvent));
+    video = next;
+    lastFrames = null;
+    if (!video) return;
+    VIDEO_EVENTS.forEach((type) => video.addEventListener(type, onVideoEvent));
+    push({ k: "v", kind: "live", e: "attach", size: `${video.videoWidth}×${video.videoHeight}`, rate: round(video.playbackRate, 3) });
+  }
+
+  function sample() {
+    checkNav();
+    const live = D.pageKind(location.pathname) === "live" && state.areas.includes("live");
+    attachVideo(live ? findLiveVideo() : null);
+    if (!video) return;
+    let df = null;
+    let tf = null;
+    try {
+      const q = video.getVideoPlaybackQuality?.();
+      if (q) {
+        if (lastFrames) {
+          df = Math.max(0, q.droppedVideoFrames - lastFrames.dropped);
+          tf = Math.max(0, q.totalVideoFrames - lastFrames.total);
+        }
+        lastFrames = { dropped: q.droppedVideoFrames, total: q.totalVideoFrames };
+      }
+    } catch {}
+    push({
+      k: "s",
+      kind: "live",
+      ba: round(bufferAhead(video)),
+      le: round(edgeGap(video)),
+      rate: round(video.playbackRate, 3),
+      rs: video.readyState,
+      p: video.paused ? 1 : 0,
+      hidden: document.hidden ? 1 : 0,
+      df,
+      tf,
+    });
+  }
+
+  // ── MAIN world 다리 ──
+  function tellMain() {
+    try {
+      window.postMessage({ source: "cheese-diag-state", recording: active }, location.origin);
+    } catch {}
+  }
+
+  function onMessage(event) {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (data?.source === "cheese-diag-state-request") {
+      tellMain();
+      return;
+    }
+    if (!active || data?.source !== "cheese-diag-event" || !MAIN_EVENTS.has(data.kind)) return;
+    const record = { k: "m", e: data.kind };
+    for (const field of MAIN_FIELDS) {
+      const value = data.data?.[field];
+      if (typeof value === "number" && Number.isFinite(value)) record[field] = round(value, 3);
+      else if (typeof value === "string" && /^[a-z-]{1,20}$/.test(value)) record[field] = value;
+    }
+    push(record);
+  }
+
+  // ── 알약(기록 중 표시) ──
+  // 기본 자리는 채팅 쪽 위(채팅 머리 바로 아래, 채팅 메뉴 버튼은 피한다). 넓은 화면에서 왼쪽 아래는 영상의
+  // 자막·조작 줄을 가렸다. 끌어 옮긴 자리는 storage.session 에 남겨 탭끼리 함께 쓰고, 브라우저를 닫으면 잊는다.
+  // 메뉴는 올리면(호버) 열린다. 누르기도 그대로 둔다(키보드·터치).
+  const POS_KEY = "cheeseDiagPillPos";
+  const EDGE = 12;
+  const CHAT_HEADER_PX = 44; // 채팅 머리 높이(실측 42~44px)
+  const DRAG_PX = 4;
+  const HOVER_CLOSE_MS = 280;
+  const DONE_HIDE_MS = 90000;
+  const COMPACT_MS = 5000; // 손대지 않으면 이만큼 뒤 빨간 점·시간만 남긴다
+  const COPIED_HIDE_MS = 900; // 완료 카드에서 복사한 뒤 체크를 보여 주고 닫는 시간
+  const CHECK_SVG = `<svg class="cheese-diag-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>`;
+  const sessionStore = chrome.storage.session || null;
+  let pillPos = null; // 끌어 놓은 자리 {left, top}
+  let finished = null; // 완료 카드 {total, marks, stateId}
+  let finishTimer = 0;
+  let hoverTimer = 0;
+  let compactTimer = 0;
+  let drag = null;
+  let suppressClick = false;
+
+  async function loadPillPos() {
+    try {
+      const value = sessionStore
+        ? (await sessionStore.get(POS_KEY))?.[POS_KEY]
+        : JSON.parse(sessionStorage.getItem(POS_KEY) || "null");
+      pillPos = validPos(value);
+    } catch {
+      pillPos = null;
+    }
+    placePill();
+  }
+
+  function savePillPos() {
+    try {
+      if (sessionStore) void sessionStore.set({ [POS_KEY]: pillPos });
+      else sessionStorage.setItem(POS_KEY, JSON.stringify(pillPos));
+    } catch {}
+  }
+
+  // 자리는 {right, top}(오른쪽 끝 기준) 또는 {left, top}. 오른쪽 절반의 알약은 오른쪽 끝을 기준으로 붙여,
+  // 줄어들거나(작게 보기) 늘어나도 채팅 쪽 끝이 움직이지 않게 한다.
+  function defaultPillPos() {
+    const chat = [...document.querySelectorAll("aside#aside-chatting, aside#vod-aside")]
+      .map((el) => el.getBoundingClientRect())
+      .find((box) => box.width > 120 && box.height > 200);
+    if (chat) {
+      const top = Math.max(0, chat.top) + CHAT_HEADER_PX + 6;
+      const chatOnRight = chat.left + chat.width / 2 > innerWidth / 2;
+      return chatOnRight
+        ? { right: innerWidth - Math.min(chat.right, innerWidth) + EDGE, top }
+        : { left: Math.max(0, chat.left) + EDGE, top };
+    }
+    const header = document.querySelector("header")?.getBoundingClientRect();
+    const top = header && header.bottom > 0 && header.bottom < 160 ? header.bottom + EDGE : EDGE;
+    return { right: EDGE + 4, top };
+  }
+
+  function validPos(value) {
+    return value && Number.isFinite(value.top) && (Number.isFinite(value.left) || Number.isFinite(value.right)) ? value : null;
+  }
+
+  function placePill() {
+    const pill = document.getElementById(PILL_ID);
+    if (!pill || drag) return;
+    const pos = pillPos || defaultPillPos();
+    const width = pill.offsetWidth || 160;
+    const height = pill.querySelector(".cheese-diag-pill-main")?.offsetHeight || 32;
+    const top = Math.round(Math.min(Math.max(4, pos.top), innerHeight - height - 4));
+    const end = Number.isFinite(pos.right);
+    if (end) {
+      pill.style.left = "auto";
+      pill.style.right = `${Math.round(Math.min(Math.max(4, pos.right), innerWidth - width - 4))}px`;
+    } else {
+      pill.style.right = "auto";
+      pill.style.left = `${Math.round(Math.min(Math.max(4, pos.left), innerWidth - width - 4))}px`;
+    }
+    pill.style.top = `${top}px`;
+    // 화면 위쪽이면 메뉴·카드를 아래로, 아래쪽이면 위로 연다. 오른쪽 기준이면 오른쪽 끝에 맞춘다.
+    pill.classList.toggle("is-upward", top > innerHeight / 2);
+    pill.classList.toggle("is-end", end);
+  }
+
+  // 작게 보기: 기록 중 알약에 5초 동안 손대지 않으면(호버·초점 없음) 빨간 점과 시간만 남긴다.
+  function setCompact(on) {
+    document.getElementById(PILL_ID)?.classList.toggle("is-compact", Boolean(on && active && !finished));
+  }
+
+  function scheduleCompact() {
+    clearTimeout(compactTimer);
+    compactTimer = setTimeout(() => {
+      const pill = document.getElementById(PILL_ID);
+      if (!pill || drag || pill.matches(":hover, :focus-within")) return;
+      setCompact(true);
+    }, COMPACT_MS);
+  }
+
+  function setMenuOpen(open) {
+    const pill = document.getElementById(PILL_ID);
+    const menu = pill?.querySelector(".cheese-diag-pill-menu");
+    if (!menu || (open && finished)) return;
+    menu.hidden = !open;
+    pill.querySelector(".cheese-diag-pill-main").setAttribute("aria-expanded", String(open));
+    if (open) updatePillText();
+  }
+
+  function clockText(ms) {
+    const s = Math.max(0, Math.floor(ms / 1000));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  }
+
+  function createPill() {
+    const pill = document.createElement("div");
+    pill.id = PILL_ID;
+    pill.className = "cheese-diag-pill";
+    pill.innerHTML =
+      `<button type="button" class="cheese-diag-pill-main" aria-expanded="false" aria-haspopup="true" title="끌어서 옮길 수 있습니다">` +
+      `<span class="cheese-diag-pill-dot" aria-hidden="true"></span>${CHECK_SVG}` +
+      `<span class="cheese-diag-pill-label">진단 기록 중</span>` +
+      `<time class="cheese-diag-pill-time"></time></button>` +
+      // 메뉴·완료 카드·안내는 알약 기준으로 띄운다(열어도 알약 크기·자리가 그대로다).
+      `<div class="cheese-diag-pill-pop">` +
+      `<div class="cheese-diag-pill-menu" role="menu" hidden>` +
+      `<button type="button" role="menuitem" data-diag-action="mark">⚑ 지금 문제 발생 표시</button>` +
+      `<button type="button" role="menuitem" data-diag-action="stop">■ 기록 멈춤</button>` +
+      `<p class="cheese-diag-pill-info"></p></div>` +
+      `<div class="cheese-diag-done" role="status" hidden>` +
+      `<p class="cheese-diag-done-title">진단이 완료되었습니다</p>` +
+      `<p class="cheese-diag-done-info"></p>` +
+      `<div class="cheese-diag-done-actions">` +
+      `<button type="button" class="is-primary" data-diag-action="copy"><span>요약 복사</span>${CHECK_SVG}</button>` +
+      `<button type="button" data-diag-action="open">설정에서 보기</button></div>` +
+      `<button type="button" class="cheese-diag-done-close" data-diag-action="close" aria-label="닫기">✕</button></div>` +
+      `<p class="cheese-diag-pill-toast" role="status" hidden></p></div>`;
+    pill.addEventListener("click", onPillClick);
+    pill.addEventListener("pointerenter", () => {
+      clearTimeout(hoverTimer);
+      clearTimeout(compactTimer);
+      setCompact(false);
+      if (!drag) setMenuOpen(true);
+    });
+    pill.addEventListener("pointerleave", () => {
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => setMenuOpen(false), HOVER_CLOSE_MS);
+      scheduleCompact();
+    });
+    pill.addEventListener("focusin", () => {
+      clearTimeout(compactTimer);
+      setCompact(false);
+    });
+    pill.addEventListener("focusout", scheduleCompact);
+    pill.querySelector(".cheese-diag-pill-main").addEventListener("pointerdown", onDragStart);
+    (document.body || document.documentElement).append(pill);
+    return pill;
+  }
+
+  function updatePillText() {
+    const pill = document.getElementById(PILL_ID);
+    if (!pill || !state || finished) return;
+    const now = Date.now();
+    pill.querySelector(".cheese-diag-pill-time").textContent = clockText(now - state.startedAt);
+    pill.querySelector(".cheese-diag-pill-info").textContent =
+      `이 탭 기록 ${total.toLocaleString("ko-KR")}개 · 표시 ${marks}번 · ${clockText(state.until - now)} 뒤 자동으로 멈춥니다`;
+  }
+
+  function renderPill() {
+    let pill = document.getElementById(PILL_ID);
+    if (!active && !finished) {
+      pill?.remove();
+      return;
+    }
+    if (!pill) pill = createPill();
+    pill.classList.toggle("is-done", Boolean(finished));
+    if (finished) setCompact(false);
+    pill.querySelector(".cheese-diag-pill-label").textContent = finished ? "진단 완료" : "진단 기록 중";
+    pill.querySelector(".cheese-diag-done").hidden = !finished;
+    if (finished) {
+      setMenuOpen(false);
+      pill.querySelector(".cheese-diag-pill-time").textContent = "";
+      pill.querySelector(".cheese-diag-done-info").textContent =
+        `이 탭 기록 ${finished.total.toLocaleString("ko-KR")}개 · 문제 표시 ${finished.marks}번`;
+    }
+    updatePillText();
+    placePill();
+  }
+
+  // 완료: 알약이 체크로 바뀌고 카드가 붙는다(이 탭에서 기록한 것이 있을 때만).
+  function showFinished(record) {
+    if (!record.total) return;
+    finished = record;
+    clearTimeout(finishTimer);
+    finishTimer = setTimeout(hideFinished, DONE_HIDE_MS);
+    renderPill();
+  }
+
+  function hideFinished() {
+    finished = null;
+    clearTimeout(finishTimer);
+    renderPill();
+  }
+
+  function onDragStart(event) {
+    if (event.button !== 0) return;
+    const pill = document.getElementById(PILL_ID);
+    const box = pill.getBoundingClientRect();
+    drag = { x: event.clientX, y: event.clientY, left: box.left, top: box.top, moved: false, pointerId: event.pointerId };
+    addEventListener("pointermove", onDragMove, true);
+    addEventListener("pointerup", onDragEnd, true);
+    addEventListener("pointercancel", onDragEnd, true);
+  }
+
+  function onDragMove(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    const dx = event.clientX - drag.x;
+    const dy = event.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) < DRAG_PX) return;
+    const pill = document.getElementById(PILL_ID);
+    if (!drag.moved) {
+      drag.moved = true;
+      pill.classList.add("is-dragging");
+      setMenuOpen(false);
+    }
+    event.preventDefault();
+    const width = pill.offsetWidth || 160;
+    const height = pill.querySelector(".cheese-diag-pill-main")?.offsetHeight || 32;
+    pill.style.right = "auto";
+    pill.style.left = `${Math.round(Math.min(Math.max(4, drag.left + dx), innerWidth - width - 4))}px`;
+    pill.style.top = `${Math.round(Math.min(Math.max(4, drag.top + dy), innerHeight - height - 4))}px`;
+  }
+
+  function onDragEnd(event) {
+    if (!drag || event.pointerId !== drag.pointerId) return;
+    removeEventListener("pointermove", onDragMove, true);
+    removeEventListener("pointerup", onDragEnd, true);
+    removeEventListener("pointercancel", onDragEnd, true);
+    const pill = document.getElementById(PILL_ID);
+    const moved = drag.moved;
+    drag = null;
+    if (!moved || !pill) return;
+    pill.classList.remove("is-dragging");
+    suppressClick = true; // 끈 뒤 따라오는 click 은 메뉴를 열지 않는다
+    setTimeout(() => { suppressClick = false; }, 0);
+    const box = pill.getBoundingClientRect();
+    pillPos = box.left + box.width / 2 > innerWidth / 2
+      ? { right: Math.round(innerWidth - box.right), top: Math.round(box.top) }
+      : { left: Math.round(box.left), top: Math.round(box.top) };
+    savePillPos();
+    placePill();
+  }
+
+  function toast(text) {
+    const box = document.querySelector(`#${PILL_ID} .cheese-diag-pill-toast`);
+    if (!box) return;
+    box.textContent = text;
+    box.hidden = false;
+    clearTimeout(toast.timer);
+    toast.timer = setTimeout(() => { box.hidden = true; }, 1800);
+  }
+
+  async function copySummary(button) {
+    let text = "";
+    try {
+      const saved = D.normalizeState((await storage.get(D.STATE_KEY))?.[D.STATE_KEY]);
+      const keys = (await storage.getKeys?.() || Object.keys(await storage.get(null)))
+        .filter((key) => D.parseLogKey(key)?.id === saved?.id);
+      const data = keys.length ? await storage.get(keys) : {};
+      const records = keys.flatMap((key) => (Array.isArray(data[key]) ? data[key] : []));
+      if (saved && records.length) {
+        text = D.createExport({ state: saved, records, version: chrome.runtime.getManifest?.().version || "" }).summaryText;
+      }
+    } catch {}
+    let ok = false;
+    if (text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        ok = true;
+      } catch {}
+    }
+    if (ok) {
+      button.classList.remove("is-copied");
+      void button.offsetWidth; // 체크 애니메이션을 다시 시작한다
+      button.classList.add("is-copied");
+      button.querySelector("span").textContent = "복사됨";
+      // 체크를 잠깐 보여 준 뒤 알약과 카드를 함께 닫는다.
+      setTimeout(hideFinished, COPIED_HIDE_MS);
+    } else {
+      toast(text ? "복사하지 못했습니다. 설정에서 복사해 주세요." : "요약을 만들 기록이 없습니다.");
+    }
+  }
+
+  function onPillClick(event) {
+    if (suppressClick) return;
+    const action = event.target.closest("[data-diag-action]")?.dataset.diagAction;
+    if (event.target.closest(".cheese-diag-pill-main")) {
+      if (finished) return;
+      const menu = event.currentTarget.querySelector(".cheese-diag-pill-menu");
+      setMenuOpen(menu.hidden);
+      return;
+    }
+    if (action === "mark" && active) {
+      marks += 1;
+      push({ k: "mark", kind: D.pageKind(location.pathname) });
+      void flush();
+      setMenuOpen(false);
+      toast(`문제 발생을 표시했습니다 (${marks}번째)`);
+      updatePillText();
+      scheduleCompact();
+      return;
+    }
+    if (action === "stop" && active) {
+      void storage.set({ [D.STATE_KEY]: { ...state, stoppedAt: Date.now() } });
+      return;
+    }
+    if (action === "copy") {
+      void copySummary(event.target.closest("button"));
+      return;
+    }
+    if (action === "open") {
+      try {
+        chrome.runtime.sendMessage({ type: "CHEESE_OPEN_SETTINGS_PAGE", url: chrome.runtime.getURL("settings.html?view=tab&tab=diagnostics") });
+      } catch {}
+      hideFinished(); // 설정을 열었으면 알약과 카드는 할 일을 다 했다
+      return;
+    }
+    if (action === "close") hideFinished();
+  }
+
+  addEventListener("resize", placePill);
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "session" && changes[POS_KEY]) {
+      pillPos = validPos(changes[POS_KEY].newValue);
+      placePill();
+    }
+  });
+
+  // ── 시작·멈춤 ──
+  function start(next) {
+    if (active && state?.id === next.id) {
+      state = next;
+      return;
+    }
+    if (active) stop();
+    state = next;
+    active = true;
+    finished = null;
+    clearTimeout(finishTimer);
+    chunk = 0;
+    current = [];
+    total = 0;
+    marks = 0;
+    lastPath = "";
+    void recordEnv();
+    checkNav();
+    push({ k: "vis", hidden: document.hidden ? 1 : 0 });
+    startLongTasks();
+    addEventListener("error", onError, true);
+    document.addEventListener("visibilitychange", onVisibility);
+    addEventListener("pagehide", flush);
+    flushTimer = setInterval(() => void flush(), FLUSH_MS);
+    sampleTimer = setInterval(sample, SAMPLE_MS);
+    navTimer = setInterval(checkNav, NAV_POLL_MS);
+    tickTimer = setInterval(() => {
+      updatePillText();
+      placePill(); // 넓은 화면 전환 등으로 채팅 자리가 바뀌면 따라간다
+    }, 1000);
+    stopTimer = setTimeout(() => stop(), Math.max(0, state.until - Date.now()));
+    sample();
+    tellMain();
+    renderPill();
+    void loadPillPos();
+    scheduleCompact();
+  }
+
+  function stop() {
+    if (!active) return;
+    push({ k: "end" });
+    void flush();
+    active = false;
+    clearInterval(flushTimer);
+    clearInterval(sampleTimer);
+    clearInterval(navTimer);
+    clearInterval(tickTimer);
+    clearTimeout(stopTimer);
+    longTaskObserver?.disconnect();
+    longTaskObserver = null;
+    removeEventListener("error", onError, true);
+    document.removeEventListener("visibilitychange", onVisibility);
+    removeEventListener("pagehide", flush);
+    attachVideo(null);
+    tellMain();
+    showFinished({ total, marks, stateId: state?.id || "" });
+    renderPill();
+  }
+
+  function apply(raw) {
+    const next = D.normalizeState(raw);
+    if (next && D.isRecording(next)) start(next);
+    else stop();
+  }
+
+  addEventListener("message", onMessage);
+  storage.get(D.STATE_KEY).then((data) => apply(data?.[D.STATE_KEY])).catch(() => {});
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes[D.STATE_KEY]) apply(changes[D.STATE_KEY].newValue);
+  });
+})();

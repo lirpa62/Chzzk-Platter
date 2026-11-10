@@ -406,6 +406,15 @@
           >
             사용자 차단 관리
           </button>
+          <button
+            type="button"
+            class="settings-tab"
+            data-tab="diagnostics"
+            role="tab"
+            aria-selected="false"
+          >
+            문제 진단
+          </button>
           </template>
         </nav>
 
@@ -13801,6 +13810,103 @@
             <p class="settings-cbm-empty" data-cbm-empty hidden>
               차단한 사용자가 없습니다.
             </p>
+          </section>
+          <section
+            class="settings-group"
+            data-panel="diagnostics"
+            aria-label="문제 진단"
+          >
+            <h2 class="settings-group-title" data-new-feature="diagnostics">문제 진단</h2>
+            <ul class="settings-list">
+              <li class="settings-item settings-diag-item" data-new-feature="diagnostics-record">
+                <div class="settings-diag-head">
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="진단 로그 기록 버벅임 끊김 지연 버퍼링 렉 문제 오류 신고 디버그"
+                    >진단 기록</span
+                  >
+                  <span
+                    class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="문제가 생기는 상황을 기록해 요약을 복사하거나 파일로 저장합니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >기록을 시작한 뒤 치지직에서 문제가 생기는 상황을
+                        <b>그대로 재현</b>해 주세요.</span
+                      ><span
+                        >기록 중에는 치지직 화면 왼쪽 아래에
+                        <b>진단 기록 중</b> 표시가 나타납니다. 문제가 생긴 순간
+                        <b>지금 문제 발생 표시</b>를 누르면 기록에서 찾기
+                        쉽습니다.</span
+                      ><span
+                        >정해 둔 시간이 지나면 <b>저절로 멈춥니다</b>.</span
+                      ></span
+                    ></span
+                  >
+                </div>
+                <div class="settings-diag-row">
+                  <span class="settings-diag-label">기록 시간</span>
+                  <div
+                    class="settings-segmented"
+                    data-diag-duration
+                    role="radiogroup"
+                    aria-label="기록 시간"
+                  >
+                    <button type="button" data-diag-duration-value="5" role="radio" aria-checked="false">5분</button>
+                    <button type="button" data-diag-duration-value="10" role="radio" aria-checked="true">10분</button>
+                    <button type="button" data-diag-duration-value="30" role="radio" aria-checked="false">30분</button>
+                  </div>
+                </div>
+                <div class="settings-diag-row">
+                  <span class="settings-diag-label">기록할 것</span>
+                  <div class="settings-diag-areas">
+                    <span class="settings-diag-area is-fixed">공통(환경·버벅임·확장 오류)</span>
+                    <label class="settings-diag-area">
+                      <input type="checkbox" data-diag-area="live" checked />
+                      라이브 재생(지연·버퍼·멈춤·따라잡기)
+                    </label>
+                  </div>
+                </div>
+                <div class="settings-diag-row settings-diag-buttons">
+                  <button type="button" class="settings-diag-primary" data-diag-start>
+                    기록 시작
+                  </button>
+                  <button type="button" data-diag-stop hidden>기록 멈춤</button>
+                  <p class="settings-diag-status" data-diag-status role="status" aria-live="polite"></p>
+                </div>
+              </li>
+              <li class="settings-item settings-diag-item" data-diag-result-row hidden>
+                <div class="settings-diag-head">
+                  <span class="settings-item-name">기록 결과</span>
+                  <span class="settings-item-desc"
+                    >요약을 복사해 붙여 넣거나, 전체 기록을 파일로 저장해
+                    보내 주세요.</span
+                  >
+                </div>
+                <pre class="settings-diag-summary" data-diag-summary tabindex="0"></pre>
+                <div class="settings-diag-row settings-diag-buttons">
+                  <button type="button" class="settings-diag-primary" data-diag-copy>
+                    <svg class="settings-diag-check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                    <span>요약 복사</span>
+                  </button>
+                  <button type="button" data-diag-save>파일 저장</button>
+                  <button type="button" data-diag-clear>기록 지우기</button>
+                </div>
+              </li>
+            </ul>
+            <div class="settings-group-desc settings-desc-rich">
+              <span class="settings-desc-points"
+                ><span
+                  ><b>채팅 내용·닉네임·사용자 ID·로그인 정보</b>는 기록하지
+                  않습니다.</span
+                ><span
+                  >채널과 영상은 <b>'채널A'·'영상1'</b>처럼 바꿔 적습니다.</span
+                ><span
+                  >기록은 이 브라우저에만 남으며, 직접 복사하거나 파일을 보내기
+                  전에는 <b>어디로도 전송되지 않습니다</b>. 설정 백업에도
+                  들어가지 않습니다.</span
+                ></span
+              >
+            </div>
           </section>
           </template>
         </div>

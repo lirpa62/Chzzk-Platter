@@ -36,6 +36,7 @@ function makeCtx() {
     Date,
   };
   ctx.updateSyncButtonState = () => { ctx.updates += 1; };
+  ctx.diagEvent = () => {}; // 진단 알림 — 여기서는 기록 안 함
   vm.createContext(ctx);
   vm.runInContext(
     block +
@@ -128,7 +129,7 @@ function makeCtx() {
       syncBufferAhead: () => ahead,
       syncTargetS: () => 2,
       raiseSyncAdapt: () => { state.raised += 1; },
-      updateSyncButtonState: () => {}, keepControlsVisible: () => {}, setSyncTooltip: () => {},
+      updateSyncButtonState: () => {}, keepControlsVisible: () => {}, setSyncTooltip: () => {}, diagEvent: () => {},
       jumpToLiveEdge: () => {}, unlockHlsForRewind: () => { state.unlocked = (state.unlocked || 0) + 1; },
       syncLongRateFor: () => false, SYNC_LONG_RATE_TIME_MARGIN: 1.5,
       syncJumpLatencyS: () => 12, syncSkipMode: false, skipWithinBuffer: () => true,

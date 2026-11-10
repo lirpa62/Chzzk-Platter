@@ -232,6 +232,7 @@ function syncHarness() {
     keepControlsVisible() {},
     releaseControlsVisible() {},
     updateSyncButtonState() {},
+    diagEvent() {},
     syncTargetS: () => 2,
     syncJumpLatencyS: () => 12,
     syncLongRateFor: () => false,

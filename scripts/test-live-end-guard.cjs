@@ -103,6 +103,7 @@ const cleanup = () => {
   // 원본 함수를 그대로 올린다(문구·선택자·순서까지 실린다).
   await ev(`(()=>{
     window.ourSeekUntil = 0;
+    function diagEvent() {} // 진단 알림(audioMixer.js) — 여기서는 기록 안 함
     ${sliceConst("  const STALL_END_TEXTS =")}
     ${sliceConst("  const STALL_BUFFER_BACK_S =")}
     let stallFixes = 0, stallLastFixAt = 0;
