@@ -219,7 +219,7 @@
     const byTab = new Map();
     for (const r of records) {
       const tab = r.tab || "?";
-      if (!byTab.has(tab)) byTab.set(tab, { waitingAt: 0, waitingMode: "", lastSampleAt: 0, lastKind: "", zeroAt: 0, mode: "" });
+      if (!byTab.has(tab)) byTab.set(tab, { waitingAt: 0, waitingMode: "", lastSampleAt: 0, lastKind: "", zeroAt: 0, mode: "", size: "" });
       const s = byTab.get(tab);
       if (r.k === "nav") s.lastKind = r.kind;
       if (r.k === "view" && VIEW_MODES.includes(r.mode)) {
@@ -275,7 +275,12 @@
             live.rateValues.add(r.rate);
           }
         }
-        if (r.e === "resize" && r.size) live.resizes.push({ t: r.t, size: r.size });
+        // 영상 해상도: 기록을 시작할 때 이미 보던 화질은 resize 가 아니라 붙일 때(attach)의 값으로만 남는다.
+        // 그걸 빼면 480p → 1080p 에서 1080p 만 보였다. 불러오기 전(0×0)은 버리고, 같은 값이 이어지면 한 번만.
+        if ((r.e === "resize" || r.e === "attach") && /^[1-9]\d*×[1-9]\d*$/.test(String(r.size || ""))) {
+          if (s.size !== r.size) live.resizes.push({ t: r.t, size: r.size, first: !s.size });
+          s.size = r.size;
+        }
         if (r.e === "error") live.errors += 1;
       }
       if (r.k === "m") {
@@ -433,7 +438,12 @@
         }
       }
       if (live.resizes.length) {
-        lines.push(` - 화면 크기 변화: ${live.resizes.slice(0, 6).map((x) => `${x.size}(${clock(x.t)})`).join(" → ")}`);
+        const label = (size) => `${size.split("×")[1]}p`;
+        const shown = live.resizes.slice(0, 8);
+        lines.push(
+          ` - 영상 해상도: ${shown.map((x) => `${label(x.size)}(${clock(x.t)}${x.first ? " 처음" : ""})`).join(" → ")}` +
+          (live.resizes.length > shown.length ? ` 외 ${live.resizes.length - shown.length}번` : ""),
+        );
       }
       if (live.droppedRatio != null) {
         lines.push(` - 떨어진 프레임 ${(live.droppedRatio * 100).toFixed(2)}% (${num(live.dropped)}/${num(live.frames)})`);
