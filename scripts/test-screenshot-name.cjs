@@ -127,8 +127,10 @@ const sliceFn = (source, name) => {
   const manifest = JSON.parse(read("manifest.json"));
   const mainJs = manifest.content_scripts.find((entry) => entry.js.includes("src/audioMixer.js")).js;
   check(mainJs[0] === "src/screenshotName.js" && mainJs[1] === "src/audioMixer.js", "치지직 페이지: 플레이어 스크립트보다 먼저");
-  check(html.indexOf('<script src="src/screenshotName.js"></script>') < html.indexOf('<script src="src/settings.js"></script>') &&
-    html.indexOf('<script src="src/screenshotName.js"></script>') > 0, "설정 페이지: settings.js 보다 먼저");
+  {
+    const scripts = settingsPageScripts(read);
+    check(scripts.indexOf("src/screenshotName.js") >= 0 && scripts.indexOf("src/screenshotName.js") < scripts.indexOf("src/settings.js"), "설정 페이지: settings.js 보다 먼저");
+  }
   check(/const SCREENSHOT_NAME_FORMAT_KEY = "cheeseScreenshotNameFormat";/.test(content) &&
     /SCREENSHOT_ACTION_KEY,\s*SCREENSHOT_NAME_FORMAT_KEY,/.test(content) &&
     /changes\[SCREENSHOT_NAME_FORMAT_KEY\] \|\|/.test(content) &&
@@ -158,3 +160,10 @@ const sliceFn = (source, name) => {
   console.error(error);
   process.exit(1);
 });
+
+// settings.html 은 settingsBoot.js 하나를 싣고, 나머지 스크립트는 그 SCRIPTS 순서대로 싣는다.
+function settingsPageScripts(read) {
+  if (!/<script src="src\/settingsBoot\.js"><\/script>/.test(read("settings.html"))) return [];
+  const list = /const SCRIPTS = \[([\s\S]*?)\];/.exec(read("src/settingsBoot.js"));
+  return list ? [...list[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
+}

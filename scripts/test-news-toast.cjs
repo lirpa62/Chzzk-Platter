@@ -225,7 +225,10 @@ console.log("\n[연결]");
   const manifest = JSON.parse(read("manifest.json"));
   const entry = manifest.content_scripts.find((e) => (e.js || []).includes("src/content.js"));
   check(entry.js.indexOf("src/newsToast.js") >= 0 && entry.js.indexOf("src/newsToast.js") < entry.js.indexOf("src/content.js"), "content.js 앞에 싣는다");
-  check(/src\/newsToast\.js"><\/script>\s*<script src="src\/settings\.js"/.test(HTML), "설정 화면에도 싣는다");
+  {
+    const scripts = settingsPageScripts(read);
+    check(scripts.includes("src/newsToast.js") && scripts.indexOf("src/newsToast.js") < scripts.indexOf("src/settings.js"), "설정 화면에도 싣는다");
+  }
   check(/"cheeseNewsToast",/.test(SETTINGS) && /key === CheeseNewsToast\.SETTINGS_KEY/.test(SETTINGS), "설정 내보내기·불러오기에 포함하고 값을 검사한다");
   check(!/"cheeseNewsToastSeen"/.test(SETTINGS), "본 소식 기록은 내보내지 않는다");
   check(/\["\[data-news-toast-enabled\]", "\[data-news-toast-child\]"\]/.test(read("src/settingsUi.js")), "전체 스위치를 끄면 하위 설정을 잠근다");
@@ -942,3 +945,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   cleanup();
   process.exit(0);
 })().catch((e) => { console.error(e); cleanup(); process.exit(1); });
+
+// settings.html 은 settingsBoot.js 하나를 싣고, 나머지 스크립트는 그 SCRIPTS 순서대로 싣는다.
+function settingsPageScripts(read) {
+  if (!/<script src="src\/settingsBoot\.js"><\/script>/.test(read("settings.html"))) return [];
+  const list = /const SCRIPTS = \[([\s\S]*?)\];/.exec(read("src/settingsBoot.js"));
+  return list ? [...list[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
+}

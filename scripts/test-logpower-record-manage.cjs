@@ -268,7 +268,8 @@ const ACC = "a".repeat(32);
     "설정 > 통나무파워: '내역 기록'(기본 켜짐)과 '저장된 내역'(선택·전체 삭제)");
   check(!/\[data-lp-manage-list\]/.test(read("src/settingsUi.js")),
     "'저장된 내역'은 '내역 기록'을 꺼도 잠기지 않는다(끈 뒤 남은 내역을 지울 수 있어야 한다)");
-  for (const page of ["logPowerStats.html", "chatRecap.html", "watchTime.html", "settings.html"]) {
+  check(settingsPageScripts(read).includes("src/recordManage.js"), "settings.html 가 공용 도구를 불러온다");
+  for (const page of ["logPowerStats.html", "chatRecap.html", "watchTime.html"]) {
     check(/<script src="src\/recordManage\.js"><\/script>/.test(read(page)), `${page} 가 공용 도구를 불러온다`);
   }
   check(/id="lpsManage"/.test(read("logPowerStats.html")) && /id="crcManage"/.test(read("chatRecap.html")),
@@ -282,3 +283,10 @@ const ACC = "a".repeat(32);
   console.error(error);
   process.exit(1);
 });
+
+// settings.html 은 settingsBoot.js 하나를 싣고, 나머지 스크립트는 그 SCRIPTS 순서대로 싣는다.
+function settingsPageScripts(read) {
+  if (!/<script src="src\/settingsBoot\.js"><\/script>/.test(read("settings.html"))) return [];
+  const list = /const SCRIPTS = \[([\s\S]*?)\];/.exec(read("src/settingsBoot.js"));
+  return list ? [...list[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
+}

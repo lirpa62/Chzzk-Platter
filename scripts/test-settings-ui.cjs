@@ -165,6 +165,8 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
     await command('Network.setBlockedURLs',{urls:['http://*','https://*']});
     await command('Emulation.setDeviceMetricsOverride',{width:500,height:600,deviceScaleFactor:1,mobile:false});
     await evaluate('document.documentElement.innerHTML = '+JSON.stringify(readFileSync('settings.html','utf8')));
+    // 탭 목록·본문은 settingsBoot.js 가 펼치는 template 안에 있다(팝업 첫 표시를 앞당기는 부트).
+    await evaluate(`document.querySelectorAll('template[data-settings-deferred]').forEach(t=>t.replaceWith(t.content))`);
     await evaluate(`document.querySelectorAll('script,link').forEach(el=>el.remove());
       window.errors=[];addEventListener('error',e=>errors.push(e.message));addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
       const preferences=new Map([['cheeseSettingsLastTab','chat'],['cheeseSettingsRememberTab','1'],['cheeseSettingsRememberExpanded','1'],['cheeseMultiviewChatSize',JSON.stringify({w:430,h:320,topH:240})]]);

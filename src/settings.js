@@ -14814,4 +14814,8 @@
     reflectHeaderFollowCount(headerFollowCountCustom.value);
   });
   loadHeaderFollowCount();
+
+  // 팝업 부트(settingsBoot.js)가 숨겨 둔 본문을 저장값을 반영한 뒤 보인다. 저장값 대부분은 미리 읽기
+  // (storagePrefetch)가 끝난 뒤 마이크로태스크로 반영되므로 그다음 태스크에서 보인다.
+  storagePrefetch.finally(() => setTimeout(() => globalThis.CheeseSettingsBoot?.reveal(), 0));
 })();

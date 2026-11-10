@@ -428,6 +428,157 @@ html.settings-tab-view .settings-resizer {
   margin-bottom: 14px;
 }
 
+/* 팝업을 여는 동안(settingsBoot.js): 펼친 탭 목록·본문은 저장값을 반영할 때까지 숨기고(배치는 그대로라
+   위치를 재는 코드가 정상 동작한다), 같은 자리에 스켈레톤을 겹쳐 보인다. */
+.settings-boot-skeleton {
+  display: none;
+}
+
+/* 뼈대 단계는 시스템 글꼴로 그려 웹폰트 읽기가 load 를 늦추지 않게 한다(settingsBoot.js 참고). */
+html.settings-webfont-off,
+html.settings-webfont-off * {
+  font-family: system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", sans-serif !important;
+}
+
+html.settings-booting .settings-layout {
+  position: relative;
+}
+
+html.settings-booting .settings-tabs,
+html.settings-booting .settings-panels {
+  visibility: hidden;
+}
+
+html.settings-booting .settings-boot-skeleton {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: inherit;
+  gap: inherit;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.settings-boot-tabs,
+.settings-boot-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 탭 버튼(글자 0.8125rem·위아래 9px)과 같은 간격 */
+.settings-boot-tabs {
+  gap: 16px;
+  padding: 10px 11px 0;
+}
+
+/* 그룹 제목 + 카드(설정 이름·설명 줄, 오른쪽 스위치) — 실제 .settings-list 와 같은 테두리 */
+.settings-boot-panel {
+  gap: 10px;
+  padding-right: 8px;
+}
+
+.settings-boot-panel > b {
+  width: 30%;
+  height: 16px;
+  margin-top: 4px;
+  border-radius: 5px;
+}
+
+.settings-boot-card {
+  margin-bottom: 8px;
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  background: var(--popup-surface);
+}
+
+.settings-boot-card > span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 12px;
+}
+
+.settings-boot-card > span + span {
+  border-top: 1px solid var(--popup-border);
+}
+
+.settings-boot-card > span > span {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.settings-boot-tabs > i,
+.settings-boot-panel > b,
+.settings-boot-card em,
+.settings-boot-card i {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background: var(--popup-skeleton-bg);
+}
+
+.settings-boot-tabs > i {
+  width: 70%;
+  height: 16px;
+  border-radius: 5px;
+}
+
+.settings-boot-tabs > i:nth-child(3n + 2) {
+  width: 52%;
+}
+
+.settings-boot-card em {
+  width: 44%;
+  height: 14px;
+  border-radius: 5px;
+}
+
+.settings-boot-card em + em {
+  width: 78%;
+  height: 11px;
+}
+
+.settings-boot-card > span:nth-child(2) em {
+  width: 36%;
+}
+
+.settings-boot-card > span:nth-child(2) em + em {
+  width: 64%;
+}
+
+.settings-boot-card i {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 20px;
+  border-radius: 10px;
+}
+
+.settings-boot-tabs > i::after,
+.settings-boot-panel > b::after,
+.settings-boot-card em::after,
+.settings-boot-card i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--popup-skeleton-highlight), transparent);
+  transform: translateX(-100%);
+  animation: popup-skeleton 1.25s infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-boot-tabs > i::after,
+  .settings-boot-panel > b::after,
+  .settings-boot-card em::after,
+  .settings-boot-card i::after {
+    animation: none;
+  }
+}
+
 /* 화면 밖 구역은 배치·그리기를 미룬다. 설정 행 6,500여 개를 한 번에 배치해 팝업이 작은 흰 창으로
    떴다가 늦게 채워졌다(실측: 문서 준비 300~500ms → 130~290ms, 스타일·레이아웃 148 → 65ms).
    자리 높이는 구역 높이 중앙값(약 430px), 한 번 그린 구역은 실제 높이를 기억한다(auto).

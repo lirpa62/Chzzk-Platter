@@ -69,7 +69,12 @@ const FIXTURE = {
     "치지직 페이지: content.js 보다 먼저 싣는다");
   check(manifest.web_accessible_resources.some((entry) => entry.resources.includes("src/categoryAutocomplete.js")),
     "페이지 안 팝업(iframe)에서도 쓸 수 있다");
-  for (const [file, before] of [["settings.html", "src/settings.js"], ["popup.html", "src/popup.js"]]) {
+  {
+    const scripts = settingsPageScripts(read);
+    const at = scripts.indexOf("src/categoryAutocomplete.js");
+    check(at >= 0 && at < scripts.indexOf("src/settings.js"), "settings.html: src/settings.js 보다 먼저 싣는다");
+  }
+  for (const [file, before] of [["popup.html", "src/popup.js"]]) {
     const html = read(file);
     const at = html.indexOf('<script src="src/categoryAutocomplete.js"></script>');
     check(at >= 0 && at < html.indexOf(`<script src="${before}"></script>`), `${file}: ${before} 보다 먼저 싣는다`);
@@ -224,3 +229,10 @@ const FIXTURE = {
   console.error(error);
   process.exit(1);
 });
+
+// settings.html 은 settingsBoot.js 하나를 싣고, 나머지 스크립트는 그 SCRIPTS 순서대로 싣는다.
+function settingsPageScripts(read) {
+  if (!/<script src="src\/settingsBoot\.js"><\/script>/.test(read("settings.html"))) return [];
+  const list = /const SCRIPTS = \[([\s\S]*?)\];/.exec(read("src/settingsBoot.js"));
+  return list ? [...list[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]) : [];
+}

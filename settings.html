@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" class="settings-booting settings-webfont-off">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -189,6 +189,7 @@
 
       <div class="settings-layout">
         <nav class="settings-tabs" aria-label="설정 카테고리" role="tablist">
+          <template data-settings-deferred>
           <button
             type="button"
             class="settings-tab"
@@ -405,9 +406,11 @@
           >
             사용자 차단 관리
           </button>
+          </template>
         </nav>
 
         <div class="settings-panels">
+          <template data-settings-deferred>
           <p class="settings-search-empty" data-settings-search-empty hidden>
             검색 결과가 없습니다.
           </p>
@@ -13799,6 +13802,37 @@
               차단한 사용자가 없습니다.
             </p>
           </section>
+          </template>
+        </div>
+        <!-- 팝업을 여는 동안(settingsBoot.js) 탭 목록·본문 자리에 보이는 스켈레톤. 본문이 준비되면 지운다. -->
+        <div class="settings-boot-skeleton" aria-hidden="true">
+          <div class="settings-boot-tabs">
+          <i></i>
+          <i></i>
+          <i></i>
+          <i></i>
+          <i></i>
+          <i></i>
+          <i></i>
+          <i></i>
+          <i></i>
+          <i></i>
+          <i></i>
+          </div>
+          <div class="settings-boot-panel">
+            <b></b>
+            <div class="settings-boot-card">
+              <span><span><em></em><em></em></span><i></i></span>
+              <span><span><em></em><em></em></span><i></i></span>
+              <span><span><em></em><em></em></span><i></i></span>
+            </div>
+            <b></b>
+            <div class="settings-boot-card">
+              <span><span><em></em><em></em></span><i></i></span>
+              <span><span><em></em><em></em></span><i></i></span>
+              <span><span><em></em><em></em></span><i></i></span>
+            </div>
+          </div>
         </div>
       </div>
     </main>
@@ -13812,13 +13846,7 @@
       aria-label="설정 창 너비 조절"
       title="드래그해서 너비 조절 (더블클릭: 기본값)"
     ></div>
-    <script src="src/coloris.min.js"></script>
-    <script src="src/recordManage.js"></script>
-    <script src="src/settingsUi.js"></script>
-    <script src="src/categoryAutocomplete.js"></script>
-    <script src="src/screenshotName.js"></script>
-    <script src="src/playlistStore.js"></script>
-    <script src="src/newsToast.js"></script>
-    <script src="src/settings.js"></script>
+    <!-- 본문을 펼치고 아래 스크립트들을 순서대로 싣는다(목록은 settingsBoot.js SCRIPTS). -->
+    <script src="src/settingsBoot.js"></script>
   </body>
 </html>
