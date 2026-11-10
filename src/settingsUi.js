@@ -358,11 +358,16 @@
     const parents = createParents(root);
     const ancestors = (row) => ancestorRows(row, parents);
     const paths = new Map();
+    // 탭 이름표는 한 번만 만든다(행 300여 개마다 전체 [data-tab] 을 다시 훑었다).
+    const tabByPanel = new Map();
+    for (const el of root.querySelectorAll("[data-tab]")) {
+      if (!tabByPanel.has(el.dataset.tab)) tabByPanel.set(el.dataset.tab, el);
+    }
     rows.forEach((row) => {
       const name = row.querySelector(".settings-item-name");
       if (!name || name.closest(".settings-item") !== row) return;
       const group = row.closest(".settings-group");
-      const tab = [...root.querySelectorAll("[data-tab]")].find((el) => el.dataset.tab === group?.dataset.panel);
+      const tab = tabByPanel.get(group?.dataset.panel);
       const chain = ancestors(row).map((parent) => plainName(parent.querySelector(".settings-item-name")));
       const heading = [...(group?.querySelectorAll(".settings-group-title, .settings-subgroup-title") || [])]
         .filter((el) => el.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING).at(-1);
@@ -503,6 +508,7 @@
   // ⚠ 그룹 링크는 HTML 에 적지 않고 DOM 에서 만든다. 그래야 그룹을 추가·분할해도
   //   목차가 자동으로 따라오고, 마크업이 두 곳으로 갈라지지 않는다.
   const GROUP_FLASH_MS = 1200;
+  const REALIGN_WAIT_MS = 2000; // 목차 이동 뒤 스크롤 끝(scrollend)을 기다리는 최대 시간
 
   // 목차 맨 아래에 두는 '바로 실행' 항목. 그룹으로 이동하는 게 아니라 버튼을
   // 대신 눌러 준다(채팅 리캡·통나무파워 내역처럼 별도 화면을 여는 것).
@@ -579,6 +585,26 @@
       listByTab.set(tab, list);
     }
 
+    // 화면 밖 설정 구역은 자리 높이(settings.css content-visibility: auto)로 배치돼, 처음 이동할 때 그 사이
+    // 구역이 그려지며 목표가 밀릴 수 있다. 부드러운 스크롤이 끝나면 한 번 더 맞춘다. 스크롤이 일어나지 않으면
+    // (이미 그 자리) 잠시 뒤 듣기를 그만둬, 나중에 사용자가 스크롤할 때 끌려가지 않게 한다.
+    function realignAfterScroll(section) {
+      const view = root.defaultView;
+      if (!view) return;
+      let done = false;
+      const stop = () => {
+        done = true;
+        root.removeEventListener("scrollend", finish, true);
+      };
+      function finish() {
+        if (done) return;
+        stop();
+        section.scrollIntoView({ block: "start", behavior: "instant" });
+      }
+      root.addEventListener("scrollend", finish, true);
+      view.setTimeout(() => { if (!done) stop(); }, REALIGN_WAIT_MS);
+    }
+
     tabsNav.addEventListener("click", (event) => {
       // '바로 실행' 항목은 원래 버튼을 대신 누른다(스크롤하지 않는다).
       const action = event.target.closest?.("[data-settings-action-link]");
@@ -592,6 +618,7 @@
       if (!section) return;
       // 오른쪽 목록을 바꾸지 않는다. 해당 그룹으로 이동만 한다.
       section.scrollIntoView({ block: "start", behavior: "smooth" });
+      realignAfterScroll(section);
       const flash = section.classList.contains("settings-group-title")
         ? section
         : section.querySelector(".settings-group-title") || section;

@@ -428,6 +428,27 @@ html.settings-tab-view .settings-resizer {
   margin-bottom: 14px;
 }
 
+/* 화면 밖 구역은 배치·그리기를 미룬다. 설정 행 6,500여 개를 한 번에 배치해 팝업이 작은 흰 창으로
+   떴다가 늦게 채워졌다(실측: 문서 준비 300~500ms → 130~290ms, 스타일·레이아웃 148 → 65ms).
+   자리 높이는 구역 높이 중앙값(약 430px), 한 번 그린 구역은 실제 높이를 기억한다(auto).
+   ⚠ 경계(contain)가 생겨 구역 안의 position: fixed 목록이 구역 기준으로 놓이고 잘린다 →
+     목록을 연 구역(.is-open)은 풀어 둔다.
+   ⚠ 마지막 자식의 아래 여백이 구역 밖으로 겹쳐 빠지지 않고 구역 안에 남아 8px 씩 벌어졌다 →
+     0으로 둔다(지금까지도 구역 사이 14px 에 흡수돼 보이지 않던 여백이다). 겹치지 않는 inline 요소
+     (예: '시청 기록'의 inline-flex 버튼)의 여백은 원래 구역 안이라 그대로 둔다. */
+.settings-group[data-panel] {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 430px;
+}
+
+.settings-group[data-panel]:has(.is-open) {
+  content-visibility: visible;
+}
+
+.settings-group[data-panel] > :is(p, div, ul, ol):last-child {
+  margin-bottom: 0;
+}
+
 .settings-group-title {
   margin: 0 0 6px;
   font-size: 0.875rem;
