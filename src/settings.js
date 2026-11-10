@@ -9211,12 +9211,22 @@
       : "선택 삭제";
   }
 
-  // 저장소 전체를 훑어 채널별로 키와 월 수를 모은다.
+  // 채팅 기록 키를 채널별로 묶어 키와 월 수를 모은다.
+  // ⚠ 저장소 전체(get(null))를 읽지 않는다. 시청 시간·재생목록 등 다른 사용자 데이터까지 값으로 받아
+  //   풀어야 해, 저장소가 클수록 오래 걸렸다(실측: 약 8MB 에서 106 → 230~260ms, 그동안 뒤의 읽기도 밀림).
+  //   getKeys 가 있으면 채팅 기록 키만 골라 그 값만 읽고, 없는 브라우저만 전체를 읽는다.
   async function collectRecapChannels() {
     const byChannel = new Map();
     let snapshot = {};
     try {
-      snapshot = (await chrome.storage.local.get(null)) || {};
+      if (typeof chrome.storage.local.getKeys === "function") {
+        const keys = (await chrome.storage.local.getKeys()).filter(
+          (key) => RECAP_ROW_RE.test(key) || RECAP_STATS_RE.test(key),
+        );
+        snapshot = keys.length ? (await chrome.storage.local.get(keys)) || {} : {};
+      } else {
+        snapshot = (await chrome.storage.local.get(null)) || {};
+      }
     } catch {
       return byChannel;
     }
@@ -9473,7 +9483,24 @@
     void renderRecapManage();
   });
 
-  if (recapManageRow) void renderRecapManage();
+  // 기록 관리 목록(채팅 기록·통나무파워 내역)은 그 행이 보일 때 처음 읽는다. 팝업을 열 때마다 읽으면
+  // 대부분 보지도 않는 목록 때문에 큰 사용자 데이터를 받아 풀었다. 접힌 세부 설정 안이면 펼칠 때,
+  // 다른 탭이면 그 탭을 열 때, 검색으로 드러나면 그때 읽는다.
+  function whenRowVisible(row, run) {
+    if (!row) return;
+    if (typeof IntersectionObserver !== "function") {
+      run();
+      return;
+    }
+    const observer = new IntersectionObserver((entries) => {
+      if (!entries.some((entry) => entry.isIntersecting)) return;
+      observer.disconnect();
+      run();
+    }, { rootMargin: "300px 0px" });
+    observer.observe(row);
+  }
+
+  whenRowVisible(recapManageRow, () => void renderRecapManage());
 
   // ── 통나무파워 내역 기록 켜기/끄기(기본 켜짐) ─────────────────────────────
   // 배경(background.js lpLogEnabled)이 이 값을 보고 새 기록·보유량 비교를 멈춘다.
@@ -9579,7 +9606,7 @@
     void renderLpManage();
   });
 
-  if (lpManageRow) void renderLpManage();
+  whenRowVisible(lpManageRow, () => void renderLpManage());
 
   // 자동 표시(캐시가 있을 때) + 하위 옵션(캐시가 없어도 자동 수집).
   // 상위(채팅 활성도)가 꺼져 있으면 둘 다, 자동 표시가 꺼져 있으면 자동 수집을 잠근다.
