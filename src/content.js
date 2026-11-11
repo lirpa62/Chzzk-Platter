@@ -41652,6 +41652,58 @@ html.cheese-sidebar-resizing div#layout-body {
     return hlsLoadPromise;
   }
 
+  // ── 미리보기 시작 화질 ──────────────────────────────────────────────────────
+  // 회선 속도: 직전 미리보기에서 hls.js 가 잰 값(10분 안) → 브라우저 추정(navigator.connection.downlink,
+  // 개발자 도구 회선 제한도 반영: Fast 4G 8.1·Slow 4G 1.45Mbps). downlink 는 10Mbps 에서 잘려 그 이상은
+  // '빠름'으로 본다. 모르면 0(가장 높은 화질).
+  const FOLLOW_PREVIEW_BANDWIDTH_TTL_MS = 10 * 60 * 1000;
+  const FOLLOW_PREVIEW_BANDWIDTH_SAFETY = 0.8; // 잰 값의 8할까지만 쓴다(조각마다 크기가 흔들림)
+  let followPreviewBandwidthBps = 0;
+  let followPreviewBandwidthAt = 0;
+
+  function rememberFollowPreviewBandwidth(bps) {
+    const value = Number(bps);
+    if (!Number.isFinite(value) || value <= 0) return;
+    followPreviewBandwidthBps = value;
+    followPreviewBandwidthAt = Date.now();
+  }
+
+  function getFollowPreviewBandwidthBps(now = Date.now()) {
+    if (
+      followPreviewBandwidthBps > 0 &&
+      now - followPreviewBandwidthAt < FOLLOW_PREVIEW_BANDWIDTH_TTL_MS
+    ) {
+      return followPreviewBandwidthBps * FOLLOW_PREVIEW_BANDWIDTH_SAFETY;
+    }
+    let downlink = NaN;
+    try {
+      downlink = Number(navigator.connection?.downlink);
+    } catch {}
+    if (Number.isFinite(downlink) && downlink > 0 && downlink < 10) {
+      return downlink * 1e6;
+    }
+    return 0;
+  }
+
+  // bps 안에 드는 가장 높은 화질(높이 → 비트레이트 순). 하나도 안 들면 가장 낮은 화질, bps 가 0 이면 가장 높은 화질.
+  function pickFollowPreviewStartLevel(levels, bps) {
+    let best = -1;
+    let lowest = -1;
+    const rank = (lv) => [Number(lv?.height) || 0, Number(lv?.bitrate) || 0];
+    const higher = (a, b) => {
+      const [ah, ab] = rank(a);
+      const [bh, bb] = rank(b);
+      return ah !== bh ? ah > bh : ab > bb;
+    };
+    levels.forEach((lv, i) => {
+      if (lowest < 0 || higher(levels[lowest], lv)) lowest = i;
+      const bitrate = Number(lv?.bitrate) || 0;
+      if (bps > 0 && bitrate > bps) return;
+      if (best < 0 || higher(lv, levels[best])) best = i;
+    });
+    return best >= 0 ? best : Math.max(0, lowest);
+  }
+
   function attachFollowPreviewSource(el, m3u8, channelId, thumb) {
     const video = el.querySelector(".cheese-follow-preview-video");
     if (!video) return;
@@ -41766,7 +41818,7 @@ html.cheese-sidebar-resizing div#layout-body {
     video.addEventListener("error", onError, { once: true });
 
     // hls.js 우선: 네이티브 HLS는 ABR이 144p→점진 상승이라 초반 저화질이 오래간다.
-    // hls.js는 startLevel을 최고로 두면 처음부터 1080p로 시작한다(UX↑). hls.js가
+    // hls.js는 startLevel 로 처음 화질을 정할 수 있다(빠른 회선이면 처음부터 1080p). hls.js가
     // 불가능한 환경(드묾)에서만 네이티브 폴백. hls.js 는 지연 로드하므로 먼저 await.
     void (async () => {
       await ensureHlsLoaded();
@@ -41776,7 +41828,7 @@ html.cheese-sidebar-resizing div#layout-body {
         const hls = new Hls({
           enableWorker: true,
           lowLatencyMode: true,
-          startLevel: -1, // MANIFEST_PARSED에서 최고 레벨로 직접 지정
+          startLevel: -1, // MANIFEST_PARSED에서 회선에 맞춰 직접 지정
           autoStartLoad: true,
           capLevelToPlayerSize: false, // 작은 미리보기라도 고화질 시작 허용
           backBufferLength: 30, // 미리보기에서 이미 재생한 구간을 계속 보관하지 않는다.
@@ -41816,22 +41868,22 @@ html.cheese-sidebar-resizing div#layout-body {
         });
         hls.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
           if (!isCurrent()) return;
-          // 가장 높은 화질로 시작(레벨 인덱스가 클수록 보통 고화질).
           const levels = data?.levels || hls.levels || [];
           if (levels.length) {
-            let best = 0;
-            let bestH = -1;
-            levels.forEach((lv, i) => {
-              const hgt = lv?.height || 0;
-              if (hgt >= bestH) {
-                bestH = hgt;
-                best = i;
-              }
-            });
-            hls.startLevel = best;
-            hls.currentLevel = best; // 즉시 그 화질로
+            // 회선이 버틸 수 있는 가장 높은 화질로 시작하고, 그 뒤는 hls.js 가 오르내리게 둔다.
+            // ⚠ 예전에는 1080p 로 고정했다. 조각 하나(2초)가 1.7~2.1MB 라 Slow 4G 에서 첫 화면까지
+            //   15초(그중 첫 조각 12초), Fast 4G 에서 3초가 걸렸고, 1080p(8.4Mbps)는 Fast 4G 로도
+            //   이어 받지 못한다. 회선을 모르거나 빠르면 지금처럼 가장 높은 화질로 시작한다.
+            hls.startLevel = pickFollowPreviewStartLevel(
+              levels,
+              getFollowPreviewBandwidthBps(),
+            );
           }
           video.play?.().catch(() => {});
+        });
+        // 받은 조각으로 잰 회선 속도를 다음 미리보기 시작 화질에 쓴다.
+        hls.on(Hls.Events.FRAG_LOADED, () => {
+          rememberFollowPreviewBandwidth(hls.bandwidthEstimate);
         });
         // 최초 플레이리스트 로드 시 '한 번만' 라이브 엣지로 점프(seekable 끝). 이후엔
         // liveSyncDurationCount/liveMaxLatencyDurationCount 설정에 따라 hls.js 가 알아서
