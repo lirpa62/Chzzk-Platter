@@ -32,6 +32,8 @@ const sliceFn = (name) => {
   assert.equal(page("/following", "?tab=VIDEO"), true);
   assert.equal(page("/following", "?tab=ALL"), false, "팔로잉 전체 탭은 치지직이 칸 수에 맞춰 개수를 정해 두어 뺀다");
   assert.equal(page("/following"), false);
+  assert.equal(page("/following", "?tab=CHANNEL"), false, "채널 탭은 방송 카드가 아니다(채널 줄이 눌려 깨졌다)");
+  assert.equal(page("/following", "?tab=CATEGORY"), false, "카테고리 탭도 방송 카드가 아니다");
   assert.equal(page("/category/GAME/OVERWATCH/lives"), true);
   assert.equal(page("/category/GAME/OVERWATCH/videos"), true);
   assert.equal(page("/"), false);

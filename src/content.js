@@ -33690,8 +33690,10 @@ html.cheese-sidebar-resizing div#layout-body {
       return /^(?:video|live)$/i.test(new URLSearchParams(location.search).get("tab") || "");
     }
     if (pathname !== "/following") return false;
+    // 팔로잉은 라이브·동영상 탭만. '채널' 탭의 채널 줄에도 LIVE 표시 링크(/live/)가 있어 방송 카드 목록으로
+    // 잘못 잡혀, 가로로 긴 채널 줄(사진·이름·팔로잉·알림·구독)이 1/N 폭으로 눌려 글자가 세로로 깨졌다.
     const tab = new URLSearchParams(location.search).get("tab")?.toUpperCase() || "";
-    return Boolean(tab) && tab !== "ALL";
+    return tab === "LIVE" || tab === "VIDEO";
   }
   function applyCardsPerRow() {
     const root = document.documentElement;
