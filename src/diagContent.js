@@ -4,9 +4,12 @@
 //   env  환경(브라우저·OS·화면·확장 버전·숨긴 기능)     nav  페이지 이동(가린 경로)
 //   vis  탭 숨김·표시                                  lt   긴 작업(50ms 이상)
 //   err  확장 스크립트 오류(가린 글)                    mark 사용자가 누른 '문제 발생' 표시
-//   v    라이브 video 이벤트(waiting·playing·ratechange·resize 등)
-//   s    라이브 표본(2초): 앞쪽 버퍼·라이브 끝까지·배속·떨어진 프레임
-//   m    MAIN world(audioMixer.js)가 알린 확장 동작: 따라잡기·즉시 이동·멈춤 복구·지연(이미 잰 값)
+//   v    video 이벤트(waiting·playing·seeking·ratechange·resize 등, kind live|video)
+//   s    표본(2초): 앞쪽 버퍼·라이브 끝까지(라이브)·배속·멈춤 여부·광고 중·떨어진 프레임
+//   ad   광고가 나타나고 사라진 때(본 영상의 멈춤·버퍼와 구분한다)
+//   view 화면 모드(좁은·넓은·전체 화면)와 플레이어가 그려지는 크기
+//   m    MAIN world(audioMixer.js)가 알린 확장 동작: 따라잡기·즉시 이동·멈춤 복구·지연(이미 잰 값)·
+//        다시보기 속도 조절·속도 기억
 // 기록은 탭마다 200개 덩어리로 chrome.storage.local(cheeseDiagLog:*)에 쓰고, 설정 화면이 모아 요약한다.
 //
 // ⚠ 읽기 전용: 이벤트·DOM·URL·video 요소 속성만 읽는다. 치지직 플레이어 함수는 부르지 않는다.
@@ -21,7 +24,7 @@
   const FLUSH_MS = 4000;
   const NAV_POLL_MS = 500;
   const VIDEO_EVENTS = ["waiting", "stalled", "playing", "pause", "play", "seeking", "seeked", "ratechange", "resize", "error", "emptied", "ended"];
-  const MAIN_EVENTS = new Set(["catchup-start", "catchup-stop", "live-jump", "stall-fix", "netlag-notice", "latency"]);
+  const MAIN_EVENTS = new Set(["catchup-start", "catchup-stop", "live-jump", "stall-fix", "netlag-notice", "latency", "vod-speed"]);
   const MAIN_FIELDS = ["source", "mode", "via", "rate", "v", "target"];
   const PILL_ID = "cheese-diag-pill";
 
@@ -48,7 +51,10 @@
   let longTaskObserver = null;
   let lastPath = "";
   let video = null;
+  let videoKind = "";
   let lastFrames = null;
+  let lastTime = 0; // 탐색 직전 재생 위치(seeking 때는 currentTime 이 이미 옮겨 간 자리다)
+  let adOn = false;
 
   const round = (v, digits = 2) => (Number.isFinite(v) ? Number(v.toFixed(digits)) : null);
 
@@ -117,8 +123,13 @@
   function checkNav() {
     const path = location.pathname;
     if (path === lastPath) return;
+    const first = !lastPath;
     lastPath = path;
-    push({ k: "nav", path: D.sanitizePath(path, state.salt), kind: D.pageKind(path) });
+    const record = { k: "nav", path: D.sanitizePath(path, state.salt), kind: D.pageKind(path) };
+    // 기록을 시작한 첫 이동이 막 연 문서면 연 지 얼마나 됐는지 남긴다('처음 재생까지'를 문서를 연 때부터 잰다).
+    const ago = Math.round(performance.now());
+    if (first && ago < 30000) record.ago = ago;
+    push(record);
     lastFrames = null;
   }
 
@@ -148,9 +159,52 @@
     }
   }
 
-  // ── 라이브 video ──
+  // ── video ──
   function findLiveVideo() {
     return document.querySelector(".pzp-pc video") || document.querySelector(".webplayer-internal-core video") || null;
+  }
+
+  const AD_CONTAINER_SEL = "[data-role='adVideoContainerEl'], .vod_player_wrap";
+  function visible(el) {
+    const box = el.getBoundingClientRect();
+    if (!box.width || !box.height) return false;
+    const style = getComputedStyle(el);
+    return style.display !== "none" && style.visibility !== "hidden";
+  }
+
+  // ⚠ 다시보기는 플레이어 안에 영상이 여럿이다(실측: 페이지를 옮기면 대기 중인 빈 영상이 함께 생긴다). 첫 번째만 보면
+  //   빈 영상에 붙는다. 광고 영상을 빼고, 보이고 불러온 것 중 가장 큰 것을 고른다. 광고 동안 본 영상이 가려지면
+  //   붙여 둔 영상을 그대로 둔다(다시 붙이면 '처음 재생까지'가 새로 시작된다).
+  function findVodVideo() {
+    const all = [...document.querySelectorAll(".pzp-pc video, .webplayer-internal-core video")]
+      .filter((v) => !v.closest(AD_CONTAINER_SEL) && v.title !== "Advertisement");
+    const best = all
+      .filter((v) => v.readyState >= 1 && !v.ended && visible(v))
+      .map((v) => ({ v, area: v.getBoundingClientRect().width * v.getBoundingClientRect().height }))
+      .sort((a, b) => b.area - a.area)[0]?.v;
+    if (best) return best;
+    if (video && video.isConnected && videoKind === "video" && all.includes(video)) return video;
+    return all[0] || null;
+  }
+
+  // 광고가 화면에 있는가(content.js isAdPlaying 과 같은 기준: 채팅 안 배너는 빼고, 실제로 그려진 것만).
+  const AD_MARKER_SEL =
+    "[class*='pzp-ad'], .pzp-ad-click-through-button, [data-role='adVideoContainerEl'], .vod_player_wrap, [data-role='skipBtn'], .ad_info_area, [aria-label*='광고']";
+  function adVisible() {
+    for (const el of document.querySelectorAll(AD_MARKER_SEL)) {
+      if (el.closest("aside#aside-chatting, aside#vod-aside, #cheese-diag-pill")) continue;
+      if (visible(el)) return true;
+    }
+    return false;
+  }
+
+  function checkAd() {
+    const on = Boolean(video) && adVisible();
+    if (on !== adOn) {
+      adOn = on;
+      push({ k: "ad", kind: videoKind, on: on ? 1 : 0 });
+    }
+    return on;
   }
 
   function bufferAhead(v) {
@@ -177,21 +231,49 @@
 
   function onVideoEvent(event) {
     const v = event.currentTarget;
-    const record = { k: "v", kind: "live", e: event.type, ba: round(bufferAhead(v)) };
+    const record = { k: "v", kind: videoKind, e: event.type, ba: round(bufferAhead(v)) };
+    if (event.type === "seeking") {
+      record.from = round(lastTime, 1);
+      record.ct = round(v.currentTime, 1);
+      record.p = v.paused ? 1 : 0;
+    }
+    if (event.type === "seeked") record.ct = round(v.currentTime, 1);
+    if (event.type === "seeked" || event.type === "playing") lastTime = v.currentTime;
     if (event.type === "ratechange") record.rate = round(v.playbackRate, 3);
     if (event.type === "resize") record.size = `${v.videoWidth}×${v.videoHeight}`;
     if (event.type === "error") record.code = v.error?.code || 0;
     push(record);
   }
 
-  function attachVideo(next) {
-    if (video === next) return;
-    if (video) VIDEO_EVENTS.forEach((type) => video.removeEventListener(type, onVideoEvent));
+  function onTimeUpdate(event) {
+    if (!event.currentTarget.seeking) lastTime = event.currentTarget.currentTime;
+  }
+
+  function attachVideo(next, kind = "") {
+    if (video === next && videoKind === kind) return;
+    if (video) {
+      VIDEO_EVENTS.forEach((type) => video.removeEventListener(type, onVideoEvent));
+      video.removeEventListener("timeupdate", onTimeUpdate);
+    }
     video = next;
+    videoKind = next ? kind : "";
     lastFrames = null;
-    if (!video) return;
+    if (!video) {
+      adOn = false;
+      return;
+    }
+    lastTime = video.currentTime || 0;
     VIDEO_EVENTS.forEach((type) => video.addEventListener(type, onVideoEvent));
-    push({ k: "v", kind: "live", e: "attach", size: `${video.videoWidth}×${video.videoHeight}`, rate: round(video.playbackRate, 3) });
+    video.addEventListener("timeupdate", onTimeUpdate, { passive: true });
+    push({
+      k: "v",
+      kind,
+      e: "attach",
+      size: `${video.videoWidth}×${video.videoHeight}`,
+      rate: round(video.playbackRate, 3),
+      p: video.paused ? 1 : 0,
+      rs: video.readyState,
+    });
   }
 
   // ── 화면 모드 ──
@@ -226,7 +308,7 @@
     const key = `${mode}:${size}`;
     if (key !== lastView) {
       lastView = key;
-      push({ k: "view", kind: "live", mode, size, dpr: round(devicePixelRatio, 2) });
+      push({ k: "view", kind: videoKind, mode, size, dpr: round(devicePixelRatio, 2) });
     }
     return mode;
   }
@@ -238,9 +320,12 @@
 
   function sample() {
     checkNav();
-    const live = D.pageKind(location.pathname) === "live" && state.areas.includes("live");
-    attachVideo(live ? findLiveVideo() : null);
+    const page = D.pageKind(location.pathname);
+    if (page === "live" && state.areas.includes("live")) attachVideo(findLiveVideo(), "live");
+    else if (page === "video" && state.areas.includes("vod")) attachVideo(findVodVideo(), "video");
+    else attachVideo(null);
     if (!video) return;
+    const ad = checkAd();
     let df = null;
     let tf = null;
     try {
@@ -256,10 +341,11 @@
     const vm = checkView();
     push({
       k: "s",
-      kind: "live",
+      kind: videoKind,
       vm,
       ba: round(bufferAhead(video)),
-      le: round(edgeGap(video)),
+      le: videoKind === "live" ? round(edgeGap(video)) : null,
+      ad: ad ? 1 : 0,
       rate: round(video.playbackRate, 3),
       rs: video.readyState,
       p: video.paused ? 1 : 0,
@@ -677,6 +763,7 @@
     lastPath = "";
     lastView = "";
     lastMode = "";
+    adOn = false;
     void recordEnv();
     checkNav();
     push({ k: "vis", hidden: document.hidden ? 1 : 0 });

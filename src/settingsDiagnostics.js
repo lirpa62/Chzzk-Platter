@@ -12,7 +12,7 @@
   const DURATION_PREF = "cheeseDiagDuration"; // 마지막으로 고른 기록 시간(이 브라우저의 화면 편의)
   const $ = (selector) => panel.querySelector(selector);
   const durationButtons = [...panel.querySelectorAll("[data-diag-duration-value]")];
-  const liveArea = $('[data-diag-area="live"]');
+  const areaInputs = [...panel.querySelectorAll("[data-diag-area]")];
   const startButton = $("[data-diag-start]");
   const stopButton = $("[data-diag-stop]");
   const status = $("[data-diag-status]");
@@ -102,7 +102,7 @@
     startButton.hidden = recording;
     stopButton.hidden = !recording;
     for (const button of durationButtons) button.disabled = recording;
-    if (liveArea) liveArea.disabled = recording;
+    for (const input of areaInputs) input.disabled = recording;
 
     let text = "";
     if (recording) {
@@ -138,7 +138,7 @@
   startButton.addEventListener("click", async () => {
     startButton.disabled = true;
     await clearLogs();
-    const areas = ["common", ...(liveArea?.checked ? ["live"] : [])];
+    const areas = ["common", ...areaInputs.filter((input) => input.checked).map((input) => input.dataset.diagArea)];
     const next = D.createState({ durationMin: selectedDuration(), areas, version });
     try {
       localStorage.setItem(DURATION_PREF, String(next.durationMin));

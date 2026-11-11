@@ -79,7 +79,7 @@ async function open(url, width = 1200, height = 800) {
     await settings.ev(`document.querySelector('[data-diag-duration-value="5"]').click();document.querySelector('[data-diag-start]').click();1`);
     await wait(800);
     const started = await store(`const s=(await chrome.storage.local.get('cheeseDiagState')).cheeseDiagState;return s&&{areas:s.areas,dur:s.until-s.startedAt,stopped:s.stoppedAt}`);
-    check(started && started.dur === 5 * 60000 && started.areas.join() === "common,live" && !started.stopped, "설정에서 5분 기록을 시작한다");
+    check(started && started.dur === 5 * 60000 && started.areas.join() === "common,live,vod" && !started.stopped, "설정에서 5분 기록을 시작한다");
     check(await settings.ev(`document.querySelector('[data-diag-start]').hidden && !document.querySelector('[data-diag-stop]').hidden`), "기록 중에는 멈춤 버튼만 보인다");
     check((await settings.ev(`document.querySelector('[data-diag-status]').textContent`)).includes("치지직 탭을 열어"), "열린 치지직 탭이 없으면 재현해 달라고 안내한다");
 

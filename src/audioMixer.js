@@ -10339,6 +10339,7 @@
     if (!video) return null;
     if (syncCatchUp && syncCatchUp.video === video) return null;
     const applied = setPlaybackRate(findCorePlayer(), video, rate);
+    diagEvent("vod-speed", { source: "control", rate: applied });
     syncSpeedButton();
     if (vodSpeedRemember) {
       vodSpeedRate = normalizeVodSpeedRate(rate);
@@ -10480,7 +10481,10 @@
     if (vodSpeedAppliedVideo === video && vodSpeedAppliedPath === location.pathname) return;
     vodSpeedAppliedVideo = video;
     vodSpeedAppliedPath = location.pathname;
-    if (Math.abs(video.playbackRate - vodSpeedRate) >= 0.001) setPlaybackRate(findCorePlayer(), video, vodSpeedRate);
+    if (Math.abs(video.playbackRate - vodSpeedRate) >= 0.001) {
+      setPlaybackRate(findCorePlayer(), video, vodSpeedRate);
+      diagEvent("vod-speed", { source: "remember", rate: vodSpeedRate });
+    }
     const until = performance.now() + SPEED_REAPPLY_WINDOW_MS;
     const reapply = () => {
       if (performance.now() > until || vodSpeedAppliedVideo !== video) {

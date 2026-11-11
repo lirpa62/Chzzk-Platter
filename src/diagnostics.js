@@ -15,14 +15,15 @@
   const SCHEMA_VERSION = 1;
   const DURATIONS_MIN = Object.freeze([5, 10, 30]);
   const DEFAULT_DURATION_MIN = 10;
-  const AREAS = Object.freeze(["common", "live"]);
+  const AREAS = Object.freeze(["common", "live", "vod"]);
   const CHUNK_SIZE = 200; // 저장 한 덩어리의 기록 수
   const MAX_RECORDS_PER_TAB = 8000; // 탭 하나가 남길 수 있는 기록 수(넘으면 표본은 버린다)
   const MARK_WINDOW_MS = 10000; // 문제 표시 앞뒤로 살펴볼 시간
   const STALL_MIN_MS = 300; // 이보다 짧은 멈춤(waiting→playing)은 세지 않는다
-  const RATE_ZERO_RESTORE_MS = 5000;
+  const START_FROM_NAV_MS = 30000; // 페이지를 열거나 옮긴 뒤 이 안에 영상을 붙였으면 그때부터 처음 재생까지를 잰다
+  const RATE_ZERO_RESTORE_MS = 5000; // 배속 0 뒤 이 안에 되돌아온 변화는 치지직 불러오기 동작으로 본다
   const VIEW_MODES = Object.freeze(["narrow", "wide", "full"]);
-  const VIEW_LABEL = Object.freeze({ narrow: "좁은 화면", wide: "넓은 화면", full: "전체 화면" }); // 배속 0 뒤 이 안에 되돌아온 변화는 치지직 불러오기 동작으로 본다
+  const VIEW_LABEL = Object.freeze({ narrow: "좁은 화면", wide: "넓은 화면", full: "전체 화면" });
 
   // ── 상태 ──
   function randomHex(bytes = 8) {
@@ -183,6 +184,50 @@
     return String(text || "").replace(/(ch|no|id)~[0-9a-z]{7}/g, (token) => map.get(token) || token);
   }
 
+  // 재생 하나(라이브·다시보기)의 공통 집계
+  function newPlay() {
+    return {
+      ms: 0,
+      stalls: [],
+      buffer: [],
+      rates: 0,
+      rateValues: new Set(),
+      resizes: [],
+      dropped: 0,
+      frames: 0,
+      errors: 0,
+      ads: 0,
+      adMs: 0,
+      // 화면 모드별(좁은·넓은·전체 화면) 시청 시간·멈춤·떨어진 프레임·마지막 표시 크기
+      modes: Object.fromEntries(VIEW_MODES.map((mode) => [mode, { ms: 0, stalls: 0, stallMs: 0, dropped: 0, frames: 0, size: "" }])),
+      viewSwitches: 0,
+    };
+  }
+
+  function finishPlay(play) {
+    return {
+      ms: play.ms,
+      stalls: play.stalls.length,
+      stallMs: play.stalls.reduce((sum, x) => sum + x.ms, 0),
+      stallMax: play.stalls.reduce((max, x) => Math.max(max, x.ms), 0),
+      buffer: dist(play.buffer),
+      rates: play.rates,
+      rateValues: [...play.rateValues].sort((a, b) => a - b),
+      resizes: play.resizes,
+      droppedRatio: play.frames > 0 ? play.dropped / play.frames : null,
+      dropped: play.dropped,
+      frames: play.frames,
+      errors: play.errors,
+      ads: play.ads,
+      adMs: play.adMs,
+      modes: Object.fromEntries(VIEW_MODES.map((mode) => {
+        const m = play.modes[mode];
+        return [mode, { ...m, droppedRatio: m.frames > 0 ? m.dropped / m.frames : null }];
+      })),
+      viewSwitches: play.viewSwitches,
+    };
+  }
+
   // records: 모든 탭의 기록(시간순 정렬은 여기서 한다). 기록 모양은 diagContent.js 참고.
   function summarize(rawRecords, state = null) {
     const records = [...rawRecords].filter((r) => r && Number.isFinite(r.t)).sort((a, b) => a.t - b.t);
@@ -191,77 +236,145 @@
     const start = state?.startedAt || records[0]?.t || 0;
     const end = endOf(state) || records.at(-1)?.t || start;
 
-    // 라이브: 탭마다 따로 센다(멈춤 시작·끝 짝이 탭 안에서 맞아야 한다).
+    // 탭마다 따로 센다(멈춤 시작·끝 짝이 탭 안에서 맞아야 한다).
     const live = {
-      ms: 0,
-      stalls: [],
-      buffer: [],
+      ...newPlay(),
       edge: [],
       latency: [],
-      rates: 0,
-      rateValues: new Set(),
-      resizes: [],
-      dropped: 0,
-      frames: 0,
       catchup: { auto: 0, manual: 0, entry: 0, other: 0 },
       jumps: 0,
       stallFixes: 0,
       netLag: 0,
-      errors: 0,
     };
+    const vod = {
+      ...newPlay(),
+      seeks: [], // {t, tab, ms, dir, dist, n}
+      startups: [], // 페이지를 열거나 옮긴 뒤 처음 재생까지 기다린 시간
+      startupWithAd: 0,
+      ended: 0,
+      speed: { control: 0, remember: 0 },
+    };
+    const plays = { live, video: vod };
     const longTasks = [];
     const errors = [];
     const marks = [];
-    // 화면 모드별(좁은·넓은·전체 화면) 시청 시간·멈춤·떨어진 프레임·마지막 표시 크기
-    const modes = Object.fromEntries(VIEW_MODES.map((mode) => [mode, { ms: 0, stalls: 0, stallMs: 0, dropped: 0, frames: 0, size: "" }]));
-    let viewSwitches = 0;
     const markModes = new Map();
     const byTab = new Map();
+    const finishSeek = (s, t) => {
+      const seek = s.seek;
+      s.seek = null;
+      vod.seeks.push({
+        t: seek.t,
+        tab: s.tab,
+        ms: Math.max(0, t - seek.lastAt),
+        dir: seek.to >= seek.from ? 1 : -1,
+        dist: Math.abs(seek.to - seek.from),
+        n: seek.n,
+      });
+    };
     for (const r of records) {
       const tab = r.tab || "?";
-      if (!byTab.has(tab)) byTab.set(tab, { waitingAt: 0, waitingMode: "", lastSampleAt: 0, lastKind: "", zeroAt: 0, mode: "", size: "" });
-      const s = byTab.get(tab);
-      if (r.k === "nav") s.lastKind = r.kind;
-      if (r.k === "view" && VIEW_MODES.includes(r.mode)) {
-        if (s.mode && s.mode !== r.mode) viewSwitches += 1;
-        s.mode = r.mode;
-        if (r.size) modes[r.mode].size = r.size;
+      if (!byTab.has(tab)) {
+        byTab.set(tab, {
+          tab, waitingAt: 0, waitingMode: "", lastSampleAt: 0, lastSampleKind: "", zeroAt: 0, mode: "",
+          size: {}, seek: null, started: true, startAt: 0, startAd: false, navAt: 0,
+        });
       }
+      const s = byTab.get(tab);
+      const play = plays[r.kind] || null;
+      if (r.k === "view" && VIEW_MODES.includes(r.mode)) {
+        const target = play || live; // 예전 기록(kind 없음)은 라이브
+        if (s.mode && s.mode !== r.mode) target.viewSwitches += 1;
+        s.mode = r.mode;
+        if (r.size) target.modes[r.mode].size = r.size;
+      }
+      if (r.k === "nav") s.navAt = r.t - (Number(r.ago) > 0 ? Number(r.ago) : 0); // 문서를 연 때(첫 이동) 또는 이동한 때
       if (r.k === "mark") markModes.set(r, s.mode);
       if (r.k === "lt") longTasks.push(r);
       if (r.k === "err") errors.push(r);
       if (r.k === "mark") marks.push(r);
-      if (r.k === "s" && r.kind === "live") {
+      if (r.k === "ad" && play && r.on) {
+        play.ads += 1;
+        if (!s.started) s.startAd = true;
+      }
+      if (r.k === "s" && play) {
         if (VIEW_MODES.includes(r.vm)) s.mode = r.vm;
-        const mode = modes[s.mode] || null;
-        if (s.lastSampleAt && r.t - s.lastSampleAt < 10000 && !r.hidden) {
-          live.ms += r.t - s.lastSampleAt;
-          if (mode) mode.ms += r.t - s.lastSampleAt;
-        }
+        const mode = play.modes[s.mode] || null;
+        const gap = s.lastSampleAt && s.lastSampleKind === r.kind && r.t - s.lastSampleAt < 10000 && !r.hidden
+          ? r.t - s.lastSampleAt
+          : 0;
         s.lastSampleAt = r.t;
-        if (Number.isFinite(r.ba)) live.buffer.push(r.ba);
-        if (Number.isFinite(r.le)) live.edge.push(r.le);
-        if (Number.isFinite(r.df)) {
-          live.dropped += r.df;
-          if (mode) mode.dropped += r.df;
-        }
-        if (Number.isFinite(r.tf)) {
-          live.frames += r.tf;
-          if (mode) mode.frames += r.tf;
+        s.lastSampleKind = r.kind;
+        if (r.ad) {
+          play.adMs += gap; // 광고 동안의 본 영상은 재생·버퍼에 넣지 않는다
+        } else {
+          // 다시보기는 멈춰 둔 시간이 길 수 있어 재생 중인 시간만 센다(라이브는 예전대로 보는 시간).
+          const counted = r.kind === "video" && r.p ? 0 : gap;
+          play.ms += counted;
+          if (mode) mode.ms += counted;
+          if (Number.isFinite(r.ba)) play.buffer.push(r.ba);
+          if (r.kind === "live" && Number.isFinite(r.le)) live.edge.push(r.le);
+          if (Number.isFinite(r.df)) {
+            play.dropped += r.df;
+            if (mode) mode.dropped += r.df;
+          }
+          if (Number.isFinite(r.tf)) {
+            play.frames += r.tf;
+            if (mode) mode.frames += r.tf;
+          }
         }
       }
-      if (r.k === "v" && r.kind === "live") {
-        if (r.e === "waiting" && !s.waitingAt) {
+      if (r.k === "v" && play) {
+        const isVod = r.kind === "video";
+        if (r.e === "attach") {
+          s.waitingAt = 0;
+          s.seek = null;
+          // 붙일 때 이미 재생 중이 아니면 첫 재생까지는 '불러오기'로 따로 센다(다시보기만). 영상은 표본(2초)에서
+          // 찾으므로, 페이지를 열거나 옮긴 지 얼마 안 됐으면 그때부터 잰다.
+          s.started = !isVod || (r.p === 0 && Number(r.rs) >= 3);
+          s.startAt = s.started ? 0 : s.navAt && r.t - s.navAt < START_FROM_NAV_MS ? s.navAt : r.t;
+          s.startAd = false;
+        }
+        // 불러오는 동안의 탐색(이어 보기·주소의 시작 시간)은 사용자 탐색이 아니라 '처음 재생까지'에 넣는다.
+        if (isVod && r.e === "seeking" && s.started) {
+          if (s.seek) {
+            s.seek.n += 1;
+            s.seek.lastAt = r.t;
+            if (Number.isFinite(r.ct)) s.seek.to = r.ct;
+          } else {
+            s.seek = {
+              t: r.t,
+              lastAt: r.t,
+              from: Number.isFinite(r.from) ? r.from : 0,
+              to: Number.isFinite(r.ct) ? r.ct : 0,
+              paused: r.p === 1,
+              n: 1,
+            };
+          }
+          s.waitingAt = 0; // 탐색이 시작되면 그 전 기다림은 탐색 기다림으로 넘긴다
+        }
+        // 탐색하면 늘 곧바로 waiting 이 온다(실측) — 그 기다림은 멈춤이 아니라 '다시 재생까지'로 잰다.
+        if (r.e === "waiting" && !(isVod && s.seek) && !s.waitingAt) {
           s.waitingAt = r.t;
           s.waitingMode = s.mode;
         }
-        if ((r.e === "playing" || r.e === "pause" || r.e === "emptied") && s.waitingAt) {
+        if (isVod && s.seek && ((r.e === "seeked" && s.seek.paused) || r.e === "playing" || r.e === "pause" || r.e === "emptied")) {
+          finishSeek(s, r.t);
+        }
+        if (isVod && !s.started && (r.e === "playing" || r.e === "emptied")) {
+          // 입장 광고가 끼었으면 광고 시간이 섞여 불러오기 시간으로 보지 않는다(수만 센다).
+          if (r.e === "playing" && s.startAd) vod.startupWithAd += 1;
+          else if (r.e === "playing") vod.startups.push({ t: s.startAt, ms: r.t - s.startAt });
+          s.started = r.e === "playing";
+          s.startAt = s.started ? 0 : s.startAt;
+          s.waitingAt = 0;
+        } else if ((r.e === "playing" || r.e === "pause" || r.e === "emptied") && s.waitingAt) {
           const ms = r.t - s.waitingAt;
           if (ms >= STALL_MIN_MS) {
-            live.stalls.push({ t: s.waitingAt, ms });
-            if (modes[s.waitingMode]) {
-              modes[s.waitingMode].stalls += 1;
-              modes[s.waitingMode].stallMs += ms;
+            play.stalls.push({ t: s.waitingAt, ms, tab });
+            if (play.modes[s.waitingMode]) {
+              play.modes[s.waitingMode].stalls += 1;
+              play.modes[s.waitingMode].stallMs += ms;
             }
           }
           s.waitingAt = 0;
@@ -271,17 +384,18 @@
           if (r.rate === 0) s.zeroAt = r.t;
           else if (s.zeroAt && r.t - s.zeroAt < RATE_ZERO_RESTORE_MS) s.zeroAt = 0;
           else {
-            live.rates += 1;
-            live.rateValues.add(r.rate);
+            play.rates += 1;
+            play.rateValues.add(r.rate);
           }
         }
         // 영상 해상도: 기록을 시작할 때 이미 보던 화질은 resize 가 아니라 붙일 때(attach)의 값으로만 남는다.
         // 그걸 빼면 480p → 1080p 에서 1080p 만 보였다. 불러오기 전(0×0)은 버리고, 같은 값이 이어지면 한 번만.
         if ((r.e === "resize" || r.e === "attach") && /^[1-9]\d*×[1-9]\d*$/.test(String(r.size || ""))) {
-          if (s.size !== r.size) live.resizes.push({ t: r.t, size: r.size, first: !s.size });
-          s.size = r.size;
+          if (s.size[r.kind] !== r.size) play.resizes.push({ t: r.t, size: r.size, first: !s.size[r.kind] });
+          s.size[r.kind] = r.size;
         }
-        if (r.e === "error") live.errors += 1;
+        if (isVod && r.e === "ended") vod.ended += 1;
+        if (r.e === "error") play.errors += 1;
       }
       if (r.k === "m") {
         if (r.e === "latency" && Number.isFinite(r.v)) live.latency.push(r.v);
@@ -292,16 +406,19 @@
         if (r.e === "live-jump") live.jumps += 1;
         if (r.e === "stall-fix") live.stallFixes += 1;
         if (r.e === "netlag-notice") live.netLag += 1;
+        if (r.e === "vod-speed") vod.speed[r.source === "remember" ? "remember" : "control"] += 1;
       }
     }
 
+    const stallsAll = [...live.stalls, ...vod.stalls];
     const around = (mark) => {
       const from = mark.t - MARK_WINDOW_MS;
       const to = mark.t + MARK_WINDOW_MS;
-      const near = records.filter((r) => r.t >= from && r.t <= to && (!mark.tab || r.tab === mark.tab));
-      const buffers = near.filter((r) => r.k === "s" && Number.isFinite(r.ba)).map((r) => r.ba);
+      const sameTab = (r) => !mark.tab || r.tab === mark.tab;
+      const near = records.filter((r) => r.t >= from && r.t <= to && sameTab(r));
+      const buffers = near.filter((r) => r.k === "s" && !r.ad && Number.isFinite(r.ba)).map((r) => r.ba);
       const tasks = near.filter((r) => r.k === "lt");
-      const stalls = live.stalls.filter((x) => x.t >= from && x.t <= to);
+      const stalls = stallsAll.filter((x) => x.t >= from && x.t <= to && sameTab(x));
       const rates = near.filter((r) => r.k === "v" && r.e === "ratechange").map((r) => r.rate);
       const ours = near.filter((r) => r.k === "m" && r.e !== "latency").map((r) => r.e);
       return {
@@ -315,40 +432,39 @@
         longTaskMax: tasks.length ? Math.max(...tasks.map((r) => r.d)) : 0,
         rates,
         ours,
+        seeks: vod.seeks.filter((x) => x.t >= from && x.t <= to && sameTab(x)).length,
+        ad: near.some((r) => (r.k === "s" && r.ad) || (r.k === "ad" && r.on)),
       };
     };
 
+    const seekMs = vod.seeks.map((x) => x.ms);
     return {
       start,
       end,
       durationMs: Math.max(0, end - start),
       records: records.length,
       tabs: tabs.size,
+      areas: state?.areas || [...AREAS],
       env,
       live: {
-        ms: live.ms,
-        stalls: live.stalls.length,
-        stallMs: live.stalls.reduce((sum, x) => sum + x.ms, 0),
-        stallMax: live.stalls.reduce((max, x) => Math.max(max, x.ms), 0),
-        buffer: dist(live.buffer),
+        ...finishPlay(live),
         edge: dist(live.edge),
         latency: dist(live.latency),
-        rates: live.rates,
-        rateValues: [...live.rateValues].sort((a, b) => a - b),
-        resizes: live.resizes,
-        droppedRatio: live.frames > 0 ? live.dropped / live.frames : null,
-        dropped: live.dropped,
-        frames: live.frames,
         catchup: live.catchup,
         jumps: live.jumps,
         stallFixes: live.stallFixes,
         netLag: live.netLag,
-        errors: live.errors,
-        modes: Object.fromEntries(VIEW_MODES.map((mode) => {
-          const m = modes[mode];
-          return [mode, { ...m, droppedRatio: m.frames > 0 ? m.dropped / m.frames : null }];
-        })),
-        viewSwitches,
+      },
+      vod: {
+        ...finishPlay(vod),
+        seeks: vod.seeks.length,
+        seekForward: vod.seeks.filter((x) => x.dir > 0).length,
+        seekBack: vod.seeks.filter((x) => x.dir < 0).length,
+        seekWait: dist(seekMs),
+        startup: dist(vod.startups.map((x) => x.ms)),
+        startupWithAd: vod.startupWithAd,
+        ended: vod.ended,
+        speed: vod.speed,
       },
       longTasks: {
         n: longTasks.length,
@@ -395,9 +511,109 @@
     return `환경: ${parts.join(" · ")}`;
   }
 
+  const pct = (ratio) => `${(ratio * 100).toFixed(2)}%`;
+
+  // 라이브·다시보기 공통 줄: 화면 모드·영상 해상도·떨어진 프레임·광고·오류
+  function playLines(lines, play) {
+    const watched = VIEW_MODES.filter((mode) => play.modes[mode].ms > 0);
+    if (watched.length) {
+      lines.push(
+        ` - 화면 모드: ${watched.map((mode) => `${VIEW_LABEL[mode]} ${duration(play.modes[mode].ms)}`).join(" · ")}` +
+        (play.viewSwitches ? ` (전환 ${play.viewSwitches}번)` : ""),
+      );
+      for (const mode of watched) {
+        const m = play.modes[mode];
+        const parts = [`멈춤 ${m.stalls}번${m.stalls ? `(${sec(m.stallMs / 1000)})` : ""}`];
+        if (m.droppedRatio != null) parts.push(`떨어진 프레임 ${pct(m.droppedRatio)}`);
+        lines.push(`   · ${VIEW_LABEL[mode]}${m.size ? `(${m.size})` : ""}: ${parts.join(", ")}`);
+      }
+    }
+    if (play.resizes.length) {
+      const label = (size) => `${size.split("×")[1]}p`;
+      const shown = play.resizes.slice(0, 8);
+      lines.push(
+        ` - 영상 해상도: ${shown.map((x) => `${label(x.size)}(${clock(x.t)}${x.first ? " 처음" : ""})`).join(" → ")}` +
+        (play.resizes.length > shown.length ? ` 외 ${play.resizes.length - shown.length}번` : ""),
+      );
+    }
+    if (play.droppedRatio != null) {
+      lines.push(` - 떨어진 프레임 ${pct(play.droppedRatio)} (${num(play.dropped)}/${num(play.frames)})`);
+    }
+    if (play.ads) lines.push(` - 광고 ${play.ads}번${play.adMs ? `, 약 ${duration(play.adMs)}` : ""}`);
+    if (play.errors) lines.push(` - 영상 오류 ${play.errors}번`);
+  }
+
+  function stallLine(play) {
+    return ` - 멈춤(버퍼링) ${play.stalls}번` +
+      (play.stalls ? `, 합계 ${sec(play.stallMs / 1000)} (가장 긴 ${sec(play.stallMax / 1000)})` : "");
+  }
+
+  function bufferLine(play) {
+    return play.buffer
+      ? ` - 앞쪽 버퍼: 중앙 ${sec(play.buffer.p50)} · 하위 10% ${sec(play.buffer.p10)} · 최소 ${sec(play.buffer.min)}`
+      : "";
+  }
+
+  function rateText(play) {
+    return `배속 변경 ${play.rates}번${play.rateValues.length ? `(${play.rateValues.map((r) => `${r}×`).join(", ")})` : ""}`;
+  }
+
+  function liveLines(lines, live) {
+    lines.push(`라이브 (재생 ${duration(live.ms)})`);
+    if (!live.ms && !live.buffer) {
+      lines.push(" - 기록 중에 라이브를 보지 않았습니다");
+      return;
+    }
+    lines.push(stallLine(live));
+    if (live.buffer) lines.push(bufferLine(live));
+    if (live.latency) lines.push(` - 지연(플레이어): 중앙 ${sec(live.latency.p50)} · 상위 10% ${sec(live.latency.p90)} · 최대 ${sec(live.latency.max)}`);
+    else lines.push(" - 지연(플레이어): 측정 안 함 ('실시간 따라잡기'가 켜져 있을 때 그 기능이 잰 값만 기록합니다)");
+    if (live.edge) lines.push(` - 라이브 끝까지: 중앙 ${sec(live.edge.p50)} · 상위 10% ${sec(live.edge.p90)}`);
+    const catchup = live.catchup.auto + live.catchup.manual + live.catchup.entry + live.catchup.other;
+    lines.push(
+      ` - ${rateText(live)}` +
+      ` · 따라잡기 ${catchup}번(자동 ${live.catchup.auto}, 버튼 ${live.catchup.manual}, 입장 ${live.catchup.entry})` +
+      ` · 즉시 이동 ${live.jumps}번 · 멈춤 복구 ${live.stallFixes}번`,
+    );
+    playLines(lines, live);
+    if (live.netLag) lines.push(` - 네트워크 느림 안내 ${live.netLag}번`);
+  }
+
+  function vodLines(lines, vod) {
+    lines.push(`다시보기 (재생 ${duration(vod.ms)})`);
+    if (!vod.ms && !vod.buffer && !vod.seeks && !vod.startup && !vod.startupWithAd && !vod.ads) {
+      lines.push(" - 기록 중에 다시보기를 보지 않았습니다");
+      return;
+    }
+    if (vod.startup || vod.startupWithAd) {
+      const parts = [];
+      if (vod.startup) {
+        parts.push(`${vod.startup.n}번, 중앙 ${sec(vod.startup.p50 / 1000)}` + (vod.startup.n > 1 ? ` · 가장 긴 ${sec(vod.startup.max / 1000)}` : ""));
+      }
+      if (vod.startupWithAd) parts.push(`입장 광고가 있던 ${vod.startupWithAd}번은 뺌`);
+      lines.push(` - 페이지를 열고 처음 재생까지: ${parts.join(", ")}`);
+    }
+    lines.push(stallLine(vod));
+    if (vod.buffer) lines.push(bufferLine(vod));
+    if (vod.seeks) {
+      lines.push(
+        ` - 탐색 ${vod.seeks}번(앞으로 ${vod.seekForward} · 뒤로 ${vod.seekBack}): 다시 재생까지 중앙 ${sec(vod.seekWait.p50 / 1000)}` +
+        ` · 상위 10% ${sec(vod.seekWait.p90 / 1000)} · 가장 긴 ${sec(vod.seekWait.max / 1000)}`,
+      );
+    } else {
+      lines.push(" - 탐색 0번");
+    }
+    const speed = [];
+    if (vod.speed.control) speed.push(`확장 속도 조절 ${vod.speed.control}번`);
+    if (vod.speed.remember) speed.push(`속도 기억 적용 ${vod.speed.remember}번`);
+    lines.push(` - ${rateText(vod)}${speed.length ? ` · ${speed.join(" · ")}` : ""}`);
+    if (vod.ended) lines.push(` - 끝까지 재생 ${vod.ended}번`);
+    playLines(lines, vod);
+  }
+
   function formatSummary(summary, { version = "" } = {}) {
     const lines = [];
-    const live = summary.live;
+    const areas = summary.areas || AREAS;
     lines.push(`치즈 플래터 진단 요약${version ? ` (v${version})` : ""}`);
     lines.push(
       `기록: ${dateTime(summary.start)} ~ ${clock(summary.end)} (${duration(summary.durationMs)}) · ` +
@@ -405,51 +621,13 @@
     );
     lines.push(envLine(summary.env));
     if (summary.env?.features?.length) lines.push(`꺼 둔 기능: ${summary.env.features.join(", ")}`);
-    lines.push("");
-    lines.push(`라이브 (재생 ${duration(live.ms)})`);
-    if (!live.ms && !live.buffer) {
-      lines.push(" - 기록 중에 라이브를 보지 않았습니다");
-    } else {
-      lines.push(
-        ` - 멈춤(버퍼링) ${live.stalls}번` +
-        (live.stalls ? `, 합계 ${sec(live.stallMs / 1000)} (가장 긴 ${sec(live.stallMax / 1000)})` : ""),
-      );
-      if (live.buffer) lines.push(` - 앞쪽 버퍼: 중앙 ${sec(live.buffer.p50)} · 하위 10% ${sec(live.buffer.p10)} · 최소 ${sec(live.buffer.min)}`);
-      if (live.latency) lines.push(` - 지연(플레이어): 중앙 ${sec(live.latency.p50)} · 상위 10% ${sec(live.latency.p90)} · 최대 ${sec(live.latency.max)}`);
-      else lines.push(" - 지연(플레이어): 측정 안 함 ('실시간 따라잡기'가 켜져 있을 때 그 기능이 잰 값만 기록합니다)");
-      if (live.edge) lines.push(` - 라이브 끝까지: 중앙 ${sec(live.edge.p50)} · 상위 10% ${sec(live.edge.p90)}`);
-      const catchup = live.catchup.auto + live.catchup.manual + live.catchup.entry + live.catchup.other;
-      lines.push(
-        ` - 배속 변경 ${live.rates}번${live.rateValues.length ? `(${live.rateValues.map((r) => `${r}×`).join(", ")})` : ""}` +
-        ` · 따라잡기 ${catchup}번(자동 ${live.catchup.auto}, 버튼 ${live.catchup.manual}, 입장 ${live.catchup.entry})` +
-        ` · 즉시 이동 ${live.jumps}번 · 멈춤 복구 ${live.stallFixes}번`,
-      );
-      const watched = VIEW_MODES.filter((mode) => live.modes[mode].ms > 0);
-      if (watched.length) {
-        lines.push(
-          ` - 화면 모드: ${watched.map((mode) => `${VIEW_LABEL[mode]} ${duration(live.modes[mode].ms)}`).join(" · ")}` +
-          (live.viewSwitches ? ` (전환 ${live.viewSwitches}번)` : ""),
-        );
-        for (const mode of watched) {
-          const m = live.modes[mode];
-          const parts = [`멈춤 ${m.stalls}번${m.stalls ? `(${sec(m.stallMs / 1000)})` : ""}`];
-          if (m.droppedRatio != null) parts.push(`떨어진 프레임 ${(m.droppedRatio * 100).toFixed(2)}%`);
-          lines.push(`   · ${VIEW_LABEL[mode]}${m.size ? `(${m.size})` : ""}: ${parts.join(", ")}`);
-        }
-      }
-      if (live.resizes.length) {
-        const label = (size) => `${size.split("×")[1]}p`;
-        const shown = live.resizes.slice(0, 8);
-        lines.push(
-          ` - 영상 해상도: ${shown.map((x) => `${label(x.size)}(${clock(x.t)}${x.first ? " 처음" : ""})`).join(" → ")}` +
-          (live.resizes.length > shown.length ? ` 외 ${live.resizes.length - shown.length}번` : ""),
-        );
-      }
-      if (live.droppedRatio != null) {
-        lines.push(` - 떨어진 프레임 ${(live.droppedRatio * 100).toFixed(2)}% (${num(live.dropped)}/${num(live.frames)})`);
-      }
-      if (live.netLag) lines.push(` - 네트워크 느림 안내 ${live.netLag}번`);
-      if (live.errors) lines.push(` - 영상 오류 ${live.errors}번`);
+    if (areas.includes("live")) {
+      lines.push("");
+      liveLines(lines, summary.live);
+    }
+    if (areas.includes("vod") && summary.vod) {
+      lines.push("");
+      vodLines(lines, summary.vod);
     }
     lines.push("");
     lines.push("페이지");
@@ -468,7 +646,11 @@
           `최소 버퍼 ${m.bufferMin == null ? "-" : sec(m.bufferMin)}`,
           `긴 작업 ${m.longTasks}번${m.longTasks ? `(최대 ${Math.round(m.longTaskMax)}ms)` : ""}`,
         ];
+        if (m.kind === "video") parts.unshift("다시보기");
+        else if (m.kind === "live") parts.unshift("라이브");
         if (m.mode) parts.push(VIEW_LABEL[m.mode] || m.mode);
+        if (m.seeks) parts.push(`탐색 ${m.seeks}번`);
+        if (m.ad) parts.push("광고 있음");
         if (m.rates.length) parts.push(`배속 ${m.rates.map((r) => `${r}×`).join("→")}`);
         if (m.ours.length) parts.push(`확장 동작 ${[...new Set(m.ours)].join(", ")}`);
         lines.push(` ⚑ ${clock(m.t)} — ${parts.join(", ")}`);

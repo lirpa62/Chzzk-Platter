@@ -115,6 +115,90 @@ const records = [
   check(empty.includes("기록 중에 라이브를 보지 않았습니다"), "라이브를 안 봤으면 그렇게 적는다");
   const noLatency = D.formatSummary(D.summarize(records.filter((r) => r.e !== "latency"), state));
   check(noLatency.includes("지연(플레이어): 측정 안 함"), "지연을 잰 기능이 없으면 이유를 적는다");
+  check(empty.includes("기록 중에 다시보기를 보지 않았습니다"), "다시보기를 안 봤으면 그렇게 적는다");
+  const liveOnly = D.formatSummary(D.summarize(records, { ...state, areas: ["common", "live"] }));
+  check(!liveOnly.includes("다시보기 ("), "고르지 않은 영역(예전 기록)은 요약에 적지 않는다");
+}
+
+// ── 다시보기 ──
+{
+  const vodState = { ...D.createState({ now: T0, durationMin: 10 }), stoppedAt: T0 + 60000 };
+  const v = (dt, r) => rec(dt, { kind: "video", ...r }, "v1");
+  const vodRecords = [
+    v(10, { k: "nav", path: D.sanitizePath("/video/12345678", vodState.salt), kind: "video", ago: 10 }), // 문서를 연 때 = 0
+    v(20, { k: "view", mode: "narrow", size: "1006×566", dpr: 1 }),
+    // 불러오는 중에 붙였다: 배속 0 → 1, 이어 보기 탐색, 기다림은 모두 '처음 재생까지'
+    v(50, { k: "v", e: "attach", size: "0×0", rate: 1, p: 1, rs: 0 }),
+    v(60, { k: "v", e: "ratechange", rate: 0 }),
+    v(100, { k: "v", e: "waiting" }),
+    v(200, { k: "v", e: "seeking", from: 0, ct: 100, p: 1 }),
+    v(1200, { k: "v", e: "resize", size: "1920×1080" }),
+    v(1300, { k: "v", e: "playing" }),
+    v(1350, { k: "v", e: "ratechange", rate: 1 }),
+    // 앞으로 탐색 두 번을 이어서(끌기) → 한 번으로, 마지막 탐색부터 재생까지
+    v(10000, { k: "v", e: "seeking", from: 100, ct: 400, p: 0 }),
+    v(10100, { k: "v", e: "waiting" }),
+    v(10300, { k: "v", e: "seeking", from: 400, ct: 420, p: 0 }),
+    v(11000, { k: "v", e: "playing" }),
+    // 뒤로 탐색
+    v(15000, { k: "v", e: "seeking", from: 430, ct: 200, p: 0 }),
+    v(15200, { k: "v", e: "seeked", ct: 200 }),
+    v(15300, { k: "v", e: "playing" }),
+    // 멈춰 둔 채 탐색 → seeked 에서 끝
+    v(20000, { k: "v", e: "pause" }),
+    v(21000, { k: "v", e: "seeking", from: 210, ct: 500, p: 1 }),
+    v(21400, { k: "v", e: "seeked", ct: 500 }),
+    v(26000, { k: "v", e: "playing" }),
+    // 탐색이 아닌 멈춤
+    v(27000, { k: "v", e: "waiting" }),
+    v(28500, { k: "v", e: "playing" }),
+    v(29000, { k: "ad", on: 1 }),
+    v(35000, { k: "ad", on: 0 }),
+    v(36000, { k: "v", e: "ratechange", rate: 1.25 }),
+    v(36000, { k: "m", e: "vod-speed", source: "control", rate: 1.25 }),
+    v(37000, { k: "v", e: "ratechange", rate: 1.5 }),
+    v(37000, { k: "m", e: "vod-speed", source: "remember", rate: 1.5 }),
+    v(40000, { k: "v", e: "ended" }),
+    v(5000, { k: "mark", kind: "video" }),
+    v(30500, { k: "mark", kind: "video" }),
+    ...Array.from({ length: 20 }, (_, i) => {
+      const t = 2000 + i * 2000;
+      return v(t, { k: "s", vm: "narrow", ba: t >= 30000 && t <= 34000 ? 0 : 12, rate: 1, rs: 4, p: t > 20000 && t < 26000 ? 1 : 0, ad: t >= 30000 && t <= 34000 ? 1 : 0, hidden: 0, df: 0, tf: 60 });
+    }),
+  ];
+  const s = D.summarize(vodRecords, vodState);
+  const vod = s.vod;
+  check(vod.startup && vod.startup.n === 1 && vod.startup.p50 === 1300, `처음 재생까지는 문서를 연 때부터(불러오는 중 탐색·기다림 포함) (${vod.startup && vod.startup.p50})`);
+  check(vod.seeks === 3 && vod.seekForward === 2 && vod.seekBack === 1, `탐색 수(이어진 탐색은 하나로)·방향 (${vod.seeks}, ${vod.seekForward}/${vod.seekBack})`);
+  check(vod.seekWait.max === 700 && vod.seekWait.min === 300, "탐색 뒤 다시 재생까지(멈춰 둔 탐색은 seeked 까지)");
+  check(vod.stalls === 1 && vod.stallMs === 1500, `탐색 기다림은 멈춤으로 세지 않는다 (${vod.stalls}, ${vod.stallMs})`);
+  check(vod.ms === 28000 && vod.adMs === 6000 && vod.ads === 1, `재생 시간은 멈춰 둔 때·광고를 빼고 (${vod.ms}, ${vod.adMs})`);
+  check(vod.buffer.min === 12, "광고 동안의 버퍼는 넣지 않는다");
+  check(vod.rates === 2 && vod.speed.control === 1 && vod.speed.remember === 1 && vod.ended === 1, "배속 변경·확장 속도 조절·속도 기억·끝까지 재생");
+  check(vod.resizes.length === 1 && vod.resizes[0].size === "1920×1080" && vod.resizes[0].first, "다시보기 영상 해상도");
+  check(s.live.ms === 0 && s.live.stalls === 0 && s.live.resizes.length === 0, "다시보기 기록은 라이브 요약에 섞이지 않는다");
+  check(s.marks[0].seeks === 2 && !s.marks[0].ad && s.marks[1].ad, `문제 표시 앞뒤의 탐색(불러오기 탐색 빼고)·광고 (${s.marks[0].seeks})`);
+  const text = D.formatSummary(s);
+  for (const part of ["다시보기 (재생 28초)", "페이지를 열고 처음 재생까지: 1번, 중앙 1.3초", "멈춤(버퍼링) 1번, 합계 1.5초", "탐색 3번(앞으로 2 · 뒤로 1): 다시 재생까지 중앙 0.4초", 
+    "배속 변경 2번(1.25×, 1.5×) · 확장 속도 조절 1번 · 속도 기억 적용 1번", "끝까지 재생 1번", "광고 1번, 약 6초", "영상 해상도: 1080p(", "⚑ ", "다시보기, 멈춤 0번", "광고 있음", "기록 중에 라이브를 보지 않았습니다"]) {
+    check(text.includes(part), `다시보기 요약 글: ${part}`);
+  }
+  check(!text.includes("탐색 뒤 버퍼링"), "탐색마다 오는 waiting 은 따로 세지 않는다");
+  // 입장 광고가 낀 불러오기는 시간에 넣지 않는다. 오래전에 연 문서는 붙인 때부터 잰다.
+  const withAd = D.summarize([
+    v(0, { k: "nav", path: "/video/x", kind: "video", ago: 100 }),
+    v(2000, { k: "v", e: "attach", size: "0×0", p: 1, rs: 0 }),
+    v(2000, { k: "ad", on: 1 }),
+    v(17000, { k: "ad", on: 0 }),
+    v(18000, { k: "v", e: "playing" }),
+    v(40000, { k: "nav", path: "/video/y", kind: "video" }),
+    v(80000, { k: "v", e: "attach", size: "0×0", p: 1, rs: 0 }),
+    v(80900, { k: "v", e: "playing" }),
+  ], vodState).vod;
+  check(withAd.startupWithAd === 1 && withAd.startup.n === 1 && withAd.startup.p50 === 900, `입장 광고가 낀 첫 재생은 빼고, 오래전 이동이면 붙인 때부터 (${withAd.startup && withAd.startup.p50})`);
+  check(D.formatSummary({ ...D.summarize([], vodState), vod: withAd }).includes("입장 광고가 있던 1번은 뺌"), "광고로 뺀 수를 적는다");
+  const out = D.createExport({ state: vodState, records: vodRecords });
+  check(out.records.find((r) => r.k === "nav").path === "/video/영상1" && !JSON.stringify(out).includes("12345678"), "영상 번호는 '영상1' 로 바꿔 적는다");
 }
 
 // ── 내보내기 ──

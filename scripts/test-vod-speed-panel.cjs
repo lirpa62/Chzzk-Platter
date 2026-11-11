@@ -87,6 +87,8 @@ const FUNCTIONS = ["setPlaybackRate", "currentPlaybackRate", "normalizeVodSpeedR
       const keepControlsAlive = (on) => window.__keep.push(on);
       let vodSpeedWheelStep = "preset", vodSpeedRemember = false, vodSpeedRate = null, vodSpeedAppliedVideo = null, vodSpeedAppliedPath = "";
       const BRIDGE_ORIGIN = "*", SCREENSHOT_BUTTON_CLASS = "x-shot";
+      window.__diag = [];
+      const diagEvent = (kind, data) => window.__diag.push({ kind, ...data });
       const syncCatchUp = null;
       const featureFlags = { speedButton: false };
       const findPlayer = () => document.getElementById('p');
@@ -214,6 +216,8 @@ const FUNCTIONS = ["setPlaybackRate", "currentPlaybackRate", "normalizeVodSpeedR
     await ev(`window.__ready = 1; document.querySelector('#p video').dispatchEvent(new Event('loadedmetadata')); 1`);
     check(await rate() === 1.25, "영상을 불러오면(틱이 없어도) 기억한 속도를 적용한다");
     check(await label() === "1.25x", "버튼 표시도 맞춘다");
+    check(same(await ev(`window.__diag.slice(-2).map((d) => d.kind + ":" + d.source + ":" + d.rate)`), ["vod-speed:control:1.25", "vod-speed:remember:1.25"]),
+      "문제 진단에 확장 속도 조절·속도 기억 적용을 알린다");
     await ev(`document.querySelector('#p video').playbackRate = 1; 1`);
     await sleep(40);
     check(await rate() === 1.25, "치지직이 곧바로 1로 되돌리면 다시 맞춘다(실측)");
