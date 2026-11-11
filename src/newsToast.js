@@ -21,7 +21,11 @@
   const INBOX_LIMIT = 20; // 실측: limit=50 은 코드 30002 로 거부된다
   const INBOX_ORIGIN = "https://chzzk.naver.com";
   // 제목(customTitle)에 이미 '…님의 라이브 시작' 처럼 내용이 있어 이름표는 짧은 종류만 적는다.
-  const INBOX_LABELS = Object.freeze({ live: "라이브", video: "동영상", gift: "구독권" });
+  const INBOX_LABELS = Object.freeze({ live: "라이브", video: "동영상", gift: "구독권", post: "커뮤니티", dropsWon: "드롭스 획득" });
+  // 상대 주소의 기준. 드롭스 획득 알림은 "/profile#drops" 처럼 네이버 게임 주소로 온다(2026-11-12 실측).
+  const INBOX_ORIGINS = Object.freeze({ dropsWon: "https://game.naver.com" });
+  // 커뮤니티 글 주소(치지직 알림·치즈 플래터 커뮤니티 소식 모두 이 모양). 같은 글을 한 번만 띄우는 데 쓴다.
+  const POST_URL_RE = /^https:\/\/chzzk\.naver\.com\/([0-9a-f]{32})\/community\/detail\/([^/?#]+)/i;
   // 드롭스: 네이버 게임 프로필 드롭스 화면과 같은 GET 두 개만 쓴다(쿠폰 코드·신청 요청은 부르지 않는다 — inboxDrops.js).
   const DROPS_API = "https://api.chzzk.naver.com/commercial/v2/drops/rewards";
   const DROPS_URL = "https://game.naver.com/profile#drops";
@@ -84,7 +88,9 @@
     live: true,
     video: true,
     gift: true,
-    drops: true,
+    post: true, // 치지직 알림의 커뮤니티 새 글(치즈 플래터 커뮤니티 소식은 community)
+    dropsWon: true, // 치지직 알림의 드롭스 획득
+    dropsLost: true, // 드롭스 추첨 미당첨(치지직 알림이 없어 드롭스 API 로 확인)
     inboxMin: 2,
     vertical: "top",
     x: 100,
@@ -136,6 +142,8 @@
     const s = raw && typeof raw === "object" ? raw : {};
     const effectMs = snapTimeMs(s.effectMs, DEFAULTS.effectMs);
     const enter = pick(s.enter, ENTER_KINDS, DEFAULTS.enter);
+    // 예전 '드롭스 획득·미당첨' 스위치 하나(drops)는 두 스위치에 같은 값으로 옮긴다.
+    const legacyDrops = s.drops !== false;
     return {
       enabled: s.enabled === true,
       community: s.community !== false,
@@ -143,7 +151,9 @@
       live: s.live !== false,
       video: s.video !== false,
       gift: s.gift !== false,
-      drops: s.drops !== false,
+      post: s.post !== false,
+      dropsWon: typeof s.dropsWon === "boolean" ? s.dropsWon : legacyDrops,
+      dropsLost: typeof s.dropsLost === "boolean" ? s.dropsLost : legacyDrops,
       inboxMin: pick(Number(s.inboxMin), [1, 2, 3, 5, 10], DEFAULTS.inboxMin),
       vertical: pick(s.vertical, ["top", "bottom"], DEFAULTS.vertical),
       x: clampInt(s.x, 0, 100, DEFAULTS.x),
@@ -181,18 +191,32 @@
     };
   }
 
-  // 실측 종류: 라이브 시작, 다시보기·새 동영상(같은 종류), 구독권 선물. 나머지는 어떤 알림인지 몰라 띄우지 않는다.
+  // 실측 종류: 라이브 시작, 다시보기·새 동영상(같은 종류), 구독권 선물, 팔로잉 채널 커뮤니티 새 글('…님의 새 글'),
+  // 드롭스 획득('드롭스 획득! 게임 이름'). 나머지는 어떤 알림인지 몰라 띄우지 않는다.
   function inboxKind(type) {
     if (type === "GLIVE_LIVE_OPEN") return "live";
     if (type === "GLIVE_VIDEO_UPLOAD") return "video";
     if (type === "CHZZK_SUBSCRIPTION_GIFT") return "gift";
+    if (type === "CHZZK_FOLLOWING_CHANNEL_POST_CREATED") return "post";
+    if (type === "CHZZK_DROPS_REWARD") return "dropsWon";
     return "";
   }
 
-  // 응답 주소는 "/live/…" 처럼 상대 경로이거나 전체 주소로 온다. 현재 탭 이동에 쓰이므로 https 만 받는다.
-  function inboxUrl(value) {
+  // 커뮤니티 글이면 "채널:글 번호", 아니면 "".
+  function postKey(entry) {
+    const m = POST_URL_RE.exec(String(entry?.url || ""));
+    if (!m) return "";
+    let id = m[2];
     try {
-      const url = new URL(String(value || ""), INBOX_ORIGIN);
+      id = decodeURIComponent(id);
+    } catch {}
+    return `${m[1].toLowerCase()}:${id}`;
+  }
+
+  // 응답 주소는 "/live/…" 처럼 상대 경로이거나 전체 주소로 온다. 현재 탭 이동에 쓰이므로 https 만 받는다.
+  function inboxUrl(value, origin = INBOX_ORIGIN) {
+    try {
+      const url = new URL(String(value || ""), origin);
       return value && url.protocol === "https:" ? url.href : "";
     } catch {
       return "";
@@ -214,35 +238,29 @@
       .flatMap((item) => {
         const kind = inboxKind(item?.notificationType);
         if (!kind || !item?.notificationId || item.read === true || settings[kind] === false) return [];
-        return [{
+        const url = inboxUrl(item.landingPcUrl || item.landingUrl, INBOX_ORIGINS[kind]);
+        const entry = {
           id: String(item.notificationId),
           source: "inbox",
+          kind,
           label: INBOX_LABELS[kind],
           title: String(item.customTitle || INBOX_LABELS[kind]),
           body: String(item.content || ""),
           image: String(item.mainImageUrl || ""),
           at: inboxDate(item.createdDate),
-          url: inboxUrl(item.landingPcUrl || item.landingUrl),
-        }];
+          url,
+        };
+        // 커뮤니티 글은 눌렀을 때 치즈 플래터 커뮤니티 소식에도 읽음을 남길 수 있게 채널·글 번호를 함께 둔다.
+        const post = kind === "post" ? postKey(entry) : "";
+        if (post) {
+          const [channelId, commentId] = [post.slice(0, 32), post.slice(33)];
+          Object.assign(entry, { channelId, commentId });
+        }
+        return [entry];
       });
   }
 
   let dropsClaimChain = Promise.resolve(null);
-
-  // 드롭스 응답 시각은 시간대 없는 한국 시간이다("2026-10-20 21:02:02").
-  function dropsDate(value) {
-    const m = String(value || "").match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/);
-    if (!m) return 0;
-    const [, y, mo, d, h, mi, sec] = m.map(Number);
-    return Date.UTC(y, mo - 1, d, h - 9, mi, sec || 0);
-  }
-
-  function dropsMinutes(total) {
-    const minutes = Math.max(0, Number(total) || 0);
-    const hours = Math.floor(minutes / 60);
-    const rest = Math.ceil(minutes % 60);
-    return [hours > 0 ? `${hours}시간` : "", rest > 0 ? `${rest}분` : ""].filter(Boolean).join(" ");
-  }
 
   // 도전 중인 드롭스가 있는가: 끝나지 않은 캠페인에서 진행·추첨 대기 중이거나, 시청 시간이 쌓이는 중.
   function dropsActive(challenges) {
@@ -254,25 +272,12 @@
     });
   }
 
-  // 새로 획득한 보상(최신 획득)과 추첨 미당첨(도전 중)을 소식으로 만든다. 미당첨에는 시각이 없어 확인한 때를 쓴다.
-  function dropsEntries(claims, challenges, now = Date.now()) {
+  // 추첨 미당첨(도전 중 목록)을 소식으로 만든다. 미당첨에는 시각이 없어 확인한 때를 쓴다.
+  // 드롭스 획득은 치지직 수신함 알림(CHZZK_DROPS_REWARD)으로 받는다(inboxEntries).
+  function dropsEntries(challenges, now = Date.now()) {
     const text = (value) => String(value ?? "");
     const image = (value) => (/^https:\/\//.test(text(value)) ? text(value) : "");
-    const won = (Array.isArray(claims) ? claims : []).flatMap((item) => {
-      if (item?.rewardNo == null) return [];
-      const minutes = dropsMinutes(item.conditionForMinutes);
-      return [{
-        id: `claim:${item.rewardNo}`,
-        source: "drops",
-        label: "드롭스 획득",
-        title: text(item.title || "드롭스 보상"),
-        body: [text(item.categoryValue), minutes ? `드롭스 방송 ${minutes} 시청 달성` : ""].filter(Boolean).join(" · "),
-        image: image(item.imageUrl),
-        at: dropsDate(item.createdDate),
-        url: DROPS_URL,
-      }];
-    });
-    const lost = (Array.isArray(challenges) ? challenges : []).flatMap((item) => {
+    return (Array.isArray(challenges) ? challenges : []).flatMap((item) => {
       if (item?.rewardNo == null || item.challengeStatus !== "NOT_WON") return [];
       return [{
         id: `lost:${item.rewardNo}`,
@@ -285,7 +290,6 @@
         url: DROPS_URL,
       }];
     });
-    return [...won, ...lost];
   }
 
   // 방향 값은 나타날 때나 사라질 때나 움직이는 쪽을 뜻한다. 'down' 은 어느 쪽이든 위에서 아래로 움직인다.
@@ -1203,7 +1207,8 @@
     async function report(source, entries, { periodMs = 0 } = {}) {
       await ready; // 설정을 읽기 전에 온 소식을 '꺼짐'으로 버리지 않는다
       // ⚠ 빈 목록도 통과시킨다. 안 읽은 알림이 없을 때도 기준선을 잡아야 첫 알림을 놓치지 않는다.
-      if (!settings.enabled || settings[source] === false || document.hidden) return;
+      const sourceOn = source === "drops" ? settings.dropsLost : settings[source] !== false;
+      if (!settings.enabled || !sourceOn || document.hidden) return;
       const now = Date.now();
       const returning = now - returnedAt < RETURN_GRACE_MS;
       try {
@@ -1216,17 +1221,31 @@
             now,
             maxAge: maxAgeMs({ returnMin: settings.returnMin, periodMs, returning }),
           });
+          // 같은 커뮤니티 글은 치지직 알림과 치즈 플래터 커뮤니티 소식 양쪽에서 올 수 있다 → 먼저 뜬 하나만 띄운다.
+          const posts = Array.isArray(seen.posts) ? seen.posts : [];
+          const shownPosts = new Set(posts);
+          const fresh = picked.fresh.filter((entry) => {
+            const key = postKey(entry);
+            if (!key) return true;
+            if (shownPosts.has(key)) return false;
+            shownPosts.add(key);
+            return true;
+          });
+          const nextPosts = [...shownPosts].slice(-SEEN_LIMIT);
           if (!Array.isArray(seen[source]) || picked.nextSeen.length !== seen[source].length || picked.fresh.length) {
-            await storage.local.set({ [SEEN_KEY]: { ...seen, [source]: picked.nextSeen } });
+            await storage.local.set({
+              [SEEN_KEY]: { ...seen, [source]: picked.nextSeen, ...(nextPosts.length !== posts.length ? { posts: nextPosts } : {}) },
+            });
           }
-          return picked.fresh;
+          return fresh;
         });
         await deliver(fresh);
       } catch {}
     }
 
-    const inboxWanted = () => settings.enabled && (settings.live || settings.video || settings.gift);
-    const dropsWanted = () => settings.enabled && settings.drops;
+    const inboxWanted = () =>
+      settings.enabled && (settings.live || settings.video || settings.gift || settings.post || settings.dropsWon);
+    const dropsWanted = () => settings.enabled && settings.dropsLost;
 
     // ⚠ 안 읽은 수(notification/new)로 목록 받기를 건너뛰지 않는다. 실측: 새 알림 8건이 오는 동안 수가 44 그대로라,
     //   보고 있는 탭은 다른 탭으로 옮겨 다시 확인할 때까지 2시간 넘게 토스트를 띄우지 못했다.
@@ -1264,7 +1283,7 @@
       return campaignNo;
     }
 
-    // 드롭스는 수신함 확인 때 함께 보되, 받을 때가 됐을 때만 받는다. 보이는 탭에서 드롭스 방송을 보는 중이면 5분,
+    // 드롭스 미당첨은 수신함 확인 때 함께 보되, 받을 때가 됐을 때만 받는다(획득은 수신함 알림으로 온다). 보이는 탭에서 드롭스 방송을 보는 중이면 5분,
     // 도전 중인 드롭스만 있으면 30분, 없으면 1시간. 페이지에 들어오거나 탭으로 돌아왔을 때(entry)는 마지막 확인이
     // 10분 넘었으면 받는다. 마지막 확인은 탭끼리 나눠 써서 여러 탭이 열려 있어도 한 번만 받는다.
     async function pollDrops({ entry = false } = {}) {
@@ -1289,16 +1308,13 @@
           ? await locks.request("cheese-news-toast-drops", claim)
           : await (dropsClaimChain = dropsClaimChain.then(claim, claim));
         if (!turn) return;
-        const [claims, challenges] = await Promise.all([
-          fetchJson(`${DROPS_API}/claims`),
-          fetchJson(`${DROPS_API}/challenges`),
-        ]);
-        if (claims?.code !== 200 || challenges?.code !== 200) return; // 로그인 안 함 등
-        const claimList = claims.content?.claimList;
+        // 미당첨은 도전 중 목록에만 있다. 획득 목록(claims)은 받지 않는다.
+        const challenges = await fetchJson(`${DROPS_API}/challenges`);
+        if (challenges?.code !== 200) return; // 로그인 안 함 등
         const challengeList = challenges.content?.challengeList;
-        if (!Array.isArray(claimList) || !Array.isArray(challengeList)) return;
+        if (!Array.isArray(challengeList)) return;
         await storage.local.set({ [DROPS_CHECK_KEY]: { at: Date.now(), active: dropsActive(challengeList) } });
-        await report("drops", dropsEntries(claimList, challengeList), { periodMs: turn.period });
+        await report("drops", dropsEntries(challengeList), { periodMs: turn.period });
       } catch {
       } finally {
         dropsBusy = false;
@@ -1419,7 +1435,7 @@
     inboxEntries,
     inboxDate,
     inboxUrl,
-    dropsDate,
+    postKey,
     dropsActive,
     dropsEntries,
     DROPS_CHECK_KEY,

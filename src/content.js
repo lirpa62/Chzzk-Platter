@@ -28320,7 +28320,9 @@ html.cheese-sidebar-resizing div#layout-body {
       if (loungeLatestMap[entry.boardId] === entry.feedId) markLoungeTabRead(entry.boardId);
       return;
     }
-    if (entry.source !== "community" || !inboxCommunityReadMap || !entry.channelId) return;
+    // 치지직 알림의 커뮤니티 새 글도 같은 글이면 치즈 플래터 커뮤니티 소식에 읽음을 남긴다.
+    const isPost = entry.source === "community" || (entry.source === "inbox" && entry.kind === "post");
+    if (!isPost || !inboxCommunityReadMap || !entry.channelId) return;
     const latest = makeInboxCommunityReadBaseline()[entry.channelId];
     if (latest != null && latest !== entry.commentId) return;
     if (inboxCommunityReadMap[entry.channelId] === entry.commentId) return;

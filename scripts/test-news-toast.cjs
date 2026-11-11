@@ -87,6 +87,23 @@ console.log("\n[수신함] 응답 해석");
   const bare = T.inboxEntries({ code: 200, content: { result: { today: [item(9, "GLIVE_LIVE_OPEN", { landingPcUrl: null, customTitle: null })] } } }, on);
   check(bare[0].url === "" && bare[0].title === "라이브", "주소·제목이 없어도 띄울 수 있다");
   check(T.normalizeSettings(null).gift === true && !("other" in T.normalizeSettings({ other: true })), "구독권 선물은 켜짐이 기본이고, 그 밖의 알림 설정은 없다");
+  // 실측(2026-11-12): 커뮤니티 새 글은 전체 주소, 드롭스 획득은 네이버 게임 기준 상대 주소로 온다.
+  const CH = "0123456789abcdef0123456789abcdef";
+  const more = { code: 200, content: { result: { today: [
+    item(21, "CHZZK_FOLLOWING_CHANNEL_POST_CREATED", { customTitle: "가나다님의 새 글", content: "글 내용", landingPcUrl: `https://chzzk.naver.com/${CH}/community/detail/123456` }),
+    item(22, "CHZZK_DROPS_REWARD", { customTitle: "드롭스 획득! 테스트 게임", content: "보상 이름", landingPcUrl: "/profile#drops" }),
+  ] } } };
+  const extra = T.inboxEntries(more, on);
+  check(extra.map((e) => `${e.kind}:${e.label}`).join() === "post:커뮤니티,dropsWon:드롭스 획득", "치지직 알림의 커뮤니티 새 글·드롭스 획득도 띄운다");
+  check(extra[0].url === `https://chzzk.naver.com/${CH}/community/detail/123456` && extra[0].channelId === CH && extra[0].commentId === "123456",
+    "커뮤니티 글: 글 주소와 채널·글 번호(치즈 플래터 커뮤니티 읽음 기록용)");
+  check(extra[1].url === "https://game.naver.com/profile#drops" && extra[1].title === "드롭스 획득! 테스트 게임",
+    "드롭스 획득: 상대 주소를 네이버 게임 프로필 드롭스 화면으로 푼다(치지직 주소가 아니다)");
+  check(T.inboxEntries(more, T.normalizeSettings({ post: false })).map((e) => e.kind).join() === "dropsWon" &&
+    T.inboxEntries(more, T.normalizeSettings({ dropsWon: false })).map((e) => e.kind).join() === "post", "두 종류를 따로 끌 수 있다");
+  check(T.postKey({ url: `https://chzzk.naver.com/${CH}/community/detail/123456` }) === `${CH}:123456` &&
+    T.postKey({ url: `https://chzzk.naver.com/${CH}/community/detail/${encodeURIComponent("12:34")}` }) === `${CH}:12:34` &&
+    T.postKey({ url: "https://chzzk.naver.com/live/abc" }) === "", "같은 글 찾기: 채널·글 번호로 맞춘다");
   check(T.relativeTime(1000, 1000 + 86400000) === "1일 전" && T.relativeTime(1000, 1000 + 3600000) === "1시간 전", "오래 떠 있는 카드는 일 단위까지 표시한다");
   check(entries[0].at === Date.UTC(2026, 10, 5, 13, 41, 48), "시간대 +09 를 읽는다");
   check(entries[0].source === "inbox", "소식 창은 수신함을 연다");
@@ -103,15 +120,13 @@ console.log("\n[드롭스] 응답 해석");
   // 실측 모양(프로필 드롭스 화면의 claims·challenges, 이름은 지어 낸 값).
   const reward = (no, extra = {}) => ({ rewardNo: no, title: `보상 ${no}`, categoryValue: "테스트 게임", conditionForMinutes: 90,
     imageUrl: "https://nng-phinf.pstatic.net/r.png", campaign: { state: "RUNNING" }, ...extra });
-  const claims = [reward(1, { createdDate: "2026-10-20 21:02:02" }), reward(2, { imageUrl: "javascript:x", createdDate: "bad" })];
-  const challenges = [reward(3, { challengeStatus: "NOT_WON" }), reward(4, { challengeStatus: "IN_PROGRESS" }), reward(5)];
-  const list = T.dropsEntries(claims, challenges, 1234);
-  check(list.map((e) => e.id).join() === "claim:1,claim:2,lost:3", "획득한 보상과 추첨 미당첨만 소식으로 만든다");
-  check(list[0].label === "드롭스 획득" && list[0].body === "테스트 게임 · 드롭스 방송 1시간 30분 시청 달성" && list[0].url === "https://game.naver.com/profile#drops",
-    "획득 소식: 게임·조건, 누르면 프로필 드롭스 화면");
-  check(list[0].at === Date.UTC(2026, 9, 20, 12, 2, 2), "획득 시각은 시간대 없는 한국 시간으로 읽는다");
-  check(list[1].image === "" && list[1].at === 0, "https 가 아닌 이미지와 읽을 수 없는 시각은 비운다");
-  check(list[2].label === "드롭스 미당첨" && list[2].at === 1234, "미당첨은 시각이 없어 확인한 때를 쓴다");
+  const challenges = [reward(3, { challengeStatus: "NOT_WON" }), reward(4, { challengeStatus: "IN_PROGRESS" }), reward(5),
+    reward(6, { challengeStatus: "NOT_WON", imageUrl: "javascript:x" })];
+  const list = T.dropsEntries(challenges, 1234);
+  check(list.map((e) => e.id).join() === "lost:3,lost:6", "추첨 미당첨만 소식으로 만든다(획득은 치지직 수신함 알림으로 받는다)");
+  check(list[0].label === "드롭스 미당첨" && list[0].at === 1234 && list[0].url === "https://game.naver.com/profile#drops",
+    "미당첨은 시각이 없어 확인한 때를 쓰고, 누르면 프로필 드롭스 화면");
+  check(list[1].image === "", "https 가 아닌 이미지는 비운다");
   check(list.every((e) => e.source === "drops"), "드롭스 종류로 띄운다");
   check(T.dropsActive([reward(1, { challengeStatus: "IN_PROGRESS" })]) && T.dropsActive([reward(1, { challengeStatus: "DRAWING_WAITING" })]),
     "진행·추첨 대기 중이면 도전 중");
@@ -119,7 +134,12 @@ console.log("\n[드롭스] 응답 해석");
     "끝난 캠페인과 결과가 난 추첨은 도전 중이 아니다");
   check(T.dropsActive([reward(1, { accumWatchMinutes: 30 })]) && !T.dropsActive([reward(1, { accumWatchMinutes: 90 })]) && !T.dropsActive([reward(1)]),
     "상태 값이 없으면 시청 시간이 쌓이는 중일 때만 도전 중");
-  check(T.normalizeSettings(null).drops === true && T.normalizeSettings({ drops: false }).drops === false, "드롭스 알림은 켜짐이 기본이고 끌 수 있다");
+  const d = T.normalizeSettings(null);
+  check(d.dropsWon === true && d.dropsLost === true && d.post === true, "드롭스 획득·미당첨, 치지직 알림 커뮤니티 글은 켜짐이 기본");
+  const old = T.normalizeSettings({ drops: false });
+  check(old.dropsWon === false && old.dropsLost === false && !("drops" in old), "예전 '드롭스 획득·미당첨' 스위치 값은 두 스위치로 옮긴다");
+  const split = T.normalizeSettings({ drops: false, dropsWon: true });
+  check(split.dropsWon === true && split.dropsLost === false, "새 스위치 값이 있으면 그것을 쓴다");
   check(!/coupon-code|\/claim`|\.put\(|method: "PUT"/.test(MODULE), "쿠폰 코드·신청 요청은 부르지 않는다");
 }
 
@@ -868,7 +888,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     assert.ok(backCards === 2 || backCards === 3, `돌아옴 카드 ${backCards}`);
   }
   {
-    await start({ duration: 0, live: false, video: false, gift: false, drops: false });
+    await start({ duration: 0, live: false, video: false, gift: false, post: false, dropsWon: false, dropsLost: false });
     await ev(`calls.length=0;inbox.unread=5`);
     await ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`);
     await wait(40);
@@ -879,11 +899,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const kst = `new Date(Date.now()+9*3600e3).toISOString().slice(0,19).replace('T',' ')`;
     const enter = () => ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`).then(() => wait(80));
     const dropCalls = () => ev(`calls.filter(u=>u.includes('/drops/'))`);
-    await start({ duration: 0, max: 5, live: false, video: false, gift: false });
+    await start({ duration: 0, max: 5, live: false, video: false, gift: false, post: false, dropsWon: false });
     await ev(`drops.claims=[{rewardNo:1,title:'옛 보상',categoryValue:'게임',conditionForMinutes:60,createdDate:'2026-01-01 00:00:00'}]`);
     await wait(80);
     const first = await dropCalls();
-    check(first.length === 2 && first.every((u) => /\/drops\/rewards\/(claims|challenges)$/.test(u)), `페이지에 들어오면 드롭스 두 목록을 받는다 ${JSON.stringify(first)}`);
+    check(first.length === 1 && /\/drops\/rewards\/challenges$/.test(first[0]), `페이지에 들어오면 드롭스 도전 중 목록만 받는다(획득 목록은 받지 않음) ${JSON.stringify(first)}`);
     check(Array.isArray(await ev(`store.cheeseNewsToastSeen.drops`)) && (await cards()).length === 0, "처음에는 기준선만 잡고 띄우지 않는다");
     await ev(`calls.length=0`);
     await enter();
@@ -897,8 +917,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await enter();
     const got = await ev(`[...document.querySelectorAll('.cheese-news-toast-card')].map(c=>c.querySelector('.cheese-news-toast-meta span').textContent+':'+c.querySelector('strong').textContent)`);
     // 같은 문서에 두 탭(nt·tab2)이 각자 같은 카드를 그린다. 받기는 한 탭만 한다.
-    check([...new Set(got)].sort().join() === "드롭스 미당첨:추첨 보상,드롭스 획득:새 보상", `10분이 지나 들어오면 다시 받아 새 획득·미당첨을 띄운다 (${got})`);
-    check((await dropCalls()).length === 2, "두 탭이 함께 들어와도 한 번만 받는다");
+    check([...new Set(got)].sort().join() === "드롭스 미당첨:추첨 보상", `10분이 지나 들어오면 다시 받아 새 미당첨을 띄운다(획득은 수신함 알림으로) (${got})`);
+    check((await dropCalls()).length === 1, "두 탭이 함께 들어와도 한 번만 받는다");
     check((await ev(`store.cheeseNewsToastDropsCheck.active`)) === false, "도전 중인 드롭스가 없으면 긴 간격으로 둔다");
     await ev(`store.cheeseNewsToastDropsCheck={at:Date.now()-6*60000,active:false};calls.length=0`);
     await enter();
@@ -908,12 +928,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     check((await dropCalls()).length === 0, "도전 중이어도 드롭스 방송을 보고 있지 않으면 6분 전에 받은 것은 다시 받지 않는다");
     await ev(`store.cheeseNewsToastDropsCheck={at:Date.now()-31*60000,active:true};calls.length=0`);
     await enter();
-    check((await dropCalls()).length === 2 && (await ev(`store.cheeseNewsToastDropsCheck.active`)) === true, "도전 중이면 30분이 지나면 다시 받고 그 간격을 이어 간다");
+    check((await dropCalls()).length === 1 && (await ev(`store.cheeseNewsToastDropsCheck.active`)) === true, "도전 중이면 30분이 지나면 다시 받고 그 간격을 이어 간다");
     check(!(await ev(`calls.some(u=>u.endsWith('/live-detail'))`)), "라이브 화면이 아니면 방송 정보를 받지 않는다");
     const CH = "0123456789abcdef0123456789abcdef";
     await ev(`fakePath='/live/${CH}';liveDetail={code:200,content:{status:'OPEN',dropsCampaignNo:1989}};store.cheeseNewsToastDropsCheck={at:Date.now()-6*60000,active:false};calls.length=0`);
     await enter();
-    check((await dropCalls()).length === 2, "드롭스 방송을 보는 중이면 5분이 지나면 다시 받는다");
+    check((await dropCalls()).length === 1, "드롭스 방송을 보는 중이면 5분이 지나면 다시 받는다");
     check((await ev(`calls.filter(u=>u.endsWith('/${CH}/live-detail')).length`)) === 1, "방송 정보는 이 방송에 대해 한 번만 받는다");
     await ev(`store.cheeseNewsToastDropsCheck={at:Date.now()-4*60000,active:false};calls.length=0`);
     await enter();
@@ -928,9 +948,31 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const before = (await cards()).length;
     await enter();
     check((await cards()).length === before, "로그인이 풀려 목록을 못 받으면 띄우지 않는다");
-    await ev(`drops.code=200;store.cheeseNewsToast={...store.cheeseNewsToast,drops:false};store.cheeseNewsToastDropsCheck={at:0,active:false};calls.length=0`);
+    await ev(`drops.code=200;store.cheeseNewsToast={...store.cheeseNewsToast,dropsLost:false};store.cheeseNewsToastDropsCheck={at:0,active:false};calls.length=0`);
     await enter();
-    check((await dropCalls()).length === 0, "드롭스 알림을 끄면 받지 않는다");
+    check((await dropCalls()).length === 0, "드롭스 미당첨 알림을 끄면 드롭스 목록을 받지 않는다");
+  }
+  {
+    // 같은 커뮤니티 글은 치지직 알림과 치즈 플래터 커뮤니티 소식 중 먼저 온 하나만. 드롭스 획득은 수신함 알림으로 뜬다.
+    const CH = "0123456789abcdef0123456789abcdef";
+    const postUrl = (n) => `https://chzzk.naver.com/${CH}/community/detail/${n}`;
+    const noti = (id, type, url, title) => `{notificationId:${id},notificationType:'${type}',customTitle:'${title}',content:'내용',landingPcUrl:'${url}',createdDate:new Date().toISOString().replace('Z','+00'),read:false}`;
+    const poll = () => ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`).then(() => wait(80));
+    await start({ duration: 0, max: 10, live: false, video: false, gift: false, dropsLost: false });
+    await poll(); // 수신함 기준선
+    await send(entry("c1", 0, { title: "치즈 플래터 글", url: postUrl(1) }));
+    await ev(`inbox.items=[${noti(301, "CHZZK_FOLLOWING_CHANNEL_POST_CREATED", postUrl(1), "가나다님의 새 글")},${noti(302, "CHZZK_FOLLOWING_CHANNEL_POST_CREATED", postUrl(2), "라마바님의 새 글")},${noti(303, "CHZZK_DROPS_REWARD", "/profile#drops", "드롭스 획득! 테스트 게임")}]`);
+    await poll();
+    let got = await cards();
+    check(got.includes("치즈 플래터 글") && !got.includes("가나다님의 새 글"), `치즈 플래터 커뮤니티 소식으로 먼저 뜬 글은 치지직 알림으로 다시 띄우지 않는다 (${got})`);
+    check(got.includes("라마바님의 새 글"), "다른 글은 치지직 알림 커뮤니티 새 글로 뜬다");
+    check(got.includes("드롭스 획득! 테스트 게임"), "드롭스 획득은 치지직 수신함 알림으로 뜬다");
+    check(!(await ev(`calls.some(u=>u.includes('/drops/'))`)), "드롭스 미당첨을 끄면 드롭스 목록은 받지 않는다(획득은 수신함으로 충분)");
+    await send(entry("c2", 0, { title: "같은 글(치즈 플래터)", url: postUrl(2) }));
+    got = await cards();
+    check(!got.includes("같은 글(치즈 플래터)"), "반대로 치지직 알림으로 먼저 뜬 글은 치즈 플래터 커뮤니티 소식으로 다시 띄우지 않는다");
+    await send(entry("c3", 0, { title: "새 글(치즈 플래터)", url: postUrl(3) }));
+    check((await cards()).includes("새 글(치즈 플래터)"), "처음 보는 글은 그대로 띄운다");
   }
   await start({ vertical: "top", x: 50, duration: 0 });
   await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);

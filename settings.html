@@ -5659,11 +5659,27 @@
           >
             <h2 class="settings-group-title">알릴 소식</h2>
             <ul class="settings-list">
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast-post">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="커뮤니티 새 글 치지직 알림 게시글 포스트"
+                    >커뮤니티 새 글 (치지직 알림)</span
+                  >
+                  <span class="settings-item-desc"
+                    >치지직 수신함으로 오는 팔로잉 채널의 커뮤니티 새 글 알림을 띄웁니다. 치지직에서 알림을 켠 채널만 옵니다. 아래 치즈 플래터 커뮤니티 소식과 같은 글이면 한 번만 띄웁니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="post" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
               <li class="settings-item" data-news-toast-child>
                 <label>
-                  <span class="settings-item-name">커뮤니티 새 글</span>
+                  <span class="settings-item-name">커뮤니티 새 글 (치즈 플래터)</span>
                   <span class="settings-item-desc"
-                    >수신함 팔로잉 커뮤니티 탭에 들어오는 새 글을 알립니다. 헤더 탭의 ‘수신함 커뮤니티 소식 표시’를 켜야 동작합니다</span
+                    >치즈 플래터 수신함 커뮤니티 소식 탭에 들어오는 새 글을 알립니다. 헤더 탭의 ‘수신함 커뮤니티 소식 표시’를 켜야 동작합니다</span
                   >
                 </label>
                 <label class="settings-switch">
@@ -5719,19 +5735,35 @@
                   <i aria-hidden="true"></i>
                 </label>
               </li>
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast-drops-won">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="드롭스 drops 획득 보상 치지직 알림"
+                    >드롭스 획득</span
+                  >
+                  <span class="settings-item-desc"
+                    >치지직 수신함으로 오는 드롭스 획득 알림을 띄웁니다. 누르면 네이버 게임 프로필의 드롭스 화면을 엽니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="dropsWon" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
               <li class="settings-item" data-news-toast-child data-new-feature="news-toast-drops">
                 <label>
                   <span
                     class="settings-item-name"
-                    data-settings-search-aliases="드롭스 drops 획득 미당첨 추첨 보상"
-                    >드롭스 획득·미당첨</span
+                    data-settings-search-aliases="드롭스 drops 미당첨 추첨 보상"
+                    >드롭스 미당첨</span
                   >
                   <span class="settings-item-desc settings-desc-rich"
-                    data-settings-summary="드롭스 보상을 획득하거나 추첨에 당첨되지 않으면 알립니다."
+                    data-settings-summary="드롭스 추첨에 당첨되지 않으면 알립니다."
                     ><span class="settings-desc-points"
                       ><span
-                        >드롭스 보상을 <b>획득</b>하거나 추첨에
-                        <b>당첨되지 않으면</b> 알립니다.</span
+                        >드롭스 추첨에 <b>당첨되지 않으면</b> 알립니다. 치지직
+                        알림이 오지 않아 드롭스 도전 중 목록을 직접 확인합니다.</span
                       ><span
                         >드롭스 방송을 보는 중이면 <b>5분</b>, 도전 중인 드롭스만
                         있으면 <b>30분</b>, 없으면 <b>1시간</b>마다 확인하고,
@@ -5744,7 +5776,7 @@
                   >
                 </label>
                 <label class="settings-switch">
-                  <input type="checkbox" data-news-toast-type="drops" />
+                  <input type="checkbox" data-news-toast-type="dropsLost" />
                   <i aria-hidden="true"></i>
                 </label>
               </li>
