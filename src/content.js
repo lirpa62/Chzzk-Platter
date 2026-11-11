@@ -2137,6 +2137,7 @@
     inboxCommunityNewsDot: false, // 헤더 수신함·커뮤니티 탭 새 글 알림 점 숨김
     inboxLogPower: false, // 수신함 통나무파워 탭(숨김 플래그 — true=숨김)
     inboxDrops: false, // 수신함 드롭스 탭(숨김 플래그 — 기본 숨김은 FEATURE_DEFAULT_TRUE)
+    inboxNotifyFilter: false, // 수신함 알림 탭 종류별 칩(숨김 플래그, 기본 켬 — inboxNotifyFilter.js 가 직접 읽음)
     chatRestoreBlind: false, // 가려진(클린봇/블라인드) 채팅 원문 복원(chatTimestamp.js)
     pipChat: false, // PIP(다른 페이지 이동) 중 치지직 PIP 옆에 채팅 iframe 을 붙여 고정
     clipVault: false, // /clips 헤더의 클립 보관함(즐겨찾기·좋아요) 버튼

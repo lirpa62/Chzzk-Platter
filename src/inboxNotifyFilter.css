@@ -1,0 +1,99 @@
+/* 수신함 '알림' 탭 종류별 보기(inboxNotifyFilter.js).
+   ⚠ 이 문서(game.naver.com/notify)에는 content.css 가 들어오지 않는다. 칩 모양은 드롭스 탭 칩과 같게 둔다. */
+.cheese-noti-filter {
+  --nf-text: #26262c;
+  --nf-subtle: #7e7f85;
+  --nf-line: rgba(0, 0, 0, 0.08);
+  --nf-chip: rgba(0, 0, 0, 0.05);
+  --nf-chip-hover: rgba(0, 0, 0, 0.09);
+  --nf-chip-on: #26262c;
+  --nf-chip-on-text: #fff;
+  --nf-bg: #fff;
+  position: sticky;
+  z-index: 2;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--nf-line);
+  background: var(--nf-bg);
+  color: var(--nf-text);
+  /* 드롭스 탭 칩 줄과 같은 글꼴(치지직 탭 글꼴을 inboxNotifyFilter.js 가 옮겨 둔다) */
+  font-family: var(--cheese-inbox-tab-font, inherit);
+}
+
+.cheese-noti-filter.is-dark {
+  --nf-text: rgba(255, 255, 255, 0.88);
+  --nf-subtle: rgba(255, 255, 255, 0.52);
+  --nf-line: rgba(255, 255, 255, 0.12);
+  --nf-chip: rgba(255, 255, 255, 0.08);
+  --nf-chip-hover: rgba(255, 255, 255, 0.14);
+  --nf-chip-on: rgba(255, 255, 255, 0.9);
+  --nf-chip-on-text: #141517;
+  --nf-bg: #141517;
+}
+
+.cheese-noti-filter[hidden] {
+  display: none !important;
+}
+
+/* 칩이 넘치면 줄을 바꾸지 않고 옆으로 민다(스크롤 막대는 숨김). */
+.cheese-noti-filter-chips {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.cheese-noti-filter-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.cheese-noti-filter-chip {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--nf-chip);
+  color: var(--nf-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cheese-noti-filter-chip:hover {
+  background: var(--nf-chip-hover);
+}
+
+.cheese-noti-filter-chip[aria-pressed="true"] {
+  background: var(--nf-chip-on);
+  color: var(--nf-chip-on-text);
+}
+
+.cheese-noti-filter-chip:focus-visible {
+  outline: 2px solid #00b26b;
+  outline-offset: 2px;
+}
+
+.cheese-noti-filter-empty {
+  margin: 10px 0 0;
+  color: var(--nf-subtle);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.cheese-noti-filter-empty[hidden] {
+  display: none;
+}
+
+/* 고른 종류가 아닌 항목 숨김. 칩 키는 inboxNotifyFilter.js 의 CHIPS 와 같다. */
+html[data-cheese-noti-show="live"] li[data-cheese-noti-type]:not([data-cheese-noti-type="GLIVE_LIVE_OPEN"]),
+html[data-cheese-noti-show="video"] li[data-cheese-noti-type]:not([data-cheese-noti-type="GLIVE_VIDEO_UPLOAD"]),
+html[data-cheese-noti-show="gift"] li[data-cheese-noti-type]:not([data-cheese-noti-type="CHZZK_SUBSCRIPTION_GIFT"]),
+html[data-cheese-noti-show="post"] li[data-cheese-noti-type]:not([data-cheese-noti-type="CHZZK_FOLLOWING_CHANNEL_POST_CREATED"]),
+html[data-cheese-noti-show="drops"] li[data-cheese-noti-type]:not([data-cheese-noti-type="CHZZK_DROPS_REWARD"]),
+html[data-cheese-noti-show] [data-cheese-noti-empty] {
+  display: none !important;
+}
