@@ -2508,6 +2508,8 @@
   let customFollowVersion = 0; // 데이터가 실제 바뀔 때만 증가(sig 무효화)
   let customFollowDataReady = false; // 최초 팔로잉 응답 또는 점진 목록이 반영됐는지
   let customFollowLoading = false; // fetch 직렬화 가드
+  // 첫 로드(저장해 둔 목록 → 본문 요청 뒤 첫 갱신) 진행: idle → running → done
+  let customFollowInitialState = "idle";
   let customFollowRetryTimer = 0; // 일부/전체 요청 실패 후 1회 재시도
   let customFollowShown = CUSTOM_FOLLOW_INITIAL_DEFAULT; // 현재 표시 개수
   let customFollowFavShown = CUSTOM_FOLLOW_FAV_INITIAL_DEFAULT;
@@ -27441,6 +27443,7 @@ html.cheese-sidebar-resizing div#layout-body {
 
   let headerFollowLiveItems = [];
   let headerFollowLiveInfoLoaded = false;
+  let headerFollowLiveInfoFetchedAt = 0; // 라이브 목록을 마지막으로 받아 낸 시각(실패면 그대로)
   let headerFollowLiveInfoVersion = 0;
   let headerFollowLiveInfoSignature = "";
   let headerFollowLiveInfoPromise = null;
@@ -27568,6 +27571,7 @@ html.cheese-sidebar-resizing div#layout-body {
           nextSignature !== headerFollowLiveInfoSignature;
         headerFollowLiveItems = nextItems;
         headerFollowLiveInfoLoaded = true;
+        headerFollowLiveInfoFetchedAt = Date.now();
         headerFollowLiveInfoSignature = nextSignature;
         if (!dataChanged) {
           if (shouldDeferHeaderFollowRefresh() && headerFollowRefreshPending) {
@@ -38122,8 +38126,11 @@ html.cheese-sidebar-resizing div#layout-body {
       .querySelectorAll('[class*="_box_"]:has([class*="_more_button_"])')
       .forEach((el) => el.classList.add(CUSTOM_FOLLOW_ORIG_HIDE_CLASS));
 
-    // 데이터가 아직 없으면 1회 로드 트리거(로딩 가드).
-    if (
+    // 데이터가 아직 없으면 1회 로드 트리거(로딩 가드). 첫 로드는 저장해 둔 목록과 본문 요청 뒤로 미루기를 거친다.
+    if (customFollowInitialState === "idle") {
+      void startCustomFollowInitialLoad();
+    } else if (
+      customFollowInitialState === "done" &&
       !customFollowDataReady &&
       !customFollowLoading &&
       !customFollowRetryTimer
@@ -38470,7 +38477,13 @@ html.cheese-sidebar-resizing div#layout-body {
     ourNav.dataset.sig = sig;
 
     if (!customFollowDataReady) {
-      ourNav.innerHTML = `<div class="cheese-cf-loading">팔로잉 목록 불러오는 중…</div>`;
+      // 첫 로드는 본문 요청이 끝날 때까지 미룬다 → 그동안 채널 줄 모양의 스켈레톤을 둔다.
+      const rows = Math.max(3, Math.min(8, Number(customFollowInitial) || 8));
+      const row =
+        `<li><span class="cheese-search-skeleton-shimmer cheese-cf-skeleton-avatar"></span>` +
+        `<span class="cheese-cf-skeleton-lines"><span class="cheese-search-skeleton-shimmer cheese-cf-skeleton-name"></span>` +
+        `<span class="cheese-search-skeleton-shimmer cheese-cf-skeleton-meta"></span></span></li>`;
+      ourNav.innerHTML = `<ul class="cheese-cf-skeleton" aria-busy="true" aria-label="팔로잉 목록 불러오는 중">${row.repeat(rows)}</ul>`;
       return;
     }
     if (!visible.length) {
@@ -43888,11 +43901,20 @@ html.cheese-sidebar-resizing div#layout-body {
   // 라이브 상태 메타 캐시: 시작 시각과 태그를 live-status 한 번으로 함께 보강한다.
   const customFollowOpenDateCache = new Map();
   const customFollowTagCache = new Map();
-  const CUSTOM_FOLLOW_OPENDATE_TTL_MS = 5 * 60 * 1000;
+  // 시작 시각은 방송 중에 바뀌지 않는다. 방송이 끝나면 목록에서 빠지며 지워지므로, 끝나자마자
+  // 다시 켠 방송만 놓치지 않을 만큼 둔다(짧으면 정렬이 켜진 동안 라이브 채널을 통째로 다시 받는다).
+  const CUSTOM_FOLLOW_OPENDATE_TTL_MS = 30 * 60 * 1000;
   const CUSTOM_FOLLOW_TAG_TTL_MS = 30 * 60 * 1000;
   const CUSTOM_FOLLOW_TAG_FAILURE_TTL_MS = 60 * 1000;
 
-  function mergeCustomFollowItems(all, liveItems) {
+  // liveFromList: 전체 팔로잉(all)이 예전에 받은 것일 때 켠다. 그 안의 openLive 는 받은 때의 값이라
+  // 그사이 끝난 방송이 계속 라이브로 남는다 → 방금 받은 라이브 목록에 있는지로만 정한다.
+  // 단 전체 목록을 받을 때 openLive 인데 라이브 목록에 없던 채널(liveOnlyIds)은 그대로 라이브로 둔다.
+  function mergeCustomFollowItems(
+    all,
+    liveItems,
+    { liveFromList = false, liveOnlyIds = null } = {},
+  ) {
     const liveMap = new Map();
     for (const it of liveItems || []) {
       if (it?.channelId) liveMap.set(String(it.channelId), it);
@@ -43917,7 +43939,9 @@ html.cheese-sidebar-resizing div#layout-body {
             ? live.achievementBadgeUrls
             : ch.achievementBadgeUrls) || [],
         followDate: Number.isFinite(followMs) ? followMs : null,
-        live: ch.openLive === true || !!live,
+        live: liveFromList
+          ? !!live || (ch.openLive === true && !!liveOnlyIds?.has(id))
+          : ch.openLive === true || !!live,
         category: live?.category || "",
         title: live?.title || "",
         countRaw: live && Number.isFinite(live.countRaw) ? live.countRaw : null,
@@ -44243,6 +44267,11 @@ html.cheese-sidebar-resizing div#layout-body {
     ) {
       return;
     }
+    if (customFollowInitialState === "idle") {
+      void startCustomFollowInitialLoad();
+      return;
+    }
+    if (customFollowInitialState === "running") return;
     if (customFollowRetryTimer) {
       clearTimeout(customFollowRetryTimer);
       customFollowRetryTimer = 0;
@@ -44288,11 +44317,351 @@ html.cheese-sidebar-resizing div#layout-body {
     return true;
   }
 
+  // ── 요청 양 줄이기 ─────────────────────────────────────────────────────────
+  // 갱신마다 전체 팔로잉(276개에 약 200KB)과 라이브 목록(라이브 85개에 약 60KB)을 함께 받았다. 치지직 API 는
+  // 압축하지 않아 그대로 회선을 쓴다. 5초 주기면 느린 회선(Slow 4G 약 180KB/s)에서 시간의 3할 가까이를
+  // 이 요청이 차지해 채널 페이지 동영상 목록이 늦게 떴다. 라이브 여부·제목·시청자 수는 라이브 목록에 모두
+  // 있으므로 주기 갱신은 그것만 받고, 오프라인 채널 정보인 전체 목록은 가끔만 받는다.
+  const CUSTOM_FOLLOW_FULL_REFRESH_MS = 10 * 60 * 1000;
+  let customFollowAllList = null; // 마지막으로 받은 전체 팔로잉(normalizeFetchedFollowings 결과)
+  let customFollowKnownIds = new Set(); // 그때 전체·라이브 목록에 있던 채널
+  let customFollowLiveOnlyIds = new Set(); // 전체 목록에서 openLive 인데 라이브 목록엔 없던 채널
+
+  function rememberCustomFollowFullList(all) {
+    const liveIds = new Set(
+      headerFollowLiveItems.map((it) => String(it.channelId || "")),
+    );
+    customFollowAllList = all;
+    customFollowKnownIds = new Set([
+      ...all.map((ch) => ch.channelId),
+      ...liveIds,
+    ]);
+    customFollowLiveOnlyIds = new Set(
+      all
+        .filter((ch) => ch.openLive === true && !liveIds.has(ch.channelId))
+        .map((ch) => ch.channelId),
+    );
+  }
+
+  // 받아 둔 시작 시각을 새로 만든 항목에 바로 입힌다. 라이브 목록 응답에는 시작 시각이 없어,
+  // 그대로 두면 방송 시작순 정렬이 보강 요청이 끝날 때까지 흐트러진다.
+  function applyCachedCustomFollowOpenDates(items, now = Date.now()) {
+    for (const it of items) {
+      if (!it.live || it.openDate) continue;
+      const cached = customFollowOpenDateCache.get(it.channelId);
+      if (cached && now - cached.at < CUSTOM_FOLLOW_OPENDATE_TTL_MS) {
+        it.openDate = cached.openDate;
+      }
+    }
+  }
+
+  // 목록 확정 → (필요하면) 시작 시각·태그 보강 → 다시 확정 → 다른 탭·새로고침용으로 저장.
+  async function finishCustomFollowRefresh(nextItems, { full = false } = {}) {
+    applyCachedCustomFollowOpenDates(nextItems);
+    // 기본 목록을 먼저 확정해 날짜 정렬용 개별 상태 요청이 화면 표시를 막지 않게 한다.
+    commitCustomFollowItems(nextItems);
+    if (full) customFollowFullRefreshAt = Date.now();
+    const needOpenDate =
+      customFollowSort === "recent" || customFollowSort === "oldest";
+    const needTags =
+      featureFlags.sbFollowGroupEnabled && featureFlags.sbFollowGroupTags;
+    if (needOpenDate || needTags) {
+      await enrichCustomFollowLiveMetadata(nextItems, {
+        needOpenDate,
+        needTags,
+      });
+      commitCustomFollowItems(nextItems);
+    }
+    scheduleCustomFollowSnapshotSave({ immediate: full });
+  }
+
+  // 라이브 목록만 받아 이미 가진 전체 목록에 덧입힌다. 처음 보는 채널이 방송 중이면(그사이 새로
+  // 팔로우) false 를 돌려 전체 목록을 다시 받게 한다.
+  async function refreshCustomFollowLiveOnly() {
+    const before = headerFollowLiveInfoFetchedAt;
+    await Promise.all([
+      refreshHeaderFollowLiveInfo().catch(() => {}),
+      refreshCustomFollowSubscriptions().catch(() => {}),
+    ]);
+    // 받지 못했으면 이전 목록을 그대로 둔다.
+    if (!canRefreshCustomFollowList() || headerFollowLiveInfoFetchedAt === before) {
+      return true;
+    }
+    if (
+      headerFollowLiveItems.some(
+        (it) => !customFollowKnownIds.has(String(it.channelId || "")),
+      )
+    ) {
+      return false;
+    }
+    await finishCustomFollowRefresh(
+      mergeCustomFollowItems(customFollowAllList, headerFollowLiveItems, {
+        liveFromList: true,
+        liveOnlyIds: customFollowLiveOnlyIds,
+      }),
+    );
+    return true;
+  }
+
+  // ── 새로고침·새 탭에서 바로 보이게 저장 ───────────────────────────────────
+  // 페이지를 열 때마다 전체 목록과 라이브 채널마다의 상태(태그 묶기·방송 시작순이면 라이브 85개에 85번)를
+  // 처음부터 다시 받았다. 마지막에 받은 목록을 storage.session(탭끼리 공유, 브라우저를 닫으면 사라짐)에
+  // 두고, 같은 계정이면 그것부터 그린 뒤 갱신 주기에 맞춰 새로 받는다.
+  const CUSTOM_FOLLOW_SNAPSHOT_KEY = "cheeseCustomFollowSnapshot";
+  const CUSTOM_FOLLOW_SNAPSHOT_MAX_AGE_MS = 10 * 60 * 1000; // 이보다 오래된 라이브 상태는 그리지 않는다
+  const CUSTOM_FOLLOW_SNAPSHOT_SAVE_GAP_MS = 15000;
+  let customFollowSnapshotTimer = 0;
+  let customFollowSnapshotSavedAt = 0;
+
+  function customFollowSessionStorage() {
+    try {
+      return chrome?.storage?.session || null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveCustomFollowSnapshot() {
+    if (customFollowSnapshotTimer) {
+      clearTimeout(customFollowSnapshotTimer);
+      customFollowSnapshotTimer = 0;
+    }
+    const store = customFollowSessionStorage();
+    const account = currentClipVaultAccountId();
+    if (!store || !account || !customFollowAllList || !headerFollowLiveInfoFetchedAt) {
+      return;
+    }
+    customFollowSnapshotSavedAt = Date.now();
+    const od = [];
+    for (const [id, c] of customFollowOpenDateCache) {
+      if (c && Number.isFinite(c.at)) od.push([id, c.at, c.openDate || null]);
+    }
+    const tags = [];
+    for (const [id, c] of customFollowTagCache) {
+      if (c && !c.failed && Number.isFinite(c.at)) tags.push([id, c.at, c.tags || []]);
+    }
+    try {
+      void store
+        .set({
+          [CUSTOM_FOLLOW_SNAPSHOT_KEY]: {
+            v: 1,
+            account,
+            fullAt: customFollowFullRefreshAt,
+            liveAt: headerFollowLiveInfoFetchedAt,
+            all: customFollowAllList,
+            live: headerFollowLiveItems,
+            liveOnly: [...customFollowLiveOnlyIds],
+            od,
+            tags,
+          },
+        })
+        .catch(() => {});
+    } catch {}
+  }
+
+  function scheduleCustomFollowSnapshotSave({ immediate = false } = {}) {
+    if (immediate) {
+      saveCustomFollowSnapshot();
+      return;
+    }
+    if (customFollowSnapshotTimer) return;
+    const wait = Math.max(
+      0,
+      CUSTOM_FOLLOW_SNAPSHOT_SAVE_GAP_MS - (Date.now() - customFollowSnapshotSavedAt),
+    );
+    customFollowSnapshotTimer = window.setTimeout(saveCustomFollowSnapshot, wait);
+  }
+
+  // 새로고침 직전의 마지막 상태를 남긴다(주기 저장 사이에 바뀐 라이브 상태).
+  window.addEventListener("pagehide", () => {
+    if (customFollowSnapshotTimer) saveCustomFollowSnapshot();
+  });
+
+  async function readCustomFollowSnapshot() {
+    const store = customFollowSessionStorage();
+    const account = currentClipVaultAccountId();
+    if (!store || !account) return null;
+    try {
+      const got = await store.get(CUSTOM_FOLLOW_SNAPSHOT_KEY);
+      const s = got?.[CUSTOM_FOLLOW_SNAPSHOT_KEY];
+      if (
+        !s ||
+        s.v !== 1 ||
+        s.account !== account ||
+        !Array.isArray(s.all) ||
+        !Array.isArray(s.live) ||
+        !Number.isFinite(s.liveAt) ||
+        !(Date.now() - s.liveAt < CUSTOM_FOLLOW_SNAPSHOT_MAX_AGE_MS)
+      ) {
+        return null;
+      }
+      return s;
+    } catch {
+      return null;
+    }
+  }
+
+  function restoreCustomFollowSnapshot(s) {
+    const now = Date.now();
+    for (const row of Array.isArray(s.od) ? s.od : []) {
+      const [id, at, openDate] = Array.isArray(row) ? row : [];
+      if (!id || !Number.isFinite(at) || customFollowOpenDateCache.has(id)) continue;
+      if (now - at < CUSTOM_FOLLOW_OPENDATE_TTL_MS) {
+        customFollowOpenDateCache.set(String(id), { at, openDate: Number(openDate) || null });
+      }
+    }
+    for (const row of Array.isArray(s.tags) ? s.tags : []) {
+      const [id, at, tags] = Array.isArray(row) ? row : [];
+      if (!id || !Number.isFinite(at) || customFollowTagCache.has(id)) continue;
+      if (now - at < CUSTOM_FOLLOW_TAG_TTL_MS) {
+        mapSetCapped(customFollowTagCache, String(id), { at, tags: normalizeCustomFollowTags(tags) }, 1000);
+      }
+    }
+    const all = normalizeFetchedFollowingsSnapshot(s.all);
+    customFollowAllList = all;
+    customFollowKnownIds = new Set([
+      ...all.map((ch) => ch.channelId),
+      ...s.live.map((it) => String(it?.channelId || "")),
+    ]);
+    customFollowLiveOnlyIds = new Set(
+      (Array.isArray(s.liveOnly) ? s.liveOnly : []).map(String),
+    );
+    // 받아 둔 지 오래된 전체 목록이면 다음 갱신에서 다시 받는다.
+    customFollowFullRefreshAt = Number.isFinite(s.fullAt) ? s.fullAt : 0;
+    const items = mergeCustomFollowItems(all, s.live, {
+      liveFromList: true,
+      liveOnlyIds: customFollowLiveOnlyIds,
+    });
+    applyCachedCustomFollowOpenDates(items, now);
+    commitCustomFollowItems(items);
+  }
+
+  // 저장해 둔 전체 목록은 normalizeFetchedFollowings 결과라 모양만 확인한다.
+  function normalizeFetchedFollowingsSnapshot(list) {
+    const seen = new Set();
+    return list.filter((ch) => {
+      const id = String(ch?.channelId || "");
+      if (!/^[0-9a-f]{32}$/i.test(id) || seen.has(id)) return false;
+      seen.add(id);
+      return true;
+    });
+  }
+
+  // ── 페이지 본문 요청이 끝날 때까지 미루기 ─────────────────────────────────
+  // 전용 목록 요청이 채널 페이지 본문 요청(동영상 목록 등)과 같은 때에 나가면 회선을 나눠 쓴다.
+  // 치지직이 보낸 API 요청이 끝난 기록(Resource Timing — 확장이 보낸 요청은 여기에 남지 않는다)이
+  // 잠깐 끊기면 보낸다. 실시간 상태(polling)는 계속 오므로 세지 않는다.
+  const PAGE_SETTLE_QUIET_MS = 700;
+  const PAGE_SETTLE_AFTER_NAV_MS = 2000; // 이동한 뒤 응답이 하나도 안 왔으면 이만큼은 기다린다
+  const PAGE_SETTLE_MAX_MS = 5000;
+  let pageApiLastDoneAt = 0; // performance.now() 기준
+  let pageNavAt = 0;
+  let pageSettleHref = location.href;
+  let pageSettleWatching = false;
+
+  function watchPageApiRequests() {
+    if (pageSettleWatching) return;
+    pageSettleWatching = true;
+    try {
+      new PerformanceObserver((list) => {
+        for (const entry of list.getEntries()) {
+          if (/^https:\/\/api\.chzzk\.naver\.com\/(?!polling\/)/.test(entry.name)) {
+            pageApiLastDoneAt = Math.max(pageApiLastDoneAt, entry.responseEnd);
+          }
+        }
+      }).observe({ type: "resource", buffered: true });
+    } catch {}
+    // 페이지 안 이동 시각. 첫 응답이 오기 전에 보내지 않게 한다(Navigation API 가 없으면 아래 확인에서 주소로 판단).
+    try {
+      window.navigation?.addEventListener("currententrychange", () => {
+        pageNavAt = performance.now();
+        pageSettleHref = location.href;
+      });
+    } catch {}
+  }
+
+  function isPageSettled(now = performance.now()) {
+    if (location.href !== pageSettleHref) {
+      pageSettleHref = location.href;
+      pageNavAt = now;
+    }
+    if (document.readyState !== "complete") return false;
+    if (now - pageApiLastDoneAt < PAGE_SETTLE_QUIET_MS) return false;
+    const sinceNav = now - pageNavAt;
+    return (
+      sinceNav >= PAGE_SETTLE_AFTER_NAV_MS ||
+      (pageApiLastDoneAt > pageNavAt && sinceNav >= PAGE_SETTLE_QUIET_MS)
+    );
+  }
+
+  function waitForPageSettle() {
+    watchPageApiRequests();
+    const startedAt = performance.now();
+    return new Promise((resolve) => {
+      const check = () => {
+        const now = performance.now();
+        if (isPageSettled(now) || now - startedAt >= PAGE_SETTLE_MAX_MS) {
+          resolve();
+          return;
+        }
+        setTimeout(check, 150);
+      };
+      check();
+    });
+  }
+  if (IS_TOP_FRAME) watchPageApiRequests();
+
+  // 첫 표시: 저장해 둔 목록(같은 계정·10분 안) → 본문 요청이 끝난 뒤 첫 갱신. 저장해 둔 라이브 상태가
+  // 갱신 주기보다 새것이면 첫 갱신은 주기 타이머에 맡긴다.
+  async function startCustomFollowInitialLoad() {
+    if (customFollowInitialState !== "idle" || !canRefreshCustomFollowList()) return;
+    customFollowInitialState = "running";
+    let snapshot = null;
+    try {
+      snapshot = await readCustomFollowSnapshot();
+      if (snapshot && !customFollowDataReady && canRefreshCustomFollowList()) {
+        restoreCustomFollowSnapshot(snapshot);
+      }
+      await waitForPageSettle();
+    } catch {
+      snapshot = null;
+    } finally {
+      customFollowInitialState = "done";
+    }
+    if (!canRefreshCustomFollowList()) {
+      // 그사이 탭이 가려졌다. 다시 보일 때 resumeCustomFollowInitialLoad 가 받는다.
+      return;
+    }
+    const sec = customFollowRefreshSec;
+    const fresh =
+      snapshot &&
+      customFollowDataReady &&
+      sec > 0 &&
+      Date.now() - snapshot.liveAt < sec * 1000;
+    if (!fresh) await refreshCustomFollowList({ full: !customFollowAllList });
+  }
+
   // 전용 팔로잉 목록 데이터 새로고침(직렬화 + 백그라운드 스킵). 병합 후 버전을 올리고
-  // 사이드바에 우리 목록을 재렌더한다.
-  async function refreshCustomFollowList() {
+  // 사이드바에 우리 목록을 재렌더한다. full=false(주기 갱신)는 전체 목록이 오래됐을 때만 다시 받는다.
+  async function refreshCustomFollowList({ full = true } = {}) {
     if (customFollowLoading) return;
     if (!canRefreshCustomFollowList()) return;
+    const fullDue =
+      full ||
+      !customFollowAllList ||
+      Date.now() - customFollowFullRefreshAt >= CUSTOM_FOLLOW_FULL_REFRESH_MS;
+    if (!fullDue) {
+      customFollowLoading = true;
+      let handled = true;
+      try {
+        handled = await refreshCustomFollowLiveOnly();
+      } catch (error) {
+        console.debug?.("[치즈 플래터] custom following live refresh failed", error);
+      } finally {
+        customFollowLoading = false;
+      }
+      if (handled || !canRefreshCustomFollowList()) return;
+    }
     const hadItemsAtStart = customFollowItems.length > 0;
     customFollowLoading = true;
     try {
@@ -44355,21 +44724,11 @@ html.cheese-sidebar-resizing div#layout-body {
         clearTimeout(customFollowRetryTimer);
         customFollowRetryTimer = 0;
       }
-      const nextItems = mergeCustomFollowItems(all, headerFollowLiveItems);
-      // 기본 목록을 먼저 확정해 날짜 정렬용 개별 상태 요청이 화면 표시를 막지 않게 한다.
-      commitCustomFollowItems(nextItems);
-      customFollowFullRefreshAt = Date.now();
-      const needOpenDate =
-        customFollowSort === "recent" || customFollowSort === "oldest";
-      const needTags =
-        featureFlags.sbFollowGroupEnabled && featureFlags.sbFollowGroupTags;
-      if (needOpenDate || needTags) {
-        await enrichCustomFollowLiveMetadata(nextItems, {
-          needOpenDate,
-          needTags,
-        });
-        commitCustomFollowItems(nextItems);
-      }
+      rememberCustomFollowFullList(all);
+      await finishCustomFollowRefresh(
+        mergeCustomFollowItems(all, headerFollowLiveItems),
+        { full: true },
+      );
     } catch (error) {
       // 실패 시 이전 목록 유지.
       console.debug?.("[치즈 플래터] custom following refresh failed", error);
@@ -55424,21 +55783,32 @@ html.cheese-sidebar-resizing div#layout-body {
   const CUSTOM_FOLLOW_REFRESH_KEY = "cheeseFollowCustomRefreshSec";
   let customFollowRefreshSec = 0;
   let customFollowRefreshTimer = 0;
+  let customFollowRefreshGeneration = 0;
+  // 주기 갱신은 라이브 목록만 받는다(전체 목록은 10분마다·새 팔로우를 볼 때). 페이지를 옮긴 직후면
+  // 본문 요청이 끝날 때까지 미루고, 다음 주기는 이번 갱신이 끝난 뒤부터 센다(느린 회선에서 겹치지 않게).
   function startCustomFollowRefreshTimer() {
     stopCustomFollowRefreshTimer();
     if (!IS_TOP_FRAME) return;
     if (!customFollowRefreshSec) return;
     if (!featureFlags.sbFollowCustom || featureFlags.sidebar) return;
-    const tick = () => {
-      if (canRefreshCustomFollowList()) void refreshCustomFollowList();
-      customFollowRefreshTimer = setTimeout(
-        tick,
-        customFollowRefreshSec * 1000,
-      );
+    const generation = customFollowRefreshGeneration;
+    const tick = async () => {
+      customFollowRefreshTimer = 0;
+      try {
+        if (customFollowInitialState === "done" && canRefreshCustomFollowList()) {
+          await waitForPageSettle();
+          if (generation === customFollowRefreshGeneration && canRefreshCustomFollowList()) {
+            await refreshCustomFollowList({ full: false });
+          }
+        }
+      } catch {}
+      if (generation !== customFollowRefreshGeneration || !customFollowRefreshSec) return;
+      customFollowRefreshTimer = setTimeout(tick, customFollowRefreshSec * 1000);
     };
     customFollowRefreshTimer = setTimeout(tick, customFollowRefreshSec * 1000);
   }
   function stopCustomFollowRefreshTimer() {
+    customFollowRefreshGeneration += 1;
     if (customFollowRefreshTimer) {
       clearTimeout(customFollowRefreshTimer);
       customFollowRefreshTimer = 0;

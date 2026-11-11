@@ -16,7 +16,8 @@ const check = (condition, label) => {
   checks.push(label);
 };
 const fnSrc = (name) => {
-  const at = content.indexOf(`\n  function ${name}(`);
+  const found = content.match(new RegExp(`\\n  (?:async )?function ${name}\\(`));
+  const at = found ? found.index : -1;
   assert.ok(at >= 0, name);
   return content.slice(at, content.indexOf("\n  }\n", at) + 4);
 };
@@ -54,7 +55,8 @@ check(/customFollowGroupModalState = \{ view: "list", message: "" \};\s*refreshC
   "그룹 관리 창을 열 때");
 check(/function editCustomFollowGroupFromModal\(group = null\) \{\s*refreshCustomFollowListForGroupModal\(\);/.test(content),
   "그룹 추가·수정으로 들어갈 때");
-check(/commitCustomFollowItems\(nextItems\);\s*customFollowFullRefreshAt = Date\.now\(\);/.test(content),
+check(/commitCustomFollowItems\(nextItems\);\s*if \(full\) customFollowFullRefreshAt = Date\.now\(\);/.test(fnSrc("finishCustomFollowRefresh")) &&
+  /finishCustomFollowRefresh\(\s*mergeCustomFollowItems\(all, headerFollowLiveItems\),\s*\{ full: true \},?\s*\)/.test(content),
   "전체 팔로잉을 다 받으면 시각을 남긴다");
 check(/if \(customFollowGroupModalState\?\.view === "editor"\) \{\s*renderCustomFollowGroupModalChannels\(\);/.test(fnSrc("commitCustomFollowItems")),
   "다시 받은 목록은 열린 그룹 창 채널 목록에 바로 반영된다");

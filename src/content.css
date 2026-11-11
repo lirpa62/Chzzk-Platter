@@ -7783,6 +7783,75 @@ html.cheese-cf-favstyle #cheese-custom-follow .cheese-cf-fav + .cheese-cf-fav {
     var(--cheese-platter-content-neutral-primary)
   );
 }
+/* 첫 로드 스켈레톤: 채널 줄(프로필 26px 원 · 이름·카테고리 두 줄, 줄 높이 42px). 색은 수신함 스켈레톤과 같게. */
+#cheese-custom-follow .cheese-cf-skeleton {
+  list-style: none;
+  margin: 0;
+  padding: 0 3px;
+  pointer-events: none;
+}
+#cheese-custom-follow .cheese-cf-skeleton > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  height: 42px;
+  padding: 0 8px;
+}
+#cheese-custom-follow .cheese-cf-skeleton .cheese-search-skeleton-shimmer {
+  display: block;
+  background: #f0f1f2;
+}
+.theme_dark #cheese-custom-follow .cheese-cf-skeleton .cheese-search-skeleton-shimmer {
+  background: #202224;
+}
+.theme_dark #cheese-custom-follow .cheese-cf-skeleton .cheese-search-skeleton-shimmer::after {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.08), transparent);
+}
+#cheese-custom-follow .cheese-cf-skeleton-avatar {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+}
+#cheese-custom-follow .cheese-cf-skeleton-lines {
+  display: grid;
+  flex: 1;
+  gap: 5px;
+  min-width: 0;
+}
+#cheese-custom-follow .cheese-cf-skeleton-name,
+#cheese-custom-follow .cheese-cf-skeleton-meta {
+  height: 10px;
+  border-radius: 5px;
+}
+#cheese-custom-follow .cheese-cf-skeleton-name {
+  width: 62%;
+}
+#cheese-custom-follow .cheese-cf-skeleton-meta {
+  width: 40%;
+  height: 8px;
+}
+#cheese-custom-follow .cheese-cf-skeleton > li:nth-child(3n + 2) .cheese-cf-skeleton-name {
+  width: 48%;
+}
+#cheese-custom-follow .cheese-cf-skeleton > li:nth-child(3n) .cheese-cf-skeleton-name {
+  width: 74%;
+}
+/* 접힌 사이드바는 프로필만 */
+#sidebar:not([class*="_is_expanded_"]) #cheese-custom-follow .cheese-cf-skeleton > li {
+  justify-content: center;
+  padding: 0;
+}
+#sidebar:not([class*="_is_expanded_"]) #cheese-custom-follow .cheese-cf-skeleton-lines {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  #cheese-custom-follow .cheese-cf-skeleton .cheese-search-skeleton-shimmer::after {
+    animation: none;
+  }
+}
+
 .cheese-cf-loading,
 .cheese-cf-empty {
   padding: 12px 8px;
