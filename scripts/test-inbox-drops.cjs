@@ -243,6 +243,14 @@ const rows = (t) => t.evaluate(`[...document.querySelectorAll('#cheese-inbox-dro
     await sleep(150);
     s = await state();
     ok(!s.drops && s.native, `치지직 탭을 누르면 드롭스가 내려가고 치지직 섹션이 돌아온다 ${JSON.stringify(s)}`);
+    // 가짜 치지직 탭은 React 처럼 이미 선택된 탭을 다시 눌러도 aria-selected 를 되돌리지 않는다.
+    ok(s.sel === "알림", `돌아온 치지직 '알림' 탭에 선택 표시(색·밑줄)가 돌아온다(${s.sel || "없음"})`);
+    await t.evaluate("document.getElementById('cheese-inbox-logpower-tab').click(); true");
+    await sleep(150);
+    await t.evaluate("document.querySelector('._tab_btn').click(); true");
+    await sleep(150);
+    s = await state();
+    ok(!s.log && s.sel === "알림", `통나무파워에서 돌아와도 '알림' 탭 선택 표시가 돌아온다(${s.sel || "없음"})`);
 
     await t.evaluate("document.getElementById('cheese-inbox-drops-tab').click(); true");
     await sleep(200);

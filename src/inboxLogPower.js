@@ -681,6 +681,15 @@
     syncTabDot();
   }
 
+  // 우리 탭이 열릴 때 치지직 탭의 aria-selected 를 false 로 내려 둔다. 원래 선택돼 있던 치지직 탭을 다시 누르면
+  // React 는 상태가 그대로라 되돌리지 않아, 그 탭의 선택 색·밑줄이 사라졌다 → 누른 치지직 탭을 직접 되돌린다.
+  function restoreNativeTabSelection(btn) {
+    if (String(btn.id || "").startsWith("cheese-")) return;
+    btn.closest("[role='tablist']")?.querySelectorAll("button[role='tab']").forEach((tab) => {
+      if (!String(tab.id || "").startsWith("cheese-")) tab.setAttribute("aria-selected", String(tab === btn));
+    });
+  }
+
   // 다른 탭(치지직 기본 또는 커뮤니티 소식)을 누르면 우리 탭을 내린다.
   document.addEventListener(
     "click",
@@ -688,6 +697,7 @@
       if (!enabled || !active) return;
       const btn = e.target?.closest?.("button[role='tab']");
       if (!btn || btn.id === TAB_ID) return;
+      restoreNativeTabSelection(btn);
       active = false;
       const section = document.getElementById(SECTION_ID);
       if (section) {
