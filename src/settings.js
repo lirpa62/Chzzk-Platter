@@ -1365,6 +1365,8 @@
     "playlist",
     "chzzkPlaylistPreview",
     "chzzkPlaylistPanel",
+    // 채팅 입력창 지연 표시의 버퍼 함께 표시(지연 표시를 켜면 버퍼도 나오는 게 기본).
+    "chatInputLatencyBuffer",
     "sbFollowFavEnabled",
     "sbFollowGroupEnabled",
     // 즐겨찾기 버튼을 둘 페이지. 부모를 켜면 네 곳 모두가 기본이다.

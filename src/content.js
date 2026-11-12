@@ -739,6 +739,8 @@
     "chzzkPlaylistPreview",
     // 재생목록으로 보는 다시보기에서 채팅창 안 재생목록을 떠 있는 패널로. 켬이 기본.
     "chzzkPlaylistPanel",
+    // 채팅 입력창 지연 표시에 버퍼를 붙이는 하위 옵션. 지연 표시를 켜면 버퍼도 함께 나오는 게 기본.
+    "chatInputLatencyBuffer",
     "sbFollowFavEnabled",
     "sbFollowGroupEnabled",
     // '즐겨찾기 버튼 추가'의 페이지별 하위 옵션. 부모를 켜면 예전처럼 네 곳 모두
@@ -2113,6 +2115,7 @@
     chatHideSendButton: false, // 일반·멀티뷰 라이브 채팅 입력창의 전송 버튼 숨김
     chatHideInputPlaceholder: false, // 라이브 채팅 입력창의 '채팅을 입력해주세요 (J)' 안내 문구 숨김
     chatInputLatencyPlaceholder: false, // └ 숨긴 안내 문구 자리에 라이브 지연 표시(audioMixer.js)
+    chatInputLatencyBuffer: true, //   └ 지연 옆에 버퍼도 함께 표시(FEATURE_DEFAULT_TRUE)
     chatViewerCount: false, // 채팅 입력창 후원 도구 줄 앞에 현재 시청자 수
     chatHideDonation: false, // 채팅 스트림의 후원(치즈) 메시지 숨김
     chatHideSubscription: false, // 채팅 스트림의 구독 메시지 숨김

@@ -286,6 +286,8 @@
     // 채팅 입력창 안내 문구 숨김 > 지연 시간 표시. 부모 옵션이 꺼져 있으면 쓰지 않는다.
     latencyPlaceholderOn =
       f.chatHideInputPlaceholder === true && f.chatInputLatencyPlaceholder === true;
+    // └ 버퍼도 함께 표시(기본 켬). 값이 없을 때(예전 저장값)도 켬으로 본다.
+    latencyPlaceholderBuffer = f.chatInputLatencyBuffer !== false;
     applyLatencyPlaceholder();
     // 오디오 믹서 '항상 켜기'(전역). 켜져 있으면 첫 사용자 제스처 이후 자동 활성화.
     const mixerAlwaysOnPrev = mixerAlwaysOn;
@@ -6484,6 +6486,7 @@
   // content.js 의 입력창 찾기는 이 속성으로도 입력창을 알아본다(문구에 '채팅'이 없다).
   const LATENCY_PLACEHOLDER_ATTR = "data-cheese-latency-placeholder";
   let latencyPlaceholderOn = false;
+  let latencyPlaceholderBuffer = true; // 지연 옆에 버퍼도 붙인다(설정 '버퍼도 함께 표시')
   const LATENCY_PLACEHOLDER_REFRESH_MS = 500;
   let latencyPlaceholderTimer = 0;
   let latencyPlaceholderApplied = false; // 되돌릴 입력창이 있을 때만 문서를 찾는다
@@ -6523,7 +6526,8 @@
       textarea.setAttribute(LATENCY_PLACEHOLDER_ATTR, textarea.placeholder || "");
     }
     // 버퍼(재생 위치부터 받아 둔 초)를 함께 보인다. 지연이 커지는데 버퍼가 0 에 가까우면 회선 문제다.
-    const ahead = bufferAheadSeconds(findVideo());
+    // '버퍼도 함께 표시'를 끄면 영상도 찾지 않는다.
+    const ahead = latencyPlaceholderBuffer ? bufferAheadSeconds(findVideo()) : null;
     const text = `지연 ${formatLatency(Math.max(0, latency))}` +
       (Number.isFinite(ahead) ? ` · 버퍼 ${ahead.toFixed(1)}초` : "");
     if (textarea.placeholder !== text) textarea.placeholder = text;

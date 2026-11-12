@@ -73,13 +73,14 @@ const sliceFn = (source, name) => {
      ${sliceFn(mixer, "bufferAheadSeconds")}
      ${between(mixer, "  const LATENCY_PLACEHOLDER_ATTR", "  // 라이브 엣지로 즉시 점프")}
      this.set = (on) => { latencyPlaceholderOn = on; applyLatencyPlaceholder(); };
-     this.tick = updateLatencyPlaceholder;`,
+     this.tick = updateLatencyPlaceholder;
+     this.setBuffer = (on) => { latencyPlaceholderBuffer = on; };`,
     vm.createContext(ctx),
   );
   ctx.set(true);
   check(textarea.placeholder === "지연 6.3초 · 버퍼 2.6초" &&
     textarea.getAttribute("data-cheese-latency-placeholder") === "채팅을 입력해주세요 (J)" && intervals.length === 1,
-    "켜면 안내 문구 자리에 '지연 n.n초 · 버퍼 n.n초'를 두고 원래 문구는 보관한다(1초마다 갱신)");
+    "켜면 안내 문구 자리에 '지연 n.n초 · 버퍼 n.n초'를 두고 원래 문구는 보관한다(0.5초마다 갱신)");
   latency = 12.06;
   ctx.tick();
   check(textarea.placeholder === "지연 12.1초 · 버퍼 2.6초", "지연이 바뀌면 문구도 바뀐다");
@@ -93,6 +94,17 @@ const sliceFn = (source, name) => {
   video = null;
   ctx.tick();
   check(textarea.placeholder === "지연 12.1초", "영상을 못 찾으면 지연만 보인다");
+  video = { currentTime: 100, buffered: { length: 1, start: () => 90, end: () => 102.6 } };
+  ctx.setBuffer(false);
+  let videoLookups = 0;
+  const realFindVideo = ctx.findVideo;
+  ctx.findVideo = () => { videoLookups++; return video; };
+  ctx.tick();
+  check(textarea.placeholder === "지연 12.1초" && videoLookups === 0, "'버퍼도 함께 표시'를 끄면 지연만 보이고 영상도 찾지 않는다");
+  ctx.setBuffer(true);
+  ctx.tick();
+  check(textarea.placeholder === "지연 12.1초 · 버퍼 2.6초" && videoLookups === 1, "다시 켜면 버퍼가 돌아온다");
+  ctx.findVideo = realFindVideo;
   video = { currentTime: 100, buffered: { length: 1, start: () => 90, end: () => 102.6 } };
   latency = null;
   ctx.tick();
@@ -122,8 +134,13 @@ const sliceFn = (source, name) => {
   check(textarea.placeholder === "채팅을 입력해주세요 (J)" && !textarea.hasAttribute("data-cheese-latency-placeholder") &&
     intervals.length === 0, "끄면 원래 문구로 되돌리고 갱신을 멈춘다");
 }
-check(/latencyPlaceholderOn =\s*f\.chatHideInputPlaceholder === true && f\.chatInputLatencyPlaceholder === true;\s*applyLatencyPlaceholder\(\);/.test(mixer),
-  "부모 옵션(안내 문구 숨김)이 꺼져 있으면 지연을 띄우지 않는다");
+check(/latencyPlaceholderOn =\s*f\.chatHideInputPlaceholder === true && f\.chatInputLatencyPlaceholder === true;/.test(mixer) &&
+  /latencyPlaceholderBuffer = f\.chatInputLatencyBuffer !== false;\s*applyLatencyPlaceholder\(\);/.test(mixer),
+  "부모 옵션(안내 문구 숨김)이 꺼져 있으면 지연을 띄우지 않고, 버퍼는 따로 끌 수 있다(값이 없으면 켬)");
+check(/"chatInputLatencyBuffer",/.test(content.slice(content.indexOf("const FEATURE_DEFAULT_TRUE"), content.indexOf("]);", content.indexOf("const FEATURE_DEFAULT_TRUE")))) &&
+  /chatInputLatencyBuffer: true,/.test(content) &&
+  /"chatInputLatencyBuffer",/.test(settings.slice(settings.indexOf("const DEFAULT_CHECKED"), settings.indexOf("]);", settings.indexOf("const DEFAULT_CHECKED")))),
+  "버퍼 함께 표시는 기본 켬(content.js·설정 화면 모두)");
 check(content.includes("aside#aside-chatting textarea[data-cheese-latency-placeholder]") &&
   content.includes("aside.querySelector(`${NATIVE_CHAT_TEXTAREA}[data-cheese-latency-placeholder]`)") &&
   /!textarea\.hasAttribute\("data-cheese-latency-placeholder"\)\) return;/.test(content),
@@ -292,6 +309,9 @@ const MARKUP = `<aside id="aside-chatting"><div class="_input_box_x">
   check(/data-feature="chatHideInputPlaceholder"[\s\S]{0,1500}data-feature="chatInputLatencyPlaceholder"/.test(settingsHtml) &&
     settingsUi.includes(`['[data-feature="chatHideInputPlaceholder"]', '[data-feature="chatInputLatencyPlaceholder"]']`),
     "설정: '지연 시간 표시'는 '안내 문구 숨김'의 하위 옵션(부모가 꺼지면 잠긴다)");
+  check(/data-feature="chatInputLatencyPlaceholder"[\s\S]{0,1500}&nbsp;&nbsp;└ 버퍼도 함께 표시[\s\S]{0,800}data-feature="chatInputLatencyBuffer"/.test(settingsHtml) &&
+    settingsUi.includes(`['[data-feature="chatInputLatencyPlaceholder"]', '[data-feature="chatInputLatencyBuffer"]']`),
+    "설정: '버퍼도 함께 표시'는 '지연 시간 표시'의 하위 옵션(부모가 꺼지면 잠긴다)");
   check(["show", "hide-text", "hide-buttons", "hide-all"].every((value) => settingsHtml.includes(`data-chat-donation-tools-value="${value}"`)) &&
     /role="radiogroup"\s*aria-label="채팅 입력창 후원 도구"/.test(settingsHtml) &&
     settings.includes('"cheeseChatDonationTools",') && content.includes("CHAT_DONATION_TOOLS_KEY,"),

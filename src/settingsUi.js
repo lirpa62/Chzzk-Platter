@@ -77,6 +77,7 @@
     ['[data-feature="vodSeekButtons"]', '[data-feature="vodGlobalArrowSeek"]'],
     ['[data-feature="seekPreviewRealtime"]', "[data-vod-clock-time-zone]"],
     ['[data-feature="chatHideInputPlaceholder"]', '[data-feature="chatInputLatencyPlaceholder"]'],
+    ['[data-feature="chatInputLatencyPlaceholder"]', '[data-feature="chatInputLatencyBuffer"]'],
     ['[data-feature="vodLocalChat"]', '[data-feature="vodLocalChatHideBorder"], [data-feature="vodLocalChatHideBackground"]'],
     ['[data-feature="commentTimestamp"]', "#commentTsClickAction"],
     ["#commentTsClickAction", "[data-comment-ts-click-delay]"],
