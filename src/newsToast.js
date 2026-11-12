@@ -1413,6 +1413,16 @@
       if (event.persisted) void ready.then(() => resyncFromStorage({ quiet: true }));
     });
     setInterval(checkVisibility, HIDDEN_POLL_MS);
+    // 멀티뷰 시청 화면은 /lives 페이지의 body 를 통째로 바꿔 세운다. 그 전부터 떠 있던 카드는 떼어 낸 옛 body 에
+    // 남아 곧바로 사라졌다(다음 카드가 올 때까지) → body 가 바뀌면 지금 body 로 옮긴다.
+    // ⚠ 옛 body 안에 남은 경우만 옮긴다(따로 떼어 낸 묶음은 되살리지 않는다).
+    new MutationObserver((records) => {
+      if (!root || root.isConnected || !document.body) return;
+      const removedBodies = records.flatMap((record) => [...record.removedNodes]).filter((node) => node.nodeName === "BODY");
+      if (!removedBodies.some((body) => body.contains(root))) return;
+      ensureRoot();
+      layout();
+    }).observe(document.documentElement, { childList: true });
 
     return { report };
   }

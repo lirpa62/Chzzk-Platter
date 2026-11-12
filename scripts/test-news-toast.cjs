@@ -974,6 +974,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await send(entry("c3", 0, { title: "새 글(치즈 플래터)", url: postUrl(3) }));
     check((await cards()).includes("새 글(치즈 플래터)"), "처음 보는 글은 그대로 띄운다");
   }
+  {
+    // 멀티뷰 시청 화면은 body 를 통째로 바꿔 세운다. 떠 있던 카드가 새 body 로 따라와야 한다.
+    await start({ duration: 0 });
+    await send(entry("mv1"));
+    check((await cards()).includes("제목 mv1"), "카드가 뜬다");
+    await ev(`(()=>{const b=document.createElement('body');document.documentElement.replaceChild(b,document.body);})()`);
+    await wait(60);
+    const moved = await ev(`(()=>{const s=document.querySelector('.cheese-news-toast-stack');return !!s&&s.parentElement===document.body&&s.querySelectorAll('.cheese-news-toast-card').length})()`);
+    check(moved === 1, `body 가 바뀌어도(멀티뷰 시청 화면) 떠 있던 카드가 새 body 로 옮겨 남는다 (${moved})`);
+  }
   await start({ vertical: "top", x: 50, duration: 0 });
   await ev(`fakeStorage.local.set({cheeseNewsToastTest:Date.now()})`);
   await wait(30);
