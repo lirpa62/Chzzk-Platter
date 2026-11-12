@@ -53,7 +53,8 @@ check(/if \(panel\.__cheeseStatsHtml !== html\)/.test(render), "글자가 그대
 check(/const LATENCY_PLACEHOLDER_REFRESH_MS = 500;/.test(mixer) &&
   /setInterval\(updateLatencyPlaceholder, LATENCY_PLACEHOLDER_REFRESH_MS\)/.test(mixer),
   "채팅 입력창 지연·버퍼 문구도 0.5초마다 고친다");
-check(/Date\.now\(\) - lastLiveLatencyAt < 1500/.test(fnSrc("updateLatencyPlaceholder")),
+check(/Date\.now\(\) - lastLiveLatencyAt < 1500/.test(fnSrc("measureLatencyAndBuffer")) &&
+  /measureLatencyAndBuffer\(latencyPlaceholderBuffer\)/.test(fnSrc("updateLatencyPlaceholder")),
   "지연은 1.5초 안에 잰 값을 다시 써서 플레이어 찾기를 더 자주 하지 않는다");
 
 console.log(checks.map((label) => `  PASS ${label}`).join("\n"));

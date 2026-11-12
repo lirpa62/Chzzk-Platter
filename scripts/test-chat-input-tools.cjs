@@ -65,6 +65,8 @@ const sliceFn = (source, name) => {
     getLiveLatencySeconds: () => { measures++; return latency; },
     findVideo: () => video,
     multiviewSlotId: "",
+    multiviewMixerIsVideo: false,
+    multiviewFrameParams: () => new URLSearchParams(""),
     lastLiveLatencyValue: null,
     lastLiveLatencyAt: 0,
   };
@@ -133,6 +135,71 @@ const sliceFn = (source, name) => {
   ctx.set(false);
   check(textarea.placeholder === "채팅을 입력해주세요 (J)" && !textarea.hasAttribute("data-cheese-latency-placeholder") &&
     intervals.length === 0, "끄면 원래 문구로 되돌리고 갱신을 멈춘다");
+}
+
+// ── 1-1) 멀티뷰 채팅 칸: 영상이 없어 같은 채널 영상 칸(같은 출처 iframe)의 읽기 함수로 잰다 ──
+// 실측(2026-11-13): 멀티뷰 라이브 채팅 칸에 지연·버퍼가 나오지 않았다(채팅 전용 페이지라 잴 영상이 없음).
+{
+  const CH = "b".repeat(32);
+  const load = (ctx) => vm.runInNewContext(
+    `${sliceFn(mixer, "formatLatency")}
+     ${sliceFn(mixer, "bufferAheadSeconds")}
+     ${between(mixer, "  const LATENCY_PLACEHOLDER_ATTR", "  // 라이브 엣지로 즉시 점프")}
+     this.set = (on) => { latencyPlaceholderOn = on; applyLatencyPlaceholder(); };
+     this.tick = updateLatencyPlaceholder;`,
+    vm.createContext(ctx),
+  );
+  // 영상 칸(cheeseMulti=1, 칸 id = 채널 id): 창에 읽기 함수만 건다.
+  let videoMeasures = 0;
+  const videoWin = { location: { pathname: `/live/${CH}` }, setInterval: () => 0, clearInterval() {} };
+  videoWin.top = {};
+  const videoCtx = {
+    location: videoWin.location,
+    document: { hidden: false, querySelector: () => null, querySelectorAll: () => [] },
+    window: videoWin,
+    getLiveLatencySeconds: () => { videoMeasures++; return 7.26; },
+    findVideo: () => ({ currentTime: 50, buffered: { length: 1, start: () => 40, end: () => 53.1 } }),
+    multiviewSlotId: CH,
+    multiviewMixerIsVideo: false,
+    multiviewFrameParams: () => new URLSearchParams("cheeseMulti=1"),
+    lastLiveLatencyValue: null,
+    lastLiveLatencyAt: 0,
+  };
+  load(videoCtx);
+  check(typeof videoWin.__cheesePlatterLatencyProbe === "function" && videoMeasures === 0,
+    "영상 칸은 읽기 함수만 걸고 스스로 재지 않는다");
+  // 채팅 칸(/live/<채널>/chat, cheeseMultiChat=1)
+  const ta = { attrs: new Map(), placeholder: "채팅을 입력해주세요 (J)", value: "",
+    hasAttribute(n) { return this.attrs.has(n); }, getAttribute(n) { return this.attrs.get(n) ?? null; },
+    setAttribute(n, v) { this.attrs.set(n, String(v)); }, removeAttribute(n) { this.attrs.delete(n); } };
+  class HTMLTextAreaElement {}
+  Object.setPrototypeOf(ta, HTMLTextAreaElement.prototype);
+  const otherWin = { location: { pathname: `/live/${"c".repeat(32)}` }, __cheesePlatterLatencyProbe: () => ({ latency: 99, ahead: 9 }) };
+  const chatWin = { top: {}, parent: { frames: [otherWin, videoWin] }, setInterval: () => 1, clearInterval() {} };
+  let chatOwnMeasures = 0;
+  const chatCtx = {
+    HTMLTextAreaElement,
+    location: { pathname: `/live/${CH}/chat` },
+    document: { hidden: false, querySelector: (sel) => (sel === "aside#aside-chatting textarea" ? ta : null),
+      querySelectorAll: () => (ta.hasAttribute("data-cheese-latency-placeholder") ? [ta] : []) },
+    window: chatWin,
+    getLiveLatencySeconds: () => { chatOwnMeasures++; return null; },
+    findVideo: () => null,
+    multiviewSlotId: "",
+    multiviewMixerIsVideo: false,
+    multiviewFrameParams: () => new URLSearchParams("cheeseMultiChat=1"),
+    lastLiveLatencyValue: null,
+    lastLiveLatencyAt: 0,
+  };
+  load(chatCtx);
+  chatCtx.set(true);
+  check(ta.placeholder === "지연 7.3초 · 버퍼 3.1초" && chatOwnMeasures === 0 && videoMeasures === 1,
+    "채팅 칸은 같은 채널 영상 칸에서 지연·버퍼를 읽는다(다른 채널 칸은 건너뛴다)");
+  chatWin.parent.frames = [otherWin];
+  videoWin.closed = true; // 영상 칸 iframe 이 빠지면 그 창은 닫힌다(기억해 둔 칸도 버린다)
+  chatCtx.tick();
+  check(ta.placeholder === "채팅을 입력해주세요 (J)" && !ta.hasAttribute("data-cheese-latency-placeholder"),
+    "같은 채널 영상 칸이 없으면(채팅만 띄운 채널) 원래 문구로 돌려 둔다");
 }
 check(/latencyPlaceholderOn =\s*f\.chatHideInputPlaceholder === true && f\.chatInputLatencyPlaceholder === true;/.test(mixer) &&
   /latencyPlaceholderBuffer = f\.chatInputLatencyBuffer !== false;\s*applyLatencyPlaceholder\(\);/.test(mixer),

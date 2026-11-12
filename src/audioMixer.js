@@ -6500,6 +6500,64 @@
     });
   }
 
+  // 이 페이지의 지연(초)과 버퍼(초). 따라잡기 버튼이 1.5초 안에 잰 지연이 있으면 그대로 쓴다.
+  function measureLatencyAndBuffer(withBuffer) {
+    const latency = Date.now() - lastLiveLatencyAt < 1500
+      ? lastLiveLatencyValue
+      : getLiveLatencySeconds();
+    // '버퍼도 함께 표시'를 끄면 영상도 찾지 않는다.
+    const ahead = withBuffer && Number.isFinite(latency) ? bufferAheadSeconds(findVideo()) : null;
+    return { latency, ahead };
+  }
+
+  // 멀티뷰 채팅 칸(/live/<채널>/chat)은 영상이 없어 지연·버퍼를 잴 수 없다. 같은 채널의 영상 칸이
+  // 같은 출처 iframe 이므로, 영상 칸은 창에 읽기 함수만 걸어 두고(스스로 주기 작업을 하지 않는다)
+  // 채팅 칸이 문구를 고칠 때 그 함수를 부른다. 영상 칸이 없으면(채팅만 띄운 채널) 문구를 되돌린다.
+  const LATENCY_PROBE_KEY = "__cheesePlatterLatencyProbe";
+  if (multiviewSlotId && !multiviewMixerIsVideo) {
+    try {
+      Object.defineProperty(window, LATENCY_PROBE_KEY, {
+        value: (withBuffer) => measureLatencyAndBuffer(withBuffer === true),
+        configurable: true,
+      });
+    } catch {}
+  }
+  const multiviewChatChannelId = (() => {
+    if (window.top === window) return "";
+    if (multiviewFrameParams().get("cheeseMultiChat") !== "1") return "";
+    return location.pathname.match(/^\/live\/([0-9a-f]{32})\/chat\/?$/i)?.[1]?.toLowerCase() || "";
+  })();
+  let multiviewChatProbeFrame = null;
+  function readMultiviewChatLatency(withBuffer) {
+    const probeOf = (frame) => {
+      try {
+        if (!frame || frame === window || frame.closed) return null;
+        const id = frame.location.pathname.match(/^\/live\/([0-9a-f]{32})\/?$/i)?.[1]?.toLowerCase();
+        const probe = id === multiviewChatChannelId ? frame[LATENCY_PROBE_KEY] : null;
+        return typeof probe === "function" ? probe : null;
+      } catch {
+        return null; // 다른 출처이거나 이동 중
+      }
+    };
+    let probe = probeOf(multiviewChatProbeFrame);
+    if (!probe) {
+      multiviewChatProbeFrame = null;
+      try {
+        const frames = window.parent.frames;
+        for (let i = 0; i < frames.length && !probe; i += 1) {
+          probe = probeOf(frames[i]);
+          if (probe) multiviewChatProbeFrame = frames[i];
+        }
+      } catch {}
+    }
+    try {
+      const value = probe?.(withBuffer);
+      return { latency: Number(value?.latency), ahead: value?.ahead == null ? null : Number(value.ahead) };
+    } catch {
+      return { latency: null, ahead: null };
+    }
+  }
+
   function updateLatencyPlaceholder() {
     if (document.hidden) return;
     // 멀티뷰 영상 칸은 채팅을 접어 두므로 쓰지 않는다(칸마다 1초 작업이 곱해진다).
@@ -6512,11 +6570,10 @@
     }
     // 글을 쓰는 중이면 안내 문구가 안 보이므로 재지 않는다.
     if (textarea.value) return;
-    // 따라잡기 버튼이 1.5초 안에 잰 값이 있으면 그대로 쓴다.
-    // 영상이 없는 채팅 전용 화면(팝업 채팅·멀티뷰 채팅 칸)은 지연을 잴 수 없어 그대로 둔다.
-    const latency = Date.now() - lastLiveLatencyAt < 1500
-      ? lastLiveLatencyValue
-      : getLiveLatencySeconds();
+    // 멀티뷰 채팅 칸은 같은 채널 영상 칸에서 읽는다. 팝업 채팅은 영상이 없어 잴 수 없으므로 그대로 둔다.
+    const { latency, ahead } = multiviewChatChannelId
+      ? readMultiviewChatLatency(latencyPlaceholderBuffer)
+      : measureLatencyAndBuffer(latencyPlaceholderBuffer);
     if (!Number.isFinite(latency)) {
       restoreLatencyPlaceholders();
       return;
@@ -6526,8 +6583,6 @@
       textarea.setAttribute(LATENCY_PLACEHOLDER_ATTR, textarea.placeholder || "");
     }
     // 버퍼(재생 위치부터 받아 둔 초)를 함께 보인다. 지연이 커지는데 버퍼가 0 에 가까우면 회선 문제다.
-    // '버퍼도 함께 표시'를 끄면 영상도 찾지 않는다.
-    const ahead = latencyPlaceholderBuffer ? bufferAheadSeconds(findVideo()) : null;
     const text = `지연 ${formatLatency(Math.max(0, latency))}` +
       (Number.isFinite(ahead) ? ` · 버퍼 ${ahead.toFixed(1)}초` : "");
     if (textarea.placeholder !== text) textarea.placeholder = text;
