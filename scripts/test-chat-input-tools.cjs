@@ -1,6 +1,6 @@
 // 채팅 입력창 도구(설정 - 채팅).
 //
-// 1) '채팅 입력창 안내 문구 숨김' > '지연 시간 표시': 숨긴 안내 문구 자리에 '지연 n.n초'.
+// 1) '채팅 입력창 안내 문구 숨김' > '지연 시간·버퍼 표시': 숨긴 안내 문구 자리에 '지연 n.n초 · 버퍼 n.n초'.
 // 2) 후원 도구: '후원하기' 문구 숨김 / 후원 아이콘 버튼 숨김 중 하나.
 // 3) 후원 도구 줄(_donation_) 첫 자식으로 지금 시청자 수.
 // 마크업은 치지직 실제 채팅 입력창(2026-10-09)에서 줄였다.
@@ -50,6 +50,8 @@ const sliceFn = (source, name) => {
   textarea.value = "";
   let latency = 6.34;
   let measures = 0;
+  // 가짜 영상: 재생 위치 100초, 받아 둔 구간 [90, 102.6] → 버퍼 2.6초.
+  let video = { currentTime: 100, buffered: { length: 1, start: () => 90, end: () => 102.6 } };
   const intervals = [];
   const ctx = {
     HTMLTextAreaElement,
@@ -61,28 +63,37 @@ const sliceFn = (source, name) => {
     },
     window: { setInterval: (fn) => intervals.push(fn) && intervals.length, clearInterval: () => intervals.splice(0) },
     getLiveLatencySeconds: () => { measures++; return latency; },
+    findVideo: () => video,
     multiviewSlotId: "",
     lastLiveLatencyValue: null,
     lastLiveLatencyAt: 0,
   };
   vm.runInNewContext(
     `${sliceFn(mixer, "formatLatency")}
+     ${sliceFn(mixer, "bufferAheadSeconds")}
      ${between(mixer, "  const LATENCY_PLACEHOLDER_ATTR", "  // 라이브 엣지로 즉시 점프")}
      this.set = (on) => { latencyPlaceholderOn = on; applyLatencyPlaceholder(); };
      this.tick = updateLatencyPlaceholder;`,
     vm.createContext(ctx),
   );
   ctx.set(true);
-  check(textarea.placeholder === "지연 6.3초" &&
+  check(textarea.placeholder === "지연 6.3초 · 버퍼 2.6초" &&
     textarea.getAttribute("data-cheese-latency-placeholder") === "채팅을 입력해주세요 (J)" && intervals.length === 1,
-    "켜면 안내 문구 자리에 '지연 n.n초'를 두고 원래 문구는 보관한다(1초마다 갱신)");
+    "켜면 안내 문구 자리에 '지연 n.n초 · 버퍼 n.n초'를 두고 원래 문구는 보관한다(1초마다 갱신)");
   latency = 12.06;
   ctx.tick();
-  check(textarea.placeholder === "지연 12.1초", "지연이 바뀌면 문구도 바뀐다");
+  check(textarea.placeholder === "지연 12.1초 · 버퍼 2.6초", "지연이 바뀌면 문구도 바뀐다");
   textarea = new HTMLTextAreaElement(); // 치지직이 입력창을 새로 만든다
   textarea.value = "";
   ctx.tick();
-  check(textarea.placeholder === "지연 12.1초", "치지직이 입력창을 새로 만들어도 다음 갱신에 다시 건다");
+  check(textarea.placeholder === "지연 12.1초 · 버퍼 2.6초", "치지직이 입력창을 새로 만들어도 다음 갱신에 다시 건다");
+  video = { currentTime: 103, buffered: { length: 1, start: () => 90, end: () => 102.6 } };
+  ctx.tick();
+  check(textarea.placeholder === "지연 12.1초 · 버퍼 0.0초", "재생 위치가 받아 둔 구간 밖이면 버퍼 0초(회선 문제를 알아볼 수 있다)");
+  video = null;
+  ctx.tick();
+  check(textarea.placeholder === "지연 12.1초", "영상을 못 찾으면 지연만 보인다");
+  video = { currentTime: 100, buffered: { length: 1, start: () => 90, end: () => 102.6 } };
   latency = null;
   ctx.tick();
   check(textarea.placeholder === "채팅을 입력해주세요 (J)" && !textarea.hasAttribute("data-cheese-latency-placeholder"),
@@ -95,7 +106,7 @@ const sliceFn = (source, name) => {
   ctx.lastLiveLatencyValue = 2.04;
   ctx.lastLiveLatencyAt = Date.now();
   ctx.tick();
-  check(measures === 0 && textarea.placeholder === "지연 2.0초", "따라잡기 버튼이 1.5초 안에 잰 값을 그대로 쓴다");
+  check(measures === 0 && textarea.placeholder === "지연 2.0초 · 버퍼 2.6초", "따라잡기 버튼이 1.5초 안에 잰 값을 그대로 쓴다");
   ctx.lastLiveLatencyAt = 0;
   textarea.value = "쓰는 중";
   ctx.tick();

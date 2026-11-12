@@ -593,7 +593,9 @@
   const CONTROL_CLASS = "cheese-audio-mixer-control";
   const STATS_PANEL_ID = "cheese-stream-stats-panel";
   const STATS_BUTTON_CLASS = "cheese-stream-stats-button";
-  const STATS_REFRESH_MS = 1000;
+  // 0.5초마다 다시 잰다(치지직 재생 통계와 같은 간격). 라이브 버퍼는 조각이 약 1초마다 들어와
+  // 1.2→2.3초 톱니 모양으로 움직인다(실측). 1초 간격이면 늘 톱니의 같은 자리만 재서 한 값에 멈춰 보였다.
+  const STATS_REFRESH_MS = 500;
   // 탭 음소거 버튼(브라우저 탭 전체 음소거 토글, background 경유).
   const TAB_MUTE_BUTTON_CLASS = "cheese-tab-mute-button";
   let tabMutedState = false; // content.js 응답으로 동기화되는 현재 탭 음소거 상태
@@ -6482,6 +6484,7 @@
   // content.js 의 입력창 찾기는 이 속성으로도 입력창을 알아본다(문구에 '채팅'이 없다).
   const LATENCY_PLACEHOLDER_ATTR = "data-cheese-latency-placeholder";
   let latencyPlaceholderOn = false;
+  const LATENCY_PLACEHOLDER_REFRESH_MS = 500;
   let latencyPlaceholderTimer = 0;
   let latencyPlaceholderApplied = false; // 되돌릴 입력창이 있을 때만 문서를 찾는다
 
@@ -6519,7 +6522,10 @@
     if (!textarea.hasAttribute(LATENCY_PLACEHOLDER_ATTR)) {
       textarea.setAttribute(LATENCY_PLACEHOLDER_ATTR, textarea.placeholder || "");
     }
-    const text = `지연 ${formatLatency(Math.max(0, latency))}`;
+    // 버퍼(재생 위치부터 받아 둔 초)를 함께 보인다. 지연이 커지는데 버퍼가 0 에 가까우면 회선 문제다.
+    const ahead = bufferAheadSeconds(findVideo());
+    const text = `지연 ${formatLatency(Math.max(0, latency))}` +
+      (Number.isFinite(ahead) ? ` · 버퍼 ${ahead.toFixed(1)}초` : "");
     if (textarea.placeholder !== text) textarea.placeholder = text;
   }
 
@@ -6532,7 +6538,9 @@
       restoreLatencyPlaceholders();
       return;
     }
-    latencyPlaceholderTimer ||= window.setInterval(updateLatencyPlaceholder, 1000);
+    // 0.5초마다 고친다. 라이브 버퍼는 약 1초 주기 톱니라 1초 간격이면 같은 자리만 재서
+    // 문구가 몇 분씩 한 값에 멈춰 있었다(실측). 지연은 아래 1.5초 안 재사용으로 여전히 약 1초마다 잰다.
+    latencyPlaceholderTimer ||= window.setInterval(updateLatencyPlaceholder, LATENCY_PLACEHOLDER_REFRESH_MS);
     updateLatencyPlaceholder();
   }
 
@@ -6795,14 +6803,44 @@
     return cachedOutputSampleRate;
   }
 
+  // 재생 위치부터 받아 둔 끝까지(초). 재생 위치가 든 구간만 본다(치지직 재생 통계의 Buffer 와 같은 값).
+  // 받아 둔 구간이 하나도 없으면 null, 재생 위치가 구간 밖이면 0.
+  function bufferAheadSeconds(video) {
+    try {
+      const ranges = video?.buffered;
+      if (!ranges?.length) return null;
+      const t = video.currentTime;
+      for (let i = 0; i < ranges.length; i += 1) {
+        if (ranges.start(i) <= t + 0.1 && t <= ranges.end(i)) return Math.max(0, ranges.end(i) - t);
+      }
+      return 0;
+    } catch {
+      return null;
+    }
+  }
+
+  // hls.js 가 받은 조각으로 잰 회선 속도(bps). 치지직 재생 통계의 Bandwidth 와 같은 값(hlsjsBandwidthEstimate).
+  // 읽기만 한다(플레이어 함수는 부르지 않는다). 못 읽으면 null.
+  function hlsBandwidthBps(core) {
+    try {
+      const value = Number(core?.player?._mediaController?._hls?.bandwidthEstimate);
+      return Number.isFinite(value) && value > 0 ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
   function collectStreamInfo() {
     const video = findVideo();
     const info = {
       resolution: null,
       fps: null,
+      droppedFrames: null,
       videoBitrate: null,
       videoCodec: null,
       latency: null,
+      buffer: null,
+      bandwidth: null,
       audioBitrate: null,
       audioCodec: null,
       audioChannels: null,
@@ -6817,6 +6855,18 @@
       _bitrateNum: 0,
     };
 
+    // 0) <video> 표준 값: 떨어진 프레임·버퍼
+    try {
+      const q = video?.getVideoPlaybackQuality?.();
+      if (q && q.totalVideoFrames > 0) {
+        const pct = (q.droppedVideoFrames / q.totalVideoFrames) * 100;
+        info.droppedFrames = `${numberFormat(q.droppedVideoFrames)} / ${numberFormat(q.totalVideoFrames)}` +
+          ` (${pct < 0.01 && q.droppedVideoFrames ? "0.01% 미만" : `${pct.toFixed(2)}%`})`;
+      }
+    } catch {}
+    const ahead = bufferAheadSeconds(video);
+    if (Number.isFinite(ahead)) info.buffer = `${ahead.toFixed(1)}초`;
+
     // 1) <video> 표준 API 폴백
     if (video?.videoWidth && video?.videoHeight) {
       info.resolution = `${video.videoWidth}×${video.videoHeight}`;
@@ -6828,6 +6878,8 @@
     try {
       const core = findCorePlayer();
       if (core) {
+        const bps = hlsBandwidthBps(core);
+        if (bps) info.bandwidth = `${numberFormat(Math.round(bps / 1000))} kbps`;
         const selected =
           Array.from(core.videoTracks || []).find((t) => t.selected) ||
           Array.from(core.videoTracks || []).find((t) => t._selected);
@@ -8202,7 +8254,7 @@
       }
       if (!isVideoAttached()) {
         statsMissStreak += 1;
-        if (statsMissStreak >= 3) closeStatsPanel(); // 약 3초 연속 부재 시에만
+        if (statsMissStreak * STATS_REFRESH_MS >= 3000) closeStatsPanel(); // 약 3초 연속 부재 시에만
         return;
       }
       statsMissStreak = 0;
@@ -8234,16 +8286,20 @@
       : `<div class="cheese-stats-group-title">비디오</div>
          ${statsRow("해상도", i.resolution)}
          ${statsRow("FPS", i.fps)}
+         ${statsRow("떨어진 프레임", i.droppedFrames)}
          ${statsRow("비트레이트", i.videoBitrate)}
          ${statsRow("코덱", i.videoCodec)}
          ${statsRow("하드웨어 가속", gpuAccelLabel())}`;
-    panel.innerHTML = `
+    const html = `
       <div class="cheese-stats-head">
         <strong>스트림 정보</strong>
         <button type="button" class="cheese-mixer-close" data-stats-close aria-label="닫기">${closeIcon()}</button>
       </div>
       <div class="cheese-stats-body">
         ${i.isLive ? `<div class="cheese-stats-group-title">라이브</div>${statsRow("레이턴시", i.latency)}` : ""}
+        <div class="cheese-stats-group-title">네트워크</div>
+        ${statsRow("버퍼", i.buffer)}
+        ${statsRow("회선 속도", i.bandwidth ? `${i.bandwidth} (추정)` : null)}
         ${videoSection}
         <div class="cheese-stats-group-title">오디오</div>
         ${statsRow("비트레이트", i.audioBitrate)}
@@ -8251,9 +8307,14 @@
         ${statsRow("채널", i.audioChannels)}
         ${statsRow("샘플 속도", i.audioSampleRate)}
       </div>`;
-    panel
-      .querySelector("[data-stats-close]")
-      ?.addEventListener("click", closeStatsPanel);
+    // 0.5초마다 부르므로 글자가 그대로면 다시 그리지 않는다(값을 끌어 고르던 선택이 풀리지 않게).
+    if (panel.__cheeseStatsHtml !== html) {
+      panel.__cheeseStatsHtml = html;
+      panel.innerHTML = html;
+      panel
+        .querySelector("[data-stats-close]")
+        ?.addEventListener("click", closeStatsPanel);
+    }
     positionStatsPanel(panel);
   }
 
