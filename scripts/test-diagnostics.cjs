@@ -228,7 +228,15 @@ const records = [
   check(emitter, "audioMixer: 기록 중일 때만 알린다");
   check((mixer.match(/diagEvent\("catchup-start"/g) || []).length === 3, "따라잡기 세 갈래(즉시 이동·건너뛰기·배속) 모두 알린다");
   const settingsJs = read("src/settings.js");
-  check(!/cheeseDiag/.test(settingsJs.slice(settingsJs.indexOf("SETTINGS_STORAGE_KEYS"), settingsJs.indexOf("SETTINGS_STORAGE_KEYS") + 20000)), "진단 기록은 설정 내보내기 목록에 넣지 않는다");
+  const exportList = settingsJs.slice(settingsJs.indexOf("SETTINGS_STORAGE_KEYS"), settingsJs.indexOf("SETTINGS_STORAGE_KEYS") + 20000);
+  check(!/cheeseDiag(State|Log|PillPos)/.test(exportList), "진단 기록·상태·알약 위치는 설정 내보내기 목록에 넣지 않는다");
+  check(/"cheeseDiagPillVideoOnly"/.test(exportList) && /key === "cheeseDiagPillVideoOnly"\) \{\s*return typeof value === "boolean"/.test(settingsJs),
+    "'영상 화면에서만 알약 보기'는 취향이라 내보내기에 넣고 참·거짓만 받는다");
+  const diagJs = read("src/diagContent.js");
+  check(/const pillAllowed = \(\) => !pillVideoOnly \|\| PILL_PAGES\.has\(D\.pageKind\(location\.pathname\)\);/.test(diagJs) &&
+    /if \(\(!active && !finished\) \|\| !pillAllowed\(\)\) \{\s*pill\?\.remove\(\);/.test(diagJs) &&
+    /if \(pillVideoOnly\) renderPill\(\);/.test(diagJs),
+    "영상 화면에서만 보기면 라이브·다시보기 화면에만 알약을 띄우고, 페이지를 옮기면 다시 맞춘다(기록은 그대로)");
   const html = read("settings.html");
   check(/data-tab="diagnostics"/.test(html) && /data-panel="diagnostics"/.test(html) && /data-new-feature="diagnostics-record"/.test(html), "설정에 '문제 진단' 탭과 NEW 표시");
 }

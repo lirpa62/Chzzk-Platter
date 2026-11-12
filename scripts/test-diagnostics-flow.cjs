@@ -149,6 +149,23 @@ async function open(url, width = 1200, height = 800) {
     const other = await openFakeLive();
     const otherBox = await other.ev(`(()=>{const b=document.querySelector('#cheese-diag-pill .cheese-diag-pill-main').getBoundingClientRect();return {left:b.left,top:b.top}})()`);
     check(Math.abs(otherBox.left - moved.left) < 2 && Math.abs(otherBox.top - moved.top) < 2, "다른 탭도 옮긴 자리를 쓴다");
+    // '영상 화면에서만 알약 보기': 영상이 아닌 화면으로 옮기면 알약을 내리고(기록은 계속), 돌아오면 다시 띄운다.
+    await settings.ev(`chrome.storage.local.set({cheeseDiagPillVideoOnly:true}).then(()=>1)`);
+    await wait(200);
+    check(await other.ev(`!!document.getElementById('cheese-diag-pill')`), "영상 화면에서만 보기를 켜도 라이브 화면에는 알약이 남는다");
+    await other.ev(`history.pushState({}, '', '/lives');1`);
+    await wait(900);
+    check(!(await other.ev(`!!document.getElementById('cheese-diag-pill')`)), "영상이 아닌 화면(라이브 목록)으로 옮기면 알약을 내린다");
+    await other.ev(`history.pushState({}, '', '/live/${CHANNEL}');1`);
+    await wait(900);
+    check(await other.ev(`!!document.getElementById('cheese-diag-pill')`), "라이브 화면으로 돌아오면 알약을 다시 띄운다");
+    await other.ev(`history.pushState({}, '', '/lives');1`);
+    await wait(900);
+    await settings.ev(`chrome.storage.local.set({cheeseDiagPillVideoOnly:false}).then(()=>1)`);
+    await wait(300);
+    check(await other.ev(`!!document.getElementById('cheese-diag-pill')`), "설정을 끄면 영상이 아닌 화면에도 다시 알약을 띄운다");
+    await other.ev(`history.pushState({}, '', '/live/${CHANNEL}');1`);
+    await wait(700);
     await call("Target.activateTarget", { targetId: live.targetId });
 
     // ── 화면 모드: 넓은 화면(버튼 이름이 '좁은 화면'으로 바뀐다) → 전체 화면 ──
@@ -237,8 +254,9 @@ async function open(url, width = 1200, height = 800) {
     check((await settings.ev(`document.querySelector('[data-diag-clear]').textContent`)).includes("정말"), "지우기는 한 번 더 눌러야 한다");
     await settings.ev(`document.querySelector('[data-diag-clear]').click();1`);
     await wait(800);
-    const left = await store(`return (await chrome.storage.local.getKeys()).filter(k=>k.startsWith('cheeseDiag')).length`);
-    check(left === 0 && (await settings.ev(`document.querySelector('[data-diag-result-row]').hidden`)), "기록을 지우면 상태·기록이 모두 사라진다");
+    // '영상 화면에서만 알약 보기'는 기록이 아니라 설정이라 남는다.
+    const left = await store(`return (await chrome.storage.local.getKeys()).filter(k=>k.startsWith('cheeseDiag')&&k!=='cheeseDiagPillVideoOnly').length`);
+    check(left === 0 && (await settings.ev(`document.querySelector('[data-diag-result-row]').hidden`)), "기록을 지우면 상태·기록이 모두 사라진다(알약 표시 설정은 남는다)");
 
     clearTimeout(deadline);
     close();

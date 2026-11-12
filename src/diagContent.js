@@ -27,6 +27,11 @@
   const MAIN_EVENTS = new Set(["catchup-start", "catchup-stop", "live-jump", "stall-fix", "netlag-notice", "latency", "vod-speed"]);
   const MAIN_FIELDS = ["source", "mode", "via", "rate", "v", "target"];
   const PILL_ID = "cheese-diag-pill";
+  // 설정 '영상 화면에서만 알약 보기'(기본 꺼짐). 켜면 라이브·다시보기 화면에만 알약을 띄우고, 다른 탭은 알약 없이 기록만 한다.
+  const PILL_VIDEO_ONLY_KEY = "cheeseDiagPillVideoOnly";
+  const PILL_PAGES = new Set(["live", "video"]);
+  let pillVideoOnly = false;
+  const pillAllowed = () => !pillVideoOnly || PILL_PAGES.has(D.pageKind(location.pathname));
 
   const storage = chrome.storage.local;
   const TAB = D.randomHex(4); // 이 문서
@@ -131,6 +136,8 @@
     if (first && ago < 30000) record.ago = ago;
     push(record);
     lastFrames = null;
+    // 영상 화면에서만 보기면 페이지를 옮길 때 알약을 띄우거나 내린다.
+    if (pillVideoOnly) renderPill();
   }
 
   function onVisibility() {
@@ -572,7 +579,7 @@
 
   function renderPill() {
     let pill = document.getElementById(PILL_ID);
-    if (!active && !finished) {
+    if ((!active && !finished) || !pillAllowed()) {
       pill?.remove();
       return;
     }
@@ -816,8 +823,16 @@
   }
 
   addEventListener("message", onMessage);
-  storage.get(D.STATE_KEY).then((data) => apply(data?.[D.STATE_KEY])).catch(() => {});
+  storage.get([D.STATE_KEY, PILL_VIDEO_ONLY_KEY]).then((data) => {
+    pillVideoOnly = data?.[PILL_VIDEO_ONLY_KEY] === true;
+    apply(data?.[D.STATE_KEY]);
+  }).catch(() => {});
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === "local" && changes[D.STATE_KEY]) apply(changes[D.STATE_KEY].newValue);
+    if (area !== "local") return;
+    if (changes[PILL_VIDEO_ONLY_KEY]) {
+      pillVideoOnly = changes[PILL_VIDEO_ONLY_KEY].newValue === true;
+      renderPill();
+    }
+    if (changes[D.STATE_KEY]) apply(changes[D.STATE_KEY].newValue);
   });
 })();

@@ -13,6 +13,9 @@
   const $ = (selector) => panel.querySelector(selector);
   const durationButtons = [...panel.querySelectorAll("[data-diag-duration-value]")];
   const areaInputs = [...panel.querySelectorAll("[data-diag-area]")];
+  // 알약을 영상 화면(라이브·다시보기)에서만 띄울지. 취향이라 설정 내보내기에 들어간다(settings.js).
+  const PILL_VIDEO_ONLY_KEY = "cheeseDiagPillVideoOnly";
+  const pillVideoOnlyInput = $("[data-diag-pill-video-only]");
   const startButton = $("[data-diag-start]");
   const stopButton = $("[data-diag-stop]");
   const status = $("[data-diag-status]");
@@ -243,8 +246,19 @@
 
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== "local") return;
+    if (changes[PILL_VIDEO_ONLY_KEY] && pillVideoOnlyInput) {
+      pillVideoOnlyInput.checked = changes[PILL_VIDEO_ONLY_KEY].newValue === true;
+    }
     if (Object.keys(changes).some((key) => key === D.STATE_KEY || key.startsWith(D.LOG_PREFIX))) scheduleLoad();
   });
+
+  // 기록 중에도 바꿀 수 있다(치지직 탭이 바로 알약을 띄우거나 내린다).
+  pillVideoOnlyInput?.addEventListener("change", () => {
+    void storage.set({ [PILL_VIDEO_ONLY_KEY]: pillVideoOnlyInput.checked }).catch(() => {});
+  });
+  storage.get(PILL_VIDEO_ONLY_KEY).then((data) => {
+    if (pillVideoOnlyInput) pillVideoOnlyInput.checked = data?.[PILL_VIDEO_ONLY_KEY] === true;
+  }).catch(() => {});
 
   let savedDuration = D.DEFAULT_DURATION_MIN;
   try {

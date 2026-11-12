@@ -143,6 +143,8 @@
     "cheeseChatOsIconPosition",
     "cheeseChatTnickPosition",
     "cheeseNewsToast",
+    // 문제 진단: '영상 화면에서만 알약 보기'(취향). 진단 기록·상태 키는 보는 동안의 상태라 넣지 않는다.
+    "cheeseDiagPillVideoOnly",
     "cheeseChatDonationTools",
     "cheeseChatTimeSeekOffset",
     "cheeseWatchTime",
@@ -11230,7 +11232,7 @@
     if (key === CheeseNewsToast.SETTINGS_KEY) {
       return CheeseNewsToast.normalizeSettings(value);
     }
-    if (key === "cheeseChzzkPlaylistPanelCollapsed") {
+    if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly") {
       return typeof value === "boolean" ? value : undefined;
     }
     if (key === MULTIVIEW_CHAT_SIZE_KEY) {
