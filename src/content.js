@@ -1214,6 +1214,8 @@
     "cheeseChannelLiveProfileBackground";
   const CHANNEL_LIVE_PROFILE_BACKGROUND_ROOT_CLASS =
     "cheese-channel-live-profile-custom";
+  // ::before 로 링을 그리는 방송 중 프로필에 붙이는 표식("before"/"none"). markChannelLiveRingBefore 참고.
+  const CHANNEL_LIVE_RING_ATTR = "data-cheese-live-ring";
   const CHANNEL_LIVE_PROFILE_BACKGROUND_DEFAULT = Object.freeze({
     enabled: false,
     angle: 180,
@@ -30199,6 +30201,34 @@ html.cheese-sidebar-resizing div#layout-body {
       .forEach((button) => {
         button.classList.add(CHANNEL_PROFILE_RADIUS_TARGET_CLASS);
       });
+    markChannelLiveRingBefore();
+  }
+
+  // 치지직은 방송 중 링을 두 방식으로 그린다(2026-11 실측).
+  //  - 요소 배경(두 겹 background-image): 검색·팔로잉 채널 탭 등. content.css 의 배경 규칙이 바꾼다.
+  //  - ::before 링(가운데를 mask 로 뚫은 그라디언트): 사이드바·라이브 카드 채널 아이콘 등.
+  //    요소 배경을 바꿔도 ::before 가 위에 덮여 원래 색(#00ffa3→#027f80)이 보였다.
+  // ::before 가 링인지는 mask 와 그라디언트로만 가린다 — 배너 프로필의 ::before 는 어둡게 덮는 막이라
+  // 역할 클래스(_profile_ 등)만 보고 바꾸면 막 색이 바뀐다. 요소마다 한 번만 재고 속성으로 남긴다.
+  function markChannelLiveRingBefore() {
+    if (!IS_TOP_FRAME || channelLiveProfileBackground.enabled !== true) return;
+    document
+      .querySelectorAll(
+        `[class*="_is_live_"]:is([class*="_thumbnail"], [class*="_avatar"], [class*="_profile"]):not([${CHANNEL_LIVE_RING_ATTR}])`,
+      )
+      .forEach((element) => {
+        if (isChannelProfileRadiusExcluded(element)) return;
+        let ring = false;
+        try {
+          const before = getComputedStyle(element, "::before");
+          const mask = before.maskImage || before.webkitMaskImage || "none";
+          ring =
+            before.content !== "none" &&
+            mask !== "none" &&
+            /gradient/.test(before.backgroundImage);
+        } catch {}
+        element.setAttribute(CHANNEL_LIVE_RING_ATTR, ring ? "before" : "none");
+      });
   }
 
   async function loadChannelProfileRadius() {
@@ -30240,6 +30270,7 @@ html.cheese-sidebar-resizing div#layout-body {
       "--cheese-channel-live-profile-end",
       channelLiveProfileRgba(config.end, config.endAlpha),
     );
+    markChannelLiveRingBefore();
   }
 
   async function loadChannelLiveProfileBackground() {

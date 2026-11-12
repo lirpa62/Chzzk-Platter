@@ -107,9 +107,13 @@ html.cheese-channel-profile-radius-enabled
 /* 사용자 지정 라이브 프로필 링. 옵션이 켜진 경우에만 네이티브/전용 팔로잉 목록의
    라이브 프로필 background-image를 같은 두 색 그라디언트로 교체한다. */
 html.cheese-channel-live-profile-custom
-  .cheese-channel-profile-radius-target[class*="_is_live_"],
+  .cheese-channel-profile-radius-target[class*="_is_live_"]:not(
+    [data-cheese-live-ring="before"]
+  ),
 html.cheese-channel-live-profile-custom
-  .cheese-channel-profile-radius-target.is-live {
+  .cheese-channel-profile-radius-target.is-live:not(
+    [data-cheese-live-ring="before"]
+  ) {
   background-image:
     linear-gradient(
       var(
@@ -128,6 +132,17 @@ html.cheese-channel-live-profile-custom
     ) !important;
   background-origin: border-box !important;
   background-clip: content-box, border-box !important;
+}
+/* 사이드바·라이브 카드 채널 아이콘 등은 링을 ::before(가운데를 mask 로 뚫은 그라디언트)로 그린다.
+   요소 배경은 그대로 두고 링 색만 바꾼다. 링인지는 content.js 가 재서 속성으로 남긴다
+   (배너 프로필의 ::before 는 어둡게 덮는 막이라 클래스만으로 고르면 안 된다). */
+html.cheese-channel-live-profile-custom
+  [data-cheese-live-ring="before"][class*="_is_live_"]::before {
+  background: linear-gradient(
+    var(--cheese-channel-live-profile-angle),
+    var(--cheese-channel-live-profile-start) 0%,
+    var(--cheese-channel-live-profile-end) 100%
+  ) !important;
 }
 .theme_dark {
   --cheese-platter-background-neutral-base: #141517;
