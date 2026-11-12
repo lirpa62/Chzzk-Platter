@@ -22627,10 +22627,17 @@
   // 떠 있는 상자(_floating_)에 style="--chat-scale: 1.1" 로 붙는다. 같은 출처라 ISOLATED 에서도 읽힌다.
   let nativeChatScaleSeen = 100;
   let nativeChatScaleWatchBound = false;
+  // ⚠ 독립 채팅 팝업(/live/{id}/chat)은 크기를 저장하지 않고(+ 를 눌러도 localStorage 그대로) 채팅 상자의
+  //   --chat-scale 만 바꾼다(실측 2026-11-13). 그래서 채팅 상자 값을 먼저 읽고, 상자가 없으면(채팅 접힘) 저장값을 본다.
+  //   라이브·다시보기는 두 값이 같다.
   function readNativeChatScale() {
     let value = 100;
     try {
-      value = Number(JSON.parse(localStorage.getItem("chatScale") ?? "100"));
+      const box = document.querySelector('aside [style*="--chat-scale"]');
+      const fromBox = box ? Number(box.style.getPropertyValue("--chat-scale")) : NaN;
+      value = Number.isFinite(fromBox) && fromBox > 0
+        ? Math.round(fromBox * 100)
+        : Number(JSON.parse(localStorage.getItem("chatScale") ?? "100"));
     } catch {}
     // 치지직 번들과 같은 검사(100~170, 10 단위). 그 밖의 값이면 치지직도 100% 로 그린다.
     return Number.isInteger(value) && value >= 100 && value <= 170 && (value - 100) % 10 === 0
@@ -22668,14 +22675,15 @@
     const scale = normalizeChatFontScale(chatFontScaleValue);
     // 독립 채팅 팝업 문서면 <html>에 표식(CSS에서 입력창 max-height 제한 등에 사용).
     root.classList.toggle("cheese-chat-popup", isStandaloneChatPopup());
-    // moa가 폰트 스케일을 제어 중이거나 독립 채팅 팝업이면 양보/미적용.
+    // moa가 폰트 스케일을 제어 중이면 양보한다.
     // 치지직 자체 채팅 크기(100~170%)를 바꿨으면 그쪽에 양보한다(두 배율이 곱해지지 않게).
+    // ⚠ 예전에는 '독립 채팅 팝업은 치지직 자체 크기 조절이 있다'며 팝업에서 끄고 있었다. 이제 치지직 크기가
+    //   100% 가 아니면 위 조건으로 쉬므로 팝업에서도 같은 규칙을 쓴다.
     nativeChatScaleSeen = readNativeChatScale();
     const on =
       Math.abs(scale - 1) > 0.001 &&
       nativeChatScaleSeen === 100 &&
-      !moaHasChat("chatFontScale") &&
-      !isStandaloneChatPopup();
+      !moaHasChat("chatFontScale");
     if (on) {
       root.style.setProperty("--cheese-chat-font-scale", String(scale));
       root.classList.add("cheese-chat-font-scale-enabled");
@@ -22706,9 +22714,8 @@
     return Math.round(normalizeChatFontScale(chatFontScaleValue) * 100);
   }
   function ensureChatScaleMenuRows() {
-    // 설정에서 껐거나, 독립 채팅 팝업·모아보기가 배율을 맡을 때(우리 배율을 쓰지 않음)는 줄을 넣지 않는다.
-    const canAdd =
-      featureFlags.chatScaleMenuRow !== false && !isStandaloneChatPopup() && !moaHasChat("chatFontScale");
+    // 설정에서 껐거나, 모아보기가 배율을 맡을 때(우리 배율을 쓰지 않음)는 줄을 넣지 않는다.
+    const canAdd = featureFlags.chatScaleMenuRow !== false && !moaHasChat("chatFontScale");
     if (!canAdd) document.querySelectorAll(`[${CHAT_SCALE_ROW_ATTR}]`).forEach((row) => row.remove());
     document.querySelectorAll('[class*="_scale_text_"]').forEach((text) => {
       if (text.closest(`[${CHAT_SCALE_ROW_ATTR}]`)) return;
@@ -22739,6 +22746,70 @@
       const hl = popup.querySelector(`[${CHAT_HL_ROW_ATTR}]`);
       if (hl) fitChatScaleRowLabel(hl, CHAT_HL_ROW_LABELS);
     });
+    ensurePopupChatMenuRows(canAdd);
+  }
+
+  // 독립 채팅 팝업(/live/{id}/chat)의 더보기 메뉴에는 '채팅 사이즈' 줄이 없다(크기 조절은 채팅창 위쪽
+  // _scale_ 상자에 있다, 실측: 메뉴는 '클린봇'·'채팅 규칙' 두 줄). 그래서 '클린봇' 같은 값 있는 줄을 본떠
+  // 우리 줄을 넣고, 사이즈 −/값/+ 는 위쪽 치지직 크기 상자를 복제해 쓴다.
+  function ensurePopupChatMenuRows(canAddScale) {
+    if (!isStandaloneChatPopup()) return;
+    document.querySelectorAll('button[aria-label="더보기 메뉴"][aria-expanded="true"]').forEach((menuButton) => {
+      const popup = menuButton.nextElementSibling;
+      if (!popup || popup.querySelector('[class*="_scale_text_"]:not([data-cheese-chat-scale-row] *)')) return;
+      const template = [...popup.children].find((row) =>
+        !row.hasAttribute(CHAT_SCALE_ROW_ATTR) && !row.hasAttribute(CHAT_HL_ROW_ATTR) &&
+        !row.hasAttribute(CHAT_HL_STYLE_ATTR) && row.querySelector('button [class*="_value_"]'));
+      if (!template) return;
+      let anchor = popup.lastElementChild;
+      const nativeScale = document.querySelector('aside [class*="_scale_"]:has(> [class*="_scale_text_"])');
+      const scaleRow = popup.querySelector(`[${CHAT_SCALE_ROW_ATTR}]`);
+      if (canAddScale && nativeScale) {
+        if (!scaleRow) {
+          const row = createPopupChatScaleMenuRow(template, nativeScale);
+          anchor.after(row);
+        }
+      } else {
+        scaleRow?.remove();
+      }
+      anchor = popup.querySelector(`[${CHAT_SCALE_ROW_ATTR}]`) || popup.lastElementChild;
+      const hlRow = popup.querySelector(`[${CHAT_HL_ROW_ATTR}]`);
+      if (canAddChatHighlightMenuRow()) {
+        if (!hlRow) {
+          const styleRows = CHAT_HL_STYLE_ROWS.map(([key, name]) => createChatHighlightMenuRow(template, key, name));
+          anchor.after(createChatHighlightMenuRow(template), ...styleRows);
+        }
+      } else {
+        hlRow?.remove();
+        popup.querySelectorAll(`[${CHAT_HL_STYLE_ATTR}]`).forEach((el) => el.remove());
+      }
+      fitChatMenuPopup(popup);
+      const ours = popup.querySelector(`[${CHAT_SCALE_ROW_ATTR}]`);
+      if (ours) fitChatScaleRowLabel(ours);
+      const hl = popup.querySelector(`[${CHAT_HL_ROW_ATTR}]`);
+      if (hl) fitChatScaleRowLabel(hl, CHAT_HL_ROW_LABELS);
+    });
+  }
+  // lucide a-large-small(사이즈 줄 아이콘, 팝업 메뉴에는 치지직 사이즈 아이콘이 없다)
+  const CHAT_SCALE_ROW_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 14h-5"/><path d="M16 16v-3.5a2.5 2.5 0 0 1 5 0V16"/><path d="M4.5 13h6"/><path d="m3 16 4.5-9 4.5 9"/></svg>';
+  function createPopupChatScaleMenuRow(template, nativeScale) {
+    const row = template.cloneNode(true);
+    // 값 있는 줄은 <button> 이다. 안에 −/+ 버튼을 넣어야 하므로 같은 클래스의 div 로 바꾼다.
+    const button = row.querySelector("button");
+    if (button) {
+      const item = document.createElement("div");
+      item.className = button.className;
+      item.setAttribute("data-cheese-chat-scale-item", "");
+      item.append(...button.childNodes);
+      button.replaceWith(item);
+    }
+    const icon = row.querySelector('[class*="_contents_"] > svg');
+    if (icon) icon.outerHTML = CHAT_SCALE_ROW_ICON;
+    const area = nativeScale.cloneNode(true);
+    area.querySelectorAll("button").forEach((b) => b.removeAttribute("disabled"));
+    row.querySelector('[class*="_value_"]')?.replaceChildren(area);
+    return createChatScaleMenuRow(row, false);
   }
   // 메뉴가 좁으면 이름을 한 줄에 들어가는 것까지 줄인다(마지막 것도 넘치면 말줄임).
   const CHAT_SCALE_ROW_LABELS = ["치즈 플래터 채팅 사이즈", "플래터 채팅 사이즈", "플래터 사이즈", "치즈 사이즈"];
@@ -22750,8 +22821,8 @@
       if (label.scrollWidth <= label.clientWidth + 0.5) return;
     }
   }
-  function createChatScaleMenuRow(nativeRow) {
-    const row = nativeRow.cloneNode(true);
+  function createChatScaleMenuRow(nativeRow, clone = true) {
+    const row = clone ? nativeRow.cloneNode(true) : nativeRow;
     row.setAttribute(CHAT_SCALE_ROW_ATTR, "");
     const label = row.querySelector('[class*="_contents_"] > span');
     if (label) label.textContent = CHAT_SCALE_ROW_LABELS[0];

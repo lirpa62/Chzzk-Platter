@@ -31,6 +31,7 @@ const fnSrc = (src, name) => {
   const classes = new Set();
   const props = new Map();
   const listeners = [];
+  let box = null; // 채팅 상자(style="--chat-scale: …"). 없으면(채팅 접힘) 저장값을 본다.
   const ctx = {
     JSON, Number,
     localStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null) },
@@ -40,6 +41,7 @@ const fnSrc = (src, name) => {
         style: { setProperty: (k, v) => props.set(k, v), removeProperty: (k) => props.delete(k) },
       },
       addEventListener: (type, fn) => listeners.push([type, fn]),
+      querySelector: (sel) => (sel === 'aside [style*="--chat-scale"]' ? box : null),
     },
     window: { addEventListener: (type, fn) => listeners.push([type, fn]) },
     setTimeout: (fn) => fn(),
@@ -74,6 +76,15 @@ const fnSrc = (src, name) => {
     assert.equal(ctx.read(), want, raw);
   }
   checks.push("저장값은 100~170, 10 단위만 치지직 배율로 본다(그 밖은 100)");
+  // 실측: 독립 채팅 팝업은 + 를 눌러도 저장하지 않고 채팅 상자의 --chat-scale 만 바꾼다.
+  store.delete("chatScale");
+  box = { style: { getPropertyValue: (k) => (k === "--chat-scale" ? "1.1" : "") } };
+  check(ctx.read() === 110, "채팅 상자의 --chat-scale 을 먼저 읽는다(팝업 채팅은 저장값이 없다)");
+  box = null;
+  store.set("chatScale", "120");
+  check(ctx.read() === 120, "채팅 상자가 없으면(채팅 접힘) 저장값을 본다");
+  check(!/!isStandaloneChatPopup\(\)/.test(fnSrc(content, "applyChatFontScale")),
+    "독립 채팅 팝업에서도 우리 배율을 쓴다(치지직 크기가 100% 가 아니면 쉰다)");
 }
 
 // ── 2) 기기 아이콘은 치지직 --chat-scale 을 물려받는다 ──────────────────────

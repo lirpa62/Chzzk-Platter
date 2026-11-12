@@ -106,8 +106,22 @@ const ensure = fnSrc("ensureChatScaleMenuRows");
 check(/text\.closest\(`\[\$\{CHAT_SCALE_ROW_ATTR\}\]`\)\) return;/.test(ensure) &&
   /!row\.nextElementSibling\?\.hasAttribute\(CHAT_SCALE_ROW_ATTR\)/.test(ensure) && /row\.after\(createChatScaleMenuRow\(row\)\)/.test(ensure),
   "치지직 줄 바로 아래에 한 줄만 넣는다");
-check(/const canAdd =\s*featureFlags\.chatScaleMenuRow !== false && !isStandaloneChatPopup\(\) && !moaHasChat\("chatFontScale"\);/.test(ensure) && /fitChatMenuPopup\(popup\);/.test(ensure),
-  "우리 배율을 안 쓰는 곳(독립 채팅 팝업 등)에는 줄을 넣지 않되, 잘림은 고친다");
+check(/const canAdd = featureFlags\.chatScaleMenuRow !== false && !moaHasChat\("chatFontScale"\);/.test(ensure) && /fitChatMenuPopup\(popup\);/.test(ensure),
+  "우리 배율을 안 쓰는 곳(모아보기가 배율을 맡을 때)에는 줄을 넣지 않되, 잘림은 고친다");
+
+// ── 3-1) 독립 채팅 팝업 메뉴(실측: '클린봇'·'채팅 규칙'만, 크기 조절은 채팅창 위쪽 _scale_ 상자) ──
+{
+  const popupFn = fnSrc("ensurePopupChatMenuRows");
+  check(/if \(!isStandaloneChatPopup\(\)\) return;/.test(popupFn) && /ensurePopupChatMenuRows\(canAdd\);/.test(ensure),
+    "독립 채팅 팝업에서만 따로 넣는다");
+  check(/row\.querySelector\('button \[class\*="_value_"\]'\)/.test(popupFn) && /createPopupChatScaleMenuRow\(template, nativeScale\)/.test(popupFn) &&
+    /createChatHighlightMenuRow\(template\)/.test(popupFn), "'클린봇'처럼 값 있는 줄을 본떠 사이즈·하이라이트 줄을 넣는다");
+  const build = fnSrc("createPopupChatScaleMenuRow");
+  check(/const item = document\.createElement\("div"\);/.test(build) && /nativeScale\.cloneNode\(true\)/.test(build) &&
+    /removeAttribute\("disabled"\)/.test(build), "줄 <button> 은 div 로 바꾸고(안에 −/+ 버튼), −/값/+ 는 위쪽 치지직 크기 상자를 복제한다");
+  check(/\[data-cheese-chat-scale-item\] \[class\*="_value_"\] > \* \{\s*position: static !important;/.test(css),
+    "복제한 크기 상자는 원래 떠 있는 상자라(position:absolute) 줄 안에서는 일반 배치(겹침 실측)");
+}
 const create = fnSrc("createChatScaleMenuRow");
 check(/nativeRow\.cloneNode\(true\)/.test(create) && /label\.textContent = CHAT_SCALE_ROW_LABELS\[0\]/.test(create), "치지직 줄을 복제해 이름만 바꾼다(치지직 클래스·모양)");
 

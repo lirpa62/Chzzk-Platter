@@ -9813,6 +9813,19 @@ html.cheese-chat-nickname-message-split
   display: none !important;
 }
 
+/* 팝업 채팅 메뉴의 사이즈 줄은 '클린봇' 줄(<button>)을 본떠 div 로 만든다. 누르는 줄이 아니므로
+   손가락 커서·눌림 배경을 끈다(−/+ 버튼은 그대로). */
+[data-cheese-chat-scale-item] {
+  cursor: default !important;
+  background: transparent !important;
+}
+/* −/값/+ 는 채팅창 위쪽 치지직 크기 상자(_wrapper_ _scale_, position:absolute; top 10px·right 40px)를
+   복제한 것이라 그대로 두면 메뉴 줄 위에 떠서 이름과 겹쳤다. 줄 안에서는 일반 배치로 둔다. */
+[data-cheese-chat-scale-item] [class*="_value_"] > * {
+  position: static !important;
+  z-index: auto !important;
+}
+
 /* 채팅 더보기 메뉴의 하이라이트 모양 줄: 하이라이트가 꺼져 있으면 숨긴다. */
 [data-cheese-chat-hl-style][data-cheese-off] {
   display: none !important;
