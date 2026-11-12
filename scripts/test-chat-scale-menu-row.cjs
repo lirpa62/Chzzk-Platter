@@ -5,6 +5,7 @@
 //    (− , _scale_text_, + _plus_)]. 라이브는 클릭 뒤 0.12초보다 늦게 그려질 때가 있었다.
 //  - 다시보기 메뉴는 style="right: 57px; min-width: 284px" 로 떠, 채팅창이 좁으면 왼쪽이 잘렸다.
 //  - 우리 줄 이름이 길어 채팅창 260px 에서 −/+ 가 팝업 밖으로 밀려났다(누르면 팝업이 닫힘).
+//  - 채팅창 최소 폭 220px(메뉴 212px, 안쪽 184px)에서는 치지직 줄도 210px 이 필요해 + 가 26px 나갔다.
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -61,8 +62,10 @@ const fnSrc = (name) => {
       getBoundingClientRect: () => popupBox,
       style: { setProperty: (k, v) => { set[k] = v; } },
     };
+    popup.hasAttribute = () => false;
+    popup.querySelectorAll = () => [];
     const ctx = { Math, parseFloat, getComputedStyle: () => ({ right: `${right}px` }) };
-    vm.runInNewContext(`${fnSrc("fitChatMenuPopup")} this.fit = fitChatMenuPopup;`, vm.createContext(ctx));
+    vm.runInNewContext(`${fnSrc("fitChatMenuPopup")}${fnSrc("compactChatMenuPopup")} this.fit = fitChatMenuPopup;`, vm.createContext(ctx));
     ctx.fit(popup);
     return set;
   };
@@ -72,6 +75,28 @@ const fnSrc = (name) => {
   check(b["min-width"] === "252px" && b["max-width"] === "252px" && b.right === "4px", "채팅창이 팝업보다 좁으면 폭을 채팅창에 맞춘다");
   const c = run({ left: 1000, right: 1400, width: 400 }, { left: 1059, right: 1343, width: 284 }, 57);
   check(Object.keys(c).length === 0, "넘치지 않으면 손대지 않는다");
+}
+
+// ── 2-1) 최소 폭에서 사이즈 버튼이 메뉴 밖으로 나가면 좁은 모양 ───────────────
+{
+  const attrsFor = (rights) => {
+    const attrs = new Set();
+    const popup = {
+      hasAttribute: (k) => attrs.has(k),
+      setAttribute: (k) => attrs.add(k),
+      getBoundingClientRect: () => ({ right: 1381 }),
+      querySelectorAll: () => rights.map((right) => ({ getBoundingClientRect: () => ({ right }) })),
+    };
+    const c = vm.createContext({});
+    vm.runInContext(`${fnSrc("compactChatMenuPopup")} this.compact = compactChatMenuPopup;`, c);
+    c.compact(popup);
+    return attrs.has("data-cheese-menu-compact");
+  };
+  check(attrsFor([1315, 1341, 1367, 1393]) === true, "220px: 치지직 + 가 메뉴 끝(1381)을 넘으면 좁은 모양");
+  check(attrsFor([1315, 1341, 1367]) === false, "버튼이 모두 안에 있으면 그대로 둔다");
+  check(/\[data-cheese-menu-compact\] \[class\*="_contents_"\] > svg \{\s*display: none !important;/.test(css) &&
+    /\[data-cheese-menu-compact\] > \[class\*="_wrapper_"\] > \* \{\s*column-gap: 10px !important;/.test(css),
+    "CSS: 좁은 모양은 줄 앞 아이콘을 숨기고 이름·값 사이를 10px 로");
 }
 
 // ── 3) 연결·모양 ──────────────────────────────────────────────────────────

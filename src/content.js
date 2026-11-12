@@ -22775,16 +22775,29 @@
     const bound = popup?.closest("aside")?.getBoundingClientRect();
     if (!bound?.width) return;
     const GAP = 4;
-    let box = popup.getBoundingClientRect();
+    const box = popup.getBoundingClientRect();
     const overflow = bound.left + GAP - box.left;
-    if (overflow <= 0) return;
-    const right = parseFloat(getComputedStyle(popup).right) || 0;
-    const room = Math.max(0, box.right + overflow - (bound.right - GAP)); // 당긴 뒤 오른쪽으로 넘는 폭
-    popup.style.setProperty("right", `${right - overflow + room}px`, "important");
-    if (room > 0) {
-      popup.style.setProperty("min-width", `${Math.max(0, bound.width - GAP * 2)}px`, "important");
-      popup.style.setProperty("max-width", `${Math.max(0, bound.width - GAP * 2)}px`, "important");
+    if (overflow > 0) {
+      const right = parseFloat(getComputedStyle(popup).right) || 0;
+      const room = Math.max(0, box.right + overflow - (bound.right - GAP)); // 당긴 뒤 오른쪽으로 넘는 폭
+      popup.style.setProperty("right", `${right - overflow + room}px`, "important");
+      if (room > 0) {
+        popup.style.setProperty("min-width", `${Math.max(0, bound.width - GAP * 2)}px`, "important");
+        popup.style.setProperty("max-width", `${Math.max(0, bound.width - GAP * 2)}px`, "important");
+      }
     }
+    compactChatMenuPopup(popup);
+  }
+  // 채팅창 최소 폭(220px → 메뉴 212px)에서는 치지직 '채팅 사이즈' 줄도 넓이가 모자라 + 가 메뉴 밖으로
+  // 26px 나갔다(실측: 안쪽 184px 에 아이콘·이름 97 + 사이 16 + −/값/+ 97). 사이즈 버튼이 메뉴 밖으로
+  // 나갈 때만 줄 앞 아이콘을 숨기고 사이 간격을 줄인다(content.css [data-cheese-menu-compact]).
+  function compactChatMenuPopup(popup) {
+    if (popup.hasAttribute("data-cheese-menu-compact")) return;
+    const edge = popup.getBoundingClientRect().right;
+    const spill = [...popup.querySelectorAll('[class*="_scale_button_"]')].some(
+      (button) => button.getBoundingClientRect().right > edge - 1,
+    );
+    if (spill) popup.setAttribute("data-cheese-menu-compact", "");
   }
 
   // ── 특수 메시지(후원·미션·구독 카드) 표식 ─────────────────────────────────────

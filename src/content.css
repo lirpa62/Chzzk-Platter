@@ -9803,6 +9803,14 @@ html.cheese-chat-nickname-message-split
 [data-cheese-chat-scale-row] [class*="_value_"] {
   flex: none;
 }
+/* 채팅창 최소 폭에서 사이즈 −/+ 가 메뉴 밖으로 나가면(content.js compactChatMenuPopup)
+   줄 앞 아이콘을 숨기고 이름·값 사이를 줄인다(치지직 줄 210px → 176px, 안쪽 184px). */
+[data-cheese-menu-compact] > [class*="_wrapper_"] > * {
+  column-gap: 10px !important;
+}
+[data-cheese-menu-compact] [class*="_contents_"] > svg {
+  display: none !important;
+}
 
 /* 투명 닉네임 구분 표시. 색·모양은 transparentNick.js 가 정한다. */
 .cheese-tnick-mark {
