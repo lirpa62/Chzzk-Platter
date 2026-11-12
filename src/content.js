@@ -22724,10 +22724,13 @@
       if (canAddChatHighlightMenuRow()) {
         if (!hlRow) {
           const scaleRow = row.nextElementSibling?.hasAttribute(CHAT_SCALE_ROW_ATTR) ? row.nextElementSibling : row;
-          scaleRow.after(createChatHighlightMenuRow(row));
+          // 하이라이트 줄 아래에 모양 줄(켜져 있을 때만 보인다).
+          const styleRows = CHAT_HL_STYLE_ROWS.map(([key, name]) => createChatHighlightMenuRow(row, key, name));
+          scaleRow.after(createChatHighlightMenuRow(row), ...styleRows);
         }
       } else {
         hlRow?.remove();
+        popup.querySelectorAll(`[${CHAT_HL_STYLE_ATTR}]`).forEach((el) => el.remove());
       }
       fitChatMenuPopup(popup);
       // 메뉴 폭·좁은 모양이 정해진 뒤에 이름 길이를 고른다.
@@ -22831,9 +22834,17 @@
   function canAddChatHighlightMenuRow() {
     return Boolean(CHAT_HIGHLIGHT_API) && !IS_MULTIVIEW_CHAT_FRAME && chatHighlightConfig?.menu !== false;
   }
-  function createChatHighlightMenuRow(nativeRow) {
+  // 하이라이트를 켜면 그 아래에 보이는 모양 줄(설정 화면의 상자 강조·왼쪽 막대·역할색 점과 같은 값).
+  const CHAT_HL_STYLE_ATTR = "data-cheese-chat-hl-style";
+  const CHAT_HL_STYLE_ROWS = [["box", "상자 강조"], ["bar", "왼쪽 막대"], ["dot", "역할색 점"]];
+  // lucide corner-down-right(하위 줄 표시)
+  const CHAT_HL_STYLE_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>';
+  // styleKey 가 없으면 하이라이트 켜고 끄기 줄, 있으면 그 모양 줄.
+  function createChatHighlightMenuRow(nativeRow, styleKey = "", styleName = "") {
     const row = nativeRow.cloneNode(true);
-    row.setAttribute(CHAT_HL_ROW_ATTR, "");
+    if (styleKey) row.setAttribute(CHAT_HL_STYLE_ATTR, styleKey);
+    else row.setAttribute(CHAT_HL_ROW_ATTR, "");
     const item = row.querySelector('[class*="_is_static_"]') || row.firstElementChild;
     if (item) {
       [...item.classList].filter((c) => c.includes("_is_static_")).forEach((c) => item.classList.remove(c));
@@ -22841,35 +22852,40 @@
       item.tabIndex = 0;
       item.addEventListener("click", (event) => {
         event.preventDefault();
-        toggleChatHighlightFromMenu();
+        toggleChatHighlightFromMenu(styleKey);
       });
       item.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        toggleChatHighlightFromMenu();
+        toggleChatHighlightFromMenu(styleKey);
       });
     }
     const icon = row.querySelector('[class*="_contents_"] > svg');
-    if (icon) icon.outerHTML = CHAT_HL_ROW_ICON;
+    if (icon) icon.outerHTML = styleKey ? CHAT_HL_STYLE_ICON : CHAT_HL_ROW_ICON;
     const label = row.querySelector('[class*="_contents_"] > span');
-    if (label) label.textContent = CHAT_HL_ROW_LABELS[0];
+    if (label) label.textContent = styleKey ? styleName : CHAT_HL_ROW_LABELS[0];
     const value = row.querySelector('[class*="_value_"]');
     value?.replaceChildren(document.createElement("strong"));
     renderChatHighlightMenuRow(row);
     return row;
   }
   function renderChatHighlightMenuRow(row) {
-    const on = chatHighlightConfig?.enabled === true;
+    const styleKey = row.getAttribute(CHAT_HL_STYLE_ATTR) || "";
+    const enabled = chatHighlightConfig?.enabled === true;
+    const on = styleKey ? enabled && chatHighlightConfig?.[styleKey] === true : enabled;
+    // 모양 줄은 하이라이트가 켜져 있을 때만 보인다(치지직 줄 클래스가 display 를 정해 hidden 대신 속성+CSS).
+    if (styleKey) row.toggleAttribute("data-cheese-off", !enabled);
     const strong = row.querySelector('[class*="_value_"] > strong');
     if (strong && strong.textContent !== (on ? "켜짐" : "꺼짐")) strong.textContent = on ? "켜짐" : "꺼짐";
     row.querySelector('[role="switch"]')?.setAttribute("aria-checked", String(on));
   }
   function renderChatHighlightMenuRows() {
-    document.querySelectorAll(`[${CHAT_HL_ROW_ATTR}]`).forEach(renderChatHighlightMenuRow);
+    document.querySelectorAll(`[${CHAT_HL_ROW_ATTR}], [${CHAT_HL_STYLE_ATTR}]`).forEach(renderChatHighlightMenuRow);
   }
-  function toggleChatHighlightFromMenu() {
+  function toggleChatHighlightFromMenu(styleKey = "") {
     if (!CHAT_HIGHLIGHT_API) return;
-    const next = { ...chatHighlightConfig, enabled: !chatHighlightConfig?.enabled };
+    const key = styleKey || "enabled";
+    const next = { ...chatHighlightConfig, [key]: !chatHighlightConfig?.[key] };
     setChatHighlightConfig(next); // 바로 보이게(저장 뒤 onChanged 가 한 번 더 맞춘다)
     try {
       chrome.storage.local.set({ [CHAT_HIGHLIGHT_KEY]: chatHighlightConfig }).catch(() => {});

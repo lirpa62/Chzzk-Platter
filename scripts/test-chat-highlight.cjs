@@ -111,8 +111,14 @@ check(cls({ role: "manager", nickname: "가상매니저" }, HL.normalizeConfig({
 
 // ── 4) CSS·연결 ───────────────────────────────────────────────────────────
 const css = read("src/content.css");
-check(/html\.cheese-hl-box:not\(\.cheese-hl-yield-box\)\s*\[data-cheese-hl\]:not\(\.chzzk-badge-moa-chat-highlight\)\s*> \[class\*="_container_"\] \{/.test(css),
+check(/html\.cheese-hl-box:not\(\.cheese-hl-yield-box\)\s*\[data-cheese-hl\]:not\(\.chzzk-badge-moa-chat-highlight\)\s*> \[class\*="_container_"\],/.test(css),
   "상자 강조: 배지 모아 챗이 있으면(페이지 표식·줄 클래스) 양보");
+// 실측(실기기): 배지 모아 챗에서 배경색·테두리 선을 모두 지워도 우리가 양보해 상자가 하나도 없었다.
+check(/html\.cheese-hl-box\.chzzk-badge-moa-no-chat-bg\.chzzk-badge-moa-no-chat-border\s*\[data-cheese-hl\]\s*> \[class\*="_container_"\],/.test(css) &&
+  /html\.cheese-hl-box\s*\[data-cheese-hl\]\.chzzk-badge-moa-chat-filtered-no-bg\.chzzk-badge-moa-chat-filtered-no-border\s*> \[class\*="_container_"\] \{\s*border: 1px solid rgb\(var\(--cheese-hl-rgb\) \/ 0\.58\) !important;/.test(css),
+  "배지 모아 챗에서 배경·테두리를 모두 지웠으면(전체·숨김·제외 줄) 우리가 그린다(그쪽 투명 처리를 !important 로 이김)");
+check(/> \[class\*="_container_"\]::before \{\s*content: "";\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*left: 0;\s*width: 4px;/.test(css),
+  "왼쪽 막대: 4px, 메시지 상자 높이 전체(헤드리스 28/28, 두 줄 48/48)");
 check(/html\.cheese-hl-bar\s*\[data-cheese-hl\]:not\(\.tbcv2-highlight\)\s*> \[class\*="_container_"\]::before \{/.test(css),
   "왼쪽 막대: 다른 확장이 마커를 그리는 줄은 양보");
 check(/html\.cheese-hl-dot\s*\[data-cheese-hl\]\s*> \[class\*="_container_"\]\s*> \[class\*="_chatting_message_"\]::before \{[^}]*var\(--chat-scale, 1\)/.test(css) &&
@@ -133,6 +139,11 @@ check(/chatHighlightController\?\.sync\(\);/.test(content) && /if \(changes\[CHA
 check(/canAddChatHighlightMenuRow\(\)/.test(content) && /chatHighlightConfig\?\.menu !== false/.test(content) &&
   /const CHAT_HL_ROW_LABELS = \["채팅 하이라이트", "하이라이트"\];/.test(content),
   "채팅 더보기 메뉴의 하이라이트 켜짐/꺼짐 줄(설정으로 끔, 좁으면 이름 줄임)");
+check(/const CHAT_HL_STYLE_ROWS = \[\["box", "상자 강조"\], \["bar", "왼쪽 막대"\], \["dot", "역할색 점"\]\];/.test(content) &&
+  /if \(styleKey\) row\.toggleAttribute\("data-cheese-off", !enabled\);/.test(content) &&
+  /const key = styleKey \|\| "enabled";/.test(content) &&
+  /\[data-cheese-chat-hl-style\]\[data-cheese-off\] \{\s*display: none !important;/.test(css),
+  "메뉴: 하이라이트를 켜면 아래에 상자 강조·왼쪽 막대·역할색 점 켜짐/꺼짐 줄이 보인다");
 
 const settingsJs = read("src/settings.js");
 const settingsHtml = read("settings.html");
