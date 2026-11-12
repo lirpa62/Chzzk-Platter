@@ -57,5 +57,18 @@ check(/Date\.now\(\) - lastLiveLatencyAt < 1500/.test(fnSrc("measureLatencyAndBu
   /measureLatencyAndBuffer\(latencyPlaceholderBuffer\)/.test(fnSrc("updateLatencyPlaceholder")),
   "지연은 1.5초 안에 잰 값을 다시 써서 플레이어 찾기를 더 자주 하지 않는다");
 
+// 멀티뷰 통합 스트림 정보: 버퍼 열(치지직 재생 통계가 있어 회선 속도·떨어진 프레임은 넣지 않는다).
+{
+  const watch = fs.readFileSync(path.join(__dirname, "..", "src/multiviewWatch.js"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "multiviewWatch.html"), "utf8");
+  check(/const bufferSec = bufferAheadSeconds\(video\);[\s\S]{0,120}bufferSec: Number\.isFinite\(bufferSec\) \? bufferSec : null,/.test(fnSrc("getStreamStatsSnapshot")),
+    "멀티뷰 칸은 스트림 정보 패널과 같은 버퍼 값을 보낸다(0초도 보냄)");
+  check(/bufferSec: num\(raw\.bufferSec\)/.test(watch) && /`<td>\$\{fmtBuffer\(st\.bufferSec\)\}<\/td>`/.test(watch) &&
+    html.includes("<th>지연</th><th>버퍼</th><th>따라잡기</th>") && /colspan="6" class="mv-stats-state"/.test(watch),
+    "멀티뷰 스트림 정보 표: 지연 옆에 버퍼 열");
+  check(/const STATS_POLL_MS = 750;/.test(watch),
+    "멀티뷰 통계는 0.75초마다(1초면 약 1초 톱니의 같은 자리만 재서 버퍼가 멈춘다)");
+}
+
 console.log(checks.map((label) => `  PASS ${label}`).join("\n"));
 console.log("전부 통과");

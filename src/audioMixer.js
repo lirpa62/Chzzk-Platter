@@ -12918,8 +12918,11 @@
       }
     } catch {}
 
+    // 버퍼(재생 위치부터 받아 둔 초)는 스트림 정보 패널·치지직 재생 통계의 Buffer 와 같은 값. 0 도 뜻이 있다.
+    const bufferSec = bufferAheadSeconds(video);
     return {
       latencySec: getLiveLatencySeconds(),
+      bufferSec: Number.isFinite(bufferSec) ? bufferSec : null,
       width: num(info?._w) || num(video?.videoWidth),
       height,
       fps: num(info?._fpsNum),

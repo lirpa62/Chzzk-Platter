@@ -6496,7 +6496,10 @@
   // ── 통합 스트림 정보 ────────────────────────────────────────────────────
   // ⚠ 부모는 통계를 계산하지 않는다. 교차 출처 iframe 안의 플레이어는 부모가
   //   들여다볼 수 없다. 각 칸에 물어보고 받은 값만 보여 준다.
-  const STATS_POLL_MS = 1000;
+  // ⚠ 1초로 두면 안 된다. 라이브 버퍼는 조각이 약 1초마다 들어오는 톱니라, 1초 간격으로 재면 톱니의
+  //   같은 자리만 재서 버퍼 열이 한 값에 멈춘다(채팅 입력창 버퍼 표시에서 실측). 0.75초면 재는 자리가
+  //   네 군데를 돌아 오르내림이 보이고, 0.5초보다 칸마다 묻는 횟수가 적다.
+  const STATS_POLL_MS = 750;
   // 이 횟수만큼 답이 없으면 '대기 중' 으로 바꾼다(옛 숫자를 계속 보여 주지 않는다).
   const STATS_STALE_TICKS = 3;
   const statsByChannel = new Map(); // channelId → { stats, updatedAt }
@@ -6716,6 +6719,8 @@
   }
 
   const fmtLatency = (v) => (Number.isFinite(v) ? `${v.toFixed(1)}초` : "-");
+  // 버퍼(재생 위치부터 받아 둔 초). 지연이 커지는데 버퍼가 0 에 가까우면 회선 문제다.
+  const fmtBuffer = (v) => (Number.isFinite(v) && v >= 0 ? `${v.toFixed(1)}초` : "-");
 
   // 이 칸의 지연을 어떻게 보여 줄지 정한다.
   //
@@ -6787,7 +6792,7 @@
         const name = `<td class="mv-stats-name">${esc(c.channelName)}</td>`;
         if (status === "ended" || status === "error") {
           const label = status === "ended" ? "방송 종료" : "오류";
-          return `<tr>${name}<td colspan="5" class="mv-stats-state">${label}</td></tr>`;
+          return `<tr>${name}<td colspan="6" class="mv-stats-state">${label}</td></tr>`;
         }
         const catchUp = `<td class="mv-stats-catch-up-state">${catchUpStatus(c, now)}</td>`;
         const entry = statsByChannel.get(c.channelId);
@@ -6795,7 +6800,7 @@
         const fresh =
           entry && now - entry.updatedAt < STATS_POLL_MS * STATS_STALE_TICKS;
         if (!fresh) {
-          return `<tr>${name}<td class="mv-stats-state">대기 중</td>${catchUp}` +
+          return `<tr>${name}<td colspan="2" class="mv-stats-state">대기 중</td>${catchUp}` +
             `<td colspan="3" class="mv-stats-state">대기 중</td></tr>`;
         }
         const st = entry.stats;
@@ -6803,6 +6808,7 @@
         return (
           `<tr>${name}` +
           `<td>${latencyText(c.channelId, st.latencySec)}</td>` +
+          `<td>${fmtBuffer(st.bufferSec)}</td>` +
           catchUp +
           `<td>${fmtRes(st.width, st.height)}</td>` +
           `<td>${fmtFps(st.fps)}</td>` +
@@ -10065,6 +10071,7 @@
       statsByChannel.set(channelId, {
         stats: {
           latencySec: num(raw.latencySec),
+          bufferSec: num(raw.bufferSec),
           width: num(raw.width),
           height: num(raw.height),
           fps: num(raw.fps),

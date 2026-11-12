@@ -4758,10 +4758,10 @@ const checks = [];
   );
 
   await test(
-    "통합 스트림 정보는 따라잡기 상태를 포함한 여섯 열을 보여 준다",
+    "통합 스트림 정보는 따라잡기 상태·버퍼를 포함한 일곱 열을 보여 준다",
     `const pop=document.getElementById('mvStatsPop');
      const heads=[...pop.querySelectorAll('thead th')].map(th=>th.textContent.trim());
-     check(heads.join(',')==='채널,지연,따라잡기,해상도,FPS,비트레이트',
+     check(heads.join(',')==='채널,지연,버퍼,따라잡기,해상도,FPS,비트레이트',
        '표 머리글이 다르다: '+heads.join(','));
      // 표 아래 설명 문구는 없앴다(표만 보여 준다).
      check(!pop.querySelector('.mv-stats-note'),'하단 안내 요소가 남아 있다');
@@ -4774,9 +4774,10 @@ const checks = [];
      // 화질 진단용으로 잠깐 뒀던 열은 남지 않아야 한다.
      check(!pop.textContent.includes('≤480p'),'정책 열이 남아 있다');
      check(!pop.querySelector('.mv-stats-broken'),'정책 깨짐 표시가 남아 있다');
-     // 종료·오류 줄의 colspan 도 열 수에 맞아야 한다(채널 뒤 데이터 열 5개).
-     const state=pop.querySelector('.mv-stats-state');
-     if(state&&state.hasAttribute('colspan'))check(state.getAttribute('colspan')==='5',
+     // 종료·오류 줄의 colspan 도 열 수에 맞아야 한다(채널 뒤 데이터 열 6개).
+     // 대기 중 줄은 지연·버퍼 두 칸(colspan 2)과 해상도·FPS·비트레이트 세 칸(colspan 3)이다.
+     const state=pop.querySelector('.mv-stats-state[colspan="6"],.mv-stats-state[colspan="5"]');
+     if(state)check(state.getAttribute('colspan')==='6',
        'colspan 이 열 수와 안 맞는다: '+state.getAttribute('colspan'));
      // 실제 화질은 해상도 열로 확인할 수 있어야 한다.
      check(pop.textContent.includes('1920×1080')||pop.textContent.includes('854×480'),
@@ -4806,7 +4807,7 @@ const checks = [];
 
   await test(
     "통계 폴링 중에 탭 복귀해도 요청이 겹치지 않는다",
-    `// 패널을 연 상태(1초 폴링)에서 복귀하면 진단 probe 를 따로 만들지 않아야 한다.
+    `// 패널을 연 상태(0.75초 폴링)에서 복귀하면 진단 probe 를 따로 만들지 않아야 한다.
      window.statsAsks=0;
      for(const f of document.querySelectorAll('.mv-cell iframe')){
        f.contentWindow.postMessage=(m)=>{
@@ -4820,8 +4821,8 @@ const checks = [];
      document.dispatchEvent(new Event('visibilitychange'));
      await wait(2500);
      const added=window.statsAsks-base;
-     // 2.5초 동안 폴링만 돌면 대략 2~3회다. probe 까지 겹치면 그보다 훨씬 많아진다.
-     check(added<=frames*4,
+     // 2.5초 동안 폴링만 돌면 대략 3~4회다. probe 까지 겹치면 그보다 훨씬 많아진다.
+     check(added<=frames*5,
        '복귀 때 요청이 겹쳤다(프레임당 '+(added/frames).toFixed(1)+'회)');
      document.getElementById('mvStatsBtn').click();
      await wait(100);`,
