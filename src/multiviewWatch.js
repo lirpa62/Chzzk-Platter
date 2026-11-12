@@ -2284,7 +2284,7 @@
     stageFit = customized ? null
       : tracks ? { kind: "frames", ratio: tracks.ratio }
         : insetTracks ? { kind: "stage", ratio: insetTracks.ratio }
-          : coreTracks ? { kind: "core", ratio: coreTracks.ratio }
+          : coreTracks ? { kind: "core", ratio: coreTracks.ratio, side }
             : null;
     if (layout.chatTop || inset) {
       const grid = layout.chatTop
@@ -2339,11 +2339,14 @@
   function fitStage() {
     const stage = $("mvStage");
     const fit = stageFit;
-    const setPadding = (value) => {
+    const setPadding = (value, coreGap = 0) => {
       // 여백을 둔 동안 채널 관리 패널은 스테이지 전체를 기준으로 뜬다(CSS .is-fitted, quickStage).
       stage.classList.toggle("is-fitted", Boolean(value));
-      if (stage.style.padding === value) return;
+      const gap = coreGap ? `${coreGap}px` : "";
+      if (stage.style.padding === value && stage.style.getPropertyValue("--mv-core-gap") === gap) return;
       stage.style.padding = value;
+      if (gap) stage.style.setProperty("--mv-core-gap", gap);
+      else stage.style.removeProperty("--mv-core-gap");
       scheduleTrackHandles();
       clampQuickSize();
     };
@@ -2380,14 +2383,21 @@
       gridH = maxH;
       gridW = gridH * fit.ratio;
     }
-    let padX = Math.max(0, Math.floor((maxW - gridW) / 2));
-    let padY = Math.max(0, Math.floor((maxH - gridH) / 2));
-    // 채팅이 옆(또는 아래)에 붙은 일반 배치는 채팅이 붙는 방향으로만 여백을 둔다. 반대 방향까지 두면
-    // 채팅이 영상 높이(너비)로 줄어든다(실측: 창이 세로로 길 때 채팅 255px, 위아래 500px 빈 자리).
-    // 그 방향의 남는 자리는 예전처럼 격자 래퍼 안에서 격자를 가운데 둔다.
-    if (fit.kind === "frames") {
-      if (fixedY) padX = 0;
-      else padY = 0;
+    const padX = Math.max(0, Math.floor((maxW - gridW) / 2));
+    const padY = Math.max(0, Math.floor((maxH - gridH) / 2));
+    // 채팅은 화면 가장자리에 붙이고 영상은 남은 칸 가운데에 둔다(양 끝 여백이면 채팅도 가장자리에서 떨어졌다).
+    //  · 채팅이 옆(또는 아래)에 붙은 일반 배치: 스테이지 여백을 두지 않는다. 격자 래퍼가 채팅을 뺀 자리
+    //    가운데에 격자를 둔다(반대 방향에 여백을 두면 채팅이 영상 높이로 줄었다 — 실측 255px).
+    //  · 채팅 위 영상: 영상 쪽 끝에 여백, 영상 열과 손잡이 사이에 같은 폭(손잡이 열을 넓히고 손잡이는 채팅 쪽에
+    //    붙는다 — multiviewLayouts chatTopStageGrid·CSS). 위아래 여백은 채팅 열과 줄을 함께 쓰므로 그대로 둔다.
+    if (fit.kind === "frames" && (fixedX || fixedY)) {
+      setPadding("");
+      return;
+    }
+    if (fit.kind === "core" && padX) {
+      const left = fit.side === "left";
+      setPadding(`${padY}px ${left ? padX : 0}px ${padY}px ${left ? 0 : padX}px`, padX);
+      return;
     }
     setPadding(padX || padY ? `${padY}px ${padX}px` : "");
   }

@@ -1196,9 +1196,12 @@
     const videoSlot = SLOTS[layout.aux];
     const left = side === "left";
     const chatWidth = "minmax(0, min(var(--mv-chat-w, 370px), 60%))";
+    // 손잡이 열. 영상 열을 남은 칸 가운데에 둘 때 영상과 손잡이 사이 빈 자리(--mv-core-gap, fitStage)만큼 넓어진다.
+    // 손잡이 자체는 6px 로 채팅 쪽에 붙는다(CSS).
+    const grip = "calc(6px + var(--mv-core-gap, 0px))";
     const columns = left
-      ? `${chatWidth} 6px ${layout.coreColumns}`
-      : `${layout.coreColumns} 6px ${chatWidth}`;
+      ? `${chatWidth} ${grip} ${layout.coreColumns}`
+      : `${layout.coreColumns} ${grip} ${chatWidth}`;
     if (layout.chatTopVideos === 2) {
       // 채팅 열: [영상 f][영상 g][손잡이][채팅]. 영상 높이 T 는 손잡이로 정하고 둘이 같다.
       // 격자 줄(칸 경계가 있는 줄만)과 채팅 열 경계가 섞여도 순서가 바뀌지 않게 T 를 묶는다.

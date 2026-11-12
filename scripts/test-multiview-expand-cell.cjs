@@ -32,9 +32,9 @@ check(L.expandedArea(L.layoutById("grid-2x2-chat-top"), "right") === "1 / 1 / -1
 check(L.LAYOUTS.filter((l) => l.chatTop).every((layout) => {
   const core = layout.areas[0].replace(/"/g, "").trim().split(/\s+/).length - 1;
   const right = L.chatTopStageGrid(layout, "right").columns;
-  // 오른쪽 채팅 Grid 의 열 수 = 격자 열 + 손잡이 + 채팅 열.
+  // 오른쪽 채팅 Grid 의 열 수 = 격자 열 + 손잡이 + 채팅 열. 손잡이 열은 영상과 손잡이 사이 빈 자리만큼 넓어진다.
   return L.expandedArea(layout, "right") === `1 / 1 / -1 / ${core + 1}` &&
-    right.endsWith("6px minmax(0, min(var(--mv-chat-w, 370px), 60%))");
+    right.endsWith("calc(6px + var(--mv-core-gap, 0px)) minmax(0, min(var(--mv-chat-w, 370px), 60%))");
 }), "채팅 위 1 모든 배치에서 격자 열 수가 맞다");
 check(L.expandedArea(L.layoutById("grid-2x2-chat-top"), "right", true) === "1 / 1 / -1 / -1",
   "채팅 위 1 에서 채팅을 접거나 분리하면 채팅 열의 영상까지 영상 영역이다");

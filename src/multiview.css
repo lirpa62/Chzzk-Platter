@@ -5434,6 +5434,13 @@ html[data-theme="dark"]
   height: auto;
   width: 6px;
 }
+/* 손잡이 열이 영상과 손잡이 사이 빈 자리만큼 넓어져도(--mv-core-gap) 손잡이는 채팅 쪽에 붙는다. */
+.mv-stage.is-chat-top-layout[data-chat-side="right"] .mv-chat-resize {
+  justify-self: end;
+}
+.mv-stage.is-chat-top-layout[data-chat-side="left"] .mv-chat-resize {
+  justify-self: start;
+}
 .mv-stage.is-chat-inset-layout .mv-chat-resize {
   display: none;
 }

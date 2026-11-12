@@ -3205,7 +3205,7 @@ const checks = [];
   // 기간 '직접 선택' 달력: 채널 관리 패널 안에서만 보이고, 달력을 눌러도 패널이 닫히지 않는다.
   // ⚠ 칸 덮개 시험(프레임 준비 신호 20초 안)보다 뒤에 둔다 — 다시보기 검색으로 바꾸면 결과를 불러오느라 시간이 걸린다.
   await test(
-    "남는 자리는 채팅과 영상을 한 덩어리로 묶은 바깥 양 끝에 모인다(칸은 16:9, 크게 보기 중에는 풀린다)",
+    "채팅은 화면 가장자리에 붙고 영상은 남은 칸 가운데에 놓인다(칸은 16:9)",
     `const stage=document.getElementById('mvStage');
      const originalId=window.__mvState.layoutId;
      const originalSide=stage.dataset.chatSide;
@@ -3226,31 +3226,31 @@ const checks = [];
          outL:left-st.left, outR:st.right-right, outT:top-st.top, outB:st.bottom-bottom,
          chatH:chat.height, gridH:bottom-top};
      };
-     // 일반 배치(아래 1)·채팅 오른쪽: 이 창(1280×800)에서는 좌우가 남는다 → 채팅+영상을 묶어 가운데.
+     // 일반 배치(아래 1)·채팅 오른쪽: 이 창(1280×800)에서는 좌우가 남는다 → 채팅은 오른쪽 끝, 영상 격자는 채팅을 뺀 자리 가운데.
      setLayout('bottom-1'); setSide('right');
      await wait(80);
      let m=measure();
-     check(m.fitted&&m.pl>0&&Math.abs(m.pl-m.pr)<=1&&m.pt===0&&m.pb===0,'좌우 바깥 여백이 같지 않다 '+JSON.stringify(m));
-     check(Math.abs(m.outL-m.outR)<=2,'채팅+영상 덩어리가 가운데가 아니다 '+JSON.stringify(m));
+     const fitBox=()=>document.getElementById('mvFramesFit').getBoundingClientRect();
+     const cellsX=()=>{const r=[...document.querySelectorAll('.mv-cell')].map(c=>c.getBoundingClientRect());return {l:Math.min(...r.map(x=>x.left)),r:Math.max(...r.map(x=>x.right))};};
+     check(!m.fitted&&m.pl===0&&m.pr===0&&m.pt===0&&m.pb===0,'옆 채팅인데 스테이지 바깥 여백이 있다(채팅이 가장자리에서 떨어진다) '+JSON.stringify(m));
+     check(m.outR<=1,'채팅이 오른쪽 가장자리에 붙지 않았다 '+JSON.stringify(m));
+     {const f=fitBox(),c=cellsX();
+      check(c.l-f.left>10&&Math.abs((c.l-f.left)-(f.right-c.r))<=2,'영상 격자가 채팅을 뺀 자리 가운데가 아니다 '+JSON.stringify({l:c.l-f.left,r:f.right-c.r}));}
      check(m.ratios.every(r=>Math.abs(r-16/9)<0.02),'칸이 16:9 가 아니다 '+m.ratios.join(','));
+     // 채팅 왼쪽도 같은 규칙(왼쪽 끝에 붙는다).
+     setSide('left');
+     await wait(80);
+     m=measure();
+     check(!m.fitted&&m.outL<=1,'왼쪽 채팅이 왼쪽 가장자리에 붙지 않았다 '+JSON.stringify(m));
      // 오른쪽 1·채팅 오른쪽: 위아래가 남는다 → 채팅은 제 높이를 지키고 여백은 격자 래퍼 안(위아래)에.
+     setSide('right');
      setLayout('right-1');
      await wait(80);
      m=measure();
      check(m.pt===0&&m.pb===0&&m.pl===0&&m.pr===0,'옆 채팅인데 위아래 바깥 여백으로 채팅이 줄었다 '+JSON.stringify(m));
      check(m.chatH>m.gridH+100&&Math.abs(m.outT-m.outB)<=2,'옆 채팅이 제 높이를 잃었거나 격자가 가운데가 아니다 '+JSON.stringify(m));
      check(m.ratios.every(r=>Math.abs(r-16/9)<0.02),'오른쪽 1 의 칸이 16:9 가 아니다 '+m.ratios.join(','));
-     setLayout('bottom-1');
-     // 크게 보기 중에는 남는 자리까지 쓰도록 여백을 푼다.
-     setSide('right');
-     await wait(60);
-     document.querySelector('.mv-cell .mv-cell-expand').click();
-     await wait(80);
-     m=measure();
-     check(!m.fitted&&m.pl===0&&m.pr===0,'크게 보기 중에도 바깥 여백이 남았다 '+JSON.stringify(m));
-     document.querySelector('.mv-cell.is-expanded .mv-cell-expand').click();
-     await wait(80);
-     check(measure().fitted,'크게 보기를 끝냈는데 바깥 여백을 다시 맞추지 않았다');
+     // 채팅 위 영상·빈 칸 채팅의 여백과 크게 보기는 채널이 셋 이상이어야 고를 수 있어 test-multiview-stage-fit.cjs 에서 본다.
      check(window.frameSrcs.length===frameBefore,'여백을 맞추며 방송을 다시 불러왔다');
      setLayout(originalId); setSide(originalSide);
      await wait(60);`,
