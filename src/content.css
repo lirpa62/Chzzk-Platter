@@ -9895,7 +9895,7 @@ html.cheese-hl-box.cheese-hl-no-border
   border-color: transparent !important;
 }
 
-/* 왼쪽 막대(4px, 메시지 상자 높이 전체). 다른 확장이 같은 자리(> :first-child::before)에
+/* 왼쪽 막대(5px, 메시지 상자 높이 전체). 다른 확장이 같은 자리(> :first-child::before)에
    마커를 그리는 줄은 양보한다. */
 html.cheese-hl-bar [data-cheese-hl]:not(.tbcv2-highlight) > [class*="_container_"] {
   position: relative;
@@ -9908,10 +9908,23 @@ html.cheese-hl-bar
   top: 0;
   bottom: 0;
   left: 0;
-  width: 4px;
+  width: 5px;
   border-radius: 2px;
   background: rgb(var(--cheese-hl-rgb));
   pointer-events: none;
+}
+/* 상자(우리 상자 강조나 배지 모아 챗 상자, 1px 테두리)가 있으면 막대가 테두리 안쪽에서 시작해
+   왼쪽으로 테두리가 비쳐 보였다. 1px 바깥으로 테두리를 덮는다. 모양은 상자 모서리에 맞추지 않고
+   막대 그대로 둔다. */
+html.cheese-hl-bar.cheese-hl-box
+  [data-cheese-hl]:not(.tbcv2-highlight)
+  > [class*="_container_"]::before,
+html.cheese-hl-bar
+  [data-cheese-hl].chzzk-badge-moa-chat-highlight:not(.tbcv2-highlight)
+  > [class*="_container_"]::before {
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
 }
 
 /* 역할색 점: 메시지 맨 앞(시간·기기 아이콘·배지보다 앞). 크기는 채팅 크기를 따른다. */

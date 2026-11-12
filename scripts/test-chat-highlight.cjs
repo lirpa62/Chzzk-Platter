@@ -117,8 +117,12 @@ check(/html\.cheese-hl-box:not\(\.cheese-hl-yield-box\)\s*\[data-cheese-hl\]:not
 check(/html\.cheese-hl-box\.chzzk-badge-moa-no-chat-bg\.chzzk-badge-moa-no-chat-border\s*\[data-cheese-hl\]\s*> \[class\*="_container_"\],/.test(css) &&
   /html\.cheese-hl-box\s*\[data-cheese-hl\]\.chzzk-badge-moa-chat-filtered-no-bg\.chzzk-badge-moa-chat-filtered-no-border\s*> \[class\*="_container_"\] \{\s*border: 1px solid rgb\(var\(--cheese-hl-rgb\) \/ 0\.58\) !important;/.test(css),
   "배지 모아 챗에서 배경·테두리를 모두 지웠으면(전체·숨김·제외 줄) 우리가 그린다(그쪽 투명 처리를 !important 로 이김)");
-check(/> \[class\*="_container_"\]::before \{\s*content: "";\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*left: 0;\s*width: 4px;/.test(css),
-  "왼쪽 막대: 4px, 메시지 상자 높이 전체(헤드리스 28/28, 두 줄 48/48)");
+check(/> \[class\*="_container_"\]::before \{\s*content: "";\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*left: 0;\s*width: 5px;/.test(css),
+  "왼쪽 막대: 5px, 메시지 상자 높이 전체(헤드리스 28/28, 두 줄 48/48)");
+// 실측(실기기): 상자 강조와 같이 켜면 막대 왼쪽으로 상자 테두리가 조금 보였다.
+check(/html\.cheese-hl-bar\.cheese-hl-box\s*\[data-cheese-hl\]:not\(\.tbcv2-highlight\)\s*> \[class\*="_container_"\]::before,\s*html\.cheese-hl-bar\s*\[data-cheese-hl\]\.chzzk-badge-moa-chat-highlight:not\(\.tbcv2-highlight\)\s*> \[class\*="_container_"\]::before \{\s*top: -1px;\s*bottom: -1px;\s*left: -1px;/.test(css),
+  "상자(우리·배지 모아 챗)가 있으면 막대가 1px 바깥에서 테두리를 덮는다");
+check(!/border-radius: 5px 1px 1px 5px/.test(css), "막대 모서리는 상자 모서리에 맞춰 깎지 않는다(막대 그대로 2px)");
 check(/html\.cheese-hl-bar\s*\[data-cheese-hl\]:not\(\.tbcv2-highlight\)\s*> \[class\*="_container_"\]::before \{/.test(css),
   "왼쪽 막대: 다른 확장이 마커를 그리는 줄은 양보");
 check(/html\.cheese-hl-dot\s*\[data-cheese-hl\]\s*> \[class\*="_container_"\]\s*> \[class\*="_chatting_message_"\]::before \{[^}]*var\(--chat-scale, 1\)/.test(css) &&
