@@ -176,7 +176,8 @@ assert.match(source, /_is_donation_.*_is_subscription_.*_is_mission_/s);
 assert.match(source, /is-message-bg-hidden:not\(\.is-special\)/);
 assert.match(source, /is-message-border-hidden/);
 assert.match(source, /data-cheese-mv-badge-special/);
-assert.match(source, /data-cheese-mv-badge-role="manager"\]:not\(\[data-cheese-mv-badge-special\]\)/);
+// 채팅 줄 하이라이트는 공용 채팅 하이라이트(chatHighlight.js·content.css)가 그린다.
+assert.doesNotMatch(source, /data-cheese-mv-badge-role="manager"\]:not\(\[data-cheese-mv-badge-special\]\)/);
 assert.doesNotMatch(source, /popover\?\.classList\.toggle\("is-(?:bg|border)-hidden"/);
 assert.match(source, /lastSeenSequence = nextMessageSequence/);
 assert.match(source, /새 채팅 없음/);
@@ -212,8 +213,7 @@ assert.match(source, /rgba\(0,199,155,\.2\)/);
 assert.match(source, /rgba\(255,166,84,\.14\)/);
 assert.match(source, /\.cheese-mv-badge-chat-row \{ border:1px solid transparent; border-radius:8px/);
 assert.match(source, /cheeseMultiviewBadgeChatHidePopupTime/);
-assert.match(source, /cheeseMultiviewBadgeChatHideChatBackground/);
-assert.match(source, /cheeseMultiviewBadgeChatHideChatBorder/);
+assert.doesNotMatch(source, /cheeseMultiviewBadgeChatHideChat(?:Background|Border)/);
 assert.match(source, /badgeSettings\.roleBadgesOnly/);
 assert.match(source, /badgeSettings\.keepPopupOpen/);
 assert.match(source, /badgeSettings\.pillGlowEnabled/);
@@ -223,8 +223,7 @@ assert.match(source, /classifyBadgeRole\(\[badge\.src, badge\.alt\]\)/);
 assert.match(source, /triggerAttention\(\)/);
 assert.match(source, /closePopover\(force = false\)/);
 assert.match(source, /is-compact/);
-assert.match(source, /cheese-mv-badge-no-chat-bg/);
-assert.match(source, /cheese-mv-badge-no-chat-border/);
+assert.doesNotMatch(source, /cheese-mv-badge-no-chat-(?:bg|border)/);
 assert.match(source, /chrome\?\.storage/);
 assert.doesNotMatch(source, /WebSocket|XMLHttpRequest|fetch\(/);
 assert.match(watch, /is-badge-\$\{role\}/);
@@ -237,8 +236,7 @@ assert.match(watch, /CheeseMultiviewBadgeChat\.createPopoverMotion\(vodBadgeChat
 assert.match(watch, /collectPillActors\(unreadEntries\)/);
 assert.match(watch, /unreadEntries = entries\.filter\(\(message\) => !vodBadgeChatSeenIds\.has\(message\.id\)\)/);
 assert.match(watch, /cheeseMultiviewBadgeChatHidePopupTime/);
-assert.match(watch, /cheeseMultiviewBadgeChatHideChatBackground/);
-assert.match(watch, /cheeseMultiviewBadgeChatHideChatBorder/);
+assert.doesNotMatch(watch, /cheeseMultiviewBadgeChatHideChat(?:Background|Border)/);
 assert.match(watch, /vodBadgeChatSettings\.roleBadgesOnly/);
 assert.match(watch, /vodBadgeChatSettings\.keepPopupOpen/);
 assert.match(watch, /vodBadgeChatSettings\.pillGlowEnabled/);
@@ -247,8 +245,7 @@ assert.match(watch, /vodBadgeChatSettings\.hidePillButton/);
 assert.match(watch, /roleBadgesOnly: vodBadgeChatSettings\.roleBadgesOnly/);
 assert.match(watch, /vodBadgeChatPill\?\.attention\(\)/);
 assert.match(watch, /closeVodBadgeChatPopover\(force = false\)/);
-assert.match(watch, /cheese-mv-badge-no-chat-bg/);
-assert.match(watch, /cheese-mv-badge-no-chat-border/);
+assert.doesNotMatch(watch, /cheese-mv-badge-no-chat-(?:bg|border)/);
 assert.match(watch, /mvVodBadgeChatResize/);
 assert.match(watch, /vodBadgeChatHeight = Math\.max\(120/);
 assert.match(watch, /vodBadgeChatResizeStart\.height \+ event\.clientY - vodBadgeChatResizeStart\.y/);
@@ -284,9 +281,10 @@ assert.match(css, /\.mv-badge-chat-resize\s*\{[\s\S]*cursor: ns-resize/);
 assert.match(css, /\.mv-badge-chat-list \.mv-vod-chat-row\.is-message-bg-hidden:not\(\.is-special\)/);
 assert.match(css, /\.mv-badge-chat-list \.mv-vod-chat-row\.is-message-border-hidden/);
 assert.doesNotMatch(css, /\.mv-badge-chat-popover\.is-(?:bg|border)-hidden/);
-assert.match(css, /\.mv-vod-chat-row\.is-badge-streamer:not\(\.is-special\)/);
-assert.match(css, /#mvVodChatList\s+\.mv-vod-chat-row:is\([\s\S]*background: transparent !important/);
-assert.match(css, /#mvVodChatList\s+\.mv-vod-chat-row:is\([\s\S]*border-color: transparent !important/);
+// 모아보기 팝업 카드는 예전 모양, 다시보기 채팅 목록은 공용 채팅 하이라이트 모양(is-hl-*).
+assert.match(css, /\.mv-badge-chat-list \.mv-vod-chat-row\.is-badge-streamer:not\(\.is-special\)/);
+assert.match(css, /#mvVodChatList\.is-hl-box\.is-hl-no-bg \.mv-vod-chat-row\[data-cheese-hl\] \{\s*background: none;/);
+assert.match(css, /#mvVodChatList\.is-hl-box\.is-hl-no-border \.mv-vod-chat-row\[data-cheese-hl\] \{\s*border-color: transparent;/);
 assert.match(css, /rgba\(94, 157, 255, 0\.18\)/);
 assert.match(css, /rgba\(34, 197, 94, 0\.2\)/);
 assert.match(css, /rgba\(255, 166, 84, 0\.14\)/);
@@ -296,8 +294,7 @@ for (const role of ["streamer", "manager", "operator", "partner"])
 for (const key of [
   "cheeseMultiviewBadgeChatButton",
   "cheeseMultiviewBadgeChatHideEmptyButton",
-  "cheeseMultiviewBadgeChatHideChatBackground",
-  "cheeseMultiviewBadgeChatHideChatBorder",
+  "cheeseMultiviewChatHighlight",
   "cheeseMultiviewBadgeChatHidePopupBackground",
   "cheeseMultiviewBadgeChatHidePopupBorder",
   "cheeseMultiviewBadgeChatHidePopupTime",
@@ -311,8 +308,7 @@ for (const key of [
 }
 for (const selector of [
   "data-multiview-badge-chat-hide-empty-button",
-  "data-multiview-badge-chat-hide-chat-background",
-  "data-multiview-badge-chat-hide-chat-border",
+  "data-multiview-chat-highlight",
   "data-multiview-badge-chat-hide-popup-background",
   "data-multiview-badge-chat-hide-popup-border",
   "data-multiview-badge-chat-hide-popup-time",
@@ -324,8 +320,8 @@ for (const selector of [
 ]) assert.ok(settingsHtml.includes(selector), `${selector} 설정 UI가 있음`);
 assert.match(settingsHtml, /aria-label="모아보기 팝업"/);
 assert.match(settingsHtml, /aria-label="채팅창 표시"/);
-assert.match(settingsHtml, /하이라이트 배경색 숨기기[\s\S]*강조 배경만 숨깁니다/);
-assert.match(settingsHtml, /하이라이트 테두리선 숨기기[\s\S]*강조 테두리만 숨깁니다/);
+assert.doesNotMatch(settingsHtml, /하이라이트 배경색 숨기기|하이라이트 테두리선 숨기기/);
+assert.match(settingsHtml, /채팅 탭의 <b>채팅 하이라이트<\/b> 설정을\s*따릅니다[\s\S]{0,400}data-multiview-chat-highlight/);
 assert.equal((settingsHtml.match(/data-new-feature="multiview-badge-chat"/g) || []).length, 2);
 assert.match(settingsHtml, /메시지 배경 숨기기[\s\S]*특수 메시지 배경은 유지됩니다/);
 assert.match(settingsHtml, /메시지 테두리 숨기기[\s\S]*각 채팅 메시지 카드의 테두리만 숨깁니다/);
@@ -344,8 +340,7 @@ const settingsKeys = settingsJs.slice(
 for (const key of [
   "cheeseMultiviewBadgeChatButton",
   "cheeseMultiviewBadgeChatHideEmptyButton",
-  "cheeseMultiviewBadgeChatHideChatBackground",
-  "cheeseMultiviewBadgeChatHideChatBorder",
+  "cheeseMultiviewChatHighlight",
   "cheeseMultiviewBadgeChatHidePopupBackground",
   "cheeseMultiviewBadgeChatHidePopupBorder",
   "cheeseMultiviewBadgeChatHidePopupTime",

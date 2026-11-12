@@ -9981,6 +9981,35 @@ html.cheese-hl-dot.cheese-hl-dot-blink
   }
 }
 
+/* 인증 마크 채팅 글자색(배지 모아 챗과 같은 값, 상자·막대·점과 상관없이). 닉네임은 투명 닉네임이
+   아님을 확인한 줄(data-cheese-hl-nick)만 칠한다 — 칠하면 투명 닉네임의 이름이 드러난다. */
+[data-cheese-hl="mark"] {
+  --cheese-hl-text: #15803d;
+}
+[data-cheese-hl="mark"][data-cheese-hl-mark="challenger"] {
+  --cheese-hl-text: #b45309;
+}
+[data-cheese-hl="mark"][data-cheese-hl-mark="official"] {
+  --cheese-hl-text: #1d4ed8;
+}
+.theme_dark [data-cheese-hl="mark"] {
+  --cheese-hl-text: #4ade80;
+}
+.theme_dark [data-cheese-hl="mark"][data-cheese-hl-mark="challenger"] {
+  --cheese-hl-text: #fbbf24;
+}
+.theme_dark [data-cheese-hl="mark"][data-cheese-hl-mark="official"] {
+  --cheese-hl-text: #60a5fa;
+}
+[data-cheese-hl="mark"][data-cheese-hl-nick]
+  button[class*="_nickname_"]
+  [class*="_nickname_"],
+[data-cheese-hl="mark"]
+  [class*="_chatting_message_"]
+  > [class*="_text_"] {
+  color: var(--cheese-hl-text) !important;
+}
+
 /* 투명 닉네임 구분 표시. 색·모양은 transparentNick.js 가 정한다. */
 .cheese-tnick-mark {
   display: inline-flex;

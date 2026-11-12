@@ -404,7 +404,9 @@
     if (rawRole.includes("streamer") || rawRole.includes("broadcaster") || rawRole.includes("owner")) roles.push("streamer");
     else if (rawRole.includes("operator") || rawRole.includes("admin") || rawRole.includes("staff")) roles.push("operator");
     else if (rawRole.includes("manager")) roles.push("manager");
-    if (CheeseVerifiedMark.kind(profile, user, userProfile, message) === "partner") roles.push("partner");
+    // 인증 마크 종류(partner/challenger/official). 채팅 하이라이트가 종류별 색으로 칠한다.
+    const mark = CheeseVerifiedMark.kind(profile, user, userProfile, message) || "";
+    if (mark === "partner") roles.push("partner");
     const titleColor = roles.includes("streamer") || roles.includes("manager") || roles.includes("operator")
       ? [profile.title, userProfile.title, user.title, message.title]
         .map((title) => normalizeColorValue(parseObject(title).color))
@@ -434,6 +436,7 @@
       text,
       type,
       roles,
+      mark,
       badges: collectBadges({ profile, user, userProfile, message, extras, streamingProperty,
         role: roles.find((role) => role !== "partner") || "" }),
       nicknameColorCode,

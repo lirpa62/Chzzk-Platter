@@ -9827,50 +9827,41 @@
             <div class="settings-group-desc settings-desc-rich">
               <ul class="settings-desc-points">
                 <li>
-                  역할 배지로 강조되는 채팅의 표시와 모아보기 버튼 동작을
+                  역할 배지 채팅의 하이라이트와 모아보기 버튼 동작을
                   설정합니다.
                 </li>
                 <li>모아보기 팝업 카드 설정과는 <b>별개</b>입니다.</li>
                 <li>
                   <b>배지 모아 챗</b> 확장 프로그램이 동작 중인 라이브
-                  채팅창에서는 그 확장에 맡기고 이 기능을 끕니다.
+                  채팅창에서는 모아보기 버튼을 그 확장에 맡기고, 하이라이트는
+                  상자 강조만 맡깁니다.
                 </li>
               </ul>
             </div>
             <ul class="settings-list">
-              <li class="settings-item">
+              <li class="settings-item" data-new-feature="multiview-chat-highlight">
                 <label>
-                  <span class="settings-item-name"
-                    >하이라이트 배경색 숨기기</span
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="멀티뷰 하이라이트 강조 배경색 테두리 방장 매니저 파트너 역할 배지"
+                    >채팅 하이라이트</span
                   >
-                  <span class="settings-item-desc"
-                    >멀티뷰 라이브·다시보기 채팅창에서 방장·매니저·운영자·파트너
-                    채팅의 강조 배경만 숨깁니다.</span
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="멀티뷰 라이브·다시보기 채팅의 역할 배지 채팅을 강조합니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >멀티뷰 라이브·다시보기 채팅에서 <b>방장·매니저·운영자·인증
+                        마크</b> 채팅을 강조합니다.</span
+                      ><span
+                        >모양(상자 강조·배경색·테두리 선·왼쪽 막대·역할색 점)과 대상
+                        역할·채팅봇 제외는 채팅 탭의 <b>채팅 하이라이트</b> 설정을
+                        따릅니다. 켜고 끄기만 여기서 따로 정합니다.</span
+                      ></span
+                    ></span
                   >
                 </label>
                 <label class="settings-switch">
-                  <input
-                    type="checkbox"
-                    data-multiview-badge-chat-hide-chat-background
-                  />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item">
-                <label>
-                  <span class="settings-item-name"
-                    >하이라이트 테두리선 숨기기</span
-                  >
-                  <span class="settings-item-desc"
-                    >멀티뷰 라이브·다시보기 채팅창에서 역할 배지 채팅에 표시되는
-                    강조 테두리만 숨깁니다.</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input
-                    type="checkbox"
-                    data-multiview-badge-chat-hide-chat-border
-                  />
+                  <input type="checkbox" data-multiview-chat-highlight />
                   <i aria-hidden="true"></i>
                 </label>
               </li>
@@ -11786,6 +11777,14 @@
                       ><span
                         >아래 <b>상자 강조·왼쪽 막대·역할색 점</b>은 함께 켤 수
                         있습니다.</span
+                      ><span
+                        >인증 마크 채팅은 모양과 상관없이 <b>닉네임·메시지 글자</b>를
+                        마크 색(파트너 초록·챌린저 금색·오피셜 파랑)으로 칠합니다.
+                        투명 닉네임은 칠하지 않습니다.</span
+                      ><span
+                        ><b>멀티뷰</b> 채팅도 이 모양·대상을 따릅니다. 멀티뷰에서
+                        켜고 끄기는 멀티뷰 설정의 <b>채팅창 표시</b>에서 따로
+                        정합니다.</span
                       ><span
                         ><b>배지 모아 챗</b>이 하이라이트를 입히는 동안에는 상자
                         강조만 그쪽에 맡깁니다(그쪽에서 배경색·테두리 선을 모두

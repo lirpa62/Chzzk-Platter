@@ -6,6 +6,8 @@
 //    하이라이트를 입히고 있으면 이것만 양보한다(그 확장은 하이라이트를 끄는 설정이 없다).
 //  - 왼쪽 막대: 메시지 상자 ::before. 다른 확장이 같은 자리에 마커를 그리는 줄(.tbcv2-highlight)은 양보.
 //  - 역할색 점: 메시지 맨 앞(시간·기기·배지보다 앞) ::before, LIVE 점처럼 깜빡일 수 있다.
+//  - 인증 마크 채팅은 모양과 상관없이 닉네임·메시지 글자를 마크 색으로 칠한다(배지 모아 챗과 같다).
+//    닉네임은 투명 닉네임이 아님을 확인한 줄(data-cheese-hl-nick)만 칠한다.
 // 역할 판정은 멀티뷰 배지 채팅(multiviewBadgeChat.js)과 같은 함수를 쓴다.
 // 설정 화면도 이 파일을 실어 값 검사(normalizeConfig)를 같이 쓴다.
 (() => {
@@ -15,6 +17,7 @@
   const ROW_SELECTOR = '[class*="_item_"]';
   const ROLE_ATTR = "data-cheese-hl";
   const MARK_ATTR = "data-cheese-hl-mark";
+  const NICK_ATTR = "data-cheese-hl-nick";
   const ROLES = Object.freeze(["streamer", "manager", "operator", "mark"]);
   const MARK_VARIANTS = Object.freeze(["partner", "challenger", "official"]);
   const DEFAULTS = Object.freeze({
@@ -116,6 +119,15 @@
         if (variant) row.setAttribute(MARK_ATTR, variant);
         else row.removeAttribute(MARK_ATTR);
       }
+      // ⚠ 닉네임을 칠하면 투명 닉네임(글자색 알파 0)의 이름이 드러난다. 칠하기 전에 한 번 재고,
+      //   칠한 뒤에는 우리 색이 계산값이 되어 다시 잴 수 없으므로 표식(.cheese-tnick-mark)만 본다.
+      let nick = false;
+      if (role === "mark") {
+        nick = row.hasAttribute(NICK_ATTR)
+          ? !row.querySelector(".cheese-tnick-mark")
+          : !isTransparentNickname(row, view);
+      }
+      if (row.hasAttribute(NICK_ATTR) !== nick) row.toggleAttribute(NICK_ATTR, nick);
     }
 
     function applyRootClasses() {
@@ -138,9 +150,10 @@
       observer?.disconnect();
       observer = null;
       watched = new WeakSet();
-      doc.querySelectorAll(`[${ROLE_ATTR}], [${MARK_ATTR}]`).forEach((row) => {
+      doc.querySelectorAll(`[${ROLE_ATTR}], [${MARK_ATTR}], [${NICK_ATTR}]`).forEach((row) => {
         row.removeAttribute(ROLE_ATTR);
         row.removeAttribute(MARK_ATTR);
+        row.removeAttribute(NICK_ATTR);
       });
       root()?.classList.remove("cheese-hl-yield-box");
     }

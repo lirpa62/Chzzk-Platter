@@ -764,8 +764,6 @@
     const badgeSettings = {
       hidePillButton: false,
       hideEmptyButton: false,
-      hideChatBackground: false,
-      hideChatBorder: false,
       hidePopupBackground: false,
       hidePopupBorder: false,
       hidePopupTime: false,
@@ -779,8 +777,6 @@
     const BADGE_SETTING_KEYS = [
       "cheeseMultiviewBadgeChatButton",
       "cheeseMultiviewBadgeChatHideEmptyButton",
-      "cheeseMultiviewBadgeChatHideChatBackground",
-      "cheeseMultiviewBadgeChatHideChatBorder",
       "cheeseMultiviewBadgeChatHidePopupBackground",
       "cheeseMultiviewBadgeChatHidePopupBorder",
       "cheeseMultiviewBadgeChatHidePopupTime",
@@ -805,12 +801,6 @@
       if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHideEmptyButton"))
         badgeSettings.hideEmptyButton =
           values.cheeseMultiviewBadgeChatHideEmptyButton === true;
-      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHideChatBackground"))
-        badgeSettings.hideChatBackground =
-          values.cheeseMultiviewBadgeChatHideChatBackground === true;
-      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHideChatBorder"))
-        badgeSettings.hideChatBorder =
-          values.cheeseMultiviewBadgeChatHideChatBorder === true;
       if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePopupBackground"))
         badgeSettings.hidePopupBackground =
           values.cheeseMultiviewBadgeChatHidePopupBackground === true;
@@ -833,14 +823,6 @@
         badgeSettings.compactPill =
           values.cheeseMultiviewBadgeChatCompactPill === true;
       if (badgeSettings.hidePillButton) badgeSettings.keepPopupOpen = false;
-      document.documentElement.classList.toggle(
-        "cheese-mv-badge-no-chat-bg",
-        badgeSettings.hideChatBackground,
-      );
-      document.documentElement.classList.toggle(
-        "cheese-mv-badge-no-chat-border",
-        badgeSettings.hideChatBorder,
-      );
       updatePopoverCount();
       updatePopoverSettings();
       if (popoverOpen) renderPopoverMessages();
@@ -878,34 +860,8 @@
 
     const style = document.createElement("style");
     style.id = "cheese-multiview-badge-chat-style";
+    // 채팅 줄 하이라이트(상자·막대·점)는 공용 채팅 하이라이트(chatHighlight.js·content.css)가 그린다.
     style.textContent =
-      `aside#aside-chatting [data-cheese-mv-badge-role] > [class*="_container_"] {` +
-      `border: 1px solid transparent !important; border-radius: 8px !important;` +
-      `transition: border-color .18s ease, background-color .18s ease !important;}` +
-      `aside#aside-chatting [data-cheese-mv-badge-role="manager"]:not([data-cheese-mv-badge-special]) > [class*="_container_"] {` +
-      `background: linear-gradient(90deg, rgba(94,157,255,.18), rgba(94,157,255,.05)) !important;` +
-      `border-color: rgba(94,157,255,.55) !important;}` +
-      `aside#aside-chatting [data-cheese-mv-badge-role="partner"]:not([data-cheese-mv-badge-special]) > [class*="_container_"] {` +
-      `background: linear-gradient(90deg, rgba(34,197,94,.2), rgba(34,197,94,.06)) !important;` +
-      `border-color: rgba(34,197,94,.58) !important;}` +
-      `aside#aside-chatting [data-cheese-mv-badge-role="streamer"]:not([data-cheese-mv-badge-special]) > [class*="_container_"],` +
-      `aside#aside-chatting [data-cheese-mv-badge-role="operator"]:not([data-cheese-mv-badge-special]) > [class*="_container_"] {` +
-      `background: linear-gradient(90deg, rgba(255,105,125,.2), rgba(255,105,125,.06)) !important;` +
-      `border-color: rgba(255,105,125,.58) !important;}` +
-      `aside#aside-chatting [data-cheese-mv-badge-role="operator"]:not([data-cheese-mv-badge-special]) > [class*="_container_"] {` +
-      `background: linear-gradient(90deg, rgba(0,199,155,.2), rgba(0,199,155,.06)) !important;` +
-      `border-color: rgba(0,199,155,.58) !important;}` +
-      `html.cheese-mv-badge-no-chat-bg aside#aside-chatting [data-cheese-mv-badge-role]:not([data-cheese-mv-badge-special]) > [class*="_container_"] {` +
-      `background: transparent !important;}` +
-      `html.cheese-mv-badge-no-chat-border aside#aside-chatting [data-cheese-mv-badge-role]:not([data-cheese-mv-badge-special]) > [class*="_container_"] {` +
-      `border-color: transparent !important;}` +
-      `aside#aside-chatting [data-cheese-mv-badge-role="partner"]:not([data-cheese-mv-badge-special]) :is([class*="_nickname_"], [class*="_text_"]) {` +
-      `color: var(--cheese-mv-badge-partner-text) !important;}` +
-      `:root { --cheese-mv-badge-partner-text: #4ade80; }` +
-      `html[data-theme="light"] { --cheese-mv-badge-partner-text: #15803d; }` +
-      `html[data-theme="light"] aside#aside-chatting [data-cheese-mv-badge-role="streamer"]:not([data-cheese-mv-badge-special]) > [class*="_container_"] {` +
-      `background: linear-gradient(90deg, rgba(255,166,84,.14), rgba(255,166,84,.035)) !important;` +
-      `border-color: rgba(255,166,84,.44) !important;}` +
       `.cheese-mv-badge-chat-heading { position:relative !important; }` +
       `.cheese-mv-badge-chat-anchor { align-items:center; display:inline-flex; position:absolute;` +
       `left:10px; top:50%; transform:translateY(-50%); z-index:1100; }` +

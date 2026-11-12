@@ -4136,7 +4136,9 @@ html.cheese-vod-local-chat-hide-bg
 .mv-badge-chat-list .mv-vod-chat-row:first-child {
   margin-top: 0;
 }
-.mv-vod-chat-row.is-badge-streamer:not(.is-special) {
+/* 모아보기 팝업 카드의 역할 강조(배지 모아 챗 모양, 팝업 카드 설정을 따른다).
+   다시보기 채팅 목록 본문은 아래 공용 채팅 하이라이트 규칙을 쓴다. */
+.mv-badge-chat-list .mv-vod-chat-row.is-badge-streamer:not(.is-special) {
   background: linear-gradient(
     90deg,
     rgba(255, 105, 125, 0.2),
@@ -4144,7 +4146,7 @@ html.cheese-vod-local-chat-hide-bg
   );
   border-color: rgba(255, 105, 125, 0.58);
 }
-.mv-vod-chat-row.is-badge-manager:not(.is-special) {
+.mv-badge-chat-list .mv-vod-chat-row.is-badge-manager:not(.is-special) {
   background: linear-gradient(
     90deg,
     rgba(94, 157, 255, 0.18),
@@ -4152,7 +4154,7 @@ html.cheese-vod-local-chat-hide-bg
   );
   border-color: rgba(94, 157, 255, 0.55);
 }
-.mv-vod-chat-row.is-badge-operator:not(.is-special) {
+.mv-badge-chat-list .mv-vod-chat-row.is-badge-operator:not(.is-special) {
   background: linear-gradient(
     90deg,
     rgba(0, 199, 155, 0.2),
@@ -4160,7 +4162,7 @@ html.cheese-vod-local-chat-hide-bg
   );
   border-color: rgba(0, 199, 155, 0.58);
 }
-.mv-vod-chat-row.is-badge-partner:not(.is-special) {
+.mv-badge-chat-list .mv-vod-chat-row.is-badge-partner:not(.is-special) {
   background: linear-gradient(
     90deg,
     rgba(34, 197, 94, 0.2),
@@ -4168,7 +4170,9 @@ html.cheese-vod-local-chat-hide-bg
   );
   border-color: rgba(34, 197, 94, 0.58);
 }
-:root[data-theme="light"] .mv-vod-chat-row.is-badge-streamer:not(.is-special) {
+:root[data-theme="light"]
+  .mv-badge-chat-list
+  .mv-vod-chat-row.is-badge-streamer:not(.is-special) {
   background: linear-gradient(
     90deg,
     rgba(255, 166, 84, 0.14),
@@ -4176,38 +4180,142 @@ html.cheese-vod-local-chat-hide-bg
   );
   border-color: rgba(255, 166, 84, 0.44);
 }
-:root.cheese-mv-badge-no-chat-bg
-  #mvVodChatList
-  .mv-vod-chat-row:is(
-    .is-badge-streamer,
-    .is-badge-manager,
-    .is-badge-operator,
-    .is-badge-partner
-  ):not(.is-special) {
-  background: transparent !important;
-}
-:root.cheese-mv-badge-no-chat-border
-  #mvVodChatList
-  .mv-vod-chat-row:is(
-    .is-badge-streamer,
-    .is-badge-manager,
-    .is-badge-operator,
-    .is-badge-partner
-  ):not(.is-special) {
-  border-color: transparent !important;
-}
-.mv-vod-chat-row.is-badge-partner:not(.is-special) .mv-vod-chat-identity strong,
-.mv-vod-chat-row.is-badge-partner:not(.is-special) .mv-vod-chat-message {
+.mv-badge-chat-list
+  .mv-vod-chat-row.is-badge-partner:not(.is-special)
+  .mv-vod-chat-identity
+  strong,
+.mv-badge-chat-list
+  .mv-vod-chat-row.is-badge-partner:not(.is-special)
+  .mv-vod-chat-message {
   color: var(--mv-badge-partner-text, #4ade80) !important;
 }
 :root[data-theme="light"]
+  .mv-badge-chat-list
   .mv-vod-chat-row.is-badge-partner:not(.is-special)
   .mv-vod-chat-identity
   strong,
 :root[data-theme="light"]
+  .mv-badge-chat-list
   .mv-vod-chat-row.is-badge-partner:not(.is-special)
   .mv-vod-chat-message {
   --mv-badge-partner-text: #15803d;
+}
+
+/* 다시보기 채팅 목록의 채팅 하이라이트(치지직 페이지의 content.css 와 같은 색·모양).
+   multiviewWatch.js 가 줄에 data-cheese-hl(역할)·data-cheese-hl-mark(인증 마크 종류)를,
+   목록에 is-hl-box·is-hl-bar·is-hl-dot 같은 모양 클래스를 단다. */
+#mvVodChatList [data-cheese-hl="streamer"] {
+  --mv-hl-rgb: 255 105 125;
+}
+#mvVodChatList [data-cheese-hl="manager"] {
+  --mv-hl-rgb: 94 157 255;
+}
+#mvVodChatList [data-cheese-hl="operator"] {
+  --mv-hl-rgb: 0 199 155;
+}
+#mvVodChatList [data-cheese-hl="mark"] {
+  --mv-hl-rgb: 34 197 94;
+  --mv-hl-text: #4ade80;
+}
+#mvVodChatList [data-cheese-hl="mark"][data-cheese-hl-mark="challenger"] {
+  --mv-hl-rgb: 251 191 36;
+  --mv-hl-text: #fbbf24;
+}
+#mvVodChatList [data-cheese-hl="mark"][data-cheese-hl-mark="official"] {
+  --mv-hl-rgb: 96 165 250;
+  --mv-hl-text: #60a5fa;
+}
+:root[data-theme="light"] #mvVodChatList [data-cheese-hl="streamer"] {
+  --mv-hl-rgb: 255 166 84;
+}
+:root[data-theme="light"] #mvVodChatList [data-cheese-hl="mark"] {
+  --mv-hl-text: #15803d;
+}
+:root[data-theme="light"]
+  #mvVodChatList
+  [data-cheese-hl="mark"][data-cheese-hl-mark="challenger"] {
+  --mv-hl-rgb: 217 119 6;
+  --mv-hl-text: #b45309;
+}
+:root[data-theme="light"]
+  #mvVodChatList
+  [data-cheese-hl="mark"][data-cheese-hl-mark="official"] {
+  --mv-hl-rgb: 37 99 235;
+  --mv-hl-text: #1d4ed8;
+}
+#mvVodChatList.is-hl-box .mv-vod-chat-row[data-cheese-hl] {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--mv-hl-rgb) / 0.2),
+    rgb(var(--mv-hl-rgb) / 0.06)
+  );
+  border-color: rgb(var(--mv-hl-rgb) / 0.58);
+}
+#mvVodChatList.is-hl-box.is-hl-no-bg .mv-vod-chat-row[data-cheese-hl] {
+  background: none;
+}
+#mvVodChatList.is-hl-box.is-hl-no-border .mv-vod-chat-row[data-cheese-hl] {
+  border-color: transparent;
+}
+/* 왼쪽 막대(5px, 줄 높이 전체). 줄 테두리(1px, 평소 투명)까지 덮고, 글자가 막대에 붙지 않게
+   왼쪽 여백을 넓힌다. */
+#mvVodChatList.is-hl-bar .mv-vod-chat-row[data-cheese-hl] {
+  padding-left: 9px;
+  position: relative;
+}
+#mvVodChatList.is-hl-bar .mv-vod-chat-row[data-cheese-hl]::before {
+  background: rgb(var(--mv-hl-rgb));
+  border-radius: 2px;
+  bottom: -1px;
+  content: "";
+  left: -1px;
+  pointer-events: none;
+  position: absolute;
+  top: -1px;
+  width: 5px;
+}
+/* 역할색 점: 줄 맨 앞(시간·배지보다 앞). 크기는 채팅 크기를 따른다. */
+#mvVodChatList.is-hl-dot .mv-vod-chat-row[data-cheese-hl] .mv-vod-chat-inline::before {
+  background: rgb(var(--mv-hl-rgb));
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px rgb(var(--mv-hl-rgb) / 0.22);
+  content: "";
+  display: inline-block;
+  height: calc(7px * var(--mv-vod-chat-scale, 1));
+  margin-right: calc(5px * var(--mv-vod-chat-scale, 1));
+  position: relative;
+  top: -1px;
+  vertical-align: middle;
+  width: calc(7px * var(--mv-vod-chat-scale, 1));
+}
+#mvVodChatList.is-hl-dot.is-hl-dot-blink
+  .mv-vod-chat-row[data-cheese-hl]
+  .mv-vod-chat-inline::before {
+  animation: mv-hl-dot-blink 1.6s ease-in-out infinite;
+}
+@keyframes mv-hl-dot-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #mvVodChatList.is-hl-dot.is-hl-dot-blink
+    .mv-vod-chat-row[data-cheese-hl]
+    .mv-vod-chat-inline::before {
+    animation: none;
+  }
+}
+/* 인증 마크 채팅 글자색(모양과 상관없이). 투명 닉네임 줄은 data-cheese-hl-nick 이 없어 닉네임을 칠하지 않는다. */
+#mvVodChatList
+  .mv-vod-chat-row[data-cheese-hl="mark"][data-cheese-hl-nick]
+  .mv-vod-chat-identity
+  strong,
+#mvVodChatList .mv-vod-chat-row[data-cheese-hl="mark"] .mv-vod-chat-message {
+  color: var(--mv-hl-text) !important;
 }
 .mv-vod-chat-inline {
   display: block;

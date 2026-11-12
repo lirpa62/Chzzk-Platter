@@ -7,6 +7,9 @@
 //  - 치지직 채팅 줄 구조: _item_ > _container_ > _chatting_message_(padding 4px 6px). 가상 요소는 비어 있다.
 //  - 매니저 배지를 단 채팅봇은 다시보기 '제외할 봇' 목록으로 가린다. 투명 닉네임은 이름을 읽지 않는다.
 // 헤드리스(라이브 채팅 목록에 지어낸 줄 삽입): 역할마다 색이 맞고, 기본 봇 이름의 매니저 줄은 빠졌다.
+//  - 배지 모아 챗은 인증 마크 채팅의 닉네임·메시지 글자를 마크 색으로 칠한다(배경·테두리를 지워도) → 같게 한다.
+//    닉네임을 칠하면 투명 닉네임 이름이 드러나므로 투명 닉네임이 아님을 확인한 줄만 칠한다.
+//  - 멀티뷰 채팅(라이브 칸·다시보기 목록)도 모양·대상은 이 설정, 켜고 끄기는 멀티뷰 스위치(기본 켬).
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -85,6 +88,8 @@ check(cls({ role: "manager", nickname: "가상매니저" }, HL.normalizeConfig({
     getAttribute: (k) => attrs.get(k) ?? null,
     setAttribute: (k, v) => attrs.set(k, v),
     removeAttribute: (k) => attrs.delete(k),
+    hasAttribute: (k) => attrs.has(k),
+    toggleAttribute: (k, on) => (on ? attrs.set(k, "") : attrs.delete(k)),
   };
   let observed = 0;
   const aside = { querySelectorAll: () => [rowEl] };
@@ -107,6 +112,50 @@ check(cls({ role: "manager", nickname: "가상매니저" }, HL.normalizeConfig({
     !classes.has("cheese-hl-dot-blink") && !classes.has("cheese-hl-no-bg"), "켠 모양만 <html> 클래스로 건다");
   ctl.configure({ enabled: false }, []);
   check(attrs.size === 0 && !classes.has("cheese-hl-box"), "끄면 표식과 클래스를 걷는다");
+}
+
+// ── 3-1) 인증 마크 줄: 닉네임 글자색 표식(data-cheese-hl-nick)은 투명 닉네임이 아닐 때만 ──────
+{
+  function markController(opts) {
+    const attrs = new Map();
+    const state = { ...opts };
+    const base = fakeRow({ role: "partner", mark: "partner", nickname: "가상파트너" });
+    const rowEl = {
+      ...base,
+      querySelector(sel) {
+        if (sel === ".cheese-tnick-mark") return state.tnick ? {} : null;
+        if (sel.endsWith('[class*="_nickname_"]')) return { color: state.color };
+        return base.querySelector(sel);
+      },
+      getAttribute: (k) => attrs.get(k) ?? null,
+      setAttribute: (k, v) => attrs.set(k, v),
+      removeAttribute: (k) => attrs.delete(k),
+      hasAttribute: (k) => attrs.has(k),
+      toggleAttribute: (k, on) => (on ? attrs.set(k, "") : attrs.delete(k)),
+    };
+    const aside = { querySelectorAll: () => [rowEl] };
+    const doc = {
+      documentElement: { classList: { toggle() {}, remove() {} } },
+      querySelector: () => null,
+      querySelectorAll: (sel) => (sel.startsWith("aside#aside-chatting, aside#vod-aside") ? [aside] : [rowEl]),
+    };
+    const ctl = HL.createController({ document: doc, view: { ...view, MutationObserver: class { observe() {} disconnect() {} } }, badgeApi });
+    return { ctl, attrs, state };
+  }
+  const plain = markController({ color: "rgb(120, 170, 220)" });
+  plain.ctl.configure({ enabled: true }, []);
+  check(plain.attrs.get("data-cheese-hl") === "mark" && plain.attrs.has("data-cheese-hl-nick"), "인증 마크 줄은 닉네임도 칠한다");
+  // 우리 색이 칠해진 뒤에는 계산값이 바뀌어 다시 잴 수 없다 → 표식만 본다.
+  plain.state.color = "rgba(0, 0, 0, 0)";
+  plain.ctl.configure({ enabled: true }, []);
+  check(plain.attrs.has("data-cheese-hl-nick"), "한 번 확인한 줄은 계산값이 바뀌어도 그대로");
+  plain.state.tnick = true;
+  plain.ctl.configure({ enabled: true }, []);
+  check(!plain.attrs.has("data-cheese-hl-nick"), "투명 닉네임 표식이 붙으면 닉네임 색을 걷는다");
+  const clear = markController({ color: "rgba(10, 20, 30, 0)" });
+  clear.ctl.configure({ enabled: true }, []);
+  check(clear.attrs.get("data-cheese-hl") === "mark" && !clear.attrs.has("data-cheese-hl-nick"),
+    "투명 닉네임(글자색 알파 0)은 닉네임을 칠하지 않는다(메시지 글자만)");
 }
 
 // ── 4) CSS·연결 ───────────────────────────────────────────────────────────
@@ -135,8 +184,37 @@ const manifest = read("manifest.json");
 check(/"src\/multiviewBadgeChat\.js",[\s\S]*"src\/chatHighlight\.js",\s*"src\/content\.js"/.test(manifest), "content.js 앞에 싣는다(역할 판정 모듈 뒤)");
 check(/roleSignals,\s*isSpecialMessageRow,/.test(read("src/multiviewBadgeChat.js")), "멀티뷰 배지 채팅의 판정 함수를 내보낸다");
 const content = read("src/content.js");
-check(/if \(!CHAT_HIGHLIGHT_API \|\| !badgeApi\?\.roleSignals \|\| IS_MULTIVIEW_CHAT_FRAME\) return;/.test(content),
-  "멀티뷰 채팅 칸은 그쪽 하이라이터가 맡는다");
+check(/if \(!CHAT_HIGHLIGHT_API \|\| !badgeApi\?\.roleSignals\) return;/.test(content) &&
+  /IS_MULTIVIEW_CHAT_FRAME\s*\? \{ \.\.\.chatHighlightConfig, enabled: multiviewChatHighlightOn \}/.test(content) &&
+  /multiviewChatHighlightOn = data\?\.\[MULTIVIEW_CHAT_HIGHLIGHT_KEY\] !== false;/.test(content) &&
+  /if \(changes\[MULTIVIEW_CHAT_HIGHLIGHT_KEY\]\) \{[\s\S]{0,200}if \(IS_MULTIVIEW_CHAT_FRAME\) applyChatHighlight\(\);/.test(content),
+  "멀티뷰 채팅 칸: 모양·대상은 공용 설정, 켜고 끄기는 멀티뷰 스위치(기본 켬)");
+check(/canAddChatHighlightMenuRow\(\) \{\s*return Boolean\(CHAT_HIGHLIGHT_API\) && !IS_MULTIVIEW_CHAT_FRAME/.test(content),
+  "멀티뷰 채팅 칸에는 메뉴 줄을 넣지 않는다(공용 켜기 스위치를 바꾸게 되므로)");
+check(/\[data-cheese-hl="mark"\]\[data-cheese-hl-nick\]\s*button\[class\*="_nickname_"\]\s*\[class\*="_nickname_"\],\s*\[data-cheese-hl="mark"\]\s*\[class\*="_chatting_message_"\]\s*> \[class\*="_text_"\] \{\s*color: var\(--cheese-hl-text\) !important;/.test(css) &&
+  /\.theme_dark \[data-cheese-hl="mark"\]\[data-cheese-hl-mark="challenger"\] \{\s*--cheese-hl-text: #fbbf24;/.test(css) &&
+  /\[data-cheese-hl="mark"\]\[data-cheese-hl-mark="official"\] \{\s*--cheese-hl-text: #1d4ed8;/.test(css),
+  "인증 마크 글자색: 배지 모아 챗과 같은 색, 닉네임은 확인한 줄만");
+
+const badgeChat = read("src/multiviewBadgeChat.js");
+check(!/data-cheese-mv-badge-role="manager"\]:not/.test(badgeChat) && !/HideChatBackground|no-chat-bg/.test(badgeChat),
+  "멀티뷰 라이브 칸의 예전 상자 강조·배경/테두리 숨김은 없앴다(공용이 그린다)");
+const watch = read("src/multiviewWatch.js");
+check(/const VOD_HIGHLIGHT_KEYS = \["cheeseChatHighlight", "cheeseMultiviewChatHighlight", "cheeseVodRoleChatBots"\];/.test(watch) &&
+  /function vodHighlightFor\(message\)/.test(watch) &&
+  /renderVodChatRow\(message, vodChatTimeMode, vodChatShowTime, \{ highlight: true \}\)/.test(watch) &&
+  /hl\.role === "mark" && !message\.transparentNick \? " data-cheese-hl-nick"/.test(watch) &&
+  /\$\{vodHighlightRevision\}/.test(watch),
+  "멀티뷰 다시보기 채팅: 목록 본문 줄에만 역할 표식, 설정이 바뀌면 다시 그린다");
+check(/const mark = CheeseVerifiedMark\.kind\(profile, user, userProfile, message\) \|\| "";/.test(read("src/multiviewVodChat.js")),
+  "다시보기 채팅은 인증 마크 종류를 메시지에 담는다");
+const mvCss = read("src/multiview.css");
+check(/#mvVodChatList\.is-hl-box \.mv-vod-chat-row\[data-cheese-hl\]/.test(mvCss) &&
+  /#mvVodChatList\.is-hl-bar \.mv-vod-chat-row\[data-cheese-hl\]::before/.test(mvCss) &&
+  /#mvVodChatList\.is-hl-dot \.mv-vod-chat-row\[data-cheese-hl\] \.mv-vod-chat-inline::before/.test(mvCss) &&
+  /\.mv-badge-chat-list \.mv-vod-chat-row\.is-badge-manager:not\(\.is-special\)/.test(mvCss) &&
+  !/^\.mv-vod-chat-row\.is-badge-manager/m.test(mvCss),
+  "멀티뷰 CSS: 목록은 공용 모양, 모아보기 팝업 카드는 예전 모양 그대로");
 check(/chatHighlightController\?\.sync\(\);/.test(content) && /if \(changes\[CHAT_HIGHLIGHT_KEY\]\) \{\s*setChatHighlightConfig/.test(content) &&
   /if \(chatHighlightController\) applyChatHighlight\(\); \/\/ 채팅 하이라이트도 같은 봇 목록을 쓴다/.test(content),
   "새 채팅창에 붙이고, 설정·봇 목록이 바뀌면 다시 적용한다");
@@ -151,6 +229,12 @@ check(/const CHAT_HL_STYLE_ROWS = \[\["box", "상자 강조"\], \["bar", "왼쪽
 
 const settingsJs = read("src/settings.js");
 const settingsHtml = read("settings.html");
+check(/"cheeseMultiviewChatHighlight",/.test(settingsJs.slice(settingsJs.indexOf("const SETTINGS_STORAGE_KEYS"), settingsJs.indexOf("];", settingsJs.indexOf("const SETTINGS_STORAGE_KEYS")))) &&
+  /\["\[data-multiview-chat-highlight\]", "cheeseMultiviewChatHighlight", true\]/.test(settingsJs) &&
+  /key === "cheeseMultiviewChatHighlight"\) \{\s*return typeof value === "boolean"/.test(settingsJs) &&
+  settingsHtml.includes('<input type="checkbox" data-multiview-chat-highlight />') &&
+  !/data-multiview-badge-chat-hide-chat-(background|border)/.test(settingsHtml),
+  "멀티뷰 설정: 배경색·테두리 숨기기 두 줄 대신 채팅 하이라이트 켜기(기본 켬)");
 check(/"cheeseChatHighlight",/.test(settingsJs.slice(settingsJs.indexOf("const SETTINGS_STORAGE_KEYS"), settingsJs.indexOf("];", settingsJs.indexOf("const SETTINGS_STORAGE_KEYS")))) &&
   /if \(key === "cheeseChatHighlight"\) \{[\s\S]{0,200}CheeseChatHighlight\.normalizeConfig\(value\)/.test(settingsJs),
   "설정 내보내기·불러오기에 들어가고 같은 값 검사를 쓴다");

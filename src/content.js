@@ -22876,17 +22876,24 @@
   }
 
   // ── 채팅 하이라이트(src/chatHighlight.js) ────────────────────────────────────
-  // 역할 판정은 multiviewBadgeChat.js 와 같은 함수. 멀티뷰 채팅 칸은 그쪽 하이라이터가 따로 맡는다.
+  // 역할 판정은 multiviewBadgeChat.js 와 같은 함수.
   // 매니저 배지 채팅봇은 다시보기 '제외할 봇' 목록(vodRoleChatBots)으로 가린다.
+  // 멀티뷰 채팅 칸도 모양·대상 역할·봇은 이 설정을 따르고, 켜고 끄기만 멀티뷰 스위치
+  // (cheeseMultiviewChatHighlight, 기본 켬)를 따른다. 멀티뷰 다시보기 채팅(multiviewWatch.js)도 같다.
   const CHAT_HIGHLIGHT_KEY = "cheeseChatHighlight";
+  const MULTIVIEW_CHAT_HIGHLIGHT_KEY = "cheeseMultiviewChatHighlight";
   const CHAT_HIGHLIGHT_API = globalThis.CheeseChatHighlight || null;
   let chatHighlightConfig = CHAT_HIGHLIGHT_API?.normalizeConfig(null) || null;
+  let multiviewChatHighlightOn = true;
   let chatHighlightController = null;
   function applyChatHighlight() {
     const badgeApi = globalThis.CheeseMultiviewBadgeChat;
-    if (!CHAT_HIGHLIGHT_API || !badgeApi?.roleSignals || IS_MULTIVIEW_CHAT_FRAME) return;
+    if (!CHAT_HIGHLIGHT_API || !badgeApi?.roleSignals) return;
     chatHighlightController ||= CHAT_HIGHLIGHT_API.createController({ badgeApi });
-    chatHighlightController.configure(chatHighlightConfig, vodRoleChatBots);
+    const config = IS_MULTIVIEW_CHAT_FRAME
+      ? { ...chatHighlightConfig, enabled: multiviewChatHighlightOn }
+      : chatHighlightConfig;
+    chatHighlightController.configure(config, vodRoleChatBots);
     renderChatHighlightMenuRows();
   }
   function setChatHighlightConfig(value) {
@@ -57063,6 +57070,7 @@ html.cheese-sidebar-resizing div#layout-body {
     CHAT_FONT_SCALE_KEY,
     CHAT_FONT_SCALE_SPECIAL_KEY,
     CHAT_HIGHLIGHT_KEY,
+    MULTIVIEW_CHAT_HIGHLIGHT_KEY,
     CHAT_TIME_FORMAT_KEY,
     CHAT_TIME_SIZE_KEY,
     CHAT_TIME_COLORS_KEY,
@@ -57377,8 +57385,9 @@ html.cheese-sidebar-resizing div#layout-body {
       ensurePlayerCompactObservers();
       chatFontScaleValue = normalizeChatFontScale(data?.[CHAT_FONT_SCALE_KEY]);
       chatFontScaleSpecial = data?.[CHAT_FONT_SCALE_SPECIAL_KEY] === true;
+      multiviewChatHighlightOn = data?.[MULTIVIEW_CHAT_HIGHLIGHT_KEY] !== false;
       setChatHighlightConfig(data?.[CHAT_HIGHLIGHT_KEY]);
-      chatTimeFormat = normalizeChatTimeFormat(data?.[CHAT_TIME_FORMAT_KEY]);
+      chatTimeFormat =normalizeChatTimeFormat(data?.[CHAT_TIME_FORMAT_KEY]);
       chatTimeSize = normalizeChatTimeSize(data?.[CHAT_TIME_SIZE_KEY]);
       applyChatTimeSize();
       chatTimeColors = normalizeChatTimeColors(data?.[CHAT_TIME_COLORS_KEY]);
@@ -57812,6 +57821,10 @@ html.cheese-sidebar-resizing div#layout-body {
           changes[CHAT_FONT_SCALE_KEY].newValue,
         );
         applyChatTweaks(); // 폰트 배율 변경 → 전체 재적용(옵저버 가동 포함)
+      }
+      if (changes[MULTIVIEW_CHAT_HIGHLIGHT_KEY]) {
+        multiviewChatHighlightOn = changes[MULTIVIEW_CHAT_HIGHLIGHT_KEY].newValue !== false;
+        if (IS_MULTIVIEW_CHAT_FRAME) applyChatHighlight();
       }
       if (changes[CHAT_HIGHLIGHT_KEY]) {
         setChatHighlightConfig(changes[CHAT_HIGHLIGHT_KEY].newValue);

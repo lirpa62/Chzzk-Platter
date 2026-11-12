@@ -207,8 +207,7 @@
     "cheeseMultiviewVodRoleChat",
     "cheeseMultiviewBadgeChatButton",
     "cheeseMultiviewBadgeChatHideEmptyButton",
-    "cheeseMultiviewBadgeChatHideChatBackground",
-    "cheeseMultiviewBadgeChatHideChatBorder",
+    "cheeseMultiviewChatHighlight",
     "cheeseMultiviewBadgeChatHidePopupBackground",
     "cheeseMultiviewBadgeChatHidePopupBorder",
     "cheeseMultiviewBadgeChatHidePopupTime",
@@ -5677,8 +5676,8 @@
     ["[data-multiview-vod-chat-graph]", "cheeseMultiviewVodChatGraph", false],
     ["[data-multiview-vod-role-chat]", "cheeseMultiviewVodRoleChat", false],
     ["[data-multiview-badge-chat-hide-empty-button]", "cheeseMultiviewBadgeChatHideEmptyButton", false],
-    ["[data-multiview-badge-chat-hide-chat-background]", "cheeseMultiviewBadgeChatHideChatBackground", false],
-    ["[data-multiview-badge-chat-hide-chat-border]", "cheeseMultiviewBadgeChatHideChatBorder", false],
+    // 멀티뷰 채팅 하이라이트 켜기(기본 켬). 모양·대상 역할은 공용 채팅 하이라이트(cheeseChatHighlight)를 따른다.
+    ["[data-multiview-chat-highlight]", "cheeseMultiviewChatHighlight", true],
     ["[data-multiview-badge-chat-hide-popup-background]", "cheeseMultiviewBadgeChatHidePopupBackground", false],
     ["[data-multiview-badge-chat-hide-popup-border]", "cheeseMultiviewBadgeChatHidePopupBorder", false],
     ["[data-multiview-badge-chat-hide-popup-time]", "cheeseMultiviewBadgeChatHidePopupTime", false],
@@ -11293,6 +11292,9 @@
       return CheeseChatHighlight.normalizeConfig(value);
     }
     if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly") {
+      return typeof value === "boolean" ? value : undefined;
+    }
+    if (key === "cheeseMultiviewChatHighlight") {
       return typeof value === "boolean" ? value : undefined;
     }
     if (key === MULTIVIEW_CHAT_SIZE_KEY) {
