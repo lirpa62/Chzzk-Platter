@@ -1367,6 +1367,8 @@
     "chzzkPlaylistPanel",
     // 채팅 입력창 지연 표시의 버퍼 함께 표시(지연 표시를 켜면 버퍼도 나오는 게 기본).
     "chatInputLatencyBuffer",
+    // 채팅 더보기 메뉴의 '치즈 플래터 채팅 사이즈' 줄(기본 켬).
+    "chatScaleMenuRow",
     "sbFollowFavEnabled",
     "sbFollowGroupEnabled",
     // 즐겨찾기 버튼을 둘 페이지. 부모를 켜면 네 곳 모두가 기본이다.

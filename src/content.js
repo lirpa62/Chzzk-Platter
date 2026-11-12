@@ -741,6 +741,8 @@
     "chzzkPlaylistPanel",
     // 채팅 입력창 지연 표시에 버퍼를 붙이는 하위 옵션. 지연 표시를 켜면 버퍼도 함께 나오는 게 기본.
     "chatInputLatencyBuffer",
+    // 치지직 채팅 더보기 메뉴의 '치즈 플래터 채팅 사이즈' 줄. 켬이 기본.
+    "chatScaleMenuRow",
     "sbFollowFavEnabled",
     "sbFollowGroupEnabled",
     // '즐겨찾기 버튼 추가'의 페이지별 하위 옵션. 부모를 켜면 예전처럼 네 곳 모두
@@ -2118,6 +2120,7 @@
     chatHideInputPlaceholder: false, // 라이브 채팅 입력창의 '채팅을 입력해주세요 (J)' 안내 문구 숨김
     chatInputLatencyPlaceholder: false, // └ 숨긴 안내 문구 자리에 라이브 지연 표시(audioMixer.js)
     chatInputLatencyBuffer: true, //   └ 지연 옆에 버퍼도 함께 표시(FEATURE_DEFAULT_TRUE)
+    chatScaleMenuRow: true, // 채팅 더보기 메뉴에 '치즈 플래터 채팅 사이즈' 줄(FEATURE_DEFAULT_TRUE)
     chatViewerCount: false, // 채팅 입력창 후원 도구 줄 앞에 현재 시청자 수
     chatHideDonation: false, // 채팅 스트림의 후원(치즈) 메시지 숨김
     chatHideSubscription: false, // 채팅 스트림의 구독 메시지 숨김
@@ -22702,8 +22705,10 @@
     return Math.round(normalizeChatFontScale(chatFontScaleValue) * 100);
   }
   function ensureChatScaleMenuRows() {
-    // 독립 채팅 팝업·모아보기가 배율을 맡을 때는 우리 배율을 쓰지 않으므로 줄을 넣지 않는다.
-    const canAdd = !isStandaloneChatPopup() && !moaHasChat("chatFontScale");
+    // 설정에서 껐거나, 독립 채팅 팝업·모아보기가 배율을 맡을 때(우리 배율을 쓰지 않음)는 줄을 넣지 않는다.
+    const canAdd =
+      featureFlags.chatScaleMenuRow !== false && !isStandaloneChatPopup() && !moaHasChat("chatFontScale");
+    if (!canAdd) document.querySelectorAll(`[${CHAT_SCALE_ROW_ATTR}]`).forEach((row) => row.remove());
     document.querySelectorAll('[class*="_scale_text_"]').forEach((text) => {
       if (text.closest(`[${CHAT_SCALE_ROW_ATTR}]`)) return;
       const item = text.closest('[class*="_is_static_"]');
@@ -22713,13 +22718,26 @@
         row.after(createChatScaleMenuRow(row));
       }
       fitChatMenuPopup(row.parentElement);
+      // 메뉴 폭·좁은 모양이 정해진 뒤에 이름 길이를 고른다.
+      const ours = row.nextElementSibling;
+      if (ours?.hasAttribute(CHAT_SCALE_ROW_ATTR)) fitChatScaleRowLabel(ours);
     });
+  }
+  // 메뉴가 좁으면 이름을 한 줄에 들어가는 것까지 줄인다(마지막 것도 넘치면 말줄임).
+  const CHAT_SCALE_ROW_LABELS = ["치즈 플래터 채팅 사이즈", "플래터 채팅 사이즈", "플래터 사이즈", "치즈 사이즈"];
+  function fitChatScaleRowLabel(row) {
+    const label = row.querySelector('[class*="_contents_"] > span');
+    if (!label) return;
+    for (const name of CHAT_SCALE_ROW_LABELS) {
+      if (label.textContent !== name) label.textContent = name;
+      if (label.scrollWidth <= label.clientWidth + 0.5) return;
+    }
   }
   function createChatScaleMenuRow(nativeRow) {
     const row = nativeRow.cloneNode(true);
     row.setAttribute(CHAT_SCALE_ROW_ATTR, "");
     const label = row.querySelector('[class*="_contents_"] > span');
-    if (label) label.textContent = "치즈 플래터 채팅 사이즈";
+    if (label) label.textContent = CHAT_SCALE_ROW_LABELS[0];
     const text = row.querySelector('[class*="_scale_text_"]');
     text?.removeAttribute("aria-live"); // 값은 버튼 이름표로 알린다(치지직 문구와 겹쳐 읽히지 않게)
     const [minus, plus] = row.querySelectorAll('[class*="_scale_button_"]');
