@@ -2284,8 +2284,12 @@
     { id: 3, name: "이벤트" },
     { id: 16, name: "콘텐츠 제작 지원" },
     { id: 18, name: "EWC" },
-    { id: 19, name: "싱드컵🎶" },
+    { id: 19, name: "Muzzk🎶" },
   ];
+  // 보드 이름은 라운지 글 응답(feeds[].board.boardName)에서 받은 것을 쓰고, 아직 모르면(받기 전·글이 없는 보드)
+  // 위 LOUNGE_TABS 이름을 쓴다. 치지직이 보드 이름을 바꿔도(실측: 19번 '싱드컵🎶' → 'Muzzk 🎶') 따라간다.
+  let loungeBoardNames = {}; // { boardId: boardName }
+  const loungeTabName = (tab) => loungeBoardNames[tab.id] || tab.name;
   let loungeReadMap = {}; // { boardId: feedId } — 탭별 '읽음' 기준
   let loungeLatestMap = {}; // { boardId: feedId } — 서버 최신
   let loungeFeedCache = {}; // { boardId: {at, items} }
@@ -27759,6 +27763,21 @@ html.cheese-sidebar-resizing div#layout-body {
   // ⚠ offset 은 '레코드 번호'가 아니라 '페이지 번호'다(실측: offset=1 이 26~50번째 글).
   // 그래서 다음 페이지는 offset+1 로 요청한다. totalCount 로 마지막 페이지를 계산할 수
   // 있다(예: 207건 / limit 25 → 페이지 0~8).
+  // 글 응답의 보드 이름을 기억하고, 이미 그린 라운지 탭 글자도 바꾼다.
+  function rememberLoungeBoardName(boardId, feeds) {
+    const board = feeds
+      .map((wrap) => wrap?.board)
+      .find((item) => Number(item?.boardId) === Number(boardId));
+    const name = String(board?.boardName || "").trim().slice(0, 40);
+    if (!name || loungeBoardNames[boardId] === name) return;
+    loungeBoardNames = { ...loungeBoardNames, [boardId]: name };
+    document
+      .querySelectorAll(`#${LOUNGE_MODAL_ID} [data-lounge-tab="${Number(boardId)}"]`)
+      .forEach((button) => {
+        button.textContent = name;
+      });
+  }
+
   async function fetchLoungeFeed(boardId, limit = LOUNGE_FEED_LIMIT, page = 0) {
     // ⚠ background fetch 는 Origin/Referer 가 달라 403 이 날 수 있다. 댓글 차단 API 와
     // 같은 이유로 content.js(ISOLATED)에서 직접 부른다(host_permissions 로 CORS 무관).
@@ -27769,6 +27788,7 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!res.ok) throw new Error(`lounge ${boardId} ${res.status}`);
     const json = await res.json();
     const feeds = Array.isArray(json?.content?.feeds) ? json.content.feeds : [];
+    rememberLoungeBoardName(boardId, feeds);
     const items = feeds
       .map((wrap) => {
         const f = wrap?.feed || {};
@@ -28281,7 +28301,7 @@ html.cheese-sidebar-resizing div#layout-body {
         return [{
           id: `${tab.id}:${item.feedId}`,
           source: "lounge",
-          label: `라운지 · ${tab.name}`,
+          label: `라운지 · ${loungeTabName(tab)}`,
           title: item.title,
           at: Number.isFinite(at) ? at : 0,
           url: item.link,
@@ -28645,7 +28665,7 @@ html.cheese-sidebar-resizing div#layout-body {
       LOUNGE_TABS.map(
         (t) =>
           `<button type="button" role="tab" data-lounge-tab="${t.id}" ` +
-          `class="${t.id === loungeActiveTab ? "is-active" : ""}">${escapeHtml(t.name)}</button>`,
+          `class="${t.id === loungeActiveTab ? "is-active" : ""}">${escapeHtml(loungeTabName(t))}</button>`,
       ).join("") +
       `</div>` +
       `<div class="cheese-lounge-body"></div>` +
