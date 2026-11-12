@@ -9813,6 +9813,121 @@ html.cheese-chat-nickname-message-split
   display: none !important;
 }
 
+/* ── 채팅 하이라이트(src/chatHighlight.js 가 줄에 data-cheese-hl 를 단다) ───────────
+   역할색은 배지 모아 챗과 같은 값(방장은 라이트 주황·다크 분홍). 인증 마크는 종류별 색. */
+[data-cheese-hl] {
+  --cheese-hl-rgb: 94 157 255;
+}
+[data-cheese-hl="streamer"] {
+  --cheese-hl-rgb: 255 166 84;
+}
+.theme_dark [data-cheese-hl="streamer"] {
+  --cheese-hl-rgb: 255 105 125;
+}
+[data-cheese-hl="manager"] {
+  --cheese-hl-rgb: 94 157 255;
+}
+[data-cheese-hl="operator"] {
+  --cheese-hl-rgb: 0 199 155;
+}
+[data-cheese-hl="mark"] {
+  --cheese-hl-rgb: 34 197 94;
+}
+[data-cheese-hl="mark"][data-cheese-hl-mark="challenger"] {
+  --cheese-hl-rgb: 217 119 6;
+}
+.theme_dark [data-cheese-hl="mark"][data-cheese-hl-mark="challenger"] {
+  --cheese-hl-rgb: 251 191 36;
+}
+[data-cheese-hl="mark"][data-cheese-hl-mark="official"] {
+  --cheese-hl-rgb: 37 99 235;
+}
+.theme_dark [data-cheese-hl="mark"][data-cheese-hl-mark="official"] {
+  --cheese-hl-rgb: 96 165 250;
+}
+
+/* 상자 강조. 배지 모아 챗이 있으면(페이지 표식 또는 그 줄의 클래스) 그쪽 상자를 쓴다. */
+html.cheese-hl-box:not(.cheese-hl-yield-box)
+  [data-cheese-hl]:not(.chzzk-badge-moa-chat-highlight)
+  > [class*="_container_"] {
+  border: 1px solid rgb(var(--cheese-hl-rgb) / 0.58);
+  border-radius: 8px;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--cheese-hl-rgb) / 0.2),
+    rgb(var(--cheese-hl-rgb) / 0.06)
+  );
+}
+html.cheese-hl-box.cheese-hl-no-bg:not(.cheese-hl-yield-box)
+  [data-cheese-hl]:not(.chzzk-badge-moa-chat-highlight)
+  > [class*="_container_"] {
+  background: none;
+}
+html.cheese-hl-box.cheese-hl-no-border:not(.cheese-hl-yield-box)
+  [data-cheese-hl]:not(.chzzk-badge-moa-chat-highlight)
+  > [class*="_container_"] {
+  border-color: transparent;
+}
+
+/* 왼쪽 막대. 다른 확장이 같은 자리(> :first-child::before)에 마커를 그리는 줄은 양보한다. */
+html.cheese-hl-bar [data-cheese-hl]:not(.tbcv2-highlight) > [class*="_container_"] {
+  position: relative;
+}
+html.cheese-hl-bar
+  [data-cheese-hl]:not(.tbcv2-highlight)
+  > [class*="_container_"]::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 0;
+  width: 3px;
+  border-radius: 2px;
+  background: rgb(var(--cheese-hl-rgb));
+  pointer-events: none;
+}
+
+/* 역할색 점: 메시지 맨 앞(시간·기기 아이콘·배지보다 앞). 크기는 채팅 크기를 따른다. */
+html.cheese-hl-dot
+  [data-cheese-hl]
+  > [class*="_container_"]
+  > [class*="_chatting_message_"]::before {
+  content: "";
+  display: inline-block;
+  width: calc(7px * var(--chat-scale, 1) * var(--cheese-chat-font-scale, 1));
+  height: calc(7px * var(--chat-scale, 1) * var(--cheese-chat-font-scale, 1));
+  margin-right: calc(5px * var(--chat-scale, 1) * var(--cheese-chat-font-scale, 1));
+  border-radius: 50%;
+  background: rgb(var(--cheese-hl-rgb));
+  box-shadow: 0 0 0 2px rgb(var(--cheese-hl-rgb) / 0.22);
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+}
+html.cheese-hl-dot.cheese-hl-dot-blink
+  [data-cheese-hl]
+  > [class*="_container_"]
+  > [class*="_chatting_message_"]::before {
+  animation: cheese-hl-dot-blink 1.6s ease-in-out infinite;
+}
+@keyframes cheese-hl-dot-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html.cheese-hl-dot.cheese-hl-dot-blink
+    [data-cheese-hl]
+    > [class*="_container_"]
+    > [class*="_chatting_message_"]::before {
+    animation: none;
+  }
+}
+
 /* 투명 닉네임 구분 표시. 색·모양은 transparentNick.js 가 정한다. */
 .cheese-tnick-mark {
   display: inline-flex;

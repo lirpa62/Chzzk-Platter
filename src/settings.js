@@ -136,6 +136,7 @@
     "cheesePipChatWidth",
     "cheesePipChatLayout",
     "cheeseChatFontScale",
+    "cheeseChatHighlight",
     "cheeseChatFontScaleSpecial",
     "cheeseChatTimeFormat",
     "cheeseChatTimeColors",
@@ -2542,6 +2543,57 @@
     chatFontScaleInput.addEventListener("change", saveChatFontScale);
     chatFontScaleInput.addEventListener("blur", saveChatFontScale);
   }
+
+  // ── 채팅 하이라이트(값 검사는 src/chatHighlight.js 와 같은 함수) ──────────────
+  const CHAT_HIGHLIGHT_KEY = "cheeseChatHighlight";
+  const CHAT_HL_SWITCHES = [
+    ["enabled", "[data-chat-hl-enabled]"],
+    ["box", "[data-chat-hl-box]"],
+    ["boxBackground", "[data-chat-hl-box-bg]"],
+    ["boxBorder", "[data-chat-hl-box-border]"],
+    ["bar", "[data-chat-hl-bar]"],
+    ["dot", "[data-chat-hl-dot]"],
+    ["dotBlink", "[data-chat-hl-dot-blink]"],
+    ["bots", "[data-chat-hl-bots]"],
+    ["menu", "[data-chat-hl-menu]"],
+  ].map(([key, selector]) => [key, document.querySelector(selector)]);
+  const chatHlRoleButtons = [...document.querySelectorAll("[data-chat-hl-role]")];
+  let chatHighlightValue = CheeseChatHighlight.normalizeConfig(null);
+  function reflectChatHighlight() {
+    for (const [key, input] of CHAT_HL_SWITCHES) {
+      if (input) input.checked = chatHighlightValue[key];
+    }
+    for (const button of chatHlRoleButtons) {
+      const on = chatHighlightValue.roles[button.dataset.chatHlRole] === true;
+      button.classList.toggle("is-active", on);
+      button.setAttribute("aria-pressed", String(on));
+    }
+    settingsDisclosures?.refresh?.(); // 하위 옵션 잠금
+  }
+  function saveChatHighlight(patch) {
+    chatHighlightValue = CheeseChatHighlight.normalizeConfig({ ...chatHighlightValue, ...patch });
+    reflectChatHighlight();
+    try {
+      cachedStorageSet({ [CHAT_HIGHLIGHT_KEY]: chatHighlightValue });
+    } catch {}
+  }
+  for (const [key, input] of CHAT_HL_SWITCHES) {
+    input?.addEventListener("change", () => saveChatHighlight({ [key]: input.checked }));
+  }
+  for (const button of chatHlRoleButtons) {
+    button.addEventListener("click", () => {
+      const role = button.dataset.chatHlRole;
+      saveChatHighlight({ roles: { ...chatHighlightValue.roles, [role]: !chatHighlightValue.roles[role] } });
+    });
+  }
+  reflectChatHighlight();
+  (async () => {
+    try {
+      const d = await cachedStorageGet(CHAT_HIGHLIGHT_KEY);
+      chatHighlightValue = CheeseChatHighlight.normalizeConfig(d?.[CHAT_HIGHLIGHT_KEY]);
+    } catch {}
+    reflectChatHighlight();
+  })();
 
   // ── 후원·구독 등 특수 메시지도 폰트 크기 조절(기본 OFF) ─────────────────────
   const CHAT_FONT_SCALE_SPECIAL_KEY = "cheeseChatFontScaleSpecial";
@@ -11235,6 +11287,10 @@
     }
     if (key === CheeseNewsToast.SETTINGS_KEY) {
       return CheeseNewsToast.normalizeSettings(value);
+    }
+    if (key === "cheeseChatHighlight") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+      return CheeseChatHighlight.normalizeConfig(value);
     }
     if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly") {
       return typeof value === "boolean" ? value : undefined;

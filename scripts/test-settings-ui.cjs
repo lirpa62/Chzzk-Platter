@@ -251,6 +251,7 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
     await evaluate(readFileSync('src/settingsUi.js','utf8'));
     await evaluate(readFileSync('src/playlistStore.js','utf8'));
     await evaluate(readFileSync('src/newsToast.js','utf8'));
+    await evaluate(readFileSync('src/chatHighlight.js','utf8'));
     await evaluate(readFileSync('src/settings.js','utf8'));
     await evaluate('new Promise(resolve=>setTimeout(resolve,100))');
     assert.deepEqual(await evaluate('errors'),[]);

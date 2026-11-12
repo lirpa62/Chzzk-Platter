@@ -78,6 +78,10 @@
     ['[data-feature="seekPreviewRealtime"]', "[data-vod-clock-time-zone]"],
     ['[data-feature="chatHideInputPlaceholder"]', '[data-feature="chatInputLatencyPlaceholder"]'],
     ['[data-feature="chatInputLatencyPlaceholder"]', '[data-feature="chatInputLatencyBuffer"]'],
+    // 채팅 하이라이트. '채팅 메뉴에 하이라이트 표시'는 꺼진 하이라이트를 메뉴에서 켜는 데도 쓰여 잠그지 않는다.
+    ["[data-chat-hl-enabled]", "[data-chat-hl-roles], [data-chat-hl-box], [data-chat-hl-bar], [data-chat-hl-dot], [data-chat-hl-bots]"],
+    ["[data-chat-hl-box]", "[data-chat-hl-box-bg], [data-chat-hl-box-border]"],
+    ["[data-chat-hl-dot]", "[data-chat-hl-dot-blink]"],
     ['[data-feature="vodLocalChat"]', '[data-feature="vodLocalChatHideBorder"], [data-feature="vodLocalChatHideBackground"]'],
     ['[data-feature="commentTimestamp"]', "#commentTsClickAction"],
     ["#commentTsClickAction", "[data-comment-ts-click-delay]"],

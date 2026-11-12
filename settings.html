@@ -11766,6 +11766,215 @@
           <section
             class="settings-group"
             data-panel="chat"
+            aria-label="채팅 하이라이트"
+          >
+            <h2 class="settings-group-title">채팅 하이라이트</h2>
+            <ul class="settings-list">
+              <li class="settings-item" data-new-feature="chat-highlight">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="하이라이트 강조 방장 매니저 파트너 역할 배지"
+                    >채팅 하이라이트</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="방장·매니저·운영자·인증 마크 채팅을 눈에 띄게 합니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >라이브·다시보기 채팅에서 <b>방장·매니저·운영자·인증
+                        마크</b> 채팅을 역할색으로 강조합니다.</span
+                      ><span
+                        >아래 <b>상자 강조·왼쪽 막대·역할색 점</b>은 함께 켤 수
+                        있습니다.</span
+                      ><span
+                        ><b>배지 모아 챗</b>이 하이라이트를 입히는 동안에는 상자
+                        강조만 그쪽에 맡깁니다. 다른 확장이 왼쪽 마커를 그리는
+                        채팅에서는 막대를 쉽니다.</span
+                      ></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-chat-hl-enabled />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                style="flex-direction: column; gap: 0"
+                data-chat-hl-roles-row
+              >
+                <div style="width: 100%">
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="방장 매니저 운영자 파트너 챌린저 공식 인증 마크"
+                    >└ 강조할 채팅</span
+                  >
+                  <span class="settings-item-desc"
+                    >인증 마크는 파트너(초록)·챌린저(금색)·공식(파랑)을 색으로
+                    나눕니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-4"
+                  data-chat-hl-roles
+                  role="group"
+                  aria-label="강조할 채팅"
+                  style="margin-top: 6px; width: 100%"
+                >
+                  <button type="button" data-chat-hl-role="streamer" aria-pressed="true">방장</button>
+                  <button type="button" data-chat-hl-role="manager" aria-pressed="true">매니저</button>
+                  <button type="button" data-chat-hl-role="operator" aria-pressed="true">운영자</button>
+                  <button type="button" data-chat-hl-role="mark" aria-pressed="true">인증 마크</button>
+                </div>
+              </li>
+              <li
+                class="settings-item"
+              >
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="상자 배경 테두리 카드"
+                    >└ 상자 강조</span
+                  >
+                  <span class="settings-item-desc"
+                    >메시지를 역할색 배경과 테두리 상자로 감쌉니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-chat-hl-box />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item"
+              >
+                <label>
+                  <span
+                    class="settings-item-name"
+                    >&nbsp;&nbsp;└ 배경색</span
+                  >
+                  <span class="settings-item-desc"
+                    >상자 안을 역할색 그라디언트로 채웁니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-chat-hl-box-bg />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item"
+              >
+                <label>
+                  <span
+                    class="settings-item-name"
+                    >&nbsp;&nbsp;└ 테두리 선</span
+                  >
+                  <span class="settings-item-desc"
+                    >상자 둘레에 역할색 선을 긋습니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-chat-hl-box-border />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item"
+              >
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="마커 막대 왼쪽 선"
+                    >└ 왼쪽 막대</span
+                  >
+                  <span class="settings-item-desc"
+                    >메시지 왼쪽 끝에 역할색 세로 막대를 둡니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-chat-hl-bar />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item"
+              >
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="점 LIVE 깜빡임"
+                    >└ 역할색 점</span
+                  >
+                  <span class="settings-item-desc"
+                    >메시지 맨 앞(시간·기기·배지보다 앞)에 역할색 점을 둡니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-chat-hl-dot />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item"
+              >
+                <label>
+                  <span
+                    class="settings-item-name"
+                    >&nbsp;&nbsp;└ 깜빡임</span
+                  >
+                  <span class="settings-item-desc"
+                    >LIVE 표시처럼 점이 천천히 깜빡입니다(동작 줄이기 설정이면 멈춥니다)</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-chat-hl-dot-blink />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item"
+              >
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="봇 채팅봇"
+                    >└ 매니저 배지 채팅봇도 강조</span
+                  >
+                  <span class="settings-item-desc"
+                    >다시보기 '방장·매니저·파트너 채팅'의 '제외할 봇'에 적은 닉네임이면서 매니저 배지를 단 채팅도 강조합니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-chat-hl-bots />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item"
+              >
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="채팅 메뉴 더보기 메뉴 하이라이트 켜기"
+                    >채팅 메뉴에 하이라이트 표시</span
+                  >
+                  <span class="settings-item-desc"
+                    >라이브·다시보기 채팅 더보기 메뉴에 하이라이트를 켜고 끄는 줄을 둡니다. 위 하이라이트를 꺼 두어도 메뉴에서 바로 켤 수 있습니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-chat-hl-menu />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+            </ul>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="chat"
             aria-label="채팅 보조 기능 및 필터"
           >
             <h2 class="settings-group-title">채팅 보조 기능·필터</h2>

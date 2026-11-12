@@ -11578,6 +11578,7 @@
     vodRoleChatBots = Array.isArray(value)
       ? value.map((name) => String(name || "").trim()).filter(Boolean)
       : [...CHAT_RECAP_STORE_API.DEFAULT_VOD_ROLE_CHAT_BOTS];
+    if (chatHighlightController) applyChatHighlight(); // 채팅 하이라이트도 같은 봇 목록을 쓴다
   }
 
   // 사용자 지정 색을 CSS 변수로 흘려보낸다(CSS 는 var 폴백으로 기본색을 갖는다).
@@ -22717,18 +22718,31 @@
       if (canAdd && !row.nextElementSibling?.hasAttribute(CHAT_SCALE_ROW_ATTR)) {
         row.after(createChatScaleMenuRow(row));
       }
-      fitChatMenuPopup(row.parentElement);
+      // 채팅 하이라이트 켜고 끄기 줄(설정 '채팅 메뉴에 하이라이트 표시'). 사이즈 줄들 아래에 둔다.
+      const popup = row.parentElement;
+      const hlRow = popup.querySelector(`[${CHAT_HL_ROW_ATTR}]`);
+      if (canAddChatHighlightMenuRow()) {
+        if (!hlRow) {
+          const scaleRow = row.nextElementSibling?.hasAttribute(CHAT_SCALE_ROW_ATTR) ? row.nextElementSibling : row;
+          scaleRow.after(createChatHighlightMenuRow(row));
+        }
+      } else {
+        hlRow?.remove();
+      }
+      fitChatMenuPopup(popup);
       // 메뉴 폭·좁은 모양이 정해진 뒤에 이름 길이를 고른다.
       const ours = row.nextElementSibling;
       if (ours?.hasAttribute(CHAT_SCALE_ROW_ATTR)) fitChatScaleRowLabel(ours);
+      const hl = popup.querySelector(`[${CHAT_HL_ROW_ATTR}]`);
+      if (hl) fitChatScaleRowLabel(hl, CHAT_HL_ROW_LABELS);
     });
   }
   // 메뉴가 좁으면 이름을 한 줄에 들어가는 것까지 줄인다(마지막 것도 넘치면 말줄임).
   const CHAT_SCALE_ROW_LABELS = ["치즈 플래터 채팅 사이즈", "플래터 채팅 사이즈", "플래터 사이즈", "치즈 사이즈"];
-  function fitChatScaleRowLabel(row) {
+  function fitChatScaleRowLabel(row, labels = CHAT_SCALE_ROW_LABELS) {
     const label = row.querySelector('[class*="_contents_"] > span');
     if (!label) return;
-    for (const name of CHAT_SCALE_ROW_LABELS) {
+    for (const name of labels) {
       if (label.textContent !== name) label.textContent = name;
       if (label.scrollWidth <= label.clientWidth + 0.5) return;
     }
@@ -22785,6 +22799,81 @@
   }
   function renderChatScaleMenuRows() {
     document.querySelectorAll(`[${CHAT_SCALE_ROW_ATTR}]`).forEach(renderChatScaleMenuRow);
+  }
+
+  // ── 채팅 하이라이트(src/chatHighlight.js) ────────────────────────────────────
+  // 역할 판정은 multiviewBadgeChat.js 와 같은 함수. 멀티뷰 채팅 칸은 그쪽 하이라이터가 따로 맡는다.
+  // 매니저 배지 채팅봇은 다시보기 '제외할 봇' 목록(vodRoleChatBots)으로 가린다.
+  const CHAT_HIGHLIGHT_KEY = "cheeseChatHighlight";
+  const CHAT_HIGHLIGHT_API = globalThis.CheeseChatHighlight || null;
+  let chatHighlightConfig = CHAT_HIGHLIGHT_API?.normalizeConfig(null) || null;
+  let chatHighlightController = null;
+  function applyChatHighlight() {
+    const badgeApi = globalThis.CheeseMultiviewBadgeChat;
+    if (!CHAT_HIGHLIGHT_API || !badgeApi?.roleSignals || IS_MULTIVIEW_CHAT_FRAME) return;
+    chatHighlightController ||= CHAT_HIGHLIGHT_API.createController({ badgeApi });
+    chatHighlightController.configure(chatHighlightConfig, vodRoleChatBots);
+    renderChatHighlightMenuRows();
+  }
+  function setChatHighlightConfig(value) {
+    if (!CHAT_HIGHLIGHT_API) return;
+    chatHighlightConfig = CHAT_HIGHLIGHT_API.normalizeConfig(value);
+    applyChatHighlight();
+  }
+
+  // 채팅 더보기 메뉴의 '채팅 하이라이트 켜짐/꺼짐' 줄. 치지직 줄을 복제하고 _is_static_ 을 빼서
+  // 누를 수 있는 줄 모양(클린봇 줄과 같은 _value_ > strong)으로 쓴다.
+  const CHAT_HL_ROW_ATTR = "data-cheese-chat-hl-row";
+  const CHAT_HL_ROW_LABELS = ["채팅 하이라이트", "하이라이트"];
+  // lucide highlighter
+  const CHAT_HL_ROW_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>';
+  function canAddChatHighlightMenuRow() {
+    return Boolean(CHAT_HIGHLIGHT_API) && !IS_MULTIVIEW_CHAT_FRAME && chatHighlightConfig?.menu !== false;
+  }
+  function createChatHighlightMenuRow(nativeRow) {
+    const row = nativeRow.cloneNode(true);
+    row.setAttribute(CHAT_HL_ROW_ATTR, "");
+    const item = row.querySelector('[class*="_is_static_"]') || row.firstElementChild;
+    if (item) {
+      [...item.classList].filter((c) => c.includes("_is_static_")).forEach((c) => item.classList.remove(c));
+      item.setAttribute("role", "switch");
+      item.tabIndex = 0;
+      item.addEventListener("click", (event) => {
+        event.preventDefault();
+        toggleChatHighlightFromMenu();
+      });
+      item.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        toggleChatHighlightFromMenu();
+      });
+    }
+    const icon = row.querySelector('[class*="_contents_"] > svg');
+    if (icon) icon.outerHTML = CHAT_HL_ROW_ICON;
+    const label = row.querySelector('[class*="_contents_"] > span');
+    if (label) label.textContent = CHAT_HL_ROW_LABELS[0];
+    const value = row.querySelector('[class*="_value_"]');
+    value?.replaceChildren(document.createElement("strong"));
+    renderChatHighlightMenuRow(row);
+    return row;
+  }
+  function renderChatHighlightMenuRow(row) {
+    const on = chatHighlightConfig?.enabled === true;
+    const strong = row.querySelector('[class*="_value_"] > strong');
+    if (strong && strong.textContent !== (on ? "켜짐" : "꺼짐")) strong.textContent = on ? "켜짐" : "꺼짐";
+    row.querySelector('[role="switch"]')?.setAttribute("aria-checked", String(on));
+  }
+  function renderChatHighlightMenuRows() {
+    document.querySelectorAll(`[${CHAT_HL_ROW_ATTR}]`).forEach(renderChatHighlightMenuRow);
+  }
+  function toggleChatHighlightFromMenu() {
+    if (!CHAT_HIGHLIGHT_API) return;
+    const next = { ...chatHighlightConfig, enabled: !chatHighlightConfig?.enabled };
+    setChatHighlightConfig(next); // 바로 보이게(저장 뒤 onChanged 가 한 번 더 맞춘다)
+    try {
+      chrome.storage.local.set({ [CHAT_HIGHLIGHT_KEY]: chatHighlightConfig }).catch(() => {});
+    } catch {}
   }
   // 다시보기 채팅 메뉴는 오른쪽에서 57px 떨어진 자리에 최소 284px 로 뜬다(style 직접 지정).
   // 채팅창이 그보다 좁으면 왼쪽이 채팅창 밖으로 나가 잘렸다. 나간 만큼 오른쪽으로 당기고,
@@ -56886,6 +56975,7 @@ html.cheese-sidebar-resizing div#layout-body {
     PLAYER_BUTTON_COMPACT_KEY,
     CHAT_FONT_SCALE_KEY,
     CHAT_FONT_SCALE_SPECIAL_KEY,
+    CHAT_HIGHLIGHT_KEY,
     CHAT_TIME_FORMAT_KEY,
     CHAT_TIME_SIZE_KEY,
     CHAT_TIME_COLORS_KEY,
@@ -57200,6 +57290,7 @@ html.cheese-sidebar-resizing div#layout-body {
       ensurePlayerCompactObservers();
       chatFontScaleValue = normalizeChatFontScale(data?.[CHAT_FONT_SCALE_KEY]);
       chatFontScaleSpecial = data?.[CHAT_FONT_SCALE_SPECIAL_KEY] === true;
+      setChatHighlightConfig(data?.[CHAT_HIGHLIGHT_KEY]);
       chatTimeFormat = normalizeChatTimeFormat(data?.[CHAT_TIME_FORMAT_KEY]);
       chatTimeSize = normalizeChatTimeSize(data?.[CHAT_TIME_SIZE_KEY]);
       applyChatTimeSize();
@@ -57634,6 +57725,9 @@ html.cheese-sidebar-resizing div#layout-body {
           changes[CHAT_FONT_SCALE_KEY].newValue,
         );
         applyChatTweaks(); // 폰트 배율 변경 → 전체 재적용(옵저버 가동 포함)
+      }
+      if (changes[CHAT_HIGHLIGHT_KEY]) {
+        setChatHighlightConfig(changes[CHAT_HIGHLIGHT_KEY].newValue);
       }
       if (changes[CHAT_FONT_SCALE_SPECIAL_KEY]) {
         chatFontScaleSpecial =
@@ -58859,6 +58953,7 @@ html.cheese-sidebar-resizing div#layout-body {
       ensurePopupPlayerDraggable();
     }
     applyChatStackedClass(); // 상하 분할 시 채팅 입력창 높이 제한(채팅 기능 무관, 항상)
+    chatHighlightController?.sync(); // 새로 생긴 채팅창에 하이라이트 감시자를 붙인다(꺼져 있으면 바로 끝)
     ensureChatPopupPipButton(); // 독립 채팅 팝업의 항상 위 Document PiP 버튼 보장
     applyChatFoldPersist(); // 채팅창 접힘 상태 유지(옵션 시, 라이브 진입 1회 복원)
     applyPopupPlayerInitialChatFold(); // 새 팝업을 채팅 없이 시작(옵션 시, 초기 네이티브 접힘 안정화)

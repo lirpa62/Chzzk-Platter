@@ -1771,6 +1771,9 @@
 
   const api = Object.freeze({
     classifyBadgeRole,
+    // 채팅 하이라이트(src/chatHighlight.js)가 같은 판정을 쓴다.
+    roleSignals,
+    isSpecialMessageRow,
     normalizeCapturedMessage,
     collectMappedAchievementBadges,
     achievementBadgeFromId,

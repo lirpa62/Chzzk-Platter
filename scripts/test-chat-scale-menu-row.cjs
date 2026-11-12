@@ -106,7 +106,7 @@ const ensure = fnSrc("ensureChatScaleMenuRows");
 check(/text\.closest\(`\[\$\{CHAT_SCALE_ROW_ATTR\}\]`\)\) return;/.test(ensure) &&
   /!row\.nextElementSibling\?\.hasAttribute\(CHAT_SCALE_ROW_ATTR\)/.test(ensure) && /row\.after\(createChatScaleMenuRow\(row\)\)/.test(ensure),
   "치지직 줄 바로 아래에 한 줄만 넣는다");
-check(/const canAdd =\s*featureFlags\.chatScaleMenuRow !== false && !isStandaloneChatPopup\(\) && !moaHasChat\("chatFontScale"\);/.test(ensure) && /fitChatMenuPopup\(row\.parentElement\);/.test(ensure),
+check(/const canAdd =\s*featureFlags\.chatScaleMenuRow !== false && !isStandaloneChatPopup\(\) && !moaHasChat\("chatFontScale"\);/.test(ensure) && /fitChatMenuPopup\(popup\);/.test(ensure),
   "우리 배율을 안 쓰는 곳(독립 채팅 팝업 등)에는 줄을 넣지 않되, 잘림은 고친다");
 const create = fnSrc("createChatScaleMenuRow");
 check(/nativeRow\.cloneNode\(true\)/.test(create) && /label\.textContent = CHAT_SCALE_ROW_LABELS\[0\]/.test(create), "치지직 줄을 복제해 이름만 바꾼다(치지직 클래스·모양)");
@@ -125,7 +125,7 @@ check(/nativeRow\.cloneNode\(true\)/.test(create) && /label\.textContent = CHAT_
   };
   check(pick(400) === "치즈 플래터 채팅 사이즈" && pick(130) === "플래터 채팅 사이즈" && pick(100) === "플래터 사이즈" &&
     pick(80) === "치즈 사이즈" && pick(40) === "치즈 사이즈", "한 줄에 들어가는 가장 긴 이름(마지막 것도 넘치면 말줄임)");
-  check(/fitChatMenuPopup\(row\.parentElement\);[\s\S]{0,200}fitChatScaleRowLabel\(ours\)/.test(fnSrc("ensureChatScaleMenuRows")),
+  check(/fitChatMenuPopup\(popup\);[\s\S]{0,200}fitChatScaleRowLabel\(ours\)/.test(fnSrc("ensureChatScaleMenuRows")),
     "메뉴 폭·좁은 모양을 정한 뒤 이름을 고른다");
 }
 

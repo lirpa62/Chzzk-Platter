@@ -21,6 +21,7 @@
     "src/screenshotName.js",
     "src/playlistStore.js",
     "src/newsToast.js",
+    "src/chatHighlight.js",
     "src/diagnostics.js",
     "src/settingsDiagnostics.js",
     "src/settings.js",
