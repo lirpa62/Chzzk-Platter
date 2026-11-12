@@ -49,6 +49,8 @@ const fnSrc = (src, name) => {
     moaHasChat: () => false,
     isStandaloneChatPopup: () => false,
     syncChatSpecialCardMarks: () => {},
+    renderChatScaleMenuRows: () => {}, // 채팅 메뉴 줄은 test-chat-scale-menu-row.cjs
+    ensureChatScaleMenuRows: () => {},
   };
   const start = content.indexOf("\n  let nativeChatScaleSeen = 100;");
   vm.runInNewContext(

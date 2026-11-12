@@ -22640,8 +22640,19 @@
     nativeChatScaleWatchBound = true;
     const recheck = () => {
       if (readNativeChatScale() !== nativeChatScaleSeen) applyChatFontScale();
+      // 채팅 더보기 메뉴(채팅 사이즈 팝업)는 클릭으로만 열린다 → 클릭 뒤에만 찾는다.
+      ensureChatScaleMenuRows();
     };
-    document.addEventListener("click", () => setTimeout(recheck, 0), true);
+    document.addEventListener(
+      "click",
+      () => {
+        setTimeout(recheck, 0);
+        // 라이브 채팅 메뉴는 클릭 뒤 0.12초보다 늦게 그려질 때가 있었다(헤드리스 실측).
+        // 이미 넣은 줄은 건너뛰므로 여러 번 불러도 한 줄만 들어간다.
+        for (const delay of [120, 300, 700]) setTimeout(ensureChatScaleMenuRows, delay);
+      },
+      true,
+    );
     window.addEventListener("storage", (event) => {
       if (event.key === "chatScale" || event.key === null) recheck();
     });
@@ -22676,6 +22687,104 @@
       on && chatFontScaleSpecial,
     );
     syncChatSpecialCardMarks(on && chatFontScaleSpecial);
+    renderChatScaleMenuRows();
+  }
+
+  // ── 치지직 채팅 더보기 메뉴의 '채팅 사이즈' 아래 '치즈 플래터 채팅 사이즈' 줄 ──────────
+  // 치지직 줄(구조 실측: _wrapper_ > div._button_._is_static_ > [_contents_(아이콘·이름), _value_ >
+  // _size_area_ > (−, _scale_text_, +)])을 복제해 클래스·모양을 그대로 쓴다. 복제본에는 React
+  // 처리기가 없어 치지직 동작은 일어나지 않는다. 치지직 크기가 100% 일 때만 조절할 수 있다
+  // (그 밖에는 우리 배율이 쉬므로 잠근다). 10% 단위, 설정 화면과 같은 80~200%.
+  const CHAT_SCALE_ROW_ATTR = "data-cheese-chat-scale-row";
+  const CHAT_SCALE_ROW_MIN = 80;
+  const CHAT_SCALE_ROW_MAX = 200;
+  function chatScaleRowPercent() {
+    return Math.round(normalizeChatFontScale(chatFontScaleValue) * 100);
+  }
+  function ensureChatScaleMenuRows() {
+    // 독립 채팅 팝업·모아보기가 배율을 맡을 때는 우리 배율을 쓰지 않으므로 줄을 넣지 않는다.
+    const canAdd = !isStandaloneChatPopup() && !moaHasChat("chatFontScale");
+    document.querySelectorAll('[class*="_scale_text_"]').forEach((text) => {
+      if (text.closest(`[${CHAT_SCALE_ROW_ATTR}]`)) return;
+      const item = text.closest('[class*="_is_static_"]');
+      const row = item?.parentElement;
+      if (!row?.parentElement) return;
+      if (canAdd && !row.nextElementSibling?.hasAttribute(CHAT_SCALE_ROW_ATTR)) {
+        row.after(createChatScaleMenuRow(row));
+      }
+      fitChatMenuPopup(row.parentElement);
+    });
+  }
+  function createChatScaleMenuRow(nativeRow) {
+    const row = nativeRow.cloneNode(true);
+    row.setAttribute(CHAT_SCALE_ROW_ATTR, "");
+    const label = row.querySelector('[class*="_contents_"] > span');
+    if (label) label.textContent = "치즈 플래터 채팅 사이즈";
+    const text = row.querySelector('[class*="_scale_text_"]');
+    text?.removeAttribute("aria-live"); // 값은 버튼 이름표로 알린다(치지직 문구와 겹쳐 읽히지 않게)
+    const [minus, plus] = row.querySelectorAll('[class*="_scale_button_"]');
+    const bind = (button, dir, name) => {
+      if (!button) return;
+      button.setAttribute(`data-cheese-chat-scale-${dir > 0 ? "plus" : "minus"}`, "");
+      const blind = button.querySelector(".blind");
+      if (blind) blind.textContent = name;
+      else button.setAttribute("aria-label", name);
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        stepChatScaleFromMenu(dir);
+      });
+    };
+    bind(minus, -1, "치즈 플래터 채팅 사이즈 줄이기");
+    bind(plus, 1, "치즈 플래터 채팅 사이즈 키우기");
+    renderChatScaleMenuRow(row);
+    return row;
+  }
+  function stepChatScaleFromMenu(dir) {
+    if (readNativeChatScale() !== 100) return;
+    const current = chatScaleRowPercent();
+    const next = dir > 0
+      ? Math.min(CHAT_SCALE_ROW_MAX, Math.floor(current / 10) * 10 + 10)
+      : Math.max(CHAT_SCALE_ROW_MIN, Math.ceil(current / 10) * 10 - 10);
+    if (next === current) return;
+    chatFontScaleValue = next / 100;
+    applyChatFontScale(); // 바로 보이게(저장 뒤 onChanged 가 한 번 더 맞춘다)
+    try {
+      chrome.storage.local.set({ [CHAT_FONT_SCALE_KEY]: next / 100 }).catch(() => {});
+    } catch {}
+  }
+  function renderChatScaleMenuRow(row) {
+    const enabled = readNativeChatScale() === 100;
+    const pct = chatScaleRowPercent();
+    const text = row.querySelector('[class*="_scale_text_"]');
+    if (text && text.textContent !== `${pct}%`) text.textContent = `${pct}%`;
+    const minus = row.querySelector("[data-cheese-chat-scale-minus]");
+    const plus = row.querySelector("[data-cheese-chat-scale-plus]");
+    if (minus) minus.disabled = !enabled || pct <= CHAT_SCALE_ROW_MIN;
+    if (plus) plus.disabled = !enabled || pct >= CHAT_SCALE_ROW_MAX;
+    row.toggleAttribute("data-disabled", !enabled);
+    if (enabled) row.removeAttribute("title");
+    else row.title = "치지직 채팅 사이즈가 100%일 때 조절할 수 있습니다";
+  }
+  function renderChatScaleMenuRows() {
+    document.querySelectorAll(`[${CHAT_SCALE_ROW_ATTR}]`).forEach(renderChatScaleMenuRow);
+  }
+  // 다시보기 채팅 메뉴는 오른쪽에서 57px 떨어진 자리에 최소 284px 로 뜬다(style 직접 지정).
+  // 채팅창이 그보다 좁으면 왼쪽이 채팅창 밖으로 나가 잘렸다. 나간 만큼 오른쪽으로 당기고,
+  // 그래도 넓으면 채팅창 폭에 맞춘다.
+  function fitChatMenuPopup(popup) {
+    const bound = popup?.closest("aside")?.getBoundingClientRect();
+    if (!bound?.width) return;
+    const GAP = 4;
+    let box = popup.getBoundingClientRect();
+    const overflow = bound.left + GAP - box.left;
+    if (overflow <= 0) return;
+    const right = parseFloat(getComputedStyle(popup).right) || 0;
+    const room = Math.max(0, box.right + overflow - (bound.right - GAP)); // 당긴 뒤 오른쪽으로 넘는 폭
+    popup.style.setProperty("right", `${right - overflow + room}px`, "important");
+    if (room > 0) {
+      popup.style.setProperty("min-width", `${Math.max(0, bound.width - GAP * 2)}px`, "important");
+      popup.style.setProperty("max-width", `${Math.max(0, bound.width - GAP * 2)}px`, "important");
+    }
   }
 
   // ── 특수 메시지(후원·미션·구독 카드) 표식 ─────────────────────────────────────
