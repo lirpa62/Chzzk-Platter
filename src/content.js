@@ -22618,14 +22618,47 @@
     }
   }
 
+  // 치지직 자체 채팅 크기(실측 2026-11-13): 채팅 메뉴의 −/+ 로 100~170%, 10% 단위.
+  // localStorage "chatScale" 에 "110" 꼴로 저장되고, 채팅 목록 상자(라이브 _wrapper_, 다시보기 _list_)와
+  // 떠 있는 상자(_floating_)에 style="--chat-scale: 1.1" 로 붙는다. 같은 출처라 ISOLATED 에서도 읽힌다.
+  let nativeChatScaleSeen = 100;
+  let nativeChatScaleWatchBound = false;
+  function readNativeChatScale() {
+    let value = 100;
+    try {
+      value = Number(JSON.parse(localStorage.getItem("chatScale") ?? "100"));
+    } catch {}
+    // 치지직 번들과 같은 검사(100~170, 10 단위). 그 밖의 값이면 치지직도 100% 로 그린다.
+    return Number.isInteger(value) && value >= 100 && value <= 170 && (value - 100) % 10 === 0
+      ? value
+      : 100;
+  }
+  // 크기 버튼은 같은 탭에서 바꾸므로 storage 이벤트가 오지 않는다. 클릭 뒤에 한 번 다시 읽는다
+  // (값이 그대로면 아무것도 하지 않는다). 다른 탭에서 바꾸면 storage 이벤트로 받는다.
+  function bindNativeChatScaleWatch() {
+    if (nativeChatScaleWatchBound) return;
+    nativeChatScaleWatchBound = true;
+    const recheck = () => {
+      if (readNativeChatScale() !== nativeChatScaleSeen) applyChatFontScale();
+    };
+    document.addEventListener("click", () => setTimeout(recheck, 0), true);
+    window.addEventListener("storage", (event) => {
+      if (event.key === "chatScale" || event.key === null) recheck();
+    });
+  }
+
   function applyChatFontScale() {
+    bindNativeChatScaleWatch();
     const root = document.documentElement;
     const scale = normalizeChatFontScale(chatFontScaleValue);
     // 독립 채팅 팝업 문서면 <html>에 표식(CSS에서 입력창 max-height 제한 등에 사용).
     root.classList.toggle("cheese-chat-popup", isStandaloneChatPopup());
     // moa가 폰트 스케일을 제어 중이거나 독립 채팅 팝업이면 양보/미적용.
+    // 치지직 자체 채팅 크기(100~170%)를 바꿨으면 그쪽에 양보한다(두 배율이 곱해지지 않게).
+    nativeChatScaleSeen = readNativeChatScale();
     const on =
       Math.abs(scale - 1) > 0.001 &&
+      nativeChatScaleSeen === 100 &&
       !moaHasChat("chatFontScale") &&
       !isStandaloneChatPopup();
     if (on) {

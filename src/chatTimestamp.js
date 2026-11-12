@@ -1155,24 +1155,35 @@
     return sibling?.classList?.contains("cheese-tnick-mark") ? sibling[direction] : sibling;
   }
 
+  // 예전 치지직은 메시지 상자에 scale_NNN 클래스로 배율을 걸었다. 그 클래스가 없으면 null 을 돌려
+  // 아이콘의 변수를 지운다 — 그러면 CSS 가 치지직 새 배율 변수(--chat-scale, 채팅 목록 상자에 걸림)를
+  // 물려받아 쓴다(실측 2026-11-13: 100~170% 에서 글자는 커지는데 아이콘은 12.88px 그대로였다).
   function readChatOsNativeScale(element) {
     for (const className of element?.classList || []) {
       const match = className.match(/(?:^|_)scale_(\d+)(?:_|$)/);
       if (!match) continue;
       const percent = Number(match[1]);
       if (Number.isFinite(percent) && percent >= 50 && percent <= 300) {
-        return percent / 100;
+        return String(percent / 100);
       }
     }
-    return 1;
+    return null;
+  }
+
+  function setChatOsNativeScale(icon, scale) {
+    if (scale == null) {
+      if (icon.style.getPropertyValue("--cheese-chat-os-native-scale")) {
+        icon.style.removeProperty("--cheese-chat-os-native-scale");
+      }
+    } else if (icon.style.getPropertyValue("--cheese-chat-os-native-scale") !== scale) {
+      icon.style.setProperty("--cheese-chat-os-native-scale", scale);
+    }
   }
 
   function updateChatOsNativeScale(container) {
-    const scale = String(readChatOsNativeScale(container));
+    const scale = readChatOsNativeScale(container);
     container.querySelectorAll(".cheese-chat-os, .cheese-tnick-mark").forEach((icon) => {
-      if (icon.style.getPropertyValue("--cheese-chat-os-native-scale") !== scale) {
-        icon.style.setProperty("--cheese-chat-os-native-scale", scale);
-      }
+      setChatOsNativeScale(icon, scale);
     });
   }
 
@@ -1220,10 +1231,7 @@
     const message = row.querySelector(CHAT_MESSAGE_SELECTOR);
     const container = message?.parentElement;
     if (!container) return;
-    const scale = String(readChatOsNativeScale(container));
-    if (icon.style.getPropertyValue("--cheese-chat-os-native-scale") !== scale) {
-      icon.style.setProperty("--cheese-chat-os-native-scale", scale);
-    }
+    setChatOsNativeScale(icon, readChatOsNativeScale(container));
     observeChatOsNativeScale(container);
   }
 

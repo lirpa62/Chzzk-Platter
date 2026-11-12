@@ -9728,7 +9728,8 @@ html.cheese-chat-nickname-message-split
 }
 
 /* 채팅 작성 기기(PC/AOS/IOS) 아이콘. 14px 기준 크기에 네이티브 배율과 확장 배율을
-   각각 곱해 채팅창 자체의 폰트 크기 변경도 반영한다. */
+   각각 곱해 채팅창 자체의 폰트 크기 변경도 반영한다. 네이티브 배율은 치지직이 채팅 목록
+   상자에 거는 --chat-scale(100~170%)을 물려받는다(예전 scale_NNN 클래스가 있으면 그 값). */
 .cheese-chat-os {
   display: inline-flex;
   align-items: center;
@@ -9736,20 +9737,20 @@ html.cheese-chat-nickname-message-split
   box-sizing: border-box;
   width: calc(
     12.88px * var(--cheese-chat-font-scale, 1) *
-      var(--cheese-chat-os-native-scale, 1)
+      var(--cheese-chat-os-native-scale, var(--chat-scale, 1))
   );
   height: calc(
     12.88px * var(--cheese-chat-font-scale, 1) *
-      var(--cheese-chat-os-native-scale, 1)
+      var(--cheese-chat-os-native-scale, var(--chat-scale, 1))
   );
   margin-right: calc(
     4px * var(--cheese-chat-font-scale, 1) *
-      var(--cheese-chat-os-native-scale, 1)
+      var(--cheese-chat-os-native-scale, var(--chat-scale, 1))
   );
   flex: 0 0
     calc(
       12.88px * var(--cheese-chat-font-scale, 1) *
-        var(--cheese-chat-os-native-scale, 1)
+        var(--cheese-chat-os-native-scale, var(--chat-scale, 1))
     );
   vertical-align: -0.12em;
   overflow: hidden;
@@ -9789,17 +9790,17 @@ html.cheese-chat-nickname-message-split
   box-sizing: border-box;
   width: calc(
     11px * var(--cheese-chat-font-scale, 1) *
-      var(--cheese-chat-os-native-scale, 1)
+      var(--cheese-chat-os-native-scale, var(--chat-scale, 1))
   );
   height: calc(
     11px * var(--cheese-chat-font-scale, 1) *
-      var(--cheese-chat-os-native-scale, 1)
+      var(--cheese-chat-os-native-scale, var(--chat-scale, 1))
   );
   flex: none;
   align-self: center;
   margin-right: calc(
     4px * var(--cheese-chat-font-scale, 1) *
-      var(--cheese-chat-os-native-scale, 1)
+      var(--cheese-chat-os-native-scale, var(--chat-scale, 1))
   );
   vertical-align: -0.08em;
   color: var(--cheese-tnick-light);
