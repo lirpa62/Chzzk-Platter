@@ -28886,6 +28886,11 @@ html.cheese-sidebar-resizing div#layout-body {
     syncInboxCommunityUnreadFromCache();
   }
   function openNewsToastPanel(entry) {
+    // 기념일 카드는 열 소식 창이 없어 그 채널을 새 탭으로 연다.
+    if (entry.source === "anniversary") {
+      if (entry.url) window.open(entry.url, "_blank", "noopener");
+      return;
+    }
     const button = entry.source === "lounge"
       ? document.getElementById(LOUNGE_BUTTON_ID)
       : findHeaderInboxButton();
@@ -28899,6 +28904,38 @@ html.cheese-sidebar-resizing div#layout-body {
     spaNavigate(`${target.pathname}${target.search}${target.hash}`);
     return true;
   }
+  // 기념일 토스트가 쓸 팔로잉 목록. 전용 팔로잉이 10분 안에 받아 둔 전체 목록이 있으면 그것을 쓰고,
+  // 없으면 한 번 받는다(newsToast 가 30분에 한 번, 탭끼리 나눠 부른다). 로그인하지 않았으면 null.
+  const NEWS_TOAST_FOLLOWINGS_FRESH_MS = 10 * 60 * 1000;
+  async function loadNewsToastFollowings() {
+    if (!currentClipVaultAccountId()) return null;
+    let list =
+      customFollowAllList && Date.now() - customFollowFullRefreshAt < NEWS_TOAST_FOLLOWINGS_FRESH_MS
+        ? customFollowAllList
+        : null;
+    if (!list) {
+      try {
+        list = await fetchAllFollowings();
+      } catch {
+        return null;
+      }
+    }
+    if (!Array.isArray(list)) return null;
+    const liveIds = new Set(headerFollowLiveItems.map((x) => String(x.channelId)));
+    const liveFresh = Date.now() - headerFollowLiveInfoFetchedAt < NEWS_TOAST_FOLLOWINGS_FRESH_MS;
+    return {
+      list: list.map((ch) => ({
+        channelId: ch.channelId,
+        name: ch.name,
+        imageUrl: ch.imageUrl,
+        anniversary: ch.anniversary || null,
+        notification: ch.notification === true,
+        live: liveFresh ? liveIds.has(String(ch.channelId)) : ch.openLive === true,
+      })),
+      favorites: [...customFollowFavorites],
+      groups: customFollowGroups.map((group) => ({ id: group.id, channelIds: group.channelIds || [] })),
+    };
+  }
   function initNewsToast() {
     if (newsToast || !IS_TOP_FRAME || location.hostname !== "chzzk.naver.com" || isStandaloneChatPopup()) return;
     newsToast = CheeseNewsToast.create({
@@ -28906,6 +28943,7 @@ html.cheese-sidebar-resizing div#layout-body {
       onReturn: reportInboxCommunityToast,
       navigate: navigateNewsToast,
       onOpen: markNewsToastRead,
+      loadFollowings: loadNewsToastFollowings,
     });
   }
 
@@ -44528,6 +44566,8 @@ html.cheese-sidebar-resizing div#layout-body {
           ),
           followDate: ch.personalData?.following?.followDate || null,
           anniversary: normalizeChannelAnniversary(ch.anniversary),
+          // 치지직 알림을 켠 채널(기념일 토스트 '알림 켠 채널만')
+          notification: ch.personalData?.following?.notification === true,
           openLive: item?.streamer?.openLive === true,
         };
       })

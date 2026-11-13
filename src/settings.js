@@ -14452,6 +14452,48 @@
     const numberInputs = [...document.querySelectorAll("[data-news-toast-number]")];
     const segments = [...document.querySelectorAll("[data-news-toast-seg]")];
     const cornerOf = ({ vertical, x }) => `${vertical}-${x < 50 ? "left" : "right"}`;
+    // 기념일 '그룹 선택': 전용 팔로잉 그룹(cheeseFollowCustomGroups)을 체크 목록으로 고른다.
+    const ANNIV_GROUPS_KEY = "cheeseFollowCustomGroups";
+    const annivGroupsBox = document.querySelector("[data-news-toast-anniv-groups]");
+    const annivGroupsEmpty = document.querySelector("[data-news-toast-anniv-groups-empty]");
+    let annivGroups = [];
+    const renderAnnivGroups = () => {
+      if (!annivGroupsBox) return;
+      const show = newsToast.anniversaryTarget === "groups";
+      annivGroupsBox.hidden = !show || !annivGroups.length;
+      if (annivGroupsEmpty) annivGroupsEmpty.hidden = !show || annivGroups.length > 0;
+      const picked = new Set(newsToast.anniversaryGroups);
+      const sig = JSON.stringify(annivGroups.map((group) => [group.id, group.name]));
+      if (annivGroupsBox.dataset.sig !== sig) {
+        annivGroupsBox.dataset.sig = sig;
+        annivGroupsBox.replaceChildren(...annivGroups.map((group) => {
+          const label = document.createElement("label");
+          label.className = "settings-check";
+          const input = document.createElement("input");
+          input.type = "checkbox";
+          input.dataset.groupId = group.id;
+          input.addEventListener("change", () => {
+            const next = new Set(newsToast.anniversaryGroups);
+            if (input.checked) next.add(group.id);
+            else next.delete(group.id);
+            save({ anniversaryGroups: [...next] });
+          });
+          const name = document.createElement("span");
+          name.textContent = group.name;
+          label.append(input, name);
+          return label;
+        }));
+      }
+      annivGroupsBox.querySelectorAll("input[data-group-id]").forEach((input) => {
+        input.checked = picked.has(input.dataset.groupId);
+      });
+    };
+    const setAnnivGroups = (raw) => {
+      annivGroups = (Array.isArray(raw) ? raw : [])
+        .filter((group) => group && typeof group.id === "string" && group.id)
+        .map((group) => ({ id: group.id, name: String(group.name || "이름 없는 그룹").slice(0, 40) }));
+      renderAnnivGroups();
+    };
     const reflect = () => {
       if (enabledInput) enabledInput.checked = newsToast.enabled;
       typeInputs.forEach((input) => {
@@ -14492,6 +14534,7 @@
         const key = input.dataset.newsToastRange;
         input.value = String(key === "returnMin" ? returnStopIndex(newsToast.returnMin) : newsToast[key] || lastMax);
       });
+      renderAnnivGroups();
       settingsDisclosures?.refresh?.();
     };
     const save = (patch) => {
@@ -14558,13 +14601,15 @@
     });
     // 치지직 페이지의 테스트 패널에서 적용한 값도 이 화면에 바로 보이게 한다.
     chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes[ANNIV_GROUPS_KEY]) setAnnivGroups(changes[ANNIV_GROUPS_KEY].newValue);
       if (area !== "local" || !changes[SETTINGS_KEY]) return;
       if (storageCacheData) storageCacheData[SETTINGS_KEY] = changes[SETTINGS_KEY].newValue;
       newsToast = normalizeSettings(changes[SETTINGS_KEY].newValue);
       reflect();
     });
-    void cachedStorageGet([SETTINGS_KEY]).then((data) => {
+    void cachedStorageGet([SETTINGS_KEY, ANNIV_GROUPS_KEY]).then((data) => {
       newsToast = normalizeSettings(data?.[SETTINGS_KEY]);
+      setAnnivGroups(data?.[ANNIV_GROUPS_KEY]);
       reflect();
     }).catch(() => {});
   }

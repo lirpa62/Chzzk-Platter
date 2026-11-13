@@ -10359,6 +10359,14 @@ html.cheese-hl-dot.cheese-hl-dot-blink
   -webkit-line-clamp: 2;
 }
 
+/* 기념일 카드: 본문을 줄임 없이 모두 보인다. */
+.cheese-news-toast-body.is-full {
+  display: block;
+  -webkit-line-clamp: unset;
+  word-break: keep-all; /* 묶음 본문이 '생 / 일'처럼 낱말 가운데서 끊기지 않게 */
+  overflow-wrap: anywhere;
+}
+
 .cheese-news-toast-body:empty {
   display: none;
 }

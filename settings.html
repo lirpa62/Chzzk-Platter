@@ -5843,6 +5843,138 @@
           <section
             class="settings-group"
             data-panel="newsToast"
+            aria-label="채널 기념일"
+          >
+            <h2 class="settings-group-title">채널 기념일</h2>
+            <ul class="settings-list">
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast-anniversary">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="기념일 생일 방송 주년 데뷔 승급 축하"
+                    >기념일 당일</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="팔로잉 채널의 생일·방송 기념일 당일에 알립니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >팔로잉 채널의 <b>생일·방송 N주년·등급 승급</b> 당일에 알립니다(치지직
+                        사이드바의 기념일 표시와 같은 기준, 한국 시간).</span
+                      ><span
+                        >채널마다 <b>하루에 한 번</b>만 뜹니다. 팔로잉 목록을 <b>30분</b>마다
+                        확인하고, 여러 탭이 열려 있어도 한 번만 받습니다.</span
+                      ><span
+                        >누르면 그 채널(방송 중이면 라이브)로 갑니다.</span></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="anniversaryToday" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast-anniversary">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="기념일 하루 전 내일 생일 미리"
+                    >기념일 하루 전</span
+                  >
+                  <span class="settings-item-desc"
+                    >내일이 기념일인 채널을 하루 전에 미리 알립니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="anniversaryTomorrow" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item settings-item-stacked" data-news-toast-child data-new-feature="news-toast-anniversary">
+                <div>
+                  <span class="settings-item-name" data-settings-search-aliases="기념일 묶어서 따로">기념일 보기 방식</span>
+                  <span class="settings-item-desc"
+                    >따로 보기는 채널마다 카드를 띄우고, 묶어서 보기는 같은 날 기념일을 카드 하나에 이름을 늘어놓아 보여 줍니다(누르면 맨 앞 채널)</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-2"
+                  data-news-toast-seg="anniversaryView"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="each"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    따로 보기
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="bundle"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    묶어서 보기
+                  </button>
+                </div>
+              </li>
+              <li class="settings-item settings-item-stacked" data-news-toast-child data-new-feature="news-toast-anniversary">
+                <div>
+                  <span class="settings-item-name" data-settings-search-aliases="기념일 대상 알림 켠 즐겨찾기 그룹">기념일을 알릴 채널</span>
+                  <span class="settings-item-desc"
+                    >알림 켠 채널은 치지직에서 방송 알림을 켠 팔로잉 채널입니다. 즐겨찾기·그룹은 전용 팔로잉 목록의 것을 씁니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-4"
+                  data-news-toast-seg="anniversaryTarget"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="all"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    전체 팔로잉
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="notify"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    알림 켠 채널
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="favorite"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    즐겨찾기
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="groups"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    그룹 선택
+                  </button>
+                </div>
+                <div class="settings-check-grid" data-news-toast-anniv-groups hidden></div>
+                <span class="settings-item-desc" data-news-toast-anniv-groups-empty hidden
+                  >전용 팔로잉 그룹이 없습니다. 사이드바 > 전용 팔로잉에서 그룹을 만들 수 있습니다</span
+                >
+              </li>
+            </ul>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="newsToast"
             aria-label="토스트 표시"
           >
             <h2 class="settings-group-title">표시</h2>

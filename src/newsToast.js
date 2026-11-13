@@ -40,6 +40,14 @@
   const DROPS_LIVE_TTL_MS = 30 * 60000;
   const DROPS_LIVE_RETRY_MS = 5 * 60000;
   const DROPS_ENTRY_MS = 10 * 60000; // 페이지에 들어오거나 탭으로 돌아왔을 때는 이보다 오래됐으면 확인한다
+  // 채널 기념일: 팔로잉 목록(channel.anniversary)을 30분마다 한 번(탭끼리 나눠) 확인한다. 날이 바뀌면 바로 확인한다.
+  const ANNIVERSARY_CHECK_KEY = "cheeseNewsToastAnniversaryCheck";
+  const ANNIVERSARY_PERIOD_MS = 30 * 60000;
+  const ANNIVERSARY_TIMER_MS = 5 * 60000; // 이 간격으로 깨어나 받을 때가 됐는지 본다
+  const KST_MS = 9 * 3600000;
+  const DAY_MS = 86400000;
+  const ANNIVERSARY_TYPE_LABELS = Object.freeze({ BIRTHDAY: "생일", FIRST_BROADCAST: "방송 기념일", CHALLENGER_UPGRADE: "챌린저 승급", PARTNER_UPGRADE: "파트너 승급" });
+  const ANNIVERSARY_TARGETS = ["all", "notify", "favorite", "groups"];
   const RETURN_GRACE_MS = 60000; // 돌아온 직후 받아 오는 소식까지 '돌아왔을 때' 기준으로 본다
   const HIDDEN_POLL_MS = 5000; // visibilitychange 가 안 오는 페이지가 있어 함께 살핀다
   const TEST_OPEN_MAX_AGE_MS = 30000;
@@ -105,6 +113,11 @@
     effectCustom: false,
     arrival: "sequence",
     arrivalGapMs: 300, // 한 번에 받은 소식을 차례로 띄울 때의 간격
+    anniversaryToday: true, // 팔로잉 채널 기념일 당일
+    anniversaryTomorrow: false, // 하루 전
+    anniversaryView: "each", // each: 채널마다, bundle: 같은 날 기념일을 카드 하나로 묶음
+    anniversaryTarget: "all", // all · notify(알림 켠 채널) · favorite(즐겨찾기) · groups(고른 전용 팔로잉 그룹)
+    anniversaryGroups: [],
   });
   const LIMITS = Object.freeze({ maxMin: 1, maxMax: 10, returnMinMin: 1, returnMinMax: 1440 });
 
@@ -170,6 +183,13 @@
       effectCustom: s.effectCustom === true || !EFFECT_PRESETS.includes(effectMs),
       arrival: pick(s.arrival, ["sequence", "together"], DEFAULTS.arrival),
       arrivalGapMs: snapTimeMs(s.arrivalGapMs, DEFAULTS.arrivalGapMs),
+      anniversaryToday: s.anniversaryToday !== false,
+      anniversaryTomorrow: s.anniversaryTomorrow === true,
+      anniversaryView: pick(s.anniversaryView, ["bundle", "each"], DEFAULTS.anniversaryView),
+      anniversaryTarget: pick(s.anniversaryTarget, ANNIVERSARY_TARGETS, DEFAULTS.anniversaryTarget),
+      anniversaryGroups: Array.isArray(s.anniversaryGroups)
+        ? [...new Set(s.anniversaryGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
+        : [],
     };
   }
 
@@ -292,6 +312,105 @@
     });
   }
 
+  // ── 채널 기념일 ──────────────────────────────────────────────────────────
+  // 날짜 판정은 치지직 번들과 같다: 한국 시간 날짜가 오늘이면 'today', 내일이면 'tomorrow'.
+  //   등급 승급(CHALLENGER_UPGRADE·PARTNER_UPGRADE)은 그 시각이 지나야 'today' 이고 '내일' 안내는 없다.
+  //   anniversary = { type, at: "YYYY-MM-DD HH:MM:SS"(KST), label }(content.js normalizeChannelAnniversary)
+  function kstDay(ms) {
+    return new Date(ms + KST_MS).toISOString().slice(0, 10);
+  }
+  function anniversaryWhen(anniversary, now = Date.now()) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(String(anniversary?.at || ""));
+    if (!m) return "";
+    const [, y, mo, d, h, mi, sec] = m.map(Number);
+    const at = Date.UTC(y, mo - 1, d, h, mi, sec) - KST_MS;
+    const upgrade = anniversary.type === "CHALLENGER_UPGRADE" || anniversary.type === "PARTNER_UPGRADE";
+    const day = kstDay(at);
+    if (day === kstDay(now)) return upgrade && now < at ? "" : "today";
+    if (!upgrade && day === kstDay(now + DAY_MS)) return "tomorrow";
+    return "";
+  }
+  function anniversaryLabel(anniversary) {
+    return String(anniversary?.label || ANNIVERSARY_TYPE_LABELS[anniversary?.type] || "기념일");
+  }
+  function anniversaryTargetIds(settings, { favorites = [], groups = [] } = {}) {
+    if (settings.anniversaryTarget === "favorite") return new Set(favorites.map(String));
+    if (settings.anniversaryTarget === "groups") {
+      const picked = new Set(settings.anniversaryGroups);
+      return new Set(groups.filter((group) => picked.has(group?.id)).flatMap((group) => group.channelIds || []).map(String));
+    }
+    return null;
+  }
+  // 제목의 이름은 치지직 수신함 알림('토키노 메...님의 라이브 시작')처럼 빈칸 포함 5자까지만 보인다.
+  const ANNIVERSARY_NAME_MAX = 5;
+  const ANNIVERSARY_BUNDLE_MAX = 5; // 묶음 본문에 다 보이는 채널 수. 넘으면 '...'
+  function shortAnniversaryName(name) {
+    const chars = Array.from(String(name || ""));
+    return chars.length > ANNIVERSARY_NAME_MAX ? `${chars.slice(0, ANNIVERSARY_NAME_MAX).join("")}...` : chars.join("");
+  }
+  // 채널마다 하나. id 에 날짜·당일/전날을 넣어 하루에 한 번만 뜬다. 시각(at)은 비워 '…분 전'을 쓰지 않는다.
+  //   이름표 '기념일 · 오늘', 제목 '🎉 이름(5자)님의 생일', 본문 '오늘은 이름님의 생일입니다!'(방송 중이면 '축하하러 가 볼까요?'를 붙인다).
+  //   본문은 줄임 없이 모두 보인다(fullBody).
+  function anniversaryEntries({ followings, settings, now = Date.now(), favorites, groups }) {
+    const want = { today: settings.anniversaryToday, tomorrow: settings.anniversaryTomorrow };
+    const only = anniversaryTargetIds(settings, { favorites, groups });
+    const day = kstDay(now);
+    // 카드는 나중에 넣은 것이 맨 앞에 온다 → 하루 전을 먼저, 당일을 뒤에 둬 당일이 앞에 보이게 한다.
+    const rank = { tomorrow: 0, today: 1 };
+    return (Array.isArray(followings) ? followings : []).flatMap((ch) => {
+      const id = String(ch?.channelId || "");
+      if (!/^[0-9a-f]{32}$/i.test(id)) return [];
+      if (settings.anniversaryTarget === "notify" && ch.notification !== true) return [];
+      if (only && !only.has(id)) return [];
+      const when = anniversaryWhen(ch.anniversary, now);
+      if (!when || !want[when]) return [];
+      const name = String(ch.name || "채널");
+      const label = anniversaryLabel(ch.anniversary);
+      const image = /^https:\/\//.test(String(ch.imageUrl || "")) ? `${ch.imageUrl}${ch.imageUrl.includes("?") ? "&" : "?"}type=f120_120_na` : "";
+      return [{
+        id: `anniv:${id}:${day}:${when}`,
+        source: "anniversary",
+        kind: "anniversary",
+        when,
+        channelId: id,
+        name,
+        annLabel: label,
+        label: `기념일 · ${when === "today" ? "오늘" : "내일"}`,
+        title: `🎉 ${shortAnniversaryName(name)}님의 ${label}`,
+        body: when === "today"
+          ? `오늘은 ${name}님의 ${label}입니다!${ch.live ? " 축하하러 가 볼까요?" : ""}`
+          : `내일은 ${name}님의 ${label}입니다!`,
+        fullBody: true,
+        image,
+        at: 0,
+        url: ch.live ? `https://chzzk.naver.com/live/${id}` : `https://chzzk.naver.com/${id}`,
+      }];
+    }).sort((x, y) => rank[x.when] - rank[y.when]);
+  }
+  // '묶어서 보기': 이번에 처음 알리는 기념일을 당일·전날별로 카드 하나에 모은다(한 채널뿐이면 그대로).
+  //   누르면 맨 앞 채널로 간다. 본문은 '이름님의 생일 · 이름님의 방송 4주년', 5채널까지 다 보이고 넘으면 '...'.
+  function bundleAnniversaryEntries(entries) {
+    const out = [];
+    for (const when of ["tomorrow", "today"]) {
+      const list = entries.filter((entry) => entry.when === when);
+      if (list.length < 2) {
+        out.push(...list);
+        continue;
+      }
+      const first = list[0];
+      out.push({
+        ...first,
+        id: `anniv-bundle:${first.id.split(":")[2]}:${when}:${list.map((entry) => entry.channelId.slice(0, 8)).join(".")}`,
+        title: `${when === "today" ? "오늘" : "내일"} 기념일 ${list.length}명`,
+        body:
+          list.slice(0, ANNIVERSARY_BUNDLE_MAX).map((entry) => `${entry.name}님의 ${entry.annLabel}`).join(" · ") +
+          (list.length > ANNIVERSARY_BUNDLE_MAX ? " · ..." : ""),
+        channelIds: list.map((entry) => entry.channelId),
+      });
+    }
+    return out;
+  }
+
   // 방향 값은 나타날 때나 사라질 때나 움직이는 쪽을 뜻한다. 'down' 은 어느 쪽이든 위에서 아래로 움직인다.
   function animationFrames(enter, exit, phase) {
     const exiting = phase === "exit";
@@ -390,7 +509,7 @@
   // openPanel(entry): '소식 창 열기'를 고르면 부를 함수. onReturn(): 탭으로 돌아왔을 때 부를 함수.
   // navigate(url): 페이지를 다시 읽지 않고 옮겼으면 true 를 돌려주는 함수(치지직 안 주소).
   // onOpen(entry): 카드를 눌러 소식을 열었을 때 부를 함수.
-  function create({ openPanel, onReturn, navigate, onOpen, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
+  function create({ openPanel, onReturn, navigate, onOpen, loadFollowings = null, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
     let savedSettings = normalizeSettings(null);
     let settings = savedSettings; // 테스트 패널을 쓰는 동안에는 저장값 위에 패널 값을 얹은 것
     let root = null;
@@ -703,7 +822,7 @@
       const title = document.createElement("strong");
       title.textContent = entry.title || "";
       const body = document.createElement("span");
-      body.className = "cheese-news-toast-body";
+      body.className = entry.fullBody ? "cheese-news-toast-body is-full" : "cheese-news-toast-body";
       body.textContent = entry.body || "";
       text.append(meta, title, body);
       main.append(icon, text);
@@ -1204,10 +1323,14 @@
     }
 
     // 지금 보이는 탭만 고른다. 숨은 탭에서 고르면 보지 못한 채 '본 소식'이 된다.
-    async function report(source, entries, { periodMs = 0 } = {}) {
+    async function report(source, entries, { periodMs = 0, combine = null } = {}) {
       await ready; // 설정을 읽기 전에 온 소식을 '꺼짐'으로 버리지 않는다
       // ⚠ 빈 목록도 통과시킨다. 안 읽은 알림이 없을 때도 기준선을 잡아야 첫 알림을 놓치지 않는다.
-      const sourceOn = source === "drops" ? settings.dropsLost : settings[source] !== false;
+      const sourceOn = source === "drops"
+        ? settings.dropsLost
+        : source === "anniversary"
+          ? settings.anniversaryToday || settings.anniversaryTomorrow
+          : settings[source] !== false;
       if (!settings.enabled || !sourceOn || document.hidden) return;
       const now = Date.now();
       const returning = now - returnedAt < RETURN_GRACE_MS;
@@ -1217,7 +1340,8 @@
           const seen = data?.[SEEN_KEY] && typeof data[SEEN_KEY] === "object" ? data[SEEN_KEY] : {};
           const picked = selectFresh({
             entries,
-            seenIds: seen[source],
+            // 기념일은 하루짜리라 기준선을 잡지 않는다 — 처음 켠 날에도 오늘 기념일을 알린다.
+            seenIds: source === "anniversary" && !Array.isArray(seen[source]) ? [] : seen[source],
             now,
             maxAge: maxAgeMs({ returnMin: settings.returnMin, periodMs, returning }),
           });
@@ -1239,7 +1363,7 @@
           }
           return fresh;
         });
-        await deliver(fresh);
+        await deliver(typeof combine === "function" ? combine(fresh) : fresh);
       } catch {}
     }
 
@@ -1321,6 +1445,39 @@
       }
     }
 
+    // 기념일: 확인할 때가 됐으면(30분, 날이 바뀌었으면 바로) 팔로잉 목록을 받아 알린다. 여러 탭이 있어도 한 번만 받는다.
+    const anniversaryWanted = () => settings.enabled && (settings.anniversaryToday || settings.anniversaryTomorrow) && typeof loadFollowings === "function";
+    let anniversaryBusy = false;
+    async function pollAnniversary() {
+      if (anniversaryBusy || !anniversaryWanted() || document.hidden) return;
+      anniversaryBusy = true;
+      try {
+        const claim = async () => {
+          const data = await storage.local.get(ANNIVERSARY_CHECK_KEY);
+          const last = data?.[ANNIVERSARY_CHECK_KEY] && typeof data[ANNIVERSARY_CHECK_KEY] === "object" ? data[ANNIVERSARY_CHECK_KEY] : {};
+          const now = Date.now();
+          if (last.day === kstDay(now) && now - (Number(last.at) || 0) < ANNIVERSARY_PERIOD_MS) return false;
+          await storage.local.set({ [ANNIVERSARY_CHECK_KEY]: { at: now, day: kstDay(now) } });
+          return true;
+        };
+        const locks = globalThis.navigator?.locks;
+        const turn = locks ? await locks.request("cheese-news-toast-anniversary", claim) : await claim();
+        if (!turn) return;
+        const got = await loadFollowings();
+        if (!got || !Array.isArray(got.list)) {
+          await storage.local.remove(ANNIVERSARY_CHECK_KEY); // 받지 못했으면 다음 기회에 다시
+          return;
+        }
+        const entries = anniversaryEntries({ followings: got.list, settings, favorites: got.favorites, groups: got.groups });
+        await report("anniversary", entries, {
+          combine: settings.anniversaryView === "bundle" ? bundleAnniversaryEntries : null,
+        });
+      } catch {
+      } finally {
+        anniversaryBusy = false;
+      }
+    }
+
     function syncInboxTimer() {
       clearInterval(inboxTimer);
       inboxTimer = 0;
@@ -1347,6 +1504,7 @@
       onReturn?.();
       void pollInbox();
       void pollDrops({ entry: true });
+      void pollAnniversary();
       if (pendingTestAt && Date.now() - pendingTestAt < TEST_PENDING_MS) runTest();
       pendingTestAt = 0;
     }
@@ -1362,6 +1520,11 @@
       syncInboxTimer();
       if (ready && inboxWanted()) void pollInbox();
       if (ready && dropsWanted()) void pollDrops({ entry: true });
+      // 대상·당일/전날을 바꾸면 바로 다시 본다(이미 알린 채널은 다시 뜨지 않는다).
+      const annKey = (x) => JSON.stringify([x.enabled, x.anniversaryToday, x.anniversaryTomorrow, x.anniversaryTarget, x.anniversaryGroups]);
+      if (ready && anniversaryWanted() && !labDraft && annKey(previous) !== annKey(savedSettings)) {
+        void storage.local.remove(ANNIVERSARY_CHECK_KEY).then(() => pollAnniversary());
+      }
       if (!settings.enabled) {
         closeLab();
         clearArrivals();
@@ -1384,6 +1547,8 @@
       onReturn?.();
       void pollInbox();
       void pollDrops({ entry: true });
+      void pollAnniversary();
+      setInterval(() => void pollAnniversary(), ANNIVERSARY_TIMER_MS);
       const data = await storage.local.get(TEST_OPEN_KEY);
       const askedAt = data?.[TEST_OPEN_KEY];
       if (!askedAt) return;
@@ -1449,6 +1614,11 @@
     dropsActive,
     dropsEntries,
     DROPS_CHECK_KEY,
+    ANNIVERSARY_CHECK_KEY,
+    anniversaryWhen,
+    shortAnniversaryName,
+    anniversaryEntries,
+    bundleAnniversaryEntries,
     animationFrames,
     layoutStack,
     relativeTime,
