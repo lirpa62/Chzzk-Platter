@@ -198,7 +198,7 @@
       errors: 0,
       ads: 0,
       adMs: 0,
-      // 화면 모드별(좁은·넓은·전체 화면) 시청 시간·멈춤·떨어진 프레임·마지막 표시 크기
+      // 화면 모드별(좁은·넓은·전체 화면) 시청 시간·멈춤·프레임 드랍·마지막 표시 크기
       modes: Object.fromEntries(VIEW_MODES.map((mode) => [mode, { ms: 0, stalls: 0, stallMs: 0, dropped: 0, frames: 0, size: "" }])),
       viewSwitches: 0,
     };
@@ -513,7 +513,7 @@
 
   const pct = (ratio) => `${(ratio * 100).toFixed(2)}%`;
 
-  // 라이브·다시보기 공통 줄: 화면 모드·영상 해상도·떨어진 프레임·광고·오류
+  // 라이브·다시보기 공통 줄: 화면 모드·영상 해상도·프레임 드랍·광고·오류
   function playLines(lines, play) {
     const watched = VIEW_MODES.filter((mode) => play.modes[mode].ms > 0);
     if (watched.length) {
@@ -524,7 +524,7 @@
       for (const mode of watched) {
         const m = play.modes[mode];
         const parts = [`멈춤 ${m.stalls}번${m.stalls ? `(${sec(m.stallMs / 1000)})` : ""}`];
-        if (m.droppedRatio != null) parts.push(`떨어진 프레임 ${pct(m.droppedRatio)}`);
+        if (m.droppedRatio != null) parts.push(`프레임 드랍 ${pct(m.droppedRatio)}`);
         lines.push(`   · ${VIEW_LABEL[mode]}${m.size ? `(${m.size})` : ""}: ${parts.join(", ")}`);
       }
     }
@@ -537,7 +537,7 @@
       );
     }
     if (play.droppedRatio != null) {
-      lines.push(` - 떨어진 프레임 ${pct(play.droppedRatio)} (${num(play.dropped)}/${num(play.frames)})`);
+      lines.push(` - 프레임 드랍 ${pct(play.droppedRatio)} (${num(play.dropped)}/${num(play.frames)})`);
     }
     if (play.ads) lines.push(` - 광고 ${play.ads}번${play.adMs ? `, 약 ${duration(play.adMs)}` : ""}`);
     if (play.errors) lines.push(` - 영상 오류 ${play.errors}번`);

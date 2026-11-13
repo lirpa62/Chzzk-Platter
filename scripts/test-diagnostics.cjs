@@ -94,13 +94,13 @@ const records = [
   check(s.live.buffer.min === 0.2 && s.live.buffer.p50 === 2.5, "앞쪽 버퍼 분포");
   check(s.live.latency.n === 2 && s.live.latency.max === 6.2, "지연은 MAIN world 가 넘긴 값만");
   check(s.live.catchup.auto === 1 && s.live.catchup.manual === 1 && s.live.jumps === 1 && s.live.rates === 2 && !s.live.rateValues.includes(0), "따라잡기·즉시 이동·배속 변경 수(불러오기 중 배속 0 은 빼고)");
-  check(Math.abs(s.live.droppedRatio - 29 / (29 * 120)) < 1e-9, "떨어진 프레임 비율");
+  check(Math.abs(s.live.droppedRatio - 29 / (29 * 120)) < 1e-9, "프레임 드랍 비율");
   check(s.longTasks.n === 2 && s.longTasks.max === 180 && s.errorCount === 1, "긴 작업·오류");
   const modes = s.live.modes;
   check(modes.narrow.ms === 26000 && modes.full.ms === 32000 && modes.wide.ms === 0 && s.live.viewSwitches === 1,
     `화면 모드별 시청 시간·전환 수 (${modes.narrow.ms}, ${modes.full.ms}, ${s.live.viewSwitches})`);
   check(modes.narrow.stalls === 1 && modes.full.stalls === 0 && modes.full.size === "1920×1080", "멈춤은 시작한 때의 화면 모드로 센다");
-  check(modes.full.frames === 16 * 120 && modes.full.dropped === 16, "떨어진 프레임도 화면 모드별로 센다");
+  check(modes.full.frames === 16 * 120 && modes.full.dropped === 16, "프레임 드랍도 화면 모드별로 센다");
   check(s.live.resizes.length === 2 && s.live.resizes[0].size === "854×480" && s.live.resizes[0].first && s.live.resizes[1].size === "1280×720",
     "영상 해상도: 기록 시작 때의 화질부터(0×0·같은 값은 빼고)");
   const m = s.marks[0];
@@ -108,7 +108,7 @@ const records = [
   check(m.mode === "narrow", "문제 표시를 누른 때의 화면 모드");
   const text = D.formatSummary(s, { version: "1.2.3" });
   for (const part of ["치즈 플래터 진단 요약 (v1.2.3)", "탭 2개", "멈춤(버퍼링) 1번, 합계 2.1초", "따라잡기 2번(자동 1, 버튼 1, 입장 0)", "즉시 이동 1번", "긴 작업(50ms 이상) 2번", "확장 오류 1건", "⚑ ", "Chrome 150 · Windows",
-    "화면 모드: 좁은 화면 26초 · 전체 화면 32초 (전환 1번)", "· 전체 화면(1920×1080): 멈춤 0번, 떨어진 프레임 0.83%", "· 좁은 화면(1006×566): 멈춤 1번(2.1초)", "영상 해상도: 480p(", " 처음) → 720p("]) {
+    "화면 모드: 좁은 화면 26초 · 전체 화면 32초 (전환 1번)", "· 전체 화면(1920×1080): 멈춤 0번, 프레임 드랍 0.83%", "· 좁은 화면(1006×566): 멈춤 1번(2.1초)", "영상 해상도: 480p(", " 처음) → 720p("]) {
     check(text.includes(part), `요약 글: ${part}`);
   }
   const empty = D.formatSummary(D.summarize([rec(0, { k: "env" })], state));
