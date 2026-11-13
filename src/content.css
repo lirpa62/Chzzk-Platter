@@ -8468,6 +8468,52 @@ html.cheese-channel-profile-radius-enabled
   flex: none;
 }
 
+/* 검색 결과 채널 카드의 '채팅' 버튼. 크기는 옆 치지직 버튼(_medium_ 34px 캡슐)에, 색은 채널 홈 라이브
+   바로가기에 맞춘다: 방송 중 붉은 계열, 오프라인·확인 중 회색 계열. */
+.cheese-search-chat-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 34px;
+  margin-right: 6px;
+  padding: 0 16px 0 12px;
+  border-radius: 17px;
+  box-sizing: border-box;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 0.12s ease,
+    opacity 0.12s ease;
+}
+.cheese-search-chat-button-icon {
+  display: block;
+  flex: none;
+}
+.cheese-search-chat-button.is-live {
+  background-color: #ff5454;
+  color: #fff;
+}
+.cheese-search-chat-button.is-live:hover {
+  background-color: #e64545;
+}
+.cheese-search-chat-button.is-offline,
+.cheese-search-chat-button.is-loading {
+  background-color: rgba(125, 125, 125, 0.18);
+  color: inherit;
+  opacity: 0.85;
+}
+.cheese-search-chat-button.is-offline:hover,
+.cheese-search-chat-button.is-loading:hover {
+  background-color: rgba(125, 125, 125, 0.28);
+  opacity: 1;
+}
+
 /* 라이브 상태 확인 중: 클릭 비활성 + 3-dot pulse */
 .cheese-channel-live-button.is-loading {
   background-color: var(--color-content-violet-01);

@@ -1369,6 +1369,8 @@
     "chatInputLatencyBuffer",
     // 채팅 더보기 메뉴의 '치즈 플래터 채팅 사이즈' 줄(기본 켬).
     "chatScaleMenuRow",
+    // 검색 결과 채널 카드의 '채팅' 버튼(기본 켬).
+    "searchChatButton",
     "sbFollowFavEnabled",
     "sbFollowGroupEnabled",
     // 즐겨찾기 버튼을 둘 페이지. 부모를 켜면 네 곳 모두가 기본이다.

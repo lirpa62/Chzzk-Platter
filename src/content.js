@@ -743,6 +743,8 @@
     "chatInputLatencyBuffer",
     // 치지직 채팅 더보기 메뉴의 '치즈 플래터 채팅 사이즈' 줄. 켬이 기본.
     "chatScaleMenuRow",
+    // 검색 결과 채널 카드의 '채팅'(라이브 페이지로) 버튼. 켬이 기본.
+    "searchChatButton",
     "sbFollowFavEnabled",
     "sbFollowGroupEnabled",
     // '즐겨찾기 버튼 추가'의 페이지별 하위 옵션. 부모를 켜면 예전처럼 네 곳 모두
@@ -2124,6 +2126,7 @@
     chatInputLatencyPlaceholder: false, // └ 숨긴 안내 문구 자리에 라이브 지연 표시(audioMixer.js)
     chatInputLatencyBuffer: true, //   └ 지연 옆에 버퍼도 함께 표시(FEATURE_DEFAULT_TRUE)
     chatScaleMenuRow: true, // 채팅 더보기 메뉴에 '치즈 플래터 채팅 사이즈' 줄(FEATURE_DEFAULT_TRUE)
+    searchChatButton: true, // 검색 결과 채널 카드의 '채팅' 버튼(FEATURE_DEFAULT_TRUE)
     chatViewerCount: false, // 채팅 입력창 후원 도구 줄 앞에 현재 시청자 수
     chatHideDonation: false, // 채팅 스트림의 후원(치즈) 메시지 숨김
     chatHideSubscription: false, // 채팅 스트림의 구독 메시지 숨김
@@ -30331,9 +30334,10 @@ html.cheese-sidebar-resizing div#layout-body {
         // 우리가 주입한 컨테이너(헤더 네비/헤더 팔로우/전용 팔로잉 목록) 내부 링크는
         // 건너뛴다. 전용 목록의 링크를 클릭하면 이 함수를 부른 그 클릭으로 되돌아와
         // 무한 재진입이 된다(원본 링크는 CSS 로 숨겨져 있을 뿐 DOM 에는 남아 있다).
+        // 검색 결과 '채팅' 버튼도 같은 이유로 건너뛴다(그 버튼이 이 함수를 부른다).
         if (
           link.closest(
-            `#${HEADER_NAV_CONTAINER_ID}, #${HEADER_FOLLOW_CONTAINER_ID}, #${CUSTOM_FOLLOW_NAV_ID}`,
+            `#${HEADER_NAV_CONTAINER_ID}, #${HEADER_FOLLOW_CONTAINER_ID}, #${CUSTOM_FOLLOW_NAV_ID}, .${SEARCH_CHAT_BUTTON_CLASS}`,
           )
         )
           continue;
@@ -30466,6 +30470,94 @@ html.cheese-sidebar-resizing div#layout-body {
     mapSetCapped(channelLiveStatus, channelId, next, 200);
     // 표시가 달라질 때만 다시 그린다(멱등 갱신이라 무해하지만 불필요한 호출을 줄인다).
     if (!prev || prev.live !== next.live) ensureChannelLiveButton();
+  }
+
+  // ── 검색 결과 채널 카드의 '채팅' 버튼 ─────────────────────────────────────
+  // /search 의 채널 카드(_container_ > a._thumbnail_[href=/<id>] + … + div._control_) 컨트롤 줄 맨 앞에
+  // 그 채널 라이브 페이지(/live/<id>)로 가는 버튼을 둔다. 방송 중이면 붉은 계열, 아니면 회색 계열
+  // (채널 홈 라이브 바로가기와 같은 색). 상태는 같은 live-status 캐시(30초)를 쓰되 카드가 여럿이라 동시에 받는다.
+  // ⚠ 채널 홈 버튼 클래스(cheese-channel-live-button)는 쓰지 않는다 — ensureChannelLiveButton 이
+  //   채널 페이지가 아니면 그 클래스를 찾아 지운다.
+  const SEARCH_CHAT_BUTTON_CLASS = "cheese-search-chat-button";
+  const searchChatFetching = new Set();
+  const SEARCH_CHAT_FETCH_MAX = 4; // 한 번에 받는 상태 수(카드가 많아도 요청이 몰리지 않게)
+  async function fetchSearchChannelLive(channelId) {
+    if (searchChatFetching.has(channelId) || searchChatFetching.size >= SEARCH_CHAT_FETCH_MAX) return;
+    const cached = channelLiveStatus.get(channelId);
+    if (cached) {
+      const ttl = cached.error ? CHANNEL_LIVE_ERROR_TTL_MS : CHANNEL_LIVE_TTL_MS;
+      if (Date.now() - cached.at < ttl) return;
+    }
+    searchChatFetching.add(channelId);
+    let next = null;
+    try {
+      const res = await fetch(
+        `https://api.chzzk.naver.com/polling/v3.1/channels/${encodeURIComponent(channelId)}/live-status`,
+        { credentials: "include", headers: { accept: "application/json" } },
+      );
+      if (res.ok) {
+        const json = await res.json();
+        next = { live: json?.content?.status === "OPEN", at: Date.now() };
+      }
+    } catch {
+    } finally {
+      searchChatFetching.delete(channelId);
+    }
+    // 실패해도 시각을 남겨 매 패스마다 다시 요청하지 않게 한다(채널 홈 버튼과 같은 규칙).
+    next ||= cached ? { live: cached.live, at: Date.now(), error: true } : { live: null, at: Date.now(), error: true };
+    mapSetCapped(channelLiveStatus, channelId, next, 200);
+    ensureSearchChatButtons();
+  }
+  // lucide message-square
+  const SEARCH_CHAT_BUTTON_ICON =
+    '<svg class="cheese-search-chat-button-icon lucide lucide-message-square" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z"/></svg>';
+  function ensureSearchChatButtons() {
+    const onSearch = (location.pathname.replace(/\/+$/, "") || "/") === "/search";
+    const existing = [...document.querySelectorAll(`.${SEARCH_CHAT_BUTTON_CLASS}`)];
+    if (!onSearch || featureFlags.searchChatButton === false) {
+      existing.forEach((button) => button.remove());
+      return;
+    }
+    const scope = document.querySelector("main") || document.getElementById("layout-body") || document;
+    const kept = new Set();
+    scope.querySelectorAll('div[class*="_control_"]').forEach((control) => {
+      // 채널 카드만: 팔로우 영역이 있고, 같은 카드 맨 앞에 프로필 링크가 있다.
+      //   방송 중인 채널은 프로필 링크가 /live/<id>, 아니면 /<id> 다(헤드리스 실측: 방송 중인 1위 채널 카드를 놓쳤다).
+      if (!control.querySelector(':scope > [class*="_follow_"]')) return;
+      const thumb = control.parentElement?.querySelector(':scope > a[class*="_thumbnail_"][href]');
+      const channelId = String(thumb?.getAttribute("href") || "").match(/^\/(?:live\/)?([a-f0-9]{32})(?:[/?#]|$)/i)?.[1];
+      if (!channelId) return;
+      let button = control.querySelector(`:scope > .${SEARCH_CHAT_BUTTON_CLASS}`);
+      if (!button) {
+        button = document.createElement("a");
+        button.innerHTML = `${SEARCH_CHAT_BUTTON_ICON}<span>채팅</span>`;
+        button.addEventListener("click", (event) => {
+          // Ctrl/⌘/Shift/가운데 클릭은 브라우저 기본(새 탭·새 창)에 맡긴다.
+          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          event.stopPropagation();
+          spaNavigate(event.currentTarget.getAttribute("href"));
+        });
+      }
+      kept.add(button);
+      const href = `/live/${channelId}`;
+      if (button.getAttribute("href") !== href) button.setAttribute("href", href);
+      button.dataset.channelId = channelId;
+      const live = channelLiveStatus.get(channelId)?.live;
+      const state = live === true ? "is-live" : live === false ? "is-offline" : "is-loading";
+      const cls = `${SEARCH_CHAT_BUTTON_CLASS} ${state}`;
+      if (button.className !== cls) button.className = cls;
+      const label = `라이브 채팅으로 이동 (${live === true ? "방송 중" : live === false ? "오프라인" : "확인 중"})`;
+      if (button.getAttribute("aria-label") !== label) {
+        button.setAttribute("aria-label", label);
+        button.title = label;
+      }
+      if (control.firstElementChild !== button) control.prepend(button);
+      void fetchSearchChannelLive(channelId);
+    });
+    existing.forEach((button) => {
+      if (!kept.has(button)) button.remove();
+    });
   }
 
   // 바로가기 SVG(네모+화살표) 아이콘.
@@ -59326,6 +59418,7 @@ html.cheese-sidebar-resizing div#layout-body {
       ensureVideoVaultButton(); // /videos·팔로잉·카테고리 동영상의 보관함 버튼
       ensureVideoVaultCardButtons(); // 다시보기 카드별 보관 아이콘
       ensureChannelLiveButton(); // 채널 홈 탭리스트에 라이브 바로가기 버튼 보장
+      ensureSearchChatButtons(); // 검색 결과 채널 카드의 '채팅'(라이브 페이지로) 버튼
       ensureCustomFollowPageFavoriteButton(); // 팔로잉 채널 페이지 액션 영역의 즐겨찾기 버튼 보장
       ensureMemoButton(); // 즐겨찾기 버튼 옆 타임라인 메모 버튼
       ensureVideoVaultDetailButton(); // 다시보기 상세 액션 영역의 보관함 버튼 보장
