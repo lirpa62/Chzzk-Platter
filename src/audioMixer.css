@@ -1614,11 +1614,44 @@
   font-size: 12px;
 }
 
-/* 마우스를 올리면 짧은 설명(title)이 뜨는 줄 이름. */
+/* 마우스를 올리면 짧은 설명(.cheese-stream-stats-tip)이 뜨는 줄 이름. */
 .cheese-stats-row span.cheese-stats-tip {
   cursor: help;
   text-decoration: underline dotted rgba(255, 255, 255, 0.35);
   text-underline-offset: 3px;
+}
+
+/* 줄 이름 설명 말풍선. 패널 밖(같은 플레이어 영역)에 두어 패널 스크롤에 잘리지 않는다.
+   모양은 믹서 전원 말풍선(.cheese-mixer-power::after)과 같다. 설명이 길어 줄바꿈한다. */
+.cheese-stream-stats-tip {
+  position: absolute;
+  z-index: 2147483647; /* 패널(2147483646) 위 */
+  max-width: 240px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(20, 24, 34, 0.96);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: normal;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-align: left;
+  opacity: 0;
+  transform: translateY(2px);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease;
+  pointer-events: none;
+}
+
+.cheese-stream-stats-tip.is-visible {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .cheese-stats-row strong {

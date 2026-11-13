@@ -1,4 +1,4 @@
-// 스트림 정보: 떨어진 프레임·버퍼·회선 속도를 더한다(치지직 재생 통계의 Frames·Buffer·Bandwidth 와 같은 값).
+// 스트림 정보: 프레임 드랍·버퍼·회선 속도를 더한다(치지직 재생 통계의 Frames·Buffer·Bandwidth 와 같은 값).
 //
 // 치지직 플레이어 번들(player-vendor)의 재생 통계 실측:
 //  - Frames dropped = video.getVideoPlaybackQuality() 의 droppedVideoFrames / totalVideoFrames
@@ -38,17 +38,28 @@ const getterThrows = { player: { _mediaController: { get _hls() { throw new Erro
 check(ctx.bw(getterThrows) === null, "읽다 오류가 나면 모름(플레이어 함수는 부르지 않는다)");
 
 const collect = fnSrc("collectStreamInfo");
-check(/getVideoPlaybackQuality\?\.\(\)/.test(collect) && /info\.droppedFrames = /.test(collect), "떨어진 프레임은 브라우저 표준 값으로 잰다");
+check(/getVideoPlaybackQuality\?\.\(\)/.test(collect) && /info\.droppedFrames = /.test(collect), "프레임 드랍은 브라우저 표준 값으로 잰다");
 check(/const bps = hlsBandwidthBps\(core\);/.test(collect) && /info\.buffer = /.test(collect), "버퍼·회선 속도를 모은다");
 const render = fnSrc("renderStatsPanel");
 check(/\["프레임 드랍", i\.droppedFrames, STATS_TIPS\.dropped\]/.test(render) && !/떨어진 프레임/.test(render) &&
   /groups\.push\(\["네트워크", \[\s*\["버퍼", i\.buffer, STATS_TIPS\.buffer\],\s*\["회선 속도"/.test(render),
   "패널: 비디오에 프레임 드랍, 네트워크 묶음에 버퍼·회선 속도(추정)");
-// 줄 이름에 마우스를 올리면 짧은 설명(title). 방송 쪽 프레임 드랍과 구분한다.
+// 줄 이름에 마우스를 올리면 짧은 설명(패널 밖 말풍선). 방송 쪽 프레임 드랍과 구분한다.
 check(/dropped: "내 브라우저가 제때 그리지 못해 건너뛴 프레임[^"]*방송하는 쪽에서 버린 프레임은 세지 않습니다\."/.test(mixer) &&
   ["latency", "buffer", "bandwidth", "resolution", "fps", "videoBitrate", "gpu", "sampleRate"].every((k) => new RegExp(`\\b${k}: "`).test(mixer)) &&
-  /class="cheese-stats-tip" title="\$\{tip\}"/.test(render),
+  /class="cheese-stats-tip" data-stats-tip="\$\{tip\}"/.test(render) && !/title=/.test(render),
   "줄 이름 설명: 프레임 드랍(내 화면 쪽만 셈)·레이턴시·버퍼·회선·해상도·FPS·비트레이트·하드웨어 가속·샘플 속도");
+// 패널은 폭 280px·세로 스크롤이라 말풍선을 패널 안에 그리면 잘린다 → 같은 플레이어 영역(root)에 둔다.
+const showTip = fnSrc("showStatsTip");
+check(/root\.appendChild\(tip\)/.test(showTip) && /Math\.min\(left, box\.width - w - 4\)/.test(showTip) &&
+  /if \(top < 4\) top = at\.bottom - box\.top/.test(showTip),
+  "말풍선은 패널 밖 플레이어 영역에, 줄 이름 위(모자라면 아래)·플레이어 안쪽으로 놓는다");
+check(/bindStatsTips\(panel, root\);/.test(fnSrc("openStatsPanel")) && /hideStatsTip\(\);/.test(fnSrc("closeStatsPanel")) &&
+  /addEventListener\("scroll", hideStatsTip/.test(fnSrc("bindStatsTips")),
+  "패널을 열 때 말풍선을 붙이고, 닫거나 스크롤하면 숨긴다");
+const css = fs.readFileSync(path.join(__dirname, "../src/audioMixer.css"), "utf8");
+check(/\.cheese-stream-stats-tip \{[^}]*z-index: 2147483647;[^}]*background: rgba\(20, 24, 34, 0\.96\);[^}]*pointer-events: none;/.test(css),
+  "말풍선은 패널 위, 믹서 말풍선과 같은 모양, 마우스를 가로막지 않는다");
 check(/버퍼 \$\{ahead\.toFixed\(1\)\}초/.test(fnSrc("updateLatencyPlaceholder")), "채팅 입력창 지연 표시에 버퍼를 함께 보인다");
 check(!/sessionId|Session ID/.test(render), "재생 세션 식별자는 보이지 않는다");
 // 실측: 라이브 버퍼는 약 1초마다 1.2→2.3초 톱니. 1초 간격으로 재면 같은 자리만 재서 한 값에 멈춰 보였다.
@@ -63,7 +74,7 @@ check(/Date\.now\(\) - lastLiveLatencyAt < 1500/.test(fnSrc("measureLatencyAndBu
   /measureLatencyAndBuffer\(latencyPlaceholderBuffer\)/.test(fnSrc("updateLatencyPlaceholder")),
   "지연은 1.5초 안에 잰 값을 다시 써서 플레이어 찾기를 더 자주 하지 않는다");
 
-// 멀티뷰 통합 스트림 정보: 버퍼 열(치지직 재생 통계가 있어 회선 속도·떨어진 프레임은 넣지 않는다).
+// 멀티뷰 통합 스트림 정보: 버퍼 열(치지직 재생 통계가 있어 회선 속도·프레임 드랍은 넣지 않는다).
 {
   const watch = fs.readFileSync(path.join(__dirname, "..", "src/multiviewWatch.js"), "utf8");
   const html = fs.readFileSync(path.join(__dirname, "..", "multiviewWatch.html"), "utf8");

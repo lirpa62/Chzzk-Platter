@@ -6914,7 +6914,7 @@
       _bitrateNum: 0,
     };
 
-    // 0) <video> 표준 값: 떨어진 프레임·버퍼
+    // 0) <video> 표준 값: 프레임 드랍·버퍼
     try {
       const q = video?.getVideoPlaybackQuality?.();
       if (q && q.totalVideoFrames > 0) {
@@ -8299,6 +8299,7 @@
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", "스트림 정보");
     root.appendChild(panel);
+    bindStatsTips(panel, root);
     keepControlsVisible(root, "stats");
     renderStatsPanel(panel);
     button?.setAttribute("aria-expanded", "true");
@@ -8327,14 +8328,16 @@
       statsTimer = 0;
     }
     releaseControlsVisible("stats");
+    hideStatsTip();
     document.getElementById(STATS_PANEL_ID)?.remove();
     document
       .querySelector(`.${STATS_BUTTON_CLASS}`)
       ?.setAttribute("aria-expanded", "false");
   }
 
-  // 줄 이름에 마우스를 올리면 보이는 짧은 설명(브라우저 기본 말풍선, title).
-  // ⚠ 패널은 폭 280px·세로 스크롤이라 직접 그린 말풍선은 가장자리에서 잘린다.
+  // 줄 이름에 마우스를 올리면 보이는 짧은 설명. 다른 패널 말풍선(.cheese-mixer-power)과 같은 모양.
+  // ⚠ 패널은 폭 280px·세로 스크롤(overflow-y)이라 패널 안에 그린 말풍선은 가장자리에서 잘린다.
+  //    패널과 같은 플레이어 영역(root)에 말풍선 하나를 따로 두고 줄 이름 위치에 맞춰 옮긴다.
   const STATS_TIPS = Object.freeze({
     latency: "실제 방송보다 화면이 늦게 보이는 시간입니다. 클수록 채팅·방송 소리보다 뒤처집니다.",
     buffer: "미리 받아 둔 영상 길이입니다. 0초에 가까우면 회선이 느려 곧 멈출 수 있습니다.",
@@ -8379,7 +8382,7 @@
         `<div class="cheese-stats-group-title">${title}</div>` +
         (rows
           ? rows.map(([label, , tip]) =>
-            `<div class="cheese-stats-row"><span${tip ? ` class="cheese-stats-tip" title="${tip}"` : ""}>${label}</span><strong></strong></div>`).join("")
+            `<div class="cheese-stats-row"><span${tip ? ` class="cheese-stats-tip" data-stats-tip="${tip}"` : ""}>${label}</span><strong></strong></div>`).join("")
           : '<p class="cheese-stats-note">오디오 전용 (라디오 모드)</p>'),
       ).join("");
       panel.innerHTML = `
@@ -8397,6 +8400,51 @@
       if (cell.textContent !== text) cell.textContent = text;
     });
     positionStatsPanel(panel);
+  }
+
+  const STATS_TIP_ID = "cheese-stream-stats-tip";
+  const STATS_TIP_GAP_PX = 6;
+  function hideStatsTip() {
+    document.getElementById(STATS_TIP_ID)?.remove();
+  }
+  function showStatsTip(label, root) {
+    const text = label.getAttribute("data-stats-tip");
+    if (!text || !root?.isConnected) return;
+    let tip = document.getElementById(STATS_TIP_ID);
+    if (!tip || tip.parentElement !== root) {
+      tip?.remove();
+      tip = document.createElement("div");
+      tip.id = STATS_TIP_ID;
+      tip.className = "cheese-stream-stats-tip";
+      tip.setAttribute("role", "tooltip");
+      root.appendChild(tip);
+    }
+    tip.textContent = text;
+    tip.classList.remove("is-visible");
+    // 말풍선 크기를 잰 뒤 줄 이름 위(모자라면 아래)에, 왼쪽 끝을 맞춰 놓는다. 플레이어 밖으로 나가지 않게 가둔다.
+    const box = root.getBoundingClientRect();
+    const at = label.getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const h = tip.offsetHeight;
+    let left = at.left - box.left;
+    left = Math.max(4, Math.min(left, box.width - w - 4));
+    let top = at.top - box.top - h - STATS_TIP_GAP_PX;
+    if (top < 4) top = at.bottom - box.top + STATS_TIP_GAP_PX;
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+    tip.classList.add("is-visible");
+  }
+  function bindStatsTips(panel, root) {
+    panel.addEventListener("pointerover", (e) => {
+      const label = e.target.closest?.("[data-stats-tip]");
+      if (label) showStatsTip(label, root);
+    });
+    panel.addEventListener("pointerout", (e) => {
+      const label = e.target.closest?.("[data-stats-tip]");
+      if (label && !label.contains(e.relatedTarget)) hideStatsTip();
+    });
+    // 스크롤하면 줄 이름이 움직여 말풍선이 엉뚱한 곳에 남는다.
+    panel.addEventListener("scroll", hideStatsTip, { passive: true });
   }
 
   function positionStatsPanel(panel) {
