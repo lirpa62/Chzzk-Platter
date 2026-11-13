@@ -2797,6 +2797,7 @@
     "#cheese-custom-follow",
     ".cheese-cf-header-ctrl",
     ".cheese-cf-page-favorite",
+    ".cheese-search-chat-button",
     ".cheese-memo-window",
     ".cheese-memo-button",
     ".cheese-live-tag-filter-button",
@@ -30531,6 +30532,21 @@ html.cheese-sidebar-resizing div#layout-body {
       if (!button) {
         button = document.createElement("a");
         button.innerHTML = `${SEARCH_CHAT_BUTTON_ICON}<span>채팅</span>`;
+        // 옆 치지직 버튼(팔로잉·알림)과 같은 말풍선: 호버·포커스 때 버튼 아래에 짧은 안내를 붙인다.
+        const showTip = (event) => {
+          const el = event.currentTarget;
+          if (el.querySelector(".cheese-search-chat-tip")) return;
+          const tip = document.createElement("span");
+          tip.className = "cheese-search-chat-tip";
+          tip.setAttribute("aria-hidden", "true");
+          tip.textContent = el.dataset.tip || "";
+          el.append(tip);
+        };
+        const hideTip = (event) => event.currentTarget.querySelector(".cheese-search-chat-tip")?.remove();
+        button.addEventListener("mouseenter", showTip);
+        button.addEventListener("focus", showTip);
+        button.addEventListener("mouseleave", hideTip);
+        button.addEventListener("blur", hideTip);
         button.addEventListener("click", (event) => {
           // Ctrl/⌘/Shift/가운데 클릭은 브라우저 기본(새 탭·새 창)에 맡긴다.
           if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -30550,7 +30566,12 @@ html.cheese-sidebar-resizing div#layout-body {
       const label = `라이브 채팅으로 이동 (${live === true ? "방송 중" : live === false ? "오프라인" : "확인 중"})`;
       if (button.getAttribute("aria-label") !== label) {
         button.setAttribute("aria-label", label);
-        button.title = label;
+        // 말풍선은 옆 치지직 말풍선('알림 켜기' 등)처럼 짧게.
+        const tipText = `라이브 채팅 · ${live === true ? "방송 중" : live === false ? "오프라인" : "확인 중"}`;
+        button.dataset.tip = tipText;
+        button.removeAttribute("title"); // 브라우저 기본 말풍선 대신 치지직 모양 말풍선
+        const tip = button.querySelector(".cheese-search-chat-tip");
+        if (tip) tip.textContent = tipText;
       }
       if (control.firstElementChild !== button) control.prepend(button);
       void fetchSearchChannelLive(channelId);

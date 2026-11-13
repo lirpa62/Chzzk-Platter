@@ -8491,6 +8491,32 @@ html.cheese-channel-profile-radius-enabled
     background-color 0.12s ease,
     opacity 0.12s ease;
 }
+/* 치지직 버튼 말풍선(_label_hkeol_ + _bottom_hkeol_, 번들 실측)과 같은 값. 그 클래스는 호버 중에만 생겨
+   미리 거둘 수 없어 값을 옮겨 둔다. */
+.cheese-search-chat-button {
+  position: relative;
+}
+.cheese-search-chat-tip {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background-color: var(--color-bg-04, #2e3033);
+  color: var(--color-content-02, #dfe2ea);
+  font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "맑은 고딕", Helvetica, Arial, sans-serif;
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
+  transform: translate(-50%);
+  pointer-events: none;
+  z-index: 1;
+}
 .cheese-search-chat-button-icon {
   display: block;
   flex: none;
