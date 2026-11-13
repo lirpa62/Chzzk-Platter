@@ -91,7 +91,7 @@ check(big.body === "채널0님의 생일 · 채널1님의 생일 · 채널2님�
   "묶음은 5채널까지 모두 보이고(줄임 없음) 6채널부터 '...'");
 
 console.log("연결");
-check(/seenIds: source === "anniversary" && !Array\.isArray\(seen\[source\]\) \? \[\] : seen\[source\]/.test(MODULE),
+check(/seenIds: \(source === "anniversary" \|\| source === "schedule"\) && !Array\.isArray\(seen\[source\]\) \? \[\] : seen\[source\]/.test(MODULE),
   "기념일은 기준선을 잡지 않아 처음 켠 날에도 알린다");
 check(/deliver\(typeof combine === "function" \? combine\(fresh\) : fresh\)/.test(MODULE), "이미 알린 채널을 거른 뒤에 묶는다");
 check(/last\.day === kstDay\(now\) && now - \(Number\(last\.at\) \|\| 0\) < ANNIVERSARY_PERIOD_MS/.test(MODULE) &&
@@ -101,7 +101,7 @@ check(/loadFollowings: loadNewsToastFollowings/.test(CONTENT) &&
   /customFollowAllList && Date\.now\(\) - customFollowFullRefreshAt < NEWS_TOAST_FOLLOWINGS_FRESH_MS/.test(CONTENT),
   "전용 팔로잉이 10분 안에 받은 목록이 있으면 다시 받지 않는다");
 check(/notification: ch\.personalData\?\.following\?\.notification === true/.test(CONTENT), "팔로잉 목록에서 알림 켬 여부를 받는다");
-check(/if \(entry\.source === "anniversary"\) \{\s*if \(entry\.url\) window\.open/.test(CONTENT), "'소식 창 열기'로 설정해도 기념일 카드는 그 채널을 연다");
+check(/if \(entry\.source === "anniversary" \|\| entry\.source === "schedule"\) \{\s*if \(entry\.url\) window\.open/.test(CONTENT), "'소식 창 열기'로 설정해도 기념일 카드는 그 채널을 연다");
 for (const key of ["anniversaryToday", "anniversaryTomorrow"]) {
   check(HTML.includes(`data-news-toast-type="${key}"`), `설정 스위치 ${key}`);
 }

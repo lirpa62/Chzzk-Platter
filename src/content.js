@@ -26855,6 +26855,57 @@ html.cheese-sidebar-resizing div#layout-body {
   const scheduleDaysCache = new Map(); // filterId → { at, days: ["2026-10-27", …] } 일정 있는 날
   const SCHEDULE_JUMP_MAX_PAGES = 30; // 날짜로 건너뛸 때 이어 받는 최대 묶음 수(30개씩)
   let scheduleJumpToken = 0;
+  // 내 채널(전용 팔로잉 즐겨찾기 · 치지직 알림 켠 팔로잉) 일정 강조. 진행 채널이나 같이보기 채널 중 하나라도 맞으면 강조한다.
+  let scheduleMine = null; // { fav: Set, notify: Set }
+  let scheduleMineOnly = false; // '내 채널만' 칩(화면 상태)
+  const SCHEDULE_MINE_ONLY_MAX_ITEMS = 300; // '내 채널만'일 때 자동으로 이어 받는 한도(줄이 숨어 목록이 짧아도 끝없이 받지 않게)
+  const SCHEDULE_MINE_STAR =
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>';
+  const SCHEDULE_MINE_BELL =
+    '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/><path d="M3.3 15.3A1 1 0 0 0 4 17h16a1 1 0 0 0 .7-1.7C19.4 14 18 12.5 18 8A6 6 0 0 0 6 8c0 4.5-1.4 6-2.7 7.3"/></svg>';
+
+  function scheduleItemChannelIds(item) {
+    const party = Array.isArray(item?.watchParty?.watchPartyChannels) ? item.watchParty.watchPartyChannels : [];
+    return [item?.channel?.channelId, ...party.map((ch) => ch?.channelId)]
+      .map((id) => String(id || ""))
+      .filter((id) => /^[0-9a-f]{32}$/i.test(id));
+  }
+
+  async function refreshScheduleMine(popover) {
+    try {
+      const got = await loadNewsToastFollowings();
+      scheduleMine = {
+        fav: new Set([...customFollowFavorites].map(String)),
+        notify: new Set((got?.list || []).filter((ch) => ch.notification === true).map((ch) => String(ch.channelId))),
+      };
+    } catch {
+      scheduleMine = { fav: new Set([...customFollowFavorites].map(String)), notify: new Set() };
+    }
+    if (popover?.isConnected) markScheduleRows(popover);
+  }
+
+  // 줄마다 내 채널인지 표시(강조 막대 + ★ 즐겨찾기 · 🔔 알림). 목록을 다시 그리지 않고 클래스·배지만 바꾼다.
+  function markScheduleRows(popover) {
+    if (!scheduleMine) return;
+    popover.querySelectorAll(".cheese-schedule-row[data-schedule-ids]").forEach((row) => {
+      const ids = String(row.dataset.scheduleIds || "").split(" ").filter(Boolean);
+      const fav = ids.some((id) => scheduleMine.fav.has(id));
+      const notify = ids.some((id) => scheduleMine.notify.has(id));
+      const mine = fav || notify;
+      row.classList.toggle("is-mine", mine);
+      const key = `${fav ? "f" : ""}${notify ? "n" : ""}`;
+      if ((row.dataset.mine || "") === key) return;
+      row.dataset.mine = key;
+      row.querySelector(".cheese-schedule-mine-badges")?.remove();
+      if (!mine) return;
+      const badges = document.createElement("span");
+      badges.className = "cheese-schedule-mine-badges";
+      badges.innerHTML =
+        (fav ? `<span class="is-fav" title="즐겨찾기 채널">${SCHEDULE_MINE_STAR}</span>` : "") +
+        (notify ? `<span class="is-notify" title="알림 켠 채널">${SCHEDULE_MINE_BELL}</span>` : "");
+      row.querySelector(".cheese-schedule-channel")?.append(badges);
+    });
+  }
 
   function scheduleLinkFrom(target) {
     const link = target?.closest?.(SCHEDULE_LINK_SELECTOR);
@@ -27008,7 +27059,7 @@ html.cheese-sidebar-resizing div#layout-body {
       ? `<span class="cheese-schedule-match">${escapeHtml(meta.homeTeamName || "")} <small>VS</small> ${escapeHtml(meta.awayTeamName || "")}</span>`
       : "";
     return (
-      `<a class="cheese-schedule-row${live ? " is-live" : ""}" href="/live/${escapeAttribute(channelId)}" data-schedule-live="${escapeAttribute(channelId)}">` +
+      `<a class="cheese-schedule-row${live ? " is-live" : ""}" href="/live/${escapeAttribute(channelId)}" data-schedule-live="${escapeAttribute(channelId)}" data-schedule-ids="${escapeAttribute(scheduleItemChannelIds(item).join(" "))}">` +
       `<span class="cheese-schedule-time">${escapeHtml(parts.time)}</span>` +
       `<span class="cheese-schedule-body">` +
       `<span class="cheese-schedule-title">${live ? `<em class="cheese-schedule-live">LIVE</em>` : ""}${escapeHtml(item.scheduleTitle || "")}</span>` +
@@ -27087,6 +27138,7 @@ html.cheese-sidebar-resizing div#layout-body {
       ? groups.map(scheduleGroupHtml).join("") + scheduleTailHtml(entry)
       : `<p class="cheese-schedule-empty">표시할 일정이 없습니다.</p>`;
     list.dataset.count = String(entry.items.length);
+    markScheduleRows(popover);
   }
 
   // 다음 묶음은 이미 그린 줄 뒤에 덧붙인다(통째로 다시 그리면 진행 중인 부드러운 스크롤이 끊긴다).
@@ -27103,6 +27155,7 @@ html.cheese-sidebar-resizing div#layout-body {
     }
     list.insertAdjacentHTML("beforeend", groups.map(scheduleGroupHtml).join("") + scheduleTailHtml(entry, moreError));
     list.dataset.count = String(entry.items.length);
+    markScheduleRows(popover);
   }
 
   // 목록 끝(다음 묶음 자리)이 가까우면 이어 받는다. 받은 줄이 적어 스크롤이 안 생겨도 여기서 이어 받는다.
@@ -27111,6 +27164,7 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!list?.querySelector("[data-schedule-more]")) return;
     if (list.scrollTop + list.clientHeight < list.scrollHeight - SCHEDULE_MORE_THRESHOLD_PX) return;
     if (scheduleMoreLoads.has(scheduleFilterId)) return;
+    if (scheduleMineOnly && (Number(list.dataset.count) || 0) >= SCHEDULE_MINE_ONLY_MAX_ITEMS) return;
     void showScheduleFilter(popover, true);
   }
 
@@ -27126,7 +27180,8 @@ html.cheese-sidebar-resizing div#layout-body {
         (f) =>
           `<button type="button" class="cheese-schedule-filter${f.id === scheduleFilterId ? " is-active" : ""}" data-schedule-filter="${escapeAttribute(f.id)}" aria-pressed="${String(f.id === scheduleFilterId)}">${escapeHtml(f.title)}</button>`,
       )
-      .join("") + bones;
+      .join("") + bones +
+      `<button type="button" class="cheese-schedule-filter cheese-schedule-mine-chip${scheduleMineOnly ? " is-active" : ""}" data-schedule-mine aria-pressed="${String(scheduleMineOnly)}" title="즐겨찾기·알림 켠 채널 일정만">내 채널만</button>`;
     const open = popover.querySelector("[data-schedule-open]");
     if (open) open.setAttribute("href", `/schedule?filterId=${encodeURIComponent(scheduleFilterId || "ALL")}`);
   }
@@ -27329,7 +27384,7 @@ html.cheese-sidebar-resizing div#layout-body {
     scheduleAnchor = link;
     const popover = document.createElement("div");
     popover.id = SCHEDULE_POPOVER_ID;
-    popover.className = "cheese-schedule-popover";
+    popover.className = `cheese-schedule-popover${scheduleMineOnly ? " is-mine-only" : ""}`;
     popover.setAttribute("role", "dialog");
     popover.setAttribute("aria-label", "편성표 미리보기");
     popover.innerHTML =
@@ -27365,6 +27420,7 @@ html.cheese-sidebar-resizing div#layout-body {
     });
     void showScheduleFilter(popover);
     void refreshScheduleDays(popover);
+    void refreshScheduleMine(popover);
   }
 
   function onSchedulePopoverClick(event) {
@@ -27389,6 +27445,13 @@ html.cheese-sidebar-resizing div#layout-body {
     if (calendar?.contains(event.target)) return;
     // 달력 밖을 누르면 달력만 닫고 누른 동작은 그대로 이어 간다.
     if (calendar && !calendar.hidden) setScheduleCalendarOpen(popover, false);
+    if (event.target.closest("[data-schedule-mine]")) {
+      scheduleMineOnly = !scheduleMineOnly;
+      popover.classList.toggle("is-mine-only", scheduleMineOnly);
+      renderScheduleFilters(popover, scheduleFiltersCache.list);
+      maybeLoadMoreSchedules(popover);
+      return;
+    }
     const filter = event.target.closest("[data-schedule-filter]");
     if (filter) {
       scheduleFilterId = filter.dataset.scheduleFilter || "";
@@ -28906,8 +28969,8 @@ html.cheese-sidebar-resizing div#layout-body {
     syncInboxCommunityUnreadFromCache();
   }
   function openNewsToastPanel(entry) {
-    // 기념일 카드는 열 소식 창이 없어 그 채널을 새 탭으로 연다.
-    if (entry.source === "anniversary") {
+    // 기념일·편성표 카드는 열 소식 창이 없어 그 채널을 새 탭으로 연다.
+    if (entry.source === "anniversary" || entry.source === "schedule") {
       if (entry.url) window.open(entry.url, "_blank", "noopener");
       return;
     }
@@ -28927,7 +28990,24 @@ html.cheese-sidebar-resizing div#layout-body {
   // 기념일 토스트가 쓸 팔로잉 목록. 전용 팔로잉이 10분 안에 받아 둔 전체 목록이 있으면 그것을 쓰고,
   // 없으면 한 번 받는다(newsToast 가 30분에 한 번, 탭끼리 나눠 부른다). 로그인하지 않았으면 null.
   const NEWS_TOAST_FOLLOWINGS_FRESH_MS = 10 * 60 * 1000;
-  async function loadNewsToastFollowings() {
+  // 기념일·편성표·편성표 미리보기가 같은 목록을 쓴다 → 10분 동안은 한 번 만든 결과를 나눠 쓴다(계정이 바뀌면 다시).
+  let newsToastFollowingsMemo = { at: 0, account: "", value: null, job: null };
+  function loadNewsToastFollowings() {
+    const account = currentClipVaultAccountId();
+    if (!account) return Promise.resolve(null);
+    const memo = newsToastFollowingsMemo;
+    if (memo.account === account && memo.value && Date.now() - memo.at < NEWS_TOAST_FOLLOWINGS_FRESH_MS) {
+      return Promise.resolve(memo.value);
+    }
+    if (memo.account === account && memo.job) return memo.job;
+    const job = buildNewsToastFollowings().then((value) => {
+      newsToastFollowingsMemo = { at: value ? Date.now() : 0, account, value, job: null };
+      return value;
+    });
+    newsToastFollowingsMemo = { ...memo, account, job };
+    return job;
+  }
+  async function buildNewsToastFollowings() {
     if (!currentClipVaultAccountId()) return null;
     let list =
       customFollowAllList && Date.now() - customFollowFullRefreshAt < NEWS_TOAST_FOLLOWINGS_FRESH_MS
@@ -28956,6 +29036,33 @@ html.cheese-sidebar-resizing div#layout-body {
       groups: customFollowGroups.map((group) => ({ id: group.id, channelIds: group.channelIds || [] })),
     };
   }
+  // 편성표 알림용 일정: 공개 편성표 '전체'(filterId 빈 값 — 'ALL' 은 다음 묶음을 받을 때 400)를 앞으로 48시간까지,
+  // 최대 4묶음(30개씩, 약 2.5일 분량) 받는다. 로그인 없이 받을 수 있다.
+  const NEWS_TOAST_SCHEDULE_HORIZON_MS = 48 * 60 * 60 * 1000;
+  async function loadNewsToastSchedules() {
+    const items = [];
+    let next = null;
+    for (let page = 0; page < 4; page += 1) {
+      const params = new URLSearchParams({ filterId: "" });
+      if (next) {
+        params.set("direction", "NEXT");
+        params.set("scheduleDate", next.scheduleDate);
+        params.set("seq", String(next.seq));
+      }
+      let content;
+      try {
+        content = await fetchScheduleJson(`${SCHEDULE_API}/program-schedules?${params}`);
+      } catch {
+        return page ? items : null;
+      }
+      const data = Array.isArray(content?.data) ? content.data : [];
+      items.push(...data);
+      next = content?.page?.next?.scheduleDate ? content.page.next : null;
+      const lastAt = parsePublishDate(data[data.length - 1]?.scheduleDate);
+      if (!next || !data.length || (Number.isFinite(lastAt) && lastAt > Date.now() + NEWS_TOAST_SCHEDULE_HORIZON_MS)) break;
+    }
+    return items;
+  }
   function initNewsToast() {
     if (newsToast || !IS_TOP_FRAME || location.hostname !== "chzzk.naver.com" || isStandaloneChatPopup()) return;
     newsToast = CheeseNewsToast.create({
@@ -28964,6 +29071,7 @@ html.cheese-sidebar-resizing div#layout-body {
       navigate: navigateNewsToast,
       onOpen: markNewsToastRead,
       loadFollowings: loadNewsToastFollowings,
+      loadSchedules: loadNewsToastSchedules,
     });
   }
 

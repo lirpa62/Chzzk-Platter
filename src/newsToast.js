@@ -48,6 +48,14 @@
   const DAY_MS = 86400000;
   const ANNIVERSARY_TYPE_LABELS = Object.freeze({ BIRTHDAY: "생일", FIRST_BROADCAST: "방송 기념일", CHALLENGER_UPGRADE: "챌린저 승급", PARTNER_UPGRADE: "파트너 승급" });
   const ANNIVERSARY_TARGETS = ["all", "notify", "favorite", "groups"];
+  // 편성표 일정: 공개 편성표(program-schedules)에서 대상 채널(진행 채널·같이보기 채널)의 일정을 30분마다(탭끼리 나눠)
+  // 받아 '새 일정'을 알리고, 받은 일정은 저장소에 두어 각 탭이 시작 N분 전에 '곧 시작'을 알린다.
+  const SCHEDULE_CHECK_KEY = "cheeseNewsToastScheduleCheck";
+  const SCHEDULE_CACHE_KEY = "cheeseNewsToastScheduleCache"; // 대상 채널의 다가오는 일정(탭 공유, 내보내지 않음)
+  const SCHEDULE_PERIOD_MS = 30 * 60000;
+  const SCHEDULE_SOON_TICK_MS = 30000;
+  const SCHEDULE_TARGETS = ["favnotify", "all", "notify", "favorite", "groups"];
+  const SCHEDULE_SOON_MINUTES = [5, 10, 15, 30];
   const RETURN_GRACE_MS = 60000; // 돌아온 직후 받아 오는 소식까지 '돌아왔을 때' 기준으로 본다
   const HIDDEN_POLL_MS = 5000; // visibilitychange 가 안 오는 페이지가 있어 함께 살핀다
   const TEST_OPEN_MAX_AGE_MS = 30000;
@@ -118,6 +126,11 @@
     anniversaryView: "each", // each: 채널마다, bundle: 같은 날 기념일을 카드 하나로 묶음
     anniversaryTarget: "all", // all · notify(알림 켠 채널) · favorite(즐겨찾기) · groups(고른 전용 팔로잉 그룹)
     anniversaryGroups: [],
+    scheduleFound: true, // 대상 채널의 일정을 처음 발견했을 때
+    scheduleSoon: true, // 시작 N분 전
+    scheduleSoonMin: 10,
+    scheduleTarget: "favnotify", // favnotify(즐겨찾기 + 알림 켠 채널) · all · notify · favorite · groups
+    scheduleGroups: [],
   });
   const LIMITS = Object.freeze({ maxMin: 1, maxMax: 10, returnMinMin: 1, returnMinMax: 1440 });
 
@@ -189,6 +202,13 @@
       anniversaryTarget: pick(s.anniversaryTarget, ANNIVERSARY_TARGETS, DEFAULTS.anniversaryTarget),
       anniversaryGroups: Array.isArray(s.anniversaryGroups)
         ? [...new Set(s.anniversaryGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
+        : [],
+      scheduleFound: s.scheduleFound !== false,
+      scheduleSoon: s.scheduleSoon !== false,
+      scheduleSoonMin: pick(Number(s.scheduleSoonMin), SCHEDULE_SOON_MINUTES, DEFAULTS.scheduleSoonMin),
+      scheduleTarget: pick(s.scheduleTarget, SCHEDULE_TARGETS, DEFAULTS.scheduleTarget),
+      scheduleGroups: Array.isArray(s.scheduleGroups)
+        ? [...new Set(s.scheduleGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
         : [],
     };
   }
@@ -411,6 +431,107 @@
     return out;
   }
 
+  // ── 편성표 일정 ─────────────────────────────────────────────────────────
+  // 편성표 일정 실측(program-schedules): { seq, scheduleDate: "2026-11-14 21:00:00"(KST), scheduleTitle,
+  //   channel: { channelId, channelName, channelImageUrl, openLive }, watchParty: { watchPartyChannels: [] } }.
+  function scheduleStartMs(text) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2}))?/.exec(String(text || ""));
+    if (!m) return NaN;
+    const [, y, mo, d, h, mi, sec] = m.map((v) => Number(v || 0));
+    return Date.UTC(y, mo - 1, d, h, mi, sec) - KST_MS;
+  }
+  // 대상 채널 id 묶음. favnotify = 즐겨찾기 ∪ 치지직 알림 켠 팔로잉.
+  function scheduleTargetIds(settings, { followings = [], favorites = [], groups = [] } = {}) {
+    const fav = new Set(favorites.map(String));
+    const notify = new Set(followings.filter((ch) => ch?.notification === true).map((ch) => String(ch.channelId)));
+    switch (settings.scheduleTarget) {
+      case "all":
+        return new Set(followings.map((ch) => String(ch?.channelId || "")).filter(Boolean));
+      case "notify":
+        return notify;
+      case "favorite":
+        return fav;
+      case "groups": {
+        const picked = new Set(settings.scheduleGroups);
+        return new Set(groups.filter((g) => picked.has(g?.id)).flatMap((g) => g.channelIds || []).map(String));
+      }
+      default:
+        return new Set([...fav, ...notify]);
+    }
+  }
+  // 일정 → 대상 채널과 맞는 것만. 진행 채널이 아니어도 같이보기 채널이면 그 채널로 알린다.
+  //   지난 일정(시작 10분 지남)은 뺀다. 같은 일정이 여러 묶음에 겹쳐 와도 한 번만.
+  function matchSchedules({ items, ids, now = Date.now() }) {
+    const out = [];
+    const seen = new Set();
+    for (const item of Array.isArray(items) ? items : []) {
+      const start = scheduleStartMs(item?.scheduleDate);
+      if (!Number.isFinite(start) || start < now - 10 * 60000 || item?.seq == null) continue;
+      const host = item.channel || {};
+      const party = Array.isArray(item.watchParty?.watchPartyChannels) ? item.watchParty.watchPartyChannels : [];
+      const candidates = [{ ch: host, party: false }, ...party.map((ch) => ({ ch, party: true }))];
+      const hit = candidates.find(({ ch }) => /^[0-9a-f]{32}$/i.test(String(ch?.channelId || "")) && ids.has(String(ch.channelId)));
+      if (!hit) continue;
+      const key = `${item.seq}:${hit.ch.channelId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const image = String(hit.ch.channelImageUrl || "");
+      out.push({
+        seq: String(item.seq),
+        start,
+        channelId: String(hit.ch.channelId),
+        name: String(hit.ch.channelName || "채널"),
+        image: /^https:\/\//.test(image) ? `${image}${image.includes("?") ? "&" : "?"}type=f120_120_na` : "",
+        title: String(item.scheduleTitle || ""),
+        watchParty: hit.party,
+      });
+    }
+    return out.sort((a, b) => a.start - b.start);
+  }
+  function scheduleWhenText(start, now = Date.now()) {
+    const day = kstDay(start);
+    const hm = new Date(start + KST_MS).toISOString().slice(11, 16);
+    if (day === kstDay(now)) return `오늘 ${hm}`;
+    if (day === kstDay(now + DAY_MS)) return `내일 ${hm}`;
+    const d = new Date(start + KST_MS);
+    return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일 ${hm}`;
+  }
+  // 카드는 나중에 넣은 것이 맨 앞 → 늦게 시작하는 일정을 먼저 넣어 가장 가까운 일정이 앞에 보이게 한다.
+  function scheduleFoundEntries(matched, now = Date.now()) {
+    return [...matched].sort((a, b) => b.start - a.start).map((m) => ({
+      id: `sched:${m.seq}:${m.channelId}:found`,
+      source: "schedule",
+      kind: "found",
+      channelId: m.channelId,
+      label: "편성표 · 새 일정",
+      title: `${m.name} · ${scheduleWhenText(m.start, now)}`,
+      body: m.watchParty ? `같이보기 · ${m.title}` : m.title,
+      image: m.image,
+      at: 0,
+      url: `https://chzzk.naver.com/${m.channelId}`,
+    }));
+  }
+  function scheduleSoonEntries(matched, minutes, now = Date.now()) {
+    return [...matched]
+      .filter((m) => m.start - now <= minutes * 60000 && m.start - now > -2 * 60000)
+      .sort((a, b) => b.start - a.start)
+      .map((m) => {
+        const left = Math.ceil((m.start - now) / 60000);
+        return {
+          id: `sched:${m.seq}:${m.channelId}:soon`,
+          source: "schedule",
+          kind: "soon",
+          channelId: m.channelId,
+          label: "편성표 · 곧 시작",
+          title: `${m.name} · ${left > 0 ? `${left}분 뒤 시작` : "지금 시작"}`,
+          body: m.watchParty ? `같이보기 · ${m.title}` : m.title,
+          image: m.image,
+          at: 0,
+          url: `https://chzzk.naver.com/live/${m.channelId}`,
+        };
+      });
+  }
+
   // 방향 값은 나타날 때나 사라질 때나 움직이는 쪽을 뜻한다. 'down' 은 어느 쪽이든 위에서 아래로 움직인다.
   function animationFrames(enter, exit, phase) {
     const exiting = phase === "exit";
@@ -509,7 +630,7 @@
   // openPanel(entry): '소식 창 열기'를 고르면 부를 함수. onReturn(): 탭으로 돌아왔을 때 부를 함수.
   // navigate(url): 페이지를 다시 읽지 않고 옮겼으면 true 를 돌려주는 함수(치지직 안 주소).
   // onOpen(entry): 카드를 눌러 소식을 열었을 때 부를 함수.
-  function create({ openPanel, onReturn, navigate, onOpen, loadFollowings = null, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
+  function create({ openPanel, onReturn, navigate, onOpen, loadFollowings = null, loadSchedules = null, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
     let savedSettings = normalizeSettings(null);
     let settings = savedSettings; // 테스트 패널을 쓰는 동안에는 저장값 위에 패널 값을 얹은 것
     let root = null;
@@ -1330,7 +1451,9 @@
         ? settings.dropsLost
         : source === "anniversary"
           ? settings.anniversaryToday || settings.anniversaryTomorrow
-          : settings[source] !== false;
+          : source === "schedule"
+            ? settings.scheduleFound || settings.scheduleSoon
+            : settings[source] !== false;
       if (!settings.enabled || !sourceOn || document.hidden) return;
       const now = Date.now();
       const returning = now - returnedAt < RETURN_GRACE_MS;
@@ -1341,7 +1464,7 @@
           const picked = selectFresh({
             entries,
             // 기념일은 하루짜리라 기준선을 잡지 않는다 — 처음 켠 날에도 오늘 기념일을 알린다.
-            seenIds: source === "anniversary" && !Array.isArray(seen[source]) ? [] : seen[source],
+            seenIds: (source === "anniversary" || source === "schedule") && !Array.isArray(seen[source]) ? [] : seen[source],
             now,
             maxAge: maxAgeMs({ returnMin: settings.returnMin, periodMs, returning }),
           });
@@ -1478,6 +1601,51 @@
       }
     }
 
+    // 편성표: 받을 때가 됐으면(30분, 탭끼리 나눠) 팔로잉·일정을 받아 대상 일정을 저장하고 '새 일정'을 알린다.
+    const scheduleWanted = () => settings.enabled && (settings.scheduleFound || settings.scheduleSoon) &&
+      typeof loadFollowings === "function" && typeof loadSchedules === "function";
+    let scheduleBusy = false;
+    async function pollSchedule() {
+      if (scheduleBusy || !scheduleWanted() || document.hidden) return;
+      scheduleBusy = true;
+      try {
+        const claim = async () => {
+          const data = await storage.local.get(SCHEDULE_CHECK_KEY);
+          const last = Number(data?.[SCHEDULE_CHECK_KEY]?.at) || 0;
+          const now = Date.now();
+          if (now - last < SCHEDULE_PERIOD_MS) return false;
+          await storage.local.set({ [SCHEDULE_CHECK_KEY]: { at: now } });
+          return true;
+        };
+        const locks = globalThis.navigator?.locks;
+        const turn = locks ? await locks.request("cheese-news-toast-schedule", claim) : await claim();
+        if (!turn) return;
+        const [got, items] = await Promise.all([loadFollowings(), loadSchedules()]);
+        if (!got || !Array.isArray(got.list) || !Array.isArray(items)) {
+          await storage.local.remove(SCHEDULE_CHECK_KEY); // 받지 못했으면 다음 기회에 다시
+          return;
+        }
+        const ids = scheduleTargetIds(settings, { followings: got.list, favorites: got.favorites, groups: got.groups });
+        const matched = matchSchedules({ items, ids });
+        await storage.local.set({ [SCHEDULE_CACHE_KEY]: { at: Date.now(), items: matched } });
+        if (settings.scheduleFound) await report("schedule", scheduleFoundEntries(matched));
+        await tickScheduleSoon();
+      } catch {
+      } finally {
+        scheduleBusy = false;
+      }
+    }
+    // 시작 N분 전: 저장된 일정만 보고 알린다(요청 없음). 같은 일정은 탭이 여럿이어도 한 번만(본 소식 기록).
+    async function tickScheduleSoon() {
+      if (!settings.enabled || !settings.scheduleSoon || document.hidden) return;
+      try {
+        const data = await storage.local.get(SCHEDULE_CACHE_KEY);
+        const matched = Array.isArray(data?.[SCHEDULE_CACHE_KEY]?.items) ? data[SCHEDULE_CACHE_KEY].items : [];
+        const entries = scheduleSoonEntries(matched, settings.scheduleSoonMin);
+        if (entries.length) await report("schedule", entries);
+      } catch {}
+    }
+
     function syncInboxTimer() {
       clearInterval(inboxTimer);
       inboxTimer = 0;
@@ -1505,6 +1673,8 @@
       void pollInbox();
       void pollDrops({ entry: true });
       void pollAnniversary();
+      void pollSchedule();
+      void tickScheduleSoon();
       if (pendingTestAt && Date.now() - pendingTestAt < TEST_PENDING_MS) runTest();
       pendingTestAt = 0;
     }
@@ -1524,6 +1694,10 @@
       const annKey = (x) => JSON.stringify([x.enabled, x.anniversaryToday, x.anniversaryTomorrow, x.anniversaryTarget, x.anniversaryGroups]);
       if (ready && anniversaryWanted() && !labDraft && annKey(previous) !== annKey(savedSettings)) {
         void storage.local.remove(ANNIVERSARY_CHECK_KEY).then(() => pollAnniversary());
+      }
+      const schedKey = (x) => JSON.stringify([x.enabled, x.scheduleFound, x.scheduleSoon, x.scheduleTarget, x.scheduleGroups]);
+      if (ready && scheduleWanted() && !labDraft && schedKey(previous) !== schedKey(savedSettings)) {
+        void storage.local.remove(SCHEDULE_CHECK_KEY).then(() => pollSchedule());
       }
       if (!settings.enabled) {
         closeLab();
@@ -1549,6 +1723,9 @@
       void pollDrops({ entry: true });
       void pollAnniversary();
       setInterval(() => void pollAnniversary(), ANNIVERSARY_TIMER_MS);
+      void pollSchedule();
+      setInterval(() => void pollSchedule(), ANNIVERSARY_TIMER_MS);
+      setInterval(() => void tickScheduleSoon(), SCHEDULE_SOON_TICK_MS);
       const data = await storage.local.get(TEST_OPEN_KEY);
       const askedAt = data?.[TEST_OPEN_KEY];
       if (!askedAt) return;
@@ -1619,6 +1796,13 @@
     shortAnniversaryName,
     anniversaryEntries,
     bundleAnniversaryEntries,
+    SCHEDULE_CACHE_KEY,
+    SCHEDULE_CHECK_KEY,
+    scheduleStartMs,
+    scheduleTargetIds,
+    matchSchedules,
+    scheduleFoundEntries,
+    scheduleSoonEntries,
     animationFrames,
     layoutStack,
     relativeTime,

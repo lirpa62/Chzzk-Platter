@@ -14480,40 +14480,47 @@
     const segments = [...document.querySelectorAll("[data-news-toast-seg]")];
     const cornerOf = ({ vertical, x }) => `${vertical}-${x < 50 ? "left" : "right"}`;
     // 기념일 '그룹 선택': 전용 팔로잉 그룹(cheeseFollowCustomGroups)을 체크 목록으로 고른다.
+    // 편성표 일정('그룹 선택')도 같은 체크 목록을 쓴다: [묶음 접두어, 대상 키, 그룹 키].
     const ANNIV_GROUPS_KEY = "cheeseFollowCustomGroups";
-    const annivGroupsBox = document.querySelector("[data-news-toast-anniv-groups]");
-    const annivGroupsEmpty = document.querySelector("[data-news-toast-anniv-groups-empty]");
+    const GROUP_PICKERS = [
+      ["anniv", "anniversaryTarget", "anniversaryGroups"],
+      ["sched", "scheduleTarget", "scheduleGroups"],
+    ];
     let annivGroups = [];
     const renderAnnivGroups = () => {
-      if (!annivGroupsBox) return;
-      const show = newsToast.anniversaryTarget === "groups";
-      annivGroupsBox.hidden = !show || !annivGroups.length;
-      if (annivGroupsEmpty) annivGroupsEmpty.hidden = !show || annivGroups.length > 0;
-      const picked = new Set(newsToast.anniversaryGroups);
-      const sig = JSON.stringify(annivGroups.map((group) => [group.id, group.name]));
-      if (annivGroupsBox.dataset.sig !== sig) {
-        annivGroupsBox.dataset.sig = sig;
-        annivGroupsBox.replaceChildren(...annivGroups.map((group) => {
-          const label = document.createElement("label");
-          label.className = "settings-check";
-          const input = document.createElement("input");
-          input.type = "checkbox";
-          input.dataset.groupId = group.id;
-          input.addEventListener("change", () => {
-            const next = new Set(newsToast.anniversaryGroups);
-            if (input.checked) next.add(group.id);
-            else next.delete(group.id);
-            save({ anniversaryGroups: [...next] });
-          });
-          const name = document.createElement("span");
-          name.textContent = group.name;
-          label.append(input, name);
-          return label;
-        }));
+      for (const [prefix, targetKey, groupsKey] of GROUP_PICKERS) {
+        const box = document.querySelector(`[data-news-toast-${prefix}-groups]`);
+        const empty = document.querySelector(`[data-news-toast-${prefix}-groups-empty]`);
+        if (!box) continue;
+        const show = newsToast[targetKey] === "groups";
+        box.hidden = !show || !annivGroups.length;
+        if (empty) empty.hidden = !show || annivGroups.length > 0;
+        const picked = new Set(newsToast[groupsKey]);
+        const sig = JSON.stringify(annivGroups.map((group) => [group.id, group.name]));
+        if (box.dataset.sig !== sig) {
+          box.dataset.sig = sig;
+          box.replaceChildren(...annivGroups.map((group) => {
+            const label = document.createElement("label");
+            label.className = "settings-check";
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.dataset.groupId = group.id;
+            input.addEventListener("change", () => {
+              const next = new Set(newsToast[groupsKey]);
+              if (input.checked) next.add(group.id);
+              else next.delete(group.id);
+              save({ [groupsKey]: [...next] });
+            });
+            const name = document.createElement("span");
+            name.textContent = group.name;
+            label.append(input, name);
+            return label;
+          }));
+        }
+        box.querySelectorAll("input[data-group-id]").forEach((input) => {
+          input.checked = picked.has(input.dataset.groupId);
+        });
       }
-      annivGroupsBox.querySelectorAll("input[data-group-id]").forEach((input) => {
-        input.checked = picked.has(input.dataset.groupId);
-      });
     };
     const setAnnivGroups = (raw) => {
       annivGroups = (Array.isArray(raw) ? raw : [])

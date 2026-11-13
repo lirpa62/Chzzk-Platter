@@ -5975,6 +5975,157 @@
           <section
             class="settings-group"
             data-panel="newsToast"
+            aria-label="편성표 일정"
+          >
+            <h2 class="settings-group-title">편성표 일정</h2>
+            <ul class="settings-list">
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast-schedule">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="편성표 일정 스케줄 새 일정 알림 같이보기"
+                    >새 편성표 일정</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="대상 채널의 일정이 편성표에 있으면 알립니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >치지직 <b>편성표</b>에 대상 채널(진행 채널 또는 <b>같이보기</b> 채널)의 일정이 있으면
+                        알립니다. 일정마다 <b>한 번</b>만 뜹니다.</span
+                      ><span
+                        >편성표를 <b>30분</b>마다 앞으로 이틀 치만 확인하고, 여러 탭이 열려 있어도 한 번만 받습니다.</span
+                      ><span>누르면 그 채널로 갑니다.</span></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="scheduleFound" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast-schedule">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="편성표 시작 전 미리 알림 곧 시작"
+                    >편성표 일정 시작 전</span
+                  >
+                  <span class="settings-item-desc"
+                    >받아 둔 대상 일정이 곧 시작하면 알립니다(아래에서 몇 분 전인지 고릅니다). 치지직 '알림받기'는 생방송 시작 알림이라 겹치지 않습니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="scheduleSoon" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item settings-item-stacked" data-news-toast-child data-new-feature="news-toast-schedule">
+                <div>
+                  <span class="settings-item-name">시작 몇 분 전에 알릴까요</span>
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-4"
+                  data-news-toast-seg="scheduleSoonMin"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="5"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    5분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="10"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    10분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="15"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    15분
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="30"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    30분
+                  </button>
+                </div>
+              </li>
+              <li class="settings-item settings-item-stacked" data-news-toast-child data-new-feature="news-toast-schedule">
+                <div>
+                  <span class="settings-item-name" data-settings-search-aliases="편성표 대상 즐겨찾기 알림 켠 그룹">편성표 일정을 알릴 채널</span>
+                  <span class="settings-item-desc"
+                    >'즐겨찾기+알림'은 전용 팔로잉 즐겨찾기와 치지직에서 방송 알림을 켠 팔로잉 채널을 함께 봅니다. 편성표 미리보기에서는 이 두 채널의 일정이 강조됩니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-5"
+                  data-news-toast-seg="scheduleTarget"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="favnotify"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    즐겨찾기+알림
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="all"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    전체 팔로잉
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="notify"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    알림 켠 채널
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="favorite"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    즐겨찾기
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="groups"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    그룹 선택
+                  </button>
+                </div>
+                <div class="settings-check-grid" data-news-toast-sched-groups hidden></div>
+                <span class="settings-item-desc" data-news-toast-sched-groups-empty hidden
+                  >전용 팔로잉 그룹이 없습니다. 사이드바 > 전용 팔로잉에서 그룹을 만들 수 있습니다</span
+                >
+              </li>
+            </ul>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="newsToast"
             aria-label="토스트 표시"
           >
             <h2 class="settings-group-title">표시</h2>
@@ -6713,7 +6864,9 @@
                     >사이드바 '편성표'에 마우스를 0.5초 올리면 지금 시각
                     근처부터의 편성표를 팝오버로 보여 줍니다.
                     필터(e스포츠·스포츠 등)로 골라 보고, 항목을 누르면 그 채널
-                    방송으로 이동합니다.</span
+                    방송으로 이동합니다. 즐겨찾기·알림 켠 팔로잉 채널(진행 또는
+                    같이보기)의 일정은 강조하고 ★·🔔로 표시하며, '내 채널만' 칩으로
+                    그 일정만 볼 수 있습니다.</span
                   >
                 </label>
                 <label class="settings-switch">

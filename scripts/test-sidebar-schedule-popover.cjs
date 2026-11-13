@@ -186,7 +186,8 @@ const harness = `(() => {
       const r = p.getBoundingClientRect(); const cs = getComputedStyle(p);
       return {
         left: r.left, width: r.width, position: cs.position,
-        chips: [...p.querySelectorAll('.cheese-schedule-filter')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')),
+        chips: [...p.querySelectorAll('.cheese-schedule-filter[data-schedule-filter]')].map((b) => b.textContent + (b.classList.contains('is-active') ? '*' : '')),
+        mineChip: p.querySelector('[data-schedule-mine]')?.textContent || "",
         days: [...p.querySelectorAll('.cheese-schedule-day')].map((d) => d.textContent),
         dayGap: parseFloat(getComputedStyle(p.querySelectorAll('.cheese-schedule-day-group')[1]).marginTop),
         dayBg: getComputedStyle(p.querySelector('.cheese-schedule-day')).backgroundImage,
@@ -201,6 +202,7 @@ const harness = `(() => {
     })()`);
     check(view.position === "fixed" && view.left >= 248 && view.width > 300, `사이드바 오른쪽에 뜬다 left=${view.left} width=${view.width}`);
     check(JSON.stringify(view.chips) === JSON.stringify(["전체*", "e스포츠", "스포츠"]), `필터 칩 ${JSON.stringify(view.chips)}`);
+    check(view.mineChip === "내 채널만", "필터 줄 끝에 '내 채널만' 칩");
     check(JSON.stringify(view.days) === JSON.stringify(["10월 27일 (화) 오늘", "10월 28일 (수) 내일"]), `날짜 구분(요일, 오늘·내일 표) ${JSON.stringify(view.days)}`);
     check(view.dayGap >= 12 && view.dayBg !== "none", `날짜 머리는 띠, 두 번째 날부터 위로 띄움 ${view.dayGap}`);
     check(view.height === skeleton.height && Math.abs(view.filtersH - skeleton.filtersH) < 1 && !view.busy,
