@@ -59932,7 +59932,18 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function isCheeseSearchOnlyMutation(mutation) {
-    if (isCheeseSearchOwnedNode(mutation.target)) return true;
+    // 바뀐 위치는 그 자신이나 조상이 확장 요소일 때만 확장 것으로 본다.
+    // ⚠ '안쪽에 확장 요소가 있는가'(isCheeseSearchOwnedNode 의 querySelector)로 보면 안 된다. 검색 채널 목록 안
+    //   팔로잉 카드에 확장 즐겨찾기 버튼이 있으면, '채널 더보기'로 치지직이 새 카드를 붙인 변화까지 무시돼
+    //   그 카드에 채팅 버튼·프로필 모서리가 붙지 않았다(실기기: 30초 동안 7 → 7, 조용한 페이지라 다른 깨움도 없음).
+    const target = mutation.target;
+    if (
+      target?.nodeType === Node.ELEMENT_NODE &&
+      (target.matches(CHEESE_SEARCH_MUTATION_IGNORE_SELECTOR) ||
+        target.closest(CHEESE_SEARCH_MUTATION_IGNORE_SELECTOR))
+    ) {
+      return true;
+    }
     const nodes = [...mutation.addedNodes, ...mutation.removedNodes];
     if (!nodes.length) return false;
     return nodes.every(isCheeseSearchOwnedNode);
