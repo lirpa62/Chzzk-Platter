@@ -2332,6 +2332,22 @@
   const CUSTOM_FOLLOW_FAV_SORT_KEY = "cheeseFollowFavSortMode"; // 즐겨찾기 내 별도 정렬 기준
   const CUSTOM_FOLLOW_INITIAL_KEY = "cheeseFollowCustomInitial";
   const CUSTOM_FOLLOW_MORE_KEY = "cheeseFollowCustomMore";
+  // '더보기(N)·접기' 막대 위치: top(목록 위, 기본) · bottom(목록 끝) · both.
+  // 목록 위에만 있으면 끝까지 내려 읽다 막히면 다시 올라가 눌러야 했다.
+  const CUSTOM_FOLLOW_MORE_BAR_POS_KEY = "cheeseFollowMoreBarPosition";
+  const CUSTOM_FOLLOW_MORE_BAR_POSITIONS = new Set(["top", "bottom", "both"]);
+  let customFollowMoreBarPos = "top";
+  // 막대 HTML 을 설정 위치대로 나눈다. 아래 막대에는 is-bottom 을 붙인다.
+  function customFollowMoreBars(html) {
+    if (!html) return { top: "", bottom: "" };
+    return {
+      top: customFollowMoreBarPos === "bottom" ? "" : html,
+      bottom:
+        customFollowMoreBarPos === "top"
+          ? ""
+          : html.replace('class="cheese-cf-area-more-bar"', 'class="cheese-cf-area-more-bar is-bottom"'),
+    };
+  }
   const CUSTOM_FOLLOW_FAV_INITIAL_KEY = "cheeseFollowFavInitial";
   const CUSTOM_FOLLOW_FAV_MORE_KEY = "cheeseFollowFavMore";
   const CUSTOM_FOLLOW_GROUP_INITIAL_KEY = "cheeseFollowGroupInitial";
@@ -37131,8 +37147,9 @@ html.cheese-sidebar-resizing div#layout-body {
       `</button>` +
       `<button type="button" data-cf-group-manage aria-label="그룹 관리" title="그룹 관리">${customFollowLucideIcon("settings-2", 16)}</button>` +
       `</div>` +
-      moreHtml +
+      customFollowMoreBars(moreHtml).top +
       `<div class="cheese-cf-group-body">${sectionsHtml}</div>` +
+      customFollowMoreBars(moreHtml).bottom +
       `</div>`
     );
   }
@@ -39151,11 +39168,20 @@ html.cheese-sidebar-resizing div#layout-body {
       `</button>` +
       `</div>` +
       `<div class="cheese-cf-section-body">` +
-      moreHtml +
+      customFollowMoreBars(moreHtml).top +
       `<ul class="cheese-cf-list${h ? " " + h.ul : ""}">${listHtml}</ul>` +
+      customFollowMoreBars(moreHtml).bottom +
       `</div>` +
       `</section>`
     );
+  }
+
+  // 목록 끝 막대에서 '접기'를 누르면 목록이 줄어 지금 보던 자리가 비게 된다. 그 영역의 끝(접기 뒤 아래 막대)이
+  // 보이게 사이드바를 맞춘다(이미 보이면 움직이지 않는다).
+  function keepCustomFollowAreaInView(selector) {
+    const area = document.querySelector(`#${CUSTOM_FOLLOW_NAV_ID} ${selector}`);
+    const target = area?.querySelector(":scope .cheese-cf-area-more-bar.is-bottom") || area;
+    target?.scrollIntoView?.({ block: "nearest" });
   }
 
   function renderCustomFollowChannelSection({
@@ -39212,8 +39238,9 @@ html.cheese-sidebar-resizing div#layout-body {
       favSortAction +
       `</div>` +
       `<div class="cheese-cf-section-body">` +
-      moreHtml +
+      customFollowMoreBars(moreHtml).top +
       `<ul class="cheese-cf-list${h ? " " + h.ul : ""}">${listHtml}</ul>` +
+      customFollowMoreBars(moreHtml).bottom +
       `</div>` +
       `</section>`
     );
@@ -39660,8 +39687,12 @@ html.cheese-sidebar-resizing div#layout-body {
               featureFlags.sbFollowGroupAutoExpand;
             customFollowGroupShown = customFollowGroupInitial;
           }
+          const fromBottom = Boolean(groupMore.closest(".is-bottom"));
           customFollowVersion += 1;
           ensureCustomFollowList();
+          if (fromBottom && groupMore.dataset.cfGroupMore !== "expand") {
+            keepCustomFollowAreaInView(".cheese-cf-groups");
+          }
           return;
         }
         const sectionToggle = e.target.closest?.("[data-cf-section-toggle]");
@@ -39719,8 +39750,12 @@ html.cheese-sidebar-resizing div#layout-body {
           } else {
             return;
           }
+          const fromBottom = Boolean(sectionMore.closest(".is-bottom"));
           customFollowVersion += 1;
           ensureCustomFollowList();
+          if (fromBottom && action !== "expand") {
+            keepCustomFollowAreaInView(`[data-cf-section="${key}"]`);
+          }
           return;
         }
         const groupOffline = e.target.closest?.("[data-cf-group-offline]");
@@ -56897,6 +56932,8 @@ html.cheese-sidebar-resizing div#layout-body {
     customFollowGroupCollapsed = sanitizeCustomFollowGroupCollapsed(
       data?.[CUSTOM_FOLLOW_GROUP_COLLAPSED_KEY],
     );
+    const moreBarPos = data?.[CUSTOM_FOLLOW_MORE_BAR_POS_KEY];
+    customFollowMoreBarPos = CUSTOM_FOLLOW_MORE_BAR_POSITIONS.has(moreBarPos) ? moreBarPos : "top";
     const placement = data?.[CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY];
     customFollowGroupPlacement = CUSTOM_FOLLOW_GROUP_PLACEMENTS.has(placement)
       ? placement
@@ -56940,6 +56977,7 @@ html.cheese-sidebar-resizing div#layout-body {
         CUSTOM_FOLLOW_GROUPS_KEY,
         CUSTOM_FOLLOW_GROUP_COLLAPSED_KEY,
         CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY,
+        CUSTOM_FOLLOW_MORE_BAR_POS_KEY,
         CUSTOM_FOLLOW_GROUP_ORDER_KEY,
         CUSTOM_FOLLOW_GROUP_TAG_HIDE_OFFLINE_KEY,
         CUSTOM_FOLLOW_GROUP_EXCLUDED_TAGS_KEY,
@@ -58932,6 +58970,7 @@ html.cheese-sidebar-resizing div#layout-body {
         changes[CUSTOM_FOLLOW_GROUPS_KEY] ||
         changes[CUSTOM_FOLLOW_GROUP_COLLAPSED_KEY] ||
         changes[CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY] ||
+        changes[CUSTOM_FOLLOW_MORE_BAR_POS_KEY] ||
         changes[CUSTOM_FOLLOW_GROUP_ORDER_KEY] ||
         changes[CUSTOM_FOLLOW_GROUP_TAG_HIDE_OFFLINE_KEY] ||
         changes[CUSTOM_FOLLOW_GROUP_EXCLUDED_TAGS_KEY] ||
@@ -59001,6 +59040,9 @@ html.cheese-sidebar-resizing div#layout-body {
           [CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY]:
             changes[CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY]?.newValue ??
             customFollowGroupPlacement,
+          [CUSTOM_FOLLOW_MORE_BAR_POS_KEY]:
+            changes[CUSTOM_FOLLOW_MORE_BAR_POS_KEY]?.newValue ??
+            customFollowMoreBarPos,
           [CUSTOM_FOLLOW_GROUP_ORDER_KEY]:
             changes[CUSTOM_FOLLOW_GROUP_ORDER_KEY]?.newValue ??
             customFollowGroupOrder,

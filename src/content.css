@@ -4552,6 +4552,11 @@ html[data-cheese-cf-group-style="divider"]
   font-weight: 700;
 }
 
+/* 목록 끝 막대: 마지막 채널과 붙지 않게 위쪽에 조금 띄운다. */
+.cheese-cf-area-more-bar.is-bottom {
+  padding-top: 4px;
+}
+
 /* 버튼이 하나뿐이면('더보기'만 또는 '접기'만) 사이드바 폭 전체를 쓴다. 둘 다 있으면
    2열 그리드로 각각 절반씩 차지한다. */
 .cheese-cf-area-more-bar button:only-child {

@@ -277,6 +277,7 @@
     "cheeseFollowFavMeta",
     "cheeseFollowCustomInitial",
     "cheeseFollowCustomMore",
+    "cheeseFollowMoreBarPosition",
     "cheeseFollowFavInitial",
     "cheeseFollowFavMore",
     "cheeseFollowGroupInitial",
@@ -6982,6 +6983,27 @@
   );
   bindCustomFollowCount("[data-cf-group-more]", "cheeseFollowGroupMore", 5, 30);
 
+  // '더보기·접기' 막대 위치(전용 팔로잉 모든 영역 공통). 기본 '위'(예전과 같음).
+  {
+    const KEY = "cheeseFollowMoreBarPosition";
+    const seg = document.querySelector("[data-cf-more-bar-pos]");
+    const reflect = (value) => {
+      const current = ["top", "bottom", "both"].includes(value) ? value : "top";
+      seg?.querySelectorAll("[data-value]").forEach((button) => {
+        const active = button.dataset.value === current;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-checked", String(active));
+      });
+    };
+    seg?.querySelectorAll("[data-value]").forEach((button) => {
+      button.addEventListener("click", () => {
+        reflect(button.dataset.value);
+        cachedStorageSet({ [KEY]: button.dataset.value });
+      });
+    });
+    void cachedStorageGet([KEY]).then((data) => reflect(data?.[KEY])).catch(() => reflect("top"));
+  }
+
   // ── 즐겨찾기 커스텀 순서 편집기(설정 팝업) ──────────────────────────────
   // 저장키: cheeseFollowFavOrder(channelId 배열), cheeseFollowFavMeta({id,name,imageUrl}[]).
   // 사이드바 드래그와 같은 배열을 공유한다. 여기서 드래그/↑↓ 로 편집 → 저장 → content 반영.
@@ -11295,6 +11317,9 @@
     }
     if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly") {
       return typeof value === "boolean" ? value : undefined;
+    }
+    if (key === "cheeseFollowMoreBarPosition") {
+      return ["top", "bottom", "both"].includes(value) ? value : undefined;
     }
     if (key === "cheeseMultiviewChatHighlight") {
       return typeof value === "boolean" ? value : undefined;
