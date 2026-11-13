@@ -33686,10 +33686,16 @@ html.cheese-sidebar-resizing div#layout-body {
         return;
       }
       if (!(node instanceof Element)) return;
+      // ⚠ 치지직 버튼 부품(_container_hkeol_)은 호버·포커스 때 버튼 '안'에 말풍선
+      //   span._label_hkeol_._bottom_hkeol_(또는 _top_)을 붙인다(번들 실측). '팔로잉' 버튼이면 언팔로우 안내가
+      //   붙어 글자 끝이 '팔로잉'이 아니게 되고, 그동안 버튼을 못 찾아 즐겨찾기 버튼을 지웠다(호버를 풀면 다시 생김).
+      const classes = [...node.classList];
       const isTooltip =
         node !== button &&
         (node.getAttribute("role") === "tooltip" ||
-          [...node.classList].some((name) => /^_tooltip_/.test(name)));
+          classes.some((name) => /^_tooltip_/.test(name)) ||
+          (classes.some((name) => /^_label_/.test(name)) &&
+            classes.some((name) => /^_(?:top|bottom)_/.test(name))));
       if (isTooltip) return;
       node.childNodes.forEach(visit);
     };
