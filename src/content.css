@@ -8423,7 +8423,7 @@ html.cheese-channel-profile-radius-enabled
   height: 33px;
   margin-top: auto;
   margin-bottom: auto;
-  border-radius: 999px;
+  border-radius: 5px;
   font-size: 15px !important;
   font-weight: 700;
   line-height: 1.2;
