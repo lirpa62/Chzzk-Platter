@@ -22969,6 +22969,141 @@
       chrome.storage.local.set({ [CHAT_HIGHLIGHT_KEY]: chatHighlightConfig }).catch(() => {});
     } catch {}
   }
+  // ── 채팅 하이라이트 코치마크: 한 번만, 라이브 채팅창 더보기 버튼 아래에 '여기서 켤 수 있다' 안내 ──
+  // 하이라이트는 기본으로 꺼져 있고 켜는 곳이 채팅 더보기 메뉴라 설정을 열지 않으면 알 수 없다.
+  // 닫기·메뉴 열기를 누르거나, 직접 더보기 메뉴를 열거나, 이미 켜져 있으면 다시 보이지 않는다.
+  // 확인 기록이라 설정 내보내기·백업에는 넣지 않는다.
+  const CHAT_HL_COACH_KEY = "cheeseChatHighlightCoachSeen";
+  const CHAT_HL_COACH_ID = "cheese-chat-hl-coach";
+  const CHAT_HL_COACH_DELAY_MS = 2500; // 채팅창이 자리 잡은 뒤에 띄운다
+  let chatHlCoachLoaded = false;
+  let chatHlCoachSeen = true; // 저장값을 읽기 전에는 띄우지 않는다
+  let chatHlCoachReadyAt = 0;
+  let chatHlCoachTimer = 0;
+  let chatHlCoachBound = false;
+  function setChatHighlightCoachSeen(value) {
+    chatHlCoachLoaded = true;
+    chatHlCoachSeen = value === true;
+    ensureChatHighlightCoach();
+  }
+  function findLiveChatMoreButton() {
+    return document.querySelector(
+      'aside#aside-chatting button[aria-haspopup="true"][aria-label="더보기 메뉴"]',
+    );
+  }
+  function hideChatHighlightCoach() {
+    document.getElementById(CHAT_HL_COACH_ID)?.remove();
+  }
+  function markChatHighlightCoachSeen() {
+    hideChatHighlightCoach();
+    if (chatHlCoachSeen) return;
+    chatHlCoachSeen = true;
+    try {
+      chrome.storage.local.set({ [CHAT_HL_COACH_KEY]: true }).catch(() => {});
+    } catch {}
+  }
+  // 메뉴에 들어간 하이라이트 줄을 잠깐 빛나게 한다(메뉴가 그려지는 데 0.1~0.7초 걸린다).
+  function pulseChatHighlightMenuRow(tries = 8) {
+    const row = document.querySelector(`[${CHAT_HL_ROW_ATTR}]`);
+    if (!row) {
+      if (tries > 0) setTimeout(() => pulseChatHighlightMenuRow(tries - 1), 150);
+      return;
+    }
+    row.scrollIntoView?.({ block: "nearest" });
+    row.setAttribute("data-cheese-coach-pulse", "");
+    setTimeout(() => row.removeAttribute("data-cheese-coach-pulse"), 2600);
+  }
+  function bindChatHighlightCoach() {
+    if (chatHlCoachBound) return;
+    chatHlCoachBound = true;
+    // 직접 더보기 메뉴를 열면 안내는 할 일을 다 했다.
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (chatHlCoachSeen) return;
+        const more = findLiveChatMoreButton();
+        if (more && event.target?.closest?.("button") === more) {
+          markChatHighlightCoachSeen();
+          pulseChatHighlightMenuRow();
+        }
+      },
+      true,
+    );
+    window.addEventListener("resize", () => ensureChatHighlightCoach(), { passive: true });
+  }
+  function ensureChatHighlightCoach() {
+    if (!IS_TOP_FRAME || IS_MULTIVIEW_CHAT_FRAME || !chatHlCoachLoaded || chatHlCoachSeen) {
+      hideChatHighlightCoach();
+      return;
+    }
+    if (!canAddChatHighlightMenuRow()) {
+      hideChatHighlightCoach();
+      return;
+    }
+    if (chatHighlightConfig?.enabled === true) {
+      markChatHighlightCoachSeen(); // 이미 켜서 쓰고 있다
+      return;
+    }
+    const button = findLiveChatMoreButton();
+    const rect = button?.getBoundingClientRect();
+    const fs = document.fullscreenElement;
+    const visible =
+      rect && rect.width > 0 && rect.height > 0 &&
+      rect.bottom > 0 && rect.top < window.innerHeight &&
+      (!fs || fs.contains(button)) &&
+      button.getAttribute("aria-expanded") !== "true";
+    if (!visible) {
+      hideChatHighlightCoach();
+      chatHlCoachReadyAt = 0;
+      return;
+    }
+    bindChatHighlightCoach();
+    const now = Date.now();
+    if (!chatHlCoachReadyAt) chatHlCoachReadyAt = now + CHAT_HL_COACH_DELAY_MS;
+    if (now < chatHlCoachReadyAt) {
+      clearTimeout(chatHlCoachTimer);
+      chatHlCoachTimer = setTimeout(ensureChatHighlightCoach, chatHlCoachReadyAt - now + 30);
+      return;
+    }
+    let coach = document.getElementById(CHAT_HL_COACH_ID);
+    if (!coach) {
+      coach = document.createElement("div");
+      coach.id = CHAT_HL_COACH_ID;
+      coach.className = "cheese-chat-hl-coach";
+      coach.setAttribute("role", "dialog");
+      coach.setAttribute("aria-label", "새 기능 안내: 채팅 하이라이트");
+      coach.innerHTML =
+        `<div class="cheese-chat-hl-coach-title"><span class="cheese-chat-hl-coach-new">NEW</span>채팅 하이라이트</div>` +
+        `<p class="cheese-chat-hl-coach-text">방장·매니저·운영자·인증 마크 채팅을 눈에 띄게 표시합니다. ` +
+        `<b>채팅 더보기 메뉴</b>에서 켜고 끌 수 있어요.</p>` +
+        `<div class="cheese-chat-hl-coach-actions">` +
+        `<button type="button" data-coach-close>닫기</button>` +
+        `<button type="button" class="is-primary" data-coach-open>메뉴 열기</button></div>`;
+      coach.addEventListener("click", (event) => {
+        // 치지직 메뉴의 '바깥 누르면 닫기'가 이 클릭을 보고 방금 연 메뉴를 닫지 않게 여기서 멈춘다.
+        event.stopPropagation();
+        if (event.target.closest("[data-coach-close]")) {
+          markChatHighlightCoachSeen();
+        } else if (event.target.closest("[data-coach-open]")) {
+          markChatHighlightCoachSeen();
+          setTimeout(() => {
+            findLiveChatMoreButton()?.click();
+            pulseChatHighlightMenuRow();
+          }, 0);
+        }
+      });
+      document.body.appendChild(coach);
+    }
+    // 버튼 바로 아래, 오른쪽 끝을 버튼에 맞춘다(꼬리가 버튼 가운데를 가리킨다).
+    const right = Math.max(8, window.innerWidth - rect.right - 4);
+    coach.style.top = `${Math.round(rect.bottom + 10)}px`;
+    coach.style.right = `${Math.round(right)}px`;
+    coach.style.setProperty(
+      "--cheese-coach-tail-right",
+      `${Math.round(window.innerWidth - right - (rect.left + rect.width / 2) - 6)}px`,
+    );
+  }
+
   // 다시보기 채팅 메뉴는 오른쪽에서 57px 떨어진 자리에 최소 284px 로 뜬다(style 직접 지정).
   // 채팅창이 그보다 좁으면 왼쪽이 채팅창 밖으로 나가 잘렸다. 나간 만큼 오른쪽으로 당기고,
   // 그래도 넓으면 채팅창 폭에 맞춘다.
@@ -57076,6 +57211,7 @@ html.cheese-sidebar-resizing div#layout-body {
     CHAT_FONT_SCALE_SPECIAL_KEY,
     CHAT_HIGHLIGHT_KEY,
     MULTIVIEW_CHAT_HIGHLIGHT_KEY,
+    CHAT_HL_COACH_KEY,
     CHAT_TIME_FORMAT_KEY,
     CHAT_TIME_SIZE_KEY,
     CHAT_TIME_COLORS_KEY,
@@ -57392,6 +57528,7 @@ html.cheese-sidebar-resizing div#layout-body {
       chatFontScaleSpecial = data?.[CHAT_FONT_SCALE_SPECIAL_KEY] === true;
       multiviewChatHighlightOn = data?.[MULTIVIEW_CHAT_HIGHLIGHT_KEY] !== false;
       setChatHighlightConfig(data?.[CHAT_HIGHLIGHT_KEY]);
+      setChatHighlightCoachSeen(data?.[CHAT_HL_COACH_KEY]);
       chatTimeFormat =normalizeChatTimeFormat(data?.[CHAT_TIME_FORMAT_KEY]);
       chatTimeSize = normalizeChatTimeSize(data?.[CHAT_TIME_SIZE_KEY]);
       applyChatTimeSize();
@@ -57830,6 +57967,9 @@ html.cheese-sidebar-resizing div#layout-body {
       if (changes[MULTIVIEW_CHAT_HIGHLIGHT_KEY]) {
         multiviewChatHighlightOn = changes[MULTIVIEW_CHAT_HIGHLIGHT_KEY].newValue !== false;
         if (IS_MULTIVIEW_CHAT_FRAME) applyChatHighlight();
+      }
+      if (changes[CHAT_HL_COACH_KEY]) {
+        setChatHighlightCoachSeen(changes[CHAT_HL_COACH_KEY].newValue); // 다른 탭에서 닫았다
       }
       if (changes[CHAT_HIGHLIGHT_KEY]) {
         setChatHighlightConfig(changes[CHAT_HIGHLIGHT_KEY].newValue);
@@ -59059,6 +59199,7 @@ html.cheese-sidebar-resizing div#layout-body {
     }
     applyChatStackedClass(); // 상하 분할 시 채팅 입력창 높이 제한(채팅 기능 무관, 항상)
     chatHighlightController?.sync(); // 새로 생긴 채팅창에 하이라이트 감시자를 붙인다(꺼져 있으면 바로 끝)
+    ensureChatHighlightCoach(); // 채팅 하이라이트 안내(한 번만, 본 뒤에는 바로 끝)
     ensureChatPopupPipButton(); // 독립 채팅 팝업의 항상 위 Document PiP 버튼 보장
     applyChatFoldPersist(); // 채팅창 접힘 상태 유지(옵션 시, 라이브 진입 1회 복원)
     applyPopupPlayerInitialChatFold(); // 새 팝업을 채팅 없이 시작(옵션 시, 초기 네이티브 접힘 안정화)
