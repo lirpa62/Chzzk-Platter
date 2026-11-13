@@ -1201,6 +1201,9 @@
     "cheese-channel-profile-radius-target";
   const CHANNEL_PROFILE_POPUP_TARGET_CLASS =
     "cheese-channel-profile-popup-target";
+  // 래퍼를 자르지 않는 프로필(LIVE 배지·기념일 폭죽이 래퍼 밖으로 걸친다). 이미지에만 모서리를 준다.
+  const CHANNEL_PROFILE_UNCLIPPED_TARGET_CLASS =
+    "cheese-channel-profile-unclipped-target";
   const CHANNEL_PROFILE_RADIUS_ROOT_CLASS =
     "cheese-channel-profile-radius-enabled";
   let channelProfileRadiusEnabled = false;
@@ -30686,6 +30689,27 @@ html.cheese-sidebar-resizing div#layout-body {
         thumbnail.classList.add(
           CHANNEL_PROFILE_RADIUS_TARGET_CLASS,
           CHANNEL_PROFILE_POPUP_TARGET_CLASS,
+        );
+      });
+
+    // 홈 추천 채널 카드(_card_ > _avatar_area_ > img._avatar_). 링크(_link_)가 카드 전체를 덮는
+    // 형제 요소라 위 규칙들(링크 안·_profile_·_thumbnail_)에 걸리지 않았다. 방송 중 링(::before)은
+    // 칸에 있어 색만 바뀌고 모서리는 그대로였다. LIVE 배지(bottom -4px)·기념일 폭죽이 칸 밖으로
+    // 걸치므로 칸은 자르지 않는다.
+    document
+      .querySelectorAll(
+        'div[class*="_avatar_area_"]:not(.cheese-channel-profile-radius-target)',
+      )
+      .forEach((area) => {
+        if (
+          isChannelProfileRadiusExcluded(area) ||
+          !area.querySelector(':scope > img[class*="_avatar_"]')
+        ) {
+          return;
+        }
+        area.classList.add(
+          CHANNEL_PROFILE_RADIUS_TARGET_CLASS,
+          CHANNEL_PROFILE_UNCLIPPED_TARGET_CLASS,
         );
       });
 

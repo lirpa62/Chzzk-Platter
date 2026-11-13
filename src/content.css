@@ -65,9 +65,11 @@ html.cheese-channel-profile-radius-enabled
   overflow: hidden !important;
 }
 
-/* 구독 팝업의 LIVE 배지는 프로필 썸네일 바깥에 걸쳐 있으므로 래퍼는 자르지 않는다. */
+/* 구독 팝업·홈 추천 채널 카드의 LIVE 배지(·기념일 폭죽)는 프로필 바깥에 걸쳐 있으므로 래퍼는 자르지 않는다. */
 html.cheese-channel-profile-radius-enabled
-  .cheese-channel-profile-popup-target {
+  .cheese-channel-profile-popup-target,
+html.cheese-channel-profile-radius-enabled
+  .cheese-channel-profile-unclipped-target {
   overflow: visible !important;
 }
 
