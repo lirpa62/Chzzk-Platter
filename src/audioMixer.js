@@ -4009,12 +4009,15 @@
   // 잡고 있는 동안 플레이어 위에서 포인터가 마지막으로 움직인 시각. 되살린 뒤 움직였다면
   // 치지직이 숨김 타이머를 다시 돌리고 있다.
   let controlsPointerMovedAt = 0;
+  // 플레이어 위에서 포인터가 마지막으로 움직인 시각(말풍선 붙잡기용 — 패널 붙잡기와 달리 controlsRoot 가 없다).
+  let playerPointerMovedAt = 0;
   document.addEventListener(
     "pointermove",
     (e) => {
       if (controlsRoot && controlsRoot.contains(e.target)) {
         controlsPointerMovedAt = performance.now();
       }
+      if (e.target?.closest?.(".pzp-pc")) playerPointerMovedAt = performance.now();
     },
     { capture: true, passive: true },
   );
@@ -11507,9 +11510,20 @@
     if (!on) {
       controlsKeepAliveObserver?.disconnect();
       controlsKeepAliveObserver = null;
+      // 붙잡는 동안 치지직이 숨기려던 것을 우리가 되살렸다면, 놓을 때 숨김까지 돌려준다.
+      // 증상: 믹서 버튼 휠로 게인을 바꾼 직후('게인 n%' 말풍선이 떠 있는 동안) 마우스를 플레이어 밖으로 빼면
+      //   재생바가 내려가지 않았다. 헤드리스 실측: 뺀 순간 치지직이 클래스를 떼고(823ms) 2ms 뒤 여기서 되붙였고,
+      //   말풍선이 끝난 뒤 아무도 떼지 않았다. 치지직은 플레이어 위에서 포인터가 움직일 때만 숨김을 다시 돈다.
+      //   (패널 붙잡기 releaseControlsVisible 과 같은 규칙: 되살린 뒤 플레이어 위에서 움직였으면 치지직에 맡긴다.)
+      const restoredAt = controlsRestoredByUs.get(player);
+      if (!restoredAt || playerPointerMovedAt > restoredAt) return;
+      if (controlsHolders.size > 0 || seekBarHovered || seekBarDragging) return;
+      controlsRestoredByUs.delete(player);
+      player.classList.remove(CONTROLS_CLASS);
       return;
     }
     if (!player.classList.contains(CONTROLS_CLASS)) {
+      controlsRestoredByUs.set(player, performance.now());
       player.classList.add(CONTROLS_CLASS);
     }
     if (controlsKeepAliveObserver) return;
@@ -11517,6 +11531,7 @@
     controlsKeepAliveObserver = new MutationObserver(() => {
       if (!controlsKeepAlive) return;
       if (!player.classList.contains(CONTROLS_CLASS)) {
+        controlsRestoredByUs.set(player, performance.now());
         player.classList.add(CONTROLS_CLASS);
       }
     });
