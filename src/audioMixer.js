@@ -328,6 +328,10 @@
     if (typeof maybeAutoWideScreen === "function") maybeAutoWideScreen();
     // 볼륨/게인 % 표시(전역, 미설정=기본 ON). 끄면 조절 시 % 툴팁을 띄우지 않는다.
     volumePctOn = e.data.volumePct !== false;
+    // 볼륨 아이콘 말풍선에 붙인 % 도 설정에 맞춘다(끄면 바로 뗀다).
+    document
+      .querySelectorAll(`.pzp-pc__volume-control:not(.${CONTROL_CLASS})`)
+      .forEach((wrap) => syncVolumeButtonTip(wrap));
     actionOverlayOn = e.data.actionOverlay !== false; // 기본 ON
     // OSD 종류별 표시/위치(있으면 반영). 값은 content.js 가 정규화해 넘긴다.
     if (
@@ -11453,7 +11457,8 @@
   // 버튼 위 휠로 게인만 조절(설정: 믹서 휠 동작 = gain). 슬라이더를 끌 때와 같은
   // 경로(handleSlider)를 타므로 저장·툴팁·패널 동기화가 모두 따라온다.
   // ⚠ 믹서가 꺼져 있으면 게인을 바꿔도 소리에 반영되지 않는다 → 안내만 띄운다.
-  function nudgeGain(direction) {
+  // quiet: 버튼 위 '게인 N%' 말풍선을 띄우지 않는다(게인 막대 위 % 툴팁이 같은 값을 보일 때).
+  function nudgeGain(direction, { quiet = false } = {}) {
     if (!state.enabled) {
       showPresetOsd("믹서를 켜야 게인을 조절할 수 있습니다", 2000);
       return;
@@ -11461,11 +11466,11 @@
     const next = quantizeGain(state.gain + direction * GAIN_STEP);
     if (next === state.gain) {
       // 이미 끝에 닿았으면 현재 값만 다시 보여 준다(무반응처럼 보이지 않게).
-      showPresetOsd(`게인 ${Math.round(state.gain * 100)}%`);
+      if (!quiet) showPresetOsd(`게인 ${Math.round(state.gain * 100)}%`);
       return;
     }
     handleSlider("gain", next);
-    showPresetOsd(`게인 ${Math.round(next * 100)}%`);
+    if (!quiet) showPresetOsd(`게인 ${Math.round(next * 100)}%`);
   }
 
   // 프리셋 전환·안내 표시. 화면 가운데 OSD 대신 버튼 바로 위 말풍선으로 띄운다
@@ -11556,7 +11561,13 @@
       e.stopImmediatePropagation();
       dismissGestureHint();
       const direction = e.deltaY < 0 ? 1 : -1; // 위로 = 올림
-      if (gainBar || mixerWheelAction === "gain") nudgeGain(direction);
+      if (gainBar) {
+        // 게인 % 표시가 켜져 있으면 막대 위 % 툴팁이 같은 값을 보이므로 버튼 위 '게인 N%' 말풍선은 띄우지 않는다
+        // (두 곳에 같은 값이 겹쳐 보였다). 꺼져 있으면 말풍선으로 알린다.
+        const slider = gainBar.closest("[data-master-gain]") || gainBar;
+        nudgeGain(direction, { quiet: gainPctOn });
+        if (gainPctOn) showGainTooltip(slider);
+      } else if (mixerWheelAction === "gain") nudgeGain(direction);
       else cyclePreset(-direction); // 프리셋은 위로 = 이전 항목(기존 동작)
     },
     { capture: true, passive: false },
@@ -11982,6 +11993,32 @@
     if (tip.textContent !== next) tip.textContent = next;
   }
 
+  // 볼륨 아이콘(음소거 버튼) 위에서는 치지직 말풍선('음소거 (m)')과 우리 % 툴팁이 겹쳤다(헤드리스 실측).
+  // 아이콘 위에서는 우리 툴팁을 숨기고, 치지직 말풍선 뒤에 % 를 붙인다. 글자는 플레이어가 음소거 상태에 따라
+  // 바꾸므로 건드리지 않고 속성 + CSS ::after(' · 30%')로만 붙인다.
+  function isVolumeIconTarget(target) {
+    return Boolean(eventTargetElement(target)?.closest?.(".pzp-pc__volume-button"));
+  }
+  function syncVolumeButtonTip(wrap) {
+    const tip = wrap?.querySelector?.(".pzp-pc__volume-button .pzp-button__tooltip");
+    const slider = sliderOf(wrap);
+    if (!tip) return;
+    if (!volumePctOn || !slider) {
+      tip.removeAttribute("data-cheese-vol-pct");
+      return;
+    }
+    const next = `${volumePercentOf(slider)}%`;
+    if (tip.getAttribute("data-cheese-vol-pct") !== next) tip.setAttribute("data-cheese-vol-pct", next);
+  }
+  function hideVolumeTooltipNow(wrap) {
+    const tip = volumeTipOf(wrap);
+    if (volumeTooltipHideTimer) {
+      clearTimeout(volumeTooltipHideTimer);
+      volumeTooltipHideTimer = 0;
+    }
+    tip?.classList.remove("is-visible");
+  }
+
   // 이미 보이는 중이면 is-visible 재부여 안 함(transform transition 재시작 방지=떨림).
   function showVolumeTooltip(wrap, percent) {
     const tip = volumeTipOf(wrap);
@@ -12030,6 +12067,7 @@
     let previousPct = volumePercentOf(slider);
     const obs = new MutationObserver(() => {
       if (tip.classList.contains("is-visible")) setVolumeTooltipText(anchor);
+      syncVolumeButtonTip(anchor);
       const currentPct = volumePercentOf(slider);
       showNativeVolumeSliderOsd(slider, previousPct, currentPct);
       previousPct = currentPct;
@@ -12044,8 +12082,15 @@
   function onVolumePointerOver(e) {
     const wrap = nativeVolumeWrapOf(e.target);
     if (!wrap) return;
-    volumeTooltipHovering = true;
     ensureVolumeTooltip();
+    if (isVolumeIconTarget(e.target)) {
+      // 아이콘 위: 치지직 말풍선에 % 를 붙이고 우리 툴팁은 숨긴다(슬라이더로 옮기면 다시 보인다).
+      volumeTooltipHovering = false;
+      syncVolumeButtonTip(wrap);
+      hideVolumeTooltipNow(wrap);
+      return;
+    }
+    volumeTooltipHovering = true;
     showVolumeTooltip(wrap);
   }
   function onVolumePointerOut(e) {
@@ -12081,7 +12126,9 @@
     const wrap = nativeVolumeWrapOf(e.target);
     if (!wrap) return;
     ensureVolumeTooltip();
-    showVolumeTooltip(wrap);
+    // 아이콘 위에서는 치지직 말풍선의 % 가 aria-valuenow 감시로 바뀐다.
+    if (isVolumeIconTarget(e.target)) syncVolumeButtonTip(wrap);
+    else showVolumeTooltip(wrap);
     const slider = nativeVolumeSliderOfTarget(e.target);
     if (slider) armNativeVolumeOsd(slider, 500);
   }

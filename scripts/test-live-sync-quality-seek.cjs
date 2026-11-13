@@ -154,7 +154,7 @@ const constValue = (name) => {
 
 // ── 게인 막대 위 휠 ────────────────────────────────────────────────────
 check(/const gainBar = e\.target\.closest\?\.\(`\.\$\{CONTROL_CLASS\} \[data-master-gain\]`\);/.test(mixer) &&
-  mixer.includes('if (gainBar || mixerWheelAction === "gain") nudgeGain(direction);'),
+  /if \(gainBar\) \{[\s\S]{0,400}nudgeGain\(direction, \{ quiet: gainPctOn \}\);[\s\S]{0,120}\} else if \(mixerWheelAction === "gain"\) nudgeGain\(direction\);/.test(mixer),
   "게인 막대 위 휠은 휠 동작 설정과 상관없이 게인(버튼 휠과 같은 단계)");
 
 // ── 사이드바 멀티뷰 위치·맨 위 메뉴 순서(화면 동작은 test-sidebar-multiview-position.cjs) ──────────

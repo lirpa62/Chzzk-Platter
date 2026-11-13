@@ -1943,6 +1943,11 @@
 }
 
 /* 음량 슬라이더 % 툴팁(native 볼륨 슬라이더 wrap 안에 절대배치) */
+/* 볼륨 아이콘(음소거 버튼) 말풍선 뒤에 붙는 볼륨 %: '음소거 (m) · 30%'. 글자는 플레이어가 바꾸므로 속성으로만 붙인다. */
+.pzp-pc__volume-button .pzp-button__tooltip[data-cheese-vol-pct]::after {
+  content: " · " attr(data-cheese-vol-pct);
+}
+
 .cheese-volume-tooltip {
   position: absolute;
   left: 50%;
