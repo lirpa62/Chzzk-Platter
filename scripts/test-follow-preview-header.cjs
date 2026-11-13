@@ -108,6 +108,7 @@ async function headerChecks() {
       var followPreviewState = {}; var followPreviewCardLayout = ${card}; var followPreviewAlwaysViewers = false; var followPreviewAlwaysElapsed = false;
       var CheeseVerifiedMark = { kind: (m) => m.verified ? "partner" : "" };
       function startFollowPreviewElapsedTimer() {}
+      function followPreviewAnniversaryHtml() { return ""; }
       ${code}
       const el = document.getElementById('cheese-follow-preview');
       const head = () => Math.round(el.querySelector('.cheese-follow-preview-header').getBoundingClientRect().height * 10) / 10;

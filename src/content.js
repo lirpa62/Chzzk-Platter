@@ -28029,9 +28029,38 @@ html.cheese-sidebar-resizing div#layout-body {
       openDate: parsePublishDate(item?.liveInfo?.openDate) || null,
       // 파티 정보(사이드바 네이티브가 프로필에 초록 배지 + 참여 인원을 그린다).
       party: normalizeCustomFollowParty(item?.liveInfo?.party),
+      anniversary: normalizeChannelAnniversary(item?.channel?.anniversary),
       tags: normalizeCustomFollowTags(rawTags),
       tagsKnown: Array.isArray(rawTags),
     };
+  }
+
+  // 채널 기념일(생일·방송 N주년·등급 승급). 팔로잉 API 의 channel.anniversary 실측:
+  //   { anniversaryType: "BIRTHDAY" | "FIRST_BROADCAST" | …, label, tag, anniversaryDateTime: "2026-11-13 00:00:00" }
+  //   기념일이 아니어도 다가오는 날짜가 들어 있다(이틀 뒤 생일도 옴). 그래서 '오늘인지'를 따로 판정한다.
+  function normalizeChannelAnniversary(raw) {
+    if (!raw || typeof raw !== "object") return null;
+    const at = typeof raw.anniversaryDateTime === "string" ? raw.anniversaryDateTime : "";
+    if (!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}$/.test(at)) return null;
+    return {
+      type: String(raw.anniversaryType || ""),
+      at,
+      label: typeof raw.label === "string" ? raw.label.slice(0, 40) : "",
+    };
+  }
+  // 치지직과 같은 판정: 날짜는 한국 시간(UTC+9) 기준. 오늘이면 표시한다.
+  //   단 등급 승급(CHALLENGER_UPGRADE·PARTNER_UPGRADE)은 그 시각이 지나야 표시한다.
+  const CHANNEL_ANNIVERSARY_KST_MS = 9 * 60 * 60 * 1000;
+  function isChannelAnniversaryToday(anniversary, now = Date.now()) {
+    if (!anniversary?.at) return false;
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/.exec(anniversary.at);
+    if (!m) return false;
+    const [, y, mo, d, h, mi, sec] = m.map(Number);
+    const at = Date.UTC(y, mo - 1, d, h, mi, sec) - CHANNEL_ANNIVERSARY_KST_MS;
+    const day = (ms) => new Date(ms + CHANNEL_ANNIVERSARY_KST_MS).toISOString().slice(0, 10);
+    if (day(at) !== day(now)) return false;
+    const upgrade = anniversary.type === "CHALLENGER_UPGRADE" || anniversary.type === "PARTNER_UPGRADE";
+    return !(upgrade && now < at);
   }
 
   // 파티 정보. 실측 payload: { partyNo: 22801, memberCount: 3 }.
@@ -32691,6 +32720,10 @@ html.cheese-sidebar-resizing div#layout-body {
       participant: clean(
         ul.querySelector('[class*="_participant_"]')?.className,
       ),
+      // 기념일 아이콘도 '오늘 기념일인 채널'에서만 얻을 수 있다.
+      iconAnniversary: clean(
+        ul.querySelector('svg[class*="_icon_anniversary_"]')?.getAttribute("class"),
+      ),
     };
     // _is_expanded_ 는 렌더 시 실시간 조회(getCustomFollowExpandedNow)하므로, harvest 는
     // 나머지 정적 클래스만 담는다. 완전본(정보 영역 포함)이면 complete 로 표시해, 이후 완전본이
@@ -32721,6 +32754,26 @@ html.cheese-sidebar-resizing div#layout-body {
       `<path d="M9.50968 4.27938C10.3151 4.27938 10.9679 4.93236 10.968 5.73771C10.968 6.54311 10.3151 7.19605 9.50968 7.19605C8.70428 7.19605 8.05137 6.54311 8.05135 5.73771C8.05143 4.93236 8.70432 4.27938 9.50968 4.27938Z" fill="white"></path>` +
       `<path d="M5.16089 3.22949C6.12739 3.22949 6.91089 4.01299 6.91089 4.97949C6.91089 5.94599 6.12739 6.72949 5.16089 6.72949C4.19439 6.72949 3.41089 5.94599 3.41089 4.97949C3.41089 4.01299 4.19439 3.22949 5.16089 3.22949Z" fill="white"></path>` +
       `</mask><g mask="url(#${id})"><rect y="0.312988" width="14.0003" height="14" fill="currentColor"></rect></g></svg>`
+    );
+  }
+
+  // 치지직 기념일 아이콘(프로필 오른쪽 아래 보라 원 + 폭죽). 네이티브와 같은 path 를 쓴다.
+  // ⚠ 그라디언트 id 도 파티 mask 와 같은 이유로 인스턴스마다 고유해야 한다.
+  let customFollowAnniversarySeq = 0;
+  function customFollowAnniversaryIcon(cls) {
+    const id = `cheese-cf-anniv-grad-${++customFollowAnniversarySeq}`;
+    return (
+      `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg"` +
+      ` class="${escapeAttribute(cls)}" aria-hidden="true">` +
+      `<circle cx="8" cy="8" r="8" fill="url(#${id})"></circle>` +
+      `<path d="M10.1131 2.99135C10.1454 2.97489 10.1793 2.96265 10.2161 2.95412C10.4178 2.91618 10.6131 3.05058 10.6517 3.25438C10.833 4.24577 10.4469 5.29606 9.66603 5.9296C9.50457 6.06108 9.27055 6.03601 9.14049 5.87482C9.01184 5.71312 9.03653 5.47692 9.19658 5.34595C9.75779 4.89036 10.0468 4.10561 9.91632 3.39149C9.88622 3.22436 9.97013 3.0637 10.1121 2.98854L10.1131 2.99135Z" fill="white"></path>` +
+      `<path d="M11.7243 7.14295C12.1419 7.14295 12.4799 6.80511 12.4799 6.38739C12.4799 5.96968 12.1419 5.63184 11.7243 5.63184C11.3067 5.63184 10.9688 5.96968 10.9688 6.38739C10.9688 6.80511 11.3067 7.14295 11.7243 7.14295Z" fill="white"></path>` +
+      `<path d="M7.38281 4.72103V3.35C7.38281 3.13965 7.55371 2.96875 7.76407 2.96875C7.97442 2.96875 8.14532 3.13965 8.14532 3.35V4.72103C8.14532 4.93139 7.97442 5.10229 7.76407 5.10229C7.55371 5.10229 7.38281 4.93139 7.38281 4.72103Z" fill="white"></path>` +
+      `<path d="M12.9878 8.88234C12.9352 9.08582 12.7277 9.20844 12.5242 9.15607L11.4554 8.87974C11.2517 8.82718 11.1292 8.61977 11.1816 8.41615C11.2342 8.2125 11.4416 8.0899 11.6452 8.14242L12.7141 8.41793C12.9178 8.4705 13.0404 8.67866 12.9878 8.88234Z" fill="white"></path>` +
+      `<path d="M6.4179 11.794L4.3222 12.5264C4.00602 12.6368 3.69517 12.3709 3.73724 12.0538L3.75091 11.9893L4.34466 9.86919L6.4179 11.794ZM8.68352 11.002L7.39349 11.4532L4.622 8.87993L4.99309 7.55669L8.68352 11.002ZM5.50091 5.74907C5.59673 5.40788 6.01979 5.28981 6.27825 5.53227L10.6103 9.59966C10.8679 9.84244 10.7765 10.2717 10.4423 10.3887L9.66009 10.6612L5.27142 6.56645L5.50091 5.74907Z" fill="white"></path>` +
+      `<defs><linearGradient id="${id}" x1="0" y1="8" x2="16" y2="8" gradientUnits="userSpaceOnUse">` +
+      `<stop offset="0.303604" stop-color="#8143FF"></stop><stop offset="1" stop-color="#FF00E1"></stop>` +
+      `</linearGradient></defs></svg>`
     );
   }
 
@@ -36436,6 +36489,13 @@ html.cheese-sidebar-resizing div#layout-body {
       ? customFollowPartyIcon(c(h?.iconParty, "cheese-cf-party-icon")) +
         `<span class="blind">파티 진행중</span>`
       : "";
+    // 기념일 아이콘. 네이티브 사이드바처럼 오늘 기념일이면 오프라인 채널에도 붙이고,
+    //   같은 자리를 쓰는 파티 배지가 있으면 파티를 보인다.
+    const anniversaryHtml =
+      !partyIconHtml && isChannelAnniversaryToday(item.anniversary)
+        ? customFollowAnniversaryIcon(c(h?.iconAnniversary, "cheese-cf-anniversary-icon")) +
+          `<span class="blind">기념일</span>`
+        : "";
     // ⚠ 접힌 상태에는 이름 영역이 없다. 그때는 링크를 만들지 않는다(네이티브와 같다).
     const partyLinkHtml =
       party && party.others > 0
@@ -36479,6 +36539,7 @@ html.cheese-sidebar-resizing div#layout-body {
         : `<img class="cheese-cf-default-profile cheese-cf-default-profile-light" width="26" height="26" src="${CUSTOM_FOLLOW_DEFAULT_PROFILE_LIGHT_URL}" alt="" draggable="false">` +
           `<img class="cheese-cf-default-profile cheese-cf-default-profile-dark" width="26" height="26" src="${CUSTOM_FOLLOW_DEFAULT_PROFILE_DARK_URL}" alt="" draggable="false">`) +
       partyIconHtml +
+      anniversaryHtml +
       `<span class="blind">${live ? "LIVE" : "오프라인"}</span>` +
       `</div>` +
       `<div class="${c(h?.information, "cheese-cf-info")}">` +
@@ -41895,6 +41956,22 @@ html.cheese-sidebar-resizing div#layout-body {
     renderFollowPreviewMeta(el, { ...FOLLOW_PREVIEW_META_PLACEHOLDER, openAt: Date.now() }, { placeholder: true });
   }
 
+  // 미리보기 프로필의 기념일 아이콘. live-detail 응답의 channel 에는 기념일이 없다(2026-11-14 실측: 키 7개,
+  //   activatedChannelBadgeIds·channelId·channelImageUrl·channelName·officialChannel·verifiedMark(Type)).
+  //   그래서 호버한 줄에 치지직(또는 전용 팔로잉) 기념일 아이콘이 있는지, 우리가 받아 둔 팔로잉 목록에서 오늘 기념일인지로 정한다.
+  function followPreviewAnniversaryToday(channelId, anchor) {
+    if (anchor?.querySelector?.('svg[class*="_icon_anniversary_"], .cheese-cf-anniversary-icon')) return true;
+    if (!channelId) return false;
+    const item =
+      customFollowItems.find((x) => x.channelId === channelId) ||
+      headerFollowLiveItems.find((x) => x.channelId === channelId);
+    return isChannelAnniversaryToday(item?.anniversary);
+  }
+  function followPreviewAnniversaryHtml(placeholder) {
+    if (placeholder || !followPreviewAnniversaryToday(followPreviewState.currentChannelId, followPreviewState.anchor)) return "";
+    return customFollowAnniversaryIcon("cheese-follow-preview-meta-anniversary") + `<span class="blind">기념일</span>`;
+  }
+
   function renderFollowPreviewMeta(el, meta, { placeholder = false } = {}) {
     const bar = el.querySelector(".cheese-follow-preview-meta");
     if (!bar || !meta) return;
@@ -41903,6 +41980,7 @@ html.cheese-sidebar-resizing div#layout-body {
     // 옵션 변경 시 즉시 재렌더용 보관(자리 막대는 보관하지 않는다).
     if (!placeholder) followPreviewState.lastMeta = meta;
     const elapsed = formatLiveElapsed(meta.openAt);
+    const anniversaryHtml = followPreviewAnniversaryHtml(placeholder);
     const imageUrl = meta.channelImageUrl
       ? `${meta.channelImageUrl}${meta.channelImageUrl.includes("?") ? "&" : "?"}type=f120_120_na`
       : "";
@@ -41926,6 +42004,7 @@ html.cheese-sidebar-resizing div#layout-body {
         (imageUrl
           ? `<img src="${escapeAttribute(imageUrl)}" alt="" loading="lazy" decoding="async">`
           : "") +
+        anniversaryHtml +
         `</span>` +
         `<span class="cheese-follow-preview-meta-name">${escapeHtml(meta.channelName)}</span>` +
         (CheeseVerifiedMark.kind(meta)
@@ -41949,6 +42028,7 @@ html.cheese-sidebar-resizing div#layout-body {
       (imageUrl
         ? `<img src="${escapeAttribute(imageUrl)}" alt="" loading="lazy" decoding="async">`
         : "") +
+      anniversaryHtml +
       `</span>` +
       // 2) 중앙: 제목 + (채널명·인증·카테고리)
       `<span class="cheese-follow-preview-meta-center">` +
@@ -44447,6 +44527,7 @@ html.cheese-sidebar-resizing div#layout-body {
             ch.activatedChannelBadgeIds,
           ),
           followDate: ch.personalData?.following?.followDate || null,
+          anniversary: normalizeChannelAnniversary(ch.anniversary),
           openLive: item?.streamer?.openLive === true,
         };
       })
@@ -44577,6 +44658,7 @@ html.cheese-sidebar-resizing div#layout-body {
         countText: live?.count || "",
         openDate: live?.openDate || null,
         party: live?.party || null,
+        anniversary: live?.anniversary || ch.anniversary || null,
         tags: liveTagsKnown
           ? normalizeCustomFollowTags(live.tags)
           : cachedTags || [],
@@ -44607,6 +44689,7 @@ html.cheese-sidebar-resizing div#layout-body {
         countText: live.count || "",
         openDate: live.openDate || null,
         party: live.party || null,
+        anniversary: live.anniversary || null,
         tags: liveTagsKnown
           ? normalizeCustomFollowTags(live.tags)
           : cachedTags || [],
@@ -44682,6 +44765,8 @@ html.cheese-sidebar-resizing div#layout-body {
         item.openDate,
         item.party?.partyNo || 0,
         item.party?.others || 0,
+        // 자정이 지나면 같은 데이터라도 표시가 바뀌므로 '오늘인지'를 함께 넣는다.
+        isChannelAnniversaryToday(item.anniversary),
         item.tags || [],
         item.tagsKnown === true,
         item.subscribed === true,

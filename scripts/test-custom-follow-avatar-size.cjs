@@ -172,6 +172,8 @@ const HARVEST = {
     window.escapeAttribute = window.escapeHtml;
     window.customFollowProfileThumb = (u)=> u ? u : "";
     window.customFollowPartyIcon = (cls)=>'<i class="'+cls+'"></i>';
+    window.isChannelAnniversaryToday = () => false;
+    window.customFollowAnniversaryIcon = (cls)=>'<i class="'+cls+'"></i>';
     ${STAR_ICON}
     ${RENDERER}
     window.createCustomFollowItemHtml = createCustomFollowItemHtml;
