@@ -8333,47 +8333,69 @@
       ?.setAttribute("aria-expanded", "false");
   }
 
-  function statsRow(label, value) {
-    return `<div class="cheese-stats-row"><span>${label}</span><strong>${value ?? "—"}</strong></div>`;
-  }
+  // 줄 이름에 마우스를 올리면 보이는 짧은 설명(브라우저 기본 말풍선, title).
+  // ⚠ 패널은 폭 280px·세로 스크롤이라 직접 그린 말풍선은 가장자리에서 잘린다.
+  const STATS_TIPS = Object.freeze({
+    latency: "실제 방송보다 화면이 늦게 보이는 시간입니다. 클수록 채팅·방송 소리보다 뒤처집니다.",
+    buffer: "미리 받아 둔 영상 길이입니다. 0초에 가까우면 회선이 느려 곧 멈출 수 있습니다.",
+    bandwidth: "영상 조각을 받는 속도로 추정한 내 회선 속도입니다. 비트레이트보다 넉넉해야 끊기지 않습니다.",
+    resolution: "지금 그리는 영상 크기입니다. '자동'은 회선에 따라 화질이 바뀌는 상태입니다.",
+    fps: "방송이 보내는 1초당 프레임 수(방송 설정 값)입니다.",
+    dropped: "내 브라우저가 제때 그리지 못해 건너뛴 프레임 / 지금까지 그린 프레임입니다. 내 PC 부담 때문에 생기며, 방송하는 쪽에서 버린 프레임은 세지 않습니다.",
+    videoBitrate: "1초에 받는 영상 데이터 양입니다. 클수록 화질이 좋고 회선이 더 필요합니다.",
+    gpu: "영상 풀기를 그래픽 카드가 맡는지입니다. 꺼져 있으면 CPU 부담이 커져 프레임 드랍이 늘 수 있습니다.",
+    sampleRate: "소리를 1초에 몇 번 담는지입니다. 48,000 Hz 가 보통입니다.",
+  });
 
+  // 0.5초마다 다시 부른다. 줄 구성(이름·묶음)이 그대로면 값 글자만 바꾼다 — 통째로 다시 그리면
+  // 마우스를 올려 둔 설명이 사라지고 값을 끌어 고르던 선택도 풀린다.
   function renderStatsPanel(panel) {
     const i = collectStreamInfo();
-    const videoSection = i.audioOnly
-      ? `<div class="cheese-stats-group-title">비디오</div>
-         <p class="cheese-stats-note">오디오 전용 (라디오 모드)</p>`
-      : `<div class="cheese-stats-group-title">비디오</div>
-         ${statsRow("해상도", i.resolution)}
-         ${statsRow("FPS", i.fps)}
-         ${statsRow("떨어진 프레임", i.droppedFrames)}
-         ${statsRow("비트레이트", i.videoBitrate)}
-         ${statsRow("코덱", i.videoCodec)}
-         ${statsRow("하드웨어 가속", gpuAccelLabel())}`;
-    const html = `
+    const groups = [];
+    if (i.isLive) groups.push(["라이브", [["레이턴시", i.latency, STATS_TIPS.latency]]]);
+    groups.push(["네트워크", [
+      ["버퍼", i.buffer, STATS_TIPS.buffer],
+      ["회선 속도", i.bandwidth ? `${i.bandwidth} (추정)` : null, STATS_TIPS.bandwidth],
+    ]]);
+    groups.push(["비디오", i.audioOnly ? null : [
+      ["해상도", i.resolution, STATS_TIPS.resolution],
+      ["FPS", i.fps, STATS_TIPS.fps],
+      ["프레임 드랍", i.droppedFrames, STATS_TIPS.dropped],
+      ["비트레이트", i.videoBitrate, STATS_TIPS.videoBitrate],
+      ["코덱", i.videoCodec, ""],
+      ["하드웨어 가속", gpuAccelLabel(), STATS_TIPS.gpu],
+    ]]);
+    groups.push(["오디오", [
+      ["비트레이트", i.audioBitrate, ""],
+      ["코덱", i.audioCodec, ""],
+      ["채널", i.audioChannels, ""],
+      ["샘플 속도", i.audioSampleRate, STATS_TIPS.sampleRate],
+    ]]);
+    const values = groups.flatMap(([, rows]) => (rows || []).map((row) => String(row[1] ?? "—")));
+    const layout = groups.map(([title, rows]) => `${title}:${rows ? rows.map((row) => row[0]).join(",") : "-"}`).join("|");
+    if (panel.__cheeseStatsLayout !== layout) {
+      panel.__cheeseStatsLayout = layout;
+      const body = groups.map(([title, rows]) =>
+        `<div class="cheese-stats-group-title">${title}</div>` +
+        (rows
+          ? rows.map(([label, , tip]) =>
+            `<div class="cheese-stats-row"><span${tip ? ` class="cheese-stats-tip" title="${tip}"` : ""}>${label}</span><strong></strong></div>`).join("")
+          : '<p class="cheese-stats-note">오디오 전용 (라디오 모드)</p>'),
+      ).join("");
+      panel.innerHTML = `
       <div class="cheese-stats-head">
         <strong>스트림 정보</strong>
         <button type="button" class="cheese-mixer-close" data-stats-close aria-label="닫기">${closeIcon()}</button>
       </div>
-      <div class="cheese-stats-body">
-        ${i.isLive ? `<div class="cheese-stats-group-title">라이브</div>${statsRow("레이턴시", i.latency)}` : ""}
-        <div class="cheese-stats-group-title">네트워크</div>
-        ${statsRow("버퍼", i.buffer)}
-        ${statsRow("회선 속도", i.bandwidth ? `${i.bandwidth} (추정)` : null)}
-        ${videoSection}
-        <div class="cheese-stats-group-title">오디오</div>
-        ${statsRow("비트레이트", i.audioBitrate)}
-        ${statsRow("코덱", i.audioCodec)}
-        ${statsRow("채널", i.audioChannels)}
-        ${statsRow("샘플 속도", i.audioSampleRate)}
-      </div>`;
-    // 0.5초마다 부르므로 글자가 그대로면 다시 그리지 않는다(값을 끌어 고르던 선택이 풀리지 않게).
-    if (panel.__cheeseStatsHtml !== html) {
-      panel.__cheeseStatsHtml = html;
-      panel.innerHTML = html;
+      <div class="cheese-stats-body">${body}</div>`;
       panel
         .querySelector("[data-stats-close]")
         ?.addEventListener("click", closeStatsPanel);
     }
+    panel.querySelectorAll(".cheese-stats-row > strong").forEach((cell, index) => {
+      const text = values[index] ?? "—";
+      if (cell.textContent !== text) cell.textContent = text;
+    });
     positionStatsPanel(panel);
   }
 

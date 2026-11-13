@@ -41,15 +41,21 @@ const collect = fnSrc("collectStreamInfo");
 check(/getVideoPlaybackQuality\?\.\(\)/.test(collect) && /info\.droppedFrames = /.test(collect), "떨어진 프레임은 브라우저 표준 값으로 잰다");
 check(/const bps = hlsBandwidthBps\(core\);/.test(collect) && /info\.buffer = /.test(collect), "버퍼·회선 속도를 모은다");
 const render = fnSrc("renderStatsPanel");
-check(/statsRow\("떨어진 프레임", i\.droppedFrames\)/.test(render) &&
-  /<div class="cheese-stats-group-title">네트워크<\/div>[\s\S]*statsRow\("버퍼", i\.buffer\)[\s\S]*statsRow\("회선 속도"/.test(render),
-  "패널: 비디오에 떨어진 프레임, 네트워크 묶음에 버퍼·회선 속도(추정)");
+check(/\["프레임 드랍", i\.droppedFrames, STATS_TIPS\.dropped\]/.test(render) && !/떨어진 프레임/.test(render) &&
+  /groups\.push\(\["네트워크", \[\s*\["버퍼", i\.buffer, STATS_TIPS\.buffer\],\s*\["회선 속도"/.test(render),
+  "패널: 비디오에 프레임 드랍, 네트워크 묶음에 버퍼·회선 속도(추정)");
+// 줄 이름에 마우스를 올리면 짧은 설명(title). 방송 쪽 프레임 드랍과 구분한다.
+check(/dropped: "내 브라우저가 제때 그리지 못해 건너뛴 프레임[^"]*방송하는 쪽에서 버린 프레임은 세지 않습니다\."/.test(mixer) &&
+  ["latency", "buffer", "bandwidth", "resolution", "fps", "videoBitrate", "gpu", "sampleRate"].every((k) => new RegExp(`\\b${k}: "`).test(mixer)) &&
+  /class="cheese-stats-tip" title="\$\{tip\}"/.test(render),
+  "줄 이름 설명: 프레임 드랍(내 화면 쪽만 셈)·레이턴시·버퍼·회선·해상도·FPS·비트레이트·하드웨어 가속·샘플 속도");
 check(/버퍼 \$\{ahead\.toFixed\(1\)\}초/.test(fnSrc("updateLatencyPlaceholder")), "채팅 입력창 지연 표시에 버퍼를 함께 보인다");
 check(!/sessionId|Session ID/.test(render), "재생 세션 식별자는 보이지 않는다");
 // 실측: 라이브 버퍼는 약 1초마다 1.2→2.3초 톱니. 1초 간격으로 재면 같은 자리만 재서 한 값에 멈춰 보였다.
 check(/const STATS_REFRESH_MS = 500;/.test(mixer), "패널은 치지직 재생 통계처럼 0.5초마다 다시 잰다");
 check(/statsMissStreak \* STATS_REFRESH_MS >= 3000/.test(mixer), "영상이 안 잡혀 닫는 기준은 그대로 약 3초");
-check(/if \(panel\.__cheeseStatsHtml !== html\)/.test(render), "글자가 그대로면 패널을 다시 그리지 않는다");
+check(/if \(panel\.__cheeseStatsLayout !== layout\)/.test(render) && /if \(cell\.textContent !== text\) cell\.textContent = text;/.test(render),
+  "줄 구성이 그대로면 값 글자만 바꾼다(통째로 다시 그리면 띄워 둔 설명이 사라진다)");
 check(/const LATENCY_PLACEHOLDER_REFRESH_MS = 500;/.test(mixer) &&
   /setInterval\(updateLatencyPlaceholder, LATENCY_PLACEHOLDER_REFRESH_MS\)/.test(mixer),
   "채팅 입력창 지연·버퍼 문구도 0.5초마다 고친다");
@@ -64,8 +70,8 @@ check(/Date\.now\(\) - lastLiveLatencyAt < 1500/.test(fnSrc("measureLatencyAndBu
   check(/const bufferSec = bufferAheadSeconds\(video\);[\s\S]{0,120}bufferSec: Number\.isFinite\(bufferSec\) \? bufferSec : null,/.test(fnSrc("getStreamStatsSnapshot")),
     "멀티뷰 칸은 스트림 정보 패널과 같은 버퍼 값을 보낸다(0초도 보냄)");
   check(/bufferSec: num\(raw\.bufferSec\)/.test(watch) && /`<td>\$\{fmtBuffer\(st\.bufferSec\)\}<\/td>`/.test(watch) &&
-    html.includes("<th>지연</th><th>버퍼</th><th>따라잡기</th>") && /colspan="6" class="mv-stats-state"/.test(watch),
-    "멀티뷰 스트림 정보 표: 지연 옆에 버퍼 열");
+    /<th class="mv-stats-tip" data-tooltip="[^"]+">지연<\/th><th class="mv-stats-tip" data-tooltip="[^"]+">버퍼<\/th><th class="mv-stats-tip" data-tooltip="[^"]+">따라잡기<\/th>/.test(html) && /colspan="6" class="mv-stats-state"/.test(watch),
+    "멀티뷰 스트림 정보 표: 지연 옆에 버퍼 열, 지연·버퍼·따라잡기 머리글에 짧은 설명");
   check(/const STATS_POLL_MS = 750;/.test(watch),
     "멀티뷰 통계는 0.75초마다(1초면 약 1초 톱니의 같은 자리만 재서 버퍼가 멈춘다)");
 }

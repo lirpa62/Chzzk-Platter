@@ -6139,6 +6139,13 @@ html[data-theme="dark"]
   padding: 4px 6px;
   text-align: right;
 }
+/* 마우스를 올리면 짧은 설명(data-tooltip, multiviewTooltip.js)이 뜨는 머리글. */
+.mv-stats-table th.mv-stats-tip {
+  cursor: help;
+  text-decoration: underline dotted currentColor;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
 .mv-stats-table th:first-child {
   text-align: left;
 }
