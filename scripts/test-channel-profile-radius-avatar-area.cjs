@@ -31,6 +31,11 @@ check(/const CHANNEL_PROFILE_UNCLIPPED_TARGET_CLASS =\s*"cheese-channel-profile-
 check(/html\.cheese-channel-profile-radius-enabled\s*\.cheese-channel-profile-unclipped-target \{\s*overflow: visible !important;/.test(CSS),
   "그 칸은 overflow visible 이라 LIVE 배지·기념일 폭죽이 잘리지 않는다");
 
+// 사이드바 프로필 링은 ::before 로 상자 바깥(-2px)까지 그리고 호버 때 1px → 3px 로 두꺼워진다. 래퍼를 자르면
+// 호버해도 링이 커지지 않았다(헤드리스: 모서리 옵션을 켜면 호버 링 = 평소 링). 이미지가 바로 아래면 자르지 않는다.
+check(/html\.cheese-channel-profile-radius-enabled\s*#sidebar\s*\.cheese-channel-profile-radius-target:not\(a\):has\(> img\) \{\s*overflow: visible !important;/.test(CSS),
+  "사이드바 프로필(이미지가 바로 아래)은 자르지 않아 호버 링이 커진다");
+
 if (failed) {
   console.log(`\n${failed}개 실패`);
   process.exit(1);

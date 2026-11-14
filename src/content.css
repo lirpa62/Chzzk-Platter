@@ -65,6 +65,15 @@ html.cheese-channel-profile-radius-enabled
   overflow: hidden !important;
 }
 
+/* 사이드바 프로필(치지직 목록·전용 팔로잉)은 링을 ::before 로 프로필 상자 바깥(-2px)까지 그리고, 호버하면
+   두께를 1px → 3px 로 키운다. 래퍼를 자르면 바깥쪽이 잘려 호버해도 링이 커지지 않았다(헤드리스: 모서리 옵션을
+   켜면 호버 링이 평소와 같음). 이미지가 바로 아래 자식이면 이미지에 모서리가 따로 걸리므로 자르지 않는다. */
+html.cheese-channel-profile-radius-enabled
+  #sidebar
+  .cheese-channel-profile-radius-target:not(a):has(> img) {
+  overflow: visible !important;
+}
+
 /* 구독 팝업·홈 추천 채널 카드의 LIVE 배지(·기념일 폭죽)는 프로필 바깥에 걸쳐 있으므로 래퍼는 자르지 않는다. */
 html.cheese-channel-profile-radius-enabled
   .cheese-channel-profile-popup-target,
