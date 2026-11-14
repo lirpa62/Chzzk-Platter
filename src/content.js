@@ -26835,6 +26835,8 @@ html.cheese-sidebar-resizing div#layout-body {
   // 팝오버 높이는 고정이고(필터를 바꿀 때 들썩이지 않게) 목록만 스크롤한다. 다음 묶음은 끝 가까이 내리면 받는다.
   const SCHEDULE_POPOVER_KEY = "cheeseSidebarSchedulePopover";
   const SCHEDULE_POPOVER_FILTER_KEY = "cheeseSidebarScheduleFilter"; // 마지막 필터(화면 상태, 백업 안 함)
+  const SCHEDULE_HIGHLIGHT_KEY = "cheeseSidebarScheduleHighlight"; // 관심 채널 일정 강조·'관심 채널만' 칩(기본 켬)
+  let scheduleHighlightOn = true;
   const SCHEDULE_POPOVER_ID = "cheese-schedule-popover";
   const SCHEDULE_POPOVER_OPEN_DELAY_MS = 500;
   const SCHEDULE_POPOVER_CLOSE_DELAY_MS = 250;
@@ -26859,8 +26861,8 @@ html.cheese-sidebar-resizing div#layout-body {
   // 맞으면 강조한다. 색: 즐겨찾기 노랑 → 그룹은 그룹에서 정한 색 → 알림 켠 채널은 치지직 초록.
   let scheduleMine = null; // { fav: Set, notify: Set, groups: Map<channelId, { color, name }> }
   const SCHEDULE_MINE_FAV_COLOR = "#f5b400";
-  let scheduleMineOnly = false; // '내 채널만' 칩(화면 상태)
-  // '내 채널만'일 때 자동으로 이어 받는 한도(줄이 숨어 목록이 짧아 끝까지 이어 받는다).
+  let scheduleMineOnly = false; // '관심 채널만' 칩(화면 상태)
+  // '관심 채널만'일 때 자동으로 이어 받는 한도(줄이 숨어 목록이 짧아 끝까지 이어 받는다).
   // ⚠ 300 이면 모자랐다: 편성표 전체가 약 12묶음·320개(한 달 치, 2026-11-14 실측)라 끝 바로 앞에서 멈추고,
   //   멈춘 뒤에도 '불러오는 중' 자리 막대가 남아 끝없이 받는 것처럼 보였다. 끝까지 받을 만큼 두고, 닿으면 버튼으로 바꾼다.
   const SCHEDULE_MINE_ONLY_MAX_ITEMS = 1500;
@@ -26902,8 +26904,18 @@ html.cheese-sidebar-resizing div#layout-body {
     return map;
   }
 
-  // 줄마다 내 채널인지 표시(강조 막대·배경 + ★ 즐겨찾기 · ● 그룹 · 🔔 알림). 목록을 다시 그리지 않고 클래스·배지만 바꾼다.
+  // 줄마다 관심 채널인지 표시(강조 막대·배경 + ★ 즐겨찾기 · ● 그룹 · 🔔 알림). 목록을 다시 그리지 않고 클래스·배지만 바꾼다.
+  // 강조를 끄면(설정) 표시를 모두 걷는다.
   function markScheduleRows(popover) {
+    if (!scheduleHighlightOn) {
+      popover.querySelectorAll(".cheese-schedule-row.is-mine, .cheese-schedule-row[data-mine]").forEach((row) => {
+        row.classList.remove("is-mine");
+        row.removeAttribute("data-mine");
+        row.style.removeProperty("--cheese-mine-color");
+        row.querySelector(".cheese-schedule-mine-badges")?.remove();
+      });
+      return;
+    }
     if (!scheduleMine) return;
     popover.querySelectorAll(".cheese-schedule-row[data-schedule-ids]").forEach((row) => {
       const ids = String(row.dataset.scheduleIds || "").split(" ").filter(Boolean);
@@ -27174,7 +27186,7 @@ html.cheese-sidebar-resizing div#layout-body {
     const drawn = Number(list.dataset.count) || 0;
     const groups = scheduleGroups(entry.items.slice(drawn));
     // 아직 더 받을 묶음이 있으면 끝의 자리 막대를 그대로 두고 그 앞에 넣는다. 지웠다 새로 붙이면 반짝임 애니메이션이
-    // 처음부터 다시 돈다 — '내 채널만'은 묶음을 0.05~0.1초마다 연달아 받아 자리 막대가 정신없이 깜빡였다(헤드리스: 0.66초에 11번 교체).
+    // 처음부터 다시 돈다 — '관심 채널만'은 묶음을 0.05~0.1초마다 연달아 받아 자리 막대가 정신없이 깜빡였다(헤드리스: 0.66초에 11번 교체).
     const tail = list.querySelector("[data-schedule-tail]");
     const keepTail = Boolean(tail?.hasAttribute("data-schedule-more") && entry.next && !moreError);
     if (!keepTail) tail?.remove();
@@ -27222,7 +27234,9 @@ html.cheese-sidebar-resizing div#layout-body {
           `<button type="button" class="cheese-schedule-filter${f.id === scheduleFilterId ? " is-active" : ""}" data-schedule-filter="${escapeAttribute(f.id)}" aria-pressed="${String(f.id === scheduleFilterId)}">${escapeHtml(f.title)}</button>`,
       )
       .join("") + bones +
-      `<button type="button" class="cheese-schedule-filter cheese-schedule-mine-chip${scheduleMineOnly ? " is-active" : ""}" data-schedule-mine aria-pressed="${String(scheduleMineOnly)}" title="즐겨찾기·그룹·알림 켠 채널 일정만">내 채널만</button>`;
+      (scheduleHighlightOn
+        ? `<button type="button" class="cheese-schedule-filter cheese-schedule-mine-chip${scheduleMineOnly ? " is-active" : ""}" data-schedule-mine aria-pressed="${String(scheduleMineOnly)}" title="즐겨찾기·그룹·알림 켠 채널 일정만">관심 채널만</button>`
+        : "");
     const open = popover.querySelector("[data-schedule-open]");
     if (open) open.setAttribute("href", `/schedule?filterId=${encodeURIComponent(scheduleFilterId || "ALL")}`);
   }
@@ -27425,7 +27439,7 @@ html.cheese-sidebar-resizing div#layout-body {
     scheduleAnchor = link;
     const popover = document.createElement("div");
     popover.id = SCHEDULE_POPOVER_ID;
-    popover.className = `cheese-schedule-popover${scheduleMineOnly ? " is-mine-only" : ""}`;
+    popover.className = `cheese-schedule-popover${scheduleHighlightOn && scheduleMineOnly ? " is-mine-only" : ""}`;
     popover.setAttribute("role", "dialog");
     popover.setAttribute("aria-label", "편성표 미리보기");
     popover.innerHTML =
@@ -27461,7 +27475,19 @@ html.cheese-sidebar-resizing div#layout-body {
     });
     void showScheduleFilter(popover);
     void refreshScheduleDays(popover);
-    void refreshScheduleMine(popover);
+    if (scheduleHighlightOn) void refreshScheduleMine(popover);
+  }
+
+  // 강조 켜고 끄기(설정). 끄면 '관심 채널만'도 풀고 칩을 뺀다.
+  function applyScheduleHighlightSetting(on) {
+    scheduleHighlightOn = on !== false;
+    if (!scheduleHighlightOn) scheduleMineOnly = false;
+    const popover = document.getElementById(SCHEDULE_POPOVER_ID);
+    if (!popover) return;
+    popover.classList.toggle("is-mine-only", scheduleHighlightOn && scheduleMineOnly);
+    renderScheduleFilters(popover, scheduleFiltersCache.list);
+    if (scheduleHighlightOn) void refreshScheduleMine(popover);
+    else markScheduleRows(popover);
   }
 
   function onSchedulePopoverClick(event) {
@@ -27543,13 +27569,17 @@ html.cheese-sidebar-resizing div#layout-body {
       else closeSchedulePopover();
     });
     try {
-      chrome.storage?.local?.get([SCHEDULE_POPOVER_KEY, SCHEDULE_POPOVER_FILTER_KEY]).then((data) => {
+      chrome.storage?.local?.get([SCHEDULE_POPOVER_KEY, SCHEDULE_POPOVER_FILTER_KEY, SCHEDULE_HIGHLIGHT_KEY]).then((data) => {
         if (typeof data?.[SCHEDULE_POPOVER_FILTER_KEY] === "string") scheduleFilterId = data[SCHEDULE_POPOVER_FILTER_KEY];
+        applyScheduleHighlightSetting(data?.[SCHEDULE_HIGHLIGHT_KEY] !== false);
         applySchedulePopoverSetting(data?.[SCHEDULE_POPOVER_KEY] === true);
       }).catch(() => {});
       chrome.storage?.onChanged?.addListener((changes, area) => {
         if (area === "local" && changes[SCHEDULE_POPOVER_KEY]) {
           applySchedulePopoverSetting(changes[SCHEDULE_POPOVER_KEY].newValue === true);
+        }
+        if (area === "local" && changes[SCHEDULE_HIGHLIGHT_KEY]) {
+          applyScheduleHighlightSetting(changes[SCHEDULE_HIGHLIGHT_KEY].newValue !== false);
         }
       });
     } catch {}

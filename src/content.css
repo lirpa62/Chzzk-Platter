@@ -20362,7 +20362,7 @@ html.cheese-chat-hide-input-placeholder
 .cheese-schedule-mine-badges svg {
   display: block;
 }
-/* '내 채널만': 다른 줄·내 일정이 없는 날짜 묶음을 숨긴다(받는 중 자리 막대는 둔다). */
+/* '관심 채널만': 다른 줄·내 일정이 없는 날짜 묶음을 숨긴다(받는 중 자리 막대는 둔다). */
 .cheese-schedule-popover.is-mine-only .cheese-schedule-row:not(.is-mine):not(.cheese-schedule-skeleton),
 .cheese-schedule-popover.is-mine-only .cheese-schedule-day-group:not(:has(.is-mine)) {
   display: none;
@@ -20371,7 +20371,7 @@ html.cheese-chat-hide-input-placeholder
   display: block;
   padding: 18px 4px;
   color: var(--sem-color-content-neutral-cool-weak, var(--cheese-platter-content-neutral-cool-weak, #a1a5ab));
-  content: "받은 일정 중 즐겨찾기·그룹·알림 켠 채널의 일정이 없습니다.";
+  content: "받은 일정 중 관심 채널(즐겨찾기·그룹·알림 켠 채널)의 일정이 없습니다.";
 }
 .cheese-schedule-mine-chip {
   margin-left: auto;

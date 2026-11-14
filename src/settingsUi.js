@@ -118,6 +118,7 @@
     ['[data-feature="chatShowOsIcon"]', "[data-chat-os-position], [data-chat-os-image-input]"],
     ['[data-feature="chatTransparentNickMark"]', "[data-tnick-position]"],
     ["[data-news-toast-enabled]", "[data-news-toast-child]"],
+    ["[data-sidebar-schedule-popover]", "[data-sidebar-schedule-highlight]"],
     ["[data-chat-history]", "[data-chat-history-limit]"],
     ["[data-chat-recap-enabled]", "[data-chat-recap-retention], [data-recap-manage-list]"],
     ['[data-feature="chatEmoticonAltClick"]', "[data-emoticon-block-input]"],

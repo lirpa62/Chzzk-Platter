@@ -336,6 +336,7 @@
     "cheeseLogPowerPopupAutoHeight",
     "cheeseVodClockTimeZone",
     "cheeseSidebarSchedulePopover",
+    "cheeseSidebarScheduleHighlight",
     "cheeseLogPowerProgressMode",
     "cheeseLogPowerTimerMode",
     "cheeseLogPowerEraser",
@@ -5721,6 +5722,8 @@
     ["[data-logpower-popup-auto-height]", "cheeseLogPowerPopupAutoHeight", false],
     // 사이드바 '편성표' 호버 팝오버(기본 꺼짐).
     ["[data-sidebar-schedule-popover]", "cheeseSidebarSchedulePopover", false],
+    // 편성표 미리보기의 관심 채널 강조·'관심 채널만' 칩(기본 켬).
+    ["[data-sidebar-schedule-highlight]", "cheeseSidebarScheduleHighlight", true],
   ].forEach(([sel, key, defaultOn]) => {
     const input = document.querySelector(sel);
     if (!input) return;

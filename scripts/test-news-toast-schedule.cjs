@@ -110,6 +110,17 @@ check(/const keepTail = Boolean\(tail\?\.hasAttribute\("data-schedule-more"\) &&
   /if \(keepTail\) tail\.insertAdjacentHTML\("beforebegin", html\);/.test(CONTENT),
   "이어 받을 때 끝의 자리 막대를 두고 그 앞에 넣는다(반짝임이 다시 시작되지 않게)");
 
+// '내 채널만'은 내 방송 채널처럼 읽혀 '관심 채널만'으로 바꿨다(사용자 결정). 강조는 설정에서 끌 수 있다(기본 켬).
+check(/>관심 채널만<\/button>/.test(CONTENT) && !/내 채널만/.test(CONTENT + CSS + HTML), "칩 이름 '관심 채널만'");
+check(/const SCHEDULE_HIGHLIGHT_KEY = "cheeseSidebarScheduleHighlight";/.test(CONTENT) &&
+  /applyScheduleHighlightSetting\(data\?\.\[SCHEDULE_HIGHLIGHT_KEY\] !== false\)/.test(CONTENT) &&
+  /if \(!scheduleHighlightOn\) \{\s*popover\.querySelectorAll\("\.cheese-schedule-row\.is-mine, \.cheese-schedule-row\[data-mine\]"\)/.test(CONTENT) &&
+  /\(scheduleHighlightOn\s*\? `<button type="button" class="cheese-schedule-filter cheese-schedule-mine-chip/.test(CONTENT),
+  "강조 끄기: 줄 표시를 걷고 칩을 빼며, 바로 반영한다");
+check(HTML.includes("data-sidebar-schedule-highlight") && /\["\[data-sidebar-schedule-highlight\]", "cheeseSidebarScheduleHighlight", true\]/.test(SETTINGS) &&
+  /"cheeseSidebarScheduleHighlight",/.test(SETTINGS) && /\["\[data-sidebar-schedule-popover\]", "\[data-sidebar-schedule-highlight\]"\]/.test(read("src/settingsUi.js")),
+  "설정: 편성표 미리보기 하위 옵션(기본 켬, 백업 키, 부모가 꺼지면 잠김)");
+
 console.log("설정 화면");
 for (const key of ["scheduleFound", "scheduleSoon"]) check(HTML.includes(`data-news-toast-type="${key}"`), `스위치 ${key}`);
 check(HTML.includes('data-news-toast-seg="scheduleSoonMin"') && HTML.includes('data-news-toast-seg="scheduleTarget"') &&
