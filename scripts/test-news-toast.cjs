@@ -244,6 +244,51 @@ console.log("\n[쌓기] 겹침과 펼침");
     "닫기로 카드를 지워 포커스가 사라져도 마우스가 위에 있으면 펼친 채 둔다");
 }
 
+async function lockTests() {
+console.log("\n[잠금] Firefox 콘텐츠 스크립트");
+{
+  // 증상: Firefox 에서 실제 소식 토스트가 하나도 뜨지 않았다(테스트 카드는 뜸). 원인(헤드리스 Firefox 실측): 확장 쪽 함수를
+  // navigator.locks.request 콜백으로 넘기면 'Permission denied to access property "then"' 으로 실패해 카드 목록에 넣지 못했다.
+  // 콜백을 exportFunction 으로 내보내고 페이지 쪽 Promise 를 돌려주면 일이 끝날 때까지 잠금을 쥔 채 성공한다.
+  const vmMod = require("node:vm");
+  const grab = (name) => {
+    const at = MODULE.indexOf(`  ${MODULE.includes(`  async function ${name}(`) ? "async " : ""}function ${name}(`);
+    return MODULE.slice(at, MODULE.indexOf("\n  }\n", at) + 4);
+  };
+  const code = ["lockCallback", "lockHold", "lockedRun"].map(grab).join("\n");
+  const run = async (firefox) => {
+    const log = [];
+    class PagePromise extends Promise {}
+    const ctx = {
+      Promise, Error, log,
+      window: firefox ? { wrappedJSObject: { Promise: PagePromise } } : {},
+      navigator: { locks: { request: async (name, cb) => {
+        log.push(`cb exported=${cb.exported === true}`);
+        const held = cb();
+        log.push(`held page=${held instanceof PagePromise} thenable=${typeof held?.then === "function"}`);
+        await held;
+        log.push("released");
+      } } },
+    };
+    if (firefox) ctx.exportFunction = (fn) => Object.assign((...a) => fn(...a), { exported: true });
+    ctx.globalThis = ctx;
+    vmMod.createContext(ctx);
+    vmMod.runInContext(`${code}\nthis.lockedRun = lockedRun;`, ctx);
+    const order = [];
+    const value = await ctx.lockedRun("t", async () => { order.push("task"); await new Promise((r) => setTimeout(r, 20)); order.push("task end"); return [1, 2]; });
+    return { value, log, order };
+  };
+  const ff = await run(true);
+  check(JSON.stringify(ff.value) === "[1,2]" && ff.log[0] === "cb exported=true" && ff.log[1] === "held page=true thenable=true" && ff.log[2] === "released",
+    "Firefox: 내보낸 콜백이 페이지 Promise 를 돌려주고 결과는 바깥 변수로 받는다");
+  check(ff.order.join() === "task,task end", "Firefox: 일이 끝날 때까지 잠금을 쥔다");
+  const cr = await run(false);
+  check(JSON.stringify(cr.value) === "[1,2]" && cr.log[0] === "cb exported=false" && cr.log[1] === "held page=false thenable=true", "Chrome: 예전처럼 그대로 넘긴다");
+  check(!/locks\.request\("cheese-news-toast/.test(MODULE) && (MODULE.match(/lockedRun\("cheese-news-toast/g) || []).length === 4,
+    "모든 잠금(목록·드롭스·기념일·편성표)이 같은 도우미를 거친다");
+}
+}
+
 console.log("\n[연결]");
 {
   const manifest = JSON.parse(read("manifest.json"));
@@ -299,6 +344,7 @@ const cleanup = () => {
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 (async () => {
+  await lockTests();
   console.log("\n[화면] 쌓기·시간·클릭·전체 화면");
   const { targetId } = await call("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await call("Target.attachToTarget", { targetId, flatten: true });

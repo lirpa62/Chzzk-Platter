@@ -622,6 +622,40 @@
     clear: "효과가 끝난 뒤 다음 카드가 움직이고, 맨 앞 카드부터 사라집니다.",
   });
 
+  // 탭끼리 차례를 지키는 Web Locks. 일은 잠금 콜백 안에서 시작하고, 결과는 바깥 변수로 넘긴다.
+  // ⚠ Firefox 콘텐츠 스크립트: 확장 쪽 함수를 콜백으로 넘기면 페이지의 LockManager 가 그 결과를 열어 보지 못해
+  //   'Permission denied to access property "then"' 으로 locks.request 가 실패했다(1 을 돌려줘도 같음). 그래서 고른
+  //   소식을 카드 목록에 넣지 못해 실제 소식은 하나도 뜨지 않았다(테스트 카드는 이 경로를 거치지 않아 떴다).
+  //   헤드리스 Firefox 실측: 콜백을 exportFunction 으로 페이지에 내보내고, 페이지 쪽 Promise 를 돌려주면 일이 끝날
+  //   때까지 잠금을 쥔 채 성공한다. Chrome 에는 cloneInto·exportFunction 이 없어 예전처럼 그대로 넘긴다.
+  function lockCallback(fn) {
+    return typeof exportFunction === "function" ? exportFunction(fn, window) : fn;
+  }
+
+  function lockHold(promise) {
+    const page = typeof exportFunction === "function" ? globalThis.window?.wrappedJSObject : null;
+    if (typeof page?.Promise !== "function") return promise;
+    return new page.Promise(exportFunction((resolve) => {
+      promise.then(() => resolve(), () => resolve());
+    }, window));
+  }
+
+  async function lockedRun(name, task) {
+    const locks = globalThis.navigator?.locks;
+    if (!locks) return task();
+    let result;
+    let failure = null;
+    await locks.request(name, lockCallback(() => lockHold((async () => {
+      try {
+        result = await task();
+      } catch (error) {
+        failure = error ?? new Error("lock task failed");
+      }
+    })())));
+    if (failure) throw failure;
+    return result;
+  }
+
   async function defaultFetchJson(url) {
     const response = await fetch(url, { credentials: "include" });
     return response.json();
@@ -1443,8 +1477,7 @@
     }
 
     function withLock(task) {
-      const locks = globalThis.navigator?.locks;
-      return locks ? locks.request("cheese-news-toast", task) : task();
+      return lockedRun("cheese-news-toast", task);
     }
 
     // 지금 보이는 탭만 고른다. 숨은 탭에서 고르면 보지 못한 채 '본 소식'이 된다.
@@ -1554,9 +1587,8 @@
           return { period };
         };
         // 탭끼리는 Web Locks 로 차례를 지킨다. 잠금이 없는 환경에서도 같은 문서 안에서는 차례로 돈다.
-        const locks = globalThis.navigator?.locks;
-        const turn = locks
-          ? await locks.request("cheese-news-toast-drops", claim)
+        const turn = globalThis.navigator?.locks
+          ? await lockedRun("cheese-news-toast-drops", claim)
           : await (dropsClaimChain = dropsClaimChain.then(claim, claim));
         if (!turn) return;
         // 미당첨은 도전 중 목록에만 있다. 획득 목록(claims)은 받지 않는다.
@@ -1587,8 +1619,7 @@
           await storage.local.set({ [ANNIVERSARY_CHECK_KEY]: { at: now, day: kstDay(now) } });
           return true;
         };
-        const locks = globalThis.navigator?.locks;
-        const turn = locks ? await locks.request("cheese-news-toast-anniversary", claim) : await claim();
+        const turn = await lockedRun("cheese-news-toast-anniversary", claim);
         if (!turn) return;
         const got = await loadFollowings();
         if (!got || !Array.isArray(got.list)) {
@@ -1621,8 +1652,7 @@
           await storage.local.set({ [SCHEDULE_CHECK_KEY]: { at: now } });
           return true;
         };
-        const locks = globalThis.navigator?.locks;
-        const turn = locks ? await locks.request("cheese-news-toast-schedule", claim) : await claim();
+        const turn = await lockedRun("cheese-news-toast-schedule", claim);
         if (!turn) return;
         const [got, items] = await Promise.all([loadFollowings(), loadSchedules()]);
         if (!got || !Array.isArray(got.list) || !Array.isArray(items)) {

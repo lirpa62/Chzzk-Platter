@@ -72,7 +72,7 @@ check(T.scheduleSoonEntries(matched, 10, Date.parse("2026-11-14T12:03:00Z")).len
 console.log("연결");
 check(/\(source === "anniversary" \|\| source === "schedule"\) && !Array\.isArray\(seen\[source\]\) \? \[\] : seen\[source\]/.test(MODULE),
   "편성표도 기준선 없이 처음 켠 때부터 알린다");
-check(/now - last < SCHEDULE_PERIOD_MS/.test(MODULE) && /locks\.request\("cheese-news-toast-schedule", claim\)/.test(MODULE) &&
+check(/now - last < SCHEDULE_PERIOD_MS/.test(MODULE) && /lockedRun\("cheese-news-toast-schedule", claim\)/.test(MODULE) &&
   /\[SCHEDULE_CACHE_KEY\]: \{ at: Date\.now\(\), items: matched \}/.test(MODULE), "30분에 한 번 탭끼리 나눠 받고, 맞춘 일정은 저장소에 둔다");
 check(/setInterval\(\(\) => void tickScheduleSoon\(\), SCHEDULE_SOON_TICK_MS\)/.test(MODULE) && /const SCHEDULE_SOON_TICK_MS = 30000;/.test(MODULE),
   "시작 전 알림은 저장된 일정을 30초마다 보고 알린다(요청 없음)");

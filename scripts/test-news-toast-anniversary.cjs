@@ -95,7 +95,7 @@ check(/seenIds: \(source === "anniversary" \|\| source === "schedule"\) && !Arra
   "기념일은 기준선을 잡지 않아 처음 켠 날에도 알린다");
 check(/deliver\(typeof combine === "function" \? combine\(fresh\) : fresh\)/.test(MODULE), "이미 알린 채널을 거른 뒤에 묶는다");
 check(/last\.day === kstDay\(now\) && now - \(Number\(last\.at\) \|\| 0\) < ANNIVERSARY_PERIOD_MS/.test(MODULE) &&
-  /locks\.request\("cheese-news-toast-anniversary", claim\)/.test(MODULE), "30분에 한 번(날이 바뀌면 바로), 탭끼리 나눠 받는다");
+  /lockedRun\("cheese-news-toast-anniversary", claim\)/.test(MODULE), "30분에 한 번(날이 바뀌면 바로), 탭끼리 나눠 받는다");
 check(/annKey\(previous\) !== annKey\(savedSettings\)/.test(MODULE), "기념일 설정이 바뀔 때만 다시 확인한다(위치·효과를 바꿔도 목록을 다시 받지 않는다)");
 check(/loadFollowings: loadNewsToastFollowings/.test(CONTENT) &&
   /customFollowAllList && Date\.now\(\) - customFollowFullRefreshAt < NEWS_TOAST_FOLLOWINGS_FRESH_MS/.test(CONTENT),
