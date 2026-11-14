@@ -6880,6 +6880,11 @@
     if (open) closeQuick();
     panel.hidden = !open;
     button.setAttribute("aria-expanded", String(open));
+    // '메인 채널'을 열면 안내(코치마크)는 할 일을 다 했다 — 옮겨 온 스위치를 잠깐 빛낸다.
+    if (name === "main" && open && !mainCoachSeen) {
+      markMainCoachSeen();
+      pulseMainOptions();
+    }
     // 볼륨·통계는 열려 있는 동안만 내용을 유지한다. 통계는 닫히면 폴링도 멈춘다.
     if (name === "volume" && open) {
       renderVolume();
@@ -7054,6 +7059,88 @@
       renderTopbar(); // '메인 채널' 팝오버의 스위치를 맞춘다(설정 화면에서 바꾼 경우)
     }
   });
+
+  // ── 코치마크: '메인 따라가기'가 '메인 채널' 팝오버로 옮겨졌고 '자리를 바꿔도 메인 유지'도 거기 있다고 한 번 알린다 ──
+  // 닫기·열어 보기·직접 '메인 채널'을 열면 다시 뜨지 않는다. 확인 기록이라 설정 백업에는 넣지 않는다.
+  const MAIN_COACH_KEY = "cheeseMultiviewMainOptionsCoachSeen";
+  const MAIN_COACH_ID = "mvMainCoach";
+  let mainCoachSeen = true; // 저장값을 읽기 전에는 띄우지 않는다
+  function markMainCoachSeen() {
+    document.getElementById(MAIN_COACH_ID)?.remove();
+    if (mainCoachSeen) return;
+    mainCoachSeen = true;
+    try {
+      void chrome.storage?.local?.set({ [MAIN_COACH_KEY]: true });
+    } catch {}
+  }
+  function pulseMainOptions() {
+    requestAnimationFrame(() => {
+      const box = document.querySelector("#mvMainPanel .mv-main-options");
+      if (!box) return;
+      box.classList.add("is-coach-pulse");
+      setTimeout(() => box.classList.remove("is-coach-pulse"), 2600);
+    });
+  }
+  function placeMainCoach() {
+    const coach = document.getElementById(MAIN_COACH_ID);
+    const button = document.querySelector('[data-mv-pop-toggle="main"]');
+    const rect = button?.getBoundingClientRect();
+    if (!coach) return;
+    if (!rect || !rect.width || !button.offsetParent) {
+      coach.hidden = true;
+      return;
+    }
+    coach.hidden = false;
+    const width = coach.offsetWidth;
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - width - 8));
+    coach.style.left = `${Math.round(left)}px`;
+    coach.style.top = `${Math.round(rect.bottom + 10)}px`;
+    coach.style.setProperty("--mv-coach-tail-left", `${Math.round(rect.left + rect.width / 2 - left - 6)}px`);
+  }
+  function showMainCoach() {
+    if (mainCoachSeen || document.getElementById(MAIN_COACH_ID)) return;
+    const coach = document.createElement("div");
+    coach.id = MAIN_COACH_ID;
+    coach.className = "mv-main-coach";
+    coach.setAttribute("role", "dialog");
+    coach.setAttribute("aria-label", "안내: 메인 설정 위치");
+    coach.innerHTML =
+      `<strong class="mv-main-coach-title"><span class="mv-main-coach-new">NEW</span>메인 설정은 여기서</strong>` +
+      `<p class="mv-main-coach-text"><b>'메인 따라가기'</b>가 <b>'메인 채널'</b> 메뉴 안으로 옮겨졌습니다. ` +
+      `칸을 끌어도 메인을 그대로 두는 <b>'자리를 바꿔도 메인 유지'</b>도 여기서 켤 수 있습니다.</p>` +
+      `<div class="mv-main-coach-actions"><button type="button" data-mv-coach-close>닫기</button>` +
+      `<button type="button" class="is-primary" data-mv-coach-open>열어 보기</button></div>`;
+    coach.addEventListener("click", (event) => {
+      event.stopPropagation(); // 팝오버의 '바깥 누르면 닫기'에 걸리지 않게
+      if (event.target.closest("[data-mv-coach-close]")) markMainCoachSeen();
+      else if (event.target.closest("[data-mv-coach-open]")) {
+        markMainCoachSeen();
+        const pop = document.querySelector('[data-mv-pop="main"] .mv-pop-panel');
+        if (pop?.hidden) togglePopover("main");
+        pulseMainOptions();
+      }
+    });
+    document.body.appendChild(coach);
+    placeMainCoach();
+  }
+  window.addEventListener("resize", placeMainCoach, { passive: true });
+  void chrome.storage?.local
+    ?.get(MAIN_COACH_KEY)
+    ?.then((data) => {
+      mainCoachSeen = data?.[MAIN_COACH_KEY] === true;
+      if (mainCoachSeen) return;
+      // 칸이 자리 잡은 뒤에 띄운다(위 막대가 그려질 때까지 기다림, 최대 30초).
+      let tries = 0;
+      const wait = setInterval(() => {
+        tries += 1;
+        const button = document.querySelector('[data-mv-pop-toggle="main"]');
+        if ((button?.offsetParent && document.querySelector(".mv-cell")) || tries > 30) {
+          clearInterval(wait);
+          if (button?.offsetParent) setTimeout(showMainCoach, 1500);
+        }
+      }, 1000);
+    })
+    .catch(() => {});
 
   // 채널 → 기본 자리. 표가 지금 배치·채널과 다 맞지 않으면(배치·채널 수 변경, 채널 교체) 맞는 자리는 그대로 두고,
   // 자리가 없어진 채널·새 채널만 빈 자리를 앞에서부터(메인 먼저) 채운다. 그래서 옮겨 둔 메인은 배치를 바꿔도

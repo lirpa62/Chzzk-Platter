@@ -97,6 +97,13 @@ check(/if \(event\.target\?\.id === "mvMainKeepPos"\) \{[\s\S]{0,300}chrome\.sto
 check(SRC.indexOf("let keepMainOnSwap = false;") < SRC.indexOf("function swapCells(") && /renderTopbar\(\); \/\/ '메인 채널' 팝오버의 스위치를 맞춘다/.test(SRC),
   "설정 화면에서 바꿔도 팝오버 스위치가 따라 바뀐다");
 
+// 코치마크: '메인 따라가기'가 '메인 채널' 팝오버로 옮겨졌다고 한 번 알린다(사용자 요청 2026-11-14).
+check(/const MAIN_COACH_KEY = "cheeseMultiviewMainOptionsCoachSeen";/.test(SRC) && /let mainCoachSeen = true;/.test(SRC) &&
+  /if \(name === "main" && open && !mainCoachSeen\) \{\s*markMainCoachSeen\(\);\s*pulseMainOptions\(\);/.test(SRC),
+  "코치마크: 저장값을 읽기 전엔 안 띄움, '메인 채널'을 직접 열어도 본 것으로 치고 스위치를 빛낸다");
+check(/data-mv-coach-open/.test(SRC) && /if \(pop\?\.hidden\) togglePopover\("main"\);/.test(SRC) && !/cheeseMultiviewMainOptionsCoachSeen/.test(SETTINGS),
+  "[열어 보기]로 팝오버를 연다, 확인 기록은 설정 백업에 넣지 않는다");
+
 if (failed) {
   console.log(`\n${failed}개 실패`);
   process.exit(1);
