@@ -173,6 +173,10 @@ const click = (t, key) => t.evaluate(`document.querySelector('#cheese-inbox-noti
     let s = await state(t);
     ok(s.bar && s.barFirst && s.barVisible, "알림 탭 목록 맨 위에 칩 줄을 둔다");
     ok(JSON.stringify(s.chips) === JSON.stringify(["전체*", "라이브", "동영상", "구독권 선물", "커뮤니티", "드롭스"]), `칩: ${s.chips.join(" · ")}`);
+    // 확장 탭이 없으면 수신함이 치지직 기본 450px 이라 끝의 '드롭스' 칩이 잘렸다 → 좁을 때만 칩을 줄인다.
+    const fit = await t.evaluate(`(() => { const c = document.querySelector('#cheese-inbox-noti-filter .cheese-noti-filter-chips'); return { client: c.clientWidth, scroll: c.scrollWidth, pad: getComputedStyle(c.firstElementChild).paddingLeft }; })()`);
+    ok(fit.scroll <= fit.client && fit.pad === "9px", `450px 패널에서도 칩이 모두 들어간다(${fit.scroll}/${fit.client}px, 여백 ${fit.pad})`);
+    ok(/container-type: inline-size;/.test(css) && /@container \(max-width: 440px\) \{[\s\S]{0,200}padding: 0 9px;/.test(css), "넓힌 패널(500px)은 원래 크기, 좁을 때만 줄인다");
     ok(s.barPos === "sticky" && s.barTop === "0px" && s.barY === 89, `내려도 고정 탭 줄 바로 아래(89px)에 남는다(top ${s.barTop}, 위치 ${s.barY})`);
     ok(s.tagged === s.total && s.total === 10, `항목마다 종류가 붙는다(${s.tagged}/${s.total})`);
     ok(s.shown.length === 10, "처음에는 전체가 보인다");

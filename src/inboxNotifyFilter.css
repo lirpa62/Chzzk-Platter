@@ -19,6 +19,8 @@
   color: var(--nf-text);
   /* 드롭스 탭 칩 줄과 같은 글꼴(치지직 탭 글꼴을 inboxNotifyFilter.js 가 옮겨 둔다) */
   font-family: var(--cheese-inbox-tab-font, inherit);
+  /* 좁은 패널에서만 칩을 줄인다(아래 @container). */
+  container-type: inline-size;
 }
 
 .cheese-noti-filter.is-dark {
@@ -61,6 +63,19 @@
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+}
+
+/* 확장 탭(커뮤니티 소식·통나무파워·드롭스)을 하나도 켜지 않으면 수신함이 치지직 기본 450px 그대로라
+   칩 줄 폭이 410px(목록 스크롤 막대가 있으면 그만큼 더 좁음)이다. 여섯 칩이 약 404px 이라 끝의 '드롭스'가
+   잘렸다. 이때만 칩 안쪽 여백·간격을 줄인다(약 358px). 500px 로 넓힌 패널은 그대로 둔다. */
+@container (max-width: 440px) {
+  .cheese-noti-filter-chips {
+    gap: 4px;
+  }
+
+  .cheese-noti-filter-chip {
+    padding: 0 9px;
+  }
 }
 
 .cheese-noti-filter-chip:hover {
