@@ -20481,3 +20481,89 @@ html.cheese-chat-hide-input-placeholder
 :not(img)[data-cheese-mark="official"] {
   background-image: url("https://ssl.pstatic.net/static/nng/glive/image/icon_official_mark.png") !important;
 }
+
+/* 채팅 자동 복구 안내(chatRecovery.js). 치지직 채팅 토스트(_container_d6hks_)와 같은 색·모서리·그림자,
+   버튼이 있어 사라지는 애니메이션 대신 시간이 지나면 지운다. 위치는 채팅창 아래쪽 가운데(스크립트가 정함). */
+/* 제목 + 닫기(X) → 문구 → '다시 보지 않기' 오른쪽 아래. */
+.cheese-chat-recover-toast {
+  position: fixed;
+  z-index: 20001;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  box-sizing: border-box;
+  /* left 가 채팅창 가운데라 그대로 두면 오른쪽 끝까지만 폭을 써 낱말마다 줄이 바뀐다. */
+  width: max-content;
+  padding: 6px 6px 6px 16px;
+  border-radius: 10px;
+  background-color: var(--sem-color-surface-neutral-weakest, #2e3033);
+  box-shadow: 0 7px 7px #0000004d, 0 7px 21px 7px #0003;
+  color: var(--sem-color-content-neutral-primary, #fff);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  line-height: 19px;
+  transform: translateX(-50%);
+  animation: cheese-chat-recover-toast-in 0.2s ease-out;
+  word-break: keep-all;
+}
+.cheese-chat-recover-toast-title {
+  grid-row: 1;
+  grid-column: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 800;
+}
+.cheese-chat-recover-toast-text {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  min-width: 0;
+  margin-top: 2px;
+  padding-right: 10px;
+  /* 제목보다 한 단계 옅게(라이트 #000000e5, 다크 #ffffffe5). */
+  color: var(--sem-color-content-neutral-alpha-strongest, rgba(255, 255, 255, 0.9));
+  font-weight: 500;
+}
+.cheese-chat-recover-toast button {
+  flex: none;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sem-color-content-neutral-cool-stronger, #9da5b6);
+  font: inherit;
+  cursor: pointer;
+}
+.cheese-chat-recover-toast-never {
+  grid-row: 3;
+  grid-column: 1 / -1;
+  justify-self: end;
+  height: 28px;
+  margin-top: 4px;
+  padding: 0 6px;
+  font-size: 12px !important;
+  white-space: nowrap;
+}
+.cheese-chat-recover-toast-close {
+  grid-row: 1;
+  grid-column: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.cheese-chat-recover-toast button:hover {
+  background: rgba(128, 128, 128, 0.18);
+  color: var(--sem-color-content-neutral-primary, #fff);
+}
+@keyframes cheese-chat-recover-toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%);
+  }
+}

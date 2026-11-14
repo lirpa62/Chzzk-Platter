@@ -1374,6 +1374,9 @@
     "chatScaleMenuRow",
     // 검색 결과 채널 카드의 '채팅' 버튼(기본 켬).
     "searchChatButton",
+    // 채팅 자동 복구와 복구 알림(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
+    "chatAutoRecover",
+    "chatAutoRecoverNotice",
     "sbFollowFavEnabled",
     "sbFollowGroupEnabled",
     // 즐겨찾기 버튼을 둘 페이지. 부모를 켜면 네 곳 모두가 기본이다.

@@ -745,6 +745,9 @@
     "chatScaleMenuRow",
     // 검색 결과 채널 카드의 '채팅'(라이브 페이지로) 버튼. 켬이 기본.
     "searchChatButton",
+    // 채팅 자동 복구(chatRecovery.js)와 복구 안내. 연결이 죽었을 때만 움직여 켬이 기본.
+    "chatAutoRecover",
+    "chatAutoRecoverNotice",
     "sbFollowFavEnabled",
     "sbFollowGroupEnabled",
     // '즐겨찾기 버튼 추가'의 페이지별 하위 옵션. 부모를 켜면 예전처럼 네 곳 모두
@@ -2153,6 +2156,8 @@
     inboxDrops: false, // 수신함 드롭스 탭(숨김 플래그 — 기본 숨김은 FEATURE_DEFAULT_TRUE)
     inboxNotifyFilter: false, // 수신함 알림 탭 종류별 칩(숨김 플래그, 기본 켬 — inboxNotifyFilter.js 가 직접 읽음)
     chatRestoreBlind: false, // 가려진(클린봇/블라인드) 채팅 원문 복원(chatTimestamp.js)
+    chatAutoRecover: true, // 죽은 채팅 연결을 치지직 채팅 관리자로 다시 붙임(chatRecovery.js, FEATURE_DEFAULT_TRUE)
+    chatAutoRecoverNotice: true, // └ 다시 붙인 뒤 안내 토스트(FEATURE_DEFAULT_TRUE)
     pipChat: false, // PIP(다른 페이지 이동) 중 치지직 PIP 옆에 채팅 iframe 을 붙여 고정
     clipVault: false, // /clips 헤더의 클립 보관함(즐겨찾기·좋아요) 버튼
     videoVault: false, // /videos·팔로잉 동영상의 다시보기 보관함
@@ -57480,6 +57485,14 @@ html.cheese-sidebar-resizing div#layout-body {
       // 저장 실패해도 이번 세션 표시는 유지된다.
     }
   }
+
+  // 채팅 자동 복구 안내의 '다시 보지 않기'(chatRecovery.js, MAIN). 복구는 그대로, 안내만 끈다.
+  window.addEventListener("message", (event) => {
+    if (event.source !== window) return;
+    if (event.data?.source !== "cheese-chat-recover" || event.data.type !== "notice-off") return;
+    featureFlags.chatAutoRecoverNotice = false;
+    persistCustomFollowFeatureFlag("chatAutoRecoverNotice", false);
+  });
 
   // MAIN 월드(chatTimestamp.js)의 Alt+클릭 알림을 받아 저장한다.
   window.addEventListener("message", (event) => {
