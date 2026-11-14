@@ -7183,7 +7183,9 @@
   // 전용 팔로잉 목록 자동 갱신 주기 — 끔/30/60/커스텀 세그먼티드(기존 팔로우 갱신과 동일).
   const CF_REFRESH_KEY = "cheeseFollowCustomRefreshSec";
   const CF_REFRESH_PRESETS = [0, 30, 60];
-  const CF_REFRESH_CUSTOM_DEFAULT = 30;
+  // ⚠ 커스텀 기본값은 프리셋(30·60)과 겹치면 안 된다. 예전 기본값 30 은 프리셋과 같아, 저장값이 끔·30·60 인 상태에서
+  //   커스텀을 누르면 입력칸 30 → '30초' 버튼이 켜져 커스텀을 고를 수 없었다(입력값을 바꿔야만 골라졌다).
+  const CF_REFRESH_CUSTOM_DEFAULT = 15;
   const cfRefreshButtons = Array.from(
     document.querySelectorAll("[data-cf-refresh]"),
   );
@@ -7242,6 +7244,11 @@
       btn.addEventListener("click", () => {
         const key = btn.dataset.cfRefresh;
         if (key === "custom") {
+          // 입력칸이 프리셋 값(30·60)이면 커스텀이 골라지지 않으므로 커스텀 기본값으로 바꾼다.
+          const typed = clampCustom(cfRefreshCustomSec?.value, CF_REFRESH_CUSTOM_DEFAULT);
+          if (cfRefreshCustomSec && CF_REFRESH_PRESETS.includes(typed)) {
+            cfRefreshCustomSec.value = String(CF_REFRESH_CUSTOM_DEFAULT);
+          }
           reflectCfRefresh(
             Number(cfRefreshCustomSec?.value) || CF_REFRESH_CUSTOM_DEFAULT,
           );
@@ -14445,6 +14452,10 @@
     btn.addEventListener("click", () => {
       const key = btn.dataset.followRefresh;
       if (key === "custom") {
+        // 입력칸이 프리셋 값(30·60)이면 커스텀이 골라지지 않으므로 커스텀 기본값으로 바꾼다.
+        if (followCustomSec && FOLLOW_PRESETS.includes(Math.round(Number(followCustomSec.value)))) {
+          followCustomSec.value = String(FOLLOW_CUSTOM_DEFAULT);
+        }
         reflectFollowRefresh(
           Number(followCustomSec?.value) || FOLLOW_CUSTOM_DEFAULT,
         );
