@@ -54,18 +54,35 @@ api.setKeep(false);
 api.swapCells("D", "C");
 check(api.pos() === null && JSON.stringify(areas()) === JSON.stringify({ A: "m", B: "a", D: "b", C: "c" }),
   "끄면: 예전처럼 순서를 바꾸고 위치표는 처음 자리로");
-ctx.state.chosen = ["A", "B", "C"].map((channelId) => ({ channelId }));
-vm.runInContext(`cellPosAreas = { A: "a", B: "m", X: "b" };`, ctx);
-check(JSON.stringify(areas()) === JSON.stringify({ A: "m", B: "a", C: "b" }) && api.pos() === null, "채널이 바뀌어 표가 안 맞으면 버리고 처음 자리로");
+// 실행 중인 멀티뷰에서 배치·채널 수가 바뀌어도 옮겨 둔 메인 자리를 지킨다(사용자 결정, 2026-11-14).
+api.setKeep(true);
+ctx.state.chosen = ["A", "B", "C", "D"].map((channelId) => ({ channelId }));
+vm.runInContext(`cellPosAreas = null;`, ctx);
+api.swapCells("A", "D"); // A(메인) → c, D → m
+ctx.state.chosen = ["A", "B", "C"].map((channelId) => ({ channelId })); // D 를 뺐다(채널 수 4 → 3)
+check(JSON.stringify(areas()) === JSON.stringify({ A: "m", B: "a", C: "b" }),
+  "채널 수가 줄어 자리 이름(c)이 없어지면 그 채널만 빈 자리(m)로, 나머지는 그대로");
+ctx.state.chosen = ["A", "B", "C", "D"].map((channelId) => ({ channelId }));
+vm.runInContext(`cellPosAreas = { A: "c", B: "a", C: "b", D: "m" };`, ctx);
+ctx.state.chosen = ["A", "B", "C", "D", "E"].map((channelId) => ({ channelId })); // E 를 더했다(4 → 5)
+ctx.LAYOUTS.SLOTS = ["m", "a", "b", "c", "d"];
+check(JSON.stringify(areas()) === JSON.stringify({ A: "c", B: "a", C: "b", D: "m", E: "d" }),
+  "채널을 더해도 메인 A 는 c 그대로, 새 채널은 남은 자리로");
+ctx.state.chosen = ["A", "B", "X", "D", "E"].map((channelId) => ({ channelId })); // C 를 X 로 바꿨다
+check(JSON.stringify(areas()) === JSON.stringify({ A: "c", B: "a", X: "b", D: "m", E: "d" }), "채널을 바꾸면 그 자리를 이어받는다");
+vm.runInContext(`cellPosAreas = { A: "m", B: "a" };`, ctx);
+ctx.state.chosen = ["A", "B"].map((channelId) => ({ channelId }));
+areas();
+check(api.pos() === null, "처음 자리와 같아지면 표를 버린다");
 
 console.log("연결");
-check(/cell\.style\.gridArea = areaOf\(baseAreas\.get\(channel\.channelId\) \|\| LAYOUTS\.SLOTS\[index\]\);/.test(SRC) &&
-  /const posKey = `\$\{layout\.id\}\|\$\{state\.chosen\.length\}`;\s*if \(posKey !== cellPosKey\) \{\s*cellPosAreas = null;/.test(SRC),
-  "칸 자리는 위치표를 거치고, 배치·채널 수가 바뀌면 처음 자리로");
+check(/cell\.style\.gridArea = areaOf\(baseAreas\.get\(channel\.channelId\) \|\| LAYOUTS\.SLOTS\[index\]\);/.test(SRC) && !/cellPosKey/.test(SRC),
+  "칸 자리는 위치표를 거치고, 배치·채널 수가 바뀌어도 표를 버리지 않는다");
+check(/if \(!keepMainOnSwap && cellPosAreas\) \{\s*cellPosAreas = null;\s*applyLayout\(\);/.test(SRC), "설정을 끄면 바로 처음 자리로");
 check(/cellPosAreas = keepMainOnSwap \? Object\.fromEntries\(cellBaseAreas\(\)\) : null;/.test(fn("setMain")),
   "켜 두면 '메인으로'를 눌러도 칸은 제자리(메인만 바뀜)");
 check(/const slot = cellBaseAreas\(\)\.get\(channelId\);/.test(fn("swapChatInset")), "빈 칸 채팅과 바꿀 때도 칸의 지금 자리를 쓴다");
-check(/let cellPosAreas = null;\s*let cellPosKey = "";/.test(SRC) && SRC.indexOf("let cellPosAreas = null;") < SRC.indexOf("function swapCells("),
+check(SRC.indexOf("let cellPosAreas = null;") > 0 && SRC.indexOf("let cellPosAreas = null;") < SRC.indexOf("function swapCells("),
   "상태 변수는 자리 바꾸기 함수보다 먼저 선언(TDZ)");
 check(HTML.includes("data-multiview-keep-main") && /\["\[data-multiview-keep-main\]", "cheeseMultiviewKeepMainOnSwap", false\]/.test(SETTINGS) &&
   /"cheeseMultiviewKeepMainOnSwap",/.test(SETTINGS), "설정 스위치(기본 꺼짐, 백업 키)");

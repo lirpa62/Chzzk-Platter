@@ -2700,12 +2700,7 @@
       chatInsetAreas = null;
       chatInsetAreasKey = insetKey;
     }
-    // '자리를 바꿔도 메인 유지'로 옮긴 칸 위치도 같은 배치·채널 수에서만 이어 쓴다(이번 화면에서만).
-    const posKey = `${layout.id}|${state.chosen.length}`;
-    if (posKey !== cellPosKey) {
-      cellPosAreas = null;
-      cellPosKey = posKey;
-    }
+    // '자리를 바꿔도 메인 유지'로 옮긴 칸 위치는 배치·채널 수가 바뀌어도 맞는 만큼 이어 쓴다(cellBaseAreas).
     const baseAreas = cellBaseAreas();
     // 채팅을 접거나 분리하면 빈 칸이 다시 비므로 모든 칸이 제 자리로 돌아간다.
     // 채팅 배정표의 열쇠는 칸의 기본 자리(위 위치표를 거친 자리)다.
@@ -7006,7 +7001,6 @@
   let chatInsetAreasKey = "";
   // '자리를 바꿔도 메인 유지'로 옮긴 칸 위치: { channelId: 기본 자리 } | null (아래 cellBaseAreas)
   let cellPosAreas = null;
-  let cellPosKey = "";
 
   function chatInsetSwappable() {
     const stage = $("mvStage");
@@ -7031,7 +7025,8 @@
   // ── 자리를 바꿔도 메인 유지(설정, 기본 꺼짐) ──────────────────────────────
   // 켜면 칸을 끌어 놓아도 위치만 바뀌고 메인(소리·화질·채팅)은 그대로다. 메인은 '메인으로' 버튼으로만 바꾸고,
   // 그때도 칸은 제자리에 있다(메인이 큰 칸이 아닌 곳에 있을 수 있다). 위치는 채널 → 기본 자리(격자 영역) 표로
-  // 들고, 배치·채널 수가 바뀌면 처음 자리(메인 = 첫 자리)로 돌아간다. 저장하지 않는다(이번 화면에서만).
+  // 들고, 실행 중인 멀티뷰에서는 배치·채널 수가 바뀌어도 맞는 만큼 그 자리를 지킨다(메인이 첫 자리로 돌아가지 않는다).
+  // 저장하지 않는다 — 멀티뷰를 새로 골라 적용하면(페이지를 새로 읽음) 처음 자리(메인 = 첫 자리)부터다.
   const KEEP_MAIN_KEY = "cheeseMultiviewKeepMainOnSwap";
   let keepMainOnSwap = false;
   void chrome.storage?.local
@@ -7039,25 +7034,40 @@
     ?.then((data) => { keepMainOnSwap = data?.[KEEP_MAIN_KEY] === true; })
     .catch(() => {});
   chrome.storage?.onChanged?.addListener((changes, area) => {
-    if (area === "local" && changes[KEEP_MAIN_KEY]) keepMainOnSwap = changes[KEEP_MAIN_KEY].newValue === true;
+    if (area !== "local" || !changes[KEEP_MAIN_KEY]) return;
+    keepMainOnSwap = changes[KEEP_MAIN_KEY].newValue === true;
+    // 끄면 옮겨 둔 위치를 풀고 메인을 첫 자리로 되돌린다(예전 동작).
+    if (!keepMainOnSwap && cellPosAreas) {
+      cellPosAreas = null;
+      applyLayout();
+    }
   });
 
-  // 채널 → 기본 자리. 표가 지금 채널들과 맞지 않으면(빠짐·겹침·모르는 자리) 버리고 순서대로 둔다.
+  // 채널 → 기본 자리. 표가 지금 배치·채널과 다 맞지 않으면(배치·채널 수 변경, 채널 교체) 맞는 자리는 그대로 두고,
+  // 자리가 없어진 채널·새 채널만 빈 자리를 앞에서부터(메인 먼저) 채운다. 그래서 옮겨 둔 메인은 배치를 바꿔도
+  // 그 자리(같은 자리 이름이 있으면)를 지킨다.
   function cellBaseAreas() {
     const order = orderedChannels();
     const defaults = order.map((_, index) => LAYOUTS.SLOTS[index]);
     const map = new Map();
-    if (cellPosAreas) {
-      const areas = order.map((c) => cellPosAreas[c.channelId]);
-      const valid = areas.every((a) => a && defaults.includes(a)) && new Set(areas).size === areas.length;
-      if (valid) {
-        order.forEach((c, index) => map.set(c.channelId, areas[index]));
-        return map;
-      }
-      cellPosAreas = null;
+    if (!cellPosAreas) {
+      order.forEach((c, index) => map.set(c.channelId, defaults[index]));
+      return map;
     }
-    order.forEach((c, index) => map.set(c.channelId, defaults[index]));
-    return map;
+    const used = new Set();
+    for (const c of order) {
+      const area = cellPosAreas[c.channelId];
+      if (area && defaults.includes(area) && !used.has(area)) {
+        map.set(c.channelId, area);
+        used.add(area);
+      }
+    }
+    const free = defaults.filter((area) => !used.has(area));
+    const result = new Map(order.map((c) => [c.channelId, map.get(c.channelId) || free.shift()]));
+    // 고친 결과를 표로 남긴다(처음 자리와 같아지면 표가 필요 없다).
+    const same = order.every((c, index) => result.get(c.channelId) === defaults[index]);
+    cellPosAreas = same ? null : Object.fromEntries(result);
+    return result;
   }
 
   function swapCells(fromId, toId) {
