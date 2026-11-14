@@ -700,7 +700,11 @@
         root.addEventListener("mouseleave", () => setExpanded(false));
         root.addEventListener("focusin", () => setExpanded(true));
         root.addEventListener("focusout", (event) => {
-          if (!root.contains(event.relatedTarget)) setExpanded(false);
+          if (root.contains(event.relatedTarget)) return;
+          // 닫기(X)를 누르면 그 버튼에 포커스가 가고, 카드가 사라질 때 relatedTarget 없이 focusout 이 온다.
+          // 마우스가 아직 스택 위에 있으면 펼친 채 둬야 이어서 하나씩 닫을 수 있다(접기는 mouseleave 가 맡는다).
+          if (root.matches(":hover")) return;
+          setExpanded(false);
         });
         clearButton = document.createElement("button");
         clearButton.type = "button";

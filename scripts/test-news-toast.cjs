@@ -238,6 +238,10 @@ console.log("\n[쌓기] 겹침과 펼침");
   check(tightClear.height === 220 && tightClear.viewHeight === 184 && tightClear.clearY === -192, "스크롤할 때 모두 지우기는 카드 영역 끝에 고정한다");
   check(T.layoutStack({ heights: [100], expanded: true, direction: 1, availableHeight: 220 }).scroll === false, "화면에 들어가면 스크롤하지 않는다");
   check(T.normalizeSettings({ max: 0 }).max === 0 && T.normalizeSettings({ max: "0" }).max === 0 && T.normalizeSettings({ max: 99 }).max === 10 && T.normalizeSettings({}).max === 3, "최대 개수 0 은 제한 없음");
+  // 증상: 펼친 채 닫기(X)로 하나를 지우면 접혀 이어서 닫기 불편했다. 원인(헤드리스 실측): 누른 닫기 버튼이 카드와 함께
+  // 사라지며 relatedTarget 없는 focusout 이 와 접었다. 마우스가 스택 위에 있으면 펼친 채 둔다.
+  check(/addEventListener\("focusout", \(event\) => \{\s*if \(root\.contains\(event\.relatedTarget\)\) return;[\s\S]{0,300}if \(root\.matches\(":hover"\)\) return;\s*setExpanded\(false\);/.test(MODULE),
+    "닫기로 카드를 지워 포커스가 사라져도 마우스가 위에 있으면 펼친 채 둔다");
 }
 
 console.log("\n[연결]");
