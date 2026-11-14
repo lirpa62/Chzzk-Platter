@@ -2700,15 +2700,23 @@
       chatInsetAreas = null;
       chatInsetAreasKey = insetKey;
     }
+    // '자리를 바꿔도 메인 유지'로 옮긴 칸 위치도 같은 배치·채널 수에서만 이어 쓴다(이번 화면에서만).
+    const posKey = `${layout.id}|${state.chosen.length}`;
+    if (posKey !== cellPosKey) {
+      cellPosAreas = null;
+      cellPosKey = posKey;
+    }
+    const baseAreas = cellBaseAreas();
     // 채팅을 접거나 분리하면 빈 칸이 다시 비므로 모든 칸이 제 자리로 돌아간다.
-    const areaOf = (slot) => (inset && !hideChat && chatInsetAreas?.[slot]) || slot;
+    // 채팅 배정표의 열쇠는 칸의 기본 자리(위 위치표를 거친 자리)다.
+    const areaOf = (area) => (inset && !hideChat && chatInsetAreas?.[area]) || area;
     $("mvChat").style.gridArea = inset && !hideChat ? areaOf("x") : "";
     applyGridTemplates(layout, side, inset, hideChat);
 
     orderedChannels().forEach((channel, index) => {
       const cell = cells.get(channel.channelId);
       if (!cell) return;
-      cell.style.gridArea = areaOf(LAYOUTS.SLOTS[index]);
+      cell.style.gridArea = areaOf(baseAreas.get(channel.channelId) || LAYOUTS.SLOTS[index]);
       cell.classList.toggle("is-main", index === 0);
       // 2개뿐이면 뺄 수 없다. 왜 안 되는지 알 수 있게 잠그고 이유를 적는다.
       const close = cell.querySelector(".mv-cell-close");
@@ -2752,6 +2760,8 @@
   //   화질 전환 자체의 비용). 화질을 그대로 두면 음소거만 바뀌어 즉시 전환된다.
   function setMain(channelId) {
     if (channelId === state.mainId || !cells.has(channelId)) return;
+    // '자리를 바꿔도 메인 유지'면 메인만 바꾸고 칸은 제자리에 둔다(순서를 바꾸기 전에 지금 위치를 적어 둔다).
+    cellPosAreas = keepMainOnSwap ? Object.fromEntries(cellBaseAreas()) : null;
     const before = state.mainId;
     state.mainId = channelId;
     promoteMainAudio(channelId);
@@ -6986,7 +6996,7 @@
   // 그대로 살아 있다(다시 만들면 방송이 처음부터 로드된다).
   //
   // ⚠ 맨 앞이 메인이다. 메인 자리로 끌어다 놓으면 그 채널이 메인이 되며, 그때만
-  //   소리·화질 지시를 다시 보낸다.
+  //   소리·화질 지시를 다시 보낸다. 단 '자리를 바꿔도 메인 유지'를 켜면 위치만 바뀐다(swapCells).
   // ── 빈 칸 채팅 자리 바꾸기 ─────────────────────────────────────────────
   // 채팅이 빈 칸에 있을 때만 채팅도 다른 칸과 자리를 바꿀 수 있다. 칸 순서(메인 = 첫 칸)는
   // 건드리지 않고 '자리(슬롯·x) → 실제 격자 영역' 표만 바꾼다. 그래서 채팅과 메인 칸이
@@ -6994,6 +7004,9 @@
   // 키: 'x'(채팅)·슬롯 글자 → 그 칸이 놓일 격자 영역. 없으면 제 자리.
   let chatInsetAreas = null;
   let chatInsetAreasKey = "";
+  // '자리를 바꿔도 메인 유지'로 옮긴 칸 위치: { channelId: 기본 자리 } | null (아래 cellBaseAreas)
+  let cellPosAreas = null;
+  let cellPosKey = "";
 
   function chatInsetSwappable() {
     const stage = $("mvStage");
@@ -7004,9 +7017,8 @@
 
   function swapChatInset(channelId) {
     if (!chatInsetSwappable()) return;
-    const index = orderedChannels().findIndex((c) => c.channelId === channelId);
-    if (index < 0) return;
-    const slot = LAYOUTS.SLOTS[index];
+    const slot = cellBaseAreas().get(channelId);
+    if (!slot) return;
     const areas = { ...(chatInsetAreas || {}) };
     const chatArea = areas.x || "x";
     const slotArea = areas[slot] || slot;
@@ -7016,8 +7028,53 @@
     applyLayout();
   }
 
+  // ── 자리를 바꿔도 메인 유지(설정, 기본 꺼짐) ──────────────────────────────
+  // 켜면 칸을 끌어 놓아도 위치만 바뀌고 메인(소리·화질·채팅)은 그대로다. 메인은 '메인으로' 버튼으로만 바꾸고,
+  // 그때도 칸은 제자리에 있다(메인이 큰 칸이 아닌 곳에 있을 수 있다). 위치는 채널 → 기본 자리(격자 영역) 표로
+  // 들고, 배치·채널 수가 바뀌면 처음 자리(메인 = 첫 자리)로 돌아간다. 저장하지 않는다(이번 화면에서만).
+  const KEEP_MAIN_KEY = "cheeseMultiviewKeepMainOnSwap";
+  let keepMainOnSwap = false;
+  void chrome.storage?.local
+    ?.get(KEEP_MAIN_KEY)
+    ?.then((data) => { keepMainOnSwap = data?.[KEEP_MAIN_KEY] === true; })
+    .catch(() => {});
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area === "local" && changes[KEEP_MAIN_KEY]) keepMainOnSwap = changes[KEEP_MAIN_KEY].newValue === true;
+  });
+
+  // 채널 → 기본 자리. 표가 지금 채널들과 맞지 않으면(빠짐·겹침·모르는 자리) 버리고 순서대로 둔다.
+  function cellBaseAreas() {
+    const order = orderedChannels();
+    const defaults = order.map((_, index) => LAYOUTS.SLOTS[index]);
+    const map = new Map();
+    if (cellPosAreas) {
+      const areas = order.map((c) => cellPosAreas[c.channelId]);
+      const valid = areas.every((a) => a && defaults.includes(a)) && new Set(areas).size === areas.length;
+      if (valid) {
+        order.forEach((c, index) => map.set(c.channelId, areas[index]));
+        return map;
+      }
+      cellPosAreas = null;
+    }
+    order.forEach((c, index) => map.set(c.channelId, defaults[index]));
+    return map;
+  }
+
   function swapCells(fromId, toId) {
     if (!fromId || !toId || fromId === toId) return;
+    if (keepMainOnSwap) {
+      // 위치만 맞바꾼다. 칸 순서(메인 = 첫 칸)는 그대로라 소리·화질 지시도 나가지 않는다.
+      const bases = cellBaseAreas();
+      const a = bases.get(fromId);
+      const b = bases.get(toId);
+      if (!a || !b) return;
+      bases.set(fromId, b);
+      bases.set(toId, a);
+      cellPosAreas = Object.fromEntries(bases);
+      applyLayout();
+      return;
+    }
+    cellPosAreas = null; // 예전 동작: 순서를 바꾸므로 위치표는 처음 자리로
     const order = orderedChannels();
     const from = order.findIndex((c) => c.channelId === fromId);
     const to = order.findIndex((c) => c.channelId === toId);

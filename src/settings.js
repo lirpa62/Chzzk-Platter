@@ -226,6 +226,7 @@
     "cheeseMultiviewQuickState",
     "cheeseMultiviewQuickPosition",
     "cheeseMultiviewMainBorder",
+    "cheeseMultiviewKeepMainOnSwap",
     "cheeseMultiviewLogPower",
     "cheeseMultiviewSetupSortBySource",
     "cheeseMultiviewRememberSetupSort",
@@ -5692,6 +5693,8 @@
     ["[data-multiview-badge-chat-hide-pill-button]", "cheeseMultiviewBadgeChatHidePillButton", false],
     ["[data-multiview-remember-quick-state]", "cheeseMultiviewRememberQuickState", false],
     ["[data-multiview-main-border]", "cheeseMultiviewMainBorder", true],
+    // 멀티뷰 칸을 끌어 자리를 바꿔도 메인을 그대로 둔다(기본 꺼짐 = 메인 자리로 옮기면 메인이 바뀜).
+    ["[data-multiview-keep-main]", "cheeseMultiviewKeepMainOnSwap", false],
     ["[data-multiview-log-power]", "cheeseMultiviewLogPower", true],
     ["[data-multiview-remember-setup-sort]", "cheeseMultiviewRememberSetupSort", true],
     ["[data-multiview-remember-setup-tab]", "cheeseMultiviewRememberSetupTab", true],
