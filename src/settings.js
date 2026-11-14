@@ -11331,7 +11331,8 @@
       if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
       return CheeseChatHighlight.normalizeConfig(value);
     }
-    if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly") {
+    if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly" ||
+        key === "cheeseMultiviewKeepMainOnSwap" || key === "cheeseSidebarScheduleHighlight") {
       return typeof value === "boolean" ? value : undefined;
     }
     if (key === "cheeseFollowMoreBarPosition") {

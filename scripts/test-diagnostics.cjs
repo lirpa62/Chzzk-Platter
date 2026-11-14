@@ -230,7 +230,7 @@ const records = [
   const settingsJs = read("src/settings.js");
   const exportList = settingsJs.slice(settingsJs.indexOf("SETTINGS_STORAGE_KEYS"), settingsJs.indexOf("SETTINGS_STORAGE_KEYS") + 20000);
   check(!/cheeseDiag(State|Log|PillPos)/.test(exportList), "진단 기록·상태·알약 위치는 설정 내보내기 목록에 넣지 않는다");
-  check(/"cheeseDiagPillVideoOnly"/.test(exportList) && /key === "cheeseDiagPillVideoOnly"\) \{\s*return typeof value === "boolean"/.test(settingsJs),
+  check(/"cheeseDiagPillVideoOnly"/.test(exportList) && /key === "cheeseDiagPillVideoOnly"[^{]{0,200}\) \{\s*return typeof value === "boolean"/.test(settingsJs),
     "'영상 화면에서만 알약 보기'는 취향이라 내보내기에 넣고 참·거짓만 받는다");
   const diagJs = read("src/diagContent.js");
   check(/const pillAllowed = \(\) => !pillVideoOnly \|\| PILL_PAGES\.has\(D\.pageKind\(location\.pathname\)\);/.test(diagJs) &&
