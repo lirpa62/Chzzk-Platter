@@ -20291,33 +20291,70 @@ html.cheese-chat-hide-input-placeholder
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* 내 채널(즐겨찾기·알림 켠 채널) 일정: 왼쪽 강조 막대 + 옅은 배경, 채널 이름 뒤 ★/🔔. */
+/* 내 채널 일정: 줄 높이 전체의 왼쪽 막대 + 배경을 그 색으로 칠한다.
+   색(--cheese-mine-color): 즐겨찾기 노랑 · 그룹은 그룹 색 · 알림 켠 채널은 치지직 초록(기본). 다크모드는 더 진하게. */
+.cheese-schedule-row {
+  padding-left: 11px; /* 막대(5px) 자리 — 모든 줄의 시각이 같은 자리에 오게 */
+}
 .cheese-schedule-row.is-mine {
+  --cheese-mine-color-used: var(--cheese-mine-color, var(--sem-color-content-brand-base, var(--cheese-platter-content-brand-base, #00c37a)));
   position: relative;
-  background: color-mix(in srgb, var(--sem-color-content-brand-base, #00c37a) 9%, transparent);
+  background: color-mix(in srgb, var(--cheese-mine-color-used) 16%, transparent);
+}
+.theme_dark .cheese-schedule-row.is-mine {
+  background: color-mix(in srgb, var(--cheese-mine-color-used) 26%, transparent);
+}
+.cheese-schedule-row.is-mine:hover {
+  background: color-mix(in srgb, var(--cheese-mine-color-used) 24%, transparent);
+}
+.theme_dark .cheese-schedule-row.is-mine:hover {
+  background: color-mix(in srgb, var(--cheese-mine-color-used) 34%, transparent);
 }
 .cheese-schedule-row.is-mine::before {
   position: absolute;
-  top: 6px;
-  bottom: 6px;
+  top: 0;
+  bottom: 0;
   left: 0;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--sem-color-content-brand-base, var(--cheese-platter-content-brand-base, #00c37a));
+  width: 5px;
+  border-radius: 3px;
+  background: var(--cheese-mine-color-used);
   content: "";
 }
 .cheese-schedule-row.is-mine .cheese-schedule-channel {
   color: inherit;
   font-weight: 700;
 }
+/* 채널 이름과 배지를 세로 가운데로 맞춘다(이름만 말줄임). */
+.cheese-schedule-channel {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.cheese-schedule-channel-name {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .cheese-schedule-mine-badges {
   display: inline-flex;
+  flex: none;
+  align-items: center;
   gap: 3px;
-  margin-left: 4px;
-  vertical-align: -1px;
+}
+.cheese-schedule-mine-badges > span {
+  display: inline-flex;
+  align-items: center;
 }
 .cheese-schedule-mine-badges .is-fav {
   color: #f5b400;
+}
+.cheese-schedule-mine-badges .is-group {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cheese-group-color);
 }
 .cheese-schedule-mine-badges .is-notify {
   color: var(--sem-color-content-brand-base, var(--cheese-platter-content-brand-base, #00c37a));
@@ -20334,7 +20371,7 @@ html.cheese-chat-hide-input-placeholder
   display: block;
   padding: 18px 4px;
   color: var(--sem-color-content-neutral-cool-weak, var(--cheese-platter-content-neutral-cool-weak, #a1a5ab));
-  content: "받은 일정 중 즐겨찾기·알림 켠 채널의 일정이 없습니다.";
+  content: "받은 일정 중 즐겨찾기·그룹·알림 켠 채널의 일정이 없습니다.";
 }
 .cheese-schedule-mine-chip {
   margin-left: auto;

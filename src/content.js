@@ -26855,10 +26855,15 @@ html.cheese-sidebar-resizing div#layout-body {
   const scheduleDaysCache = new Map(); // filterId → { at, days: ["2026-10-27", …] } 일정 있는 날
   const SCHEDULE_JUMP_MAX_PAGES = 30; // 날짜로 건너뛸 때 이어 받는 최대 묶음 수(30개씩)
   let scheduleJumpToken = 0;
-  // 내 채널(전용 팔로잉 즐겨찾기 · 치지직 알림 켠 팔로잉) 일정 강조. 진행 채널이나 같이보기 채널 중 하나라도 맞으면 강조한다.
-  let scheduleMine = null; // { fav: Set, notify: Set }
+  // 내 채널(전용 팔로잉 즐겨찾기 · 그룹 · 치지직 알림 켠 팔로잉) 일정 강조. 진행 채널이나 같이보기 채널 중 하나라도
+  // 맞으면 강조한다. 색: 즐겨찾기 노랑 → 그룹은 그룹에서 정한 색 → 알림 켠 채널은 치지직 초록.
+  let scheduleMine = null; // { fav: Set, notify: Set, groups: Map<channelId, { color, name }> }
+  const SCHEDULE_MINE_FAV_COLOR = "#f5b400";
   let scheduleMineOnly = false; // '내 채널만' 칩(화면 상태)
-  const SCHEDULE_MINE_ONLY_MAX_ITEMS = 300; // '내 채널만'일 때 자동으로 이어 받는 한도(줄이 숨어 목록이 짧아도 끝없이 받지 않게)
+  // '내 채널만'일 때 자동으로 이어 받는 한도(줄이 숨어 목록이 짧아 끝까지 이어 받는다).
+  // ⚠ 300 이면 모자랐다: 편성표 전체가 약 12묶음·320개(한 달 치, 2026-11-14 실측)라 끝 바로 앞에서 멈추고,
+  //   멈춘 뒤에도 '불러오는 중' 자리 막대가 남아 끝없이 받는 것처럼 보였다. 끝까지 받을 만큼 두고, 닿으면 버튼으로 바꾼다.
+  const SCHEDULE_MINE_ONLY_MAX_ITEMS = 1500;
   const SCHEDULE_MINE_STAR =
     '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z"/></svg>';
   const SCHEDULE_MINE_BELL =
@@ -26877,23 +26882,40 @@ html.cheese-sidebar-resizing div#layout-body {
       scheduleMine = {
         fav: new Set([...customFollowFavorites].map(String)),
         notify: new Set((got?.list || []).filter((ch) => ch.notification === true).map((ch) => String(ch.channelId))),
+        groups: scheduleGroupColors(),
       };
     } catch {
-      scheduleMine = { fav: new Set([...customFollowFavorites].map(String)), notify: new Set() };
+      scheduleMine = { fav: new Set([...customFollowFavorites].map(String)), notify: new Set(), groups: scheduleGroupColors() };
     }
     if (popover?.isConnected) markScheduleRows(popover);
   }
 
-  // 줄마다 내 채널인지 표시(강조 막대 + ★ 즐겨찾기 · 🔔 알림). 목록을 다시 그리지 않고 클래스·배지만 바꾼다.
+  // 채널 → 처음 속한 전용 팔로잉 그룹(그룹 순서대로)의 색·이름. 그룹 기능을 껐으면 비운다.
+  function scheduleGroupColors() {
+    const map = new Map();
+    if (featureFlags.sbFollowGroupEnabled === false) return map;
+    for (const group of customFollowGroups) {
+      for (const id of group.channelIds || []) {
+        if (!map.has(String(id))) map.set(String(id), { color: sanitizeCustomFollowGroupColor(group.color).slice(0, 7), name: String(group.name || "그룹") });
+      }
+    }
+    return map;
+  }
+
+  // 줄마다 내 채널인지 표시(강조 막대·배경 + ★ 즐겨찾기 · ● 그룹 · 🔔 알림). 목록을 다시 그리지 않고 클래스·배지만 바꾼다.
   function markScheduleRows(popover) {
     if (!scheduleMine) return;
     popover.querySelectorAll(".cheese-schedule-row[data-schedule-ids]").forEach((row) => {
       const ids = String(row.dataset.scheduleIds || "").split(" ").filter(Boolean);
       const fav = ids.some((id) => scheduleMine.fav.has(id));
       const notify = ids.some((id) => scheduleMine.notify.has(id));
-      const mine = fav || notify;
+      const group = ids.map((id) => scheduleMine.groups?.get(id)).find(Boolean) || null;
+      const mine = fav || notify || !!group;
       row.classList.toggle("is-mine", mine);
-      const key = `${fav ? "f" : ""}${notify ? "n" : ""}`;
+      const color = fav ? SCHEDULE_MINE_FAV_COLOR : group ? group.color : "";
+      if (color) row.style.setProperty("--cheese-mine-color", color);
+      else row.style.removeProperty("--cheese-mine-color");
+      const key = `${fav ? "f" : ""}${group ? `g${group.color}` : ""}${notify ? "n" : ""}`;
       if ((row.dataset.mine || "") === key) return;
       row.dataset.mine = key;
       row.querySelector(".cheese-schedule-mine-badges")?.remove();
@@ -26902,6 +26924,9 @@ html.cheese-sidebar-resizing div#layout-body {
       badges.className = "cheese-schedule-mine-badges";
       badges.innerHTML =
         (fav ? `<span class="is-fav" title="즐겨찾기 채널">${SCHEDULE_MINE_STAR}</span>` : "") +
+        (group
+          ? `<span class="is-group" title="그룹: ${escapeAttribute(group.name)}" style="--cheese-group-color:${escapeAttribute(group.color)}"></span>`
+          : "") +
         (notify ? `<span class="is-notify" title="알림 켠 채널">${SCHEDULE_MINE_BELL}</span>` : "");
       row.querySelector(".cheese-schedule-channel")?.append(badges);
     });
@@ -27064,7 +27089,7 @@ html.cheese-sidebar-resizing div#layout-body {
       `<span class="cheese-schedule-body">` +
       `<span class="cheese-schedule-title">${live ? `<em class="cheese-schedule-live">LIVE</em>` : ""}${escapeHtml(item.scheduleTitle || "")}</span>` +
       match +
-      `<span class="cheese-schedule-channel">${escapeHtml(channel.channelName || "")}</span>` +
+      `<span class="cheese-schedule-channel"><span class="cheese-schedule-channel-name">${escapeHtml(channel.channelName || "")}</span></span>` +
       `</span></a>`
     );
   }
@@ -27148,12 +27173,18 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!list) return;
     const drawn = Number(list.dataset.count) || 0;
     const groups = scheduleGroups(entry.items.slice(drawn));
-    list.querySelector("[data-schedule-tail]")?.remove();
+    // 아직 더 받을 묶음이 있으면 끝의 자리 막대를 그대로 두고 그 앞에 넣는다. 지웠다 새로 붙이면 반짝임 애니메이션이
+    // 처음부터 다시 돈다 — '내 채널만'은 묶음을 0.05~0.1초마다 연달아 받아 자리 막대가 정신없이 깜빡였다(헤드리스: 0.66초에 11번 교체).
+    const tail = list.querySelector("[data-schedule-tail]");
+    const keepTail = Boolean(tail?.hasAttribute("data-schedule-more") && entry.next && !moreError);
+    if (!keepTail) tail?.remove();
     const last = list.querySelector(".cheese-schedule-day-group:last-of-type");
     if (groups.length && last && last.dataset.scheduleDay === groups[0].key) {
       last.insertAdjacentHTML("beforeend", groups.shift().rows);
     }
-    list.insertAdjacentHTML("beforeend", groups.map(scheduleGroupHtml).join("") + scheduleTailHtml(entry, moreError));
+    const html = groups.map(scheduleGroupHtml).join("");
+    if (keepTail) tail.insertAdjacentHTML("beforebegin", html);
+    else list.insertAdjacentHTML("beforeend", html + scheduleTailHtml(entry, moreError));
     list.dataset.count = String(entry.items.length);
     markScheduleRows(popover);
   }
@@ -27164,7 +27195,17 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!list?.querySelector("[data-schedule-more]")) return;
     if (list.scrollTop + list.clientHeight < list.scrollHeight - SCHEDULE_MORE_THRESHOLD_PX) return;
     if (scheduleMoreLoads.has(scheduleFilterId)) return;
-    if (scheduleMineOnly && (Number(list.dataset.count) || 0) >= SCHEDULE_MINE_ONLY_MAX_ITEMS) return;
+    if (scheduleMineOnly && (Number(list.dataset.count) || 0) >= SCHEDULE_MINE_ONLY_MAX_ITEMS) {
+      // 자동으로는 더 받지 않는다 — 자리 막대 대신 직접 누르는 버튼을 둔다(누르면 한 묶음).
+      list.querySelector("[data-schedule-more]")?.replaceWith(
+        Object.assign(document.createElement("div"), {
+          className: "cheese-schedule-tail",
+          innerHTML: `<button type="button" class="cheese-schedule-retry" data-schedule-retry="more">더 불러오기</button>`,
+        }),
+      );
+      list.querySelector(".cheese-schedule-tail:not([data-schedule-tail])")?.setAttribute("data-schedule-tail", "");
+      return;
+    }
     void showScheduleFilter(popover, true);
   }
 
@@ -27181,7 +27222,7 @@ html.cheese-sidebar-resizing div#layout-body {
           `<button type="button" class="cheese-schedule-filter${f.id === scheduleFilterId ? " is-active" : ""}" data-schedule-filter="${escapeAttribute(f.id)}" aria-pressed="${String(f.id === scheduleFilterId)}">${escapeHtml(f.title)}</button>`,
       )
       .join("") + bones +
-      `<button type="button" class="cheese-schedule-filter cheese-schedule-mine-chip${scheduleMineOnly ? " is-active" : ""}" data-schedule-mine aria-pressed="${String(scheduleMineOnly)}" title="즐겨찾기·알림 켠 채널 일정만">내 채널만</button>`;
+      `<button type="button" class="cheese-schedule-filter cheese-schedule-mine-chip${scheduleMineOnly ? " is-active" : ""}" data-schedule-mine aria-pressed="${String(scheduleMineOnly)}" title="즐겨찾기·그룹·알림 켠 채널 일정만">내 채널만</button>`;
     const open = popover.querySelector("[data-schedule-open]");
     if (open) open.setAttribute("href", `/schedule?filterId=${encodeURIComponent(scheduleFilterId || "ALL")}`);
   }

@@ -89,9 +89,26 @@ check(/data-schedule-ids="\$\{escapeAttribute\(scheduleItemChannelIds\(item\)\.j
 check(/row\.classList\.toggle\("is-mine", mine\);/.test(CONTENT) && /markScheduleRows\(popover\);\s*\}\s*\n\s*\/\/ 다음 묶음은/.test(CONTENT),
   "그린 뒤·이어 붙인 뒤 내 채널 줄을 표시한다");
 check(/data-schedule-mine aria-pressed/.test(CONTENT) && /scheduleMineOnly && \(Number\(list\.dataset\.count\) \|\| 0\) >= SCHEDULE_MINE_ONLY_MAX_ITEMS/.test(CONTENT),
-  "'내 채널만' 칩, 줄이 숨어 목록이 짧아도 300개까지만 이어 받는다");
+  "'내 채널만' 칩, 줄이 숨어 목록이 짧으면 이어 받는다");
+// 실측: 편성표 전체 약 12묶음·323개. 한도 300 이면 끝 바로 앞에서 멈추고 자리 막대가 남아 끝없이 받는 것처럼 보였다.
+check(/const SCHEDULE_MINE_ONLY_MAX_ITEMS = 1500;/.test(CONTENT) &&
+  /list\.querySelector\("\[data-schedule-more\]"\)\?\.replaceWith\([\s\S]{0,300}data-schedule-retry="more">더 불러오기<\/button>/.test(CONTENT),
+  "'내 채널만'은 끝까지 받을 만큼 이어 받고, 한도에 닿으면 자리 막대 대신 '더 불러오기' 버튼");
 check(/\.cheese-schedule-row\.is-mine::before \{/.test(CSS) && /\.is-mine-only \.cheese-schedule-day-group:not\(:has\(\.is-mine\)\)/.test(CSS),
   "CSS: 강조 막대, '내 채널만'이면 다른 줄·빈 날짜 숨김");
+
+check(/const color = fav \? SCHEDULE_MINE_FAV_COLOR : group \? group\.color : "";/.test(CONTENT) && /const SCHEDULE_MINE_FAV_COLOR = "#f5b400";/.test(CONTENT) &&
+  /const mine = fav \|\| notify \|\| !!group;/.test(CONTENT), "색: 즐겨찾기 노랑 → 그룹 색 → 알림 켠 채널(초록), 그룹 채널도 강조");
+check(/\.cheese-schedule-row\.is-mine::before \{\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*left: 0;\s*width: 5px;\s*border-radius: 3px;/.test(CSS) &&
+  /\.theme_dark \.cheese-schedule-row\.is-mine \{\s*background: color-mix\(in srgb, var\(--cheese-mine-color-used\) 26%/.test(CSS),
+  "막대는 줄 높이 전체·5px, 배경은 그 색으로(다크모드 더 진하게)");
+check(/\.cheese-schedule-channel \{\s*display: flex;\s*align-items: center;/.test(CSS) && /cheese-schedule-channel-name/.test(CONTENT),
+  "★·●·🔔 를 채널 이름과 세로 가운데로");
+
+// 헤드리스: '내 채널만'으로 연달아 받을 때 자리 막대가 0.66초에 11번 지워졌다 새로 붙어 반짝임이 매번 처음부터 돌았다.
+check(/const keepTail = Boolean\(tail\?\.hasAttribute\("data-schedule-more"\) && entry\.next && !moreError\);/.test(CONTENT) &&
+  /if \(keepTail\) tail\.insertAdjacentHTML\("beforebegin", html\);/.test(CONTENT),
+  "이어 받을 때 끝의 자리 막대를 두고 그 앞에 넣는다(반짝임이 다시 시작되지 않게)");
 
 console.log("설정 화면");
 for (const key of ["scheduleFound", "scheduleSoon"]) check(HTML.includes(`data-news-toast-type="${key}"`), `스위치 ${key}`);

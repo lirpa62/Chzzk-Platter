@@ -1827,6 +1827,7 @@ html.settings-tab-view .settings-item-desc {
 }
 
 .settings-item:has(.settings-volume-row),
+.settings-item:has([data-cf-more-bar-pos]),
 .settings-item:has([data-multiview-badge-chat-display-style]),
 .settings-item:has(.settings-segmented-5),
 .settings-item:has(.settings-segmented-6),
@@ -1901,6 +1902,7 @@ html.settings-tab-view .settings-item-desc {
 .settings-segmented[data-chat-time-format],
 .settings-segmented[data-chat-os-position],
 .settings-segmented[data-news-toast-seg],
+.settings-segmented[data-cf-more-bar-pos],
 .settings-segmented[data-chat-time-seek-offset],
 .settings-segmented[data-chat-donation-tools],
 .settings-segmented[data-clip-audio-mixer-gain-min],
@@ -2774,6 +2776,17 @@ body > .clr-picker .clr-preview {
     border-color 0.12s ease,
     background 0.12s ease,
     color 0.12s ease;
+}
+
+/* 대상 채널 고르기(편성표·기념일): 이름이 길어 줄바꿈되는 칸이 있어 낱말 단위로 줄을 나누고, 모든 칸의 글자를
+   세로 가운데에 맞춘다(배지 클릭 동작 칸과 같은 모양). */
+.settings-segmented[data-news-toast-seg="scheduleTarget"] button,
+.settings-segmented[data-news-toast-seg="anniversaryTarget"] button {
+  justify-content: center;
+  text-align: center;
+  line-height: 1.3;
+  word-break: keep-all;
+  overflow-wrap: normal;
 }
 
 .settings-segmented button small {
