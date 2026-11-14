@@ -585,6 +585,7 @@ test("unchanged custom following skips sorting and grouping; changed inputs rend
     renderCustomFollowChannelSection: () => "channels",
     renderCustomFollowAffinity: () => "",
     ensurePopupPlayerDraggable() {},
+    markChannelLiveRingBefore() {},
   });
   vm.runInContext(section(content, "  function renderCustomFollowList(", "  // 우리 목록 컨테이너에 위임 클릭"), context);
   for (let i = 0; i < 25; i++) context.renderCustomFollowList(nav, {});

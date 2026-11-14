@@ -39492,6 +39492,7 @@ html.cheese-sidebar-resizing div#layout-body {
         (groupsEnabled
           ? renderCustomFollowGroups(displayGroups, h, expandedNow)
           : "") + `<div class="cheese-cf-empty">표시할 채널이 없습니다.</div>`;
+      markChannelLiveRingBefore(); // 그룹 안 방송 중 프로필(아래 같은 이유)
       return;
     }
     const groupsHtml = groupsEnabled
@@ -39537,6 +39538,11 @@ html.cheese-sidebar-resizing div#layout-body {
     // ⚠ innerHTML 재구성으로 링크가 통째로 교체된다 → draggable 속성도 함께 사라진다.
     // init() 에서만 표시하면 이후 재렌더(그룹 접기/더보기 등)에서 팝업 드래그가 죽는다.
     ensurePopupPlayerDraggable();
+    // ⚠ 방송 중 링 색(사용자 지정)도 표식(data-cheese-live-ring)이 있어야 칠해지는데 새로 그린 프로필에는 없다.
+    //   이 목록 안 변화는 '확장이 만든 변화'라 페이지 점검(init)이 돌지 않아, 갱신 주기마다 링이 치지직 색으로
+    //   돌아갔다가 다른 페이지 변화가 생길 때만 되돌아왔다(실기기 로그: 다시 그릴 때마다 표식 11→0, 링 #00ffa3).
+    //   그린 직후 같은 작업 안에서 표식을 붙여 화면에 치지직 색이 나오지 않게 한다.
+    markChannelLiveRingBefore();
   }
 
   // 우리 목록 컨테이너에 위임 클릭 1회 부착(innerHTML 재구성에도 유지).
