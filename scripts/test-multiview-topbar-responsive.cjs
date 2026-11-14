@@ -96,9 +96,9 @@ const check = (condition, label) => {
           height: Math.round(box.height), overlap, outside, crammed, folded,
           label: shown('[data-mv-pop="main"] .mv-pop-label'), icon: shown('[data-mv-pop="main"] .mv-pop-icon'),
           statsValue: shown('#mvStatsValue'), layoutValue: shown('#mvLayoutValue'),
-          backText: shown('#mvBack .mv-topbar-text'), followText: shown('#mvChatFollow .mv-topbar-text'),
+          backText: shown('#mvBack .mv-topbar-text'),
           // 통나무파워 칩·아이콘만 남은 버튼도 다른 버튼과 같은 높이.
-          heights: [...new Set(['[data-mv-pop-toggle="main"]', '[data-mv-pop-toggle="stats"]', '#mvLogPower', '#mvBack', '#mvChatFollow']
+          heights: [...new Set(['[data-mv-pop-toggle="main"]', '[data-mv-pop-toggle="stats"]', '#mvLogPower', '#mvBack']
             .map((sel) => Math.round(document.querySelector(sel).getBoundingClientRect().height)))],
           lpName: shown('#mvLogPowerName'), volumeValue: document.getElementById('mvVolumeValue').scrollWidth <=
             document.getElementById('mvVolumeValue').clientWidth + 1,
@@ -120,8 +120,8 @@ const check = (condition, label) => {
     }
     for (const width of [1180, 1000, 961]) {
       const m = await measure(width);
-      check(tidy(m) && m.height === 45 && !m.statsValue && m.layoutValue && !m.backText && !m.followText,
-        `${width}px: 스트림 정보·화질·채팅 위치·메인 따라가기·채널 관리는 아이콘만, 한 줄 ${JSON.stringify(m)}`);
+      check(tidy(m) && m.height === 45 && !m.statsValue && m.layoutValue && !m.backText,
+        `${width}px: 스트림 정보·화질·채팅 위치·채널 관리는 아이콘만, 한 줄 ${JSON.stringify(m)}`);
     }
     for (const width of [960, 800, 721]) {
       const m = await measure(width);
@@ -146,9 +146,9 @@ const check = (condition, label) => {
       button.includes(`<span class="mv-pop-label" data-tooltip-label>${label}</span>`) && button.includes('class="mv-pop-icon"'),
       `${label}: 라벨이 숨으면(아이콘만) 툴팁으로 라벨을 보인다`);
   }
-  check(/id="mvChatFollow"[^>]*aria-label="메인 따라가기"/.test(html) &&
+  check(!/id="mvChatFollow"/.test(html) &&
     /id="mvBack"\s*aria-label="채널 관리" data-tooltip="채널 관리" data-tooltip-icon-only/.test(html),
-    "'메인 따라가기'·'채널 관리'는 아이콘만 남아도 이름이 있다");
+    "'채널 관리'는 아이콘만 남아도 이름이 있다('메인 따라가기'는 메인 채널 팝오버로 옮김)");
 
   console.log(checks.map((label) => `  PASS ${label}`).join("\n"));
   console.log("전부 통과");

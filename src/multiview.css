@@ -6070,6 +6070,15 @@ html[data-theme="dark"]
   font-size: 12px;
   gap: 6px;
 }
+/* '메인 채널' 팝오버 아래 메인 동작 스위치(채팅도 메인 따라가기 · 자리를 바꿔도 메인 유지). */
+.mv-main-options {
+  border-top: 1px solid var(--popup-border, #34383d);
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 8px 6px 4px;
+  white-space: nowrap;
+}
 .mv-vol-focus-note {
   color: var(--popup-muted, #9aa1a9);
   font-size: 11px;

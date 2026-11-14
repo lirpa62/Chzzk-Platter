@@ -49,21 +49,12 @@ assert.doesNotMatch(watchHtml, /mvChatNativePopout/);
 // 분리 채팅 방식 설정은 없앴다(치지직 페이지 위 멀티뷰는 치지직 채팅창만 쓸 수 있다).
 assert.doesNotMatch(settingsHtml, /data-mv-chat-popout-mode-value/);
 assert.match(watchHtml, /id="mvChatPopupReturn"/);
-assert.ok(
-  watchHtml.indexOf('id="mvChatPanel"') <
-    watchHtml.indexOf('id="mvChatFollow"') &&
-    watchHtml.indexOf('id="mvChatFollow"') <
-      watchHtml.indexOf('id="mvChatExpand"'),
-  "메인 따라가기 버튼은 상단바 채팅 버튼 오른쪽에 있어야 한다",
-);
-assert.ok(
-  watchHtml.indexOf('id="mvChatFollow"') < watchHtml.indexOf('class="mv-chat-head"'),
-  "메인 따라가기 버튼은 채팅 헤더가 아니라 상단바에 있어야 한다",
-);
-assert.match(watchHtml, /id="mvChatFollow"[^>]*data-tooltip="메인 채널을 바꾸면 채팅도 같이 바꾼다"/);
+// '메인 따라가기'는 위 막대 버튼에서 '메인 채널' 팝오버의 스위치('채팅도 메인 따라가기')로 옮겼다(사용자 결정 2026-11-14).
+assert.doesNotMatch(watchHtml, /id="mvChatFollow"/);
+const watchJs = fs.readFileSync(path.join(__dirname, "..", "src", "multiviewWatch.js"), "utf8");
+assert.match(watchJs, /data-tooltip="메인 채널을 바꾸면 채팅도 같이 바꾼다">`\s*\+\s*`<input type="checkbox" id="mvMainFollowChat"/);
 assert.match(watchHtml, /id="mvChatPopout"[^>]*data-tooltip=/);
 assert.match(watchHtml, /치지직 채팅창을 엽니다\. 다른 채팅 확장 프로그램을 사용할 수 있습니다\./);
-assert.doesNotMatch(watchHtml, /id="mvChatFollow"[^>]*\stitle=/);
 assert.doesNotMatch(watchHtml, /id="mvChatPopout"[^>]*\stitle=/);
 assert.match(watchHtml, /class="mv-chat-popup-status-live"[^>]*role="status"/);
 assert.match(watchHtml, /id="mvChatPopupReturn"\s+data-tooltip=/);

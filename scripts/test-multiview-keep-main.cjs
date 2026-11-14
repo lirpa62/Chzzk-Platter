@@ -88,6 +88,15 @@ check(HTML.includes("data-multiview-keep-main") && /\["\[data-multiview-keep-mai
   /"cheeseMultiviewKeepMainOnSwap",/.test(SETTINGS), "설정 스위치(기본 꺼짐, 백업 키)");
 check(!/KEEP_MAIN|cellPosAreas/.test(fn("saveHandoff")), "옮긴 위치는 저장하지 않는다(이번 화면에서만)");
 
+// 시청 화면: '메인 채널' 팝오버 아래 스위치 두 개(사용자 결정 2026-11-14), 위 막대의 '메인 따라가기' 버튼은 뺐다.
+const WATCH_HTML = fs.readFileSync(path.join(__dirname, "../multiviewWatch.html"), "utf8");
+check(/id="mvMainFollowChat"/.test(SRC) && /id="mvMainKeepPos"\$\{keepMainOnSwap \? " checked" : ""\}/.test(SRC) && !/id="mvChatFollow"/.test(WATCH_HTML),
+  "'메인 채널' 팝오버에 '채팅도 메인 따라가기'·'자리를 바꿔도 메인 유지' 스위치, 위 막대 버튼은 없음");
+check(/if \(event\.target\?\.id === "mvMainKeepPos"\) \{[\s\S]{0,300}chrome\.storage\?\.local\?\.set\(\{ \[KEEP_MAIN_KEY\]: keepMainOnSwap \}\)/.test(SRC),
+  "팝오버 스위치는 설정 화면과 같은 값을 저장한다");
+check(SRC.indexOf("let keepMainOnSwap = false;") < SRC.indexOf("function swapCells(") && /renderTopbar\(\); \/\/ '메인 채널' 팝오버의 스위치를 맞춘다/.test(SRC),
+  "설정 화면에서 바꿔도 팝오버 스위치가 따라 바뀐다");
+
 if (failed) {
   console.log(`\n${failed}개 실패`);
   process.exit(1);

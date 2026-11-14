@@ -3017,6 +3017,7 @@
         .join("");
     }
 
+    // 메인 채널 고르기 + 메인에 관한 동작 두 가지(위 막대의 '메인 따라가기' 버튼을 여기로 옮겼다).
     $("mvMainPanel").innerHTML = state.chosen
       .map((c) =>
         optionRow(
@@ -3026,7 +3027,15 @@
           "data-mv-set-main",
         ),
       )
-      .join("");
+      .join("") +
+      `<div class="mv-main-options" role="group" aria-label="메인 동작">` +
+      `<label class="mv-vol-focus mv-custom-tooltip" data-tooltip="메인 채널을 바꾸면 채팅도 같이 바꾼다">` +
+      `<input type="checkbox" id="mvMainFollowChat"${state.chatFollowsMain ? " checked" : ""}>` +
+      `<span>채팅도 메인 따라가기</span></label>` +
+      `<label class="mv-vol-focus mv-custom-tooltip" data-tooltip="칸을 끌어 자리를 바꿔도 메인(소리·화질·채팅)은 그대로 둔다. 설정 화면과 같은 값">` +
+      `<input type="checkbox" id="mvMainKeepPos"${keepMainOnSwap ? " checked" : ""}>` +
+      `<span>자리를 바꿔도 메인 유지</span></label>` +
+      `</div>`;
     $("mvChatPanel").innerHTML = state.chosen
       .map((c) =>
         optionRow(
@@ -7001,6 +7010,9 @@
   let chatInsetAreasKey = "";
   // '자리를 바꿔도 메인 유지'로 옮긴 칸 위치: { channelId: 기본 자리 } | null (아래 cellBaseAreas)
   let cellPosAreas = null;
+  // ⚠ '메인 채널' 팝오버(renderTopbar)도 이 값을 읽으므로 앞쪽에 둔다(TDZ).
+  const KEEP_MAIN_KEY = "cheeseMultiviewKeepMainOnSwap";
+  let keepMainOnSwap = false;
 
   function chatInsetSwappable() {
     const stage = $("mvStage");
@@ -7027,8 +7039,6 @@
   // 그때도 칸은 제자리에 있다(메인이 큰 칸이 아닌 곳에 있을 수 있다). 위치는 채널 → 기본 자리(격자 영역) 표로
   // 들고, 실행 중인 멀티뷰에서는 배치·채널 수가 바뀌어도 맞는 만큼 그 자리를 지킨다(메인이 첫 자리로 돌아가지 않는다).
   // 저장하지 않는다 — 멀티뷰를 새로 골라 적용하면(페이지를 새로 읽음) 처음 자리(메인 = 첫 자리)부터다.
-  const KEEP_MAIN_KEY = "cheeseMultiviewKeepMainOnSwap";
-  let keepMainOnSwap = false;
   void chrome.storage?.local
     ?.get(KEEP_MAIN_KEY)
     ?.then((data) => { keepMainOnSwap = data?.[KEEP_MAIN_KEY] === true; })
@@ -7039,7 +7049,9 @@
     // 끄면 옮겨 둔 위치를 풀고 메인을 첫 자리로 되돌린다(예전 동작).
     if (!keepMainOnSwap && cellPosAreas) {
       cellPosAreas = null;
-      applyLayout();
+      applyLayout(); // renderTopbar 포함
+    } else {
+      renderTopbar(); // '메인 채널' 팝오버의 스위치를 맞춘다(설정 화면에서 바꾼 경우)
     }
   });
 
@@ -9239,22 +9251,6 @@
       closePopovers(null);
       return;
     }
-    if (target.closest?.("#mvChatFollow")) {
-      state.chatFollowsMain = !state.chatFollowsMain;
-      const button = $("mvChatFollow");
-      button.setAttribute("aria-pressed", String(state.chatFollowsMain));
-      // 켠 순간 이미 어긋나 있으면 바로 맞춰 준다.
-      if (state.chatFollowsMain) {
-        const chatId = chatSourceId(state.mainId);
-        if (state.chatEnabled) applyChat(chatId);
-        else {
-          state.chatChannelId = chatId;
-          renderTopbar();
-        }
-      }
-      renderTopbar();
-      return;
-    }
     if (target.closest?.("#mvChatToggle, #mvChatExpand")) {
       // ⚠ 채팅 접기 = UI 만 숨김. iframe 은 그대로 살아 있어 채팅 연결도 유지된다.
       //   src 를 비우면 다시 펼 때 채팅이 재연결돼 그동안의 대화를 놓친다.
@@ -9580,6 +9576,26 @@
     const syncPick = event.target?.closest?.("[data-mv-sync-pick]");
     if (syncPick) {
       setSyncSelected(syncPick.dataset.mvSyncPick, syncPick.checked === true);
+      return;
+    }
+    // '메인 채널' 팝오버의 두 스위치.
+    if (event.target?.id === "mvMainFollowChat") {
+      state.chatFollowsMain = event.target.checked === true;
+      // 켠 순간 이미 어긋나 있으면 바로 맞춰 준다.
+      if (state.chatFollowsMain) {
+        const chatId = chatSourceId(state.mainId);
+        if (state.chatEnabled) applyChat(chatId);
+        else state.chatChannelId = chatId;
+      }
+      renderTopbar();
+      return;
+    }
+    if (event.target?.id === "mvMainKeepPos") {
+      // 설정 화면과 같은 값. 저장하면 onChanged 가 keepMainOnSwap 을 맞추고, 끄면 칸을 처음 자리로 되돌린다.
+      keepMainOnSwap = event.target.checked === true;
+      try {
+        void chrome.storage?.local?.set({ [KEEP_MAIN_KEY]: keepMainOnSwap });
+      } catch {}
       return;
     }
     if (event.target?.id === "mvVolTabMute") {
