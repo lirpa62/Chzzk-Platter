@@ -160,21 +160,30 @@ check(cls({ role: "manager", nickname: "가상매니저" }, HL.normalizeConfig({
 
 // ── 4) CSS·연결 ───────────────────────────────────────────────────────────
 const css = read("src/content.css");
-check(/html\.cheese-hl-box:not\(\.cheese-hl-yield-box\)\s*\[data-cheese-hl\]:not\(\.chzzk-badge-moa-chat-highlight\)\s*> \[class\*="_container_"\],/.test(css),
+// 치지직은 프로필 팝업(role="alertdialog", 클래스 _container_…)을 누른 채팅 줄 안에 메시지 상자와 나란히
+// 붙인다(헤드리스 실측). 줄 바로 아래 _container_ 를 모두 잡으면 팝업이 상자·막대·position:relative 를 받아
+// 반투명해지고 뒤 채팅이 비쳤다.
+{
+  const hlBlock = css.slice(css.indexOf("/* ── 채팅 하이라이트"), css.indexOf("/* 인증 마크 채팅 글자색"));
+  const all = hlBlock.match(/> \[class\*="_container_"\][^\s,{]*/g) || [];
+  check(all.length >= 10 && all.every((sel) => sel.includes(':not([role="alertdialog"])')),
+    "하이라이트 상자·막대·점 규칙은 줄 안의 프로필 팝업(alertdialog)을 건너뛴다");
+}
+check(/html\.cheese-hl-box:not\(\.cheese-hl-yield-box\)\s*\[data-cheese-hl\]:not\(\.chzzk-badge-moa-chat-highlight\)\s*> \[class\*="_container_"\]:not\(\[role="alertdialog"\]\),/.test(css),
   "상자 강조: 배지 모아 챗이 있으면(페이지 표식·줄 클래스) 양보");
 // 실측(실기기): 배지 모아 챗에서 배경색·테두리 선을 모두 지워도 우리가 양보해 상자가 하나도 없었다.
-check(/html\.cheese-hl-box\.chzzk-badge-moa-no-chat-bg\.chzzk-badge-moa-no-chat-border\s*\[data-cheese-hl\]\s*> \[class\*="_container_"\],/.test(css) &&
-  /html\.cheese-hl-box\s*\[data-cheese-hl\]\.chzzk-badge-moa-chat-filtered-no-bg\.chzzk-badge-moa-chat-filtered-no-border\s*> \[class\*="_container_"\] \{\s*border: 1px solid rgb\(var\(--cheese-hl-rgb\) \/ 0\.58\) !important;/.test(css),
+check(/html\.cheese-hl-box\.chzzk-badge-moa-no-chat-bg\.chzzk-badge-moa-no-chat-border\s*\[data-cheese-hl\]\s*> \[class\*="_container_"\]:not\(\[role="alertdialog"\]\),/.test(css) &&
+  /html\.cheese-hl-box\s*\[data-cheese-hl\]\.chzzk-badge-moa-chat-filtered-no-bg\.chzzk-badge-moa-chat-filtered-no-border\s*> \[class\*="_container_"\]:not\(\[role="alertdialog"\]\) \{\s*border: 1px solid rgb\(var\(--cheese-hl-rgb\) \/ 0\.58\) !important;/.test(css),
   "배지 모아 챗에서 배경·테두리를 모두 지웠으면(전체·숨김·제외 줄) 우리가 그린다(그쪽 투명 처리를 !important 로 이김)");
-check(/> \[class\*="_container_"\]::before \{\s*content: "";\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*left: 0;\s*width: 5px;/.test(css),
+check(/> \[class\*="_container_"\]:not\(\[role="alertdialog"\]\)::before \{\s*content: "";\s*position: absolute;\s*top: 0;\s*bottom: 0;\s*left: 0;\s*width: 5px;/.test(css),
   "왼쪽 막대: 5px, 메시지 상자 높이 전체(헤드리스 28/28, 두 줄 48/48)");
 // 실측(실기기): 상자 강조와 같이 켜면 막대 왼쪽으로 상자 테두리가 조금 보였다.
-check(/html\.cheese-hl-bar\.cheese-hl-box\s*\[data-cheese-hl\]:not\(\.tbcv2-highlight\)\s*> \[class\*="_container_"\]::before,\s*html\.cheese-hl-bar\s*\[data-cheese-hl\]\.chzzk-badge-moa-chat-highlight:not\(\.tbcv2-highlight\)\s*> \[class\*="_container_"\]::before \{\s*top: -1px;\s*bottom: -1px;\s*left: -1px;/.test(css),
+check(/html\.cheese-hl-bar\.cheese-hl-box\s*\[data-cheese-hl\]:not\(\.tbcv2-highlight\)\s*> \[class\*="_container_"\]:not\(\[role="alertdialog"\]\)::before,\s*html\.cheese-hl-bar\s*\[data-cheese-hl\]\.chzzk-badge-moa-chat-highlight:not\(\.tbcv2-highlight\)\s*> \[class\*="_container_"\]:not\(\[role="alertdialog"\]\)::before \{\s*top: -1px;\s*bottom: -1px;\s*left: -1px;/.test(css),
   "상자(우리·배지 모아 챗)가 있으면 막대가 1px 바깥에서 테두리를 덮는다");
 check(!/border-radius: 5px 1px 1px 5px/.test(css), "막대 모서리는 상자 모서리에 맞춰 깎지 않는다(막대 그대로 2px)");
-check(/html\.cheese-hl-bar\s*\[data-cheese-hl\]:not\(\.tbcv2-highlight\)\s*> \[class\*="_container_"\]::before \{/.test(css),
+check(/html\.cheese-hl-bar\s*\[data-cheese-hl\]:not\(\.tbcv2-highlight\)\s*> \[class\*="_container_"\]:not\(\[role="alertdialog"\]\)::before \{/.test(css),
   "왼쪽 막대: 다른 확장이 마커를 그리는 줄은 양보");
-check(/html\.cheese-hl-dot\s*\[data-cheese-hl\]\s*> \[class\*="_container_"\]\s*> \[class\*="_chatting_message_"\]::before \{[^}]*var\(--chat-scale, 1\)/.test(css) &&
+check(/html\.cheese-hl-dot\s*\[data-cheese-hl\]\s*> \[class\*="_container_"\]:not\(\[role="alertdialog"\]\)\s*> \[class\*="_chatting_message_"\]::before \{[^}]*var\(--chat-scale, 1\)/.test(css) &&
   /@keyframes cheese-hl-dot-blink/.test(css) && /prefers-reduced-motion: reduce\)[^@]*cheese-hl-dot-blink[\s\S]{0,200}animation: none;/.test(css),
   "역할색 점: 메시지 맨 앞, 채팅 크기를 따르고 동작 줄이기면 깜빡이지 않는다");
 check(/\.theme_dark \[data-cheese-hl="streamer"\] \{\s*--cheese-hl-rgb: 255 105 125;/.test(css) &&
