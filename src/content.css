@@ -19105,15 +19105,25 @@ img.cheese-peak-role-badge {
 }
 
 /* 파티 배지·참여자 링크 폴백(네이티브 클래스를 거두지 못했을 때만 쓰인다).
-   프로필은 이미 position:relative 라 좌표 기준이 된다. */
+   프로필은 이미 position:relative 라 좌표 기준이 된다.
+   값은 네이티브 _icon_party_·_participant_ 실측과 같다(초록 원 위 흰 아이콘,
+   옅은 바탕 상자 위 초록 '+N'). 예전 폴백은 바탕 없는 초록 아이콘·회색 글자라
+   네이티브 목록과 달라 보였다. */
 .cheese-cf-party-icon {
-  bottom: -1px;
-  color: var(
-    --sem-color-content-brand-base-static,
-    var(--cheese-platter-content-brand-base, #00ffa3)
+  background-color: var(
+    --sem-color-content-brand-weaker,
+    var(--cheese-platter-content-brand-weaker, #32bb81)
   );
+  border-radius: inherit;
+  bottom: 0;
+  box-shadow: rgba(0, 0, 0, 0.2) 0 0 5px;
+  color: var(
+    --sem-color-content-neutral-primary-static,
+    var(--cheese-platter-content-neutral-primary-static, #fff)
+  );
+  padding: 2px;
   position: absolute;
-  right: -1px;
+  right: -2px;
   z-index: 1;
 }
 /* 기념일 아이콘 폴백(네이티브 _icon_anniversary_ 실측: z-index 1, absolute, bottom 0, right -2px). */
@@ -19124,20 +19134,23 @@ img.cheese-peak-role-badge {
   z-index: 1;
 }
 .cheese-cf-participant {
-  color: var(
-    --sem-color-content-neutral-tertiary,
-    var(--cheese-platter-content-neutral-tertiary, #9aa1a9)
+  background-color: var(
+    --sem-color-surface-neutral-alpha-weaker,
+    rgba(128, 128, 128, 0.14)
   );
-  flex: none;
-  font-size: 11px;
+  border-radius: 4px;
+  color: var(
+    --sem-color-content-brand-base,
+    var(--cheese-platter-content-brand-base, #168f5c)
+  );
+  flex: 0 0 auto;
+  font-size: 12px;
   font-weight: 700;
-  margin-left: 4px;
-}
-.cheese-cf-participant:hover {
-  color: var(
-    --sem-color-content-neutral-primary,
-    var(--cheese-platter-content-neutral-primary, #fff)
-  );
+  line-height: 14px;
+  margin-left: 5px;
+  padding: 0 3px;
+  position: relative;
+  z-index: 2;
 }
 
 /* ── 사각 프로필(캐릭터 선택창 느낌) ──────────────────────────────────────

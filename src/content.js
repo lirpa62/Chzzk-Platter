@@ -32994,8 +32994,41 @@ html.cheese-sidebar-resizing div#layout-body {
   let customFollowHarvestComplete = false;
   function harvestCustomFollowClasses(nav) {
     // 이미 완전본을 캐시했으면 재사용. 부분본만 있으면 완전본을 찾으러 계속 진행한다.
-    if (customFollowHarvest && customFollowHarvestComplete)
-      return customFollowHarvest;
+    // ⚠ 파티·기념일 클래스는 그런 채널이 원본 목록에 있을 때만 얻을 수 있다. 완전본을
+    //   만든 순간 파티 중인 채널이 없으면 빈 값으로 굳어, 이후 파티 배지·'+N' 이 내내
+    //   폴백 모양으로 그려졌다. 빈 항목만 다음 렌더에서 다시 찾는다.
+    if (customFollowHarvest && customFollowHarvestComplete) {
+      const h = customFollowHarvest;
+      if (!h.iconParty || !h.participant || !h.iconAnniversary) {
+        const origUl = [...nav.querySelectorAll('ul[class*="_list_"]')].find(
+          (u) => !u.classList.contains("cheese-cf-list"),
+        );
+        if (origUl) {
+          const strip = (cls) =>
+            (cls || "")
+              .split(/\s+/)
+              .filter((c) => c && !c.startsWith("cheese-"))
+              .join(" ");
+          if (!h.iconParty)
+            h.iconParty = strip(
+              origUl
+                .querySelector('svg[class*="_icon_party_"]')
+                ?.getAttribute("class"),
+            );
+          if (!h.participant)
+            h.participant = strip(
+              origUl.querySelector('[class*="_participant_"]')?.className,
+            );
+          if (!h.iconAnniversary)
+            h.iconAnniversary = strip(
+              origUl
+                .querySelector('svg[class*="_icon_anniversary_"]')
+                ?.getAttribute("class"),
+            );
+        }
+      }
+      return h;
+    }
     // ⚠ 우리 ul(.cheese-cf-list) 은 제외하고 '원본' ul 을 고른다.
     const ul = [...nav.querySelectorAll('ul[class*="_list_"]')].find(
       (u) => !u.classList.contains("cheese-cf-list"),
