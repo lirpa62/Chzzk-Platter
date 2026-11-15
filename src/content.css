@@ -3809,6 +3809,14 @@ html.cheese-cf-on
   max-width: 100% !important;
   width: 100% !important;
 }
+/* 화면 밖 줄은 스타일·배치 계산을 건너뛴다. 전부 펼친 수천 줄 목록은 시청자 수가
+   바뀔 때마다 통째로 다시 그려, 줄마다 스타일을 계산하느라 갱신 한 번에 메인 스레드가
+   0.3초쯤 멈췄다(헤드리스 실측: 2853줄). 펼친 상태의 항목은 이미 overflow:clip 이라
+   잘리는 모양은 그대로다. 접힌 상태는 링이 항목 밖으로 나가야 해서 넣지 않는다. */
+#sidebar[class*="_is_expanded_"] #cheese-custom-follow .cheese-cf-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 42px;
+}
 
 #sidebar[class*="_is_expanded_"] #cheese-custom-follow .cheese-cf-groups,
 #sidebar[class*="_is_expanded_"] #cheese-custom-follow .cheese-cf-group,

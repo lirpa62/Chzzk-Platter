@@ -559,9 +559,16 @@
     }
   }
 
+  // ⚠ 0.7초마다 불린다. 클래스 선택자 querySelectorAll 은 문서 전체를 훑어, 사이드바에 수천 줄
+  //   목록이 있으면 그만큼 느려졌다. 클래스 목록(getElementsByClassName)으로 찾는다.
+  function removeClipPlaylistSlots() {
+    const slots = document.getElementsByClassName(`${CLIP_PLAYLIST_BTN_CLASS}-slot`);
+    if (slots.length) Array.from(slots).forEach((n) => n.remove());
+  }
+
   function ensureClipPlaylistButton() {
     if (!clipPlaylistState?.on || !clipPlaylistState.uid) {
-      document.querySelectorAll(`.${CLIP_PLAYLIST_BTN_CLASS}-slot`).forEach((n) => n.remove());
+      removeClipPlaylistSlots();
       return;
     }
     const card = currentClipCard();
@@ -571,7 +578,7 @@
     if (!likeBox || !likeBox.parentElement) return;
     let slot = likeBox.parentElement.querySelector(`.${CLIP_PLAYLIST_BTN_CLASS}-slot`);
     if (!slot) {
-      document.querySelectorAll(`.${CLIP_PLAYLIST_BTN_CLASS}-slot`).forEach((n) => n.remove());
+      removeClipPlaylistSlots();
       slot = document.createElement("div");
       slot.className = `${likeBox.className} ${CLIP_PLAYLIST_BTN_CLASS}-slot`;
       const btn = document.createElement("button");

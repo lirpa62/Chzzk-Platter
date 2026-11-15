@@ -26824,11 +26824,24 @@ html.cheese-sidebar-resizing div#layout-body {
     // 렌더하지 않고 nav의 aria-label("팔로우")만 남긴다. 접근성 라벨을 먼저
     // 포함해야 접힌 상태에서도 섹션 숨김·오프라인 처리·전용 목록 주입이 유지된다.
     const ariaLabel = nav.getAttribute("aria-label") || "";
-    const titleText =
-      nav.querySelector('[class*="_title_"]')?.textContent || "";
-    const blindText = Array.from(nav.querySelectorAll(".blind"))
-      .map((el) => el.textContent || "")
-      .join(" ");
+    // ⚠ 전용 팔로잉 목록(우리 nav)은 건너뛴다. 줄마다 숨김 글자(.blind)가 둘 이상이라, 수천 줄
+    //   목록이면 페이지 점검 때마다 수천 개의 글자를 이어 붙였고, 제목이 없는 접힌 사이드바에서는
+    //   제목 찾기([class*="_title_"])도 목록 끝까지 훑었다. 섹션 이름은 그 안에 없다.
+    let titleEl = null;
+    const blinds = [];
+    const walker = document.createTreeWalker(nav, NodeFilter.SHOW_ELEMENT, {
+      acceptNode: (el) =>
+        el.id === "cheese-custom-follow" // CUSTOM_FOLLOW_NAV_ID(아래에서 선언)
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_ACCEPT,
+    });
+    for (let el = walker.nextNode(); el; el = walker.nextNode()) {
+      if (el.classList.contains("blind")) blinds.push(el.textContent || "");
+      if (!titleEl && (el.getAttribute("class") || "").includes("_title_"))
+        titleEl = el;
+    }
+    const titleText = titleEl?.textContent || "";
+    const blindText = blinds.join(" ");
     return (ariaLabel + " " + titleText + " " + blindText).replace(/\s+/g, "");
   }
 
@@ -39208,15 +39221,38 @@ html.cheese-sidebar-resizing div#layout-body {
     cfFabVisible = null;
   }
 
+  // ⚠ 찾은 결과를 기억한다. 목록을 다시 그린 직후 getComputedStyle 을 부르면 새 줄 전부의
+  //   스타일 계산이 그 자리에서 강제된다(헤드리스 실측: 2853줄에서 갱신마다 약 0.2초). 페이지 점검
+  //   (init)도 이 함수를 지나므로 기억이 없으면 그때마다 같은 일이 생긴다. 접고 펴면 스크롤
+  //   영역이 바뀔 수 있어 펼침 상태와 nav 위치가 같을 때만 다시 쓴다.
+  let cfScrollerCache = null;
   function findCustomFollowScroller(ourNav) {
+    const expanded = isSidebarExpanded();
+    const parent = ourNav?.parentElement || null;
+    const cached = cfScrollerCache;
+    if (
+      cached &&
+      cached.nav === ourNav &&
+      cached.parent === parent &&
+      cached.expanded === expanded &&
+      (!cached.scroller ||
+        (cached.scroller.isConnected && cached.scroller.contains(ourNav)))
+    ) {
+      return cached.scroller;
+    }
     // 우리 nav 에서 위로 올라가며 overflow-y auto/scroll 인 첫 조상(사이드바 스크롤 영역).
-    let el = ourNav?.parentElement;
+    let scroller = null;
+    let el = parent;
     while (el && el !== document.body) {
       const oy = getComputedStyle(el).overflowY;
-      if (oy === "auto" || oy === "scroll") return el;
+      if (oy === "auto" || oy === "scroll") {
+        scroller = el;
+        break;
+      }
       el = el.parentElement;
     }
-    return null;
+    cfScrollerCache = { nav: ourNav, parent, expanded, scroller };
+    return scroller;
   }
   function ensureCustomFollowScrollTopFab(ourNav) {
     const scroller = findCustomFollowScroller(ourNav);
@@ -39238,7 +39274,9 @@ html.cheese-sidebar-resizing div#layout-body {
       fab.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        const sc = findCustomFollowScroller(document.getElementById(CF_FAB_ID));
+        const sc =
+          cfFabScroller ||
+          findCustomFollowScroller(document.getElementById(CUSTOM_FOLLOW_NAV_ID));
         sc?.scrollTo({ top: 0, behavior: "smooth" });
       });
     }
@@ -39464,6 +39502,87 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   // 우리 목록 innerHTML 재구성(sig 가드로 실제 변화 시에만).
+  // 목록 HTML 을 nav 에 넣는다. 지난번과 줄 밖 모양(머리글·그룹·더보기)이 같고 줄 수도 같으면
+  //   바뀐 줄만 그 자리에서 바꾼다. 시청자 수만 바뀌어도 목록을 통째로 innerHTML 로 갈아 끼워,
+  //   전부 펼친 수천 줄 목록은 갱신마다 메인 스레드가 멈췄다(헤드리스 실측: 2853줄에서 한 번에
+  //   약 0.1~0.2초, 그중 대부분이 바뀌지 않은 오프라인 줄을 다시 만드는 일).
+  // ⚠ 다른 코드가 줄을 옮기거나 지웠으면(끌어 놓기 등) 지난번 노드 순서가 화면과 달라진다.
+  //   그때는 통째로 다시 그린다.
+  const CF_ITEM_HTML_RE = /<li class="cheese-cf-item [\s\S]*?<\/li>/g;
+  const cfRenderedHtml = new WeakMap(); // nav → { shell, rows, nodes }
+  const CF_ITEM_COUNT_RE = /<em class="([^"]*)">([^<]*)<\/em>/;
+  let cfRowTemplate = null;
+  function applyCustomFollowHtml(ourNav, html) {
+    const rows = [];
+    const shell = html.replace(CF_ITEM_HTML_RE, (row) => {
+      rows.push(row);
+      return "<li></li>";
+    });
+    const prev = cfRenderedHtml.get(ourNav);
+    if (prev && prev.shell === shell && prev.rows.length === rows.length) {
+      const current = ourNav.querySelectorAll("li.cheese-cf-item");
+      let same = current.length === prev.nodes.length;
+      for (let i = 0; same && i < current.length; i++) {
+        if (current[i] !== prev.nodes[i]) same = false;
+      }
+      // 먼저 할 일을 정한다. 시청자 수(줄의 유일한 em)만 바뀐 줄은 그 글자만 바꾼다. 줄을 갈아
+      //   끼우면 그 줄 전체의 스타일·배치를 다시 계산한다(방송 중 채널은 갱신마다 거의 다 바뀐다).
+      // ⚠ 갈아 끼울 줄이 많으면(사이드바 접기·펴기처럼 모든 줄의 클래스가 바뀔 때) 한 줄씩
+      //   바꾸는 쪽이 통째로 그리는 것보다 느리다. 그때는 통째로 그린다.
+      const counts = [];
+      const replace = [];
+      if (same) {
+        for (let i = 0; i < rows.length; i++) {
+          if (rows[i] === prev.rows[i]) continue;
+          const nextCount = rows[i].match(CF_ITEM_COUNT_RE);
+          const prevCount = prev.rows[i].match(CF_ITEM_COUNT_RE);
+          if (
+            nextCount &&
+            prevCount &&
+            nextCount[1] === prevCount[1] &&
+            rows[i].replace(CF_ITEM_COUNT_RE, "") ===
+              prev.rows[i].replace(CF_ITEM_COUNT_RE, "")
+          ) {
+            counts.push([i, nextCount[2]]);
+          } else {
+            replace.push(i);
+          }
+        }
+        if (replace.length > Math.max(50, rows.length / 4)) same = false;
+      }
+      if (same) {
+        const nodes = prev.nodes.slice();
+        cfRowTemplate ||= document.createElement("template");
+        for (const [i, text] of counts) {
+          const em = nodes[i].querySelector("em");
+          if (em) em.innerHTML = text; // 우리가 escapeHtml 로 만든 글자
+          else replace.push(i);
+        }
+        for (const i of replace) {
+          cfRowTemplate.innerHTML = rows[i];
+          const next = cfRowTemplate.content.firstElementChild;
+          if (!next) {
+            same = false;
+            break;
+          }
+          nodes[i].replaceWith(next);
+          nodes[i] = next;
+        }
+        if (same) {
+          cfRenderedHtml.set(ourNav, { shell, rows, nodes });
+          return;
+        }
+      }
+    }
+    ourNav.innerHTML = html;
+    const nodes = [...ourNav.querySelectorAll("li.cheese-cf-item")];
+    if (nodes.length === rows.length) {
+      cfRenderedHtml.set(ourNav, { shell, rows, nodes });
+    } else {
+      cfRenderedHtml.delete(ourNav);
+    }
+  }
+
   function renderCustomFollowList(ourNav, h) {
     const origNav =
       ourNav.closest('nav[class*="_section_"]') || ourNav.parentElement;
@@ -39522,14 +39641,19 @@ html.cheese-sidebar-resizing div#layout-body {
         `<li><span class="cheese-search-skeleton-shimmer cheese-cf-skeleton-avatar"></span>` +
         `<span class="cheese-cf-skeleton-lines"><span class="cheese-search-skeleton-shimmer cheese-cf-skeleton-name"></span>` +
         `<span class="cheese-search-skeleton-shimmer cheese-cf-skeleton-meta"></span></span></li>`;
-      ourNav.innerHTML = `<ul class="cheese-cf-skeleton" aria-busy="true" aria-label="팔로잉 목록 불러오는 중">${row.repeat(rows)}</ul>`;
+      applyCustomFollowHtml(
+        ourNav,
+        `<ul class="cheese-cf-skeleton" aria-busy="true" aria-label="팔로잉 목록 불러오는 중">${row.repeat(rows)}</ul>`,
+      );
       return;
     }
     if (!visible.length) {
-      ourNav.innerHTML =
+      applyCustomFollowHtml(
+        ourNav,
         (groupsEnabled
           ? renderCustomFollowGroups(displayGroups, h, expandedNow)
-          : "") + `<div class="cheese-cf-empty">표시할 채널이 없습니다.</div>`;
+          : "") + `<div class="cheese-cf-empty">표시할 채널이 없습니다.</div>`,
+      );
       markChannelLiveRingBefore(); // 그룹 안 방송 중 프로필(아래 같은 이유)
       return;
     }
@@ -39572,7 +39696,7 @@ html.cheese-sidebar-resizing div#layout-body {
     if (affinityHtml) {
       parts.splice(Math.min(affinityIndex, parts.length), 0, affinityHtml);
     }
-    ourNav.innerHTML = parts.join("");
+    applyCustomFollowHtml(ourNav, parts.join(""));
     // ⚠ innerHTML 재구성으로 링크가 통째로 교체된다 → draggable 속성도 함께 사라진다.
     // init() 에서만 표시하면 이후 재렌더(그룹 접기/더보기 등)에서 팝업 드래그가 죽는다.
     ensurePopupPlayerDraggable();

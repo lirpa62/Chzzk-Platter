@@ -15,9 +15,9 @@ const check = (ok, name) => {
 };
 const at = SRC.indexOf("  function renderCustomFollowList(");
 const fn = SRC.slice(at, SRC.indexOf("\n  }\n", at));
-check(/ourNav\.innerHTML = parts\.join\(""\);[\s\S]*?ensurePopupPlayerDraggable\(\);[\s\S]*?markChannelLiveRingBefore\(\);\s*$/.test(fn),
+check(/applyCustomFollowHtml\(ourNav, parts\.join\(""\)\);[\s\S]*?ensurePopupPlayerDraggable\(\);[\s\S]*?markChannelLiveRingBefore\(\);\s*$/.test(fn),
   "목록을 그린 직후 같은 작업 안에서 방송 중 링 표식을 붙인다");
-check(/표시할 채널이 없습니다\.<\/div>`;\s*markChannelLiveRingBefore\(\);/.test(fn), "채널이 없고 그룹만 그릴 때도");
+check(/표시할 채널이 없습니다\.<\/div>`,\s*\);\s*markChannelLiveRingBefore\(\);/.test(fn), "채널이 없고 그룹만 그릴 때도");
 check(SRC.includes('"#cheese-custom-follow",'), "(전제) 이 목록 안 변화는 init 을 깨우지 않는다 — 그래서 직접 붙여야 한다");
 if (failed) {
   console.log(`\n${failed}개 실패`);

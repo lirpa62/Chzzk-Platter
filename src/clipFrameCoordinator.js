@@ -44,9 +44,14 @@
     return /^\/clips(?:\/|$)/.test(location.pathname);
   }
 
+  // ⚠ 페이지가 바뀔 때마다 불린다. 속성 선택자 querySelectorAll 은 문서 전체 요소를 훑어,
+  //   사이드바에 수천 줄 목록이 있으면 그만큼 느려졌다. iframe 만 모아 주소로 거른다.
   function getAllFrames() {
-    return Array.from(document.querySelectorAll(FRAME_SELECTOR)).filter(
-      (frame) => frame instanceof HTMLIFrameElement && frame.isConnected,
+    return Array.from(document.getElementsByTagName("iframe")).filter(
+      (frame) =>
+        frame instanceof HTMLIFrameElement &&
+        frame.isConnected &&
+        frame.matches(FRAME_SELECTOR),
     );
   }
 

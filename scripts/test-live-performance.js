@@ -586,6 +586,8 @@ test("unchanged custom following skips sorting and grouping; changed inputs rend
     renderCustomFollowAffinity: () => "",
     ensurePopupPlayerDraggable() {},
     markChannelLiveRingBefore() {},
+    // 목록 HTML 넣기(바뀐 줄만 바꾸는 쪽)는 scripts/test-custom-follow-row-patch.cjs 가 따로 본다.
+    applyCustomFollowHtml(target, html) { target.innerHTML = html; },
   });
   vm.runInContext(section(content, "  function renderCustomFollowList(", "  // 우리 목록 컨테이너에 위임 클릭"), context);
   for (let i = 0; i < 25; i++) context.renderCustomFollowList(nav, {});
