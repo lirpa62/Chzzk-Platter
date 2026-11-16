@@ -222,7 +222,13 @@ html.settings-tab-view .settings-resizer {
   color: var(--popup-brand-strong);
 }
 
-.settings-tab-outline-item.is-action::after {
+.settings-tab-outline-item.is-action {
+  word-break: keep-all;
+}
+.settings-tab-outline-item.is-action .settings-tab-outline-tail {
+  white-space: nowrap;
+}
+.settings-tab-outline-item.is-action .settings-tab-outline-tail::after {
   content: " ↗";
   opacity: 0.7;
 }

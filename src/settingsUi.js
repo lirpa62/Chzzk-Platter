@@ -583,7 +583,14 @@
         link.className = "settings-tab-outline-item is-action";
         link.dataset.settingsActionLink = selector;
         // 아이콘만 있는 버튼은 글자가 없으니 aria-label 로 이름을 쓴다
-        link.textContent = plainName(source) || source.getAttribute("aria-label") || "";
+        const label = plainName(source) || source.getAttribute("aria-label") || "";
+        // 마지막 낱말('열기')과 ↗ 를 한 덩어리로 묶는다. 목차 폭이 좁으면 ↗ 만 다음 줄로 떨어지거나
+        //   낱말 가운데서 끊겼다 → '내 채팅 보관함' / '열기 ↗' 처럼 낱말 단위로만 줄을 바꾼다.
+        const cut = label.lastIndexOf(" ");
+        const tail = root.createElement("span");
+        tail.className = "settings-tab-outline-tail";
+        tail.textContent = cut > 0 ? label.slice(cut + 1) : label;
+        link.append(cut > 0 ? `${label.slice(0, cut)} ` : "", tail);
         list.append(link);
       }
       if (!list.children.length) continue;
