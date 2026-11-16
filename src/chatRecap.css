@@ -870,6 +870,35 @@
   min-height: 0;
 }
 
+/* 다시보기 직접 고르기: 모달을 넓히고, 채널 고르기 칸은 낮게 두고 남는 높이를 다시보기 목록에 준다. */
+.crc-import-modal-box.is-replay-pick {
+  width: min(960px, 100%);
+}
+.crc-import-modal-box.is-replay-pick:has([data-import-panel="import"]:not([hidden])) {
+  height: min(880px, calc(100vh - 40px));
+  height: min(880px, calc(100dvh - 40px));
+}
+/* ⚠ :not([hidden]) — display 를 주면 관리 탭으로 바꿔도(hidden) 가져오기 칸이 그대로 보인다. */
+.crc-import-modal-box.is-replay-pick [data-import-panel="import"]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.crc-import-modal-box.is-replay-pick .crc-modal-panes {
+  flex: 0 0 180px;
+  min-height: 0;
+}
+.crc-replay-picker {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.crc-replay-picker[hidden] {
+  display: none;
+}
+.crc-replay-picker .crp-scroll {
+  max-height: none;
+}
+
 .crc-modal-head {
   align-items: center;
   display: flex;

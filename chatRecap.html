@@ -9,11 +9,13 @@
     <script src="src/chart.min.js"></script>
     <script src="src/chatRecapStore.js"></script>
     <script src="src/recordManage.js"></script>
+    <script src="src/replayPicker.js"></script>
     <link rel="stylesheet" href="src/coloris.min.css" />
     <link rel="stylesheet" href="src/popup.css" />
     <link rel="stylesheet" href="src/logPowerStats.css" />
     <link rel="stylesheet" href="src/chatRecap.css" />
     <link rel="stylesheet" href="src/recordManage.css" />
+    <link rel="stylesheet" href="src/replayPicker.css" />
   </head>
   <body>
     <main class="lps-shell">
@@ -1418,6 +1420,9 @@
                   20개
                 </li>
                 <li role="option" data-limit="0" aria-selected="false">전체</li>
+                <li role="option" data-limit="custom" aria-selected="false">
+                  직접 고르기
+                </li>
               </ul>
             </div>
           </div>
@@ -1450,6 +1455,8 @@
               </ul>
             </div>
           </div>
+          <!-- 다시보기 직접 고르기(src/replayPicker.js). '직접 고르기'를 고를 때만 보인다. -->
+          <div class="crc-replay-picker" id="crcReplayPicker" hidden></div>
         </div>
 
         <div

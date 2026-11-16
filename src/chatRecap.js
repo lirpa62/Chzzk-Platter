@@ -10733,6 +10733,7 @@
 
   // 오른쪽 칸: 고른 채널만 모아 보여 준다(무엇을 골랐는지 한눈에).
   function renderPickedList() {
+    syncReplayPicker();
     const list = $("crcPickedList");
     const count = $("crcPickedCount");
     if (!list) return;
@@ -10757,6 +10758,46 @@
   // 같은 구조(lps-sort)를 써서 모양을 맞춘다.
   function vodLimitValue() {
     return Number($("crcVodLimit")?.dataset.value ?? 5);
+  }
+
+  // ── 다시보기 직접 고르기(공용 replayPicker.js) ─────────────────────────────
+  // '채널당 최근 다시보기'에서 '직접 고르기'를 고르면 모달이 넓어지며 고른 채널들의 다시보기를 채널 탭으로
+  // 보여 준다. 가져오기는 고른 다시보기만 읽는다(채널 범위·개수 대신).
+  const isCustomVodPick = () => $("crcVodLimit")?.dataset.value === "custom";
+  let replayPicker = null;
+  let replayPickerChannels = "";
+  // 직접 고르기에서 채널별로 정한 다시보기. 있으면 목록을 받지 않는다.
+  let forcedVideosByChannel = null;
+
+  function updateStartLabel() {
+    const start = $("crcStart");
+    if (!start) return;
+    const n = isCustomVodPick() ? replayPicker?.count() || 0 : 0;
+    start.textContent = n ? `가져오기 (${fmt(n)}개)` : "가져오기";
+  }
+
+  function syncReplayPicker() {
+    const box = $("crcReplayPicker");
+    if (!box) return;
+    const on = isCustomVodPick();
+    box.hidden = !on;
+    document.querySelector(".crc-import-modal-box")?.classList.toggle("is-replay-pick", on);
+    updateStartLabel();
+    if (!on || !globalThis.CheeseReplayPicker) return;
+    if (!replayPicker) {
+      replayPicker = globalThis.CheeseReplayPicker.mount(box, { onChange: updateStartLabel });
+      void (async () => {
+        const accountId = await currentAccountId();
+        if (accountId && replayPicker) replayPicker.setImported(await loadImported(accountId));
+      })();
+    }
+    const channels = followings.filter((c) => selected.has(c.channelId));
+    const ids = channels.map((c) => c.channelId).join(",");
+    if (ids === replayPickerChannels) return;
+    replayPickerChannels = ids;
+    replayPicker.setChannels(
+      channels.map((c) => ({ channelId: c.channelId, name: c.name, imageUrl: c.imageUrl ? profileThumb(c.imageUrl) : "" })),
+    );
   }
 
   function closeVodLimitMenu() {
@@ -10790,6 +10831,7 @@
         li.setAttribute("aria-selected", String(li === item));
       }
       closeVodLimitMenu();
+      syncReplayPicker();
     });
 
     // 바깥을 누르면 닫는다(모달 안이라 모달 클릭 핸들러보다 먼저 잡아야 한다).
@@ -11031,21 +11073,30 @@
         return;
       }
     }
+    // 채널별로 정해 둔 다시보기는 이번 한 번만 쓴다.
+    let forced = forcedVideosByChannel;
+    forcedVideosByChannel = null;
+    // 직접 고르기: 고른 다시보기가 있는 채널만, 고른 다시보기만 읽는다(범위·개수 대신).
+    const customPick =
+      !newOnly && !backfillStats && isCustomVodPick();
+    if (customPick) forced = replayPicker?.selection() || new Map();
     const initial = backfillStats
       ? [...backfillVideosByChannel.keys()]
       : newOnly
         ? [...newVodByChannel.entries()]
             .filter(([, videos]) => videos.length)
             .map(([channelId]) => channelId)
-        : scope === "all"
-          ? followings.map((c) => c.channelId)
-          : followings.map((c) => c.channelId).filter((id) => selected.has(id));
+        : customPick
+          ? [...forced.keys()]
+          : scope === "all"
+            ? followings.map((c) => c.channelId)
+            : followings.map((c) => c.channelId).filter((id) => selected.has(id));
     if (!initial.length) {
-      setProgress("가져올 채널을 선택해 주세요.");
+      setProgress(customPick ? "가져올 다시보기를 골라 주세요." : "가져올 채널을 선택해 주세요.");
       return;
     }
     // 전체 범위면 화면과 맞도록 선택 표시도 채운다(무엇을 처리 중인지 보이게).
-    if (!newOnly && !backfillStats && scope === "all") {
+    if (!newOnly && !backfillStats && !customPick && scope === "all") {
       for (const id of initial) selected.add(id);
     }
     if (newOnly || backfillStats) {
@@ -11129,7 +11180,9 @@
           ? [...(backfillVideosByChannel.get(channelId) || [])]
           : newOnly
             ? [...(newVodByChannel.get(channelId) || [])]
-            : await fetchRecentVideos(channelId, perChannel);
+            : forced?.has(channelId)
+              ? [...forced.get(channelId)]
+              : await fetchRecentVideos(channelId, perChannel);
         if (cancelRequested) break;
         const historyRevision = Number(historyRevisions[channelId]) || 0;
         const historyMatcher = backfillStats
@@ -11320,8 +11373,8 @@
         channelsDone += 1;
         doneChannels.add(channelId);
         activeChannelId = "";
-        // 도는 동안 새로 고른 채널을 큐 뒤에 붙인다.
-        if (!newOnly && !backfillStats) {
+        // 도는 동안 새로 고른 채널을 큐 뒤에 붙인다(다시보기를 정해 둔 실행은 그것만).
+        if (!newOnly && !backfillStats && !forced) {
           for (const id of selected) {
             if (handled.has(id) || queue.includes(id)) continue;
             queue.push(id);
@@ -11348,6 +11401,9 @@
       $("crcBackfillVodStats").disabled = false;
       setHidden("crcCancel", true);
       setProgressBar(null);
+      // 직접 고르기 목록: 방금 가져온 다시보기를 '가져옴'으로 바꾸고 고른 것에서 뺀다.
+      replayPicker?.setImported(imported);
+      updateStartLabel();
       const spent = formatDuration((Date.now() - startedAt) / 1000);
       const backfillRetryCount = Math.max(0, vodsDone - vodStatsSaved);
       const completion = backfillStats
