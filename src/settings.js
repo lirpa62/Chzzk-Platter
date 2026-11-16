@@ -30,6 +30,7 @@
     "cheeseChatRecapPromptPicks",
     "cheeseChatRecapWordSort",
     "cheeseChatRecapWordType",
+    "cheeseChatArchiveFontScale", // 내 채팅 보관함 채팅 글자 크기(0.8~1.6)
     "chatRecapNewVodBadge",
     // 새 다시보기 확인 대상 기간(3·7일 또는 기간 없음=0).
     "chatRecapNewVodRecentDays",
@@ -1158,6 +1159,16 @@
   // 채팅 리캡을 새 탭으로 연다.
   document.getElementById("openChatRecap")?.addEventListener("click", () => {
     const url = chrome.runtime.getURL("chatRecap.html");
+    if (chrome.tabs?.create) {
+      chrome.tabs.create({ url });
+      return;
+    }
+    window.open(url, "_blank", "noopener");
+  });
+
+  // 내 채팅 보관함을 새 탭으로 연다.
+  document.getElementById("openChatArchive")?.addEventListener("click", () => {
+    const url = chrome.runtime.getURL("chatArchive.html");
     if (chrome.tabs?.create) {
       chrome.tabs.create({ url });
       return;
@@ -11169,6 +11180,7 @@
     "cheeseChatRecapPodiumAchievements",
     "cheeseWatchTimeDays",
     "cheeseWatchTimeChannels",
+    "cheeseChatArchiveStars", // 내 채팅 보관함 별표(사용자가 모은 것)
   ]);
   const CHAT_RECAP_FULL_DATA_KEY_PATTERN =
     /^(?:chatRecap:[0-9a-f]{32}:[0-9a-f]{32}:\d{4}-\d{2}(?::part:\d+)?|chatRecapCatalog:[0-9a-f]{32}|chatRecapVodChatStatsV1:[0-9a-f]{32}:[0-9a-f]{32}|cheeseVodTitleChangesV1:\d+|cheeseWatchTime:\d{4}-\d{2}-\d{2})$/i;
@@ -11334,6 +11346,11 @@
     if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly" ||
         key === "cheeseMultiviewKeepMainOnSwap" || key === "cheeseSidebarScheduleHighlight") {
       return typeof value === "boolean" ? value : undefined;
+    }
+    if (key === "cheeseChatArchiveFontScale") {
+      return typeof value === "number" && Number.isFinite(value) && value >= 0.8 && value <= 1.6
+        ? Math.round(value * 10) / 10
+        : undefined;
     }
     if (key === "cheeseFollowMoreBarPosition") {
       return ["top", "bottom", "both"].includes(value) ? value : undefined;

@@ -523,6 +523,7 @@
     // 멀티뷰는 머리의 '멀티뷰 열기'(아이콘) 버튼을 대신 누른다(시크릿 창 처리도 그 버튼이 한다).
     ["multiview", "#openMultiviewButton"],
     ["chat", "#openChatRecap"],
+    ["chat", "#openChatArchive"],
     ["logpower", "#openLogStats"],
     ["player", "#openWatchTime"],
     ["playlist", "#openPlaylist"],

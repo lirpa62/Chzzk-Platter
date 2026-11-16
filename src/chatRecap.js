@@ -23,6 +23,19 @@
   const API_BASE = "https://api.chzzk.naver.com";
   const API_CHANNELS = `${API_BASE}/service/v1/channels`;
   const HASH_RE = /^[0-9a-f]{32}$/i;
+  // 내 채팅 보관함(chatArchive.html)이 이 페이지를 창(iframe)으로 띄워 가져오기 모달만 쓴다.
+  //   ?embed=vod(다시보기에서 가져오기)|donation(후원·구독 내역), &channel=<id> 면 그 채널을 골라 둔다.
+  //   가져오기 코드를 한 곳에만 두려는 것이다. 이때는 통계를 읽거나 그리지 않는다.
+  //   ?embed=worker 는 화면 없이 보관함의 채널 전용 가져오기 모달이 보낸 명령만 돌리고 진행을 알려 준다.
+  const EMBED_PARAMS = new URLSearchParams(location.search);
+  const EMBED =
+    window.parent !== window && ["vod", "donation", "worker"].includes(EMBED_PARAMS.get("embed"))
+      ? EMBED_PARAMS.get("embed")
+      : "";
+  const EMBED_CHANNEL = HASH_RE.test(EMBED_PARAMS.get("channel") || "")
+    ? EMBED_PARAMS.get("channel").toLowerCase()
+    : "";
+  if (EMBED) document.documentElement.classList.add("crc-embed");
   const DAY_MS = 24 * 60 * 60 * 1000;
   const DAY_NAMES = ["일", "월", "화", "수", "목", "금", "토"];
   const WORD_TOP = 30;
@@ -8552,6 +8565,11 @@
     await loadChannelColors();
     await loadPodiumAchievements(accountId);
     await loadEmojiMap(accountId);
+    if (EMBED) {
+      // 보관함 창: 가져오기에 필요한 계정·이모티콘 사전까지만 준비한다.
+      displayedAccountId = accountId;
+      return;
+    }
     // 구독 목록은 잠금 판정과 요약 카드가 함께 쓴다. 따로 두 번 요청하지 않는다.
     const subscribed = fetchSubscribedChannels();
     // 만료(과거) 구독은 후원·구독 섹션의 '구독한 채널 개월 수'에만 쓴다 → 병렬로.
@@ -10766,7 +10784,7 @@
   const isCustomVodPick = () => $("crcVodLimit")?.dataset.value === "custom";
   let replayPicker = null;
   let replayPickerChannels = "";
-  // 직접 고르기에서 채널별로 정한 다시보기. 있으면 목록을 받지 않는다.
+  // 보관함 채널 가져오기(embed=worker)나 직접 고르기에서 채널별로 정한 다시보기. 있으면 목록을 받지 않는다.
   let forcedVideosByChannel = null;
 
   function updateStartLabel() {
@@ -10844,7 +10862,17 @@
     });
   }
 
+  // 보관함 채널 전용 가져오기(embed=worker)에 진행을 알린다.
+  let workerPhase = "";
+  function postWorker(message) {
+    if (EMBED !== "worker") return;
+    try {
+      window.parent.postMessage({ source: "cheese-chat-recap-embed", ...message }, location.origin);
+    } catch {}
+  }
+
   function setProgress(text) {
+    if (workerPhase === "vod" && text) postWorker({ type: "progress", phase: "vod", text });
     const el = $("crcProgress");
     el.hidden = !text;
     el.textContent = text || "";
@@ -10998,6 +11026,7 @@
   }
 
   function setProgressBar(ratio, channel) {
+    if (workerPhase === "vod" && ratio != null) postWorker({ type: "progress", phase: "vod", ratio });
     const bar = $("crcProgressBar");
     const fill = $("crcProgressFill");
     const handle = $("crcProgressHandle");
@@ -11073,12 +11102,12 @@
         return;
       }
     }
-    // 채널별로 정해 둔 다시보기는 이번 한 번만 쓴다.
+    // 채널별로 정해 둔 다시보기(보관함 채널 가져오기가 넘긴 것)는 이번 한 번만 쓴다.
     let forced = forcedVideosByChannel;
     forcedVideosByChannel = null;
     // 직접 고르기: 고른 다시보기가 있는 채널만, 고른 다시보기만 읽는다(범위·개수 대신).
     const customPick =
-      !newOnly && !backfillStats && isCustomVodPick();
+      !newOnly && !backfillStats && EMBED !== "worker" && isCustomVodPick();
     if (customPick) forced = replayPicker?.selection() || new Map();
     const initial = backfillStats
       ? [...backfillVideosByChannel.keys()]
@@ -11433,6 +11462,7 @@
   // 후원은 월 단위 API로 최근 N개월을 돌고, 구독권과 함께 모든 페이지를 읽는다.
   // 후원 모달 전용 진행 표시(채널 선택 모달과 섞이지 않게 따로 둔다).
   function setDonProgress(text, ratio) {
+    if (workerPhase === "donation" && text) postWorker({ type: "progress", phase: "donation", text, ratio });
     setText("crcDonProgress", text || "");
     const fill = $("crcDonFill");
     if (fill && Number.isFinite(ratio)) {
@@ -11448,6 +11478,7 @@
     btn.textContent = mode === "done" ? "완료" : "가져오기";
   }
 
+  let donationChannelFilter = "";
   async function runDonationImport() {
     if (importing) return;
     const accountId = await currentAccountId();
@@ -11483,6 +11514,8 @@
       setDonProgress("팔로잉 목록을 불러오지 못해 전체를 가져옵니다.", 0.05);
     }
     const keep = (channelId) => {
+      // 보관함 채널 전용 가져오기: 결제 내역에 채널별 조회가 없어 전체를 읽고 이 채널 것만 저장한다.
+      if (donationChannelFilter) return channelId === donationChannelFilter;
       if (!followSet) return true;
       if (followSet.has(channelId)) return true;
       skipped += 1;
@@ -13190,6 +13223,10 @@
       el.style.color = readableInk(colorFor(el.dataset.inkFor), nowDark);
     }
   });
+  // 내 채팅 보관함(채널별 채팅 목록)을 새 탭으로 연다.
+  $("crcArchive")?.addEventListener("click", () => {
+    window.open(chrome.runtime.getURL("chatArchive.html"), "_blank", "noopener");
+  });
   $("crcRefresh")?.addEventListener("click", (e) => {
     // 이름 조회 실패는 캐시하지 않으므로(resolveChannelInfo) 따로 비울 것이 없다.
     // 이모티콘 팩 조회는 다시 시도한다(한 번 실패하면 그대로 남는다).
@@ -13261,5 +13298,112 @@
       }
     })();
   });
+  // 보관함 창: 가져오기 모달을 바로 열고, 닫히면 보관함에 알린다(보관함이 창을 걷고 기록을 다시 읽는다).
+  // ⚠ 창을 걷으면 이 페이지도 사라져 가져오기가 끊긴다. 리캡 페이지에서는 가져오는 중에 모달을 닫아도
+  //   뒤에서 계속 돌지만, 여기서는 가져오는 동안 모달을 닫지 않고 중단을 먼저 누르게 한다.
+  function startEmbed() {
+    const modal = $(EMBED === "donation" ? "crcDonModal" : "crcModal");
+    if (!modal) return;
+    new MutationObserver(() => {
+      if (!modal.hidden) return;
+      if (importing) {
+        modal.hidden = false;
+        if (EMBED === "donation") setDonProgress("가져오는 중에는 닫을 수 없습니다. 중단을 누른 뒤 닫아 주세요.");
+        else setProgress("가져오는 중에는 닫을 수 없습니다. 중단을 누른 뒤 닫아 주세요.");
+        return;
+      }
+      try {
+        window.parent.postMessage({ source: "cheese-chat-recap-embed", type: "close" }, location.origin);
+      } catch {}
+    }).observe(modal, { attributes: true, attributeFilter: ["hidden"] });
+    if (EMBED === "donation") {
+      setHidden("crcDonModal", false);
+      setDonProgress("", 0);
+      $("crcDonStart").disabled = false;
+      setHidden("crcDonCancel", true);
+      setDonStartMode("start");
+      return;
+    }
+    openImportModal();
+    if (!EMBED_CHANNEL) return;
+    void (async () => {
+      for (let i = 0; i < 100 && !followingsLoaded; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      // 팔로우하지 않은 채널도 기록이 있으면 고를 수 있게 목록에 넣는다.
+      await ensureImportChannels([EMBED_CHANNEL]);
+      if (importing) return;
+      selected.add(EMBED_CHANNEL);
+      newVodSelectionTouched = true;
+      const radio = document.querySelector("input[name='crcScope'][value='selected']");
+      if (radio) radio.checked = true;
+      renderPickedList();
+      renderFollowList($("crcChannelSearch")?.value || "");
+    })();
+  }
+
+  // 보관함 채널 전용 가져오기: { type: "start", channel, vod, limit, donation } → 진행(progress)·끝(done).
+  let lastVodSummary = "";
+  let lastDonationSummary = "";
+  function startWorker() {
+    window.addEventListener("message", (event) => {
+      if (event.origin !== location.origin || event.source !== window.parent) return;
+      const data = event.data;
+      if (data?.source !== "cheese-chat-archive") return;
+      if (data.type === "cancel") {
+        cancelRequested = true;
+        return;
+      }
+      if (data.type !== "start" || importing || workerPhase) return;
+      const channelId = String(data.channel || "").toLowerCase();
+      if (!HASH_RE.test(channelId)) return;
+      void (async () => {
+        lastVodSummary = "";
+        lastDonationSummary = "";
+        let cancelled = false;
+        try {
+          if (data.vod) {
+            workerPhase = "vod";
+            await ensureImportChannels([channelId]);
+            selected.clear();
+            selected.add(channelId);
+            newVodSelectionTouched = true;
+            const radio = document.querySelector("input[name='crcScope'][value='selected']");
+            if (radio) radio.checked = true;
+            const limit = Number(data.limit);
+            if ($("crcVodLimit")) $("crcVodLimit").dataset.value = String([0, 3, 5, 10, 20].includes(limit) ? limit : 5);
+            // 보관함에서 직접 고른 다시보기면 그것만 읽는다.
+            const picked = Array.isArray(data.videos)
+              ? data.videos.map((no) => String(Number(no) || "")).filter((no) => no && no !== "0")
+              : [];
+            forcedVideosByChannel = picked.length ? new Map([[channelId, picked]]) : null;
+            await runImport();
+            lastVodSummary = $("crcProgress")?.textContent || "";
+            cancelled = cancelRequested;
+          }
+          if (data.donation && !cancelled) {
+            workerPhase = "donation";
+            donationChannelFilter = channelId;
+            try {
+              await runDonationImport();
+            } finally {
+              donationChannelFilter = "";
+            }
+            lastDonationSummary = $("crcDonProgress")?.textContent || "";
+            cancelled = cancelRequested;
+          }
+        } catch (error) {
+          console.warn("[치즈 플래터] 보관함 채널 가져오기 실패", error);
+        } finally {
+          workerPhase = "";
+          postWorker({ type: "done", cancelled, vod: lastVodSummary, donation: lastDonationSummary });
+        }
+      })();
+    });
+    postWorker({ type: "ready" });
+  }
+
   void refresh();
+  if (EMBED === "worker") startWorker();
+  else if (EMBED) startEmbed();
 })();

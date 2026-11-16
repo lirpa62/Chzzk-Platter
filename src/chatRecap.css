@@ -4677,6 +4677,19 @@ button.crc-multi-channel-more:focus-visible {
   background-image: url("https://ssl.pstatic.net/static/nng/glive/image/icon_official_mark.png") !important;
 }
 
+/* 내 채팅 보관함이 창(iframe)으로 띄운 가져오기 전용 화면. 모달만 보이고 뒤는 보관함이 비친다. */
+html.crc-embed,
+html.crc-embed body {
+  background: transparent !important;
+}
+html.crc-embed {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+html.crc-embed body > :not(#crcModal):not(#crcDonModal) {
+  display: none !important;
+}
+
 /* ── 머리글: 제목·버튼 한 줄, 설명은 그 아래 한 줄 ──
    버튼이 늘어 오른쪽 칸이 넓어지자 왼쪽의 설명이 좁은 칸에서 네 줄로 늘어났다 → 설명을 아래 줄 전체
    폭으로 내린다. 리캡 본문은 1020px 아래로 줄지 않고 창이 가로로 스크롤한다(.lps-shell min-width). 그래서

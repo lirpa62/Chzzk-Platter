@@ -16378,6 +16378,15 @@
     };
   }
 
+  // 내 채팅 보관함(확장 페이지)을 새 탭으로 연다. 채널을 알면 그 채널을 골라 둔 채로 연다.
+  function openChatArchivePage(channelId = "") {
+    const id = String(channelId || "").toLowerCase();
+    const url = chrome.runtime.getURL(
+      /^[0-9a-f]{32}$/.test(id) ? `chatArchive.html?channel=${id}` : "chatArchive.html",
+    );
+    window.open(url, "_blank", "noopener");
+  }
+
   async function openRecapSearchWindow(preferredChannelId = "") {
     closeRecapSearchWindow();
     let accountId = currentClipVaultAccountId();
@@ -16391,6 +16400,9 @@
         <div class="${RECAP_SEARCH_WINDOW_CLASS}-head-actions">
           <button type="button" data-recap-search-capture aria-pressed="false" aria-label="PNG로 저장할 채팅 고르기" title="PNG로 저장할 채팅 고르기">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>
+          </button>
+          <button type="button" data-recap-search-archive aria-label="내 채팅 보관함" title="내 채팅 보관함">
+            <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
           </button>
           <button type="button" data-recap-search-page aria-label="채팅 리캡 열기" title="채팅 리캡 열기">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" aria-hidden="true"><path d="M3 3v18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m7 16 4-5 4 3 5-7" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
@@ -16502,6 +16514,9 @@
     windowEl
       .querySelector("[data-recap-search-close]")
       ?.addEventListener("click", closeRecapSearchWindow);
+    windowEl
+      .querySelector("[data-recap-search-archive]")
+      ?.addEventListener("click", () => openChatArchivePage(preferredChannelId));
     windowEl
       .querySelector("[data-recap-search-page]")
       ?.addEventListener("click", () => {
@@ -16956,6 +16971,9 @@
         </button>
         <strong>내 채팅 기록</strong>
         <button type="button" data-recap-open title="채팅 리캡 열기">리캡</button>
+        <button type="button" data-recap-archive aria-label="내 채팅 보관함" title="내 채팅 보관함">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
+        </button>
         <button type="button" data-recap-search aria-label="내 채팅 기록 검색" title="기간·키워드·스트리머로 검색">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="2"/>
@@ -16979,6 +16997,9 @@
     });
     view.querySelector("[data-recap-open]")?.addEventListener("click", () => {
       window.open(chrome.runtime.getURL("chatRecap.html"), "_blank");
+    });
+    view.querySelector("[data-recap-archive]")?.addEventListener("click", () => {
+      openChatArchivePage(currentLiveChannelId());
     });
 
     const accountId = currentClipVaultAccountId();

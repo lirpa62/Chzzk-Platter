@@ -80,6 +80,7 @@ for (const key of [
   'cheeseChatHighlight',
   'cheeseDiagPillVideoOnly',
   'cheeseFollowMoreBarPosition',
+  'cheeseChatArchiveFontScale',
   'cheeseSidebarScheduleHighlight',
   'cheeseMultiviewBadgeChatHidePopupBackground',
   'cheeseMultiviewBadgeChatHidePopupBorder',
