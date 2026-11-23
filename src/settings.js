@@ -9179,7 +9179,12 @@
   const memoManageList = document.querySelector("[data-memo-manage-list]");
   const memoManageDelete = document.querySelector("[data-memo-manage-delete]");
   const memoManageClear = document.querySelector("[data-memo-manage-clear]");
+  const memoManageSave = document.querySelector("[data-memo-manage-save]");
   const memoManageRow = document.querySelector("[data-memo-manage-row]");
+  const memoTrashWrap = document.querySelector("[data-memo-trash-wrap]");
+  const memoTrashList = document.querySelector("[data-memo-trash-list]");
+  const TIMELINE_MEMO_TRASH_KEY = "cheeseTimelineMemoTrash";
+  const TimelineMemo = globalThis.CheeseTimelineMemo;
 
   const memoManageLabel = (session) => {
     const d = new Date(Number(session?.startAt) || 0);
@@ -9197,10 +9202,104 @@
     memoManageDelete.textContent = checked
       ? `선택 삭제 (${checked})`
       : "선택 삭제";
+    if (memoManageSave) {
+      memoManageSave.disabled = checked === 0;
+      memoManageSave.textContent = checked ? `선택 저장 (${checked})` : "선택 저장";
+    }
   }
+
+  async function readMemoSessions() {
+    try {
+      const d = await cachedStorageGet(TIMELINE_MEMO_STORE_KEY);
+      const raw = d?.[TIMELINE_MEMO_STORE_KEY];
+      return Array.isArray(raw) ? raw : [];
+    } catch {
+      return [];
+    }
+  }
+  // ⚠ 설정 화면 캐시(storagePrefetch)는 SETTINGS_STORAGE_KEYS 만 읽어 둔다. 휴지통은 거기 없어 캐시로 읽으면
+  //   늘 빈 목록이 돌아오고, 그 위에 새 기록을 쓰면 이미 있던 지운 메모가 사라진다 → 저장소에서 바로 읽는다.
+  async function readMemoTrash() {
+    try {
+      const d = await chrome.storage.local.get(TIMELINE_MEMO_TRASH_KEY);
+      return TimelineMemo ? TimelineMemo.normalizeTrash(d?.[TIMELINE_MEMO_TRASH_KEY]) : [];
+    } catch {
+      return [];
+    }
+  }
+  // 지우는 방송을 먼저 휴지통에 넣고 목록에서 뺀다(메모 창과 같은 휴지통, 30일).
+  async function moveMemoSessionsToTrash(keepFn, kind) {
+    const sessions = await readMemoSessions();
+    const gone = sessions.filter((x) => !keepFn(x));
+    if (!gone.length) return;
+    if (TimelineMemo) {
+      const { trash } = TimelineMemo.addToTrash(await readMemoTrash(), gone, kind);
+      await cachedStorageSet({ [TIMELINE_MEMO_TRASH_KEY]: trash });
+    }
+    await cachedStorageSet({ [TIMELINE_MEMO_STORE_KEY]: sessions.filter(keepFn) });
+  }
+
+  const memoTrashKindLabel = { one: "선택·방송 비우기", all: "전체 삭제", item: "항목 삭제" };
+  async function renderMemoTrash() {
+    if (!memoTrashList || !memoTrashWrap) return;
+    const trash = await readMemoTrash();
+    memoTrashWrap.hidden = !trash.length;
+    if (!trash.length) {
+      memoTrashList.innerHTML = "";
+      return;
+    }
+    memoTrashList.innerHTML =
+      "<ul>" +
+      trash
+        .map((entry) => {
+          const x = entry.session;
+          const name = x.channelName || `채널 ${x.channelId.slice(0, 8)}`;
+          return (
+            `<li><div class="settings-memo-trash-main">` +
+            `<span><b>${escapeHtml(name)}</b> · ${escapeHtml(memoManageLabel(x))} 방송</span>` +
+            `<small>${escapeHtml(memoTrashKindLabel[entry.kind] || "")} · ${escapeHtml(memoManageLabel({ startAt: entry.at }))} 지움 · 메모 ${x.items.length}개</small>` +
+            `</div><button type="button" data-memo-trash-restore="${escapeHtml(entry.id)}">되살리기</button></li>`
+          );
+        })
+        .join("") +
+      "</ul>";
+  }
+
+  memoTrashList?.addEventListener("click", async (event) => {
+    const button = event.target instanceof Element ? event.target.closest("[data-memo-trash-restore]") : null;
+    if (!button || !TimelineMemo) return;
+    button.disabled = true;
+    try {
+      const result = TimelineMemo.restoreFromTrash(
+        await readMemoSessions(),
+        await readMemoTrash(),
+        [button.dataset.memoTrashRestore || ""],
+      );
+      await cachedStorageSet({
+        [TIMELINE_MEMO_STORE_KEY]: result.sessions.filter((x) => x.items.length),
+        [TIMELINE_MEMO_TRASH_KEY]: result.trash,
+      });
+    } catch {}
+    void renderMemoManage();
+  });
+
+  memoManageSave?.addEventListener("click", async () => {
+    const ids = new Set(
+      [...memoManageList.querySelectorAll("input:checked")].map((i) => i.value),
+    );
+    if (!ids.size || !TimelineMemo) return;
+    const sessions = TimelineMemo.normalizeSessions(await readMemoSessions())
+      .filter((x) => ids.has(x.id))
+      .sort((a, b) => a.startAt - b.startAt);
+    TimelineMemo.download(sessions);
+  });
 
   async function renderMemoManage() {
     if (!memoManageList) return;
+    // 다시 그려도 고른 방송은 그대로 둔다(메모 창에서 쓰는 동안 목록이 바뀌어도).
+    const checkedIds = new Set(
+      [...memoManageList.querySelectorAll("input:checked")].map((i) => i.value),
+    );
     let sessions = [];
     try {
       const d = await cachedStorageGet(TIMELINE_MEMO_STORE_KEY);
@@ -9217,6 +9316,7 @@
       }
       byChannel.get(session.channelId).push(session);
     }
+    void renderMemoTrash();
     if (!byChannel.size) {
       memoManageList.innerHTML =
         '<p class="settings-memo-empty">저장된 메모가 없습니다.</p>';
@@ -9240,7 +9340,7 @@
           .sort((a, b) => (b.startAt || 0) - (a.startAt || 0))
           .map(
             (x) =>
-              `<li><label><input type="checkbox" value="${escapeHtml(String(x.id || ""))}">` +
+              `<li><label><input type="checkbox" value="${escapeHtml(String(x.id || ""))}"${checkedIds.has(String(x.id || "")) ? " checked" : ""}>` +
               `<span>${escapeHtml(memoManageLabel(x))}</span>` +
               `<small>${x.items.length}개</small></label></li>`,
           )
@@ -9264,21 +9364,18 @@
     );
     if (!ids.size) return;
     try {
-      const d = await cachedStorageGet(TIMELINE_MEMO_STORE_KEY);
-      const raw = Array.isArray(d?.[TIMELINE_MEMO_STORE_KEY])
-        ? d[TIMELINE_MEMO_STORE_KEY]
-        : [];
-      cachedStorageSet({
-        [TIMELINE_MEMO_STORE_KEY]: raw.filter((x) => !ids.has(x?.id)),
-      });
+      await moveMemoSessionsToTrash((x) => !ids.has(x?.id), "one");
     } catch {}
     void renderMemoManage();
   });
 
-  // ⚠ 전체 삭제는 되돌릴 수 없다. 한 번 더 눌러야 실행한다(메모 창과 같은 방식).
-  memoManageClear?.addEventListener("click", () => {
+  // 전체 삭제는 한 번 더 눌러야 실행한다(메모 창과 같은 방식). 지운 것은 아래 '지운 메모'에 30일 남는다.
+  //   ⚠ 확인 상태가 된 직후 0.5초 안의 클릭은 받지 않는다(더블클릭 한 번으로 지워지지 않게).
+  let memoManageClearArmedAt = 0;
+  memoManageClear?.addEventListener("click", async () => {
     if (memoManageClear.dataset.armed !== "1") {
       memoManageClear.dataset.armed = "1";
+      memoManageClearArmedAt = performance.now();
       memoManageClear.textContent = "정말 전체 삭제할까요?";
       setTimeout(() => {
         if (!memoManageClear.isConnected) return;
@@ -9287,13 +9384,22 @@
       }, 3000);
       return;
     }
+    if (performance.now() - memoManageClearArmedAt < 500) return;
     delete memoManageClear.dataset.armed;
     memoManageClear.textContent = "전체 삭제";
     try {
-      cachedStorageSet({ [TIMELINE_MEMO_STORE_KEY]: [] });
+      await moveMemoSessionsToTrash(() => false, "all");
     } catch {}
     void renderMemoManage();
   });
+
+  // 메모 창(치지직 탭)에서 쓰거나 지운 것을 바로 반영한다.
+  try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !memoManageRow) return;
+      if (changes[TIMELINE_MEMO_STORE_KEY] || changes[TIMELINE_MEMO_TRASH_KEY]) void renderMemoManage();
+    });
+  } catch {}
 
   if (memoManageRow) void renderMemoManage();
 
@@ -11171,6 +11277,7 @@
     "cheesePlaylists",
     "cheeseClipVault", // 계정별 저장 이전의 레거시 보관함
     "cheeseTimelineMemoV1",
+    "cheeseTimelineMemoTrash", // 지운 메모(30일)
     "cheeseLogPowerLog",
     "cheeseLogPowerReadAt",
     "cheeseLogPowerStatsExplorerKnownIds",
@@ -11628,6 +11735,11 @@
   }
 
   function normalizeWatchTimeFullData(key, value) {
+    if (key === "cheeseTimelineMemoTrash") {
+      if (!Array.isArray(value) || !globalThis.CheeseTimelineMemo) return undefined;
+      const trash = globalThis.CheeseTimelineMemo.normalizeTrash(value);
+      return trash.length ? trash : undefined;
+    }
     if (key === "cheesePlaylists") {
       if (!value || typeof value !== "object" || Array.isArray(value) ||
           value.v !== 1 || !Array.isArray(value.lists) || value.lists.length > 200 ||

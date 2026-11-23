@@ -33236,6 +33236,21 @@ html.cheese-sidebar-resizing div#layout-body {
   let memoWindowRectLoaded = false;
   let memoWindowCleanup = null;
   let memoSaveTimer = 0;
+  // 지운 메모(휴지통, 30일)와 지운 직후 되돌리기 줄. timelineMemoStore.js 참고.
+  const MEMO_TRASH_KEY = "cheeseTimelineMemoTrash";
+  const MEMO_UNDO_MS = 10000;
+  // ⚠ 비우기 확인 상태가 된 뒤 이 시간 안의 클릭은 받지 않는다. 예전에는 두 번째 클릭에 하한이 없어
+  //   더블클릭 한 번으로 방송 메모가 통째로 지워졌다.
+  const MEMO_CLEAR_GUARD_MS = 500;
+  const MEMO_CLEAR_ARM_MS = 5000;
+  let memoTrash = [];
+  let memoTrashOpen = false;
+  let memoUndo = null; // { ids, text, timer }
+  let memoClearArmed = null; // { scope, at, timer }
+  // 이 탭이 쓴 값. storage.onChanged 로 돌아온 자기 쓰기를 다른 곳(설정·다른 탭)의 변경과 가른다.
+  let memoLastSavedJson = "";
+  let memoLastTrashJson = "";
+  let memoStorageWatching = false;
 
   const memoTime = (sec) => {
     const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -33287,36 +33302,9 @@ html.cheese-sidebar-resizing div#layout-body {
     return pages;
   }
 
+  // 모양 검사는 휴지통·설정과 같이 쓰도록 timelineMemoStore.js 에 둔다.
   function normalizeMemoSession(raw) {
-    if (!raw || typeof raw !== "object") return null;
-    const channelId = String(raw.channelId || "").toLowerCase();
-    if (!/^[0-9a-f]{32}$/.test(channelId)) return null;
-    const startAt = Number(raw.startAt) || 0;
-    if (!startAt) return null;
-    const items = (Array.isArray(raw.items) ? raw.items : [])
-      .map((item) => {
-        const sec = Math.max(0, Math.round(Number(item?.sec)));
-        if (!Number.isFinite(sec)) return null;
-        return {
-          sec,
-          text: String(item?.text || "").slice(0, MEMO_TEXT_MAX),
-          at: Number(item?.at) || 0,
-        };
-      })
-      .filter(Boolean)
-      .slice(-MEMO_ITEM_MAX);
-    return {
-      id: String(raw.id || `${channelId}:${startAt}`),
-      channelId,
-      channelName: String(raw.channelName || "").slice(0, 100),
-      title: String(raw.title || "").slice(0, 200),
-      startAt,
-      offsetSec: Math.max(
-        -3600,
-        Math.min(3600, Math.round(Number(raw.offsetSec) || 0)),
-      ),
-      items,
-    };
+    return globalThis.CheeseTimelineMemo?.normalizeSession(raw) || null;
   }
 
   async function loadMemoSessions() {
@@ -33324,17 +33312,194 @@ html.cheese-sidebar-resizing div#layout-body {
     const store = chatHistoryStore();
     if (!store) return memoSessions;
     try {
-      const data = await store.get(MEMO_STORE_KEY);
+      const data = await store.get([MEMO_STORE_KEY, MEMO_TRASH_KEY]);
       const raw = data?.[MEMO_STORE_KEY];
       memoSessions = (Array.isArray(raw) ? raw : [])
         .map(normalizeMemoSession)
         .filter(Boolean)
         .slice(-MEMO_SESSION_MAX);
+      memoTrash = globalThis.CheeseTimelineMemo?.normalizeTrash(data?.[MEMO_TRASH_KEY]) || [];
     } catch {
       memoSessions = [];
+      memoTrash = [];
     }
     memoLoaded = true;
+    watchMemoStorage();
     return memoSessions;
+  }
+
+  // 설정의 '저장된 메모'에서 지우거나 되살린 것, 다른 탭에서 쓴 것을 떠 있는 창에 반영한다.
+  //   ⚠ 아직 저장하지 않은 이 탭의 입력이 있으면(memoSaveTimer) 그 저장이 이긴다.
+  function watchMemoStorage() {
+    if (memoStorageWatching) return;
+    memoStorageWatching = true;
+    try {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !memoLoaded) return;
+        const M = globalThis.CheeseTimelineMemo;
+        if (!M) return;
+        let changed = false;
+        const memoChange = changes[MEMO_STORE_KEY];
+        if (memoChange && !memoSaveTimer) {
+          const json = JSON.stringify(memoChange.newValue ?? []);
+          if (json !== memoLastSavedJson) {
+            memoLastSavedJson = json;
+            const next = M.normalizeSessions(memoChange.newValue);
+            // 빈 방송(지금 보는 방송을 막 연 것)은 저장하지 않으므로 이 탭 것을 그대로 둔다.
+            for (const session of memoSessions) {
+              if (!session.items.length && !next.some((x) => x.id === session.id)) next.push(session);
+            }
+            memoSessions = next;
+            changed = true;
+          }
+        }
+        const trashChange = changes[MEMO_TRASH_KEY];
+        if (trashChange) {
+          const json = JSON.stringify(trashChange.newValue ?? []);
+          if (json !== memoLastTrashJson) {
+            memoLastTrashJson = json;
+            memoTrash = M.normalizeTrash(trashChange.newValue);
+            changed = true;
+          }
+        }
+        const win = document.querySelector(`.${MEMO_WINDOW_CLASS}`);
+        if (!changed || !win) return;
+        // 입력 중이면 다시 그리지 않는다(커서가 튄다). 다음에 그릴 때 반영된다.
+        if (win.contains(document.activeElement) && document.activeElement instanceof HTMLInputElement) return;
+        if (!memoActiveSession()) memoActiveId = "";
+        void fillMemoWindow();
+      });
+    } catch {}
+  }
+
+  function saveMemoTrash() {
+    const store = chatHistoryStore();
+    if (!store) return;
+    try {
+      memoLastTrashJson = JSON.stringify(memoTrash);
+      store.set({ [MEMO_TRASH_KEY]: memoTrash });
+    } catch {}
+  }
+
+  // 지운 방송(또는 항목)을 휴지통에 넣고, 되돌리기에 쓸 기록 id 를 돌려준다.
+  function memoMoveToTrash(kind, sessions) {
+    const M = globalThis.CheeseTimelineMemo;
+    if (!M) return [];
+    const result = M.addToTrash(memoTrash, sessions, kind);
+    memoTrash = result.trash;
+    saveMemoTrash();
+    return result.ids;
+  }
+
+  function memoRestoreTrash(ids) {
+    const M = globalThis.CheeseTimelineMemo;
+    if (!M || !ids?.length) return;
+    const result = M.restoreFromTrash(memoSessions, memoTrash, ids);
+    memoSessions = result.sessions;
+    memoTrash = result.trash;
+    // 하나만 되살렸으면 그 방송을 펼쳐 보인다(다른 채널이면 이 창의 방송 목록에 없으니 그대로 둔다).
+    const context = memoContext();
+    const one = result.restored.length === 1 ? memoSessions.find((x) => x.id === result.restored[0]) : null;
+    if (one && (!context?.channelId || one.channelId === context.channelId)) memoActiveId = one.id;
+    if (!memoTrash.length) memoTrashOpen = false;
+    saveMemoSessions();
+    saveMemoTrash();
+  }
+
+  function memoUndoHtml() {
+    return memoUndo
+      ? `<div class="cheese-memo-undo" role="status"><span>${escapeHtml(memoUndo.text)}</span>` +
+          `<button type="button" data-memo-undo>되돌리기</button></div>`
+      : "";
+  }
+
+  // 지운 직후 10초 동안 창 아래에 '되돌리기'를 띄운다. 시간이 다 되면 그 줄만 뗀다(입력 중 커서가 튀지 않게).
+  function memoShowUndo(ids, text) {
+    clearTimeout(memoUndo?.timer);
+    memoUndo = null;
+    if (!ids?.length) return;
+    const undo = { ids, text, timer: 0 };
+    undo.timer = window.setTimeout(() => {
+      if (memoUndo !== undo) return;
+      memoUndo = null;
+      document.querySelector(`.${MEMO_WINDOW_CLASS} .cheese-memo-undo`)?.remove();
+    }, MEMO_UNDO_MS);
+    memoUndo = undo;
+  }
+
+  // 비우기 버튼 묶음. 확인 상태에서는 [물음][비우기][취소] 로 바꿔, 처음 누른 자리(오른쪽 끝)에 '취소'가 오게 한다.
+  function memoClearHtml() {
+    if (memoClearArmed) {
+      const all = memoClearArmed.scope === "all";
+      return (
+        `<span class="cheese-memo-clear is-confirm">` +
+        `<span class="cheese-memo-clear-ask">${all ? "전체 메모를 비울까요?" : "이 방송 메모를 비울까요?"}</span>` +
+        `<button type="button" data-memo-clear-ok>${all ? "전체 비우기" : "비우기"}</button>` +
+        `<button type="button" data-memo-clear-cancel>취소</button>` +
+        `</span>`
+      );
+    }
+    return (
+      `<span class="cheese-memo-clear">` +
+      `<button type="button" data-memo-clear="one">이 방송 비우기</button>` +
+      (memoSessions.length > 1 ? `<button type="button" data-memo-clear="all">전체 비우기</button>` : "") +
+      `</span>`
+    );
+  }
+  function memoSetClearArmed(scope) {
+    clearTimeout(memoClearArmed?.timer);
+    memoClearArmed = null;
+    if (scope) {
+      const armed = { scope, at: performance.now(), timer: 0 };
+      armed.timer = window.setTimeout(() => {
+        if (memoClearArmed === armed) memoSetClearArmed(null);
+      }, MEMO_CLEAR_ARM_MS);
+      memoClearArmed = armed;
+    }
+    const span = document.querySelector(`.${MEMO_WINDOW_CLASS} .cheese-memo-clear`);
+    if (span) span.outerHTML = memoClearHtml();
+  }
+
+  const memoTrashKindLabel = { one: "방송 비우기", all: "전체 비우기", item: "항목 삭제" };
+  function memoTrashWhen(at) {
+    const gap = Date.now() - at;
+    if (gap < 60000) return "방금";
+    if (gap < 3600000) return `${Math.floor(gap / 60000)}분 전`;
+    if (gap < 86400000) return `${Math.floor(gap / 3600000)}시간 전`;
+    const d = new Date(at);
+    return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+  function memoTrashHtml() {
+    const days = globalThis.CheeseTimelineMemo?.TRASH_DAYS || 30;
+    const rows = memoTrash.length
+      ? memoTrash
+          .map((entry) => {
+            const s = entry.session;
+            const peek = s.items
+              .slice(0, 2)
+              .map((item) => memoLine(s, item))
+              .join("\n");
+            return (
+              `<li class="cheese-memo-trash-row">` +
+              `<div class="cheese-memo-trash-main">` +
+              `<b>${escapeHtml(s.channelName || `채널 ${s.channelId.slice(0, 8)}`)}</b>` +
+              `<span>${escapeHtml(memoSessionLabel(s))} 방송</span>` +
+              `<small>${escapeHtml(memoTrashKindLabel[entry.kind] || "")} · ${escapeHtml(memoTrashWhen(entry.at))} · 메모 ${s.items.length}개</small>` +
+              `<p>${escapeHtml(peek)}${s.items.length > 2 ? " …" : ""}</p>` +
+              `</div>` +
+              `<button type="button" data-memo-restore="${escapeAttribute(entry.id)}">되살리기</button>` +
+              `</li>`
+            );
+          })
+          .join("")
+      : `<li class="cheese-memo-empty">지운 메모가 없습니다.</li>`;
+    return (
+      `<div class="cheese-memo-trash-bar">` +
+      `<button type="button" data-memo-trash>← 메모로 돌아가기</button>` +
+      `<span>지운 메모는 ${days}일 동안 보관합니다.</span>` +
+      `</div>` +
+      `<ul class="cheese-memo-list cheese-memo-trash">${rows}</ul>`
+    );
   }
 
   function saveMemoSessions() {
@@ -33348,6 +33513,7 @@ html.cheese-sidebar-resizing div#layout-body {
         const keep = memoSessions
           .filter((s) => s.items.length)
           .slice(-MEMO_SESSION_MAX);
+        memoLastSavedJson = JSON.stringify(keep);
         store.set({ [MEMO_STORE_KEY]: keep });
       } catch {}
     }, 400);
@@ -33499,6 +33665,11 @@ html.cheese-sidebar-resizing div#layout-body {
 
   function closeMemoWindow() {
     memoPickerOpen = false; // 다음에 열 때 목록이 펼쳐진 채로 뜨지 않게
+    memoTrashOpen = false;
+    clearTimeout(memoClearArmed?.timer);
+    memoClearArmed = null;
+    clearTimeout(memoUndo?.timer);
+    memoUndo = null;
     memoWindowCleanup?.();
     memoWindowCleanup = null;
     document.querySelector(`.${MEMO_WINDOW_CLASS}`)?.remove();
@@ -33583,15 +33754,33 @@ html.cheese-sidebar-resizing div#layout-body {
         `</div>`
       : "";
 
-    win.innerHTML =
+    // 지운 메모(휴지통) 버튼: 지운 것이 있을 때만 머리에 둔다.
+    const trashButton =
+      memoTrash.length || memoTrashOpen
+        ? `<button type="button" data-memo-trash class="cheese-memo-trash-toggle${memoTrashOpen ? " is-active" : ""}" ` +
+          `aria-pressed="${memoTrashOpen ? "true" : "false"}" title="지운 메모 (${memoTrash.length}개)" aria-label="지운 메모">` +
+          `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>` +
+          `${memoTrash.length ? `<small>${memoTrash.length}</small>` : ""}</button>`
+        : "";
+    const head =
       `<div class="cheese-memo-head">` +
       `<strong>타임라인 메모</strong>` +
-      `<span class="cheese-memo-sub">${escapeHtml(session?.channelName || "")}${
-        session ? ` · ${memoSessionLabel(session)}` : ""
+      `<span class="cheese-memo-sub">${
+        memoTrashOpen
+          ? "지운 메모"
+          : `${escapeHtml(session?.channelName || "")}${session ? ` · ${memoSessionLabel(session)}` : ""}`
       }</span>` +
-      picker +
+      (memoTrashOpen ? "" : picker) +
+      trashButton +
       `<button type="button" data-memo-close aria-label="닫기">✕</button>` +
-      `</div>` +
+      `</div>`;
+    if (memoTrashOpen) {
+      win.innerHTML = head + memoTrashHtml() + memoUndoHtml();
+      return;
+    }
+
+    win.innerHTML =
+      head +
       (session
         ? `<div class="cheese-memo-tools">` +
           `<button type="button" data-memo-add${canAdd ? "" : " disabled"}>지금 시각 추가</button>` +
@@ -33607,17 +33796,14 @@ html.cheese-sidebar-resizing div#layout-body {
       `<ul class="cheese-memo-list">${rows}</ul>` +
       (pageButtons
         ? `<div class="cheese-memo-copy">${pageButtons}` +
-          `<span class="cheese-memo-clear">` +
-          `<button type="button" data-memo-clear="one">이 방송 비우기</button>` +
-          (memoSessions.length > 1
-            ? `<button type="button" data-memo-clear="all">전체 비우기</button>`
-            : "") +
-          `</span>` +
+          `<button type="button" data-memo-save title="이 방송의 메모를 txt 파일로 내려받습니다">파일로 저장</button>` +
+          memoClearHtml() +
           (over
             ? `<small class="cheese-memo-warn">5,000자를 넘는 쪽이 있습니다. 그 쪽은 한 번에 붙여넣지 못할 수 있습니다.</small>`
             : "") +
           `</div>`
-        : "");
+        : "") +
+      memoUndoHtml();
   }
 
   function bindMemoWindow(win) {
@@ -33628,6 +33814,27 @@ html.cheese-sidebar-resizing div#layout-body {
 
       if (t.closest("[data-memo-close]")) {
         closeMemoWindow();
+        return;
+      }
+      if (t.closest("[data-memo-undo]")) {
+        const ids = memoUndo?.ids || [];
+        clearTimeout(memoUndo?.timer);
+        memoUndo = null;
+        memoRestoreTrash(ids);
+        renderMemoWindow();
+        return;
+      }
+      if (t.closest("[data-memo-trash]")) {
+        memoTrashOpen = !memoTrashOpen;
+        memoPickerOpen = false;
+        memoSetClearArmed(null);
+        renderMemoWindow();
+        return;
+      }
+      const restore = t.closest("[data-memo-restore]");
+      if (restore) {
+        memoRestoreTrash([restore.dataset.memoRestore || ""]);
+        renderMemoWindow();
         return;
       }
       if (t.closest("[data-memo-picker]")) {
@@ -33684,7 +33891,12 @@ html.cheese-sidebar-resizing div#layout-body {
       }
       const del = t.closest("[data-memo-del]");
       if (del && session) {
-        session.items.splice(Number(del.dataset.memoDel), 1);
+        const [removed] = session.items.splice(Number(del.dataset.memoDel), 1);
+        if (removed) {
+          const ids = memoMoveToTrash("item", [{ ...session, items: [removed] }]);
+          const count = memoTrash.find((e) => e.id === ids[0])?.session.items.length || 1;
+          memoShowUndo(ids, `메모 ${count}개를 지웠습니다.`);
+        }
         saveMemoSessions();
         renderMemoWindow();
         return;
@@ -33697,33 +33909,45 @@ html.cheese-sidebar-resizing div#layout-body {
         }
         return;
       }
-      // ⚠ 비우기는 되돌릴 수 없다. 한 번 더 눌러 확인하게 한다(모달 없이).
+      // 비우기: 확인 줄을 거친다(모달 없이). 지운 것은 휴지통에 30일 남고, 10초 동안 바로 되돌릴 수 있다.
       const clear = t.closest("[data-memo-clear]");
       if (clear) {
-        const scope = clear.dataset.memoClear;
-        if (clear.dataset.armed !== "1") {
-          win
-            .querySelectorAll("[data-memo-clear]")
-            .forEach((b) => delete b.dataset.armed);
-          clear.dataset.armed = "1";
-          clear.textContent =
-            scope === "all" ? "정말 전체 비울까요?" : "정말 비울까요?";
-          setTimeout(() => {
-            if (clear.isConnected && clear.dataset.armed === "1") {
-              renderMemoWindow(); // 3초 안에 안 누르면 되돌린다
-            }
-          }, 3000);
-          return;
-        }
-        if (scope === "all") {
+        memoSetClearArmed(clear.dataset.memoClear === "all" ? "all" : "one");
+        return;
+      }
+      if (t.closest("[data-memo-clear-cancel]")) {
+        memoSetClearArmed(null);
+        return;
+      }
+      if (t.closest("[data-memo-clear-ok]")) {
+        const armed = memoClearArmed;
+        // 더블클릭의 두 번째 클릭(확인 상태가 된 직후)은 받지 않는다.
+        if (!armed || performance.now() - armed.at < MEMO_CLEAR_GUARD_MS) return;
+        memoSetClearArmed(null);
+        if (armed.scope === "all") {
+          const gone = memoSessions.filter((x) => x.items.length);
+          const ids = memoMoveToTrash("all", gone);
           memoSessions = [];
           memoActiveId = "";
+          memoShowUndo(ids, `방송 ${gone.length}개의 메모를 비웠습니다.`);
         } else if (session) {
+          const ids = memoMoveToTrash("one", [session]);
           memoSessions = memoSessions.filter((x) => x.id !== session.id);
           memoActiveId = "";
+          memoShowUndo(ids, `이 방송 메모 ${session.items.length}개를 비웠습니다.`);
         }
         saveMemoSessions();
         renderMemoWindow();
+        // 지금 보는 방송은 빈 방송으로 다시 세워 곧바로 '지금 시각 추가'를 쓸 수 있게 한다.
+        void fillMemoWindow();
+        return;
+      }
+      const save = t.closest("[data-memo-save]");
+      if (save && session) {
+        if (globalThis.CheeseTimelineMemo?.download([session])) {
+          save.classList.add("is-done");
+          setTimeout(() => save.classList.remove("is-done"), 1200);
+        }
         return;
       }
       const copy = t.closest("[data-memo-copy]");

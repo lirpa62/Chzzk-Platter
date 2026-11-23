@@ -4058,6 +4058,65 @@ label.settings-memo-channel:hover {
   font-weight: 700;
 }
 
+/* 지운 타임라인 메모(30일). 되살리면 위 목록으로 돌아간다. */
+.settings-memo-trash {
+  margin-top: 12px;
+  width: 100%;
+}
+.settings-memo-trash[hidden] {
+  display: none;
+}
+.settings-memo-trash-head {
+  align-items: baseline;
+  display: flex;
+  font-size: 0.78rem;
+  gap: 8px;
+}
+.settings-memo-trash-head small {
+  color: var(--popup-muted);
+}
+.settings-memo-list [data-memo-trash-restore] {
+  background: var(--popup-soft-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  flex: none;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 9px;
+}
+.settings-memo-list [data-memo-trash-restore]:hover {
+  border-color: var(--popup-brand);
+}
+[data-memo-trash-list] li {
+  align-items: center;
+  border-radius: 4px;
+  display: flex;
+  gap: 8px;
+  padding: 5px 6px;
+}
+[data-memo-trash-list] li + li {
+  border-top: 1px solid var(--popup-border);
+}
+.settings-memo-trash-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  font-size: 0.75rem;
+  gap: 1px;
+  min-width: 0;
+}
+.settings-memo-trash-main span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-memo-list .settings-memo-trash-main small {
+  color: var(--popup-muted);
+  margin-left: 0;
+}
+
 /* 제외할 봇 목록. 기존 메모 관리 UI 와 같은 토큰을 쓴다. */
 .settings-bot-input {
   display: flex;

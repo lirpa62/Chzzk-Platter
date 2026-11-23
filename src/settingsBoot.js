@@ -22,6 +22,7 @@
     "src/playlistStore.js",
     "src/newsToast.js",
     "src/chatHighlight.js",
+    "src/timelineMemoStore.js",
     "src/diagnostics.js",
     "src/settingsDiagnostics.js",
     "src/settings.js",

@@ -18523,11 +18523,28 @@ html.theme_dark .cheese-memo-window {
 .cheese-memo-copy button.is-over {
   border-color: var(--memo-danger);
 }
-/* 비우기: 한 번 더 눌러야 실행된다(되돌릴 수 없어서). */
+/* 비우기: 확인 줄을 거친다. 지운 것은 휴지통(지운 메모)에 30일 남고 바로 되돌릴 수도 있다. */
 .cheese-memo-clear {
+  align-items: center;
   display: inline-flex;
   gap: 6px;
   margin-left: auto;
+}
+.cheese-memo-clear-ask {
+  color: var(--memo-text);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cheese-memo-window .cheese-memo-clear [data-memo-clear-ok] {
+  background: var(--memo-danger);
+  border-color: var(--memo-danger);
+  color: #fff;
+  font-weight: 700;
+}
+.cheese-memo-window .cheese-memo-clear [data-memo-clear-ok]:hover {
+  color: #fff;
+  filter: brightness(1.08);
 }
 .cheese-memo-clear button {
   background: none;
@@ -18542,16 +18559,158 @@ html.theme_dark .cheese-memo-window {
   border-color: var(--memo-danger);
   color: var(--memo-danger);
 }
-.cheese-memo-clear button[data-armed="1"] {
-  background: var(--memo-danger);
-  border-color: var(--memo-danger);
-  color: #fff;
-  font-weight: 700;
-}
 .cheese-memo-warn {
   color: var(--memo-danger);
   flex: 1 0 100%;
   font-size: 11px;
+}
+
+/* 파일로 저장: 쪽 복사 버튼과 같은 모양, 눌렀을 때만 강조. */
+.cheese-memo-copy [data-memo-save] {
+  font-weight: 600;
+}
+
+/* 지운 직후 되돌리기 줄(10초). 창 아래에 떠서 목록 칸 배치를 바꾸지 않는다. */
+.cheese-memo-undo {
+  align-items: center;
+  background: var(--memo-text);
+  border-radius: 8px;
+  bottom: 52px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 25%);
+  color: var(--memo-bg);
+  display: flex;
+  font-size: 12px;
+  gap: 10px;
+  left: 12px;
+  padding: 8px 8px 8px 12px;
+  position: absolute;
+  right: 12px;
+  z-index: 4;
+}
+.cheese-memo-undo span {
+  flex: 1;
+  min-width: 0;
+}
+.cheese-memo-undo button {
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  color: var(--memo-accent);
+  cursor: pointer;
+  flex: none;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 8px;
+}
+.cheese-memo-undo button:hover {
+  background: rgb(127 127 127 / 18%);
+}
+.theme_dark .cheese-memo-undo button,
+html.theme_dark .cheese-memo-undo button {
+  color: #00a33b;
+}
+
+/* 머리의 지운 메모(휴지통) 버튼. */
+.cheese-memo-head .cheese-memo-trash-toggle {
+  align-items: center;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--memo-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+  padding: 4px 6px;
+}
+.cheese-memo-head .cheese-memo-trash-toggle small {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.cheese-memo-head .cheese-memo-trash-toggle:hover,
+.cheese-memo-head .cheese-memo-trash-toggle.is-active {
+  background: var(--memo-surface);
+  color: var(--memo-text);
+}
+.cheese-memo-head .cheese-memo-trash-toggle.is-active {
+  border-color: var(--memo-border);
+}
+
+/* 지운 메모 보기. */
+.cheese-memo-trash-bar {
+  align-items: center;
+  border-bottom: 1px solid var(--memo-border);
+  color: var(--memo-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 11px;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.cheese-memo-trash-bar button {
+  background: var(--memo-surface);
+  border: 1px solid var(--memo-border);
+  border-radius: 6px;
+  color: var(--memo-text);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 9px;
+}
+.cheese-memo-trash-bar button:hover {
+  border-color: var(--memo-accent);
+}
+.cheese-memo-list.cheese-memo-trash li.cheese-memo-trash-row {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--memo-border);
+  border-radius: 0;
+  gap: 10px;
+  padding: 8px 6px;
+}
+.cheese-memo-list.cheese-memo-trash li.cheese-memo-trash-row:last-child {
+  border-bottom: 0;
+}
+.cheese-memo-trash-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.cheese-memo-trash-main b {
+  font-size: 12px;
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cheese-memo-trash-main span {
+  font-size: 12px;
+}
+.cheese-memo-trash-main small {
+  color: var(--memo-muted);
+  font-size: 11px;
+}
+.cheese-memo-trash-main p {
+  color: var(--memo-muted);
+  font-size: 11px;
+  line-height: 1.45;
+  margin: 2px 0 0;
+  overflow: hidden;
+  white-space: pre-line;
+  word-break: break-all;
+}
+.cheese-memo-list.cheese-memo-trash [data-memo-restore] {
+  background: var(--memo-accent);
+  border: 0;
+  border-radius: 6px;
+  color: var(--memo-accent-text);
+  cursor: pointer;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
 }
 
 /* ── 구간 요약 · 방장·매니저 채팅 패널 ──────────────────────────────────── */
