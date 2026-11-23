@@ -84,12 +84,12 @@ check(L.normalizeRecord({ c: A, at: t0, n: "<b>", title: { from: "a", to: "b" },
 console.log("토스트 카드");
 const e1 = L.toastEntry(both[0], { title: true, category: true });
 check(e1.id === `livechg:${id}` && e1.rev === 3 && e1.label === "방송 변경" && e1.title === "🔄 가상a · 방제·카테고리 변경" &&
-  e1.body === "방제 가짜 방송 → 가짜 방송 2부!\n카테고리 게임 → 토크" && e1.url === `https://chzzk.naver.com/live/${A}` && e1.fullBody,
+  e1.body === "[방제] 가짜 방송 → 가짜 방송 2부!\n[카테고리] 게임 → 토크" && e1.url === `https://chzzk.naver.com/live/${A}` && e1.fullBody,
   "방제·카테고리 둘 다면 두 줄, 같은 기록은 같은 id(rev = 바뀐 횟수)");
 const e2 = L.toastEntry(both[0], { title: true, category: false });
-check(e2.label === "방송 변경 · 방제" && e2.title === "✏️ 가상a · 방제 변경" && e2.body === "가짜 방송 → 가짜 방송 2부!", "켠 종류만 싣는다");
+check(e2.label === "방송 변경 · 방제" && e2.title === "✏️ 가상a · 방제 변경" && e2.body === "[방제] 가짜 방송 → 가짜 방송 2부!", "켠 종류만 싣는다");
 check(L.toastEntry({ ...both[0], title: undefined }, { title: true, category: false }) === null, "실을 것이 없으면 null(카드를 거둔다)");
-check(L.toastEntry({ ...both[0], category: { from: "", to: "토크" } }, { title: false, category: true }).body === "카테고리 없음 → 토크", "빈 카테고리는 '카테고리 없음'");
+check(L.toastEntry({ ...both[0], category: { from: "", to: "토크" } }, { title: false, category: true }).body === "[카테고리] 카테고리 없음 → 토크", "빈 카테고리는 '카테고리 없음'");
 
 console.log("대상");
 const followings = [{ channelId: A, notification: true }, { channelId: B }, { channelId: C }];

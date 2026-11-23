@@ -180,7 +180,8 @@
     const word = { title: "방제", category: "카테고리" };
     const icon = { title: "✏️", category: "🏷️" };
     const show = (value, f) => (value ? clip(value, 60) : f === "category" ? "카테고리 없음" : "(빈 방제)");
-    const line = (f) => `${fields.length > 1 ? `${word[f]} ` : ""}${show(record[f].from, f)} → ${show(record[f].to, f)}`;
+    // 본문은 늘 [방제]·[카테고리] 꼬리표로 시작한다. 방제 글자에 카테고리 이름이 섞여 있으면 어느 쪽인지 헷갈렸다.
+    const line = (f) => `[${word[f]}] ${show(record[f].from, f)} → ${show(record[f].to, f)}`;
     const image = record.img ? `${record.img}${record.img.includes("?") ? "&" : "?"}type=f120_120_na` : "";
     return {
       id: `livechg:${record.id}`,

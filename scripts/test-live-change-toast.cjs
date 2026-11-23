@@ -132,19 +132,19 @@ const deadline = setTimeout(() => { console.log("  FAIL 시간 초과"); browser
 
     await step([L(A, "가짜 방송 2부", "게임"), L(B, "남의 방송 바뀜", "토크", "가상둘")]);
     let c = await cards();
-    ok(c.length === 1 && c[0].label === "방송 변경 · 방제" && c[0].title === "✏️ 가상채널 · 방제 변경" && c[0].body === "가짜 방송 → 가짜 방송 2부",
+    ok(c.length === 1 && c[0].label === "방송 변경 · 방제" && c[0].title === "✏️ 가상채널 · 방제 변경" && c[0].body === "[방제] 가짜 방송 → 가짜 방송 2부",
       `방제가 바뀌면 카드(대상 아닌 채널은 알리지 않는다) ${JSON.stringify(c)}`);
     ok((await records()).length === 1, "기록도 하나 남는다");
 
     await step([L(A, "가짜 방송 2부!", "게임")]);
     c = await cards();
-    ok(c.length === 1 && c[0].body === "가짜 방송 → 가짜 방송 2부!", `5분 안에 또 고치면 같은 카드를 고쳐 쓴다 ${JSON.stringify(c)}`);
+    ok(c.length === 1 && c[0].body === "[방제] 가짜 방송 → 가짜 방송 2부!", `5분 안에 또 고치면 같은 카드를 고쳐 쓴다 ${JSON.stringify(c)}`);
     const rec = (await records())[0];
     ok(rec?.steps?.length === 2 && rec.title.from === "가짜 방송", "기록도 한 줄(처음 → 마지막), 고친 차례는 steps");
 
     await step([L(A, "가짜 방송 2부!", "토크")]);
     c = await cards();
-    ok(c.length === 1 && c[0].label === "방송 변경" && c[0].body === "방제 가짜 방송 → 가짜 방송 2부!\n카테고리 게임 → 토크",
+    ok(c.length === 1 && c[0].label === "방송 변경" && c[0].body === "[방제] 가짜 방송 → 가짜 방송 2부!\n[카테고리] 게임 → 토크",
       `카테고리도 바뀌면 같은 카드에 두 줄 ${JSON.stringify(c)}`);
     const shot = await command("Page.captureScreenshot", { format: "png" });
     fs.writeFileSync(path.join(dir, "live-change-toast.png"), Buffer.from(shot.data, "base64"));
