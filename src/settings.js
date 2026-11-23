@@ -1389,6 +1389,10 @@
     // 채팅 자동 복구와 복구 알림(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "chatAutoRecover",
     "chatAutoRecoverNotice",
+    // 채널 메모와 하위 두 가지(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
+    "channelMemo",
+    "channelMemoFollowLog",
+    "channelMemoLists",
     "sbFollowFavEnabled",
     "sbFollowGroupEnabled",
     // 즐겨찾기 버튼을 둘 페이지. 부모를 켜면 네 곳 모두가 기본이다.
@@ -9426,6 +9430,141 @@
 
   if (memoManageRow) void renderMemoManage();
 
+  // ── 저장된 채널 메모(channelMemo.js) ───────────────────────────────────────
+  // ⚠ 설정 캐시(storagePrefetch)는 SETTINGS_STORAGE_KEYS 만 읽어 둔다. 채널 메모 키는 거기 없어 저장소에서 바로 읽는다.
+  //   지우면 10초 동안 되돌릴 수 있다(지운 순간의 값을 들고 있다가 그대로 다시 쓴다).
+  const cmemoRow = document.querySelector("[data-cmemo-manage-row]");
+  const cmemoList = document.querySelector("[data-cmemo-manage-list]");
+  const cmemoSearch = document.querySelector("[data-cmemo-manage-search]");
+  const cmemoDelete = document.querySelector("[data-cmemo-manage-delete]");
+  const cmemoUndo = document.querySelector("[data-cmemo-manage-undo]");
+  const ChannelMemo = globalThis.CheeseChannelMemo;
+  let cmemoUndoState = null; // { before, timer }
+  let cmemoArmedAt = 0;
+
+  async function readChannelMemo() {
+    try {
+      const d = await chrome.storage.local.get(ChannelMemo.KEY);
+      return ChannelMemo.normalize(d?.[ChannelMemo.KEY]);
+    } catch {
+      return ChannelMemo.normalize(null);
+    }
+  }
+  function syncCmemoButtons() {
+    if (!cmemoDelete) return;
+    const checked = cmemoList ? cmemoList.querySelectorAll("input:checked").length : 0;
+    if (cmemoDelete.dataset.armed === "1" && !checked) {
+      delete cmemoDelete.dataset.armed;
+    }
+    cmemoDelete.disabled = checked === 0;
+    if (cmemoDelete.dataset.armed !== "1") {
+      cmemoDelete.textContent = checked ? `선택 삭제 (${checked})` : "선택 삭제";
+    }
+  }
+  async function renderCmemoManage() {
+    if (!cmemoList || !ChannelMemo) return;
+    const checkedIds = new Set([...cmemoList.querySelectorAll("input:checked")].map((i) => i.value));
+    const memo = await readChannelMemo();
+    const query = String(cmemoSearch?.value || "").trim().toLowerCase();
+    const rows = Object.entries(memo.channels)
+      .map(([id, e]) => ({ id, e, at: Math.max(e.u || 0, e.f.length ? e.f[e.f.length - 1].at : 0) }))
+      .filter(({ e }) => !query || `${e.n}\n${e.text}\n${e.f.map((x) => x.via || "").join("\n")}`.toLowerCase().includes(query))
+      .sort((a, b) => b.at - a.at);
+    if (!rows.length) {
+      cmemoList.innerHTML = `<p class="settings-memo-empty">${query ? "찾는 채널 메모가 없습니다." : "저장된 채널 메모가 없습니다."}</p>`;
+      syncCmemoButtons();
+      return;
+    }
+    cmemoList.innerHTML =
+      "<ul>" +
+      rows
+        .map(({ id, e }) => {
+          const last = e.f[e.f.length - 1];
+          const text = e.text.trim().replace(/\s+/g, " ");
+          return (
+            `<li><label class="settings-cmemo-item">` +
+            `<input type="checkbox" value="${escapeHtml(id)}"${checkedIds.has(id) ? " checked" : ""}>` +
+            (e.img ? `<img src="${escapeHtml(e.img)}?type=f60_60_na" alt="" loading="lazy">` : `<span class="settings-cmemo-noimg"></span>`) +
+            `<span class="settings-cmemo-main">` +
+            `<a href="https://chzzk.naver.com/${escapeHtml(id)}" target="_blank" rel="noopener">${escapeHtml(e.n || `채널 ${id.slice(0, 8)}`)}</a>` +
+            (text ? `<span class="settings-cmemo-text">${escapeHtml(text)}</span>` : "") +
+            (last
+              ? `<small class="${last.on ? "" : "is-off"}">${escapeHtml(`${ChannelMemo.dateText(last.at)} ${ChannelMemo.eventText(last)}`)}</small>`
+              : "") +
+            `</span></label></li>`
+          );
+        })
+        .join("") +
+      "</ul>";
+    syncCmemoButtons();
+  }
+  function showCmemoUndo(before, count) {
+    if (!cmemoUndo) return;
+    clearTimeout(cmemoUndoState?.timer);
+    cmemoUndoState = {
+      before,
+      timer: setTimeout(() => {
+        cmemoUndoState = null;
+        cmemoUndo.hidden = true;
+      }, 10000),
+    };
+    cmemoUndo.querySelector("span").textContent = `채널 ${count}개의 메모를 지웠습니다.`;
+    cmemoUndo.hidden = false;
+  }
+  cmemoList?.addEventListener("change", () => {
+    if (cmemoDelete) {
+      delete cmemoDelete.dataset.armed;
+    }
+    syncCmemoButtons();
+  });
+  cmemoSearch?.addEventListener("input", () => void renderCmemoManage());
+  // 한 번 더 눌러야 지운다. 확인 상태 직후 0.5초 안의 클릭은 받지 않는다(더블클릭 한 번으로 지워지지 않게).
+  cmemoDelete?.addEventListener("click", async () => {
+    const ids = [...cmemoList.querySelectorAll("input:checked")].map((i) => i.value);
+    if (!ids.length) return;
+    if (cmemoDelete.dataset.armed !== "1") {
+      cmemoDelete.dataset.armed = "1";
+      cmemoArmedAt = performance.now();
+      cmemoDelete.textContent = `정말 ${ids.length}개 지울까요?`;
+      setTimeout(() => {
+        if (cmemoDelete.dataset.armed !== "1") return;
+        delete cmemoDelete.dataset.armed;
+        syncCmemoButtons();
+      }, 3000);
+      return;
+    }
+    if (performance.now() - cmemoArmedAt < 500) return;
+    delete cmemoDelete.dataset.armed;
+    const memo = await readChannelMemo();
+    const before = JSON.parse(JSON.stringify(memo));
+    ids.forEach((id) => delete memo.channels[id]);
+    try {
+      await chrome.storage.local.set({ [ChannelMemo.KEY]: memo });
+    } catch {}
+    cmemoList.querySelectorAll("input:checked").forEach((i) => (i.checked = false));
+    showCmemoUndo(before, ids.length);
+    void renderCmemoManage();
+  });
+  cmemoUndo?.querySelector("button")?.addEventListener("click", async () => {
+    if (!cmemoUndoState) return;
+    // 지운 뒤 다른 채널에 새로 쓴 메모는 살리고, 지운 채널만 되돌린다.
+    const now = await readChannelMemo();
+    const merged = { v: 1, channels: { ...cmemoUndoState.before.channels, ...now.channels } };
+    clearTimeout(cmemoUndoState.timer);
+    cmemoUndoState = null;
+    cmemoUndo.hidden = true;
+    try {
+      await chrome.storage.local.set({ [ChannelMemo.KEY]: ChannelMemo.normalize(merged) });
+    } catch {}
+    void renderCmemoManage();
+  });
+  try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && cmemoRow && ChannelMemo && changes[ChannelMemo.KEY]) void renderCmemoManage();
+    });
+  } catch {}
+  if (cmemoRow && ChannelMemo) void renderCmemoManage();
+
   // ── 저장된 채팅 기록 삭제(채널 단위 / 전체) ──────────────────────────────
   // ⚠ 리캡 본문은 chatRecap:<계정>:<채널>:<월>[:part:N] 로 흩어져 있고, 카탈로그
   //   (chatRecapCatalog:<계정>)와 다시보기 통계(chatRecapVodChatStatsV1:...)가
@@ -11301,6 +11440,7 @@
     "cheeseClipVault", // 계정별 저장 이전의 레거시 보관함
     "cheeseTimelineMemoV1",
     "cheeseTimelineMemoTrash", // 지운 메모(30일)
+    "cheeseChannelMemo", // 채널 메모·팔로우 기록
     "cheeseLogPowerLog",
     "cheeseLogPowerReadAt",
     "cheeseLogPowerStatsExplorerKnownIds",
@@ -11766,6 +11906,11 @@
   }
 
   function normalizeWatchTimeFullData(key, value) {
+    if (key === "cheeseChannelMemo") {
+      if (!value || typeof value !== "object" || Array.isArray(value) || !globalThis.CheeseChannelMemo) return undefined;
+      const memo = globalThis.CheeseChannelMemo.normalize(value);
+      return Object.keys(memo.channels).length ? memo : undefined;
+    }
     if (key === "cheeseTimelineMemoTrash") {
       if (!Array.isArray(value) || !globalThis.CheeseTimelineMemo) return undefined;
       const trash = globalThis.CheeseTimelineMemo.normalizeTrash(value);

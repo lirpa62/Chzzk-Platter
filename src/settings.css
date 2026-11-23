@@ -4059,6 +4059,92 @@ label.settings-memo-channel:hover {
   font-weight: 700;
 }
 
+/* 저장된 채널 메모(채널 탭). */
+.settings-cmemo-search {
+  background: var(--popup-control-bg, transparent);
+  border: 1px solid var(--popup-border);
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  font-size: 0.75rem;
+  margin-top: 8px;
+  padding: 6px 9px;
+  width: 100%;
+}
+.settings-cmemo-list {
+  max-height: 280px;
+}
+.settings-memo-list li label.settings-cmemo-item {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px;
+}
+.settings-cmemo-item input {
+  flex: none;
+  margin: 3px 0 0;
+}
+.settings-cmemo-item img,
+.settings-cmemo-noimg {
+  background: var(--popup-soft-bg);
+  border-radius: 50%;
+  flex: none;
+  height: 22px;
+  object-fit: cover;
+  width: 22px;
+}
+.settings-cmemo-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.settings-cmemo-main a {
+  color: inherit;
+  font-weight: 700;
+  text-decoration: none;
+}
+.settings-cmemo-main a:hover {
+  text-decoration: underline;
+}
+.settings-cmemo-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-memo-list .settings-cmemo-main small {
+  color: var(--popup-muted);
+  margin-left: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.settings-memo-list .settings-cmemo-main small.is-off {
+  color: var(--popup-error, #d64535);
+}
+.settings-memo-actions [data-cmemo-manage-delete][data-armed="1"] {
+  background: #d64535;
+  border-color: #d64535;
+  color: #fff;
+  font-weight: 700;
+}
+.settings-cmemo-undo {
+  align-items: center;
+  display: inline-flex;
+  font-size: 0.75rem;
+  gap: 6px;
+  margin-left: auto;
+}
+.settings-cmemo-undo[hidden] {
+  display: none;
+}
+.settings-memo-actions .settings-cmemo-undo button {
+  border-color: var(--popup-brand);
+  color: var(--popup-brand);
+  font-weight: 700;
+}
+
 /* 지운 타임라인 메모(30일). 되살리면 위 목록으로 돌아간다. */
 .settings-memo-trash {
   margin-top: 12px;

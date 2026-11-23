@@ -1,0 +1,375 @@
+/* 채널 메모(channelMemo.js). 치지직은 다크모드에서 상위에 .theme_dark 를 붙인다.
+   떠 있는 편집 창·내용 상자는 body 에 붙어 .theme_dark 아래에 있지 않을 수 있어 만들 때 .is-dark 를 단다. */
+:root {
+  --cheese-cmemo-accent: #00a83a;
+}
+.theme_dark,
+html.theme_dark {
+  --cheese-cmemo-accent: #00e693;
+}
+
+/* 채널 이름 옆 둥근 버튼(라이브·다시보기·채널 홈·검색·팔로잉 카드, 팔로잉 정리 줄). 인증 마크 같은 둥근
+   배지와 크기를 맞춘다: 채널 홈 h2 는 30px(배지 30px), 나머지 이름 줄은 20px. 메모나 팔로우 기록이 있으면 초록.
+   이름 위를 덮는 치지직 링크(라이브)보다 위에 둔다. */
+.cheese-cmemo-btn,
+.cheese-cmemo-row-btn {
+  align-items: center;
+  background: rgb(127 127 127 / 16%);
+  border: 0;
+  border-radius: 50%;
+  color: #8e939e;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 20px;
+  justify-content: center;
+  margin-left: 4px;
+  padding: 0;
+  position: relative;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  vertical-align: middle;
+  width: 20px;
+  z-index: 2;
+}
+.cheese-cmemo-btn svg,
+.cheese-cmemo-row-btn svg {
+  display: block;
+  height: 12px;
+  width: 12px;
+}
+h2 .cheese-cmemo-btn {
+  height: 30px;
+  margin-left: 6px;
+  width: 30px;
+}
+h2 .cheese-cmemo-btn svg {
+  height: 16px;
+  width: 16px;
+}
+.cheese-cmemo-btn:hover,
+.cheese-cmemo-btn:focus-visible,
+.cheese-cmemo-row-btn:hover,
+.cheese-cmemo-row-btn:focus-visible {
+  background: rgb(127 127 127 / 26%);
+  color: #5f6470;
+}
+.cheese-cmemo-btn.is-on,
+.cheese-cmemo-row-btn.is-on {
+  background: rgb(0 168 58 / 13%);
+  color: var(--cheese-cmemo-accent);
+}
+.cheese-cmemo-btn.is-on:hover,
+.cheese-cmemo-row-btn.is-on:hover {
+  background: rgb(0 168 58 / 22%);
+}
+.theme_dark .cheese-cmemo-btn,
+.theme_dark .cheese-cmemo-row-btn {
+  background: rgb(255 255 255 / 10%);
+  color: #9da5b6;
+}
+.theme_dark .cheese-cmemo-btn:hover,
+.theme_dark .cheese-cmemo-row-btn:hover {
+  background: rgb(255 255 255 / 18%);
+  color: #dfe2ea;
+}
+.theme_dark .cheese-cmemo-btn.is-on,
+.theme_dark .cheese-cmemo-row-btn.is-on {
+  background: rgb(0 230 147 / 14%);
+  color: var(--cheese-cmemo-accent);
+}
+.theme_dark .cheese-cmemo-btn.is-on:hover,
+.theme_dark .cheese-cmemo-row-btn.is-on:hover {
+  background: rgb(0 230 147 / 24%);
+}
+
+.cheese-cmemo-tip .cheese-cmemo-text {
+  -webkit-box-orient: vertical;
+  display: -webkit-box;
+  font-size: 13px;
+  line-height: 1.45;
+  margin: 0;
+  overflow: hidden;
+  white-space: pre-line;
+  word-break: break-all;
+}
+.cheese-cmemo-tip .cheese-cmemo-event {
+  font-size: 12px;
+  line-height: 1.4;
+  margin: 2px 0 0;
+}
+.cheese-cmemo-event time {
+  font-variant-numeric: tabular-nums;
+  margin-right: 2px;
+}
+
+/* 사이드바·헤더·팔로잉 카드 사진 모서리 점. */
+.cheese-cmemo-dot-host {
+  position: relative;
+}
+.cheese-cmemo-dot {
+  background: var(--cheese-cmemo-accent);
+  border: 2px solid var(--color-bg-01, #fff);
+  border-radius: 50%;
+  height: 9px;
+  left: -1px;
+  pointer-events: none;
+  position: absolute;
+  top: -1px;
+  width: 9px;
+  z-index: 2;
+}
+.theme_dark .cheese-cmemo-dot {
+  border-color: #141517;
+}
+
+/* 마우스를 올리면 보이는 내용. */
+.cheese-cmemo-tip,
+.cheese-cmemo-pop {
+  --cm-bg: #ffffff;
+  --cm-surface: #f4f5f7;
+  --cm-border: #dcdfe3;
+  --cm-text: #17191c;
+  --cm-muted: #6b7178;
+  --cm-accent: #00a83a;
+  --cm-danger: #d64535;
+  background: var(--cm-bg);
+  border: 1px solid var(--cm-border);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 20%);
+  color: var(--cm-text);
+  font-family: inherit;
+  position: fixed;
+  /* 사이드바 라이브 미리보기(#cheese-follow-preview, 2147483600)보다 위. */
+  z-index: 2147483610;
+}
+.cheese-cmemo-tip.is-dark,
+.cheese-cmemo-pop.is-dark {
+  --cm-bg: #1d1f23;
+  --cm-surface: #26292e;
+  --cm-border: #363a41;
+  --cm-text: #eceef0;
+  --cm-muted: #9aa1a9;
+  --cm-accent: #00e693;
+  --cm-danger: #ff6f61;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 50%);
+}
+.cheese-cmemo-tip {
+  max-width: 300px;
+  min-width: 180px;
+  padding: 10px 12px;
+  pointer-events: none;
+}
+.cheese-cmemo-tip-head {
+  align-items: center;
+  color: var(--cm-accent);
+  display: flex;
+  font-size: 12px;
+  gap: 5px;
+  margin-bottom: 4px;
+}
+.cheese-cmemo-tip-head svg {
+  flex: none;
+  height: 13px;
+  width: 13px;
+}
+.cheese-cmemo-tip-head b {
+  color: var(--cm-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cheese-cmemo-tip .cheese-cmemo-event {
+  color: var(--cm-muted);
+}
+.cheese-cmemo-tip .cheese-cmemo-event.is-off {
+  color: var(--cm-danger);
+}
+
+/* 편집 창. */
+.cheese-cmemo-pop {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: calc(100vw - 16px);
+  padding: 10px 12px 10px;
+  width: 340px;
+}
+.cheese-cmemo-head {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+.cheese-cmemo-head img,
+.cheese-cmemo-noimg {
+  background: var(--cm-surface);
+  border-radius: 50%;
+  flex: none;
+  height: 24px;
+  object-fit: cover;
+  width: 24px;
+}
+.cheese-cmemo-head b {
+  flex: 1;
+  font-size: 13px;
+  font-weight: 800;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cheese-cmemo-saved {
+  color: var(--cm-accent);
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+}
+.cheese-cmemo-head [data-cmemo-close] {
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--cm-muted);
+  cursor: pointer;
+  flex: none;
+  font-size: 13px;
+  line-height: 1;
+  padding: 5px 7px;
+}
+.cheese-cmemo-head [data-cmemo-close]:hover {
+  background: var(--cm-surface);
+  color: var(--cm-text);
+}
+.cheese-cmemo-events {
+  background: var(--cm-surface);
+  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  max-height: 120px;
+  overflow-y: auto;
+  padding: 6px 8px;
+}
+.cheese-cmemo-events[hidden] {
+  display: none;
+}
+.cheese-cmemo-events li {
+  align-items: baseline;
+  display: flex;
+  font-size: 12px;
+  gap: 6px;
+  line-height: 1.45;
+}
+.cheese-cmemo-events time {
+  color: var(--cm-muted);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.cheese-cmemo-events span {
+  flex: 1;
+  min-width: 0;
+  word-break: break-all;
+}
+.cheese-cmemo-events li.is-off span {
+  color: var(--cm-danger);
+}
+.cheese-cmemo-events button {
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  color: var(--cm-muted);
+  cursor: pointer;
+  flex: none;
+  font-size: 10px;
+  opacity: 0;
+  padding: 2px 4px;
+}
+.cheese-cmemo-events li:hover button,
+.cheese-cmemo-events button:focus-visible {
+  opacity: 1;
+}
+.cheese-cmemo-events button:hover {
+  background: var(--cm-danger);
+  color: #fff;
+}
+.cheese-cmemo-pop textarea {
+  background: var(--cm-bg);
+  border: 1px solid var(--cm-border);
+  border-radius: 8px;
+  box-sizing: border-box;
+  color: var(--cm-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  min-height: 110px;
+  outline: none;
+  padding: 8px 10px;
+  resize: vertical;
+  width: 100%;
+}
+.cheese-cmemo-pop textarea::placeholder {
+  color: var(--cm-muted);
+}
+.cheese-cmemo-pop textarea:focus {
+  border-color: var(--cm-accent);
+}
+.cheese-cmemo-foot {
+  color: var(--cm-muted);
+  display: flex;
+  font-size: 11px;
+  justify-content: space-between;
+}
+.cheese-cmemo-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 팔로잉 정리 창 줄: 이름 아래 메모 한 줄. */
+.cheese-fcln-namebox {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.cheese-fcln-namebox .cheese-fcln-name {
+  flex: none;
+}
+.cheese-cmemo-row {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+.cheese-cmemo-row-text {
+  font-size: 12px;
+  opacity: 0.8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cheese-cmemo-row-text.is-event {
+  opacity: 0.55;
+}
+.cheese-fcln-memo-filter {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 8px;
+}
+.cheese-fcln-memo-filter button {
+  background: none;
+  border: 1px solid rgb(127 127 127 / 30%);
+  border-radius: 999px;
+  color: inherit;
+  cursor: pointer;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.cheese-fcln-memo-filter button[aria-pressed="true"] {
+  background: var(--cheese-cmemo-accent);
+  border-color: var(--cheese-cmemo-accent);
+  color: #fff;
+  font-weight: 700;
+}
+.theme_dark .cheese-fcln-memo-filter button[aria-pressed="true"] {
+  color: #10221a;
+}

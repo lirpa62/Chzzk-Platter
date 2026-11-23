@@ -24,6 +24,7 @@
     "src/newsToast.js",
     "src/chatHighlight.js",
     "src/timelineMemoStore.js",
+    "src/channelMemo.js",
     "src/diagnostics.js",
     "src/settingsDiagnostics.js",
     "src/settings.js",

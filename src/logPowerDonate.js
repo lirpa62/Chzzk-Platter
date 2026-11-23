@@ -54,6 +54,13 @@
     );
   // 팔로우: POST /service/v1/channels/<id>/follow
   const FOLLOW_RE = /\/service\/v1\/channels\/([0-9a-f]{32})\/follow(?:\?|$)/i;
+  // 팔로우(POST)·해제(DELETE)가 성공하면 content.js(채널 메모)에 알린다. 어느 화면의 버튼이든 같은 요청이다.
+  const FOLLOW_CHANGE_SOURCE = "cheese-follow-change";
+  function notifyFollowChange(channelId, followed) {
+    try {
+      window.postMessage({ source: FOLLOW_CHANGE_SOURCE, channelId: String(channelId).toLowerCase(), followed }, location.origin);
+    } catch {}
+  }
 
   // 팔로우 보상은 claims 로 정상적으로 내려오고(실측), content.js 폴링이 PUT 한다.
   // 여기서 같은 PUT 을 한 번 더 잡는 이유는 두 가지다.
@@ -308,7 +315,15 @@
     const follow = FOLLOW_RE.exec(url);
     if (follow && method === "POST") {
       const response = await originalFetch.apply(this, arguments);
-      if (response.ok) void claimFollowNow(follow[1]);
+      if (response.ok) {
+        void claimFollowNow(follow[1]);
+        notifyFollowChange(follow[1], true);
+      }
+      return response;
+    }
+    if (follow && method === "DELETE") {
+      const response = await originalFetch.apply(this, arguments);
+      if (response.ok) notifyFollowChange(follow[1], false);
       return response;
     }
 
@@ -351,6 +366,10 @@
         String(method || "").toUpperCase() === "POST"
           ? FOLLOW_RE.exec(u)
           : null;
+      this.__cheeseLpUnfollow =
+        String(method || "").toUpperCase() === "DELETE"
+          ? FOLLOW_RE.exec(u)
+          : null;
       this.__cheeseLpUrl = u;
       return open.apply(this, arguments);
     };
@@ -364,7 +383,15 @@
         xhr.addEventListener("load", () => {
           if (xhr.status >= 200 && xhr.status < 300) {
             void claimFollowNow(follow[1]);
+            notifyFollowChange(follow[1], true);
           }
+        });
+      }
+      const unfollow = this.__cheeseLpUnfollow;
+      if (unfollow) {
+        const xhr = this;
+        xhr.addEventListener("load", () => {
+          if (xhr.status >= 200 && xhr.status < 300) notifyFollowChange(unfollow[1], false);
         });
       }
       if (donate || gift || claim) {

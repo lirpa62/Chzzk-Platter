@@ -733,6 +733,10 @@
   // (audioMixer/videoFilter/clipButtonHide)에는 postMessage로 전달한다.
   const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
   const FEATURE_DEFAULT_TRUE = new Set([
+    // 채널 메모(channelMemo.js)와 팔로우 경로 자동 기록·목록 표시. 켬이 기본.
+    "channelMemo",
+    "channelMemoFollowLog",
+    "channelMemoLists",
     // 재생목록 담기 버튼(보관함 버튼 옆). 켬이 기본 — 끄면 버튼만 사라지고 재생은 그대로.
     "playlist",
     // 채널 재생목록 탭에서 재생목록에 마우스를 올리면 세부 목록 팝오버. 켬이 기본.
@@ -2165,6 +2169,9 @@
     clipVault: false, // /clips 헤더의 클립 보관함(즐겨찾기·좋아요) 버튼
     videoVault: false, // /videos·팔로잉 동영상의 다시보기 보관함
     playlist: true, // 다시보기·클립 재생목록 담기 버튼(FEATURE_DEFAULT_TRUE)
+    channelMemo: true, // 채널 메모 버튼·편집(channelMemo.js, FEATURE_DEFAULT_TRUE)
+    channelMemoFollowLog: true, // └ 팔로우할 때 어디서 했는지 자동 기록(FEATURE_DEFAULT_TRUE)
+    channelMemoLists: true, // └ 사이드바·팔로잉 목록에 메모 표시(FEATURE_DEFAULT_TRUE)
     chzzkPlaylistPreview: true, // 채널 재생목록 미리보기 팝오버(FEATURE_DEFAULT_TRUE)
     chzzkPlaylistPanel: true, // 다시보기 화면의 치지직 재생목록을 떠 있는 패널로(FEATURE_DEFAULT_TRUE)
     // 다시보기 로컬 채팅 입력(체크=켬, 기본 끔). 일반 다시보기와 멀티뷰 다시보기 채팅
@@ -19199,6 +19206,7 @@
     ensureVideoVaultCardButtons();
     ensureVideoVaultDetailButton();
     ensurePlaylistButtons(); // 재생목록 담기 버튼 설정 즉시 반영
+    ensureChannelMemo(); // 채널 메모 켜기·끄기 즉시 반영
     syncClipFavToFrame();
     applyPlayerHideOnlyClasses();
     // 차단한 유저 카드 숨김: <html>에 게이트 클래스만 토글, 실제 숨김은 content.css의
@@ -33256,6 +33264,103 @@ html.cheese-sidebar-resizing div#layout-body {
 
   const CUSTOM_FOLLOW_PAGE_FAVORITE_CLASS = "cheese-cf-page-favorite";
 
+  // ── 채널 메모(channelMemo.js) ────────────────────────────────────────────
+  // 보이는 자리는 channelMemo.js 가 꾸미고, 여기서는 켜기·끄기와 팔로우 경로 기록만 맡는다.
+  //   팔로우·해제 요청은 logPowerDonate.js(MAIN)가 잡아 "cheese-follow-change" 로 알린다(어느 화면의 버튼이든 같은 요청).
+  //   ⚠ 팔로잉 정리 창의 해제는 이 스크립트가 직접 보내 MAIN 훅에 걸리지 않으므로 거기서 따로 남긴다.
+  const channelMemoPages = { cur: "", prev: "" };
+  let channelMemoMessageBound = false;
+  function ensureChannelMemo() {
+    if (!featureFlagsLoaded || !globalThis.CheeseChannelMemo) return;
+    if (location.href !== channelMemoPages.cur) {
+      channelMemoPages.prev = channelMemoPages.cur;
+      channelMemoPages.cur = location.href;
+    }
+    const on = featureFlags.channelMemo !== false;
+    CheeseChannelMemo.ensure({ on, lists: featureFlags.channelMemoLists !== false });
+    if (!channelMemoMessageBound) {
+      channelMemoMessageBound = true;
+      window.addEventListener("message", (event) => {
+        const msg = event.data;
+        if (event.source !== window || msg?.source !== "cheese-follow-change") return;
+        const id = String(msg.channelId || "").toLowerCase();
+        if (!/^[0-9a-f]{32}$/.test(id) || featureFlags.channelMemo === false) return;
+        void recordChannelMemoFollow(id, msg.followed === true);
+      });
+    }
+  }
+
+  async function recordChannelMemoFollow(channelId, followed) {
+    const via =
+      followed && featureFlags.channelMemoFollowLog !== false
+        ? await channelMemoFollowVia(channelId).catch(() => "")
+        : "";
+    const meta = await resolveChannelMeta(channelId).catch(() => null);
+    await CheeseChannelMemo.load();
+    CheeseChannelMemo.recordFollow(channelId, followed, via, {
+      name: meta?.name || meta?.channelName || "",
+      img: meta?.imageUrl || meta?.channelImageUrl || "",
+    });
+  }
+
+  // 팔로우한 순간의 상황을 한 줄로. 예: 라이브 「방제」 · 카테고리 / 다시보기 「제목」 / 검색 「검색어」 → 채널 홈.
+  //   방제·제목은 화면이 아니라 API 로 읽는다(팔로우할 때 한 번만).
+  async function channelMemoFollowVia(channelId) {
+    const clip = (v, n = 60) => {
+      const a = Array.from(String(v || "").trim());
+      return a.length > n ? `${a.slice(0, n).join("")}…` : a.join("");
+    };
+    const quote = (v) => (v ? `「${clip(v)}」` : "");
+    const join = (...parts) => parts.filter(Boolean).join(" · ");
+    const api = (url) =>
+      fetch(url, { credentials: "include" })
+        .then((r) => (r.ok ? r.json() : null))
+        .catch(() => null);
+    const describe = (href) => {
+      let url;
+      try {
+        url = new URL(href);
+      } catch {
+        return "";
+      }
+      const p = url.pathname;
+      if (p.startsWith("/search")) return `검색 ${quote(url.searchParams.get("query") || url.searchParams.get("keyword"))}`.trim();
+      if (/^\/category\//.test(p)) {
+        const name = decodeURIComponent(p.split("/")[3] || "").replace(/_/g, " ");
+        return name ? `카테고리 ${quote(name)}` : "카테고리";
+      }
+      if (p === "/lives" || p.startsWith("/lives")) return "전체 방송 목록";
+      if (p.startsWith("/following")) return "팔로잉 화면";
+      if (p.startsWith("/live/")) return "다른 라이브";
+      if (p.startsWith("/video/")) return "다른 다시보기";
+      if (p.startsWith("/clips") || p.startsWith("/embed/clip")) return "클립";
+      if (p.startsWith("/schedule")) return "편성표";
+      if (p === "/" || p === "") return "치지직 홈";
+      return "";
+    };
+    if (globalThis.__cheeseMultiviewHost) return "멀티뷰";
+    const path = location.pathname;
+    const live = path.match(/^\/live\/([0-9a-f]{32})/i);
+    if (live) {
+      const c = (await api(`https://api.chzzk.naver.com/service/v3/channels/${live[1]}/live-detail`))?.content;
+      if (live[1].toLowerCase() === channelId) return join(`라이브 ${quote(c?.liveTitle)}`.trim(), c?.liveCategoryValue);
+      return `${c?.channel?.channelName || "다른 채널"} 라이브 채팅에서`;
+    }
+    const video = path.match(/^\/video\/(\d+)/);
+    if (video) {
+      const c = (await api(`https://api.chzzk.naver.com/service/v2/videos/${video[1]}`))?.content;
+      if (String(c?.channel?.channelId || "").toLowerCase() === channelId) {
+        return join(`다시보기 ${quote(c?.videoTitle)}`.trim(), c?.videoCategoryValue);
+      }
+      return `${c?.channel?.channelName || "다른 채널"} 다시보기에서`;
+    }
+    if (/^\/[0-9a-f]{32}(?:\/|$)/i.test(path)) {
+      const from = channelMemoPages.prev ? describe(channelMemoPages.prev) : "";
+      return from ? `${from} → 채널 홈` : "채널 홈";
+    }
+    return describe(location.href) || "치지직";
+  }
+
   // Lucide notebook-pen.
   const MEMO_ICON = `<svg class="cheese-memo-svg lucide" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4M2 10h4M2 14h4M2 18h4"/><path d="M18.4 2.6a2 2 0 0 1 3 3L16 11l-4 1 1-4Z"/></svg>`;
   const MEMO_ENABLED_KEY = "cheeseTimelineMemoOn";
@@ -45404,7 +45509,10 @@ html.cheese-sidebar-resizing div#layout-body {
     selected: new Set(), // 체크된 channelId
     running: false, // 언팔로우 진행 중
     lastLiveLoading: false, // 방송일 점진 로드 진행 중(끝나기 전엔 '없음' 대신 스켈레톤)
+    memoFilter: "all", // 채널 메모: all | with(메모 있는 채널만) | without(없는 채널만)
   };
+  const followCleanupMemoOn = () => featureFlags.channelMemo !== false && !!globalThis.CheeseChannelMemo;
+  let followCleanupMemoBound = false;
 
   // following?tab=CHANNEL 페이지인지. tab 파라미터가 없으면 기본 탭이 CHANNEL 이 아닐 수
   // 있어, 명시적으로 tab=CHANNEL 일 때만 대상으로 한다.
@@ -46603,7 +46711,18 @@ html.cheese-sidebar-resizing div#layout-body {
     followCleanupState.lastLive = new Map();
     followCleanupState.running = false;
     followCleanupState.lastLiveLoading = true; // 열자마자 로딩 상태(스켈레톤 유지)
+    followCleanupState.memoFilter = "all";
     const token = ++followCleanupState.loadToken;
+    if (followCleanupMemoOn()) {
+      void CheeseChannelMemo.load().then(() => renderFollowCleanupList());
+      if (!followCleanupMemoBound) {
+        followCleanupMemoBound = true;
+        // 메모를 쓰거나 지우면 그 줄과 '메모 있는 채널만' 거르기를 바로 맞춘다.
+        CheeseChannelMemo.onChange(() => {
+          if (followCleanupState.open) renderFollowCleanupList();
+        });
+      }
+    }
 
     const filterOptions = FOLLOW_CLEANUP_FILTERS.map(
       (f) =>
@@ -46634,6 +46753,11 @@ html.cheese-sidebar-resizing div#layout-body {
       </div>
       <div class="cheese-fcln-selectbar">
         <button type="button" class="cheese-fcln-selectall">전체 선택</button>
+        ${followCleanupMemoOn() ? `<span class="cheese-fcln-memo-filter" role="group" aria-label="채널 메모로 거르기">
+          <button type="button" data-memo-filter="all" aria-pressed="true">메모 전체</button>
+          <button type="button" data-memo-filter="with" aria-pressed="false">메모 있음</button>
+          <button type="button" data-memo-filter="without" aria-pressed="false">메모 없음</button>
+        </span>` : ""}
       </div>
       <div class="cheese-fcln-list" role="list"></div>
       <div class="cheese-fcln-progress" hidden></div>
@@ -46705,6 +46829,12 @@ html.cheese-sidebar-resizing div#layout-body {
           runUnfollow([cid]);
           return;
         }
+        const memoButton = e.target.closest("[data-cmemo-open]");
+        if (memoButton && followCleanupMemoOn()) {
+          const c = followCleanupState.channels.find((x) => x.channelId === cid);
+          void CheeseChannelMemo.openEditor(cid, memoButton, { name: c?.name || "", img: c?.imageUrl || "" });
+          return;
+        }
         // 프로필 이미지·채널명 클릭 → 새 탭으로 해당 채널 홈 이동.
         if (
           cid &&
@@ -46725,6 +46855,15 @@ html.cheese-sidebar-resizing div#layout-body {
           updateFollowCleanupSummary();
         }
       });
+    overlay.querySelector(".cheese-fcln-memo-filter")?.addEventListener("click", (e) => {
+      const button = e.target.closest?.("[data-memo-filter]");
+      if (!button) return;
+      followCleanupState.memoFilter = button.dataset.memoFilter || "all";
+      button.parentElement.querySelectorAll("[data-memo-filter]").forEach((b) => {
+        b.setAttribute("aria-pressed", b === button ? "true" : "false");
+      });
+      renderFollowCleanupList();
+    });
     overlay
       .querySelector(".cheese-fcln-selectall")
       ?.addEventListener("click", () => {
@@ -46778,6 +46917,7 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function closeFollowCleanupModal() {
+    globalThis.CheeseChannelMemo?.closeEditor();
     followCleanupState.open = false;
     followCleanupState.loadToken++; // 진행 중 로드 취소
     document.removeEventListener("keydown", onFollowCleanupKeydown, true);
@@ -46816,7 +46956,9 @@ html.cheese-sidebar-resizing div#layout-body {
     const f = followCleanupState.filter;
     const def = FOLLOW_CLEANUP_FILTERS.find((x) => x.value === f);
     const months = def?.months;
+    const memoFilter = followCleanupMemoOn() ? followCleanupState.memoFilter : "all";
     const filtered = followCleanupState.channels.filter((c) => {
+      if (memoFilter !== "all" && CheeseChannelMemo.hasText(c.channelId) !== (memoFilter === "with")) return false;
       if (f === "all") return true; // 전체
       if (c.openLive) return false; // 방송 중은 정리 후보 아님
       const ll = followCleanupState.lastLive.get(c.channelId);
@@ -46894,7 +47036,7 @@ html.cheese-sidebar-resizing div#layout-body {
         return `<div class="cheese-fcln-row${isSel ? " is-selected" : ""}" role="listitem" data-cid="${escapeAttribute(c.channelId)}">
         <label class="cheese-fcln-check"><input type="checkbox" ${checked} /></label>
         <span class="cheese-fcln-prof">${img}</span>
-        <span class="cheese-fcln-name">${escapeHtml(c.name)}</span>
+        <span class="cheese-fcln-namebox"><span class="cheese-fcln-name">${escapeHtml(c.name)}</span>${followCleanupMemoOn() ? CheeseChannelMemo.rowHtml(c.channelId) : ""}</span>
         <span class="cheese-fcln-date">${escapeHtml(followCleanupLastLiveText(c))}</span>
         <button type="button" class="cheese-fcln-row-unfollow">언팔로우</button>
       </div>`;
@@ -47038,6 +47180,11 @@ html.cheese-sidebar-resizing div#layout-body {
       }
       done += 1;
       if (success) {
+        // 채널 메모에 해제를 남긴다(메모·기록이 있는 채널만 — channelMemo.js recordFollow).
+        if (followCleanupMemoOn()) {
+          const c = followCleanupState.channels.find((x) => x.channelId === cid);
+          CheeseChannelMemo.recordFollow(cid, false, "팔로잉 정리에서", { name: c?.name || "", img: c?.imageUrl || "" });
+        }
         // 상태에서 제거 → 목록에서 사라짐.
         followCleanupState.channels = followCleanupState.channels.filter(
           (c) => c.channelId !== cid,
@@ -60234,6 +60381,7 @@ html.cheese-sidebar-resizing div#layout-body {
       ensureSearchChatButtons(); // 검색 결과 채널 카드의 '채팅'(라이브 페이지로) 버튼
       ensureCustomFollowPageFavoriteButton(); // 팔로잉 채널 페이지 액션 영역의 즐겨찾기 버튼 보장
       ensureMemoButton(); // 즐겨찾기 버튼 옆 타임라인 메모 버튼
+      ensureChannelMemo(); // 채널 이름 옆 채널 메모 버튼·목록 표시
       ensureVideoVaultDetailButton(); // 다시보기 상세 액션 영역의 보관함 버튼 보장
       ensurePlaylistButtons(); // 재생목록 담기 버튼(다시보기 상세·카드, 클립 카드·재생 화면)
       ensurePlaylistPlayback(); // 재생목록 재생 중인 탭: 패널·끝나면 다음 항목

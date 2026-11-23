@@ -92,11 +92,12 @@
         "src/liveChangeStore.js",
         "src/newsToast.js",
         "src/timelineMemoStore.js",
+        "src/channelMemo.js",
         "src/chatHighlight.js",
         "src/content.js",
         "src/subscribeBadge.js"
       ],
-      "css": ["src/content.css", "src/chatFontScale.css"],
+      "css": ["src/content.css", "src/chatFontScale.css", "src/channelMemo.css"],
       "run_at": "document_idle",
       "all_frames": true
     },
