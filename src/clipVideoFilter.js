@@ -680,8 +680,14 @@
       <svg width="36" height="36" viewBox="0 0 36 36" fill="none"
         xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <circle class="cheese-clip-video-filter-dot" cx="28" cy="25" r="3"></circle>
-        <circle cx="15" cy="14" r="6" stroke="currentColor" stroke-width="2.2"></circle>
-        <circle cx="22" cy="20" r="6" stroke="currentColor" stroke-width="2.2"></circle>
+        <g class="cheese-icon-state-on">
+          <circle cx="15" cy="14" r="6" stroke="currentColor" stroke-width="2.2"></circle>
+          <circle cx="22" cy="20" r="6" stroke="currentColor" stroke-width="2.2"></circle>
+        </g>
+        <g class="cheese-icon-state-off">
+          <circle cx="13" cy="15" r="6" stroke="currentColor" stroke-width="2.2"></circle>
+          <circle cx="24" cy="15" r="6" stroke="currentColor" stroke-width="2.2"></circle>
+        </g>
         <path d="M9 26h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path>
       </svg>`;
   }

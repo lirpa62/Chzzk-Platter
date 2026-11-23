@@ -4,6 +4,12 @@
 .cheese-audio-mixer-button.is-active {
   color: #00ffa3;
 }
+/* 켜짐은 점 색만으로는 잘 안 보여 아이콘 모양도 바꾼다(손잡이 일직선 → 높낮이).
+   ⚠ 선은 흰색 그대로 둔다. 치지직이 .pzp-ui-icon 에 흰색을 따로 줘 버튼 색은 아이콘까지 내려가지 않는다(실측). */
+.cheese-audio-mixer-button:not(.is-active) .cheese-icon-state-on,
+.cheese-audio-mixer-button.is-active .cheese-icon-state-off {
+  display: none;
+}
 
 /* 탭 음소거 버튼: 음소거 상태면 강조색 */
 .cheese-tab-mute-button.is-muted {

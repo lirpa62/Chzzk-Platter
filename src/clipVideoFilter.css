@@ -98,6 +98,12 @@ button.cheese-clip-video-filter-button > svg {
   fill: #00ffa3;
 }
 
+/* 켜짐은 점 색만으로는 잘 안 보여 아이콘 모양도 바꾼다(나란한 두 원 → 겹친 두 원). 선은 흰색 그대로. */
+.cheese-clip-video-filter-button:not(.is-active) .cheese-icon-state-on,
+.cheese-clip-video-filter-button.is-active .cheese-icon-state-off {
+  display: none;
+}
+
 .cheese-clip-video-filter-tooltip {
   z-index: 2;
   box-sizing: border-box;

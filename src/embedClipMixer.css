@@ -51,6 +51,12 @@ button.cheese-embed-clip-mixer-button.is-active .cheese-embed-clip-mixer-dot {
   fill: #00ffa3;
 }
 
+/* 켜짐은 점 색만으로는 잘 안 보여 아이콘 모양도 바꾼다(손잡이 일직선 → 높낮이). */
+button.cheese-embed-clip-mixer-button:not(.is-active) .cheese-icon-state-on,
+button.cheese-embed-clip-mixer-button.is-active .cheese-icon-state-off {
+  display: none;
+}
+
 button.cheese-embed-clip-mixer-button.is-error .cheese-embed-clip-mixer-dot {
   fill: #ff6b6b;
 }

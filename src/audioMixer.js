@@ -3385,10 +3385,18 @@
     return `
       <svg class="pzp-ui-icon__svg" focusable="false" xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
         <circle class="cheese-audio-mixer-active-dot" cx="28" cy="25" r="3"/>
-        <path d="M12 9v8m0 4v6M18 9v13m0 4v1M24 9v4m0 4v10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-        <circle cx="12" cy="19" r="2.5" fill="currentColor"/>
-        <circle cx="18" cy="24" r="2.5" fill="currentColor"/>
-        <circle cx="24" cy="15" r="2.5" fill="currentColor"/>
+        <g class="cheese-icon-state-on">
+          <path d="M12 9v8m0 4v6M18 9v13m0 4v1M24 9v4m0 4v10" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="12" cy="19" r="2.5" fill="currentColor"/>
+          <circle cx="18" cy="24" r="2.5" fill="currentColor"/>
+          <circle cx="24" cy="15" r="2.5" fill="currentColor"/>
+        </g>
+        <g class="cheese-icon-state-off">
+          <path d="M12 9v7m0 4v7M18 9v7m0 4v7M24 9v7m0 4v7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="12" cy="18" r="2.5" fill="currentColor"/>
+          <circle cx="18" cy="18" r="2.5" fill="currentColor"/>
+          <circle cx="24" cy="18" r="2.5" fill="currentColor"/>
+        </g>
       </svg>`;
   }
 

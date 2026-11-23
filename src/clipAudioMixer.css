@@ -162,6 +162,12 @@ button.cheese-clip-audio-mixer-button > svg {
   fill: #00ffa3;
 }
 
+/* 켜짐은 점 색만으로는 잘 안 보여 아이콘 모양도 바꾼다(손잡이 일직선 → 높낮이). 선은 흰색 그대로. */
+.cheese-clip-audio-mixer-button:not(.is-active) .cheese-icon-state-on,
+.cheese-clip-audio-mixer-button.is-active .cheese-icon-state-off {
+  display: none;
+}
+
 .cheese-clip-audio-mixer-button.is-error .cheese-clip-audio-mixer-dot {
   fill: #ff4f59;
 }

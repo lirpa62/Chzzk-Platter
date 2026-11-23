@@ -534,14 +534,26 @@
       <svg width="36" height="36" viewBox="0 0 36 36" fill="none"
         xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
         <circle class="cheese-clip-audio-mixer-dot" cx="28" cy="25" r="3"></circle>
-        <path d="M12 9v8m0 4v6M18 9v13m0 4v1M24 9v4m0 4v10"
-          stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
-        <circle cx="12" cy="19" r="2.5" stroke="currentColor"
-          stroke-width="2"></circle>
-        <circle cx="18" cy="24" r="2.5" stroke="currentColor"
-          stroke-width="2"></circle>
-        <circle cx="24" cy="15" r="2.5" stroke="currentColor"
-          stroke-width="2"></circle>
+        <g class="cheese-icon-state-on">
+          <path d="M12 9v8m0 4v6M18 9v13m0 4v1M24 9v4m0 4v10"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+          <circle cx="12" cy="19" r="2.5" stroke="currentColor"
+            stroke-width="2"></circle>
+          <circle cx="18" cy="24" r="2.5" stroke="currentColor"
+            stroke-width="2"></circle>
+          <circle cx="24" cy="15" r="2.5" stroke="currentColor"
+            stroke-width="2"></circle>
+        </g>
+        <g class="cheese-icon-state-off">
+          <path d="M12 9v7m0 4v7M18 9v7m0 4v7M24 9v7m0 4v7"
+            stroke="currentColor" stroke-width="2" stroke-linecap="round"></path>
+          <circle cx="12" cy="18" r="2.5" stroke="currentColor"
+            stroke-width="2"></circle>
+          <circle cx="18" cy="18" r="2.5" stroke="currentColor"
+            stroke-width="2"></circle>
+          <circle cx="24" cy="18" r="2.5" stroke="currentColor"
+            stroke-width="2"></circle>
+        </g>
       </svg>`;
   }
 

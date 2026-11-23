@@ -6,6 +6,11 @@
 .cheese-video-filter-button.is-active {
   color: #b06cff;
 }
+/* 켜짐은 점 색만으로는 잘 안 보여 아이콘 모양도 바꾼다(나란한 두 원 → 겹친 두 원). 선은 흰색 그대로. */
+.cheese-video-filter-button:not(.is-active) .cheese-icon-state-on,
+.cheese-video-filter-button.is-active .cheese-icon-state-off {
+  display: none;
+}
 
 /* 툴팁 둘째 줄 '휠: 프리셋 전환'(videoFilter.js syncButtonLabel 의 줄바꿈)을 그대로 보인다. */
 .cheese-video-filter-button .pzp-button__tooltip {
