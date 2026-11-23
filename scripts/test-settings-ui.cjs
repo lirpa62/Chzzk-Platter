@@ -183,7 +183,7 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       const previousTabOrder=[...document.querySelectorAll('.settings-tab')].map(el=>el.dataset.tab).filter(tab=>tab!=='all'&&tab!=='multiview');
       previousTabOrder.splice(previousTabOrder.indexOf('customfollow'),1);
       previousTabOrder.splice(2,0,'customfollow');
-      window.saved={cheeseSettingsKnownFeatures:['audio-mixer-share-across-channels'],cheeseSettingsTabOrder:previousTabOrder,cheeseFeatureHidden:{audioMixer:true,vodLocalChat:true},cheeseWheelVolume:false,
+      window.saved={cheeseSettingsKnownFeatures:['audio-mixer-share-across-channels'],cheeseSettingsTabOrder:previousTabOrder,cheeseFeatureHidden:{audioMixer:true,vodLocalChat:true,speedButton:false},cheeseWheelVolume:false,
         cheeseMixerAlwaysOn:true,cheeseMixerDefaultOn:true,cheeseVideoFilterAlwaysOn:false,cheeseVideoFilterDefaultOn:true,
         cheeseEmbedClipMixerAlwaysOn:true,cheeseEmbedClipMixerDefaultOn:true,
         cheeseEmbedClipMixerDefaultPresetEnabled:false,cheeseEmbedClipMixerDefaultGainEnabled:true,
@@ -526,6 +526,9 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       check(!input.checked,'legacy true must be display off');
       input.checked=true;input.dispatchEvent(new Event('change',{bubbles:true}));
       check(saved.cheeseFeatureHidden.audioMixer===false,'display on must save hidden false');
+      // 재생 속도 버튼은 data-feature 가 아닌 별도 스위치라, 다른 스위치를 저장할 때 빠지면 다음에 기본 숨김으로 돌아간다.
+      check(saved.cheeseFeatureHidden.speedButton===false,'speed button flag dropped by another toggle');
+      check(document.querySelector('[data-vod-speed-button]')?.checked===true,'speed button switch must stay on');
       const afterOn={...saved.cheeseFeatureHidden};
       check(afterOn.liveSync===true&&afterOn.liveRewind===true,'default hidden values changed');
       check(afterOn.videoFilter===false,'default visible filter changed');

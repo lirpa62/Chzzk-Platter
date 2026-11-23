@@ -1594,7 +1594,12 @@
   function save() {
     // 로드 완료 전에는 저장하지 않는다(기본값 전체 덮어쓰기 사고 방지).
     if (!featureFlagsLoaded) return;
-    const flags = {};
+    // ⚠ 저장된 값 위에 덮어쓴다. 화면의 data-feature 스위치로만 새로 만들면 다른 곳에서 쓰는
+    //   값(재생 속도 버튼 speedButton 은 '사용' 스위치를 뒤집어 저장한다)이 빠져, 다른 스위치를
+    //   하나만 바꿔도 그 기능이 기본값(숨김)으로 돌아갔다.
+    const stored = storageCacheData?.[FEATURE_HIDDEN_KEY];
+    const flags =
+      stored && typeof stored === "object" && !Array.isArray(stored) ? { ...stored } : {};
     inputs.forEach((input) => {
       flags[input.dataset.feature] = CheeseSettingsUi.storedFromChecked(input);
     });
