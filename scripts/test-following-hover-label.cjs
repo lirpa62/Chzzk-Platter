@@ -4,6 +4,10 @@
 // 원인(치지직 번들): 버튼 부품(_container_hkeol_)은 호버·포커스 때 버튼 '안'에 말풍선
 //   span._label_hkeol_._bottom_hkeol_ 을 붙인다. '팔로잉' 버튼이면 언팔로우 안내가 붙어, 글자 끝이 '팔로잉'인
 //   버튼을 찾는 findFollowingActionButtons 가 그 카드를 놓쳤고, 쓰이지 않는 즐겨찾기 버튼으로 지워졌다.
+// 증상(2026-11-24): 라이브 '팔로잉' 버튼에 호버하면 타임라인 메모 버튼이 사라졌다 나타났다(즐겨찾기 버튼이 없을 때).
+// 원인: 라이브 액션 버튼(_container_vgt54_) 말풍선은 _label_vgt54_588 _label_top_vgt54_606 _label_center_vgt54_615
+//   꼴이라(실측) _top_ 만 보던 판정이 걸러 내지 못했다.
+// 우리 버튼(즐겨찾기·타임라인 메모)의 말풍선도 같은 치지직 말풍선을 쓴다(setNativeButtonTip).
 const { spawn } = require("node:child_process");
 const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
@@ -15,7 +19,13 @@ const sliceFn = (name) => {
   if (at < 0) throw Error(`함수를 찾지 못했다: ${name}`);
   return SRC.slice(at, SRC.indexOf("\n  }\n", at) + 4);
 };
-const code = [sliceFn("normalizeActionButtonText"), sliceFn("getStableActionButtonText"), sliceFn("findFollowingActionButtons")].join("\n");
+const constLine = (name) => {
+  const m = SRC.match(new RegExp(`\\n  const ${name} = [^\\n]*`));
+  if (!m) throw Error(`상수를 찾지 못했다: ${name}`);
+  return m[0];
+};
+const code = [sliceFn("normalizeActionButtonText"), sliceFn("getStableActionButtonText"), sliceFn("findFollowingActionButtons"),
+  constLine("NATIVE_BUTTON_LABEL_CLASS"), constLine("nativeButtonLabelClasses"), sliceFn("findNativeButtonLabelClass"), sliceFn("setNativeButtonTip")].join("\n");
 const dir = mkdtempSync(join(tmpdir(), "cheese-smi-"));
 const chrome = spawn(process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   ["--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-pipe", `--user-data-dir=${dir}`, "about:blank"],
@@ -73,6 +83,40 @@ const check = (ok, name) => {
   })()`);
   check(res.hovered === res.before && /팔로잉$/.test(res.hovered), `호버 말풍선 글자는 버튼 글자에서 뺀다 (${res.before} / ${res.hovered})`);
   check(res.found === 1, "호버 중에도 '팔로잉' 버튼을 찾는다(즐겨찾기 버튼이 지워지지 않는다)");
+
+  // 라이브 액션 버튼(vgt54) 말풍선 + 우리 버튼의 치지직 말풍선
+  await call("Emulation.setDeviceMetricsOverride", { width: 800, height: 400, deviceScaleFactor: 1, mobile: false }, sessionId);
+  const live = await ev(`(() => {
+    ${code}
+    window.__tip = { setNativeButtonTip };
+    // 치지직 스타일시트(이름은 실측 꼴, 해시는 지어낸 값). 말풍선은 버튼 위 가운데.
+    document.head.insertAdjacentHTML("beforeend", '<style>._container_zz9q1_2{position:relative;width:40px;height:40px;margin:80px} ._label_zz9q1_588{position:absolute;background:rgb(46,48,51);color:#fff;font-size:12px;white-space:nowrap;padding:0 9px} ._label_top_zz9q1_606{bottom:40px} ._label_center_zz9q1_615{left:50%;transform:translateX(-50%)}</style>');
+    document.body.innerHTML =
+      '<div class="_control_x" style="display:flex"><button class="_container_zz9q1_2 _primary_zz9q1_30"><span class="blind">가상채널</span>팔로잉</button>' +
+      '<button id="mine" class="_container_zz9q1_2 _icon_container_zz9q1_415">M</button></div>';
+    const follow = document.querySelector("button");
+    const before = getStableActionButtonText(follow);
+    follow.insertAdjacentHTML("beforeend", '<span class="_label_zz9q1_588 _label_top_zz9q1_606 _label_center_zz9q1_615">팔로우 해제</span>');
+    const hovered = getStableActionButtonText(follow);
+    const found = findFollowingActionButtons(document.body).length;
+    follow.querySelector("span[class*=_label_]").remove();
+    setNativeButtonTip(document.getElementById("mine"), "타임라인 메모");
+    const r = document.getElementById("mine").getBoundingClientRect();
+    return { before, hovered, found, x: r.left + r.width / 2, y: r.top + r.height / 2, title: document.getElementById("mine").title };
+  })()`);
+  check(live.hovered === live.before && live.found === 1, `라이브 말풍선(_label_top_)도 버튼 글자에서 뺀다 (${live.before} / ${live.hovered})`);
+  check(live.title === "타임라인 메모", "말풍선 클래스를 찾기 전에는 title 로 대신한다");
+  await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: live.x, y: live.y }, sessionId);
+  await new Promise((r) => setTimeout(r, 150));
+  const shown = await ev(`(() => { const b = document.getElementById("mine"); const l = b.querySelector(".cheese-native-label");
+    return { cls: l?.className || "", text: l?.textContent || "", title: b.getAttribute("title"), above: l ? l.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 1 : false }; })()`);
+  check(shown.cls === "_label_zz9q1_588 _label_top_zz9q1_606 _label_center_zz9q1_615 cheese-native-label" && shown.text === "타임라인 메모" && shown.title === null && shown.above,
+    `호버하면 스타일시트에서 찾은 치지직 말풍선을 버튼 위에 붙이고 title 은 뗀다 ${JSON.stringify(shown)}`);
+  await ev(`__tip.setNativeButtonTip(document.getElementById("mine"), "전용 팔로잉 즐겨찾기 해제"); true`);
+  check(await ev(`document.querySelector("#mine .cheese-native-label").textContent`) === "전용 팔로잉 즐겨찾기 해제", "떠 있는 동안 글자를 바꾸면 말풍선도 바뀐다");
+  await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 700, y: 350 }, sessionId);
+  await new Promise((r) => setTimeout(r, 100));
+  check(await ev(`!document.querySelector(".cheese-native-label")`), "벗어나면 말풍선을 뗀다");
   chrome.kill();
   await new Promise((r) => setTimeout(r, 300)); // 브라우저가 프로필 폴더를 다 놓은 뒤 지운다
   try {

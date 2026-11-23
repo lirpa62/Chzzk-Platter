@@ -34186,6 +34186,85 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   // 즐겨찾기 버튼 옆에 메모 버튼을 둔다. 배치·스타일 수집 방식은 즐겨찾기 버튼과 같다.
+  // ── 치지직 버튼 말풍선을 우리 버튼에도 ─────────────────────────────────────────
+  // 치지직 버튼 부품(_container_<해시>_N)은 호버 중에만 버튼 안에 말풍선 span 을 붙인다
+  // (라이브 '더보기' 실측: _label_vgt54_588 _label_top_vgt54_606 _label_center_vgt54_615, 위 가운데).
+  // 네이티브 클래스를 빌려 온 우리 버튼에도 같은 말풍선을 붙인다. 해시는 배포마다 바뀌므로
+  // 버튼의 _container_ 해시로 스타일시트에서 이름을 찾고, 못 찾으면 떠 있는 네이티브 말풍선에서 읽는다.
+  // 둘 다 없으면 title(브라우저 기본 툴팁)으로 대신한다.
+  const NATIVE_BUTTON_LABEL_CLASS = "cheese-native-label";
+  const nativeButtonLabelClasses = new Map(); // 해시 → "클래스 …" (못 찾았으면 "")
+  function findNativeButtonLabelClass(button) {
+    const hash = [...button.classList]
+      .map((name) => name.match(/^_container_([a-z0-9]+)_\d+$/i)?.[1])
+      .find(Boolean);
+    if (!hash) return "";
+    const cached = nativeButtonLabelClasses.get(hash);
+    if (cached) return cached;
+    const want = ["label", "label_top", "label_center"];
+    const found = {};
+    const re = new RegExp(`\\._(label(?:_top|_center)?)_${hash}_(\\d+)(?![\\w-])`, "g");
+    try {
+      for (const sheet of document.styleSheets) {
+        let rules;
+        try {
+          rules = sheet.cssRules;
+        } catch {
+          continue;
+        }
+        const walk = (list) => {
+          for (const rule of list) {
+            if (rule.cssRules && !rule.selectorText) walk(rule.cssRules);
+            const sel = rule.selectorText;
+            if (!sel || !sel.includes(`_${hash}_`)) continue;
+            for (const m of sel.matchAll(re)) found[m[1]] ||= `_${m[1]}_${hash}_${m[2]}`;
+          }
+        };
+        walk(rules);
+        if (want.every((k) => found[k])) break;
+      }
+    } catch {}
+    let cls = want.every((k) => found[k]) ? want.map((k) => found[k]).join(" ") : "";
+    if (!cls) {
+      const live = [...document.querySelectorAll(`[class*="_label_top_${hash}_"]`)].find(
+        (el) => !el.classList.contains(NATIVE_BUTTON_LABEL_CLASS),
+      );
+      cls = live ? [...live.classList].filter((n) => n.startsWith("_label")).join(" ") : "";
+    }
+    if (cls) nativeButtonLabelClasses.set(hash, cls);
+    return cls;
+  }
+  // 말풍선 글자는 data-cheese-tip 에 둔다(버튼을 다시 그릴 때마다 바꿀 수 있게).
+  function setNativeButtonTip(button, text) {
+    button.dataset.cheeseTip = text;
+    const label = button.querySelector(`:scope > .${NATIVE_BUTTON_LABEL_CLASS}`);
+    if (label) label.textContent = text;
+    if (button.dataset.cheeseTipBound === "1") return;
+    button.dataset.cheeseTipBound = "1";
+    button.title = text;
+    button.addEventListener("pointerenter", () => {
+      const cls = findNativeButtonLabelClass(button);
+      const tip = button.dataset.cheeseTip || "";
+      if (!cls || !tip) {
+        button.title = tip;
+        return;
+      }
+      button.removeAttribute("title");
+      let el = button.querySelector(`:scope > .${NATIVE_BUTTON_LABEL_CLASS}`);
+      if (!el) {
+        el = document.createElement("span");
+        el.setAttribute("aria-hidden", "true");
+        button.appendChild(el);
+      }
+      el.className = `${cls} ${NATIVE_BUTTON_LABEL_CLASS}`;
+      el.textContent = tip;
+    });
+    // 네이티브처럼 호버가 끝나면 말풍선을 DOM 에서 뗀다.
+    button.addEventListener("pointerleave", () => {
+      button.querySelector(`:scope > .${NATIVE_BUTTON_LABEL_CLASS}`)?.remove();
+    });
+  }
+
   function ensureMemoButton() {
     const existing = [...document.querySelectorAll(`.${MEMO_BUTTON_CLASS}`)];
     const supported = /^\/(?:live|video)\//.test(location.pathname);
@@ -34213,7 +34292,8 @@ html.cheese-sidebar-resizing div#layout-body {
         : null;
     }
     if (!anchor) {
-      existing.forEach((b) => b.remove());
+      // 호버 말풍선·SPA 렌더 중에는 액션 영역을 잠깐 못 찾을 수 있다. 붙어 있는 버튼은 그대로 둔다
+      // (지우면 사라졌다 나타난다). 기능을 끄거나 지원하지 않는 페이지는 위에서 정리한다.
       return;
     }
     let button = existing[0];
@@ -34234,7 +34314,7 @@ html.cheese-sidebar-resizing div#layout-body {
     );
     button.className = `${nativeClasses.join(" ")} ${MEMO_BUTTON_CLASS}`;
     button.setAttribute("aria-label", "타임라인 메모");
-    button.title = "타임라인 메모";
+    setNativeButtonTip(button, "타임라인 메모");
     if (anchor.nextElementSibling !== button) anchor.after(button);
   }
 
@@ -34260,13 +34340,17 @@ html.cheese-sidebar-resizing div#layout-body {
       // ⚠ 치지직 버튼 부품(_container_hkeol_)은 호버·포커스 때 버튼 '안'에 말풍선
       //   span._label_hkeol_._bottom_hkeol_(또는 _top_)을 붙인다(번들 실측). '팔로잉' 버튼이면 언팔로우 안내가
       //   붙어 글자 끝이 '팔로잉'이 아니게 되고, 그동안 버튼을 못 찾아 즐겨찾기 버튼을 지웠다(호버를 풀면 다시 생김).
+      // ⚠ 라이브·다시보기 액션 버튼(_container_vgt54_)의 말풍선은 _label_vgt54_588 _label_top_vgt54_606
+      //   _label_center_vgt54_615 꼴이다(2026-11-24 실측, '더보기' 호버). _top_ 만 보면 이 말풍선을 못 걸러
+      //   '팔로잉' 호버 중 버튼을 놓쳤고, 즐겨찾기 버튼이 없으면 타임라인 메모 버튼이 사라졌다 나타났다.
       const classes = [...node.classList];
       const isTooltip =
         node !== button &&
         (node.getAttribute("role") === "tooltip" ||
+          node.classList.contains("cheese-native-label") ||
           classes.some((name) => /^_tooltip_/.test(name)) ||
           (classes.some((name) => /^_label_/.test(name)) &&
-            classes.some((name) => /^_(?:top|bottom)_/.test(name))));
+            classes.some((name) => /^_(?:label_)?(?:top|bottom|left|right)_/.test(name))));
       if (isTooltip) return;
       node.childNodes.forEach(visit);
     };
@@ -34455,9 +34539,10 @@ html.cheese-sidebar-resizing div#layout-body {
         "aria-label",
         favorite ? "즐겨찾기 해제" : "즐겨찾기 추가",
       );
-      button.title = favorite
-        ? "전용 팔로잉 즐겨찾기 해제"
-        : "전용 팔로잉 즐겨찾기 추가";
+      setNativeButtonTip(
+        button,
+        favorite ? "전용 팔로잉 즐겨찾기 해제" : "전용 팔로잉 즐겨찾기 추가",
+      );
 
       if (
         button.parentElement !== context.target.parentElement ||
