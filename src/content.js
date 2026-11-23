@@ -764,6 +764,8 @@
     "inboxCommunityNews",
     // 수신함 드롭스 탭도 탭 줄을 넓히므로 원하는 사람만 켠다.
     "inboxDrops",
+    // 수신함 방송 변경 탭도 1분마다 팔로잉 라이브 목록을 받으므로 원하는 사람만 켠다.
+    "inboxLiveChange",
     // 아래 네 가지도 기본 숨김(원하는 사람만 켠다). 플레이어 버튼과 검색 화면이
     // 처음부터 여러 개 붙어 있으면 치지직 기본 UI 와 달라 부담스럽다는 판단.
     "liveSync",
@@ -2154,6 +2156,7 @@
     inboxCommunityNewsDot: false, // 헤더 수신함·커뮤니티 탭 새 글 알림 점 숨김
     inboxLogPower: false, // 수신함 통나무파워 탭(숨김 플래그 — true=숨김)
     inboxDrops: false, // 수신함 드롭스 탭(숨김 플래그 — 기본 숨김은 FEATURE_DEFAULT_TRUE)
+    inboxLiveChange: false, // 수신함 방송 변경 탭(숨김 플래그 — 기본 숨김은 FEATURE_DEFAULT_TRUE)
     inboxNotifyFilter: false, // 수신함 알림 탭 종류별 칩(숨김 플래그, 기본 켬 — inboxNotifyFilter.js 가 직접 읽음)
     chatRestoreBlind: false, // 가려진(클린봇/블라인드) 채팅 원문 복원(chatTimestamp.js)
     chatAutoRecover: true, // 죽은 채팅 연결을 치지직 채팅 관리자로 다시 붙임(chatRecovery.js, FEATURE_DEFAULT_TRUE)
@@ -19213,8 +19216,20 @@
       const community = featureFlags.inboxCommunityNews !== true;
       const logPower = featureFlags.inboxLogPower !== true;
       const drops = featureFlags.inboxDrops !== true;
-      document.documentElement.classList.toggle("cheese-inbox-wide", community && logPower);
-      document.documentElement.classList.toggle("cheese-inbox-wider", community && logPower && drops);
+      const liveChange = featureFlags.inboxLiveChange === false;
+      let wide = community && logPower;
+      let wider = community && logPower && drops;
+      let widest = false;
+      // 방송 변경 탭(약 103px)까지 켜면 켠 탭 폭을 더해 고른다(네 탭 모두면 탭 줄 약 638px → 660px).
+      if (liveChange) {
+        const need = 206 + 103 + (community ? 133 : 0) + (logPower ? 115 : 0) + (drops ? 81 : 0) + 20;
+        widest = need > 560;
+        wider = need > 500;
+        wide = need > 450;
+      }
+      document.documentElement.classList.toggle("cheese-inbox-wide", wide);
+      document.documentElement.classList.toggle("cheese-inbox-wider", wider);
+      document.documentElement.classList.toggle("cheese-inbox-widest", widest);
     }
     // 전용 팔로잉 즐겨찾기 구분(별표 고정/테두리·배경) — <html> 게이트 클래스로 CSS 처리.
     document.documentElement.classList.toggle(
@@ -29174,6 +29189,42 @@ html.cheese-sidebar-resizing div#layout-body {
     }
     return items;
   }
+  // 방제·카테고리 변경 확인(newsToast.js, 1분마다)에 쓸 팔로잉 라이브 목록. 전용 팔로잉·헤더 팔로잉이 1분 안에
+  // 받아 둔 목록이 있으면 그것을 쓰고 따로 요청하지 않는다. 없으면 같은 API 를 한 번 받는다(화면은 건드리지 않는다).
+  const LIVE_CHANGE_REUSE_MS = 55 * 1000;
+  async function loadLiveChangeList() {
+    if (headerFollowLiveInfoLoaded && Date.now() - headerFollowLiveInfoFetchedAt < LIVE_CHANGE_REUSE_MS) {
+      return headerFollowLiveItems;
+    }
+    try {
+      const response = await fetchCustomFollowResponse(
+        FOLLOWING_LIVE_API_URL,
+        { credentials: "include", headers: { accept: "application/json" } },
+        CUSTOM_FOLLOW_FETCH_TIMEOUT_MS,
+      );
+      if (!response.ok) return null;
+      const payload = await response.json();
+      const list = Array.isArray(payload?.content?.followingList) ? payload.content.followingList : null;
+      return list ? list.map(normalizeHeaderFollowLiveItem).filter(Boolean) : null;
+    } catch {
+      return null;
+    }
+  }
+  // 방송 시작 시각(ms). 껐다 다시 켜며 바꾼 방제를 변경으로 세지 않으려고 바뀐 채널만 묻는다(캐시하지 않는다).
+  async function loadLiveChangeOpenDate(channelId) {
+    try {
+      const res = await fetchCustomFollowResponse(
+        `https://api.chzzk.naver.com/polling/v3.1/channels/${encodeURIComponent(channelId)}/live-status`,
+        { credentials: "include", headers: { accept: "application/json" } },
+        CUSTOM_FOLLOW_STATUS_TIMEOUT_MS,
+      );
+      if (!res.ok) return 0;
+      const j = await res.json();
+      return parsePublishDate(j?.content?.openDate) || 0;
+    } catch {
+      return 0;
+    }
+  }
   function initNewsToast() {
     if (newsToast || !IS_TOP_FRAME || location.hostname !== "chzzk.naver.com" || isStandaloneChatPopup()) return;
     newsToast = CheeseNewsToast.create({
@@ -29183,6 +29234,11 @@ html.cheese-sidebar-resizing div#layout-body {
       onOpen: markNewsToastRead,
       loadFollowings: loadNewsToastFollowings,
       loadSchedules: loadNewsToastSchedules,
+      loadLiveList: loadLiveChangeList,
+      loadLiveOpenDate: loadLiveChangeOpenDate,
+      accountId: currentClipVaultAccountId,
+      // 수신함 '방송 변경' 탭(숨김 플래그, 기본 숨김)을 켰으면 토스트를 꺼도 기록은 남긴다.
+      liveHistoryOn: () => featureFlagsLoaded && featureFlags.inboxLiveChange === false,
     });
   }
 
@@ -29636,7 +29692,7 @@ html.cheese-sidebar-resizing div#layout-body {
   // ⚠ 채팅 등으로 문서가 자주 바뀌므로 상시 감시하지 않는다. 수신함 버튼을 누른 뒤 3초만 본다.
   const INBOX_LAYER_SKELETON_ATTR = "data-cheese-skeleton-tab";
   // [탭, 막대 폭(px)] — 탭 이름 폭에 가깝게(치지직 '알림' 44px, '게임사 메시지' 110px). inboxSkeleton.js 와 같다.
-  const INBOX_LAYER_SKELETON_TABS = [["community", 84], ["logpower", 66], ["drops", 50]];
+  const INBOX_LAYER_SKELETON_TABS = [["community", 84], ["livechange", 66], ["logpower", 66], ["drops", 50]];
   const INBOX_LAYER_SKELETON_WATCH_MS = 3000;
   let inboxLayerSkeletonObserver = null;
   let inboxLayerSkeletonTimer = 0;
@@ -29649,7 +29705,9 @@ html.cheese-sidebar-resizing div#layout-body {
         ? featureFlags.inboxCommunityNews === false
         : key === "drops"
           ? featureFlags.inboxDrops === false
-          : featureFlags.inboxLogPower !== true,
+          : key === "livechange"
+            ? featureFlags.inboxLiveChange === false
+            : featureFlags.inboxLogPower !== true,
     );
   }
 
@@ -29684,7 +29742,7 @@ html.cheese-sidebar-resizing div#layout-body {
         // '게임사 메시지' 의 넓은 막대 클래스는 떼고 우리 탭 이름 폭으로 둔다.
         label.className = [...label.classList].filter((name) => !name.startsWith("_tab_label_wide_")).join(" ");
         label.style.width = `${width}px`;
-        list.appendChild(clone); // 표 순서(커뮤니티 소식 → 통나무파워 → 드롭스)대로 붙는다
+        list.appendChild(clone); // 표 순서(커뮤니티 소식 → 방송 변경 → 통나무파워 → 드롭스)대로 붙는다
       }
     }
   }

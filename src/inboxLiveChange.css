@@ -1,0 +1,508 @@
+/* 수신함 '방송 변경' 탭.
+   ⚠ 이 문서(game.naver.com/notify)에는 content.css 가 들어오지 않는다. 색은 여기서 정한다(드롭스 탭과 같은 값). */
+html.cheese-inbox-lc-active,
+html.cheese-inbox-lc-active body,
+html.cheese-inbox-lc-active #root {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* 치지직 섹션의 display 규칙이 hidden 속성을 덮으므로 .is-active 인 탭만 보인다. */
+.cheese-inbox-lc-section {
+  display: none;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+  --lc-text: #26262c;
+  --lc-subtle: #7e7f85;
+  --lc-line: rgba(0, 0, 0, 0.08);
+  --lc-accent: #00a96a;
+  --lc-chip: rgba(0, 0, 0, 0.05);
+  --lc-chip-on: #26262c;
+  --lc-chip-on-text: #fff;
+  --lc-hover: rgba(0, 0, 0, 0.04);
+  --lc-thumb: #f3f3f6;
+  --lc-word: rgba(0, 0, 0, 0.06);
+  --lc-pop: #fff;
+  --cheese-skeleton-color: #f0f1f2;
+  color: var(--lc-text);
+}
+
+.cheese-inbox-lc-section.is-active {
+  display: flex;
+}
+
+.cheese-inbox-lc-section.is-dark {
+  --lc-text: rgba(255, 255, 255, 0.88);
+  --lc-subtle: rgba(255, 255, 255, 0.52);
+  --lc-line: rgba(255, 255, 255, 0.12);
+  --lc-accent: #00d68a;
+  --lc-chip: rgba(255, 255, 255, 0.08);
+  --lc-chip-on: rgba(255, 255, 255, 0.9);
+  --lc-chip-on-text: #141517;
+  --lc-hover: rgba(255, 255, 255, 0.06);
+  --lc-thumb: rgba(255, 255, 255, 0.08);
+  --lc-word: rgba(255, 255, 255, 0.1);
+  --lc-pop: #1f2023;
+  --cheese-skeleton-color: #202224;
+}
+
+html.cheese-inbox-lc-active .cheese-inbox-lc-native-hidden {
+  display: none !important;
+}
+
+.cheese-inbox-lc-bar {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--lc-line);
+  font-family: var(--cheese-inbox-tab-font, inherit);
+}
+
+.cheese-inbox-lc-chips {
+  display: flex;
+  gap: 6px;
+}
+
+.cheese-inbox-lc-chip {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--lc-chip);
+  color: var(--lc-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cheese-inbox-lc-chip[aria-pressed="true"] {
+  background: var(--lc-chip-on);
+  color: var(--lc-chip-on-text);
+}
+
+/* 채널 고르기: 브라우저 기본 select 대신 직접 그린 펼침 목록(채널 사진 + 이름, 고른 것에 체크). */
+.cheese-inbox-lc-select {
+  position: relative;
+  min-width: 0;
+}
+
+.cheese-inbox-lc-select-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 220px;
+  height: 28px;
+  padding: 0 10px 0 8px;
+  border: 1px solid var(--lc-line);
+  border-radius: 14px;
+  background: transparent;
+  color: var(--lc-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cheese-inbox-lc-select-button:hover:not(:disabled),
+.cheese-inbox-lc-select.is-open .cheese-inbox-lc-select-button {
+  background: var(--lc-chip);
+}
+
+.cheese-inbox-lc-select-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.cheese-inbox-lc-select-button svg {
+  flex: 0 0 auto;
+  color: var(--lc-subtle);
+  transition: transform 0.15s ease;
+}
+
+.cheese-inbox-lc-select.is-open .cheese-inbox-lc-select-button svg {
+  transform: rotate(180deg);
+}
+
+.cheese-inbox-lc-select-label {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cheese-inbox-lc-select-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  box-sizing: border-box;
+  width: 240px;
+  max-height: 300px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  border: 1px solid var(--lc-line);
+  border-radius: 10px;
+  background: var(--lc-pop);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.cheese-inbox-lc-select-list[hidden] {
+  display: none;
+}
+
+.cheese-inbox-lc-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 13px;
+  cursor: pointer;
+  outline: none;
+}
+
+.cheese-inbox-lc-option:hover,
+.cheese-inbox-lc-option:focus-visible {
+  background: var(--lc-chip);
+}
+
+.cheese-inbox-lc-option[aria-selected="true"] {
+  font-weight: 700;
+}
+
+.cheese-inbox-lc-option-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cheese-inbox-lc-option-check {
+  display: inline-flex;
+  flex: 0 0 14px;
+  color: var(--lc-accent);
+}
+
+.cheese-inbox-lc-avatar {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--lc-thumb);
+}
+
+.cheese-inbox-lc-select-button .cheese-inbox-lc-avatar {
+  width: 18px;
+  height: 18px;
+}
+
+.cheese-inbox-lc-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* '모든 채널': 사진 대신 겹친 원 두 개. */
+.cheese-inbox-lc-avatar.is-all {
+  position: relative;
+  background: none;
+  overflow: visible;
+}
+
+.cheese-inbox-lc-avatar.is-all::before,
+.cheese-inbox-lc-avatar.is-all::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--lc-subtle);
+  opacity: 0.45;
+}
+
+.cheese-inbox-lc-avatar.is-all::before {
+  left: 1px;
+}
+
+.cheese-inbox-lc-avatar.is-all::after {
+  left: 7px;
+  opacity: 0.7;
+}
+
+.cheese-inbox-lc-note {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--lc-subtle);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.cheese-inbox-lc-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* 날짜 머리는 붙여 두지 않는다(수신함 배경색이 테마마다 달라 덮개 색을 맞출 수 없다). */
+.cheese-inbox-lc-day {
+  margin: 0;
+  padding: 12px 16px 4px;
+  color: var(--lc-subtle);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cheese-inbox-lc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cheese-inbox-lc-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--lc-line);
+}
+
+.cheese-inbox-lc-item:hover {
+  background: var(--lc-hover);
+}
+
+.cheese-inbox-lc-thumb {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: var(--lc-thumb);
+}
+
+.cheese-inbox-lc-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.cheese-inbox-lc-info {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cheese-inbox-lc-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cheese-inbox-lc-name {
+  overflow: hidden;
+  color: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: none;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cheese-inbox-lc-name:hover {
+  text-decoration: underline;
+}
+
+.cheese-inbox-lc-head time {
+  flex: 0 0 auto;
+  color: var(--lc-subtle);
+  font-size: 12px;
+}
+
+.cheese-inbox-lc-head time.is-approx {
+  text-decoration: underline dotted;
+  cursor: help;
+}
+
+.cheese-inbox-lc-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.cheese-inbox-lc-word {
+  flex: 0 0 auto;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--lc-word);
+  color: var(--lc-subtle);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+}
+
+.cheese-inbox-lc-from {
+  color: var(--lc-subtle);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--lc-subtle) 60%, transparent);
+}
+
+.cheese-inbox-lc-arrow {
+  color: var(--lc-subtle);
+}
+
+.cheese-inbox-lc-to {
+  font-weight: 700;
+}
+
+.cheese-inbox-lc-empty-value {
+  color: var(--lc-subtle);
+  font-style: normal;
+  font-weight: 400;
+}
+
+.cheese-inbox-lc-steps-toggle {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  margin-top: 2px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--lc-chip);
+  color: var(--lc-subtle);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cheese-inbox-lc-steps-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.cheese-inbox-lc-steps {
+  margin: 2px 0 0;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--lc-line);
+  list-style: none;
+}
+
+.cheese-inbox-lc-steps[hidden] {
+  display: none;
+}
+
+.cheese-inbox-lc-steps li {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.cheese-inbox-lc-steps time {
+  flex: 0 0 auto;
+  color: var(--lc-subtle);
+}
+
+.cheese-inbox-lc-steps .cheese-inbox-lc-word {
+  margin-right: 4px;
+}
+
+.cheese-inbox-lc-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 48px 28px;
+  color: var(--lc-subtle);
+  font-size: 14px;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.cheese-inbox-lc-none p {
+  margin: 0;
+}
+
+.cheese-inbox-lc-none p.is-subtle {
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* 불러오는 동안: 드롭스 탭과 같은 스켈레톤. */
+.cheese-inbox-lc-skeleton {
+  display: flex;
+  flex-direction: column;
+  row-gap: 20px;
+  padding: 14px 20px 0;
+}
+
+.cheese-inbox-lc-skeleton > span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding-right: 65px;
+  opacity: 0.3;
+  animation: cheese-inbox-lc-pulse 0.5s ease-out infinite alternate;
+}
+
+.cheese-inbox-lc-skeleton i {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background-color: var(--cheese-skeleton-color);
+}
+
+.cheese-inbox-lc-skeleton b {
+  display: flex;
+  flex: 1 1 0%;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.cheese-inbox-lc-skeleton em {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background-color: var(--cheese-skeleton-color);
+}
+
+.cheese-inbox-lc-skeleton em:nth-child(1) { width: 40%; }
+.cheese-inbox-lc-skeleton em:nth-child(3) { width: 62%; }
+
+@keyframes cheese-inbox-lc-pulse {
+  from { opacity: 0.3; }
+  to { opacity: 0.5; }
+}

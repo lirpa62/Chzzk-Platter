@@ -10462,6 +10462,7 @@ html.cheese-hl-dot.cheese-hl-dot-blink
   -webkit-line-clamp: unset;
   word-break: keep-all; /* 묶음 본문이 '생 / 일'처럼 낱말 가운데서 끊기지 않게 */
   overflow-wrap: anywhere;
+  white-space: pre-line; /* 방송 변경 카드: 방제·카테고리를 한 줄씩 */
 }
 
 .cheese-news-toast-body:empty {
@@ -16990,6 +16991,14 @@ html.cheese-inbox-wider
   > div[class*="_item_"]
   > div[class*="_layer_"] {
   width: 560px !important;
+}
+
+/* 방송 변경 탭까지 네 탭을 모두 켜면 탭 줄이 약 638px 라 더 넓힌다(content.js 게이트 참고). */
+html.cheese-inbox-widest
+  div[class*="_box_"]
+  > div[class*="_item_"]
+  > div[class*="_layer_"] {
+  width: 660px !important;
 }
 
 /* iframe 은 부모 폭을 그대로 채운다(치지직이 450px 을 직접 지정해 두는 경우 대비). */

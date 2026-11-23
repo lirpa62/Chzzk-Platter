@@ -89,6 +89,7 @@
         "src/multiviewBadgeChat.js",
         "src/watchTimeStore.js",
         "src/playlistStore.js",
+        "src/liveChangeStore.js",
         "src/newsToast.js",
         "src/timelineMemoStore.js",
         "src/chatHighlight.js",
@@ -236,8 +237,8 @@
     },
     {
       "matches": ["https://game.naver.com/notify*"],
-      "js": ["src/verifiedMark.js", "src/inboxCommunity.js", "src/inboxLogPower.js", "src/inboxDrops.js", "src/inboxNotifyFilter.js"],
-      "css": ["src/inboxCommunity.css", "src/inboxLogPower.css", "src/inboxDrops.css", "src/inboxNotifyFilter.css"],
+      "js": ["src/verifiedMark.js", "src/inboxCommunity.js", "src/inboxLogPower.js", "src/inboxDrops.js", "src/liveChangeStore.js", "src/inboxLiveChange.js", "src/inboxNotifyFilter.js"],
+      "css": ["src/inboxCommunity.css", "src/inboxLogPower.css", "src/inboxDrops.css", "src/inboxLiveChange.css", "src/inboxNotifyFilter.css"],
       "run_at": "document_idle",
       "all_frames": true
     },

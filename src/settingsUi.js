@@ -122,6 +122,7 @@
     ["[data-sidebar-schedule-popover]", "[data-sidebar-schedule-highlight]"],
     ["[data-chat-history]", "[data-chat-history-limit]"],
     ["[data-chat-recap-enabled]", "[data-chat-recap-retention], [data-recap-manage-list]"],
+    ['[data-feature="inboxLiveChange"]', "[data-live-change-days]"],
     ['[data-feature="chatEmoticonAltClick"]', "[data-emoticon-block-input]"],
     ['[data-feature="clipVault"]', "[data-clip-vault-limit]"],
     ["[data-clip-audio-mixer-enabled]", "[data-clip-audio-mixer-always-on], [data-settings-clip-mixer-preset], [data-clip-audio-mixer-wheel-action], [data-clip-audio-mixer-gain-min], [data-clip-audio-mixer-gain-max], [data-clip-audio-mixer-gain-step]"],

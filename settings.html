@@ -5445,6 +5445,59 @@
                   <i aria-hidden="true"></i>
                 </label>
               </li>
+              <li class="settings-item" data-new-feature="inbox-live-change">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="방송 변경 방제 변경 제목 변경 카테고리 변경 내역 기록 수신함"
+                    >수신함 방송 변경 탭</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="수신함에 방송 변경 탭을 추가해, 방송 중에 바뀐 방제·카테고리 내역을 봅니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >수신함에 <b>방송 변경</b> 탭을 추가해, 방송 중에 바뀐 <b>방제</b>·<b>카테고리</b>를
+                        채널별로 봅니다.</span
+                      ><span
+                        >기록할 채널은 새 소식 토스트 탭 &gt; 방송 변경의 <b>알릴 채널</b>을 따릅니다(기본:
+                        즐겨찾기 + 알림 켠 채널). 토스트를 꺼도 기록은 남습니다.</span
+                      ><span
+                        >치지직 탭을 보고 있을 때 <b>1분</b>마다 팔로잉 라이브 목록으로 확인합니다. 전용 팔로잉이
+                        1분 안에 받은 목록이 있으면 그것을 씁니다. 멀티뷰 화면에서는 확인하지 않습니다.</span
+                      ><span
+                        >5분 안에 다시 고친 방제는 한 줄로 묶고, 처음 값으로 되돌리면 지웁니다.</span></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input
+                    type="checkbox"
+                    data-feature="inboxLiveChange"
+                    data-feature-inverted
+                  />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="inbox-live-change">
+                <label for="liveChangeDaysInput">
+                  <span class="settings-item-name" data-settings-search-aliases="방송 변경 보관 기간 보관 일수">└ 방송 변경 보관 기간</span>
+                  <span class="settings-item-desc"
+                    >이 기간이 지난 기록은 자동으로 지웁니다(1~365일, 기본 30일). 지운 기록은 되돌릴 수 없습니다</span
+                  >
+                </label>
+                <span class="settings-custom-input">
+                  <input
+                    type="number"
+                    id="liveChangeDaysInput"
+                    min="1"
+                    max="365"
+                    step="1"
+                    inputmode="numeric"
+                    data-live-change-days
+                  />
+                  <small>일</small>
+                </span>
+              </li>
               <li class="settings-item" data-new-feature="inbox-notify-filter">
                 <label>
                   <span
@@ -6137,6 +6190,115 @@
                 </div>
                 <div class="settings-check-grid" data-news-toast-sched-groups hidden></div>
                 <span class="settings-item-desc" data-news-toast-sched-groups-empty hidden
+                  >전용 팔로잉 그룹이 없습니다. 사이드바 > 전용 팔로잉에서 그룹을 만들 수 있습니다</span
+                >
+              </li>
+            </ul>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="newsToast"
+            aria-label="방송 변경"
+          >
+            <h2 class="settings-group-title">방송 변경</h2>
+            <ul class="settings-list">
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast-live-change">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="방제 변경 제목 변경 방송 제목 알림"
+                    >방제 변경</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="알릴 채널이 방송 중에 방제를 바꾸면 알립니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >알릴 채널이 방송 중에 <b>방제</b>를 바꾸면 '이전 → 새 방제'로 알립니다. 새로 켠 방송의 방제는
+                        알리지 않습니다.</span
+                      ><span
+                        >같은 채널이 <b>5분</b> 안에 또 고치면 떠 있는 카드를 고쳐 쓰고, 처음 방제로 되돌리면
+                        카드를 거둡니다.</span
+                      ><span>치지직 탭을 보고 있을 때 1분마다 확인합니다. 누르면 그 방송으로 갑니다.</span></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="liveTitle" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-news-toast-child data-new-feature="news-toast-live-change">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="카테고리 변경 게임 변경 알림"
+                    >카테고리 변경</span
+                  >
+                  <span class="settings-item-desc"
+                    >알릴 채널이 방송 중에 카테고리를 바꾸면 알립니다. 방제와 함께 바뀌면 카드 하나에 두 줄로 보입니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-news-toast-type="liveCategory" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item settings-item-stacked" data-new-feature="news-toast-live-change">
+                <div>
+                  <span class="settings-item-name" data-settings-search-aliases="방송 변경 대상 즐겨찾기 알림 켠 그룹">방송 변경을 알릴 채널</span>
+                  <span class="settings-item-desc"
+                    >수신함 방송 변경 탭의 기록도 이 채널만 남깁니다(토스트를 꺼도 바꿀 수 있습니다). '즐겨찾기+알림'은 전용 팔로잉 즐겨찾기와 치지직에서 방송 알림을 켠 팔로잉 채널을 함께 봅니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-5"
+                  data-news-toast-seg="liveChangeTarget"
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-news-toast-value="favnotify"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    즐겨찾기+알림
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="all"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    전체 팔로잉
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="notify"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    알림 켠 채널
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="favorite"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    즐겨찾기
+                  </button>
+                  <button
+                    type="button"
+                    data-news-toast-value="groups"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    그룹 선택
+                  </button>
+                </div>
+                <div class="settings-check-grid" data-news-toast-live-groups hidden></div>
+                <span class="settings-item-desc" data-news-toast-live-groups-empty hidden
                   >전용 팔로잉 그룹이 없습니다. 사이드바 > 전용 팔로잉에서 그룹을 만들 수 있습니다</span
                 >
               </li>

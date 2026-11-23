@@ -2784,10 +2784,11 @@ body > .clr-picker .clr-preview {
     color 0.12s ease;
 }
 
-/* 대상 채널 고르기(편성표·기념일): 이름이 길어 줄바꿈되는 칸이 있어 낱말 단위로 줄을 나누고, 모든 칸의 글자를
+/* 대상 채널 고르기(편성표·기념일·방송 변경): 이름이 길어 줄바꿈되는 칸이 있어 낱말 단위로 줄을 나누고, 모든 칸의 글자를
    세로 가운데에 맞춘다(배지 클릭 동작 칸과 같은 모양). */
 .settings-segmented[data-news-toast-seg="scheduleTarget"] button,
-.settings-segmented[data-news-toast-seg="anniversaryTarget"] button {
+.settings-segmented[data-news-toast-seg="anniversaryTarget"] button,
+.settings-segmented[data-news-toast-seg="liveChangeTarget"] button {
   justify-content: center;
   text-align: center;
   line-height: 1.3;

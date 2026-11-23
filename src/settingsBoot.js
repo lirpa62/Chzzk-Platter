@@ -20,6 +20,7 @@
     "src/categoryAutocomplete.js",
     "src/screenshotName.js",
     "src/playlistStore.js",
+    "src/liveChangeStore.js",
     "src/newsToast.js",
     "src/chatHighlight.js",
     "src/timelineMemoStore.js",

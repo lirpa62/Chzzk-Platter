@@ -56,6 +56,7 @@
   const SCHEDULE_SOON_TICK_MS = 30000;
   const SCHEDULE_TARGETS = ["favnotify", "all", "notify", "favorite", "groups"];
   const SCHEDULE_SOON_MINUTES = [5, 10, 15, 30];
+  const LIVE_CHANGE_TICK_MS = 15000; // 이 간격으로 깨어나 1분이 지났는지 본다(전용 팔로잉이 받아 둔 목록을 쓰기 쉽게)
   const RETURN_GRACE_MS = 60000; // 돌아온 직후 받아 오는 소식까지 '돌아왔을 때' 기준으로 본다
   const HIDDEN_POLL_MS = 5000; // visibilitychange 가 안 오는 페이지가 있어 함께 살핀다
   const TEST_OPEN_MAX_AGE_MS = 30000;
@@ -131,6 +132,10 @@
     scheduleSoonMin: 10,
     scheduleTarget: "favnotify", // favnotify(즐겨찾기 + 알림 켠 채널) · all · notify · favorite · groups
     scheduleGroups: [],
+    liveTitle: true, // 방송 중 방제가 바뀌었을 때(liveChangeStore.js)
+    liveCategory: true, // 방송 중 카테고리가 바뀌었을 때
+    liveChangeTarget: "favnotify", // 편성표와 같은 값. 수신함 '방송 변경' 탭 기록도 이 채널만 남긴다
+    liveChangeGroups: [],
   });
   const LIMITS = Object.freeze({ maxMin: 1, maxMax: 10, returnMinMin: 1, returnMinMax: 1440 });
 
@@ -209,6 +214,12 @@
       scheduleTarget: pick(s.scheduleTarget, SCHEDULE_TARGETS, DEFAULTS.scheduleTarget),
       scheduleGroups: Array.isArray(s.scheduleGroups)
         ? [...new Set(s.scheduleGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
+        : [],
+      liveTitle: s.liveTitle !== false,
+      liveCategory: s.liveCategory !== false,
+      liveChangeTarget: pick(s.liveChangeTarget, SCHEDULE_TARGETS, DEFAULTS.liveChangeTarget),
+      liveChangeGroups: Array.isArray(s.liveChangeGroups)
+        ? [...new Set(s.liveChangeGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
         : [],
     };
   }
@@ -664,7 +675,11 @@
   // openPanel(entry): '소식 창 열기'를 고르면 부를 함수. onReturn(): 탭으로 돌아왔을 때 부를 함수.
   // navigate(url): 페이지를 다시 읽지 않고 옮겼으면 true 를 돌려주는 함수(치지직 안 주소).
   // onOpen(entry): 카드를 눌러 소식을 열었을 때 부를 함수.
-  function create({ openPanel, onReturn, navigate, onOpen, loadFollowings = null, loadSchedules = null, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
+  // 방제·카테고리 변경(liveChangeStore.js): loadLiveList() → 팔로잉 라이브 목록(1분 안에 받은 것이면 그대로),
+  //   loadLiveOpenDate(채널) → 방송 시작 시각(ms, 모르면 0), accountId() → 계정 해시, liveHistoryOn() → 수신함
+  //   '방송 변경' 탭이 켜져 있는가(토스트를 꺼도 기록은 남긴다). 팔로잉 라이브 목록 한 번으로 모든 채널을 보므로
+  //   멀티뷰 시청 화면에서도 같은 주기로 확인하고 토스트를 띄운다(칸마다 따로 묻지 않는다).
+  function create({ openPanel, onReturn, navigate, onOpen, loadFollowings = null, loadSchedules = null, loadLiveList = null, loadLiveOpenDate = null, accountId = null, liveHistoryOn = null, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
     let savedSettings = normalizeSettings(null);
     let settings = savedSettings; // 테스트 패널을 쓰는 동안에는 저장값 위에 패널 값을 얹은 것
     let root = null;
@@ -685,6 +700,8 @@
     let labOverflow = 0;
     let lastShared = null;
     const dismissed = new Set(); // 이 탭에서 닫은 카드. 늦게 도착한 저장소 신호로 되살아나지 않게 한다
+    // 닫은 카드의 판(rev). 방송 변경 카드는 같은 id 로 고쳐 쓰므로, 닫은 뒤 다시 고쳐지면(rev 가 다르면) 다시 띄운다.
+    const dismissedRev = new Map();
     let expanded = false;
     let timersPaused = false;
     let wasHidden = document.hidden;
@@ -924,6 +941,7 @@
       dropCard(item);
       if (item.entry.test) return Promise.resolve();
       dismissed.add(item.entry.id);
+      dismissedRev.set(item.entry.id, item.entry.rev);
       return dropShared(new Set([item.entry.id]));
     }
 
@@ -996,7 +1014,7 @@
       card.appendChild(inner);
 
       // 테스트 카드는 패널에서 위치를 옮겨 보는 동안 사라지면 안 된다.
-      const item = { entry, card, inner, main, more, time, remaining: entry.test ? 0 : remaining ?? settings.duration * 1000, timer: 0, startedAt: 0 };
+      const item = { entry, card, inner, main, more, time, label, title, body, remaining: entry.test ? 0 : remaining ?? settings.duration * 1000, timer: 0, startedAt: 0 };
       main.addEventListener("click", () => onActivate(item));
       close.addEventListener("click", () => remove(item));
       return item;
@@ -1070,8 +1088,21 @@
         layout();
         return;
       }
+      // 같은 id 로 고쳐 쓴 카드(방송 변경): 떠 있는 카드의 글을 바꾸고 표시 시간을 처음부터 다시 센다.
+      const sharedById = new Map(lastShared.items.map((card) => [card.entry.id, card.entry]));
+      let revised = false;
+      for (const item of items) {
+        const next = sharedById.get(item.entry.id);
+        if (!next || item.entry.test || next.rev == null || next.rev === item.entry.rev) continue;
+        reviseCard(item, next);
+        revised = true;
+      }
+      arrivalQueue = arrivalQueue.map((entry) => sharedById.get(entry.id) || entry);
       const present = new Set([...items, ...arrivalQueue.map((entry) => ({ entry }))].map((item) => item.entry.id));
-      const added = lastShared.items.map((card) => card.entry).filter((entry) => !present.has(entry.id) && !dismissed.has(entry.id));
+      const added = lastShared.items.map((card) => card.entry).filter((entry) =>
+        !present.has(entry.id) &&
+        (!dismissed.has(entry.id) || (entry.rev != null && dismissedRev.get(entry.id) !== entry.rev)));
+      if (revised) syncTimers();
       if (!added.length) {
         layout();
         return;
@@ -1084,6 +1115,19 @@
       } else {
         queueArrivals(added);
       }
+    }
+
+    function reviseCard(item, entry) {
+      item.entry = entry;
+      item.label.textContent = entry.label || "";
+      item.title.textContent = entry.title || "";
+      item.body.textContent = entry.body || "";
+      item.time.textContent = relativeTime(entry.at, Date.now());
+      if (item.timer) {
+        clearTimeout(item.timer);
+        item.timer = 0;
+      }
+      item.remaining = settings.duration * 1000;
     }
 
     // 한 번에 받은 소식을 간격을 두고 하나씩 띄운다. 오래된 소식부터 들어와 가장 최근 소식이 맨 앞에 쌓인다.
@@ -1680,6 +1724,111 @@
       } catch {}
     }
 
+    // ── 방제·카테고리 변경 ─────────────────────────────────────────────────
+    // 보이는 치지직 탭 하나가 1분마다(탭끼리 나눠) 팔로잉 라이브 목록을 지난번과 비교한다. 기록은 수신함 '방송 변경'
+    //   탭이, 토스트는 이 파일이 맡는다. 같은 채널이 5분 안에 또 바꾸면 기록과 카드를 고쳐 쓴다(liveChangeStore.js).
+    const LC = globalThis.CheeseLiveChange || null;
+    const liveChangeToastOn = () => settings.enabled && (settings.liveTitle || settings.liveCategory);
+    const liveChangeWanted = () =>
+      !!LC && typeof loadLiveList === "function" && typeof loadFollowings === "function" &&
+      (liveChangeToastOn() || liveHistoryOn?.() === true);
+    let liveChangeBusy = false;
+
+    // 같은 id 의 카드는 그 자리에서 바꾸고, 없으면(이미 닫았거나 시간이 다 됐으면) 새로 넣는다.
+    function upsertShared(entries) {
+      if (!entries.length) return Promise.resolve();
+      return mutateShared((shared) => {
+        const now = Date.now();
+        const list = shared.items.slice();
+        let overflow = shared.overflow;
+        for (const entry of entries) {
+          const index = list.findIndex((card) => card.entry.id === entry.id);
+          if (index >= 0) list[index] = { entry, sharedAt: now };
+          else list.push({ entry, sharedAt: now });
+        }
+        while (settings.max && list.length > settings.max) {
+          list.shift();
+          overflow += 1;
+        }
+        return { items: list, overflow };
+      });
+    }
+
+    async function pollLiveChange({ force = false } = {}) {
+      if (liveChangeBusy || !liveChangeWanted() || document.hidden) return;
+      const account = String(accountId?.() || "").toLowerCase();
+      if (!/^[0-9a-f]{32}$/.test(account)) return;
+      liveChangeBusy = true;
+      try {
+        const claim = async () => {
+          const data = await storage.local.get(LC.CHECK_KEY);
+          const last = Number(data?.[LC.CHECK_KEY]?.at) || 0;
+          const now = Date.now();
+          // 다른 탭과 몇 초 어긋나도 한 주기에 한 번만 받게 조금 일찍 허락한다.
+          if (!force && now - last < LC.PERIOD_MS - 3000) return false;
+          await storage.local.set({ [LC.CHECK_KEY]: { at: now } });
+          return true;
+        };
+        if (!(await lockedRun("cheese-live-change-check", claim))) return;
+        const [got, live] = await Promise.all([loadFollowings(), loadLiveList()]);
+        if (!got || !Array.isArray(got.list) || !Array.isArray(live) || document.hidden) return;
+        const ids = LC.targetIds(settings.liveChangeTarget, settings.liveChangeGroups, {
+          followings: got.list,
+          favorites: got.favorites,
+          groups: got.groups,
+        });
+        const before = await storage.local.get(LC.STATE_KEY);
+        const prevState = before?.[LC.STATE_KEY] || null;
+        const now = Date.now();
+        const { changes, state } = LC.diffLive({ state: prevState, live, ids, account, now });
+        // 방송을 껐다 다시 켜며 바뀐 방제는 변경이 아니다: 방송 시작 시각이 지난번에 본 때보다 뒤면 뺀다.
+        const real = [];
+        for (const change of changes) {
+          let openAt = 0;
+          try {
+            openAt = Number(await loadLiveOpenDate?.(change.c)) || 0;
+          } catch {}
+          if (openAt && change.prevSeenAt && openAt > change.prevSeenAt) continue;
+          real.push(change);
+        }
+        const events = await lockedRun("cheese-live-change", async () => {
+          const data = await storage.local.get([LC.LOG_KEY, LC.RETENTION_KEY]);
+          const log = LC.normalizeLog(data?.[LC.LOG_KEY]);
+          const kept = LC.pruneRecords(log.accounts[account] || [], data?.[LC.RETENTION_KEY], now);
+          const applied = LC.applyChanges(kept, real, now);
+          const patch = { [LC.STATE_KEY]: state };
+          const pruned = kept.length !== (log.accounts[account] || []).length;
+          if (applied.events.length || pruned) {
+            if (applied.records.length) log.accounts[account] = applied.records;
+            else delete log.accounts[account];
+            patch[LC.LOG_KEY] = log;
+          }
+          await storage.local.set(patch);
+          return applied.events;
+        });
+        if (!events?.length || !liveChangeToastOn()) return;
+        // 치지직을 보지 않던 동안 바뀐 것(확인 시각만 앎)은 '돌아왔을 때' 시간 안이었을 때만 띄운다.
+        const recentEnough = !prevState?.at || now - Number(prevState.at) <= Math.max(LC.GAP_MS, settings.returnMin * 60000);
+        const kinds = { title: settings.liveTitle, category: settings.liveCategory };
+        const upserts = [];
+        const retracts = new Set();
+        for (const event of events) {
+          if (event.type === "retract") {
+            retracts.add(`livechg:${event.id}`);
+            continue;
+          }
+          const entry = LC.toastEntry(event.record, kinds);
+          if (!entry) retracts.add(`livechg:${event.record.id}`);
+          else if (!event.record.approx || recentEnough) upserts.push(entry);
+        }
+        if (retracts.size) await dropShared(retracts);
+        await upsertShared(upserts);
+      } catch {
+      } finally {
+        liveChangeBusy = false;
+      }
+    }
+
     function syncInboxTimer() {
       clearInterval(inboxTimer);
       inboxTimer = 0;
@@ -1709,6 +1858,7 @@
       void pollAnniversary();
       void pollSchedule();
       void tickScheduleSoon();
+      void pollLiveChange();
       if (pendingTestAt && Date.now() - pendingTestAt < TEST_PENDING_MS) runTest();
       pendingTestAt = 0;
     }
@@ -1733,6 +1883,9 @@
       if (ready && scheduleWanted() && !labDraft && schedKey(previous) !== schedKey(savedSettings)) {
         void storage.local.remove(SCHEDULE_CHECK_KEY).then(() => pollSchedule());
       }
+      // 기록할 채널을 바꾸면 바로 기준을 다시 잡는다(새로 넣은 채널은 다음 확인부터 비교한다).
+      const liveKey = (x) => JSON.stringify([x.enabled, x.liveTitle, x.liveCategory, x.liveChangeTarget, x.liveChangeGroups]);
+      if (ready && !labDraft && liveKey(previous) !== liveKey(savedSettings)) void pollLiveChange({ force: true });
       if (!settings.enabled) {
         closeLab();
         clearArrivals();
@@ -1760,6 +1913,8 @@
       void pollSchedule();
       setInterval(() => void pollSchedule(), ANNIVERSARY_TIMER_MS);
       setInterval(() => void tickScheduleSoon(), SCHEDULE_SOON_TICK_MS);
+      void pollLiveChange();
+      setInterval(() => void pollLiveChange(), LIVE_CHANGE_TICK_MS);
       const data = await storage.local.get(TEST_OPEN_KEY);
       const askedAt = data?.[TEST_OPEN_KEY];
       if (!askedAt) return;
@@ -1800,7 +1955,7 @@
       layout();
     }).observe(document.documentElement, { childList: true });
 
-    return { report };
+    return { report, pollLiveChange };
   }
 
   globalThis.CheeseNewsToast = Object.freeze({

@@ -31,6 +31,7 @@
     "cheeseChatRecapWordSort",
     "cheeseChatRecapWordType",
     "cheeseChatArchiveFontScale", // 내 채팅 보관함 채팅 글자 크기(0.8~1.6)
+    "cheeseLiveChangeRetentionDays", // 수신함 방송 변경 탭 보관 일수(1~365)
     "chatRecapNewVodBadge",
     // 새 다시보기 확인 대상 기간(3·7일 또는 기간 없음=0).
     "chatRecapNewVodRecentDays",
@@ -1401,6 +1402,8 @@
     "inboxCommunityNews",
     // 수신함 드롭스 탭도 탭 줄을 넓히므로 opt-in.
     "inboxDrops",
+    // 수신함 방송 변경 탭도 1분마다 팔로잉 라이브 목록을 받으므로 opt-in.
+    "inboxLiveChange",
     // 아래 네 가지도 기본 숨김. content.js 의 FEATURE_DEFAULT_TRUE 와 맞춘다.
     "liveSync",
     "liveRewind",
@@ -7389,6 +7392,26 @@
   }
 
 
+  // ── 수신함 방송 변경 탭 보관 기간(1~365일, 기본 30) ───────────────────────
+  {
+    const { RETENTION_KEY, normalizeRetentionDays } = CheeseLiveChange;
+    const input = document.querySelector("[data-live-change-days]");
+    if (input) {
+      void cachedStorageGet([RETENTION_KEY]).then((data) => {
+        input.value = String(normalizeRetentionDays(data?.[RETENTION_KEY]));
+      }).catch(() => {
+        input.value = String(normalizeRetentionDays(null));
+      });
+      const saveDays = () => {
+        const days = normalizeRetentionDays(input.value);
+        input.value = String(days); // 범위 밖·빈 칸 보정
+        cachedStorageSet({ [RETENTION_KEY]: days });
+      };
+      input.addEventListener("change", saveDays);
+      input.addEventListener("blur", saveDays);
+    }
+  }
+
   // 항목 제목 옆 (i) 버튼 → 같은 키를 가진 안내 패널 토글. 위임 1회 바인딩이라
   // 이후 다른 항목에 같은 마크업을 추가해도 그대로 동작한다.
   document.addEventListener("click", (event) => {
@@ -11293,6 +11316,9 @@
     "cheeseWatchTimeDays",
     "cheeseWatchTimeChannels",
     "cheeseChatArchiveStars", // 내 채팅 보관함 별표(사용자가 모은 것)
+    // 방송 중 방제·카테고리 변경 기록(수신함 방송 변경 탭). 비교 기준(cheeseLiveChangeState)과
+    // 마지막 확인(cheeseLiveChangeCheck)은 보는 동안의 상태라 넣지 않는다.
+    "cheeseLiveChangeLog",
   ]);
   const CHAT_RECAP_FULL_DATA_KEY_PATTERN =
     /^(?:chatRecap:[0-9a-f]{32}:[0-9a-f]{32}:\d{4}-\d{2}(?::part:\d+)?|chatRecapCatalog:[0-9a-f]{32}|chatRecapVodChatStatsV1:[0-9a-f]{32}:[0-9a-f]{32}|cheeseVodTitleChangesV1:\d+|cheeseWatchTime:\d{4}-\d{2}-\d{2})$/i;
@@ -11458,6 +11484,11 @@
     if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly" ||
         key === "cheeseMultiviewKeepMainOnSwap" || key === "cheeseSidebarScheduleHighlight") {
       return typeof value === "boolean" ? value : undefined;
+    }
+    if (key === "cheeseLiveChangeRetentionDays") {
+      return typeof value === "number" && Number.isFinite(value)
+        ? CheeseLiveChange.normalizeRetentionDays(value)
+        : undefined;
     }
     if (key === "cheeseChatArchiveFontScale") {
       return typeof value === "number" && Number.isFinite(value) && value >= 0.8 && value <= 1.6
@@ -11739,6 +11770,11 @@
       if (!Array.isArray(value) || !globalThis.CheeseTimelineMemo) return undefined;
       const trash = globalThis.CheeseTimelineMemo.normalizeTrash(value);
       return trash.length ? trash : undefined;
+    }
+    if (key === "cheeseLiveChangeLog") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+      const log = CheeseLiveChange.normalizeLog(value);
+      return Object.keys(log.accounts).length ? log : undefined;
     }
     if (key === "cheesePlaylists") {
       if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -14640,6 +14676,7 @@
     const GROUP_PICKERS = [
       ["anniv", "anniversaryTarget", "anniversaryGroups"],
       ["sched", "scheduleTarget", "scheduleGroups"],
+      ["live", "liveChangeTarget", "liveChangeGroups"],
     ];
     let annivGroups = [];
     const renderAnnivGroups = () => {
