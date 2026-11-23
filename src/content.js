@@ -11722,11 +11722,12 @@
     const pct = Math.round(chatGraphState.progress * 100);
     button.classList.toggle("is-active", chatGraphState.shown && !busy);
     button.classList.toggle("is-loading", busy);
+    // 우클릭 구간 요약은 버튼만 봐서는 알 수 없어 툴팁에 함께 적는다(배속 버튼 툴팁과 같은 꼴).
     const label = busy
       ? `채팅 활성도 ${pct}% — 눌러서 중단`
       : chatGraphState.shown
-        ? "채팅 활성도 숨기기"
-        : "채팅 활성도 보기";
+        ? "채팅 활성도 숨기기 · 우클릭 구간 요약"
+        : "채팅 활성도 보기 · 우클릭 구간 요약";
     button.setAttribute("aria-label", label);
     button.setAttribute(
       "aria-pressed",
@@ -11847,7 +11848,7 @@
     button.type = "button";
     button.className = `${CHAT_GRAPH_BUTTON_CLASS} pzp-pc__setting-button pzp-button pzp-pc-ui-button`;
     button.innerHTML = `
-      <span class="pzp-button__tooltip pzp-button__tooltip--top">채팅 활성도 보기</span>
+      <span class="pzp-button__tooltip pzp-button__tooltip--top">채팅 활성도 보기 · 우클릭 구간 요약</span>
       <span class="pzp-ui-icon">
         <svg class="pzp-ui-icon__svg" width="18" height="18" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
           <rect x="2" y="11" width="2.6" height="7" rx="1" fill="currentColor"/>
