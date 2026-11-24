@@ -112,6 +112,35 @@
   margin-top: 4px;
   text-align: center;
 }
+/* 단축키 표: Shift + 키 · 설명 세 줄. */
+.cheese-speed-panel-keys {
+  align-items: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.65);
+  column-gap: 3px;
+  display: grid;
+  font-size: 11px;
+  grid-template-columns: auto auto auto 1fr;
+  margin-top: 5px;
+  padding-top: 5px;
+  row-gap: 3px;
+}
+.cheese-speed-panel-keys kbd {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 4px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  min-width: 10px;
+  padding: 2px 4px;
+  text-align: center;
+}
+.cheese-speed-panel-keys em {
+  font-style: normal;
+  padding-left: 4px;
+}
 /* 1배속이 아닐 때만 강조 — 평소에는 다른 버튼과 같은 톤으로 둔다. */
 .cheese-speed-button.is-active {
   color: #00ffa3;

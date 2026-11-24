@@ -10607,6 +10607,12 @@
       `<button type="button" data-speed-fine="1" aria-label="0.05배 빠르게">+</button>` +
       `</div>` +
       `<div class="cheese-speed-panel-hint">클릭 전환 · 휠 조절 · 우클릭 1x</div>` +
+      // 단축키(아래 keydown 처리와 같은 키). 패널을 열었을 때 바로 보이게 둔다.
+      `<div class="cheese-speed-panel-keys" aria-label="재생 속도 단축키">` +
+      `<kbd>Shift</kbd><span>+</span><kbd>&gt;</kbd><em>빠르게</em>` +
+      `<kbd>Shift</kbd><span>+</span><kbd>&lt;</kbd><em>느리게</em>` +
+      `<kbd>Shift</kbd><span>+</span><kbd>?</kbd><em>1x</em>` +
+      `</div>` +
       `</div>`;
     panel.addEventListener("click", (e) => {
       e.preventDefault();
