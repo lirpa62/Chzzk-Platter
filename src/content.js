@@ -733,10 +733,14 @@
   // (audioMixer/videoFilter/clipButtonHide)에는 postMessage로 전달한다.
   const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
   const FEATURE_DEFAULT_TRUE = new Set([
-    // 채널 메모(channelMemo.js)와 팔로우 경로 자동 기록·목록 표시. 켬이 기본.
-    "channelMemo",
+    // 채널 메모(channelMemo.js)는 기본 끔(원하는 사람만 켠다). 켜면 하위 옵션(자동 기록·목록 표시와
+    // 자리별 표시)은 켜진 채로 시작한다.
     "channelMemoFollowLog",
     "channelMemoLists",
+    "channelMemoListSidebar",
+    "channelMemoListHeader",
+    "channelMemoListFollowing",
+    "channelMemoListSearch",
     // 재생목록 담기 버튼(보관함 버튼 옆). 켬이 기본 — 끄면 버튼만 사라지고 재생은 그대로.
     "playlist",
     // 채널 재생목록 탭에서 재생목록에 마우스를 올리면 세부 목록 팝오버. 켬이 기본.
@@ -2187,9 +2191,13 @@
     clipVault: false, // /clips 헤더의 클립 보관함(즐겨찾기·좋아요) 버튼
     videoVault: false, // /videos·팔로잉 동영상의 다시보기 보관함
     playlist: true, // 다시보기·클립 재생목록 담기 버튼(FEATURE_DEFAULT_TRUE)
-    channelMemo: true, // 채널 메모 버튼·편집(channelMemo.js, FEATURE_DEFAULT_TRUE)
+    channelMemo: false, // 채널 메모 버튼·편집(channelMemo.js, 기본 끔)
     channelMemoFollowLog: true, // └ 팔로우할 때 어디서 했는지 자동 기록(FEATURE_DEFAULT_TRUE)
-    channelMemoLists: true, // └ 사이드바·팔로잉 목록에 메모 표시(FEATURE_DEFAULT_TRUE)
+    channelMemoLists: true, // └ 목록·카드에 표시(FEATURE_DEFAULT_TRUE)
+    channelMemoListSidebar: true, //   └ 사이드바 팔로우 목록 점(FEATURE_DEFAULT_TRUE)
+    channelMemoListHeader: true, //   └ 헤더 팔로우 목록 점(FEATURE_DEFAULT_TRUE)
+    channelMemoListFollowing: true, //   └ 팔로잉 채널 화면 카드 버튼(FEATURE_DEFAULT_TRUE)
+    channelMemoListSearch: true, //   └ 검색 결과 채널 카드 버튼(FEATURE_DEFAULT_TRUE)
     chzzkPlaylistPreview: true, // 채널 재생목록 미리보기 팝오버(FEATURE_DEFAULT_TRUE)
     chzzkPlaylistPanel: true, // 다시보기 화면의 치지직 재생목록을 떠 있는 패널로(FEATURE_DEFAULT_TRUE)
     // 다시보기 로컬 채팅 입력(체크=켬, 기본 끔). 일반 다시보기와 멀티뷰 다시보기 채팅
@@ -33294,15 +33302,24 @@ html.cheese-sidebar-resizing div#layout-body {
       channelMemoPages.prev = channelMemoPages.cur;
       channelMemoPages.cur = location.href;
     }
-    const on = featureFlags.channelMemo !== false;
-    CheeseChannelMemo.ensure({ on, lists: featureFlags.channelMemoLists !== false });
+    const on = featureFlags.channelMemo === true;
+    const lists = on && featureFlags.channelMemoLists === true;
+    CheeseChannelMemo.ensure({
+      on,
+      places: {
+        sidebar: lists && featureFlags.channelMemoListSidebar === true,
+        header: lists && featureFlags.channelMemoListHeader === true,
+        following: lists && featureFlags.channelMemoListFollowing === true,
+        search: lists && featureFlags.channelMemoListSearch === true,
+      },
+    });
     if (!channelMemoMessageBound) {
       channelMemoMessageBound = true;
       window.addEventListener("message", (event) => {
         const msg = event.data;
         if (event.source !== window || msg?.source !== "cheese-follow-change") return;
         const id = String(msg.channelId || "").toLowerCase();
-        if (!/^[0-9a-f]{32}$/.test(id) || featureFlags.channelMemo === false) return;
+        if (!/^[0-9a-f]{32}$/.test(id) || featureFlags.channelMemo !== true) return;
         void recordChannelMemoFollow(id, msg.followed === true);
       });
     }
@@ -45529,7 +45546,7 @@ html.cheese-sidebar-resizing div#layout-body {
     lastLiveLoading: false, // 방송일 점진 로드 진행 중(끝나기 전엔 '없음' 대신 스켈레톤)
     memoFilter: "all", // 채널 메모: all | with(메모 있는 채널만) | without(없는 채널만)
   };
-  const followCleanupMemoOn = () => featureFlags.channelMemo !== false && !!globalThis.CheeseChannelMemo;
+  const followCleanupMemoOn = () => featureFlags.channelMemo === true && !!globalThis.CheeseChannelMemo;
   let followCleanupMemoBound = false;
 
   // following?tab=CHANNEL 페이지인지. tab 파라미터가 없으면 기본 탭이 CHANNEL 이 아닐 수

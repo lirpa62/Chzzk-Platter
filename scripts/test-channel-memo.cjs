@@ -91,6 +91,8 @@ async function via(href, channelId, { prev = "", api = {}, multiview = false } =
   console.log("연결");
   const manifest = JSON.parse(read("manifest.json"));
   const main = manifest.content_scripts.find((x) => x.js.includes("src/content.js"));
+  check(manifest.web_accessible_resources.some((w) => w.resources.includes("icons/channel-memo.png") && w.matches.includes("https://chzzk.naver.com/*")),
+    "메모 배지 그림은 치지직 페이지에서 쓸 수 있는 웹 접근 자원");
   check(main.js.indexOf("src/channelMemo.js") >= 0 && main.js.indexOf("src/channelMemo.js") < main.js.indexOf("src/content.js") && main.css.includes("src/channelMemo.css"),
     "content.js 보다 먼저 싣고 CSS 도 싣는다");
   const boot = read("src/settingsBoot.js");
@@ -102,11 +104,20 @@ async function via(href, channelId, { prev = "", api = {}, multiview = false } =
   check(/performance\.now\(\) - cmemoArmedAt < 500/.test(settings), "설정 선택 삭제는 더블클릭 한 번으로 지워지지 않는다");
   const defaults = CONTENT.slice(CONTENT.indexOf("const FEATURE_DEFAULT_TRUE"), CONTENT.indexOf("]);", CONTENT.indexOf("const FEATURE_DEFAULT_TRUE")));
   const checked = settings.slice(settings.indexOf("const DEFAULT_CHECKED"), settings.indexOf("]);", settings.indexOf("const DEFAULT_CHECKED")));
-  check(["channelMemo", "channelMemoFollowLog", "channelMemoLists"].every((k) => defaults.includes(`"${k}"`) && checked.includes(`"${k}"`) && new RegExp(`\\b${k}: true,`).test(CONTENT)),
-    "세 스위치는 기본 켬(content.js·settings.js 같은 값)");
+  const SUBS = ["channelMemoFollowLog", "channelMemoLists", "channelMemoListSidebar", "channelMemoListHeader", "channelMemoListFollowing", "channelMemoListSearch"];
+  check(!defaults.includes('"channelMemo"') && !checked.includes('"channelMemo"') && /\bchannelMemo: false,/.test(CONTENT) &&
+    SUBS.every((k) => defaults.includes(`"${k}"`) && checked.includes(`"${k}"`) && new RegExp(`\\b${k}: true,`).test(CONTENT)),
+    "채널 메모는 기본 끔, 하위 옵션은 켜진 채로 시작(content.js·settings.js 같은 값)");
   const html = read("settings.html");
   check(['data-feature="channelMemo"', 'data-feature="channelMemoFollowLog"', 'data-feature="channelMemoLists"', "data-cmemo-manage-list"].every((x) => html.includes(x)) &&
-    (html.match(/data-new-feature="channel-memo"/g) || []).length === 4, "설정 행·NEW 배지");
+    SUBS.every((k) => html.includes(`data-feature="${k}"`)) &&
+    (html.match(/data-new-feature="channel-memo"/g) || []).length === 8, "설정 행·NEW 배지");
+  {
+    const sec = html.slice(html.indexOf('aria-label="채널 메모"'), html.indexOf('data-cmemo-manage-row'));
+    check(!/기본 (켬|끔|꺼짐)/.test(sec), "설명에 기본 켬·끔을 적지 않는다");
+  }
+  check(/\['\[data-feature="channelMemoLists"\]', '\[data-feature="channelMemoListSidebar"\], \[data-feature="channelMemoListHeader"\], \[data-feature="channelMemoListFollowing"\], \[data-feature="channelMemoListSearch"\]'\]/.test(read("src/settingsUi.js")),
+    "자리별 스위치는 '목록·카드에 표시'를 끄면 잠긴다");
   check(/\['\[data-feature="channelMemo"\]', '\[data-feature="channelMemoFollowLog"\], \[data-feature="channelMemoLists"\]/.test(read("src/settingsUi.js")), "하위 스위치는 부모를 끄면 잠긴다");
   const lp = read("src/logPowerDonate.js");
   check(/follow && method === "DELETE"[\s\S]{0,200}notifyFollowChange\(follow\[1\], false\)/.test(lp) && /notifyFollowChange\(follow\[1\], true\)/.test(lp) &&
@@ -126,8 +137,8 @@ async function headless() {
   console.log("화면");
   const IMG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='60' height='60'><rect width='60' height='60' fill='%23888'/></svg>";
   const liveMarkup = `<div class="_details_x"><div class="_container_y"><div class="_row_y"><a class="_thumbnail_y" href="/${A}"><img width="60" height="60" src="${IMG}"></a>
-    <div class="_inner_y"><div class="_channel_y"><div class="_name_y"><div class="_link_wrap_y" style="display:flex;align-items:center;position:relative">
-    <span class="_ellipsis_z"><span class="_text_z">가상하나</span></span><a class="_link_y" href="/${A}" style="position:absolute;inset:0"><span class="blind">이동</span></a></div></div>
+    <div class="_inner_y"><div class="_channel_y"><div class="_name_y"><div class="_link_wrap_y" style="display:block;position:relative;font-size:18px;line-height:22px">
+    <span class="_ellipsis_z" style="display:inline-flex;align-items:center;vertical-align:top;height:22px"><span class="_text_z">가상하나</span><i class="_mark_z" style="display:inline-block;width:18px;height:18px;margin-left:4px;background:#0c8"></i></span><a class="_link_y" href="/${A}" style="position:absolute;inset:0"><span class="blind">이동</span></a></div></div>
     <p class="_count_y">팔로워 1.2만명</p></div></div></div></div></div>`;
   const homeMarkup = `<div class="_container_h"><a class="_thumbnail_h" href="/live/${A}"><img width="80" height="80" src="${IMG}"></a><div class="_wrapper_h"><div class="_area_h">
     <div class="_information_h"><h2 class="_name_h"><span class="_show_tooltip_z"><span class="_text_z">가상하나</span></span></h2>
@@ -156,7 +167,7 @@ async function headless() {
       window.__store = { cheeseChannelMemo: { v: 1, channels: { ${JSON.stringify(B)}: { n: "가상둘", text: "가짜 검색에서 발견\\n노래 방송이 좋음", u: 1, f: [{ at: ${Date.now() - 86400000}, on: true, via: "검색 「가짜」 → 채널 홈" }] },
         ${JSON.stringify(C)}: { n: "가상셋", text: "", u: 1, f: [{ at: ${Date.now() - 3600000}, on: true, via: "라이브 「가짜 방송」" }] } } } };
       const ls = [];
-      window.chrome = { runtime: { id: "x" }, storage: { onChanged: { addListener: (f) => ls.push(f) }, local: {
+      window.chrome = { runtime: { id: "x", getURL: (p) => p === "icons/channel-memo.png" ? ${JSON.stringify("data:image/png;base64," + fs.readFileSync(path.join(__dirname, "..", "icons/channel-memo.png")).toString("base64"))} : "about:invalid#" + p }, storage: { onChanged: { addListener: (f) => ls.push(f) }, local: {
         get: async (k) => { const o = {}; for (const x of [].concat(k)) if (x in window.__store) o[x] = JSON.parse(JSON.stringify(window.__store[x])); return o; },
         set: async (obj) => { const ch = {}; for (const [k, v] of Object.entries(obj)) { window.__store[k] = JSON.parse(JSON.stringify(v)); ch[k] = { newValue: JSON.parse(JSON.stringify(v)) }; } setTimeout(() => ls.forEach((f) => f(ch, "local"))); } } } };
     </script></body></html>`;
@@ -228,8 +239,20 @@ async function headless() {
       filled: document.querySelector('.cheese-cmemo-btn')?.classList.contains('is-on'),
       dots: [...document.querySelectorAll('#sidebar li')].map((li) => !!li.querySelector('.cheese-cmemo-dot')).join(),
       size: Math.round(document.querySelector('.cheese-cmemo-btn')?.getBoundingClientRect().width || 0),
+      img: document.querySelector('.cheese-cmemo-btn image')?.href.baseVal || "",
+      ids: new Set([...document.querySelectorAll('.cheese-cmemo-badge pattern')].map((p) => p.id)).size === document.querySelectorAll('.cheese-cmemo-badge pattern').length,
+      gray: getComputedStyle(document.querySelector('.cheese-cmemo-btn .cheese-cmemo-badge')).filter,
+      bg: getComputedStyle(document.querySelector('.cheese-cmemo-btn')).backgroundColor,
+      paint: [...document.querySelector('.cheese-cmemo-btn svg > g').children].map((r) => r.getAttribute('fill')).join(),
+      // 치지직 실측 꼴(블록 이름 상자 줄 높이 22px + inline-flex 이름·마크)에서 인증 마크와 같은 높이.
+      mid: (() => { const b = document.querySelector('.cheese-cmemo-btn').getBoundingClientRect(); const m = document.querySelector('._mark_z').getBoundingClientRect(); return Math.abs(b.top - m.top) < 0.6 && Math.abs(b.bottom - m.bottom) < 0.6; })(),
     })`);
-    check(s.btnIn === A && s.filled === false && s.size === 20, `라이브: 채널 이름 옆에 20px 둥근 메모 버튼 ${JSON.stringify(s)}`);
+    check(s.btnIn === A && s.filled === false && s.size === 18, `라이브: 채널 이름 옆에 18px 메모 배지(인증 마크와 같은 크기) ${JSON.stringify(s)}`);
+    check(s.img.startsWith("data:image/png;base64,") && s.ids, `배지: 확장의 icons/channel-memo.png 를 SVG 에 채우고 id 가 겹치지 않는다`);
+    check(s.gray === "grayscale(1)" && s.bg === "rgba(0, 0, 0, 0)" && !/white/.test(s.paint), `배지: 메모·기록이 없으면 회색, 바탕(흰색·회색)은 칠하지 않는다 ${s.gray} ${s.bg} ${s.paint}`);
+    check(s.mid, "배지: 이름 줄 높이 정가운데(인증 마크와 같은 자리)");
+    const loaded = await t.ev(`new Promise((res) => { const i = new Image(); i.onload = () => res(i.naturalWidth); i.onerror = () => res(0); i.src = document.querySelector('.cheese-cmemo-btn image').href.baseVal; })`);
+    check(loaded === 64, `배지 그림을 불러온다 ${loaded}`);
     check(s.dots === "false,true", "사이드바: 메모 있는 채널만 사진 모서리 점");
     // 덮는 링크보다 버튼이 위에 있어 실제 클릭이 버튼에 닿는다.
     await t.click(".cheese-cmemo-btn");
@@ -297,17 +320,24 @@ async function headless() {
     await sleep(200);
     check(await q.ev("!!document.querySelector('.cheese-cmemo-pop') && location.pathname === '/search'"), "카드 버튼을 눌러도 채널로 넘어가지 않고 편집 창");
     await shot(q, "cmemo-search.png");
+    // 자리별 끄기: 검색 결과만 끄면 카드 버튼이 사라지고, 사이드바 점은 남는다
+    await q.ev("CheeseChannelMemo.closeEditor(); CheeseChannelMemo.ensure({ on: true, places: { sidebar: true, header: true, following: true, search: false } }); true");
+    check(await q.ev("!document.querySelector('strong._channel_c > .cheese-cmemo-btn') && !!document.querySelector('#sidebar .cheese-cmemo-dot')"), "검색 결과 자리만 끄면 카드 버튼만 사라진다");
+    await q.ev("CheeseChannelMemo.ensure({ on: true, places: { sidebar: false, header: true, following: true, search: true } }); true");
+    check(await q.ev("!!document.querySelector('strong._channel_c > .cheese-cmemo-btn') && !document.querySelector('#sidebar .cheese-cmemo-dot') && !document.querySelector('#sidebar [data-cheese-cmemo]')"),
+      "사이드바 자리만 끄면 사이드바 점·호버만 사라진다");
     await q.close();
 
-    // 채널 홈(다크): 이름 옆 30px 버튼, 프로필 아래 메모 줄은 없다
+    // 채널 홈(다크): 이름 옆 24px 배지, 프로필 아래 메모 줄은 없다
     const h = await open(`https://chzzk.naver.com/${B}`, page("dark", "home"));
     s = await h.ev(`({
       btn: document.querySelector('h2 > .cheese-cmemo-btn')?.dataset.cheeseCmemoFor,
       filled: document.querySelector('.cheese-cmemo-btn')?.classList.contains('is-on'),
       size: Math.round(document.querySelector('h2 > .cheese-cmemo-btn')?.getBoundingClientRect().width || 0),
       line: !!document.querySelector('.cheese-cmemo-line'),
+      color: getComputedStyle(document.querySelector('h2 > .cheese-cmemo-btn .cheese-cmemo-badge')).filter,
     })`);
-    check(s.btn === B && s.filled && s.size === 30 && !s.line, `채널 홈: 이름 옆 30px 초록 버튼, 메모 줄 없음 ${JSON.stringify(s)}`);
+    check(s.btn === B && s.filled && s.size === 24 && !s.line && s.color === "none", `채널 홈: 이름 옆 24px 배지(제 색), 메모 줄 없음 ${JSON.stringify(s)}`);
     await h.click("h2 > .cheese-cmemo-btn");
     await sleep(200);
     s = await h.ev(`({ dark: document.querySelector('.cheese-cmemo-pop')?.classList.contains('is-dark'), events: document.querySelectorAll('.cheese-cmemo-events li').length,

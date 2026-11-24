@@ -10946,8 +10946,8 @@
                   <span class="settings-item-desc settings-desc-rich"
                     data-settings-summary="채널마다 메모를 남기고, 라이브·다시보기·채널 홈과 팔로잉 정리에서 봅니다."
                     ><span class="settings-desc-points"
-                      ><span>라이브·다시보기·채널 홈의 <b>채널 이름 옆 메모 버튼</b>으로 채널마다 메모를 남깁니다(기본 켬).</span
-                      ><span>메모가 있으면 아이콘이 채워지고, 마우스를 올리면 내용이 보입니다. 채널 홈은 프로필 아래에 메모가 함께 보입니다.</span
+                      ><span>라이브·다시보기·채널 홈의 <b>채널 이름 옆 메모 버튼</b>으로 채널마다 메모를 남깁니다.</span
+                      ><span>메모나 팔로우 기록이 있으면 버튼이 <b>초록</b>으로 바뀌고, 마우스를 올리면 내용이 보입니다.</span
                       ><span><b>팔로잉 정리</b> 창에서도 줄마다 메모를 보고 고치며, 메모 있는 채널만 거를 수 있습니다.</span
                       ><span>메모는 이 브라우저에만 저장되고 <b>전체 백업</b>에 들어갑니다.</span></span
                     ></span
@@ -10983,15 +10983,71 @@
                 <label>
                   <span
                     class="settings-item-name"
-                    data-settings-search-aliases="사이드바 메모 표시 팔로잉 목록 메모 점"
-                    >└ 사이드바·팔로잉 목록에 표시</span
+                    data-settings-search-aliases="사이드바 메모 표시 팔로잉 목록 메모 점 검색 카드"
+                    >└ 목록·카드에 표시</span
                   >
                   <span class="settings-item-desc"
-                    >메모가 있는 채널의 사진 모서리에 점을 찍고, 마우스를 올리면 메모를 보여 줍니다(사이드바 팔로우, 헤더 팔로우, 팔로잉 채널 화면)</span
+                    >채널 목록과 채널 카드에서도 메모를 보여 줍니다. 아래에서 자리마다 켜고 끕니다.</span
                   >
                 </label>
                 <label class="settings-switch">
                   <input type="checkbox" data-feature="channelMemoLists" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="channel-memo">
+                <label>
+                  <span class="settings-item-name" data-settings-search-aliases="사이드바 팔로우 메모 점"
+                    >└ 사이드바 팔로우 목록</span
+                  >
+                  <span class="settings-item-desc"
+                    >메모가 있는 채널의 사진 모서리에 점을 찍고, 마우스를 올리면 메모를 보여 줍니다(전용 팔로잉 포함)</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-feature="channelMemoListSidebar" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="channel-memo">
+                <label>
+                  <span class="settings-item-name" data-settings-search-aliases="헤더 팔로우 메모 점"
+                    >└ 헤더 팔로우 목록</span
+                  >
+                  <span class="settings-item-desc"
+                    >헤더의 팔로우 목록에서도 사진 모서리 점과 마우스를 올리면 보이는 메모를 씁니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-feature="channelMemoListHeader" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="channel-memo">
+                <label>
+                  <span class="settings-item-name" data-settings-search-aliases="팔로잉 채널 화면 카드 메모 버튼"
+                    >└ 팔로잉 채널 화면</span
+                  >
+                  <span class="settings-item-desc"
+                    >팔로잉 &gt; 채널 탭의 카드마다 이름 옆에 메모 버튼을 둡니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-feature="channelMemoListFollowing" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="channel-memo">
+                <label>
+                  <span class="settings-item-name" data-settings-search-aliases="검색 결과 채널 카드 메모 버튼"
+                    >└ 검색 결과 채널</span
+                  >
+                  <span class="settings-item-desc"
+                    >검색 결과의 채널 카드마다 이름 옆에 메모 버튼을 둡니다</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-feature="channelMemoListSearch" />
                   <i aria-hidden="true"></i>
                 </label>
               </li>

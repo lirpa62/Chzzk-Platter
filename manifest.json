@@ -320,7 +320,8 @@
         "playlist.html",
         "src/playlist.css",
         "src/playlist.js",
-        "src/playlistStore.js"
+        "src/playlistStore.js",
+        "icons/channel-memo.png"
       ],
       "matches": [
         "https://chzzk.naver.com/*",

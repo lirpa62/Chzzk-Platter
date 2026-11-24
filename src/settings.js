@@ -1392,10 +1392,13 @@
     // 채팅 자동 복구와 복구 알림(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "chatAutoRecover",
     "chatAutoRecoverNotice",
-    // 채널 메모와 하위 두 가지(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
-    "channelMemo",
+    // 채널 메모 하위 옵션(채널 메모 자체는 기본 끔, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "channelMemoFollowLog",
     "channelMemoLists",
+    "channelMemoListSidebar",
+    "channelMemoListHeader",
+    "channelMemoListFollowing",
+    "channelMemoListSearch",
     "sbFollowFavEnabled",
     "sbFollowGroupEnabled",
     // 즐겨찾기 버튼을 둘 페이지. 부모를 켜면 네 곳 모두가 기본이다.

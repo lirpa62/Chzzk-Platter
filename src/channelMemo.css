@@ -8,78 +8,76 @@ html.theme_dark {
   --cheese-cmemo-accent: #00e693;
 }
 
-/* 채널 이름 옆 둥근 버튼(라이브·다시보기·채널 홈·검색·팔로잉 카드, 팔로잉 정리 줄). 인증 마크 같은 둥근
-   배지와 크기를 맞춘다: 채널 홈 h2 는 30px(배지 30px), 나머지 이름 줄은 20px. 메모나 팔로우 기록이 있으면 초록.
+/* 채널 이름 옆 메모 배지(라이브·다시보기·채널 홈·검색·팔로잉 카드, 팔로잉 정리 줄). 치지직 인증 마크와 크기·자리를 맞춘다.
+   실측(2026-11-24): 인증 마크(i._mark_)는 라이브·다시보기 이름 줄 18px, 채널 홈 h2 24px, 검색·팔로잉 카드 16px 이고
+   줄 높이(22·34·22px) 안 정가운데에 있다. 배지도 같은 크기로 두고 줄 위에 붙인 뒤 (줄 높이 − 크기)/2 만큼 내린다.
+   (예전 20·30px 기준선 정렬은 1~3px 아래로 처졌다.) 메모 글이나 팔로우 기록이 있으면 제 색, 없으면 회색으로 흐리게.
    이름 위를 덮는 치지직 링크(라이브)보다 위에 둔다. */
 .cheese-cmemo-btn,
 .cheese-cmemo-row-btn {
+  --cheese-cmemo-size: 18px;
   align-items: center;
-  background: rgb(127 127 127 / 16%);
+  background: none;
   border: 0;
-  border-radius: 50%;
-  color: #8e939e;
+  border-radius: 24%;
   cursor: pointer;
   display: inline-flex;
   flex: none;
-  height: 20px;
+  /* 버튼 기본 글꼴은 line-height 를 normal 로 되돌려 1lh 가 부모 줄 높이와 달라진다. */
+  font: inherit;
+  height: var(--cheese-cmemo-size);
   justify-content: center;
+  line-height: inherit;
   margin-left: 4px;
+  overflow: hidden;
   padding: 0;
   position: relative;
-  transition: background-color 0.12s ease, color 0.12s ease;
-  vertical-align: middle;
-  width: 20px;
+  width: var(--cheese-cmemo-size);
   z-index: 2;
 }
-.cheese-cmemo-btn svg,
-.cheese-cmemo-row-btn svg {
-  display: block;
-  height: 12px;
-  width: 12px;
+.cheese-cmemo-btn {
+  margin-top: max(0px, calc((1lh - var(--cheese-cmemo-size)) / 2));
+  vertical-align: top;
+}
+.cheese-cmemo-btn.is-card {
+  --cheese-cmemo-size: 16px;
 }
 h2 .cheese-cmemo-btn {
-  height: 30px;
+  --cheese-cmemo-size: 24px;
   margin-left: 6px;
-  width: 30px;
 }
-h2 .cheese-cmemo-btn svg {
-  height: 16px;
-  width: 16px;
+.cheese-cmemo-badge {
+  display: block;
+  flex: none;
+  height: 100%;
+  width: 100%;
 }
-.cheese-cmemo-btn:hover,
+.cheese-cmemo-btn .cheese-cmemo-badge,
+.cheese-cmemo-row-btn .cheese-cmemo-badge {
+  filter: grayscale(1);
+  opacity: 0.45;
+  transition: filter 0.12s ease, opacity 0.12s ease;
+}
+.cheese-cmemo-btn:hover .cheese-cmemo-badge,
+.cheese-cmemo-btn:focus-visible .cheese-cmemo-badge,
+.cheese-cmemo-row-btn:hover .cheese-cmemo-badge,
+.cheese-cmemo-row-btn:focus-visible .cheese-cmemo-badge {
+  filter: grayscale(0.3);
+  opacity: 0.85;
+}
+.cheese-cmemo-btn.is-on .cheese-cmemo-badge,
+.cheese-cmemo-row-btn.is-on .cheese-cmemo-badge {
+  filter: none;
+  opacity: 1;
+}
+.cheese-cmemo-btn.is-on:hover .cheese-cmemo-badge,
+.cheese-cmemo-row-btn.is-on:hover .cheese-cmemo-badge {
+  filter: brightness(1.06);
+}
 .cheese-cmemo-btn:focus-visible,
-.cheese-cmemo-row-btn:hover,
 .cheese-cmemo-row-btn:focus-visible {
-  background: rgb(127 127 127 / 26%);
-  color: #5f6470;
-}
-.cheese-cmemo-btn.is-on,
-.cheese-cmemo-row-btn.is-on {
-  background: rgb(0 168 58 / 13%);
-  color: var(--cheese-cmemo-accent);
-}
-.cheese-cmemo-btn.is-on:hover,
-.cheese-cmemo-row-btn.is-on:hover {
-  background: rgb(0 168 58 / 22%);
-}
-.theme_dark .cheese-cmemo-btn,
-.theme_dark .cheese-cmemo-row-btn {
-  background: rgb(255 255 255 / 10%);
-  color: #9da5b6;
-}
-.theme_dark .cheese-cmemo-btn:hover,
-.theme_dark .cheese-cmemo-row-btn:hover {
-  background: rgb(255 255 255 / 18%);
-  color: #dfe2ea;
-}
-.theme_dark .cheese-cmemo-btn.is-on,
-.theme_dark .cheese-cmemo-row-btn.is-on {
-  background: rgb(0 230 147 / 14%);
-  color: var(--cheese-cmemo-accent);
-}
-.theme_dark .cheese-cmemo-btn.is-on:hover,
-.theme_dark .cheese-cmemo-row-btn.is-on:hover {
-  background: rgb(0 230 147 / 24%);
+  outline: 2px solid var(--cheese-cmemo-accent);
+  outline-offset: 1px;
 }
 
 .cheese-cmemo-tip .cheese-cmemo-text {
@@ -167,10 +165,10 @@ h2 .cheese-cmemo-btn svg {
   gap: 5px;
   margin-bottom: 4px;
 }
-.cheese-cmemo-tip-head svg {
-  flex: none;
-  height: 13px;
-  width: 13px;
+.cheese-cmemo-tip-head .cheese-cmemo-badge {
+  border-radius: 28%;
+  height: 16px;
+  width: 16px;
 }
 .cheese-cmemo-tip-head b {
   color: var(--cm-text);

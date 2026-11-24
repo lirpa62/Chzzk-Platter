@@ -203,10 +203,31 @@
   // 지금 팔로우 상태로 보이는 마지막 기록. 해제가 마지막이면 '해제함' 표시.
   const lastEvent = (entry) => entry?.f?.[entry.f.length - 1] || null;
 
-  // 연필 아이콘(Lucide square-pen). 크기는 CSS 가 정한다(버튼 크기의 약 55%).
-  const ICON =
-    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.4 2.6a2 2 0 0 1 3 3L12 15l-4 1 1-4Z"/></svg>';
+  // 메모 배지(icons/channel-memo.png 를 정사각 SVG 에 채운다). 치지직 인증 마크처럼 이름 옆 그림 배지로 보인다.
+  // 바탕은 칠하지 않는다(흰 바탕은 다크 모드에서 흰 타일로 떴다).
+  // 크기·모서리·꺼진 모양(회색)은 CSS 가 정한다. pattern·clipPath id 는 문서 안에서 겹치지 않게 번호를 붙인다.
+  const BADGE_PATH = "icons/channel-memo.png";
+  let badgeSeq = 0;
+  function badgeUrl() {
+    try {
+      return globalThis.chrome?.runtime?.getURL?.(BADGE_PATH) || "";
+    } catch {
+      return ""; // 확장을 다시 불러온 뒤 남은 옛 스크립트
+    }
+  }
+  function badgeSvg() {
+    const n = `cheese-cmemo-${++badgeSeq}`;
+    return (
+      `<svg class="cheese-cmemo-badge" viewBox="0 0 1200 1200" fill="none" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-hidden="true" focusable="false">` +
+      `<g clip-path="url(#${n}-clip)">` +
+      `<rect width="1200" height="1200" fill="url(#${n}-pat)"></rect></g>` +
+      `<defs><pattern id="${n}-pat" patternContentUnits="objectBoundingBox" width="1" height="1">` +
+      `<use xlink:href="#${n}-img" transform="scale(0.000833333)"></use></pattern>` +
+      `<clipPath id="${n}-clip"><rect width="1200" height="1200" fill="white"></rect></clipPath>` +
+      `<image id="${n}-img" width="1200" height="1200" preserveAspectRatio="none" xlink:href="${esc(badgeUrl())}"></image>` +
+      `</defs></svg>`
+    );
+  }
 
   function summaryHtml(entry, { lines = 3 } = {}) {
     const text = entry.text.trim();
@@ -442,7 +463,7 @@
       tip.className = `cheese-cmemo-tip${themeClass()}`;
       tip.setAttribute("role", "tooltip");
       tip.innerHTML =
-        `<div class="cheese-cmemo-tip-head">${ICON}<b>${esc(entry.n || "채널")} 메모</b></div>` + summaryHtml(entry, { lines: 6 });
+        `<div class="cheese-cmemo-tip-head">${badgeSvg()}<b>${esc(entry.n || "채널")} 메모</b></div>` + summaryHtml(entry, { lines: 6 });
       document.body.appendChild(tip);
       placeTip(anchor, side);
       tipFollow = setInterval(() => {
@@ -487,12 +508,12 @@
   }
   const isFollowerCount = (el) => /^팔로워\s/.test((el.firstChild?.nodeValue || el.textContent || "").trim());
 
-  // 채널 이름 옆 둥근 메모 버튼. 메모 글이나 팔로우 기록이 있으면 초록(is-on)이고, 마우스를 올리면 내용.
+  // 채널 이름 옆 메모 배지 버튼. 메모 글이나 팔로우 기록이 있으면 색이 있고(is-on), 없으면 회색. 마우스를 올리면 내용.
   function makeButton() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "cheese-cmemo-btn";
-    btn.innerHTML = ICON;
+    btn.innerHTML = badgeSvg();
     // 검색·팔로잉 카드에서는 이름이 채널 링크 안에 있다 → 링크로 넘어가지 않게 막는다.
     btn.addEventListener("click", (event) => {
       event.preventDefault();
@@ -524,11 +545,12 @@
     if (/^\/video\/\d+/.test(path)) return "video";
     if (/^\/[0-9a-f]{32}(?:\/|$)/i.test(path)) return "home";
     const bare = path.replace(/\/+$/, "") || "/";
-    if (bare === "/search" || bare === "/following") return "cards";
+    if (bare === "/search") return "search";
+    if (bare === "/following") return "following";
     return "";
   }
   function ensureChannelLine(on, page, body, used) {
-    if (!on || !page || page === "cards") return;
+    if (!on || !["live", "video", "home"].includes(page)) return;
     const path = location.pathname;
     const count = [...body.querySelectorAll('[class*="_count_"], [class*="_cell_"]')].find(
       (el) => isFollowerCount(el) && !el.closest('ul, [role="list"], .cheese-cmemo-pop'),
@@ -555,8 +577,8 @@
   //   div._container_ > a._thumbnail_[href="/<id>"] img + a._wrapper_[href="/<id>"] > strong._channel_ >
   //   span._ellipsis_(이름 _text_ + 인증 마크) (+ p._follower_ "팔로워 N명") + div._control_(팔로우 버튼).
   //   버튼은 strong 안 이름 뒤에 둔다(링크 안이라 누르면 넘어가지 않게 막는다).
-  function ensureCards(on, page, body, used) {
-    if (!on || page !== "cards") return;
+  function ensureCards(places, page, body, used) {
+    if (!(page === "search" ? places.search : page === "following" ? places.following : false)) return;
     for (const wrap of body.querySelectorAll('a[class*="_wrapper_"][href]')) {
       const id = channelIdFromHref(wrap.getAttribute("href"));
       if (!id) continue;
@@ -577,13 +599,13 @@
     }
   }
 
-  function ensureButtons(on) {
+  function ensureButtons(on, places = NO_PLACES) {
     const page = pageKind(location.pathname);
     const body = document.getElementById("layout-body");
     const used = new Set();
     if (on && page && body) {
       ensureChannelLine(on, page, body, used);
-      ensureCards(on, page, body, used);
+      ensureCards(places, page, body, used);
     }
     // 예전 판의 채널 홈 메모 줄도 함께 걷는다.
     document.querySelectorAll(".cheese-cmemo-btn, .cheese-cmemo-line").forEach((el) => {
@@ -613,9 +635,9 @@
       dotHost.appendChild(dot);
     }
   }
-  function ensureLists(on) {
+  function ensureLists(places = NO_PLACES) {
     const hosts = [];
-    const sidebar = document.getElementById("sidebar");
+    const sidebar = places.sidebar ? document.getElementById("sidebar") : null;
     if (sidebar) {
       sidebar.querySelectorAll('nav[class*="_section_"], #cheese-custom-follow').forEach((nav) => {
         const label = nav.getAttribute("aria-label") || nav.querySelector("h2, h3, strong")?.textContent || "";
@@ -626,24 +648,37 @@
         });
       });
     }
-    document.querySelectorAll(".cheese-header-follow-item[data-channel-id]").forEach((li) => {
-      hosts.push([li, String(li.dataset.channelId).toLowerCase(), "below"]);
-    });
-    // 팔로잉 채널 탭 카드는 이름 옆 메모 버튼(ensureCards)으로 보인다.
-    if (!on) {
-      document.querySelectorAll(".cheese-cmemo-dot").forEach((el) => el.remove());
-      document.querySelectorAll("[data-cheese-cmemo]:not(.cheese-cmemo-btn)").forEach((el) => delete el.dataset.cheeseCmemo);
-      return;
+    if (places.header) {
+      document.querySelectorAll(".cheese-header-follow-item[data-channel-id]").forEach((li) => {
+        hosts.push([li, String(li.dataset.channelId).toLowerCase(), "below"]);
+      });
     }
+    // 팔로잉 채널 탭·검색 카드는 이름 옆 메모 버튼(ensureCards)으로 보인다.
+    // 끈 자리(또는 전부 끔)의 점·호버 표시는 걷어 낸다.
+    const keep = new Set(hosts.map(([host]) => host));
+    document.querySelectorAll(".cheese-cmemo-dot").forEach((el) => {
+      if (![...keep].some((host) => host.contains(el))) el.remove();
+    });
+    document.querySelectorAll("[data-cheese-cmemo]:not(.cheese-cmemo-btn)").forEach((el) => {
+      if (!keep.has(el)) delete el.dataset.cheeseCmemo;
+    });
     hosts.forEach(([host, id, side]) => mark(host, id, side));
   }
 
-  let lastOpts = { on: false, lists: false };
+  // 목록·카드 자리별 표시(설정 '목록·카드에 표시' 하위 옵션): sidebar·header 는 사진 모서리 점,
+  // following·search 는 카드 이름 옆 버튼.
+  const NO_PLACES = Object.freeze({ sidebar: false, header: false, following: false, search: false });
+  let lastOpts = { on: false, places: NO_PLACES };
   function ensure(opts) {
-    lastOpts = { on: !!opts?.on, lists: !!opts?.on && !!opts?.lists };
+    const on = !!opts?.on;
+    const places = { ...NO_PLACES };
+    // 예전 호출(lists: true/false)도 받는다.
+    const given = opts?.places || (opts?.lists ? { sidebar: true, header: true, following: true, search: true } : null);
+    if (on && given) for (const k of Object.keys(places)) places[k] = given[k] === true;
+    lastOpts = { on, places };
     if (!lastOpts.on) {
       ensureButtons(false);
-      ensureLists(false);
+      ensureLists(NO_PLACES);
       closeEditor();
       hideTip();
       return;
@@ -653,16 +688,16 @@
       void load();
       return;
     }
-    ensureButtons(true);
-    ensureLists(lastOpts.lists);
+    ensureButtons(true, lastOpts.places);
+    ensureLists(lastOpts.places);
   }
   // 저장소가 바뀌면(다른 탭·설정) 다시 꾸민다.
   listeners.add(() => {
     if (typeof document === "undefined" || !document.body) return;
     if (lastOpts.on) {
       document.querySelectorAll(".cheese-cmemo-btn").forEach((b) => delete b.dataset.state);
-      ensureButtons(true);
-      ensureLists(lastOpts.lists);
+      ensureButtons(true, lastOpts.places);
+      ensureLists(lastOpts.places);
     }
   });
 
@@ -673,7 +708,7 @@
     const ev = lastEvent(entry);
     return (
       `<span class="cheese-cmemo-row">` +
-      `<button type="button" class="cheese-cmemo-row-btn${entry ? " is-on" : ""}" data-cmemo-open="${esc(id)}" aria-label="${entry ? "채널 메모 고치기" : "채널 메모 쓰기"}" title="${entry ? "채널 메모 고치기" : "채널 메모 쓰기"}">${ICON}</button>` +
+      `<button type="button" class="cheese-cmemo-row-btn${entry ? " is-on" : ""}" data-cmemo-open="${esc(id)}" aria-label="${entry ? "채널 메모 고치기" : "채널 메모 쓰기"}" title="${entry ? "채널 메모 고치기" : "채널 메모 쓰기"}">${badgeSvg()}</button>` +
       (text
         ? `<span class="cheese-cmemo-row-text">${esc(text.replace(/\s+/g, " "))}</span>`
         : ev?.via
