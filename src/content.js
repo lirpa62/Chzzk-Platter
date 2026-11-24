@@ -778,8 +778,8 @@
     "searchClips",
     // 재생 속도 버튼도 기본 숨김.
     "speedButton",
-    // 화질 바로 바꾸기 버튼도 기본 숨김(원하는 사람만 켠다).
-    "qualityButton",
+    // ⚠ 화질 바로 바꾸기 버튼은 2026-11-24 부터 기본 표시다(업데이트 때 한 번 켬 — background.js
+    //   showQualityButtonOnce). 이 목록에 다시 넣지 않는다.
   ]);
   const FEATURE_FLAGS_MESSAGE = "cheese-feature-flags";
   // 같은 창 안의 ISOLATED↔MAIN 브리지용 targetOrigin.
@@ -2212,7 +2212,7 @@
     tabMute: false, // 플레이어 우측 컨트롤의 '탭 음소거' 버튼 숨김
     screenshotButton: false, // 플레이어 컨트롤의 '스크린샷' 버튼 숨김(true=숨김, 기본 표시)
     speedButton: false, // 다시보기 '재생 속도' 버튼 숨김(true=숨김, 기본 표시)
-    qualityButton: true, // 플레이어 '화질 바로 바꾸기' 버튼 숨김(true=숨김, 기본 숨김)
+    qualityButton: false, // 플레이어 '화질 바로 바꾸기' 버튼 숨김(true=숨김, 기본 표시)
     networkLagNotice: false, // 라이브 '네트워크 느림' 화질 낮추기 안내 숨김(true=숨김, 기본 표시)
     hideBlockedCards: false, // 차단한 유저 카드(_is_block_)를 탐색/검색 목록에서 완전히 숨김
     clipEditorPrecision: false, // 클립 에디터 시간 눈금·정밀 구간 조정

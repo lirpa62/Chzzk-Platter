@@ -41,6 +41,9 @@
     "cheeseSettingsNewFeatureBaselinePending",
     "cheeseSettingsNewFeatureUpdatePending",
     "cheeseFeatureHidden", // 모든 data-feature 토글 통합
+    // 사용자가 직접 바꾼 기능 스위치({ 키: true }). save() 는 모든 스위치를 함께 저장해 저장값만으로는
+    // '직접 끈 것'과 '기본값이 같이 저장된 것'을 가릴 수 없다. 기본값을 바꿀 때 이 기록을 보고 존중한다.
+    "cheeseFeatureUserSet",
     "cheeseSearchTheme",
     "cheeseUpdateNoticeEnabled",
     "cheeseUpdateNoticeMode",
@@ -1414,7 +1417,6 @@
     "searchVideos",
     "searchClips",
     "speedButton",
-    "qualityButton",
   ]);
   const inputs = Array.from(document.querySelectorAll("[data-feature]"));
   const CLIP_EDITOR_ARROW_STEP_KEY = "cheeseClipEditorArrowStepS";
@@ -1618,6 +1620,21 @@
   }
 
   inputs.forEach((input) => input.addEventListener("change", save));
+  // 직접 바꾼 스위치를 기록한다(위 SETTINGS_STORAGE_KEYS 의 cheeseFeatureUserSet 설명).
+  const FEATURE_USER_SET_KEY = "cheeseFeatureUserSet";
+  inputs.forEach((input) =>
+    input.addEventListener("change", (event) => {
+      if (!event.isTrusted || !featureFlagsLoaded) return;
+      const key = input.dataset.feature;
+      const prev = storageCacheData?.[FEATURE_USER_SET_KEY];
+      const map = prev && typeof prev === "object" && !Array.isArray(prev) ? { ...prev } : {};
+      if (map[key] === true) return;
+      map[key] = true;
+      try {
+        cachedStorageSet({ [FEATURE_USER_SET_KEY]: map });
+      } catch {}
+    }),
+  );
   clipEditorPrecisionInput?.addEventListener(
     "change",
     reflectClipEditorStepAvailability,
@@ -11624,6 +11641,19 @@
     if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly" ||
         key === "cheeseMultiviewKeepMainOnSwap" || key === "cheeseSidebarScheduleHighlight") {
       return typeof value === "boolean" ? value : undefined;
+    }
+    if (key === "cheeseFeatureUserSet") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+      const out = {};
+      for (const [k, v] of Object.entries(value)) {
+        if (v === true && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(k)) out[k] = true;
+      }
+      return out;
+    }
+    if (key === "cheeseVodSeekStepS") {
+      return typeof value === "number" && Number.isFinite(value) && value >= 1 && value <= 120
+        ? Math.round(value)
+        : undefined;
     }
     if (key === "cheeseLiveChangeRetentionDays") {
       return typeof value === "number" && Number.isFinite(value)

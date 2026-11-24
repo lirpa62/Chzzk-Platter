@@ -92,7 +92,7 @@
     tabMute: false,
     screenshotButton: false, // 스크린샷 버튼 숨김(true=숨김, 기본 표시)
     speedButton: false, // 재생 속도 버튼 숨김(true=숨김, 기본 표시)
-    qualityButton: true, // 화질 바로 바꾸기 버튼 숨김(true=숨김, 기본 숨김 — 플래그를 받기 전에도 숨김)
+    qualityButton: false, // 화질 바로 바꾸기 버튼 숨김(true=숨김, 기본 표시)
     networkLagNotice: false, // 네트워크 느림 안내 숨김(true=숨김, 기본 표시)
   };
   // '항상 켜기'(전역) + 첫 사용자 제스처 감지. 제스처 전엔 자동 활성화하지 않는다
@@ -278,7 +278,7 @@
     featureFlags.tabMute = f.tabMute === true;
     featureFlags.screenshotButton = f.screenshotButton === true;
     featureFlags.speedButton = f.speedButton === true;
-    featureFlags.qualityButton = f.qualityButton !== false;
+    featureFlags.qualityButton = f.qualityButton === true;
     featureFlags.networkLagNotice = f.networkLagNotice === true;
     ensureNetLagWatch();
     // 채팅 입력창 안내 문구 숨김 > 지연 시간 표시. 부모 옵션이 꺼져 있으면 쓰지 않는다.

@@ -78,14 +78,48 @@ assert.ok(mixer.includes('const reason = applyPlayerQualityChoice(data.quality, 
 assert.ok(mixer.includes("    ensureQualityButton();"), "tick 이 버튼을 맞춘다");
 assert.ok(mixer.includes("featureFlags.qualityButton\n        ? has(QUALITY_BUTTON_CLASS)"), "안정 판정에 버튼 유무");
 assert.ok(mixer.includes("quality: [QUALITY_BUTTON_CLASS],"), "버튼 순서·위치 대상");
-assert.ok(mixer.includes("featureFlags.qualityButton = f.qualityButton !== false;"), "플래그가 없으면 숨김");
-assert.ok(/"speedButton",\n\s*\/\/[^\n]*\n\s*"qualityButton",\n\s*\]\);/.test(content), "기본 숨김(원하는 사람만 켠다)");
+// 2026-11-24 부터 기본 표시: 숨김 기본 목록(FEATURE_DEFAULT_TRUE·설정 DEFAULT_CHECKED)에서 빠지고, 플래그가 없으면 보인다.
+assert.ok(mixer.includes("featureFlags.qualityButton = f.qualityButton === true;"), "플래그가 없으면 보인다");
+assert.ok(/qualityButton: false, \/\/ 화질 바로 바꾸기 버튼 숨김\(true=숨김, 기본 표시\)/.test(mixer), "플래그를 받기 전 첫 그리기도 표시");
+{
+  const list = (src, start) => src.slice(src.indexOf(start), src.indexOf("]);", src.indexOf(start)));
+  assert.ok(!list(content, "const FEATURE_DEFAULT_TRUE").includes('"qualityButton"'), "기본 숨김 목록에서 뺐다");
+  assert.ok(!list(settingsJs, "const DEFAULT_CHECKED").includes('"qualityButton"'), "설정 화면 기본 숨김 목록에서도 뺐다");
+  assert.ok(/qualityButton: false, \/\/ [^\n]*기본 표시/.test(content), "content.js 기본 플래그");
+}
 assert.ok((content.match(/flags\.qualityButton = true;/g) || []).length === 2, "멀티뷰·팝업에서는 두지 않는다");
 for (const src of [content, settingsJs]) {
   assert.ok(/"streamStats",\n\s*"quality",\n\s*\];/.test(src), "버튼 목록에 quality");
 }
 assert.ok(settingsJs.includes('quality: "화질 바꾸기",'));
-assert.ok(/"speedButton",\n\s*"qualityButton",\n\s*\]\);/.test(settingsJs), "설정 화면 기본 숨김 목록");
+// 업데이트 때 한 번 켠다(예전 기본 숨김이 저장된 사람). 직접 바꾼 기록(cheeseFeatureUserSet)이 있으면 그대로.
+{
+  const bg = fs.readFileSync(path.join(__dirname, "..", "src", "background.js"), "utf8");
+  const at = bg.indexOf("async function showQualityButtonOnce(reason) {");
+  const fnText = bg.slice(at, bg.indexOf("\n}\n", at) + 3);
+  const run = async (reason, stored) => {
+    const store = JSON.parse(JSON.stringify(stored));
+    const c = { FEATURE_HIDDEN_STORAGE_KEY: "cheeseFeatureHidden", QUALITY_BUTTON_SHOWN_ONCE_KEY: "cheeseQualityButtonShownOnce",
+      chrome: { storage: { local: { get: async (keys) => Object.fromEntries(keys.filter((k) => k in store).map((k) => [k, store[k]])), set: async (o) => Object.assign(store, o) } } } };
+    vm.createContext(c);
+    vm.runInContext(`${fnText}\nthis.fn = showQualityButtonOnce;`, c);
+    await c.fn(reason);
+    return store;
+  };
+  (async () => {
+    let st = await run("update", { cheeseFeatureHidden: { qualityButton: true, liveSync: true } });
+    assert.ok(st.cheeseFeatureHidden.qualityButton === false && st.cheeseFeatureHidden.liveSync === true && st.cheeseQualityButtonShownOnce === true, "업데이트: 숨김이 저장돼 있어도 한 번 켠다");
+    st = await run("update", { cheeseFeatureHidden: { qualityButton: true }, cheeseQualityButtonShownOnce: true });
+    assert.ok(st.cheeseFeatureHidden.qualityButton === true, "한 번만 한다(그 뒤 끈 것은 유지)");
+    st = await run("update", { cheeseFeatureHidden: { qualityButton: true }, cheeseFeatureUserSet: { qualityButton: true } });
+    assert.ok(st.cheeseFeatureHidden.qualityButton === true, "직접 바꾼 기록이 있으면 존중");
+    st = await run("install", {});
+    assert.ok(!st.cheeseFeatureHidden && st.cheeseQualityButtonShownOnce === true, "새 설치는 기록만(기본이 표시)");
+  })().catch((e) => { console.error(e); process.exit(1); });
+}
+assert.ok(/inputs\.forEach\(\(input\) =>\n\s*input\.addEventListener\("change", \(event\) => \{\n\s*if \(!event\.isTrusted/.test(settingsJs) && settingsJs.includes('"cheeseFeatureUserSet",'),
+  "설정에서 직접 바꾼 스위치를 기록하고 내보내기·백업에 넣는다");
+assert.ok(!/기본은 꺼져/.test(settingsHtml.slice(settingsHtml.indexOf('data-new-feature="quality-button"'), settingsHtml.indexOf('data-feature="qualityButton"'))), "설명에 기본값을 적지 않는다");
 assert.ok(settingsHtml.includes('data-feature="qualityButton"') && settingsHtml.includes('data-new-feature="quality-button"'));
 
 // ── 고를 수 있는 화질 목록: 라이브에는 '자동'이 없다 ───────────────────────

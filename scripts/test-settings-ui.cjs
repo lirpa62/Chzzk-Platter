@@ -82,6 +82,7 @@ for (const key of [
   'cheeseFollowMoreBarPosition',
   'cheeseChatArchiveFontScale',
   'cheeseLiveChangeRetentionDays',
+  'cheeseFeatureUserSet',
   'cheeseSidebarScheduleHighlight',
   'cheeseMultiviewBadgeChatHidePopupBackground',
   'cheeseMultiviewBadgeChatHidePopupBorder',

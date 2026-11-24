@@ -256,6 +256,26 @@ async function lowerMixerGainMinOnce(reason) {
   await chrome.storage.local.set(update);
 }
 
+// '화질 바꾸기 버튼 표시'는 2026-11-24 부터 기본 켬이다. 예전 기본(숨김)이 저장된 기존 이용자도 업데이트 때
+// 한 번 켠다. 예전에는 직접 끈 것과 기본값이 같이 저장된 것을 가릴 기록이 없어 모두 켠다. 이 뒤에 직접
+// 끄면 cheeseFeatureUserSet 에 남아(설정 화면 기록) 다음에 기본값을 바꿔도 그 선택을 존중한다.
+const QUALITY_BUTTON_SHOWN_ONCE_KEY = "cheeseQualityButtonShownOnce";
+async function showQualityButtonOnce(reason) {
+  const stored = await chrome.storage.local.get([
+    QUALITY_BUTTON_SHOWN_ONCE_KEY,
+    FEATURE_HIDDEN_STORAGE_KEY,
+    "cheeseFeatureUserSet",
+  ]);
+  if (stored?.[QUALITY_BUTTON_SHOWN_ONCE_KEY] === true) return;
+  const update = { [QUALITY_BUTTON_SHOWN_ONCE_KEY]: true };
+  const flags = stored?.[FEATURE_HIDDEN_STORAGE_KEY];
+  const userSet = stored?.cheeseFeatureUserSet?.qualityButton === true;
+  if (reason === "update" && !userSet && flags && typeof flags === "object" && flags.qualityButton === true) {
+    update[FEATURE_HIDDEN_STORAGE_KEY] = { ...flags, qualityButton: false };
+  }
+  await chrome.storage.local.set(update);
+}
+
 // 새 설치에서만 꺼 두는 옵션: 수신함 통나무파워 표시, 통나무파워 지우개, 헤더 바로가기
 // 4개(전체 방송·인기 클립·카테고리·팔로잉). 이미 저장된 값(설정 불러오기 등)은 건드리지 않는다.
 async function applyFreshInstallDefaults() {
@@ -370,6 +390,12 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     await lowerMixerGainMinOnce(details.reason);
   } catch (error) {
     console.warn("게인 슬라이더 최소 기본값을 바꾸지 못했습니다.", error);
+  }
+
+  try {
+    await showQualityButtonOnce(details.reason);
+  } catch (error) {
+    console.warn("화질 바꾸기 버튼 기본값을 바꾸지 못했습니다.", error);
   }
 
   // 새 설치만 꺼짐으로 시작하는 옵션. 코드의 미설정 기본값(켜짐)은 그대로 둬서, 저장값이
