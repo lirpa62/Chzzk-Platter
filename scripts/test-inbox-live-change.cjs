@@ -247,6 +247,28 @@ const view = (t) => t.evaluate(`({
     ok(t.requests.filter((u) => !u.includes("/notify")).every((u) => /getUserStatus|drops\/rewards/.test(u)), `기록을 읽는 요청은 없다 ${JSON.stringify(t.requests.filter((u) => !u.includes("/notify")))}`);
     await t.close();
 
+    // 읽지 않은 변경: 탭 빨간 점
+    {
+      const u = await open({ hidden: { inboxLiveChange: false } });
+      await sleep(300);
+      const dot = () => u.evaluate(`document.getElementById('cheese-inbox-livechange-tab').classList.contains('has-new')`);
+      const readAt = () => u.evaluate(`window.__store.cheeseLiveChangeReadAt?.["${ME}"] || 0`);
+      ok(!(await dot()) && (await readAt()) > 0, "처음에는 쌓인 기록을 읽은 것으로 두고 점을 띄우지 않는다");
+      await u.evaluate(`(async () => { const log = window.__store.cheeseLiveChangeLog; log.accounts["${ME}"].push(${JSON.stringify(rec(C3, "새로온채널", now + 60000, { title: { from: "전", to: "후" } }))});
+        await chrome.storage.local.set({ cheeseLiveChangeLog: log }); return true; })()`);
+      await sleep(250);
+      const dotShown = await dot();
+      const dotStyle = await u.evaluate(`getComputedStyle(document.getElementById('cheese-inbox-livechange-tab'), '::after').backgroundColor`);
+      ok(dotShown && dotStyle === "rgb(224, 32, 32)", `새 변경이 오면 탭에 빨간 점 (${dotStyle})`);
+      await u.evaluate("document.getElementById('cheese-inbox-livechange-tab').click(); true");
+      await sleep(300);
+      ok(!(await dot()) && (await readAt()) >= now + 60000, "탭을 열면 읽음으로 두고 점을 끈다");
+      await u.evaluate("document.querySelector('._tab_btn').click(); true");
+      await sleep(150);
+      ok(!(await dot()), "다른 탭으로 옮겨도 읽은 것은 점이 다시 켜지지 않는다");
+      await u.close();
+    }
+
     const d = await open({ hidden: { inboxLiveChange: false }, theme: "dark" });
     await d.evaluate(`window.__store.cheeseLiveChangeLog = { v: 1, accounts: {} }; document.getElementById('cheese-inbox-livechange-tab').click(); true`);
     await sleep(300);

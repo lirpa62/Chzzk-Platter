@@ -12,6 +12,8 @@
   const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
   const MASTER_ENABLED_KEY = "cheeseMasterEnabled";
   const TAB_ID = "cheese-inbox-livechange-tab";
+  // 읽은 시각(계정별 { 계정: 마지막으로 본 기록의 고친 시각 }). 보는 동안의 상태라 백업에 넣지 않는다.
+  const READ_KEY = "cheeseLiveChangeReadAt";
   const SECTION_ID = "cheese-inbox-livechange-section";
   const CHZZK_ORIGIN = "https://chzzk.naver.com";
   const KINDS = [
@@ -37,6 +39,8 @@
   let ensureTimer = 0;
   let lastSignature = "";
   const openSteps = new Set(); // 펼친 기록 id
+  let readAt = 0;
+  let readLoaded = false;
 
   const escapeHtml = (value) =>
     String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]);
@@ -77,7 +81,45 @@
       records = [];
     }
     loaded = true;
+    if (!readLoaded) await loadReadAt();
     render();
+    if (active) markRead();
+    syncTabDot();
+  }
+
+  // ── 읽음(탭 빨간 점) ─────────────────────────────────────────────────
+  // 통나무파워 탭과 같은 방식: 마지막으로 본 기록 시각보다 새로 고쳐진 기록이 있으면 탭에 점(has-new).
+  const latestAt = () => records.reduce((max, r) => Math.max(max, Number(r.u) || 0), 0);
+  const readMapOf = (raw) => (raw && typeof raw === "object" && !Array.isArray(raw) ? { ...raw } : {});
+  async function loadReadAt() {
+    try {
+      const saved = Number(readMapOf((await chrome.storage.local.get(READ_KEY))?.[READ_KEY])[account]) || 0;
+      // ⚠ 처음 쓰는 경우(기준 없음) 이미 쌓인 기록이 모두 새 것으로 잡히지 않게 지금 최신을 기준으로 삼는다.
+      readAt = saved || latestAt();
+      if (!saved && readAt) void saveReadAt(readAt);
+    } catch {
+      readAt = 0;
+    }
+    readLoaded = true;
+  }
+  async function saveReadAt(at) {
+    try {
+      const map = readMapOf((await chrome.storage.local.get(READ_KEY))?.[READ_KEY]);
+      if ((Number(map[account]) || 0) >= at) return;
+      map[account] = at;
+      await chrome.storage.local.set({ [READ_KEY]: map });
+    } catch {}
+  }
+  function markRead() {
+    const at = latestAt();
+    if (!at || at <= readAt) return;
+    readAt = at;
+    void saveReadAt(at);
+  }
+  function syncTabDot() {
+    // 탭이 열려 있는 동안에는 띄우지 않는다(이미 보고 있다).
+    const show = enabled && readLoaded && !active && latestAt() > readAt;
+    document.getElementById(TAB_ID)?.classList.toggle("has-new", show);
   }
 
   // ── 그리기 ──────────────────────────────────────────────────────────
@@ -329,6 +371,7 @@
       section.setAttribute("aria-hidden", "true");
     }
     document.getElementById(TAB_ID)?.setAttribute("aria-selected", "false");
+    syncTabDot();
     document.querySelectorAll(".cheese-inbox-lc-native-hidden").forEach((n) => n.classList.remove("cheese-inbox-lc-native-hidden"));
     document.documentElement.classList.remove("cheese-inbox-lc-active");
   }
@@ -377,6 +420,7 @@
         event.preventDefault();
         active = true;
         applyActiveState();
+        syncTabDot();
         lastSignature = "";
         void load();
       });
@@ -398,6 +442,7 @@
     }
     render();
     applyActiveState();
+    syncTabDot();
   }
 
   function cleanupUi() {
@@ -450,6 +495,14 @@
     if (changes[MASTER_ENABLED_KEY] || changes[FEATURE_HIDDEN_KEY]) void applyFlags();
     // 수신함을 열어 둔 동안 새 변경이 기록되면 바로 보인다.
     if (enabled && (changes[LC.LOG_KEY] || changes[LC.RETENTION_KEY])) void load();
+    // 다른 수신함(다른 탭)에서 읽으면 여기 점도 끈다.
+    if (changes[READ_KEY] && account) {
+      const at = Number(readMapOf(changes[READ_KEY].newValue)[account]) || 0;
+      if (at > readAt) {
+        readAt = at;
+        syncTabDot();
+      }
+    }
   });
 
   let loginCheck = null;

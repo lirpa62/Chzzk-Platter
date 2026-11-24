@@ -8,6 +8,21 @@ html.cheese-inbox-lc-active #root {
   overflow: hidden;
 }
 
+/* 읽지 않은 변경이 있으면 탭에 빨간 점(통나무파워·커뮤니티 소식 탭과 같은 모양·위치). */
+#cheese-inbox-livechange-tab {
+  position: relative;
+}
+#cheese-inbox-livechange-tab.has-new::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  background: #e02020;
+  border-radius: 50%;
+  position: absolute;
+  top: 5px;
+  right: 3px;
+}
+
 /* 치지직 섹션의 display 규칙이 hidden 속성을 덮으므로 .is-active 인 탭만 보인다. */
 .cheese-inbox-lc-section {
   display: none;
