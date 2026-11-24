@@ -13768,7 +13768,7 @@
     );
     // order: { left:[key...], right:[key...] } — 5 key 를 좌/우로 분배 + 상대순서.
     // slot: { key:{grp,after} } — 각 우리 버튼이 붙는 네이티브 앵커.
-    let order = { left: [], right: [...PLAYER_BTN_KEYS] }; // 기본 전부 오른쪽
+    let order = { left: [], right: [...PLAYER_BTN_KEYS] }; // 저장값을 읽기 전 자리(아래 toState(null) 로 기본을 채운다)
     let slot = {};
     for (const k of PLAYER_BTN_KEYS) slot[k] = { grp: "right", after: "START" };
 
@@ -13810,10 +13810,13 @@
     }
 
     // 저장값(확장 {side,order,slot} 또는 구형 side-only)을 order/slot 으로 정규화.
+    // 기본: 되감기·실시간 따라잡기·앞으로는 재생과 볼륨 사이, 나머지는 오른쪽(content.js 와 같다).
+    // 저장값이 있으면(옮긴 적 있음) 저장값에 없는 이 셋은 예전 기본(오른쪽·샵 뒤)을 쓴다.
+    const PLAYER_BTN_SEEK_KEYS = ["rewind", "sync", "forward"];
     function toState(savedRaw) {
       const saved = migrateSeek(savedRaw);
       const side = {};
-      for (const k of PLAYER_BTN_KEYS) side[k] = "right";
+      for (const k of PLAYER_BTN_KEYS) side[k] = PLAYER_BTN_SEEK_KEYS.includes(k) ? "left" : "right";
       const srcSide =
         saved && typeof saved === "object"
           ? saved.side && typeof saved.side === "object"
@@ -13821,6 +13824,9 @@
             : saved
           : null;
       if (srcSide) {
+        for (const k of PLAYER_BTN_SEEK_KEYS) {
+          if (srcSide[k] !== "left" && srcSide[k] !== "right") side[k] = "right";
+        }
         for (const k of PLAYER_BTN_KEYS) {
           if (srcSide[k] === "left" || srcSide[k] === "right")
             side[k] = srcSide[k];
@@ -13852,7 +13858,9 @@
       const outSlot = {};
       for (const k of PLAYER_BTN_KEYS) {
         const grp = side[k] === "left" ? "left" : "right";
-        let after = grp === "right" ? "custom__shop-button" : "START";
+        let after = grp === "right"
+          ? "custom__shop-button"
+          : PLAYER_BTN_SEEK_KEYS.includes(k) && !srcSide ? "pzp-playback-switch" : "START";
         const sv =
           savedSlot && typeof savedSlot === "object" ? savedSlot[k] : null;
         if (sv && typeof sv === "object" && typeof sv.after === "string") {
@@ -14064,7 +14072,7 @@
       });
     });
 
-    // 위치 초기화: 기본값(전부 오른쪽·샵 뒤)으로 되돌리고 저장·재렌더.
+    // 위치 초기화: 기본값(되감기·따라잡기·앞으로는 재생 뒤, 나머지는 오른쪽 샵 뒤)으로 되돌리고 저장·재렌더.
     const resetBtn = buttonOrderRoot.parentElement?.querySelector(
       "[data-player-button-reset]",
     );

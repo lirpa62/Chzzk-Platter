@@ -164,25 +164,23 @@
     "screenshot",
     "streamStats",
   ];
+  // 기본값은 content.js PLAYER_BUTTON_SIDE_DEFAULT 와 같게 둔다(설정을 받기 전 첫 그리기).
   const playerButtonSide = {
     side: {
       streamStats: "right",
       tabMute: "right",
       screenshot: "right",
-      rewind: "right",
-      forward: "right",
-      sync: "right",
+      rewind: "left",
+      forward: "left",
+      sync: "left",
       speed: "right",
       commentTs: "right",
       chatRecap: "right",
       quality: "right",
     },
     order: {
-      left: [],
+      left: ["rewind", "sync", "forward"],
       right: [
-        "rewind",
-        "sync",
-        "forward",
         "speed",
         "commentTs",
         "chatRecap",
@@ -198,9 +196,9 @@
       streamStats: { grp: "right", after: "custom__shop-button" },
       tabMute: { grp: "right", after: "custom__shop-button" },
       screenshot: { grp: "right", after: "custom__shop-button" },
-      rewind: { grp: "right", after: "custom__shop-button" },
-      forward: { grp: "right", after: "custom__shop-button" },
-      sync: { grp: "right", after: "custom__shop-button" },
+      rewind: { grp: "left", after: "pzp-playback-switch" },
+      forward: { grp: "left", after: "pzp-playback-switch" },
+      sync: { grp: "left", after: "pzp-playback-switch" },
       speed: { grp: "right", after: "custom__shop-button" },
       commentTs: { grp: "right", after: "custom__shop-button" },
       chatRecap: { grp: "right", after: "custom__shop-button" },

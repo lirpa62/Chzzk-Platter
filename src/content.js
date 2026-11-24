@@ -1046,6 +1046,9 @@
     "streamStats",
     "quality",
   ];
+  // 되감기·실시간 따라잡기·앞으로는 재생 버튼과 볼륨 사이가 기본이다(2026-11-24). 나머지는 오른쪽.
+  // ⚠ 위치를 한 번이라도 옮긴 사람(저장값이 있음)은 저장값을 그대로 쓴다. 저장값에 이 셋이 빠져 있으면
+  //   (그 버튼이 생기기 전 저장) 예전 기본(오른쪽·샵 뒤)을 써서 옮겨 둔 배치를 흐트러뜨리지 않는다.
   const PLAYER_BUTTON_SIDE_DEFAULT = {
     streamStats: "right",
     tabMute: "right",
@@ -1053,11 +1056,12 @@
     speed: "right",
     commentTs: "right",
     chatRecap: "right",
-    rewind: "right",
-    forward: "right",
-    sync: "right",
+    rewind: "left",
+    forward: "left",
+    sync: "left",
     quality: "right",
   };
+  const PLAYER_BUTTON_SEEK_KEYS = ["rewind", "sync", "forward"];
   // 우리 버튼을 '어떤 네이티브 버튼 뒤'에 끼울지 정하는 앵커(슬롯). 그룹별 허용 앵커 클래스.
   // "START" 는 그룹 맨 앞(첫 네이티브 앞). 좌측은 볼륨 뒤(=믹서/필터 뒤)를 기본 지점으로.
   // 오디오 믹서는 앵커에서 제외 → 믹서와 필터 '사이'에는 버튼을 놓을 수 없다(필터 뒤만 허용).
@@ -1084,9 +1088,9 @@
     streamStats: { grp: "right", after: "custom__shop-button" },
     tabMute: { grp: "right", after: "custom__shop-button" },
     screenshot: { grp: "right", after: "custom__shop-button" },
-    rewind: { grp: "right", after: "custom__shop-button" },
-    forward: { grp: "right", after: "custom__shop-button" },
-    sync: { grp: "right", after: "custom__shop-button" },
+    rewind: { grp: "left", after: "pzp-playback-switch" },
+    forward: { grp: "left", after: "pzp-playback-switch" },
+    sync: { grp: "left", after: "pzp-playback-switch" },
     quality: { grp: "right", after: "custom__shop-button" },
   };
   // 확장 구조: { side:{key:"left"|"right"}, order:{left:[key...], right:[key...]},
@@ -1140,7 +1144,15 @@
           ? v.side
           : v
         : null;
+    // 저장값이 있으면(위치를 옮긴 적 있음) 저장값에 없는 되감기·따라잡기·앞으로는 예전 기본(오른쪽).
+    const legacySeek = new Set();
     if (srcSide) {
+      for (const k of PLAYER_BUTTON_SEEK_KEYS) {
+        if (srcSide[k] !== "left" && srcSide[k] !== "right") {
+          side[k] = "right";
+          legacySeek.add(k);
+        }
+      }
       for (const k of PLAYER_BUTTON_KEYS) {
         if (srcSide[k] === "left" || srcSide[k] === "right")
           side[k] = srcSide[k];
@@ -1157,8 +1169,14 @@
     const slot = {};
     for (const k of PLAYER_BUTTON_KEYS) {
       const grp = side[k] === "left" ? "left" : "right";
-      const def = PLAYER_BUTTON_SLOT_DEFAULT[k];
-      let after = def && def.after ? def.after : "START";
+      // 기본 앵커는 기본 그룹일 때만 쓴다. 저장한 그룹이 다르면 그 그룹의 기본 자리
+      // (오른쪽 = 샵 뒤, 왼쪽 = 맨 앞)로 둔다.
+      const def = legacySeek.has(k)
+        ? { grp: "right", after: "custom__shop-button" }
+        : PLAYER_BUTTON_SLOT_DEFAULT[k];
+      let after = def && def.grp === grp && def.after
+        ? def.after
+        : grp === "right" ? "custom__shop-button" : "START";
       const sv =
         savedSlot && typeof savedSlot === "object" ? savedSlot[k] : null;
       if (sv && typeof sv === "object" && typeof sv.after === "string") {
