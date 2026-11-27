@@ -37743,10 +37743,20 @@ html.cheese-sidebar-resizing div#layout-body {
         const offlineHidden = group.offlineOnly
           ? false
           : isCustomFollowGroupOfflineHidden(group.key);
-        // ⚠ '직접 정렬' 그룹은 정렬도, 방송 중 우선도 적용하지 않는다. 사용자가
-        //   직접 끌어다 놓은 자리가 자꾸 바뀌면 편집한 보람이 없다.
+        // '직접 정렬' 그룹은 정렬 기준을 적용하지 않는다(끌어다 놓은 자리가 바뀌면 편집한
+        // 보람이 없다). 방송 중 우선은 켜져 있으면 적용한다. 예전에는 이것도 빼서, 순서를
+        // 한 번 편집한 그룹은 설정을 켜도 방송 중 채널이 위로 모이지 않았다. 직접 정한 순서는
+        // 방송 중·오프라인 각 묶음 안에서 그대로다(설정 설명과 같다).
+        // ⚠ 그 그룹을 순서 편집하는 동안에는 직접 정한 순서 그대로 보인다. 편집 저장은 화면
+        //   순서를 읽으므로(commitItemOrder), 방송 중 우선으로 보이는 채로 끌면 그 순간의
+        //   방송 상태가 순서에 굳는다.
         const allItems = group.manualOrder
-          ? group.items.slice()
+          ? customFollowGroupSortKey === group.key
+            ? group.items.slice()
+            : prioritizeLiveCustomFollowItems(
+                group.items.slice(),
+                featureFlags.sbFollowGroupLiveFirst,
+              )
           : sortCustomFollowGroupAutoItems(group.items);
         return {
           ...group,
@@ -38278,7 +38288,9 @@ html.cheese-sidebar-resizing div#layout-body {
     const items = customFollowGroupModalPickedItems(state);
     const manual = state.manualOrder === true;
     const mode = manual
-      ? "사이드바: 이 순서 그대로"
+      ? featureFlags.sbFollowGroupLiveFirst
+        ? "사이드바: 이 순서로, 방송 중 채널 먼저"
+        : "사이드바: 이 순서 그대로"
       : `사이드바: ${CUSTOM_FOLLOW_SORT_LABELS[customFollowSort] || "정렬 기준"}으로 정렬`;
     const rows = items
       .map((item, index) => {
