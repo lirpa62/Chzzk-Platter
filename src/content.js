@@ -7227,6 +7227,8 @@
       videoNo,
       duration,
       (progress) => {
+        // 함께 태운 기능 때문에 순회가 이어지는 동안 설정을 끄면 진행률을 다시 그리지 않는다.
+        if (!vodTitleChangesOn) return;
         vodTitleChangesCollection.progress = progress;
         updateVodTitleChangesProgress(progress);
       },
@@ -10777,6 +10779,7 @@
     emojiUrls: {}, // 이모티콘 키 → 이미지 URL
     loading: false,
     progress: 0, // 0~1. 수집 중 버튼에 퍼센트로 보여 준다.
+    stopWaiting: null, // 수집 중 '중단' 이면 순회 끝을 기다리지 않고 손을 뗀다
     shown: false,
     cancel: false, // 수집 중 버튼을 다시 누르면 중단한다(전수는 몇십 초 걸린다).
   };
@@ -11323,19 +11326,44 @@
 
   // 방송 제목 확인과 채팅 활성도가 같은 영상을 동시에 요청하면 하나의 순회를 공유한다.
   // 제목 확인이 먼저 실행된 경우에도 bins를 캐시하므로 나중에 활성도를 켤 때 재수집하지 않는다.
+  // ⚠ 방장·매니저 채팅과 내 채팅 기록도 같은 채팅을 처음부터 끝까지 받는다. 예전에는 셋이 각자
+  //   따로 받아, 버튼 하나를 누르면 같은 영상 채팅을 세 번 동시에 받았다(한 번에 초당 약 8번·
+  //   약 210KB 씩, 약 14Mbps 실측). 순회를 시작할 때 켜 둔 두 기능을 '함께 받는 기능'(sinks)
+  //   으로 붙여 한 번만 받는다(buildVodChatCompanionSinks).
+  //   - baseHolders: 활성도·제목 확인·검색처럼 이 순회 결과 자체를 기다리는 요청 수.
+  //   - 함께 받는 기능만 남은 순회(companionOnly)는 그 기능이 모두 빠지면 멈춘다.
+  //   - cancel(활성도 중단·설정 끔)이 와도 함께 받는 기능이 아직 기다리면 끝까지 받는다.
   const vodChatScanCoordinator = {
     videoNo: "",
     promise: null,
     progress: 0,
     listeners: new Set(),
     cancel: false,
+    baseHolders: 0,
+    sinks: [],
+    ready: null,
   };
 
-  function collectVodChatDataShared(videoNo, duration, onProgress) {
+  // 순회를 멈출지. 영상을 옮기면 무조건 멈춘다.
+  function vodChatScanShouldStop(videoNo) {
+    if (getCurrentVideoNo() !== videoNo) return true;
+    const c = vodChatScanCoordinator;
+    if (c.videoNo !== videoNo) return true;
+    const wanted = !c.cancel && c.baseHolders > 0;
+    return !wanted && !c.sinks.some((sink) => sink.active());
+  }
+
+  function collectVodChatDataShared(videoNo, duration, onProgress, options) {
+    const companionOnly = options?.companionOnly === true;
     if (
       vodChatScanCoordinator.videoNo === videoNo &&
       vodChatScanCoordinator.promise
     ) {
+      // 결과를 기다리는 요청이 새로 붙으면 앞선 중단을 거둔다.
+      if (!companionOnly) {
+        vodChatScanCoordinator.baseHolders += 1;
+        vodChatScanCoordinator.cancel = false;
+      }
       if (typeof onProgress === "function") {
         vodChatScanCoordinator.listeners.add(onProgress);
         onProgress(vodChatScanCoordinator.progress);
@@ -11347,10 +11375,24 @@
     vodChatScanCoordinator.progress = 0;
     vodChatScanCoordinator.cancel = false;
     vodChatScanCoordinator.listeners = new Set();
+    vodChatScanCoordinator.baseHolders = companionOnly ? 0 : 1;
+    vodChatScanCoordinator.sinks = [];
     if (typeof onProgress === "function") {
       vodChatScanCoordinator.listeners.add(onProgress);
     }
-    const promise = Promise.resolve().then(async () => {
+    // 함께 받는 기능은 첫 페이지를 받기 전에 붙인다(앞부분을 놓치지 않게).
+    const ready = buildVodChatCompanionSinks(videoNo)
+      .then((sinks) => {
+        if (vodChatScanCoordinator.ready === ready) {
+          vodChatScanCoordinator.sinks = sinks;
+        } else {
+          // 이 순회가 이미 끝났다 → 붙이려던 기능을 바로 놓아 준다.
+          sinks.forEach((sink) => sink.finish({ complete: false, failed: false }));
+        }
+      })
+      .catch(() => {});
+    vodChatScanCoordinator.ready = ready;
+    const promise = ready.then(async () => {
       const result = await collectChatGraph(videoNo, duration, (progress) => {
         vodChatScanCoordinator.progress = progress;
         vodChatScanCoordinator.listeners.forEach((listener) => {
@@ -11386,9 +11428,49 @@
       vodChatScanCoordinator.progress = 0;
       vodChatScanCoordinator.listeners.clear();
       vodChatScanCoordinator.cancel = false;
+      vodChatScanCoordinator.baseHolders = 0;
+      vodChatScanCoordinator.sinks = [];
+      vodChatScanCoordinator.ready = null;
     };
     promise.then(clear, clear);
     return promise;
+  }
+
+  // 순회 하나에 함께 태울 기능을 만든다. 켜 둔 기능 가운데 아직 다 모으지 못한 것만 붙인다.
+  // sink = { active(), add(list, nextCursor), progress(ratio), finish({ complete, failed }) }
+  async function buildVodChatCompanionSinks(videoNo) {
+    const built = await Promise.allSettled([
+      buildRoleChatCompanionSink(videoNo),
+      buildRecapCompanionSink(videoNo),
+    ]);
+    return built
+      .map((item) => (item.status === "fulfilled" ? item.value : null))
+      .filter(Boolean);
+  }
+
+  // 지금 도는 순회가 없으면 '함께 받는 기능만' 태운 순회를 시작하고, 붙을 기능이 정해질 때까지
+  // 기다린다. 이미 도는 순회가 있으면 그 순회가 시작될 때 붙은 기능만 함께 받는다.
+  async function joinVodChatScanAsCompanion(videoNo) {
+    const running = () =>
+      vodChatScanCoordinator.videoNo === videoNo &&
+      vodChatScanCoordinator.promise;
+    if (!running()) {
+      const duration =
+        Number(document.querySelector("video")?.duration) ||
+        getPlayerDuration(findPlayerSliderProgressWrap()) ||
+        0;
+      if (!duration) return;
+      if (await fetchIsUploadVideo(videoNo)) return;
+      if (getCurrentVideoNo() !== videoNo) return;
+      if (!running()) {
+        collectVodChatDataShared(videoNo, duration, null, {
+          companionOnly: true,
+        }).catch(() => {});
+      }
+    }
+    try {
+      await vodChatScanCoordinator.ready;
+    } catch {}
   }
 
   // 분석 스키마가 다른 캐시는 그래프만 재사용한다. 특징 정보 때문에 채팅을 자동으로
@@ -11486,6 +11568,45 @@
   //
   // ⚠ 순차라 병렬화할 수 없다. 다음 커서(nextPlayerMessageTime)를 받아야 다음 요청을
   //   보낼 수 있다. 14.4시간 영상 실측 기준 약 984페이지 / 84초.
+  // 다시보기 채팅 한 페이지. 한 페이지가 잠깐 실패했다고 순회를 통째로 버리지 않는다(방장·매니저
+  // 채팅 수집과 같은 규칙: 네트워크 오류·시간 초과·429·5xx 만 세 번까지 다시 해 본다).
+  // state: ok(content) · end(400 = 더 없음) · failed · aborted
+  const VOD_CHAT_PAGE_RETRY_MAX = 3;
+  const VOD_CHAT_PAGE_RETRY_BASE_MS = 500;
+  const VOD_CHAT_PAGE_TIMEOUT_MS = 15000;
+  async function fetchVodChatPage(url, shouldStop) {
+    for (let attempt = 0; attempt < VOD_CHAT_PAGE_RETRY_MAX; attempt += 1) {
+      if (shouldStop()) return { state: "aborted" };
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), VOD_CHAT_PAGE_TIMEOUT_MS);
+      try {
+        // eslint-disable-next-line no-await-in-loop
+        const res = await fetch(url, {
+          credentials: "include",
+          signal: controller.signal,
+        });
+        if (res.ok) {
+          // eslint-disable-next-line no-await-in-loop
+          return { state: "ok", content: (await res.json())?.content };
+        }
+        if (res.status === 400) return { state: "end" };
+        // 4xx 는 다시 해도 같다.
+        if (res.status !== 429 && res.status < 500) return { state: "failed" };
+      } catch {
+        // 네트워크 오류·시간 초과 → 잠깐 쉬고 다시 해 본다.
+      } finally {
+        clearTimeout(timer);
+      }
+      if (attempt < VOD_CHAT_PAGE_RETRY_MAX - 1) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((resolve) =>
+          setTimeout(resolve, VOD_CHAT_PAGE_RETRY_BASE_MS * 2 ** attempt),
+        );
+      }
+    }
+    return { state: "failed" };
+  }
+
   async function collectChatGraph(videoNo, duration, onProgress) {
     const bins = Array.from({ length: CHAT_GRAPH_BINS }, () => ({
       chat: 0,
@@ -11510,84 +11631,112 @@
     const totalMs = duration * 1000;
     let cursor = 0;
     let completed = false;
-    for (let page = 0; page < CHAT_GRAPH_MAX_PAGES; page += 1) {
-      const url =
-        `https://api.chzzk.naver.com/service/v1/videos/${videoNo}/chats` +
-        `?playerMessageTime=${cursor}&previousVideoChatSize=50`;
-      let content = null;
-      try {
+    let failed = false;
+    // 이 순회에 함께 태운 기능(방장·매니저 채팅·내 채팅 기록). 순회가 시작될 때 정해진다.
+    const sinks =
+      vodChatScanCoordinator.videoNo === videoNo
+        ? vodChatScanCoordinator.sinks.slice()
+        : [];
+    const shouldStop = () => vodChatScanShouldStop(videoNo);
+    try {
+      for (let page = 0; page < CHAT_GRAPH_MAX_PAGES; page += 1) {
+        // ⚠ 영상을 옮기거나 기다리는 기능이 모두 빠지면 즉시 멈춘다. 안 그러면 보이지도
+        //   않는 영상의 채팅을 최대 1500회까지 계속 받는다(긴 방송은 80초 넘게).
+        if (shouldStop()) break;
+        const url =
+          `https://api.chzzk.naver.com/service/v1/videos/${videoNo}/chats` +
+          `?playerMessageTime=${cursor}&previousVideoChatSize=50`;
         // eslint-disable-next-line no-await-in-loop
-        const res = await fetch(url, { credentials: "include" });
-        if (!res.ok) {
-          if (res.status === 400) completed = true;
+        const pageResult = await fetchVodChatPage(url, shouldStop);
+        if (pageResult.state === "end") {
+          completed = true;
           break;
         }
-        // eslint-disable-next-line no-await-in-loop
-        content = (await res.json())?.content;
-      } catch {
-        break;
-      }
-      // ⚠ 영상을 옮기면 즉시 멈춘다. 안 그러면 보이지도 않는 영상의 채팅을
-      //   최대 1500회까지 계속 받는다(긴 방송은 80초 넘게).
-      if (vodChatScanCoordinator.cancel || getCurrentVideoNo() !== videoNo) {
-        break;
-      }
-      const list = Array.isArray(content?.videoChats)
-        ? content.videoChats
-        : content?.previousVideoChats;
-      if (!Array.isArray(list) || !list.length) {
-        completed = true;
-        break;
-      }
-      for (const m of list) {
-        titleChangeTracker.add(m);
-        const at = Number(m?.playerMessageTime);
-        if (!Number.isFinite(at) || at < 0) continue;
-        const idx = Math.min(
-          CHAT_GRAPH_BINS - 1,
-          Math.floor((at / totalMs) * CHAT_GRAPH_BINS),
-        );
-        if (idx < 0) continue;
-        const bin = bins[idx];
-        bin.chat += 1;
-        const code = Number(m?.messageTypeCode ?? 1);
-        if (code === CHAT_TYPE_DONATION) bin.donation += 1;
-        else if (code === CHAT_TYPE_SUBSCRIPTION) bin.subscription += 1;
-        // 검색을 열어 둔 경우에만 원문을 모은다(같은 순회를 재사용한다).
-        // ⚠ 여기서도 닉네임·UID 는 담지 않는다. 시각과 본문뿐이다.
-        if (searchMessages.length >= VOD_CHAT_SEARCH_MAX_MESSAGES) {
-          // ⚠ 조용히 끊고 '완료' 로 넘기면 사용자는 전체를 검색했다고 믿는다.
-          searchTruncated = "message";
-        } else {
-          const text = typeof m?.content === "string" ? m.content : "";
-          if (text) searchMessages.push({ t: Math.round(at), text });
+        if (pageResult.state === "failed") {
+          failed = true;
+          break;
         }
-        // UID·닉네임은 넘기지 않는다. 일반 사용자 메시지인지 여부만 확인해
-        // 기존 활성도 수집의 같은 순회에서 통계에 더한다.
-        CHAT_ACTIVITY_ANALYSIS_API?.addChatMessage(chatAnalysis, {
-          bucketIndex: idx,
-          text: m?.content,
-          emojis: recapChatEmojis(m),
-          analyzable: code === 1 && Boolean(recapChatHash(m)),
-        });
+        if (pageResult.state !== "ok" || shouldStop()) break;
+        const content = pageResult.content;
+        const list = Array.isArray(content?.videoChats)
+          ? content.videoChats
+          : Array.isArray(content?.previousVideoChats)
+            ? content.previousVideoChats
+            : [];
+        // ⚠ 페이지가 비었다고 끝이 아니다. 다음 위치가 정상으로 오면 계속 간다(방장·매니저
+        //   채팅 수집에서 확인한 규칙 — 빈 페이지를 완료로 치면 그 뒤 구간을 통째로 잃었다).
+        const next = Number(content?.nextPlayerMessageTime);
+        const hasNext = Number.isFinite(next) && next > cursor;
+        for (const sink of sinks) {
+          if (!sink.active()) continue;
+          try {
+            sink.add(list, hasNext ? next : cursor);
+          } catch {}
+        }
+        for (const m of list) {
+          titleChangeTracker.add(m);
+          const at = Number(m?.playerMessageTime);
+          if (!Number.isFinite(at) || at < 0) continue;
+          const idx = Math.min(
+            CHAT_GRAPH_BINS - 1,
+            Math.floor((at / totalMs) * CHAT_GRAPH_BINS),
+          );
+          if (idx < 0) continue;
+          const bin = bins[idx];
+          bin.chat += 1;
+          const code = Number(m?.messageTypeCode ?? 1);
+          if (code === CHAT_TYPE_DONATION) bin.donation += 1;
+          else if (code === CHAT_TYPE_SUBSCRIPTION) bin.subscription += 1;
+          // 검색을 열어 둔 경우에만 원문을 모은다(같은 순회를 재사용한다).
+          // ⚠ 여기서도 닉네임·UID 는 담지 않는다. 시각과 본문뿐이다.
+          if (searchMessages.length >= VOD_CHAT_SEARCH_MAX_MESSAGES) {
+            // ⚠ 조용히 끊고 '완료' 로 넘기면 사용자는 전체를 검색했다고 믿는다.
+            searchTruncated = "message";
+          } else {
+            const text = typeof m?.content === "string" ? m.content : "";
+            if (text) searchMessages.push({ t: Math.round(at), text });
+          }
+          // UID·닉네임은 넘기지 않는다. 일반 사용자 메시지인지 여부만 확인해
+          // 기존 활성도 수집의 같은 순회에서 통계에 더한다.
+          CHAT_ACTIVITY_ANALYSIS_API?.addChatMessage(chatAnalysis, {
+            bucketIndex: idx,
+            text: m?.content,
+            emojis: recapChatEmojis(m),
+            analyzable: code === 1 && Boolean(recapChatHash(m)),
+          });
+        }
+        if (!hasNext) {
+          completed = true;
+          break;
+        }
+        cursor = next;
+        const ratio = Math.max(0, Math.min(1, cursor / totalMs));
+        onProgress?.(ratio);
+        for (const sink of sinks) {
+          if (!sink.active()) continue;
+          try {
+            sink.progress(ratio);
+          } catch {}
+        }
+        // 페이지 상한까지 돌았는데 아직 끝이 아니면, 받은 데까지가 전부다.
+        // ⚠ 메시지 수 상한과 원인이 다르므로 구분해 둔다(문구가 달라진다).
+        if (page === CHAT_GRAPH_MAX_PAGES - 1 && !searchTruncated) {
+          searchTruncated = "page";
+        }
       }
-      const next = Number(content?.nextPlayerMessageTime);
-      if (!Number.isFinite(next) || next <= cursor) {
-        completed = true;
-        break;
-      }
-      cursor = next;
-      onProgress?.(Math.max(0, Math.min(1, cursor / totalMs)));
-      // 페이지 상한까지 돌았는데 아직 끝이 아니면, 받은 데까지가 전부다.
-      // ⚠ 메시지 수 상한과 원인이 다르므로 구분해 둔다(문구가 달라진다).
-      if (page === CHAT_GRAPH_MAX_PAGES - 1 && !searchTruncated) {
-        searchTruncated = "page";
+    } finally {
+      // 함께 태운 기능에 끝났음을 알린다(중간에 빠진 기능은 각자 '중단' 으로 정리한다).
+      const sinkComplete =
+        completed && !failed && getCurrentVideoNo() === videoNo;
+      for (const sink of sinks) {
+        try {
+          sink.finish({ complete: sinkComplete, failed });
+        } catch {}
       }
     }
-    const complete =
-      completed &&
-      !vodChatScanCoordinator.cancel &&
-      getCurrentVideoNo() === videoNo;
+    // ⚠ 활성도 중단(cancel)이 와도 함께 태운 기능이 기다리면 끝까지 받는다. 그렇게 끝까지
+    //   받은 결과는 정확하므로 완료로 친다(그래프는 toggleChatGraph 가 자기 중단을 따로 본다).
+    const complete = completed && getCurrentVideoNo() === videoNo;
     // 검색용 원문은 끝까지 받았을 때만 넘긴다. 중간까지만 모은 것을 검색에 쓰면
     // '찾는 채팅이 없다' 와 '아직 안 받았다' 를 구분할 수 없다.
     // 페이지 상한에 걸린 경우는 '실패' 가 아니다. 받은 데까지는 정확하므로
@@ -11800,6 +11949,9 @@
       if (vodChatScanCoordinator.videoNo === videoNo) {
         vodChatScanCoordinator.cancel = true;
       }
+      // 함께 태운 기능(방장·매니저 채팅·내 채팅 기록)이 있으면 순회는 끝까지 간다. 활성도는
+      // 그것을 기다리지 않고 바로 손을 뗀다(버튼이 '수집 중' 으로 남지 않게).
+      chatGraphState.stopWaiting?.();
       return;
     }
     if (chatGraphState.shown) {
@@ -11839,14 +11991,19 @@
     try {
       let cached = await loadChatGraphCache(videoNo);
       if (!cached || !titleChangeRecord.complete) {
-        const result = await collectVodChatDataShared(
-          videoNo,
-          duration,
-          (p) => {
-            chatGraphState.progress = p;
-            updateChatGraphButton(document.querySelector(btnSel));
-          },
-        );
+        const onGraphProgress = (p) => {
+          chatGraphState.progress = p;
+          updateChatGraphButton(document.querySelector(btnSel));
+        };
+        const stopped = new Promise((resolve) => {
+          chatGraphState.stopWaiting = () => resolve(null);
+        });
+        const result = await Promise.race([
+          collectVodChatDataShared(videoNo, duration, onGraphProgress),
+          stopped,
+        ]);
+        chatGraphState.stopWaiting = null;
+        vodChatScanCoordinator.listeners.delete(onGraphProgress);
         // 중단된 결과는 뒷부분이 비어 있다 → 캐시하면 다음에도 반쪽이 뜬다.
         if (!result?.complete || chatGraphState.cancel) {
           chatGraphState.bins = null;
@@ -12223,7 +12380,12 @@
   // 저장된 게 있으면 그걸 쓰고, 없으면 모은다.
   async function ensureVodRoleChats(force) {
     const videoNo = getCurrentVideoNo();
-    if (!videoNo || roleChatState.loading) return;
+    if (!videoNo) return;
+    // 다른 순회에 함께 태워 모으는 중이면 그 결과를 기다린다(따로 또 받지 않는다).
+    if (roleChatCompanionJob?.videoNo === videoNo) {
+      return roleChatCompanionJob.promise;
+    }
+    if (roleChatState.loading) return;
     roleChatState.videoNo = videoNo;
     if (!force) {
       try {
@@ -12240,6 +12402,15 @@
       } catch {
         // 저장된 걸 못 읽으면 새로 모은다.
       }
+      // 이어받을 자리가 없으면 공용 순회 한 번에 태운다(활성도·제목 확인·내 채팅 기록과
+      // 같은 채팅을 한 번만 받는다). 이어받기·'다시 모으기'는 아래에서 따로 받는다.
+      if (!roleChatCheckpoints.has(videoNo)) {
+        await joinVodChatScanAsCompanion(videoNo);
+        if (roleChatCompanionJob?.videoNo === videoNo) {
+          return roleChatCompanionJob.promise;
+        }
+        if (roleChatState.loading || getCurrentVideoNo() !== videoNo) return;
+      }
     }
     roleChatState.loading = true;
     roleChatState.cancel = false;
@@ -12248,30 +12419,7 @@
     try {
       const result = await collectVodRoleChats(videoNo, (p) => {
         roleChatState.progress = p;
-        // 패널이 열려 있으면 진행률만 갱신한다. 통째로 다시 그리면 목록이 매번
-        //   새로 만들어져 스크롤이 튄다.
-        // ⚠ 버튼은 이제 SVG 아이콘이다. textContent 로 쓰면 아이콘이 지워지므로
-        //   진행률 전용 span 에만 넣는다.
-        const button = document.querySelector("[data-role-chat-collect]");
-        if (button && roleChatState.loading) {
-          const text = `중단 (${Math.round(p * 100)}%)`;
-          button.setAttribute("aria-label", text);
-          button.title = text;
-          // ⚠ 진행률 글자와 is-loading 을 함께 건다. 글자만 들어가면 버튼이
-          //   좁은 상태(28px)로 남아 아이콘이 눌린다. 클래스는 패널을 다시
-          //   그릴 때만 붙었는데, 이어받기는 그리기 전에 진행률이 먼저 온다.
-          button.classList.add("is-loading");
-          const slot = button.querySelector(
-            ".cheese-recap-role-collect-progress",
-          );
-          if (slot) slot.textContent = `${Math.round(p * 100)}%`;
-        }
-        const status = document.querySelector(
-          `.${ROLE_CHAT_PANEL_CLASS} .cheese-search-comment-panel-status`,
-        );
-        if (status && roleChatState.loading) {
-          status.textContent = `모으는 중입니다… ${Math.round(p * 100)}%`;
-        }
+        paintRoleChatProgress(p);
       });
       if (getCurrentVideoNo() !== videoNo) return;
       // ⚠ 끝까지 못 갔어도 지금까지 모은 것은 화면에 남긴다. 예전에는 한 페이지가
@@ -12299,6 +12447,135 @@
       if (roleChatState.videoNo === videoNo) {
         roleChatState.loading = false;
         roleChatState.cancel = false;
+      }
+    }
+  }
+
+  // 패널이 열려 있으면 진행률만 갱신한다. 통째로 다시 그리면 목록이 매번
+  //   새로 만들어져 스크롤이 튄다.
+  // ⚠ 버튼은 이제 SVG 아이콘이다. textContent 로 쓰면 아이콘이 지워지므로
+  //   진행률 전용 span 에만 넣는다.
+  function paintRoleChatProgress(p) {
+    const button = document.querySelector("[data-role-chat-collect]");
+    if (button && roleChatState.loading) {
+      const text = `중단 (${Math.round(p * 100)}%)`;
+      button.setAttribute("aria-label", text);
+      button.title = text;
+      // ⚠ 진행률 글자와 is-loading 을 함께 건다. 글자만 들어가면 버튼이
+      //   좁은 상태(28px)로 남아 아이콘이 눌린다. 클래스는 패널을 다시
+      //   그릴 때만 붙었는데, 이어받기는 그리기 전에 진행률이 먼저 온다.
+      button.classList.add("is-loading");
+      const slot = button.querySelector(".cheese-recap-role-collect-progress");
+      if (slot) slot.textContent = `${Math.round(p * 100)}%`;
+    }
+    const status = document.querySelector(
+      `.${ROLE_CHAT_PANEL_CLASS} .cheese-search-comment-panel-status`,
+    );
+    if (status && roleChatState.loading) {
+      status.textContent = `모으는 중입니다… ${Math.round(p * 100)}%`;
+    }
+  }
+
+  // 공용 순회에 함께 태운 방장·매니저 채팅 수집(buildVodChatCompanionSinks).
+  let roleChatCompanionJob = null; // { videoNo, promise }
+  async function buildRoleChatCompanionSink(videoNo) {
+    if (!isVodRoleChatEnabled() || roleChatState.loading) return null;
+    if (roleChatCompanionJob?.videoNo === videoNo) return null;
+    // 이어받을 자리가 있으면 그 자리부터 따로 받는 편이 덜 받는다.
+    if (roleChatCheckpoints.has(videoNo)) return null;
+    try {
+      const saved = await CHAT_RECAP_STORE_API.loadVodRoleChats(
+        chrome.storage.local,
+        videoNo,
+      );
+      if (saved.complete) return null;
+    } catch {}
+    if (roleChatState.loading || getCurrentVideoNo() !== videoNo) return null;
+    const tracker = CHAT_RECAP_STORE_API.createVodRoleChatTracker({
+      bots: vodRoleChatBots,
+    });
+    roleChatState.videoNo = videoNo;
+    roleChatState.loading = true;
+    roleChatState.cancel = false;
+    roleChatState.progress = 0;
+    roleChatState.failed = false;
+    let cursor = 0;
+    let detached = false;
+    let resolveJob = () => {};
+    const job = {
+      videoNo,
+      promise: new Promise((resolve) => {
+        resolveJob = resolve;
+      }),
+    };
+    roleChatCompanionJob = job;
+    let finalized = false;
+    const finalize = (complete, failed) => {
+      if (finalized) return;
+      finalized = true;
+      detached = true;
+      const result = { complete, failed, items: tracker.finish() };
+      // 끝내지 못했으면 여기까지를 남겨 다음에 그 자리부터 이어받는다(따로 받는 수집과 같은 규칙).
+      if (complete) roleChatCheckpoints.delete(videoNo);
+      else saveRoleChatCheckpoint({ videoNo, cursor, tracker, failed });
+      void applyRoleChatCompanionResult(videoNo, result).finally(() => {
+        if (roleChatCompanionJob === job) roleChatCompanionJob = null;
+        resolveJob();
+      });
+    };
+    // 패널의 '중단' 이나 영상 이동이면 이 기능만 순회에서 빠진다(다른 기능은 계속 받는다).
+    // 빠지는 즉시 정리해 버튼이 순회가 끝날 때까지 '모으는 중' 으로 남지 않게 한다.
+    const active = () => {
+      if (
+        !detached &&
+        (roleChatState.cancel || roleChatState.videoNo !== videoNo)
+      ) {
+        finalize(false, false);
+      }
+      return !detached;
+    };
+    return {
+      active,
+      add(list, nextCursor) {
+        for (const m of list) tracker.add(m);
+        cursor = nextCursor;
+      },
+      progress(p) {
+        roleChatState.progress = p;
+        paintRoleChatProgress(p);
+      },
+      finish({ complete, failed }) {
+        if (!active()) return;
+        finalize(complete === true, failed === true);
+      },
+    };
+  }
+
+  // 함께 태운 수집이 끝났을 때의 정리. 따로 받는 수집(ensureVodRoleChats)과 같은 규칙이다.
+  async function applyRoleChatCompanionResult(videoNo, result) {
+    try {
+      if (getCurrentVideoNo() !== videoNo) return;
+      if (Array.isArray(result.items) && result.items.length) {
+        roleChatState.items = result.items;
+      }
+      roleChatState.failed = result.failed === true;
+      if (!result.complete) return;
+      roleChatState.items = result.items;
+      try {
+        await CHAT_RECAP_STORE_API.saveVodRoleChats(
+          chrome.storage.local,
+          videoNo,
+          result.items,
+        );
+      } catch {}
+    } finally {
+      if (roleChatState.videoNo === videoNo) {
+        roleChatState.loading = false;
+        roleChatState.cancel = false;
+      }
+      // 열려 있는 패널은 끝난 목록으로 다시 그린다.
+      if (roleChatOpenPanel?.isConnected && roleChatOpenVideoNo === videoNo) {
+        renderRoleChatPanel(roleChatOpenPanel);
       }
     }
   }
@@ -13763,17 +14040,22 @@
       500,
     );
   }
-  async function loadRecapForCurrentVideo(onProgress) {
+  // 내 채팅 기록(다시보기). 다시보기 채팅을 끝까지 훑어 내 채팅을 찾는다.
+  // ⚠ 같은 채팅을 받는 활성도·제목 확인·방장·매니저 채팅과 한 번만 받도록, 훑기는 공용 순회에
+  //   함께 태운다(buildRecapCompanionSink). 이미 돌던 순회에 붙지 못한 경우에만 따로 받는다.
+  let recapCompanionJob = null; // { videoNo, promise, listeners }
+
+  // 훑기 전 준비. 캐시·가져오기 기록으로 끝나면 { rows }, 훑어야 하면 { collector } 를 돌려준다.
+  async function prepareRecapVodScan(videoNo) {
     const accountId = currentClipVaultAccountId();
-    const videoNo = getCurrentVideoNo();
-    if (!accountId || !videoNo) return [];
+    if (!accountId || !videoNo) return { rows: [] };
     // 다시보기 경로에는 채널 id가 없으므로 로컬 라이브 기록과 대조하기 전에
     // 영상 메타데이터에서 채널을 먼저 확보한다.
     await ensureRecapVodChannel();
-    if (getCurrentVideoNo() !== videoNo) return [];
+    if (getCurrentVideoNo() !== videoNo) return { rows: [] };
     const channelId = currentRecapChannelId();
     // 업로드 영상에는 채팅이 없다(채팅 API 400) → 훑지 않는다.
-    if (await fetchIsUploadVideo(videoNo)) return [];
+    if (await fetchIsUploadVideo(videoNo)) return { rows: [] };
     const titleChangeRecord = await loadSeekPreviewTitleChanges(videoNo);
     // 캐시가 있으면 즉시(같은 영상을 다시 열 때 수백 요청을 반복하지 않는다).
     const cached = recapVodCache.get(videoNo);
@@ -13785,7 +14067,7 @@
       );
       if (eventLink.current && titleChangeRecord.complete) {
         setRecapVodCache(videoNo, cached);
-        return cached;
+        return { rows: cached };
       }
       recapVodCache.delete(videoNo);
     }
@@ -13797,8 +14079,7 @@
     const localRows = await loadRecapFromLocal(accountId, videoNo);
     if (localRows && titleChangeRecord.complete) {
       setRecapVodCache(videoNo, localRows);
-      onProgress?.(1);
-      return localRows;
+      return { rows: localRows, local: true };
     }
 
     // 라이브에서 먼저 저장된 기록에는 다시보기 번호와 재생 위치가 없다. API의
@@ -13807,94 +14088,241 @@
     const storedChannelItems = channelId
       ? await loadStoredRecapChannelItems(accountId, channelId)
       : [];
-    const historyMatcher = createRecapHistoryMatcher(storedChannelItems);
+    return {
+      collector: createRecapVodCollector({
+        accountId,
+        channelId,
+        videoNo,
+        storedChannelItems,
+      }),
+    };
+  }
 
+  // 페이지마다 add(list), 다 받은 뒤 finish(completed) 로 정리된 목록을 만든다.
+  function createRecapVodCollector({
+    accountId,
+    channelId,
+    videoNo,
+    storedChannelItems,
+  }) {
+    const historyMatcher = createRecapHistoryMatcher(storedChannelItems);
     const duration = Number(document.querySelector("video")?.duration) || 0;
-    const totalMs = duration > 0 ? duration * 1000 : 0;
     const vodCandidates = [];
     const candidateKeys = new Set();
     const titleChangeTracker =
       CHAT_RECAP_STORE_API.createVodTitleChangeTracker();
-    let cursor = 0;
-    let completed = false;
     let firstMessageTime = Infinity;
     let lastMessageTime = 0;
+    return {
+      add(list) {
+        for (const m of list) {
+          titleChangeTracker.add(m);
+          const rawMessageTime = Number(m?.messageTime) || 0;
+          if (rawMessageTime > 0) {
+            firstMessageTime = Math.min(firstMessageTime, rawMessageTime);
+            lastMessageTime = Math.max(lastMessageTime, rawMessageTime);
+          }
+          const at = Number(m?.playerMessageTime);
+          if (!Number.isFinite(at) || at < 0) continue;
+          const text = String(m?.content || "").trim();
+          const type = Number(m?.messageTypeCode) || 1;
+          const donation = recapChatDonationInfo(m, type);
+          if (!text && !donation) continue;
+          const messageTime = rawMessageTime;
+          const identity = recapVodMessageIdentity(m, text, donation);
+          // API 페이지 경계에서 같은 메시지가 다시 포함돼도 로컬 행 매칭 전에 한 번만
+          // 후보로 둔다. 그렇지 않으면 반복 응답이 서로 다른 라이브 행을 차지할 수 있다.
+          const candidateKey = identity
+            ? `i:${identity}`
+            : `${messageTime}|${at}|${text}|${recapDonationMatchKey(donation)}`;
+          if (candidateKeys.has(candidateKey)) continue;
+          candidateKeys.add(candidateKey);
+          const historyMatch = donation
+            ? historyMatcher.match(messageTime, text, donation)
+            : null;
+          const mineByHash = recapChatHash(m) === accountId;
+          const matchedText = String(historyMatch?.m || text).trim();
+          const matchedDonation = historyMatch?.d
+            ? { ...donation, ...historyMatch.d, src: "history" }
+            : donation;
+          vodCandidates.push({
+            match: {
+              t: messageTime,
+              m: text,
+              d: donation,
+              preferred: mineByHash || Boolean(historyMatch),
+            },
+            row: {
+              seconds: Math.round(at / 1000),
+              text: matchedText,
+              // 결제 내역 행을 정본으로 써야 기존 행에 n·v가 붙고 중복이 생기지 않는다.
+              t: Number(historyMatch?.t) || messageTime,
+              type,
+              ...(identity ? { i: identity } : {}),
+              ...(matchedDonation ? { d: matchedDonation } : {}),
+              // {:d_108:} 같은 토큰을 이미지로 그리려면 키→URL 맵이 필요하다.
+              emojis: recapChatEmojis(m),
+            },
+          });
+        }
+      },
+      async finish(completed) {
+        // 라이브 DOM에서 저장한 시각은 실제 전송 시각과 몇 초 어긋날 수 있다. 같은
+        // 본문·후원 정보의 API 후보를 5초 안에서 찾되, 로컬 한 행을 한 번만 소비한다.
+        // 계정 해시나 결제 내역으로 확정된 후보가 먼저 로컬 행을 차지하므로 주변의 다른
+        // 이용자가 같은 문구를 쓴 채팅이 중복으로 섞이지 않는다.
+        const localMatches = CHAT_RECAP_STORE_API.matchUnlinkedLiveRows(
+          storedChannelItems,
+          vodCandidates.map((candidate) => candidate.match),
+          recapDonationMatchKey,
+          5000,
+        );
+        const rows = vodCandidates
+          .filter(
+            (candidate, index) =>
+              candidate.match.preferred || localMatches.has(index),
+          )
+          .map((candidate) => candidate.row);
+        if (completed) {
+          try {
+            await CHAT_RECAP_STORE_API.saveVodTitleChanges(
+              chrome.storage.local,
+              videoNo,
+              titleChangeTracker.finish(),
+            );
+          } catch {
+            // 제목 이력 저장 실패가 내 채팅 기록 표시를 막지는 않는다.
+          }
+        }
+        // 채팅에 뜨지 않는 기록(선물 받음·대기 미션)을 시각으로 환산해 합친다.
+        if (completed) {
+          const startAt = await recapVodStartAt(videoNo);
+          for (const row of recapOffscreenRows(
+            storedChannelItems,
+            videoNo,
+            startAt,
+            duration,
+          )) {
+            rows.push({
+              seconds: Number(row.v),
+              text: String(row.m || ""),
+              t: Number(row.t) || 0,
+              type: CHAT_TYPE_DONATION,
+              d: row.d,
+              emojis: null,
+            });
+          }
+        }
+        // 같은 시각+본문 중복 제거 후 시간순.
+        const seen = new Set();
+        const out = [];
+        for (const r of rows.sort((a, b) => a.seconds - b.seconds)) {
+          const key = r.i
+            ? `i:${r.i}`
+            : r.t
+              ? `${r.t}|${r.text}|${recapDonationMatchKey(r.d)}`
+              : `${r.seconds}|${r.text}|${recapDonationMatchKey(r.d)}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push(r);
+        }
+        // 끝까지 읽은 경우에는 라이브 기록에 다시보기 번호·재생 위치를 보강한다.
+        // 다음 진입부터는 수백 페이지를 다시 훑지 않고 로컬 결과를 즉시 사용한다.
+        // 로컬 기록은 있는데 일치 결과가 0개라면 판정 이상일 수 있으므로 완료로
+        // 고정하지 않아 다음 진입에서 다시 확인할 기회를 남긴다.
+        const hasUnlinkedInVideoRange =
+          Number.isFinite(firstMessageTime) &&
+          lastMessageTime > 0 &&
+          storedChannelItems.some((item) => {
+            const at = Number(item?.t) || 0;
+            return (
+              !item?.n &&
+              item?.d?.src !== "history" &&
+              (item?.m || item?.d) &&
+              at >= firstMessageTime - 5000 &&
+              at <= lastMessageTime + 5000
+            );
+          });
+        let verified = false;
+        if (completed && channelId && (out.length || !hasUnlinkedInVideoRange)) {
+          let stored = true;
+          if (out.length) {
+            stored = await saveChatRecapBatch(
+              accountId,
+              channelId,
+              out.map((item) => ({
+                t: item.t,
+                m: item.text,
+                v: item.seconds,
+                n: String(videoNo),
+                ...(item.i ? { i: item.i } : {}),
+                ...(item.d ? { d: item.d } : {}),
+              })),
+              videoNo,
+            );
+          }
+          if (stored) {
+            verified = await markRecapVideoImported(accountId, videoNo, channelId);
+          }
+        }
+        // 실패·부분 수집 또는 로컬 기록과 맞지 않는 결과는 캐시하지 않는다. 패널을
+        // 다시 열면 재시도할 수 있어야 한다.
+        if (verified) setRecapVodCache(videoNo, out);
+        return out;
+      },
+    };
+  }
+
+  async function loadRecapForCurrentVideo(onProgress) {
+    const videoNo = getCurrentVideoNo();
+    if (!currentClipVaultAccountId() || !videoNo) return [];
+    const awaitJob = () => {
+      if (typeof onProgress === "function") {
+        recapCompanionJob.listeners.add(onProgress);
+      }
+      return recapCompanionJob.promise;
+    };
+    // 다른 순회에 함께 태워 찾는 중이면 그 결과를 기다린다(따로 또 받지 않는다).
+    if (recapCompanionJob?.videoNo === videoNo) return awaitJob();
+    const prep = await prepareRecapVodScan(videoNo);
+    if (prep.rows) {
+      if (prep.local) onProgress?.(1);
+      return prep.rows;
+    }
+    if (recapCompanionJob?.videoNo === videoNo) return awaitJob();
+    // 공용 순회 한 번에 태운다(활성도·제목 확인·방장·매니저 채팅과 같은 채팅을 한 번만 받는다).
+    await joinVodChatScanAsCompanion(videoNo);
+    if (recapCompanionJob?.videoNo === videoNo) return awaitJob();
+    if (getCurrentVideoNo() !== videoNo) return [];
+
+    // 이미 돌던 순회에 붙지 못했다(그 순회가 시작될 때 이 기능이 꺼져 있었다) → 따로 받는다.
+    const collector = prep.collector;
+    const totalMs = collector.duration > 0 ? collector.duration * 1000 : 0;
+    const shouldStop = () => getCurrentVideoNo() !== videoNo;
+    let cursor = 0;
+    let completed = false;
     for (let page = 0; page < CHAT_GRAPH_MAX_PAGES; page += 1) {
       const url =
         `https://api.chzzk.naver.com/service/v1/videos/${videoNo}/chats` +
         `?playerMessageTime=${cursor}&previousVideoChatSize=50`;
-      let content = null;
-      try {
-        // eslint-disable-next-line no-await-in-loop
-        const res = await fetch(url, { credentials: "include" });
-        if (!res.ok) break;
-        // eslint-disable-next-line no-await-in-loop
-        content = (await res.json())?.content;
-      } catch {
+      // eslint-disable-next-line no-await-in-loop
+      const pageResult = await fetchVodChatPage(url, shouldStop);
+      // 영상을 옮기면 즉시 멈춘다(보이지도 않는 영상을 계속 받지 않게).
+      if (shouldStop()) return [];
+      if (pageResult.state === "end") {
+        completed = true;
         break;
       }
-      // 영상을 옮기면 즉시 멈춘다(보이지도 않는 영상을 계속 받지 않게).
-      if (getCurrentVideoNo() !== videoNo) return [];
+      if (pageResult.state !== "ok") break;
+      const content = pageResult.content;
       // ⚠ 응답 키가 두 가지다(videoChats / previousVideoChats).
       const list = Array.isArray(content?.videoChats)
         ? content.videoChats
         : Array.isArray(content?.previousVideoChats)
           ? content.previousVideoChats
-          : null;
-      if (!list || !list.length) {
-        completed = true;
-        break;
-      }
-      for (const m of list) {
-        titleChangeTracker.add(m);
-        const rawMessageTime = Number(m?.messageTime) || 0;
-        if (rawMessageTime > 0) {
-          firstMessageTime = Math.min(firstMessageTime, rawMessageTime);
-          lastMessageTime = Math.max(lastMessageTime, rawMessageTime);
-        }
-        const at = Number(m?.playerMessageTime);
-        if (!Number.isFinite(at) || at < 0) continue;
-        const text = String(m?.content || "").trim();
-        const type = Number(m?.messageTypeCode) || 1;
-        const donation = recapChatDonationInfo(m, type);
-        if (!text && !donation) continue;
-        const messageTime = rawMessageTime;
-        const identity = recapVodMessageIdentity(m, text, donation);
-        // API 페이지 경계에서 같은 메시지가 다시 포함돼도 로컬 행 매칭 전에 한 번만
-        // 후보로 둔다. 그렇지 않으면 반복 응답이 서로 다른 라이브 행을 차지할 수 있다.
-        const candidateKey = identity
-          ? `i:${identity}`
-          : `${messageTime}|${at}|${text}|${recapDonationMatchKey(donation)}`;
-        if (candidateKeys.has(candidateKey)) continue;
-        candidateKeys.add(candidateKey);
-        const historyMatch = donation
-          ? historyMatcher.match(messageTime, text, donation)
-          : null;
-        const mineByHash = recapChatHash(m) === accountId;
-        const matchedText = String(historyMatch?.m || text).trim();
-        const matchedDonation = historyMatch?.d
-          ? { ...donation, ...historyMatch.d, src: "history" }
-          : donation;
-        vodCandidates.push({
-          match: {
-            t: messageTime,
-            m: text,
-            d: donation,
-            preferred: mineByHash || Boolean(historyMatch),
-          },
-          row: {
-            seconds: Math.round(at / 1000),
-            text: matchedText,
-            // 결제 내역 행을 정본으로 써야 기존 행에 n·v가 붙고 중복이 생기지 않는다.
-            t: Number(historyMatch?.t) || messageTime,
-            type,
-            ...(identity ? { i: identity } : {}),
-            ...(matchedDonation ? { d: matchedDonation } : {}),
-            // {:d_108:} 같은 토큰을 이미지로 그리려면 키→URL 맵이 필요하다.
-            emojis: recapChatEmojis(m),
-          },
-        });
-      }
+          : [];
+      collector.add(list);
+      // ⚠ 페이지가 비었다고 끝이 아니다. 다음 위치가 정상으로 오면 계속 간다.
       const next = Number(content?.nextPlayerMessageTime);
       if (!Number.isFinite(next) || next <= cursor) {
         completed = true;
@@ -13906,108 +14334,59 @@
       }
     }
     onProgress?.(1);
-    // 라이브 DOM에서 저장한 시각은 실제 전송 시각과 몇 초 어긋날 수 있다. 같은
-    // 본문·후원 정보의 API 후보를 5초 안에서 찾되, 로컬 한 행을 한 번만 소비한다.
-    // 계정 해시나 결제 내역으로 확정된 후보가 먼저 로컬 행을 차지하므로 주변의 다른
-    // 이용자가 같은 문구를 쓴 채팅이 중복으로 섞이지 않는다.
-    const localMatches = CHAT_RECAP_STORE_API.matchUnlinkedLiveRows(
-      storedChannelItems,
-      vodCandidates.map((candidate) => candidate.match),
-      recapDonationMatchKey,
-      5000,
-    );
-    const rows = vodCandidates
-      .filter(
-        (candidate, index) =>
-          candidate.match.preferred || localMatches.has(index),
-      )
-      .map((candidate) => candidate.row);
-    if (completed) {
-      try {
-        await CHAT_RECAP_STORE_API.saveVodTitleChanges(
-          chrome.storage.local,
-          videoNo,
-          titleChangeTracker.finish(),
-        );
-      } catch {
-        // 제목 이력 저장 실패가 내 채팅 기록 표시를 막지는 않는다.
-      }
+    return collector.finish(completed);
+  }
+
+  // 공용 순회에 함께 태운 내 채팅 기록(buildVodChatCompanionSinks).
+  async function buildRecapCompanionSink(videoNo) {
+    if (!isVodChatRecapButtonEnabled() || !currentClipVaultAccountId()) {
+      return null;
     }
-    // 채팅에 뜨지 않는 기록(선물 받음·대기 미션)을 시각으로 환산해 합친다.
-    if (completed) {
-      const startAt = await recapVodStartAt(videoNo);
-      for (const row of recapOffscreenRows(
-        storedChannelItems,
-        videoNo,
-        startAt,
-        duration,
-      )) {
-        rows.push({
-          seconds: Number(row.v),
-          text: String(row.m || ""),
-          t: Number(row.t) || 0,
-          type: CHAT_TYPE_DONATION,
-          d: row.d,
-          emojis: null,
+    if (recapCompanionJob?.videoNo === videoNo) return null;
+    const prep = await prepareRecapVodScan(videoNo);
+    if (!prep.collector) return null; // 캐시·가져오기 기록이 있다
+    if (recapCompanionJob?.videoNo === videoNo) return null;
+    if (getCurrentVideoNo() !== videoNo) return null;
+    const { collector } = prep;
+    let resolveJob = () => {};
+    const job = {
+      videoNo,
+      listeners: new Set(),
+      promise: new Promise((resolve) => {
+        resolveJob = resolve;
+      }),
+    };
+    recapCompanionJob = job;
+    let finished = false;
+    return {
+      active: () => !finished && getCurrentVideoNo() === videoNo,
+      add(list) {
+        collector.add(list);
+      },
+      progress(p) {
+        job.listeners.forEach((listener) => {
+          try {
+            listener(p);
+          } catch {}
         });
-      }
-    }
-    // 같은 시각+본문 중복 제거 후 시간순.
-    const seen = new Set();
-    const out = [];
-    for (const r of rows.sort((a, b) => a.seconds - b.seconds)) {
-      const key = r.i
-        ? `i:${r.i}`
-        : r.t
-          ? `${r.t}|${r.text}|${recapDonationMatchKey(r.d)}`
-          : `${r.seconds}|${r.text}|${recapDonationMatchKey(r.d)}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push(r);
-    }
-    // 끝까지 읽은 경우에는 라이브 기록에 다시보기 번호·재생 위치를 보강한다.
-    // 다음 진입부터는 수백 페이지를 다시 훑지 않고 로컬 결과를 즉시 사용한다.
-    // 로컬 기록은 있는데 일치 결과가 0개라면 판정 이상일 수 있으므로 완료로
-    // 고정하지 않아 다음 진입에서 다시 확인할 기회를 남긴다.
-    const hasUnlinkedInVideoRange =
-      Number.isFinite(firstMessageTime) &&
-      lastMessageTime > 0 &&
-      storedChannelItems.some((item) => {
-        const at = Number(item?.t) || 0;
-        return (
-          !item?.n &&
-          item?.d?.src !== "history" &&
-          (item?.m || item?.d) &&
-          at >= firstMessageTime - 5000 &&
-          at <= lastMessageTime + 5000
-        );
-      });
-    let verified = false;
-    if (completed && channelId && (out.length || !hasUnlinkedInVideoRange)) {
-      let stored = true;
-      if (out.length) {
-        stored = await saveChatRecapBatch(
-          accountId,
-          channelId,
-          out.map((item) => ({
-            t: item.t,
-            m: item.text,
-            v: item.seconds,
-            n: String(videoNo),
-            ...(item.i ? { i: item.i } : {}),
-            ...(item.d ? { d: item.d } : {}),
-          })),
-          videoNo,
-        );
-      }
-      if (stored) {
-        verified = await markRecapVideoImported(accountId, videoNo, channelId);
-      }
-    }
-    // 실패·부분 수집 또는 로컬 기록과 맞지 않는 결과는 캐시하지 않는다. 패널을
-    // 다시 열면 재시도할 수 있어야 한다.
-    if (verified) setRecapVodCache(videoNo, out);
-    return out;
+      },
+      finish({ complete }) {
+        if (finished) return;
+        finished = true;
+        job.listeners.forEach((listener) => {
+          try {
+            listener(1);
+          } catch {}
+        });
+        const moved = getCurrentVideoNo() !== videoNo;
+        Promise.resolve(moved ? [] : collector.finish(complete === true))
+          .catch(() => [])
+          .then((rows) => {
+            if (recapCompanionJob === job) recapCompanionJob = null;
+            resolveJob(rows);
+          });
+      },
+    };
   }
 
   // '내 채팅 기록' 버튼 클릭(캡처 위임). 버튼 노드가 다시 만들어져도 계속 동작한다.
@@ -14115,36 +14494,41 @@
   // 김에 켜져 있는 나머지 수집도 백그라운드로 굴린다.
   // ⚠ 화면에 띄우지는 않는다(누른 패널만 연다). 시야를 가리지 않게 하려는 것.
   // ⚠ 이미 수집 중이거나 저장된 게 있으면 각 함수가 알아서 건너뛴다.
+  // ⚠ 예전에는 세 수집을 각자 시작해 같은 채팅을 동시에 세 번 받았다. 이제는 공용 순회 하나만
+  //   시작하거나 돌던 순회에 붙는다. 순회를 시작할 때 켜 둔 방장·매니저 채팅·내 채팅 기록이 함께
+  //   붙고(buildVodChatCompanionSinks), 활성도 집계와 제목 확인은 순회가 늘 챙긴다.
   async function prefetchVodChatCompanions(origin) {
-    if (!getCurrentVideoNo()) return;
-    const jobs = [];
-    if (origin !== "role" && isVodRoleChatEnabled() && !roleChatState.loading) {
-      jobs.push(ensureVodRoleChats(false));
+    const videoNo = getCurrentVideoNo();
+    if (!videoNo) return;
+    try {
+      // 활성도 캐시가 없으면 활성도도 기다리는 요청으로 연다(함께 받는 기능은 그 순회에 붙는다).
+      const graphScanned =
+        origin !== "graph" &&
+        isVodChatGraphEnabled() &&
+        !chatGraphState.loading &&
+        (await prefetchChatGraphData());
+      if (!graphScanned) await joinVodChatScanAsCompanion(videoNo);
+    } catch {
+      // 부가 작업이라 조용히 넘어간다.
     }
-    if (origin !== "mine" && isVodChatRecapButtonEnabled()) {
-      jobs.push(loadRecapForCurrentVideo());
-    }
-    if (origin !== "graph" && isVodChatGraphEnabled() && !chatGraphState.loading) {
-      jobs.push(prefetchChatGraphData());
-    }
-    // 각각 실패해도 나머지는 계속한다(부가 작업이라 조용히 넘어간다).
-    await Promise.allSettled(jobs);
   }
 
   // 활성도 데이터만 미리 모은다(그래프는 켜지 않는다).
+  // 순회를 열었으면 true(캐시가 있거나 길이를 몰라 열지 않았으면 false).
   async function prefetchChatGraphData() {
     const videoNo = getCurrentVideoNo();
-    if (!videoNo) return;
-    if (chatGraphState.videoNo === videoNo && chatGraphState.bins) return;
+    if (!videoNo) return false;
+    if (chatGraphState.videoNo === videoNo && chatGraphState.bins) return false;
     const cached = await loadChatGraphCache(videoNo);
-    if (cached?.bins) return; // 캐시가 있으면 누를 때 바로 그린다
+    if (cached?.bins) return false; // 캐시가 있으면 누를 때 바로 그린다
     const duration =
       Number(document.querySelector("video")?.duration) ||
       getPlayerDuration(findPlayerSliderProgressWrap()) ||
       0;
-    if (!duration) return;
+    if (!duration) return false;
     // 제목 확인과 같은 순회를 공유한다.
     await collectVodChatDataShared(videoNo, duration);
+    return true;
   }
 
   // ── 방장·매니저·파트너 채팅 버튼/패널 ──────────────────────────────────────
@@ -59803,6 +60187,7 @@ html.cheese-sidebar-resizing div#layout-body {
           if (!vodTitleChangesOn && chatGraphState.loading) {
             chatGraphState.cancel = true;
             vodChatScanCoordinator.cancel = true;
+            chatGraphState.stopWaiting?.();
           }
         }
       }
