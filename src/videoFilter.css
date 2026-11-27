@@ -1,12 +1,20 @@
 /* 치즈 플래터 - 비디오 필터 UI
    오디오 믹서(src/audioMixer.css)와 동일한 레이아웃을 쓰되, 구분을 위해 강조색을
-   민트(#00ffa3) 대신 보라(#b06cff)로 둔다. */
+   민트(#00ffa3) 대신 노랑(#ffd23f)으로 둔다. 예전 보라(#b06cff)는 방송 화면 아래쪽의
+   어두운 배경(게임·캠 뒤, 레터박스) 위에서 켜짐 표시가 잘 보이지 않았다. */
 
 /* 플레이어 하단 버튼 */
 .cheese-video-filter-button.is-active {
-  color: #b06cff;
+  color: #ffd23f;
 }
-/* 켜짐은 점 색만으로는 잘 안 보여 아이콘 모양도 바꾼다(나란한 두 원 → 겹친 두 원). 선은 흰색 그대로. */
+/* 켜지면 선까지 아이콘 전체를 강조색으로 칠한다(실시간 따라잡기 버튼과 같은 방식).
+   치지직이 .pzp-ui-icon 에 흰색을 따로 줘 버튼 color 가 아이콘까지 내려가지 않으므로 svg 에 직접 준다.
+   선은 stroke="currentColor" 라 color 만 바꾸면 된다. */
+.cheese-video-filter-button.is-active .pzp-ui-icon,
+.cheese-video-filter-button.is-active .pzp-ui-icon__svg {
+  color: #ffd23f;
+}
+/* 켜짐은 아이콘 모양도 바꾼다(나란한 두 원 → 겹친 두 원). */
 .cheese-video-filter-button:not(.is-active) .cheese-icon-state-on,
 .cheese-video-filter-button.is-active .cheese-icon-state-off {
   display: none;
@@ -36,7 +44,7 @@
 }
 
 .cheese-video-filter-button.is-active .cheese-video-filter-active-dot {
-  fill: #b06cff;
+  fill: #ffd23f;
 }
 
 /* 팝업 패널 */
@@ -82,10 +90,10 @@
 .cheese-vf-quicksave-button {
   flex: none;
   padding: 5px 9px;
-  border: 1px solid rgba(176, 108, 255, 0.5);
+  border: 1px solid rgba(255, 210, 63, 0.5);
   border-radius: 999px;
-  background: rgba(176, 108, 255, 0.12);
-  color: #b06cff;
+  background: rgba(255, 210, 63, 0.12);
+  color: #ffd23f;
   font-size: 11px;
   font-weight: 800;
   white-space: nowrap;
@@ -96,8 +104,8 @@
 }
 
 .cheese-vf-quicksave-button:hover {
-  border-color: #b06cff;
-  background: rgba(176, 108, 255, 0.2);
+  border-color: #ffd23f;
+  background: rgba(255, 210, 63, 0.2);
 }
 
 .cheese-vf-reset-button {
@@ -176,7 +184,7 @@
 
 .cheese-vf-modal input:focus {
   outline: none;
-  border-color: #b06cff;
+  border-color: #ffd23f;
 }
 
 .cheese-vf-modal-actions {
@@ -259,13 +267,13 @@
 }
 
 .cheese-vf-power input:checked + i {
-  background: rgba(176, 108, 255, 0.34);
-  box-shadow: inset 0 0 0 1px rgba(176, 108, 255, 0.46);
+  background: rgba(255, 210, 63, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 63, 0.46);
 }
 
 .cheese-vf-power input:checked + i::after {
   transform: translateX(16px);
-  background: #b06cff;
+  background: #ffd23f;
 }
 
 .cheese-vf-close {
@@ -313,13 +321,13 @@
 
 .cheese-vf-tab.is-active {
   background: rgba(255, 255, 255, 0.08);
-  color: #b06cff;
+  color: #ffd23f;
 }
 
 .cheese-vf-body {
   padding: 12px 14px 16px;
   overflow-y: auto;
-  scrollbar-color: rgba(176, 108, 255, 0.72) rgba(255, 255, 255, 0.08);
+  scrollbar-color: rgba(255, 210, 63, 0.72) rgba(255, 255, 255, 0.08);
   scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
@@ -337,8 +345,8 @@
 .cheese-vf-body::-webkit-scrollbar-thumb {
   background: linear-gradient(
     180deg,
-    rgba(176, 108, 255, 0.88),
-    rgba(108, 60, 168, 0.86)
+    rgba(255, 210, 63, 0.88),
+    rgba(184, 140, 22, 0.86)
   );
   border: 2px solid rgba(18, 20, 24, 0.96);
   border-radius: 999px;
@@ -347,8 +355,8 @@
 .cheese-vf-body::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(
     180deg,
-    rgba(176, 108, 255, 1),
-    rgba(108, 60, 168, 1)
+    rgba(255, 210, 63, 1),
+    rgba(184, 140, 22, 1)
   );
 }
 
@@ -386,14 +394,14 @@
 }
 
 .cheese-vf-preset:hover {
-  border-color: rgba(176, 108, 255, 0.5);
-  background: rgba(176, 108, 255, 0.08);
+  border-color: rgba(255, 210, 63, 0.5);
+  background: rgba(255, 210, 63, 0.08);
 }
 
 .cheese-vf-preset.is-active {
-  border-color: #b06cff;
-  background: rgba(176, 108, 255, 0.16);
-  color: #b06cff;
+  border-color: #ffd23f;
+  background: rgba(255, 210, 63, 0.16);
+  color: #ffd23f;
 }
 
 /* 커스텀 버튼 */
@@ -416,15 +424,15 @@
 
 .cheese-vf-custom-button:hover:not(:disabled),
 .cheese-vf-custom-button.is-active {
-  border-color: rgba(176, 108, 255, 0.58);
-  background: rgba(176, 108, 255, 0.12);
-  color: #b06cff;
+  border-color: rgba(255, 210, 63, 0.58);
+  background: rgba(255, 210, 63, 0.12);
+  color: #ffd23f;
 }
 
 .cheese-vf-custom-button.is-primary {
-  border-color: rgba(176, 108, 255, 0.5);
-  background: rgba(176, 108, 255, 0.14);
-  color: #b06cff;
+  border-color: rgba(255, 210, 63, 0.5);
+  background: rgba(255, 210, 63, 0.14);
+  color: #ffd23f;
 }
 
 .cheese-vf-custom-button.is-danger {
@@ -459,9 +467,9 @@
   gap: 10px;
   margin-bottom: 12px;
   padding: 12px;
-  border: 1px solid rgba(176, 108, 255, 0.26);
+  border: 1px solid rgba(255, 210, 63, 0.26);
   border-radius: 8px;
-  background: rgba(176, 108, 255, 0.06);
+  background: rgba(255, 210, 63, 0.06);
 }
 
 .cheese-vf-share-head {
@@ -487,8 +495,8 @@
 }
 
 .cheese-vf-share-selectall:hover {
-  border-color: rgba(176, 108, 255, 0.5);
-  color: #b06cff;
+  border-color: rgba(255, 210, 63, 0.5);
+  color: #ffd23f;
 }
 
 .cheese-vf-share-list {
@@ -517,7 +525,7 @@
   flex: none;
   width: 15px;
   height: 15px;
-  accent-color: #b06cff;
+  accent-color: #ffd23f;
   cursor: pointer;
 }
 
@@ -547,7 +555,7 @@
 
 .cheese-vf-share-input:focus {
   outline: none;
-  border-color: #b06cff;
+  border-color: #ffd23f;
 }
 
 .cheese-vf-share-msg {
@@ -557,7 +565,7 @@
 }
 
 .cheese-vf-share-msg.is-ok {
-  color: #b06cff;
+  color: #ffd23f;
 }
 
 .cheese-vf-share-msg.is-error {
@@ -576,9 +584,9 @@
   gap: 8px;
   margin-bottom: 12px;
   padding: 10px;
-  border: 1px solid rgba(176, 108, 255, 0.26);
+  border: 1px solid rgba(255, 210, 63, 0.26);
   border-radius: 8px;
-  background: rgba(176, 108, 255, 0.06);
+  background: rgba(255, 210, 63, 0.06);
 }
 
 .cheese-vf-custom-creator input {
@@ -684,8 +692,8 @@
 
 .cheese-vf-custom-select:hover,
 .cheese-vf-custom-select.is-active {
-  border-color: rgba(176, 108, 255, 0.58);
-  background: rgba(176, 108, 255, 0.12);
+  border-color: rgba(255, 210, 63, 0.58);
+  background: rgba(255, 210, 63, 0.12);
 }
 
 .cheese-vf-custom-actions {
@@ -711,8 +719,8 @@
 }
 
 .cheese-vf-custom-icon-button:hover {
-  border-color: rgba(176, 108, 255, 0.45);
-  color: #b06cff;
+  border-color: rgba(255, 210, 63, 0.45);
+  color: #ffd23f;
 }
 
 .cheese-vf-custom-icon-button.is-danger:hover {
@@ -727,9 +735,9 @@
   align-items: center;
   margin-bottom: 12px;
   padding: 8px;
-  border: 1px solid rgba(176, 108, 255, 0.32);
+  border: 1px solid rgba(255, 210, 63, 0.32);
   border-radius: 8px;
-  background: rgba(176, 108, 255, 0.08);
+  background: rgba(255, 210, 63, 0.08);
 }
 
 .cheese-vf-draft-bar strong,
@@ -775,7 +783,7 @@
 
 .cheese-vf-row input[type="range"] {
   width: 100%;
-  accent-color: #b06cff;
+  accent-color: #ffd23f;
 }
 
 /* info 아이콘 & 설명 팝오버 */
@@ -797,7 +805,7 @@
 
 .cheese-vf-info:hover,
 .cheese-vf-info[aria-expanded="true"] {
-  color: #b06cff;
+  color: #ffd23f;
 }
 
 .cheese-vf-info-popover {
@@ -805,7 +813,7 @@
   z-index: 2147483647;
   max-width: 240px;
   padding: 10px 12px;
-  border: 1px solid rgba(176, 108, 255, 0.35);
+  border: 1px solid rgba(255, 210, 63, 0.35);
   border-radius: 8px;
   background: rgb(18 24 36 / 98%);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
@@ -839,7 +847,7 @@
   margin-left: 2px;
   padding: 2px 5px;
   border-radius: 4px;
-  background: rgba(176, 108, 255, 0.16);
+  background: rgba(255, 210, 63, 0.16);
   color: #c79aff;
   font-size: 10px;
   font-style: normal;
@@ -886,13 +894,13 @@
 }
 
 .cheese-vf-switch input:checked + i {
-  background: rgba(176, 108, 255, 0.34);
-  box-shadow: inset 0 0 0 1px rgba(176, 108, 255, 0.46);
+  background: rgba(255, 210, 63, 0.34);
+  box-shadow: inset 0 0 0 1px rgba(255, 210, 63, 0.46);
 }
 
 .cheese-vf-switch input:checked + i::after {
   transform: translateX(16px);
-  background: #b06cff;
+  background: #ffd23f;
 }
 
 /* 하드웨어 가속 안내 토스트(플레이어 위, 세션 1회) */
@@ -907,7 +915,7 @@
   gap: 12px;
   max-width: min(420px, calc(100% - 32px));
   padding: 12px 14px;
-  border: 1px solid rgba(176, 108, 255, 0.4);
+  border: 1px solid rgba(255, 210, 63, 0.4);
   border-radius: 10px;
   background: rgb(24 30 44 / 97%);
   box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
@@ -953,7 +961,7 @@
 .cheese-vf-toast-body code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 11px;
-  color: #c79bff;
+  color: #ffe07a;
 }
 
 .cheese-vf-toast-actions {
@@ -976,8 +984,8 @@
 }
 
 .cheese-vf-toast-actions button[data-vf-toast-copy]:hover {
-  border-color: #b06cff;
-  color: #b06cff;
+  border-color: #ffd23f;
+  color: #ffd23f;
 }
 
 .cheese-vf-toast-actions button[data-vf-toast-close] {

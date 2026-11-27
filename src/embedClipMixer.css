@@ -40,8 +40,8 @@ button.cheese-embed-clip-mixer-button svg {
 }
 
 /* 표시등 색은 치지직 네이티브 믹서(audioMixer.css .cheese-audio-mixer-active-dot)와
-   같은 규약을 쓴다 — 꺼짐은 회색으로 '있지만 꺼짐'을 보이고, 켜짐만 브랜드 그린.
-   아이콘 본체는 흰색을 유지해야 하므로 currentColor 를 쓰지 않고 fill 을 직접 준다. */
+   같은 규약을 쓴다 — 꺼짐은 회색으로 '있지만 꺼짐'을 보이고, 켜짐은 민트.
+   점은 currentColor 를 쓰지 않고 fill 을 직접 준다(꺼짐에서도 회색이어야 한다). */
 .cheese-embed-clip-mixer-dot {
   fill: #838285;
   transition: fill 0.12s ease;
@@ -51,7 +51,11 @@ button.cheese-embed-clip-mixer-button.is-active .cheese-embed-clip-mixer-dot {
   fill: #00ffa3;
 }
 
-/* 켜짐은 점 색만으로는 잘 안 보여 아이콘 모양도 바꾼다(손잡이 일직선 → 높낮이). */
+/* 켜지면 선까지 아이콘 전체를 민트로 칠한다(플레이어 믹서와 같은 방식). 오류 중에는 흰 선 + 빨간 점. */
+button.cheese-embed-clip-mixer-button.is-active:not(.is-error) svg {
+  color: #00ffa3;
+}
+/* 켜짐은 아이콘 모양도 바꾼다(손잡이 일직선 → 높낮이). */
 button.cheese-embed-clip-mixer-button:not(.is-active) .cheese-icon-state-on,
 button.cheese-embed-clip-mixer-button.is-active .cheese-icon-state-off {
   display: none;

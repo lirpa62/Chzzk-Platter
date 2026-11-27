@@ -94,11 +94,17 @@ button.cheese-clip-video-filter-button > svg {
   transition: fill 0.15s ease;
 }
 
+/* 플레이어 비디오 필터(videoFilter.css)와 같은 노랑(밝은 테마는 진한 노랑, clipAudioMixer.css 변수).
+   켜지면 선까지 아이콘 전체를 칠한다(옆의 클립 믹서는 민트라 색으로 구분된다). */
 .cheese-clip-video-filter-button.is-active .cheese-clip-video-filter-dot {
-  fill: #00ffa3;
+  fill: var(--cheese-platter-clip-filter-on, #b88500);
 }
 
-/* 켜짐은 점 색만으로는 잘 안 보여 아이콘 모양도 바꾼다(나란한 두 원 → 겹친 두 원). 선은 흰색 그대로. */
+.cheese-clip-video-filter-button.is-active svg {
+  color: var(--cheese-platter-clip-filter-on, #b88500);
+}
+
+/* 켜짐은 아이콘 모양도 바꾼다(나란한 두 원 → 겹친 두 원). */
 .cheese-clip-video-filter-button:not(.is-active) .cheese-icon-state-on,
 .cheese-clip-video-filter-button.is-active .cheese-icon-state-off {
   display: none;

@@ -1,17 +1,25 @@
 :root {
   --cheese-platter-background-inverted-alpha-1: #0000000a;
   --cheese-platter-neutral-foreground-subtle-1: #2e2e2e;
+  /* 켜짐 강조색(믹서 민트·비디오 필터 노랑). 클립 버튼은 영상 밖 페이지 배경 위에 있어,
+     밝은 테마에서는 플레이어와 같은 밝은 색이 흰 배경에 묻혀 진한 색을 쓴다. */
+  --cheese-platter-clip-mixer-on: #00a368;
+  --cheese-platter-clip-filter-on: #b88500;
 }
 
 .theme_dark {
   --cheese-platter-background-inverted-alpha-1: #ffffff0a;
   --cheese-platter-neutral-foreground-subtle-1: #f1f1f1;
+  --cheese-platter-clip-mixer-on: #00ffa3;
+  --cheese-platter-clip-filter-on: #ffd23f;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
     --cheese-platter-background-inverted-alpha-1: #ffffff0a;
     --cheese-platter-neutral-foreground-subtle-1: #f1f1f1;
+    --cheese-platter-clip-mixer-on: #00ffa3;
+    --cheese-platter-clip-filter-on: #ffd23f;
   }
 }
 
@@ -159,10 +167,14 @@ button.cheese-clip-audio-mixer-button > svg {
 }
 
 .cheese-clip-audio-mixer-button.is-active .cheese-clip-audio-mixer-dot {
-  fill: #00ffa3;
+  fill: var(--cheese-platter-clip-mixer-on, #00a368);
 }
 
-/* 켜짐은 점 색만으로는 잘 안 보여 아이콘 모양도 바꾼다(손잡이 일직선 → 높낮이). 선은 흰색 그대로. */
+/* 켜지면 선까지 아이콘 전체를 민트로 칠한다(플레이어 믹서와 같은 방식). 오류 중에는 흰 선 + 빨간 점. */
+.cheese-clip-audio-mixer-button.is-active:not(.is-error) svg {
+  color: var(--cheese-platter-clip-mixer-on, #00a368);
+}
+/* 켜짐은 아이콘 모양도 바꾼다(손잡이 일직선 → 높낮이). */
 .cheese-clip-audio-mixer-button:not(.is-active) .cheese-icon-state-on,
 .cheese-clip-audio-mixer-button.is-active .cheese-icon-state-off {
   display: none;

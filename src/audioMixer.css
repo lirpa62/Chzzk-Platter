@@ -4,8 +4,14 @@
 .cheese-audio-mixer-button.is-active {
   color: #00ffa3;
 }
-/* 켜짐은 점 색만으로는 잘 안 보여 아이콘 모양도 바꾼다(손잡이 일직선 → 높낮이).
-   ⚠ 선은 흰색 그대로 둔다. 치지직이 .pzp-ui-icon 에 흰색을 따로 줘 버튼 색은 아이콘까지 내려가지 않는다(실측). */
+/* 켜지면 선까지 아이콘 전체를 민트로 칠한다(실시간 따라잡기·비디오 필터와 같은 방식).
+   치지직이 .pzp-ui-icon 에 흰색을 따로 줘 버튼 color 가 아이콘까지 내려가지 않아(실측) svg 에 직접 준다.
+   선·손잡이는 stroke/fill="currentColor" 라 color 만 바꾸면 된다. */
+.cheese-audio-mixer-button.is-active .pzp-ui-icon,
+.cheese-audio-mixer-button.is-active .pzp-ui-icon__svg {
+  color: #00ffa3;
+}
+/* 켜짐은 아이콘 모양도 바꾼다(손잡이 일직선 → 높낮이). */
 .cheese-audio-mixer-button:not(.is-active) .cheese-icon-state-on,
 .cheese-audio-mixer-button.is-active .cheese-icon-state-off {
   display: none;

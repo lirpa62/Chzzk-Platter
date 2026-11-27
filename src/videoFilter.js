@@ -1797,7 +1797,7 @@
   function filterIcon() {
     return `
       <svg class="pzp-ui-icon__svg" focusable="false" xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-        <circle class="cheese-video-filter-active-dot" cx="28" cy="25" r="3"/>
+        <circle class="cheese-video-filter-active-dot" cx="28" cy="25" r="3.5"/>
         <g class="cheese-icon-state-on">
           <circle cx="15" cy="14" r="6" stroke="currentColor" stroke-width="2.2"/>
           <circle cx="22" cy="20" r="6" stroke="currentColor" stroke-width="2.2"/>
