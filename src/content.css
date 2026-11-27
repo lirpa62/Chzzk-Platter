@@ -14916,6 +14916,100 @@ a[data-cheese-clip-vault]:hover .cheese-clip-vault-star,
   color: #ffcc33 !important;
 }
 
+/* ── 좁은 화면: 라이브·다시보기 액션 줄의 우리 버튼 접기(content.js ensureActionMore) ── */
+/* 펼친 모양이 치지직 버튼을 줄이거나 넘치면 줄에 data-cheese-actions-collapsed 가 붙는다. */
+[data-cheese-actions-collapsed]
+  > :is(
+    .cheese-cf-page-favorite,
+    .cheese-video-vault-page-button,
+    .cheese-memo-button,
+    .cheese-playlist-page-button
+  ) {
+  display: none !important;
+}
+.cheese-action-more {
+  display: none !important;
+}
+[data-cheese-actions-collapsed] > .cheese-action-more {
+  display: flex !important;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  line-height: 0;
+  background: var(--cheese-platter-border-neutral-strong-static) !important;
+  color: var(--cheese-platter-content-neutral-primary-static) !important;
+}
+.cheese-action-more svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+#cheese-action-more-menu {
+  position: fixed;
+  z-index: 2147483600;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border: 1px solid
+    var(
+      --sem-color-border-neutral-weak,
+      var(--cheese-platter-border-neutral-base)
+    );
+  border-radius: 12px;
+  background: var(
+    --sem-color-background-neutral-base,
+    var(--cheese-platter-background-neutral-base)
+  );
+  box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
+  color: var(
+    --sem-color-content-neutral-primary,
+    var(--cheese-platter-content-neutral-primary)
+  );
+  font-size: 13px;
+}
+#cheese-action-more-menu .cheese-action-more-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#cheese-action-more-menu .cheese-action-more-item:hover,
+#cheese-action-more-menu .cheese-action-more-item:focus-visible {
+  background: var(--cheese-platter-surface-interaction-lighten-hovered);
+  outline: none;
+}
+#cheese-action-more-menu .cheese-action-more-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+#cheese-action-more-menu .cheese-action-more-icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+#cheese-action-more-menu .cheese-action-more-item.is-on .cheese-action-more-icon {
+  color: var(--cheese-action-on-color, #ffcc33);
+}
+#cheese-action-more-menu .cheese-action-more-item.is-on .cheese-cf-star-svg {
+  fill: currentColor;
+}
+
 /* ── 나만의 재생목록: 담기 버튼·팝오버(content.js ensurePlaylistButtons) ───────── */
 /* 다시보기 상세: 보관함 버튼과 같은 모양(치지직 버튼 클래스를 물려받는다). */
 .cheese-playlist-page-button {

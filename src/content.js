@@ -55023,6 +55023,260 @@ html.cheese-sidebar-resizing div#layout-body {
     if (before.nextElementSibling !== button) before.after(button);
   }
 
+  // ── 좁은 화면: 라이브·다시보기 액션 줄의 우리 버튼 접기 ──────────────────────
+  // 즐겨찾기·보관함·타임라인 메모·재생목록 버튼은 치지직 액션 줄(_control_, flex)에 붙는다. 실측(로그아웃
+  // 라이브, 34px 버튼 4개 더함): 1280px 아래에서 줄이 세로 배치가 되면 1200px 부터 '구독'·'구독 선물'이
+  // 76→70·104→96px 로 줄고, 960px 에서는 63px 까지 줄어 글자가 세로로 꺾이며 줄이 채팅 쪽으로 42px 넘쳤다.
+  // 우리 버튼이 없으면 같은 폭에서도 줄지 않았다. → 펼친 모양이 줄어들거나 넘치면 우리 버튼을 숨기고
+  // '치즈 플래터 버튼 더보기' 하나만 둔다. 펼쳐 재고 접기까지 한 번에 해서 화면에는 펼친 모양이 그려지지 않는다.
+  const ACTION_MORE_CLASS = "cheese-action-more";
+  const ACTION_MORE_MENU_ID = "cheese-action-more-menu";
+  const ACTION_COLLAPSED_ATTR = "data-cheese-actions-collapsed";
+  const ACTION_MORE_ICON =
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="1"/>' +
+    '<circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>';
+  let actionMoreControls = null;
+  let actionMoreSig = "";
+  let actionMoreObserver = null;
+  let actionMoreFrame = 0;
+  let actionMoreMenu = null;
+
+  function actionFoldButtons(controls) {
+    const classes = [
+      CUSTOM_FOLLOW_PAGE_FAVORITE_CLASS,
+      VIDEO_VAULT_PAGE_BUTTON_CLASS,
+      MEMO_BUTTON_CLASS,
+      PLAYLIST_DETAIL_BUTTON_CLASS,
+    ];
+    return [...(controls?.children || [])].filter((el) =>
+      classes.some((name) => el.classList.contains(name)),
+    );
+  }
+
+  function clearActionMore() {
+    closeActionMoreMenu();
+    actionMoreObserver?.disconnect();
+    actionMoreObserver = null;
+    cancelAnimationFrame(actionMoreFrame);
+    actionMoreFrame = 0;
+    document.querySelectorAll(`.${ACTION_MORE_CLASS}`).forEach((el) => el.remove());
+    document.querySelectorAll(`[${ACTION_COLLAPSED_ATTR}]`).forEach((el) => el.removeAttribute(ACTION_COLLAPSED_ATTR));
+    actionMoreControls = null;
+    actionMoreSig = "";
+  }
+
+  // 펼친 모양에서 줄이 받은 폭이 버튼들이 원래 필요한 폭보다 좁거나(치지직 버튼이 줄어듦) 줄이 부모 밖으로
+  // 넘치면 접는다. 같은 작업 안에서 펼치고 재고 되돌리므로 그 사이 모양은 그려지지 않는다.
+  // ⚠ 1280px 이상 가로 배치에서는 줄이 줄지 않고 옆의 채널 이름 칸(_channel_)이 대신 눌려, 이름·팔로워 수가
+  //   세로로 꺾였다. 그래서 옆 칸도 본다: 펼쳤을 때 폭이 접었을 때 폭과 그 칸 내용 폭 중 작은 쪽보다 좁으면
+  //   우리 버튼이 그 칸을 누른 것이다(내용보다 넉넉하게 늘어나 있던 칸이 조금 줄어드는 것은 괜찮다).
+  function measureActionCollapse(controls) {
+    if (!controls?.isConnected) return;
+    const parent = controls.parentElement;
+    const siblings = [...(parent?.children || [])].filter((el) => el !== controls);
+    const widthOf = (el) => el.getBoundingClientRect().width;
+    controls.setAttribute(ACTION_COLLAPSED_ATTR, "");
+    const roomy = siblings.map(widthOf);
+    controls.removeAttribute(ACTION_COLLAPSED_ATTR);
+    const squeezedSibling = siblings.some((el, i) => {
+      const expanded = widthOf(el);
+      if (expanded >= roomy[i] - 1) return false;
+      const prev = [el.style.width, el.style.maxWidth, el.style.flex];
+      el.style.width = "max-content";
+      el.style.maxWidth = "none";
+      el.style.flex = "none";
+      const content = widthOf(el);
+      [el.style.width, el.style.maxWidth, el.style.flex] = prev;
+      if (!el.getAttribute("style")) el.removeAttribute("style");
+      return expanded < Math.min(roomy[i], content) - 1;
+    });
+    const actual = controls.getBoundingClientRect().width;
+    const prevWidth = controls.style.width;
+    const prevMax = controls.style.maxWidth;
+    controls.style.width = "max-content";
+    controls.style.maxWidth = "none";
+    const natural = controls.getBoundingClientRect().width;
+    controls.style.width = prevWidth;
+    controls.style.maxWidth = prevMax;
+    if (!controls.getAttribute("style")) controls.removeAttribute("style");
+    const overflow = Boolean(parent) && parent.scrollWidth > parent.clientWidth + 1;
+    if (actual > 0 && (actual < natural - 1 || overflow || squeezedSibling)) {
+      controls.setAttribute(ACTION_COLLAPSED_ATTR, "");
+    } else {
+      closeActionMoreMenu();
+    }
+  }
+
+  function scheduleActionCollapse() {
+    if (actionMoreFrame) return;
+    // ResizeObserver 콜백 안에서 크기를 바꾸면 'ResizeObserver loop' 오류가 날 수 있어 다음 프레임에 잰다.
+    actionMoreFrame = requestAnimationFrame(() => {
+      actionMoreFrame = 0;
+      measureActionCollapse(actionMoreControls);
+    });
+  }
+
+  function ensureActionMore() {
+    if (!IS_TOP_FRAME || !/^\/(?:live|video)\//.test(location.pathname)) {
+      if (actionMoreControls || document.querySelector(`.${ACTION_MORE_CLASS}`)) clearActionMore();
+      return;
+    }
+    // ⚠ 다시보기 페이지에는 <main> 이 없고 #layout-body 만 있다(실측). main 만 찾으면 다시보기에서 접기가 돌지 않았다.
+    const scope = document.querySelector("main") || document.getElementById("layout-body");
+    const first = scope?.querySelector(
+      `.${CUSTOM_FOLLOW_PAGE_FAVORITE_CLASS}, .${VIDEO_VAULT_PAGE_BUTTON_CLASS}, ` +
+        `.${MEMO_BUTTON_CLASS}, .${PLAYLIST_DETAIL_BUTTON_CLASS}`,
+    );
+    const controls = first?.parentElement || null;
+    const buttons = actionFoldButtons(controls);
+    // 하나뿐이면 접어도 자리가 줄지 않는다.
+    if (buttons.length < 2) {
+      if (actionMoreControls || document.querySelector(`.${ACTION_MORE_CLASS}`)) clearActionMore();
+      return;
+    }
+    if (actionMoreControls && actionMoreControls !== controls) clearActionMore();
+
+    let more = controls.querySelector(`:scope > .${ACTION_MORE_CLASS}`);
+    if (!more) {
+      more = document.createElement("button");
+      more.type = "button";
+      more.innerHTML = ACTION_MORE_ICON;
+      more.setAttribute("aria-haspopup", "menu");
+      more.setAttribute("aria-label", "치즈 플래터 버튼 더보기");
+      more.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleActionMoreMenu(more);
+      });
+    }
+    const styleSource = findActionButtonByBlindText(controls, "더보기 메뉴") || buttons[0];
+    const className = `${[...styleSource.classList]
+      .filter((name) => !name.startsWith("cheese-") && name !== "is-fav" && name !== "is-on")
+      .join(" ")} ${ACTION_MORE_CLASS}`;
+    if (more.className !== className) more.className = className;
+    setNativeButtonTip(more, "치즈 플래터 버튼 더보기");
+    const last = buttons[buttons.length - 1];
+    if (last.nextElementSibling !== more) last.after(more);
+
+    // 버튼 묶음이 바뀌었을 때만 다시 잰다(매 확인마다 재면 스타일을 쓰고 지우는 변경이 계속 생긴다).
+    const sig = buttons.map((b) => b.className).join("|");
+    if (actionMoreControls === controls && actionMoreSig === sig) return;
+    actionMoreControls = controls;
+    actionMoreSig = sig;
+    if (!actionMoreObserver && typeof ResizeObserver === "function") {
+      actionMoreObserver = new ResizeObserver(scheduleActionCollapse);
+    }
+    if (actionMoreObserver) {
+      actionMoreObserver.disconnect();
+      actionMoreObserver.observe(controls);
+      if (controls.parentElement) actionMoreObserver.observe(controls.parentElement);
+    }
+    measureActionCollapse(controls);
+  }
+
+  function closeActionMoreMenu() {
+    const current = actionMoreMenu;
+    if (!current) return;
+    actionMoreMenu = null;
+    current.cleanup();
+    current.el.remove();
+    current.anchor?.setAttribute("aria-expanded", "false");
+  }
+
+  function toggleActionMoreMenu(anchor) {
+    if (actionMoreMenu) {
+      const same = actionMoreMenu.anchor === anchor;
+      closeActionMoreMenu();
+      if (same) return;
+    }
+    const controls = anchor.parentElement;
+    const buttons = actionFoldButtons(controls);
+    if (!buttons.length) return;
+    const el = document.createElement("div");
+    el.id = ACTION_MORE_MENU_ID;
+    el.setAttribute("role", "menu");
+    el.setAttribute("aria-label", "치즈 플래터 버튼");
+    for (const button of buttons) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.className = "cheese-action-more-item";
+      const on = button.classList.contains("is-on") || button.classList.contains("is-fav");
+      if (on) {
+        item.classList.add("is-on");
+        // 켜진 색은 각 버튼의 켜진 색(즐겨찾기·보관함 노랑, 재생목록 초록)을 그대로 쓴다.
+        item.style.setProperty("--cheese-action-on-color", getComputedStyle(button).color);
+      }
+      const icon = document.createElement("span");
+      icon.className = "cheese-action-more-icon";
+      const svg = button.querySelector(":scope > svg");
+      if (svg) icon.append(svg.cloneNode(true));
+      const label = document.createElement("span");
+      label.className = "cheese-action-more-label";
+      label.textContent = button.dataset.cheeseTip || button.getAttribute("aria-label") || "";
+      item.append(icon, label);
+      item.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        closeActionMoreMenu();
+        // 숨은 버튼을 그대로 누른다(각 기능의 처리·상태 표시를 따로 만들지 않는다).
+        if (button.isConnected) button.click();
+      });
+      el.append(item);
+    }
+    document.body.append(el);
+    const place = () => {
+      const rect = anchor.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      const margin = 8;
+      let left = rect.right - box.width;
+      left = Math.min(window.innerWidth - box.width - margin, Math.max(margin, left));
+      let top = rect.bottom + 6;
+      if (top + box.height > window.innerHeight - margin) top = Math.max(margin, rect.top - box.height - 6);
+      el.style.left = `${Math.round(left)}px`;
+      el.style.top = `${Math.round(top)}px`;
+    };
+    const onPointerDown = (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target && (el.contains(target) || anchor.contains(target))) return;
+      closeActionMoreMenu();
+    };
+    const onKeyDown = (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      closeActionMoreMenu();
+      anchor.focus({ preventScroll: true });
+    };
+    const onViewport = () => closeActionMoreMenu();
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("resize", onViewport);
+    window.addEventListener("scroll", onViewport, true);
+    actionMoreMenu = {
+      el,
+      anchor,
+      cleanup() {
+        document.removeEventListener("pointerdown", onPointerDown, true);
+        document.removeEventListener("keydown", onKeyDown, true);
+        window.removeEventListener("resize", onViewport);
+        window.removeEventListener("scroll", onViewport, true);
+      },
+    };
+    anchor.setAttribute("aria-expanded", "true");
+    place();
+  }
+
+  // 접힌 버튼(display:none)은 자리가 0 이라, 그 버튼에 붙는 팝오버는 '더보기' 버튼 자리에 띄운다.
+  function visibleActionAnchorRect(button) {
+    if (!button?.isConnected) return null;
+    const rect = button.getBoundingClientRect();
+    if (rect.width || rect.height) return rect;
+    const more = button.parentElement?.querySelector(`:scope > .${ACTION_MORE_CLASS}`);
+    const moreRect = more?.getBoundingClientRect();
+    return moreRect && (moreRect.width || moreRect.height) ? moreRect : null;
+  }
+
   function clearPlaylistCardButtons() {
     document.querySelectorAll(`[${PLAYLIST_CARD_MARK}]`).forEach((link) => {
       link.removeAttribute(PLAYLIST_CARD_MARK);
@@ -55301,7 +55555,7 @@ html.cheese-sidebar-resizing div#layout-body {
   function positionPlaylistPopover() {
     const pop = playlistPopover;
     if (!pop) return;
-    const rect = pop.anchor?.isConnected ? pop.anchor.getBoundingClientRect() : pop.anchorRect;
+    const rect = (pop.anchor?.isConnected ? visibleActionAnchorRect(pop.anchor) : null) || pop.anchorRect;
     const box = pop.el.getBoundingClientRect();
     const margin = 8;
     const vw = window.innerWidth;
@@ -60883,6 +61137,7 @@ html.cheese-sidebar-resizing div#layout-body {
       ensureChannelMemo(); // 채널 이름 옆 채널 메모 버튼·목록 표시
       ensureVideoVaultDetailButton(); // 다시보기 상세 액션 영역의 보관함 버튼 보장
       ensurePlaylistButtons(); // 재생목록 담기 버튼(다시보기 상세·카드, 클립 카드·재생 화면)
+      ensureActionMore(); // 좁은 화면: 위 액션 버튼들을 '치즈 플래터 버튼 더보기' 하나로 접기
       ensurePlaylistPlayback(); // 재생목록 재생 중인 탭: 패널·끝나면 다음 항목
       ensureChzzkPlaylistPreview(); // 채널 재생목록 탭: 재생목록에 마우스를 올리면 세부 목록 팝오버(1회 바인딩)
       ensureChzzkPlaylistPanel(); // 재생목록으로 보는 다시보기: 채팅창 안 재생목록을 떠 있는 패널로
