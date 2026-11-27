@@ -2774,6 +2774,8 @@
   const SIDEBAR_HIDE_ITEM_CLASS = "cheese-sb-hide";
   // '서비스 바로가기' 를 숨겨도 그 안의 멀티뷰 바로가기는 남긴다(치지직 항목·제목만 숨김).
   const SIDEBAR_SERVICES_MV_ONLY_CLASS = "cheese-sb-services-mv-only";
+  // 인기 카테고리를 숨겨도 그 구역 안의 치즈팜 배너는 남긴다(치즈팜 숨김이 꺼져 있을 때).
+  const SIDEBAR_POPCAT_FARM_ONLY_CLASS = "cheese-sb-popcat-farm-only";
   // 사이드바 멀티뷰 바로가기 위치: "services"(서비스 바로가기 안, 기본) 또는 "top"(맨 위 메뉴 — 전체 방송이 든 목록).
   const SIDEBAR_MULTIVIEW_POSITION_KEY = "cheeseSidebarMultiviewPosition";
   // 맨 위 메뉴 순서(경로 이름, 멀티뷰는 "multiview"). sidebarEarlyHide.js·settings.js 와 같은 목록이다.
@@ -26096,6 +26098,8 @@ aside#sidebar button[aria-controls="navigation"] [class*="_label_"] {
           ` aside#sidebar nav.${SIDEBAR_SERVICES_MV_ONLY_CLASS} [class*="_title_"],` +
           ` aside#sidebar nav.${SIDEBAR_SERVICES_MV_ONLY_CLASS} li:not(#cheese-sidebar-multiview)` +
           ` { display: none !important; }`,
+        // 인기 카테고리 숨김 + 치즈팜 표시: 치즈팜 배너가 든 목록만 남긴다(applySidebarSections).
+        `aside#sidebar nav.${SIDEBAR_POPCAT_FARM_ONLY_CLASS} > :not(:has(a[href="/cheezefarm"])) { display: none !important; }`,
       );
       // 메뉴 항목 숨김은 href 기반 CSS로 직접 숨긴다 — 치지직이 그리는 즉시 가려져
       // JS 클래스 부여 지연으로 인한 깜빡임이 없다(:has는 Chromium 105+ 지원).
@@ -26105,6 +26109,8 @@ aside#sidebar button[aria-controls="navigation"] [class*="_label_"] {
         "/category": featureFlags.sbCategory,
         "/schedule": featureFlags.sbSchedule,
         "/following": featureFlags.sbFollowing,
+        // 치즈팜은 맨 위 메뉴가 아니라 '인기 카테고리' 구역 안 배너로 옮겨졌다(li > div._banner_ >
+        // a, 실측 2026-11-28). li 바로 아래 a 만 보던 규칙이 맞지 않아 숨겨지지 않았다 → 아래에서 따로.
         "/cheezefarm": featureFlags.sbCheezefarm,
         // 파트너는 라벨('파트너') 기반 섹션 숨김도 있지만, href 로도 즉시 숨겨(document_start
         // 조기 주입 포함) JS 클래스 부여 전 깜빡임을 없앤다.
@@ -26113,6 +26119,9 @@ aside#sidebar button[aria-controls="navigation"] [class*="_label_"] {
       const hiddenSel = Object.entries(menuHrefs)
         .filter(([, hide]) => hide)
         .map(([href]) => `aside#sidebar li:has(> a[href="${href}"])`);
+      if (featureFlags.sbCheezefarm) {
+        hiddenSel.push(`aside#sidebar li:has(> [class*="_banner_"] > a[href="/cheezefarm"])`);
+      }
       if (hiddenSel.length) {
         rules.push(`${hiddenSel.join(",\n")} { display: none !important; }`);
       }
@@ -26779,8 +26788,16 @@ html.cheese-sidebar-resizing div#layout-body {
         // 전용 팔로잉 목록이 켜져 있으면 팔로우 섹션을 숨기지 않는다(우리 목록을 그 안에
         // 주입하므로). 그 외엔 sbFollow(섹션 통째 숨김) 설정을 따른다.
         hidden = featureFlags.sbFollowCustom ? false : featureFlags.sbFollow;
-      else if (label.includes("인기카테고리"))
-        hidden = featureFlags.sbPopularCategory;
+      else if (label.includes("인기카테고리")) {
+        // 치즈팜 배너가 이 구역 안에 있다(실측 2026-11-28). nav 를 통째로 숨기면 치즈팜까지
+        // 사라져, 치즈팜을 숨기지 않았으면 배너가 든 목록만 남긴다.
+        const keepFarm =
+          featureFlags.sbPopularCategory &&
+          !featureFlags.sbCheezefarm &&
+          Boolean(nav.querySelector('a[href="/cheezefarm"]'));
+        nav.classList.toggle(SIDEBAR_POPCAT_FARM_ONLY_CLASS, keepFarm);
+        hidden = featureFlags.sbPopularCategory && !keepFarm;
+      }
       else if (label.includes("방송일정"))
         hidden = featureFlags.sbBroadcastSchedule;
       else if (label.includes("파트너")) hidden = featureFlags.sbPartner;
