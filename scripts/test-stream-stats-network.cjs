@@ -32,6 +32,8 @@ check(ctx.ahead({ currentTime: 0, buffered: ranges() }) === null && ctx.ahead(nu
 check(ctx.ahead({ currentTime: 1, buffered: { length: 1, start: () => { throw new Error("x"); } } }) === null, "버퍼를 읽다 오류가 나면 모름");
 
 check(ctx.bw({ player: { _mediaController: { _hls: { bandwidthEstimate: 46113000 } } } }) === 46113000, "회선 속도: hls.js 추정값(bps)");
+check(ctx.bw({ player: { _mediaController: { _hlsController: { _hls: { bandwidthEstimate: 31000000 } } } } }) === 31000000,
+  "회선 속도: 그리드(P2P) 제어 객체면 안쪽 _hlsController._hls 에서 읽는다");
 check(ctx.bw({ player: { _mediaController: { _hls: { bandwidthEstimate: NaN } } } }) === null && ctx.bw({}) === null && ctx.bw(null) === null,
   "추정값이 없거나 hls 가 없으면(다시보기 등) 모름");
 const getterThrows = { player: { _mediaController: { get _hls() { throw new Error("x"); } } } };

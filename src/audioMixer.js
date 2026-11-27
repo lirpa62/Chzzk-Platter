@@ -6903,9 +6903,13 @@
 
   // hls.js 가 받은 조각으로 잰 회선 속도(bps). 치지직 재생 통계의 Bandwidth 와 같은 값(hlsjsBandwidthEstimate).
   // 읽기만 한다(플레이어 함수는 부르지 않는다). 못 읽으면 null.
+  // Windows 그리드(P2P)로 받는 화질(720p·1080p)은 _mediaController 가 P2P 제어 객체라 _hls 가 없고,
+  // hls.js 는 그 안의 _hlsController._hls 에 있다(치지직 플레이어 번들의 P2P 제어 객체 생성자). 그래서 그리드
+  // 화질에서만 회선 속도가 비었다 — 치지직 재생 통계는 안쪽 HLS 제어 객체가 보내는 값이라 그대로 보였다.
   function hlsBandwidthBps(core) {
     try {
-      const value = Number(core?.player?._mediaController?._hls?.bandwidthEstimate);
+      const mc = core?.player?._mediaController;
+      const value = Number((mc?._hls || mc?._hlsController?._hls)?.bandwidthEstimate);
       return Number.isFinite(value) && value > 0 ? value : null;
     } catch {
       return null;
