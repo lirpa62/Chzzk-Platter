@@ -9868,11 +9868,18 @@
     if (!keepVideoNo) commentMarkerState.videoNo = "";
   }
 
+  // 영상에 들어올 때마다(새로고침·SPA 이동 모두) 배경 캐시(30분)를 건너뛰고 댓글을 새로 받는다.
+  // - 서비스 워커가 깨어 있는 동안에는 메모리 캐시가 새로고침을 넘어 남아, 댓글을 고치고 새로고침해도
+  //   (강력 새로고침 포함) 고치기 전 타임스탬프가 그대로였다.
+  // - 페이지(문서)마다 첫 요청만 새로 받게 했더니, 다른 화면에 갔다 SPA 로 돌아온 경우에는 여전히
+  //   고치기 전 값이 나왔다.
+  // 이 함수는 보는 영상이 바뀔 때만 불린다(initCommentTimestampMarkers). 같은 영상에 머무는 동안은
+  // 다시 받지 않는다.
   async function loadCommentTimestampMarkers(videoNo) {
     try {
       const result = await sendMessage({
         type: "CHEESE_SEARCH_FETCH_COMMENT_TIMESTAMPS",
-        payload: { videoNo },
+        payload: { videoNo, fresh: true },
       });
       if (commentMarkerState.videoNo !== videoNo) return;
       commentMarkerState.loadingVideoNo = "";

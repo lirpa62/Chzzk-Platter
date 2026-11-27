@@ -1594,7 +1594,9 @@ async function fetchCategoryInfo(key, signal) {
   return payload.content;
 }
 
-async function fetchCommentTimestamps(videoNo) {
+// options.fresh: 캐시를 건너뛰고 새로 받는다. content.js 는 영상에 들어올 때마다(새로고침·SPA 이동)
+// fresh 로 불러, 고친 댓글이 바로 반영된다.
+async function fetchCommentTimestamps(videoNo, options = {}) {
   const normalizedVideoNo = String(videoNo || "").trim();
   if (!/^\d+$/.test(normalizedVideoNo)) {
     throw new Error("동영상 번호를 확인할 수 없습니다.");
@@ -1602,6 +1604,7 @@ async function fetchCommentTimestamps(videoNo) {
 
   const cached = commentTimestampCache.get(normalizedVideoNo);
   if (
+    options.fresh !== true &&
     cached &&
     cached.version === COMMENT_TIMESTAMP_CACHE_VERSION &&
     Date.now() - Number(cached.createdAt || 0) < COMMENT_TIMESTAMP_CACHE_TTL_MS
@@ -8135,7 +8138,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "CHEESE_SEARCH_FETCH_COMMENT_TIMESTAMPS") {
-    fetchCommentTimestamps(message.payload?.videoNo)
+    fetchCommentTimestamps(message.payload?.videoNo, {
+      fresh: message.payload?.fresh === true,
+    })
       .then((result) => sendResponse({ ok: true, result }))
       .catch((error) =>
         sendResponse({ ok: false, error: normalizeError(error) }),
