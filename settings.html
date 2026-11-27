@@ -1419,7 +1419,7 @@
               >
                 <div>
                   <span class="settings-item-name"
-                    >└─ 볼륨·게인 OSD 위치
+                    >└ 볼륨·게인 OSD 위치
                     <button
                       type="button"
                       class="settings-osd-reset"
@@ -1487,7 +1487,7 @@
               >
                 <div>
                   <span class="settings-item-name"
-                    >└─ 되감기 OSD 위치
+                    >└ 되감기 OSD 위치
                     <button
                       type="button"
                       class="settings-osd-reset"
@@ -1556,7 +1556,7 @@
               >
                 <div>
                   <span class="settings-item-name"
-                    >└─ 앞으로 OSD 위치
+                    >└ 앞으로 OSD 위치
                     <button
                       type="button"
                       class="settings-osd-reset"
@@ -3611,14 +3611,59 @@
                 <label>
                   <span class="settings-item-name">되감기·앞으로 버튼</span>
                   <span class="settings-item-desc"
-                    >다시보기 플레이어에 치지직 기본 이동 간격(5초)의
-                    되감기·앞으로 버튼을 표시합니다</span
+                    >다시보기 플레이어에 되감기·앞으로 버튼을 표시합니다</span
                   >
                 </label>
                 <label class="settings-switch">
                   <input type="checkbox" data-feature="vodSeekButtons" />
                   <i aria-hidden="true"></i>
                 </label>
+              </li>
+              <li class="settings-item" data-new-feature="vod-seek-step">
+                <label for="vodSeekStepInput">
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="다시보기 되감기 간격 앞으로 간격 이동 시간 초 커스텀 방향키 5초"
+                    >└ 이동 간격</span
+                  >
+                  <span
+                    class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="되감기·앞으로 버튼과 방향키가 한 번에 이동할 시간입니다(1~120초)."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >되감기·앞으로 버튼과 방향키가 한 번에 이동할
+                        시간입니다(<b>1~120초</b>).</span
+                      ><span
+                        >치지직 기본 간격은 <b>5초</b>입니다. 옆 버튼을 누르면
+                        5초로 돌아갑니다.</span
+                      ><span
+                        >간격을 바꾸면 영상을 클릭한 뒤 누르는
+                        <b>방향키</b>도 같은 간격으로 이동합니다.</span
+                      ></span
+                    ></span
+                  >
+                </label>
+                <span class="settings-vod-seek-step">
+                  <button
+                    type="button"
+                    class="settings-order-reset"
+                    data-vod-seek-step-reset
+                  >
+                    5초
+                  </button>
+                  <span class="settings-custom-input">
+                    <input
+                      type="number"
+                      id="vodSeekStepInput"
+                      min="1"
+                      max="120"
+                      step="1"
+                      inputmode="numeric"
+                      data-vod-seek-step
+                    />
+                    <small>초</small>
+                  </span>
+                </span>
               </li>
               <li class="settings-item">
                 <label>
@@ -3629,7 +3674,7 @@
                     class="settings-item-desc"
                     data-settings-summary="영상을 클릭하지 않아도 좌우 방향키로 이동합니다."
                     >다시보기 페이지로 돌아온 뒤 영상을 클릭하지 않아도 좌우
-                    방향키로 5초씩 이동합니다. 입력창·슬라이더 조작 중에는
+                    방향키로 이동 간격만큼 이동합니다. 입력창·슬라이더 조작 중에는
                     동작하지 않습니다</span
                   >
                 </label>
@@ -3767,7 +3812,7 @@
               </li>
               <li class="settings-item" data-chat-recap-delay-row hidden>
                 <label for="chatRecapClickDelayInput">
-                  <span class="settings-item-name">└─ 지연 닫기 시간</span>
+                  <span class="settings-item-name">└ 지연 닫기 시간</span>
                   <span class="settings-item-desc"
                     >클릭 후 이 시간이 지나면 내 채팅 기록 팝오버를
                     닫습니다(1~10초)</span
@@ -4068,7 +4113,7 @@
               </li>
               <li class="settings-item" data-comment-ts-delay-row hidden>
                 <label for="commentTsClickDelayInput">
-                  <span class="settings-item-name">└─ 지연 닫기 시간</span>
+                  <span class="settings-item-name">└ 지연 닫기 시간</span>
                   <span class="settings-item-desc"
                     >클릭 후 이 시간이 지나면 팝오버를 닫습니다(1~10초)</span
                   >

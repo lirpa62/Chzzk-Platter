@@ -75,7 +75,7 @@
     ["[data-vod-chat-graph]", "[data-vod-chat-graph-auto], [data-vod-chat-graph-colors]"],
     ["[data-vod-chat-graph-auto]", "[data-vod-chat-graph-auto-collect]"],
     ["[data-vod-role-chat]", "[data-role-bot-row]"],
-    ['[data-feature="vodSeekButtons"]', '[data-feature="vodGlobalArrowSeek"]'],
+    ['[data-feature="vodSeekButtons"]', '[data-feature="vodGlobalArrowSeek"], [data-vod-seek-step], [data-vod-seek-step-reset]'],
     ['[data-feature="seekPreviewRealtime"]', "[data-vod-clock-time-zone]"],
     ['[data-feature="chatHideInputPlaceholder"]', '[data-feature="chatInputLatencyPlaceholder"]'],
     ['[data-feature="chatInputLatencyPlaceholder"]', '[data-feature="chatInputLatencyBuffer"]'],
@@ -200,7 +200,7 @@
     if (!name || name.querySelector(".settings-branch-mark")) return;
     for (const node of [...name.childNodes]) {
       if (node.nodeType !== 3) continue;
-      const m = node.textContent.match(/^(\s*(?:&nbsp;|\u00a0|\s)*└\s?)/);
+      const m = node.textContent.match(/^(\s*(?:&nbsp;|\u00a0|\s)*└─?\s?)/);
       if (!m) continue;
       const mark = name.ownerDocument.createElement("span");
       mark.className = "settings-branch-mark";

@@ -21,11 +21,13 @@ const sliceFn = (name) => {
   return mixer.slice(at, mixer.indexOf("\n  }\n", at) + 4);
 };
 
-check(settingsUi.includes(`['[data-feature="vodSeekButtons"]', '[data-feature="vodGlobalArrowSeek"]']`),
+check(settingsUi.includes(`['[data-feature="vodSeekButtons"]', '[data-feature="vodGlobalArrowSeek"], [data-vod-seek-step], [data-vod-seek-step-reset]']`),
   "설정 화면: '플레이어 포커스 없이 방향키 이동' 은 '되감기·앞으로 버튼' 의 하위 옵션");
 
 const ctx = vm.createContext({ Element: class {} });
 vm.runInContext(`
+  const VOD_NATIVE_SEEK_STEP_S = 5;
+  const vodSeekStepS = 5;
   const featureFlags = { vodSeekButtons: false, vodGlobalArrowSeek: false, liveRewind: false };
   let liveSeekBarOn = false;
   const isLiveSeekPage = () => false;

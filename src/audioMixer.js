@@ -518,6 +518,14 @@
       if (changed && typeof refreshSeekButtonLabels === "function")
         refreshSeekButtonLabels();
     }
+    // 다시보기 되감기 간격(1~120초). 바뀌면 이미 떠 있는 다시보기 버튼 라벨/아이콘 갱신.
+    const nv = Number(e.data.vodSeekStepS);
+    if (Number.isFinite(nv) && nv >= 1 && nv <= 120) {
+      const changed = Math.round(nv) !== vodSeekStepS;
+      vodSeekStepS = Math.round(nv);
+      if (changed && typeof refreshSeekButtonLabels === "function")
+        refreshSeekButtonLabels();
+    }
     // 하단 버튼 좌/우 배치 + 그룹 내 순서(전역). { side, order } 를 받아 반영하고, 값이
     // 바뀌면 버튼을 재배치한다.
     const pbs = e.data.playerButtonSide;
@@ -641,7 +649,9 @@
   // 통째로 다시 써서 지워진다.
   const SEEK_BAR_ROOT_ATTR = "data-cheese-live-seek-bar";
   let seekStepS = 10; // 한 번에 ±N초(settings에서 3~60 조절). content.js가 전달.
-  const VOD_SEEK_STEP_S = 5; // 치지직 다시보기 기본 방향키 이동 간격
+  // 다시보기 되감기·앞으로 간격(초, 1~120). 치지직 기본 방향키 이동은 5초다. content.js 가 전달.
+  const VOD_NATIVE_SEEK_STEP_S = 5;
+  let vodSeekStepS = VOD_NATIVE_SEEK_STEP_S;
   const SEEK_EDGE_PAD_S = 2; // 라이브 엣지에 이만큼 못 미치게(엣지 직전까지만 앞으로)
 
   // 라이브 싱크 따라잡기 관련
@@ -9110,26 +9120,38 @@
   }
 
   function currentSeekStep() {
-    return isVodSeekPage() ? VOD_SEEK_STEP_S : seekStepS;
+    return isVodSeekPage() ? vodSeekStepS : seekStepS;
+  }
+
+  // 아이콘 원(반지름 7, 선 두께 2) 안쪽 폭은 약 12px 다. 세 자리(100~120초)는 6.5px 로 줄여도 굵은 글자 폭이
+  // 약 11.7px 라 선에 닿았다 → 6px 로 줄이고 글자 폭을 9.6px 로 맞춘 뒤, 작아진 만큼 기준선을 올려 원 가운데에 둔다.
+  function seekIconFontSize(n) {
+    return n >= 100 ? 6 : n >= 10 ? 8 : 9;
+  }
+  function seekIconTextY(n) {
+    return n >= 100 ? 20.2 : 21.5;
+  }
+  function seekIconTextFit(n) {
+    return n >= 100 ? ' textLength="9.6" lengthAdjust="spacingAndGlyphs"' : "";
   }
 
   function rewindIcon(step = currentSeekStep()) {
     const n = step;
-    const fs = n >= 10 ? 8 : 9;
+    const fs = seekIconFontSize(n);
     return `<svg class="pzp-ui-icon__svg" focusable="false" xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
       <path d="M18 11a7 7 0 1 1-6.7 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"></path>
       <path d="M18 7.5 14 11l4 3.5V7.5Z" fill="currentColor"></path>
-      <text x="18" y="21.5" text-anchor="middle" font-size="${fs}" font-weight="700" fill="currentColor">${n}</text>
+      <text x="18" y="${seekIconTextY(n)}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="currentColor"${seekIconTextFit(n)}>${n}</text>
     </svg>`;
   }
 
   function forwardIcon(step = currentSeekStep()) {
     const n = step;
-    const fs = n >= 10 ? 8 : 9;
+    const fs = seekIconFontSize(n);
     return `<svg class="pzp-ui-icon__svg" focusable="false" xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true">
       <path d="M18 11a7 7 0 1 0 6.7 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"></path>
       <path d="M18 7.5 22 11l-4 3.5V7.5Z" fill="currentColor"></path>
-      <text x="18" y="21.5" text-anchor="middle" font-size="${fs}" font-weight="700" fill="currentColor">${n}</text>
+      <text x="18" y="${seekIconTextY(n)}" text-anchor="middle" font-size="${fs}" font-weight="700" fill="currentColor"${seekIconTextFit(n)}>${n}</text>
     </svg>`;
   }
 
@@ -9141,7 +9163,7 @@
     if (vod) btn.classList.add(VOD_SEEK_BUTTON_CLASS);
     btn.type = "button";
     btn.disabled = true;
-    const step = vod ? VOD_SEEK_STEP_S : seekStepS;
+    const step = vod ? vodSeekStepS : seekStepS;
     const label = forward ? `${step}초 앞으로` : `${step}초 되감기`;
     const tip = forward ? `${step}초 앞으로 (→)` : `${step}초 되감기 (←)`;
     btn.dataset.seekLabelSignature = `${forward ? "forward" : "rewind"}:${step}`;
@@ -9157,7 +9179,7 @@
       .forEach((button) => {
         const forward = button.classList.contains(FORWARD_BUTTON_CLASS);
         const step = button.classList.contains(VOD_SEEK_BUTTON_CLASS)
-          ? VOD_SEEK_STEP_S
+          ? vodSeekStepS
           : seekStepS;
         const direction = forward ? "앞으로" : "되감기";
         const signature = `${forward ? "forward" : "rewind"}:${step}`;
@@ -9210,7 +9232,7 @@
     // ⚠ 앞으로 이동은 막지 않는다. 이미 과거에 서 있는 사용자가 현재로 돌아올 수
     //   있어야 한다(강제로 엣지로 점프시키지도 않는다).
     if (!forward && w.mode === "live" && liveRewindRestricted) return;
-    const amount = w.mode === "vod" ? VOD_SEEK_STEP_S : seekStepS;
+    const amount = w.mode === "vod" ? vodSeekStepS : seekStepS;
     const step = forward ? amount : -amount;
     // 라이브는 엣지 직전까지만, 다시보기는 영상 끝까지 이동한다.
     const maxFwd =
@@ -11267,10 +11289,15 @@
       const seekBarOn = liveSeekBarOn;
       const seekButtonsOn = !featureFlags.liveRewind;
       if (!seekBarOn && !seekButtonsOn) return false;
-    } else if (!featureFlags.vodSeekButtons || !featureFlags.vodGlobalArrowSeek) {
-      // '플레이어 포커스 없이 방향키 이동' 은 '되감기·앞으로 버튼' 의 하위 옵션이다. 상위를 끄면
+    } else if (!featureFlags.vodSeekButtons) {
+      // '플레이어 포커스 없이 방향키 이동'·'이동 간격' 은 '되감기·앞으로 버튼' 의 하위 옵션이다. 상위를 끄면
       // 설정 화면에선 잠기지만 저장값은 켜진 채라, 상위를 함께 보지 않으면 계속 동작했다.
       return false;
+    } else if (!featureFlags.vodGlobalArrowSeek) {
+      // 치지직 방향키는 플레이어(.pzp-pc, tabindex 0)에 포커스가 있을 때만 5초 이동한다(2026-11-24 실측:
+      // 포커스 없음·플레이어 밖 클릭·마우스만 올림은 이동 없음). 간격을 바꿨으면 그때만 가로채 같은 간격으로 맞춘다.
+      if (vodSeekStepS === VOD_NATIVE_SEEK_STEP_S) return false;
+      if (!document.activeElement?.closest?.(".pzp-pc")) return false;
     }
     if (isTypingTarget(e.target) || isTypingTarget(document.activeElement))
       return false;

@@ -374,6 +374,7 @@
     "cheeseCategoryVideoFilter",
     "cheeseCategoryVideoCandidateLimit",
     "cheeseSeekStepS",
+    "cheeseVodSeekStepS",
     "cheeseSubscribeBadgeProgress",
     "cheeseSyncCustom",
     "cheeseSyncPreset",
@@ -7381,6 +7382,40 @@
     };
     seekStepInput.addEventListener("change", save);
     seekStepInput.addEventListener("blur", save);
+  }
+
+  // ── 다시보기 되감기·앞으로 간격(1~120초, 치지직 기본 5) ─────────────────────
+  const VOD_SEEK_STEP_KEY = "cheeseVodSeekStepS";
+  const VOD_SEEK_STEP_DEFAULT = 5;
+  const vodSeekStepInput = document.querySelector("[data-vod-seek-step]");
+  const vodSeekStepReset = document.querySelector("[data-vod-seek-step-reset]");
+  function clampVodSeekStep(v) {
+    const n = Number(v);
+    if (v === "" || v === null || v === undefined || !Number.isFinite(n)) return VOD_SEEK_STEP_DEFAULT;
+    return Math.min(120, Math.max(1, Math.round(n)));
+  }
+  if (vodSeekStepInput) {
+    (async () => {
+      try {
+        const d = await cachedStorageGet(VOD_SEEK_STEP_KEY);
+        vodSeekStepInput.value = String(clampVodSeekStep(d?.[VOD_SEEK_STEP_KEY]));
+      } catch {
+        vodSeekStepInput.value = String(VOD_SEEK_STEP_DEFAULT);
+      }
+    })();
+    const save = () => {
+      const v = clampVodSeekStep(vodSeekStepInput.value);
+      vodSeekStepInput.value = String(v); // 범위 밖 입력 보정
+      try {
+        cachedStorageSet({ [VOD_SEEK_STEP_KEY]: v });
+      } catch {}
+    };
+    vodSeekStepInput.addEventListener("change", save);
+    vodSeekStepInput.addEventListener("blur", save);
+    vodSeekStepReset?.addEventListener("click", () => {
+      vodSeekStepInput.value = String(VOD_SEEK_STEP_DEFAULT);
+      save();
+    });
   }
 
   // ── 통나무파워 내역 보관 기간(7~3650일, 기본 90) ─────────────────────────

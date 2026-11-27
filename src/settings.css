@@ -3011,6 +3011,13 @@ body > .clr-picker .clr-preview {
   color: var(--popup-muted);
   cursor: pointer;
 }
+/* 다시보기 이동 간격: 5초 버튼 + 숫자 입력. */
+.settings-vod-seek-step {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+}
 .settings-order-reset:hover {
   color: var(--popup-fg, inherit);
   border-color: var(--popup-muted);

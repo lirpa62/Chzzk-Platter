@@ -997,7 +997,9 @@
     return Number.isFinite(n) ? Math.min(10, Math.max(1, Math.round(n))) : 5;
   }
   const SEEK_STEP_KEY = "cheeseSeekStepS"; // 라이브 되감기/앞으로 간격(초, 3~60, 기본 10)
+  const VOD_SEEK_STEP_KEY = "cheeseVodSeekStepS"; // 다시보기 되감기/앞으로 간격(초, 1~120, 기본 5 = 치지직 기본)
   let seekStepValue = 10;
+  let vodSeekStepValue = 5;
   const CLIP_EDITOR_ARROW_STEP_KEY = "cheeseClipEditorArrowStepS";
   const CLIP_EDITOR_SHIFT_STEP_KEY = "cheeseClipEditorShiftArrowStepS";
   const CLIP_EDITOR_BOUNDARY_STEP_KEY = "cheeseClipEditorBoundaryStepS";
@@ -1220,6 +1222,11 @@
     const n = Number(v);
     if (!Number.isFinite(n)) return 10;
     return Math.min(60, Math.max(3, Math.round(n)));
+  }
+  function normalizeVodSeekStep(v) {
+    const n = Number(v);
+    if (v === null || v === undefined || v === "" || !Number.isFinite(n)) return 5;
+    return Math.min(120, Math.max(1, Math.round(n)));
   }
   // 채널 홈 탭리스트 끝에 라이브 바로가기 버튼 표시(전역, 기본 ON). content.js 전용.
   const CHANNEL_LIVE_BUTTON_KEY = "cheeseChannelLiveButton";
@@ -58382,6 +58389,7 @@ html.cheese-sidebar-resizing div#layout-body {
         mixerWheelAction, // 믹서 버튼 위 휠 동작(preset/gain)
         eqBandMode: mixerEqBandMode, // EQ 10밴드 주파수 배치(chzzk/iso)
         seekStepS: seekStepValue, // 되감기/앞으로 간격(초)
+        vodSeekStepS: vodSeekStepValue, // 다시보기 되감기/앞으로 간격(초)
         clipEditorArrowStep, // 클립 에디터 seeker 방향키 이동 간격(초, 1~5)
         clipEditorShiftArrowStep, // Shift+방향키 미세 이동 간격(초, 0.1~0.9)
         clipEditorBoundaryStep, // 시작·종료 안쪽 조정 버튼 단위(초, 0.1~1)
@@ -58466,6 +58474,7 @@ html.cheese-sidebar-resizing div#layout-body {
     MIXER_WHEEL_ACTION_KEY,
     MIXER_EQ_BAND_MODE_KEY,
     SEEK_STEP_KEY,
+    VOD_SEEK_STEP_KEY,
     CLIP_EDITOR_ARROW_STEP_KEY,
     CLIP_EDITOR_SHIFT_STEP_KEY,
     CLIP_EDITOR_BOUNDARY_STEP_KEY,
@@ -58773,6 +58782,7 @@ html.cheese-sidebar-resizing div#layout-body {
       // 미설정=기본 ON(기존 동작: 숨김이 기능까지 끔)
       playerDisableHidden = data?.[PLAYER_DISABLE_HIDDEN_KEY] !== false;
       seekStepValue = normalizeSeekStep(data?.[SEEK_STEP_KEY]);
+      vodSeekStepValue = normalizeVodSeekStep(data?.[VOD_SEEK_STEP_KEY]);
       clipEditorArrowStep = normalizeClipEditorArrowStep(
         data?.[CLIP_EDITOR_ARROW_STEP_KEY],
       );
@@ -59189,6 +59199,9 @@ html.cheese-sidebar-resizing div#layout-body {
       }
       if (changes[SEEK_STEP_KEY]) {
         seekStepValue = normalizeSeekStep(changes[SEEK_STEP_KEY].newValue);
+      }
+      if (changes[VOD_SEEK_STEP_KEY]) {
+        vodSeekStepValue = normalizeVodSeekStep(changes[VOD_SEEK_STEP_KEY].newValue);
       }
       if (changes[CLIP_EDITOR_ARROW_STEP_KEY]) {
         clipEditorArrowStep = normalizeClipEditorArrowStep(
@@ -59892,6 +59905,7 @@ html.cheese-sidebar-resizing div#layout-body {
         changes[CHAT_TNICK_POSITION_KEY] ||
         changes[CHAT_TIME_SEEK_OFFSET_KEY] ||
         changes[SEEK_STEP_KEY] ||
+        changes[VOD_SEEK_STEP_KEY] ||
         changes[CLIP_EDITOR_ARROW_STEP_KEY] ||
         changes[CLIP_EDITOR_SHIFT_STEP_KEY] ||
         changes[CLIP_EDITOR_BOUNDARY_STEP_KEY] ||
