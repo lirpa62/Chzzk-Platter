@@ -276,6 +276,26 @@ async function showQualityButtonOnce(reason) {
   await chrome.storage.local.set(update);
 }
 
+// 채팅 활성도·방장·매니저 채팅 버튼은 2026-11-28 부터 '좁을 때 숨김'을 받는다. 눈 아이콘을 한 번이라도
+// 눌러 목록이 저장된 이용자는 새 버튼이 그 목록에 없어 좁아도 계속 보였다(저장값이 없으면 기본으로 숨김).
+// 업데이트 때 한 번 두 버튼을 저장된 목록에 더한다. 그 뒤에 눈을 켜면 그대로 둔다.
+const PLAYER_COMPACT_CHAT_BUTTONS_ONCE_KEY = "cheesePlayerCompactChatButtonsOnce";
+async function addChatButtonsToPlayerCompactOnce(reason) {
+  const stored = await chrome.storage.local.get([
+    PLAYER_COMPACT_CHAT_BUTTONS_ONCE_KEY,
+    "cheesePlayerButtonCompact",
+  ]);
+  if (stored?.[PLAYER_COMPACT_CHAT_BUTTONS_ONCE_KEY] === true) return;
+  const update = { [PLAYER_COMPACT_CHAT_BUTTONS_ONCE_KEY]: true };
+  const saved = stored?.cheesePlayerButtonCompact;
+  if (reason === "update" && Array.isArray(saved)) {
+    const next = [...saved];
+    for (const key of ["chatGraph", "roleChat"]) if (!next.includes(key)) next.push(key);
+    if (next.length !== saved.length) update.cheesePlayerButtonCompact = next;
+  }
+  await chrome.storage.local.set(update);
+}
+
 // 새 설치에서만 꺼 두는 옵션: 수신함 통나무파워 표시, 통나무파워 지우개, 헤더 바로가기
 // 4개(전체 방송·인기 클립·카테고리·팔로잉). 이미 저장된 값(설정 불러오기 등)은 건드리지 않는다.
 async function applyFreshInstallDefaults() {
@@ -396,6 +416,12 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     await showQualityButtonOnce(details.reason);
   } catch (error) {
     console.warn("화질 바꾸기 버튼 기본값을 바꾸지 못했습니다.", error);
+  }
+
+  try {
+    await addChatButtonsToPlayerCompactOnce(details.reason);
+  } catch (error) {
+    console.warn("채팅 버튼 '좁을 때 숨김' 기본값을 더하지 못했습니다.", error);
   }
 
   // 새 설치만 꺼짐으로 시작하는 옵션. 코드의 미설정 기본값(켜짐)은 그대로 둬서, 저장값이

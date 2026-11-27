@@ -13768,19 +13768,26 @@
   // ── 플레이어 하단 버튼 좌/우 배치(버튼별 left|right, 기본 right) ────────────
   // ── 플레이어 하단 버튼 순서·위치(좌/우 그룹 + 드래그 순서) ──────────────────
   const PLAYER_BUTTON_SIDE_KEY = "cheesePlayerButtonSide";
-  // 배열 순서 = 기본(초기화) 순서: 되감기·따라잡기·앞으로·탭음소거·스크린샷·스트림정보.
+  // 배열 순서 = 기본(초기화) 순서(content.js PLAYER_BUTTON_KEYS 와 같다): 왼쪽 되감기·재생 속도·따라잡기·
+  // 앞으로, 오른쪽(샵 뒤) 탭 음소거·스크린샷·댓글 타임스탬프·내 채팅 기록·채팅 활성도·방장·매니저 채팅·
+  // 화질 바꾸기·스트림 정보.
   const PLAYER_BTN_KEYS = [
     "rewind",
+    "speed",
     "sync",
     "forward",
-    "speed",
-    "commentTs",
-    "chatRecap",
     "tabMute",
     "screenshot",
-    "streamStats",
+    "commentTs",
+    "chatRecap",
+    "chatGraph",
+    "roleChat",
     "quality",
+    "streamStats",
   ];
+  // 오른쪽 그룹에만 놓을 수 있는 버튼. 댓글 타임스탬프·내 채팅 기록·방장·매니저 채팅·채팅 활성도는
+  // content.js 가 오른쪽 컨트롤(.pzp-pc__bottom-buttons-right)에 직접 만들어서 왼쪽으로는 옮겨지지 않는다.
+  const RIGHT_ONLY_BUTTON_KEYS = ["commentTs", "chatRecap", "roleChat", "chatGraph"];
   const PLAYER_BTN_LABELS = {
     streamStats: "스트림 정보",
     tabMute: "탭 음소거",
@@ -13788,6 +13795,8 @@
     speed: "재생 속도",
     commentTs: "댓글 타임스탬프",
     chatRecap: "내 채팅 기록",
+    roleChat: "방장·매니저 채팅",
+    chatGraph: "채팅 활성도",
     rewind: "되감기",
     forward: "앞으로",
     sync: "실시간 따라잡기",
@@ -13838,11 +13847,11 @@
   const buttonOrderRoot = document.querySelector("[data-player-button-order]");
   if (buttonOrderRoot) {
     let compactKeys = new Set();
-    // 저장값이 없으면 오른쪽 그룹에 놓인 내 버튼이 기본으로 '좁을 때 숨김'이다(content.js 와
-    // 같은 규칙). 칩을 옮기면 기본값도 따라가고, 눈 아이콘을 한 번 누르면 목록을 저장한다.
+    // 저장값이 없으면 실시간 따라잡기를 뺀 내 버튼이 기본으로 '좁을 때 숨김'이다(content.js 와 같은
+    // 규칙). 눈 아이콘을 한 번 누르면 목록을 저장한다.
     let compactIsDefault = true;
     function defaultCompactKeys() {
-      return new Set(PLAYER_BTN_KEYS.filter((k) => slot[k]?.grp !== "left"));
+      return new Set(PLAYER_BTN_KEYS.filter((k) => k !== "sync"));
     }
     // aria-pressed = '좁을 때도 표시' 가 켜져 있는가(눈 아이콘). 끄면 좁을 때 숨김.
     function compactToggleState(button, compact) {
@@ -13913,9 +13922,9 @@
     }
 
     // 저장값(확장 {side,order,slot} 또는 구형 side-only)을 order/slot 으로 정규화.
-    // 기본: 되감기·실시간 따라잡기·앞으로는 재생과 볼륨 사이, 나머지는 오른쪽(content.js 와 같다).
-    // 저장값이 있으면(옮긴 적 있음) 저장값에 없는 이 셋은 예전 기본(오른쪽·샵 뒤)을 쓴다.
-    const PLAYER_BTN_SEEK_KEYS = ["rewind", "sync", "forward"];
+    // 기본: 되감기·재생 속도·실시간 따라잡기·앞으로는 재생과 볼륨 사이, 나머지는 오른쪽(content.js 와
+    // 같다). 저장값이 있으면(옮긴 적 있음) 저장값에 없는 이 넷은 예전 기본(오른쪽·샵 뒤)을 쓴다.
+    const PLAYER_BTN_SEEK_KEYS = ["rewind", "speed", "sync", "forward"];
     function toState(savedRaw) {
       const saved = migrateSeek(savedRaw);
       const side = {};
@@ -13937,7 +13946,7 @@
       }
       // ⚠ 오른쪽 전용 버튼은 저장값이 left 여도 되돌린다. 예전 설정이나 불러온
       //   파일에 left 가 들어 있어도 실제 배치는 오른쪽이므로 표시를 맞춘다.
-      for (const k of ["commentTs", "chatRecap"]) {
+      for (const k of RIGHT_ONLY_BUTTON_KEYS) {
         if (PLAYER_BTN_KEYS.includes(k)) side[k] = "right";
       }
       const savedOrder =
@@ -13978,7 +13987,7 @@
     }
 
     // 다시보기에서만 나타나는 버튼은 라이브 버튼과 배경색을 달리한다.
-    const VOD_ONLY_KEYS = new Set(["speed", "commentTs", "chatRecap"]);
+    const VOD_ONLY_KEYS = new Set(["speed", "commentTs", "chatRecap", "roleChat", "chatGraph"]);
 
     function makeItem(key) {
       const li = document.createElement("li");
@@ -14070,8 +14079,6 @@
           [PLAYER_BUTTON_SIDE_KEY]: { side, order, slot },
         });
       } catch {}
-      // 기본값이면 옮긴 그룹에 맞춰 눈 아이콘을 다시 그린다.
-      if (compactIsDefault) render();
     }
 
     // ── HTML5 드래그: 목록 내 재정렬 + 좌↔우 이동 ──
@@ -14105,10 +14112,9 @@
     // 드롭 지점(항목 위/아래 또는 빈 목록) 계산해 미리 삽입 위치를 잡는다.
     // 오디오 믹서·비디오 필터는 '한 묶음'이라 그 사이에는 놓을 수 없다: 삽입 후보가
     // 묶음 사이(=필터 칩 앞)면 묶음 앞(믹서 칩 앞)으로 스냅한다.
-    // 오른쪽 그룹에만 놓을 수 있는 버튼. 댓글 타임스탬프·내 채팅 기록은 content.js
-    // 가 오른쪽 컨트롤(.pzp-pc__bottom-buttons-right)에 직접 만들어서, 왼쪽으로
-    // 옮겨도 실제로는 옮겨지지 않는다 → UI 에서 아예 막아 표시와 실제를 맞춘다.
-    const RIGHT_ONLY_KEYS = new Set(["commentTs", "chatRecap"]);
+    // 오른쪽 전용 버튼(RIGHT_ONLY_BUTTON_KEYS)은 왼쪽으로 옮겨도 실제로는 옮겨지지 않는다
+    // → UI 에서 아예 막아 표시와 실제를 맞춘다.
+    const RIGHT_ONLY_KEYS = new Set(RIGHT_ONLY_BUTTON_KEYS);
     const isRightOnly = (el) => RIGHT_ONLY_KEYS.has(el?.dataset?.btnKey);
 
     function dragOverList(ul, e) {

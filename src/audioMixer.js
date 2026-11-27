@@ -152,21 +152,23 @@
   // 오디오 믹서/비디오 필터는 볼륨 컨트롤로 감싸진 특수 배치라 이동 대상에서 제외한다.
   // 하단 버튼 배치: side=각 버튼 소속 그룹, order=그룹 내 순서. content.js 가 정규화해
   // { side, order, slot } 형태로 브로드캐스트한다. 되감기/앞으로는 각각 독립 이동.
-  // 배열 순서 = 기본(초기화) 순서: 되감기·따라잡기·앞으로·탭음소거·스크린샷·스트림정보.
+  // 배열 순서 = 기본(초기화) 순서(content.js PLAYER_BUTTON_KEYS 참고).
   // ⚠ content.js PLAYER_BUTTON_KEYS 와 같은 목록이어야 한다. 여기 없는 key 는 설정이 보낸
   //   좌우·순서·자리를 모두 버린다. 화질 바꾸기(quality)가 빠져 있어 위치를 바꿔도 처음 넣은
   //   자리(클립 버튼 앞)에 고정됐다.
   const PLAYER_BTN_KEYS = [
     "rewind",
+    "speed",
     "sync",
     "forward",
-    "speed",
-    "commentTs",
-    "chatRecap",
     "tabMute",
     "screenshot",
-    "streamStats",
+    "commentTs",
+    "chatRecap",
+    "chatGraph",
+    "roleChat",
     "quality",
+    "streamStats",
   ];
   // 기본값은 content.js PLAYER_BUTTON_SIDE_DEFAULT 와 같게 둔다(설정을 받기 전 첫 그리기).
   const playerButtonSide = {
@@ -177,21 +179,24 @@
       rewind: "left",
       forward: "left",
       sync: "left",
-      speed: "right",
+      speed: "left",
       commentTs: "right",
       chatRecap: "right",
+      roleChat: "right",
+      chatGraph: "right",
       quality: "right",
     },
     order: {
-      left: ["rewind", "sync", "forward"],
+      left: ["rewind", "speed", "sync", "forward"],
       right: [
-        "speed",
-        "commentTs",
-        "chatRecap",
         "tabMute",
         "screenshot",
-        "streamStats",
+        "commentTs",
+        "chatRecap",
+        "chatGraph",
+        "roleChat",
         "quality",
+        "streamStats",
       ],
     },
     // 각 우리 버튼이 붙는 네이티브 앵커(그 뒤에 배치). "START"=그룹 맨 앞. 기본은
@@ -203,9 +208,11 @@
       rewind: { grp: "left", after: "pzp-playback-switch" },
       forward: { grp: "left", after: "pzp-playback-switch" },
       sync: { grp: "left", after: "pzp-playback-switch" },
-      speed: { grp: "right", after: "custom__shop-button" },
+      speed: { grp: "left", after: "pzp-playback-switch" },
       commentTs: { grp: "right", after: "custom__shop-button" },
       chatRecap: { grp: "right", after: "custom__shop-button" },
+      roleChat: { grp: "right", after: "custom__shop-button" },
+      chatGraph: { grp: "right", after: "custom__shop-button" },
       quality: { grp: "right", after: "custom__shop-button" },
     },
   };
@@ -7244,6 +7251,9 @@
     speed: [SPEED_CONTROL_CLASS],
     commentTs: [COMMENT_TS_BUTTON_CLASS],
     chatRecap: [CHAT_RECAP_BUTTON_CLASS],
+    // 방장·매니저·파트너 채팅·채팅 활성도도 content.js 가 오른쪽 컨트롤에 만든다(클래스로 옮긴다).
+    roleChat: ["cheese-role-chat-button"],
+    chatGraph: ["cheese-chat-graph-button"],
     rewind: [REWIND_BUTTON_CLASS],
     forward: [FORWARD_BUTTON_CLASS],
     sync: [SYNC_BUTTON_CLASS],

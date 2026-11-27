@@ -127,7 +127,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await sleep(100);
     ok(await ev(`document.querySelectorAll(".cheese-player-compact-hidden").length`) === 0, "넓어지면 저절로 돌아온다");
 
-    // 기본값: 저장값이 없으면 오른쪽 그룹에 놓인 내 버튼만 숨김 대상(왼쪽으로 옮긴 버튼·믹서·필터 제외).
+    // 기본값: 저장값이 없으면 실시간 따라잡기를 뺀 내 버튼이 숨김 대상(믹서·필터 제외, 2026-11-28).
     {
       const vm = require("node:vm");
       const ctx = {
@@ -138,8 +138,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         load(v) { playerCompactSaved = normalizePlayerCompactKeys(v); refreshPlayerCompactKeys(); return playerCompactKeys; } };`,
         Object.assign(ctx, { globalThis: ctx }));
       const def = ctx.api.load(undefined);
-      ok(!def.includes("rewind") && def.includes("sync") && def.includes("streamStats") && !def.includes("audioMixer") && def.length === 8,
-        `저장값이 없으면 오른쪽 그룹의 내 버튼이 기본 숨김 대상(${def})`);
+      ok(def.includes("rewind") && !def.includes("sync") && def.includes("streamStats") && !def.includes("audioMixer") && def.length === 8,
+        `저장값이 없으면 실시간 따라잡기를 뺀 내 버튼이 기본 숨김 대상(${def})`);
       ok(JSON.stringify(ctx.api.load(["audioMixer"])) === JSON.stringify(["audioMixer"]) && ctx.api.load([]).length === 0,
         "한 번 고르면(빈 목록 포함) 저장된 목록만 쓴다");
     }
@@ -152,9 +152,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       /\$\{compact \? PLAYER_COMPACT_ICON_HIDDEN : PLAYER_COMPACT_ICON_SHOWN\}/.test(SETTINGS),
       "설정: 눈 아이콘은 켜짐 = 좁아도 표시, 끄면 눈 가림 아이콘으로 '좁을 때 숨김'");
     ok(/compactIsDefault = !Array\.isArray\(saved\);/.test(SETTINGS) &&
-      /PLAYER_BTN_KEYS\.filter\(\(k\) => slot\[k\]\?\.grp !== "left"\)/.test(SETTINGS) &&
+      /PLAYER_BTN_KEYS\.filter\(\(k\) => k !== "sync"\)/.test(SETTINGS) &&
       /compactIsDefault = false;/.test(SETTINGS),
-      "설정: 저장값이 없으면 오른쪽 그룹 칩의 눈이 꺼져 있고, 한 번 누르면 목록을 저장한다");
+      "설정: 저장값이 없으면 실시간 따라잡기를 뺀 칩의 눈이 꺼져 있고, 한 번 누르면 목록을 저장한다");
   } catch (error) {
     console.error(error);
     failed += 1;

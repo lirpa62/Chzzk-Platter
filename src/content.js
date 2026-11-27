@@ -1041,36 +1041,43 @@
   // 플레이어 하단 버튼의 좌/우 배치(우측에 몰리는 것을 완화). 버튼별 "left"|"right".
   // 기본값은 현재 배치와 동일(믹서/필터=left, 나머지=right).
   const PLAYER_BUTTON_SIDE_KEY = "cheesePlayerButtonSide";
-  // 우리 하단 버튼 6종. 되감기(rewind)/앞으로(forward)는 각각 독립 이동.
-  // 배열 순서 = 기본(초기화) 순서: 되감기·따라잡기·앞으로·탭음소거·스크린샷·스트림정보.
+  // 우리 하단 버튼. 되감기(rewind)/앞으로(forward)는 각각 독립 이동.
+  // 배열 순서 = 기본(초기화) 순서(2026-11-28): 왼쪽 되감기·재생 속도·따라잡기·앞으로, 오른쪽(샵 뒤)
+  // 탭 음소거·스크린샷·댓글 타임스탬프·내 채팅 기록·채팅 활성도·방장·매니저 채팅·화질 바꾸기·스트림 정보.
+  // ⚠ settings.js·audioMixer.js 의 목록과 같아야 한다(test-player-button-default).
   const PLAYER_BUTTON_KEYS = [
     "rewind",
+    "speed",
     "sync",
     "forward",
-    "speed",
-    "commentTs",
-    "chatRecap",
     "tabMute",
     "screenshot",
-    "streamStats",
+    "commentTs",
+    "chatRecap",
+    "chatGraph",
+    "roleChat",
     "quality",
+    "streamStats",
   ];
-  // 되감기·실시간 따라잡기·앞으로는 재생 버튼과 볼륨 사이가 기본이다(2026-11-24). 나머지는 오른쪽.
-  // ⚠ 위치를 한 번이라도 옮긴 사람(저장값이 있음)은 저장값을 그대로 쓴다. 저장값에 이 셋이 빠져 있으면
+  // 되감기·재생 속도·실시간 따라잡기·앞으로는 재생 버튼과 볼륨 사이가 기본이다(재생 속도는 2026-11-28).
+  // 나머지는 오른쪽.
+  // ⚠ 위치를 한 번이라도 옮긴 사람(저장값이 있음)은 저장값을 그대로 쓴다. 저장값에 이 넷이 빠져 있으면
   //   (그 버튼이 생기기 전 저장) 예전 기본(오른쪽·샵 뒤)을 써서 옮겨 둔 배치를 흐트러뜨리지 않는다.
   const PLAYER_BUTTON_SIDE_DEFAULT = {
     streamStats: "right",
     tabMute: "right",
     screenshot: "right",
-    speed: "right",
+    speed: "left",
     commentTs: "right",
     chatRecap: "right",
+    roleChat: "right",
+    chatGraph: "right",
     rewind: "left",
     forward: "left",
     sync: "left",
     quality: "right",
   };
-  const PLAYER_BUTTON_SEEK_KEYS = ["rewind", "sync", "forward"];
+  const PLAYER_BUTTON_DEFAULT_LEFT_KEYS = ["rewind", "speed", "sync", "forward"];
   // 우리 버튼을 '어떤 네이티브 버튼 뒤'에 끼울지 정하는 앵커(슬롯). 그룹별 허용 앵커 클래스.
   // "START" 는 그룹 맨 앞(첫 네이티브 앞). 좌측은 볼륨 뒤(=믹서/필터 뒤)를 기본 지점으로.
   // 오디오 믹서는 앵커에서 제외 → 믹서와 필터 '사이'에는 버튼을 놓을 수 없다(필터 뒤만 허용).
@@ -1098,6 +1105,7 @@
     tabMute: { grp: "right", after: "custom__shop-button" },
     screenshot: { grp: "right", after: "custom__shop-button" },
     rewind: { grp: "left", after: "pzp-playback-switch" },
+    speed: { grp: "left", after: "pzp-playback-switch" },
     forward: { grp: "left", after: "pzp-playback-switch" },
     sync: { grp: "left", after: "pzp-playback-switch" },
     quality: { grp: "right", after: "custom__shop-button" },
@@ -1153,10 +1161,10 @@
           ? v.side
           : v
         : null;
-    // 저장값이 있으면(위치를 옮긴 적 있음) 저장값에 없는 되감기·따라잡기·앞으로는 예전 기본(오른쪽).
+    // 저장값이 있으면(위치를 옮긴 적 있음) 저장값에 없는 되감기·재생 속도·따라잡기·앞으로는 예전 기본(오른쪽).
     const legacySeek = new Set();
     if (srcSide) {
-      for (const k of PLAYER_BUTTON_SEEK_KEYS) {
+      for (const k of PLAYER_BUTTON_DEFAULT_LEFT_KEYS) {
         if (srcSide[k] !== "left" && srcSide[k] !== "right") {
           side[k] = "right";
           legacySeek.add(k);
@@ -1172,6 +1180,9 @@
     //   실제 배치가 어긋나지 않게 한다(설정 UI 도 왼쪽 드롭을 막는다).
     side.commentTs = "right";
     side.chatRecap = "right";
+    // 방장·매니저·파트너 채팅과 채팅 활성도도 같은 방식으로 오른쪽 컨트롤에 만든다.
+    side.roleChat = "right";
+    side.chatGraph = "right";
     // slot: 각 key 가 붙는 네이티브 앵커 { grp, after }. 저장값 우선, 없거나 앵커가
     // 그룹 허용 목록 밖이면 기본으로 보정. grp 는 side 와 일치하도록 강제(정합성).
     const savedSlot = v && typeof v === "object" ? v.slot : null;
@@ -58803,14 +58814,17 @@ html.cheese-sidebar-resizing div#layout-body {
     speed: "cheese-speed-control",
     commentTs: "cheese-search-comment-timestamp-button",
     chatRecap: "cheese-chat-recap-button",
+    roleChat: "cheese-role-chat-button",
+    chatGraph: "cheese-chat-graph-button",
     tabMute: "cheese-tab-mute-button",
     screenshot: "cheese-screenshot-button",
     streamStats: "cheese-stream-stats-button",
     quality: "cheese-quality-button",
   };
   const PLAYER_COMPACT_HIDDEN_CLASS = "cheese-player-compact-hidden";
-  // 저장값이 없으면(눈 아이콘을 한 번도 안 건드림) 오른쪽 그룹에 놓인 내 버튼을 숨김
-  // 대상으로 본다(기본값). 아이콘을 한 번 누르면 그때부터 저장된 목록만 쓴다.
+  // 저장값이 없으면(눈 아이콘을 한 번도 안 건드림) 실시간 따라잡기를 뺀 내 버튼을 숨김 대상으로 본다
+  // (기본값, 2026-11-28 — 예전에는 오른쪽 그룹에 놓인 버튼만). 아이콘을 한 번 누르면 그때부터 저장된
+  // 목록만 쓴다. 오디오 믹서·비디오 필터는 기본 대상이 아니다.
   let playerCompactSaved = null;
   let playerCompactKeys = [];
   let playerCompactFrame = 0;
@@ -58825,8 +58839,7 @@ html.cheese-sidebar-resizing div#layout-body {
 
   function refreshPlayerCompactKeys() {
     playerCompactKeys =
-      playerCompactSaved ??
-      PLAYER_BUTTON_KEYS.filter((key) => playerButtonSide?.side?.[key] !== "left");
+      playerCompactSaved ?? PLAYER_BUTTON_KEYS.filter((key) => key !== "sync");
   }
 
   // 요소가 차지하는 가로 폭(바깥 여백 포함). 숨겨진(display:none) 요소는 0.

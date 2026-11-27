@@ -1,5 +1,7 @@
-// 플레이어 버튼 기본 위치: 되감기·실시간 따라잡기·앞으로는 재생 버튼과 볼륨 사이가 기본이다.
-// 위치를 한 번이라도 옮긴 사람(cheesePlayerButtonSide 저장값이 있음)은 저장값을 그대로 쓰고, 저장값에 이 셋이
+// 플레이어 버튼 기본 위치: 되감기·재생 속도·실시간 따라잡기·앞으로는 재생 버튼과 볼륨 사이가 기본이다
+// (재생 속도는 2026-11-28). 오른쪽(샵 뒤) 기본 순서는 탭 음소거·스크린샷·댓글 타임스탬프·내 채팅 기록·
+// 채팅 활성도·방장·매니저 채팅·화질 바꾸기·스트림 정보다.
+// 위치를 한 번이라도 옮긴 사람(cheesePlayerButtonSide 저장값이 있음)은 저장값을 그대로 쓰고, 저장값에 이 넷이
 // 빠져 있으면 예전 기본(오른쪽·샵 뒤)을 쓴다. content.js·settings.js·audioMixer.js 가 같은 기본을 쓰는지 본다.
 "use strict";
 const fs = require("fs");
@@ -32,8 +34,12 @@ const contentCode = [
 const ctx = {};
 vm.runInNewContext(contentCode, ctx);
 const fresh = ctx.normalize(null);
-check(["rewind", "sync", "forward"].every((k) => fresh.side[k] === "left" && fresh.slot[k].after === "pzp-playback-switch") &&
-  fresh.order.left.join() === "rewind,sync,forward", `처음 쓰는 사람: 되감기·따라잡기·앞으로는 재생 뒤(왼쪽) ${JSON.stringify(fresh.order)}`);
+const LEFT_DEFAULT = "rewind,speed,sync,forward";
+const RIGHT_DEFAULT = "tabMute,screenshot,commentTs,chatRecap,chatGraph,roleChat,quality,streamStats";
+check(LEFT_DEFAULT.split(",").every((k) => fresh.side[k] === "left" && fresh.slot[k].after === "pzp-playback-switch") &&
+  fresh.order.left.join() === LEFT_DEFAULT, `처음 쓰는 사람: 되감기·재생 속도·따라잡기·앞으로는 재생 뒤(왼쪽) ${JSON.stringify(fresh.order)}`);
+check(fresh.order.right.join() === RIGHT_DEFAULT && RIGHT_DEFAULT.split(",").every((k) => fresh.slot[k].after === "custom__shop-button"),
+  "오른쪽 기본 순서(샵 뒤)");
 check(fresh.side.streamStats === "right" && fresh.slot.streamStats.after === "custom__shop-button", "나머지 버튼은 그대로 오른쪽 샵 뒤");
 
 // 옮긴 적 있는 사람: 설정이 저장하는 꼴(side·order·slot 전부)
@@ -50,7 +56,7 @@ check(["rewind", "sync", "forward"].every((k) => kept.side[k] === "right") && ke
 const savedLeft = { side: { rewind: "left", forward: "left", sync: "left" }, slot: { rewind: { grp: "left", after: "live_time" }, forward: { grp: "left", after: "live_time" }, sync: { grp: "left", after: "live_time" } }, order: { left: ["forward", "sync", "rewind"], right: [] } };
 const keptLeft = ctx.normalize(savedLeft);
 check(keptLeft.slot.rewind.after === "live_time" && keptLeft.order.left.join() === "forward,sync,rewind", "왼쪽 다른 자리로 옮긴 것도 그대로");
-// 따라잡기가 생기기 전 저장값(구형 seek 하나): 셋 다 예전 기본(오른쪽·샵 뒤)
+// 따라잡기가 생기기 전 저장값(구형 seek 하나): 빠진 버튼은 예전 기본(오른쪽·샵 뒤)
 const old = ctx.normalize({ side: { seek: "right", streamStats: "left" } });
 check(["rewind", "sync", "forward"].every((k) => old.side[k] === "right" && old.slot[k].after === "custom__shop-button") && old.side.streamStats === "left",
   "저장값에 빠진 버튼은 예전 기본(오른쪽 샵 뒤)이라 옮겨 둔 배치를 흐트러뜨리지 않는다");
@@ -59,6 +65,7 @@ check(["rewind", "sync", "forward"].every((k) => old.side[k] === "right" && old.
 const S = read("src/settings.js");
 const settingsCode = [
   sliceFrom(S, "  const PLAYER_BTN_KEYS = [", "];"),
+  sliceFrom(S, "  const RIGHT_ONLY_BUTTON_KEYS = [", "];"),
   sliceFrom(S, "  const PLAYER_BTN_NATIVE = {", "\n  };"),
   sliceFrom(S, "    function nativeClasses(grp) {", "\n    }\n"),
   sliceFrom(S, "    function migrateSeek(v) {", "\n    }\n"),
@@ -69,8 +76,8 @@ const settingsCode = [
 const sctx = {};
 vm.runInNewContext(settingsCode, sctx);
 const sFresh = sctx.toState(null);
-check(sFresh.order.left.join() === "rewind,sync,forward" && ["rewind", "sync", "forward"].every((k) => sFresh.slot[k].after === "pzp-playback-switch"),
-  "설정 화면 기본·위치 초기화도 재생 뒤");
+check(sFresh.order.left.join() === LEFT_DEFAULT && LEFT_DEFAULT.split(",").every((k) => sFresh.slot[k].after === "pzp-playback-switch") &&
+  sFresh.order.right.join() === RIGHT_DEFAULT, "설정 화면 기본·위치 초기화도 같다");
 const sKept = sctx.toState(savedRight);
 check(["rewind", "sync", "forward"].every((k) => sKept.slot[k].grp === "right") && sKept.slot.rewind.after === "pzp-pip-button", "설정 화면도 저장값을 그대로 보인다");
 const sOld = sctx.toState({ side: { seek: "right" } });
@@ -79,7 +86,9 @@ check(["rewind", "sync", "forward"].every((k) => sOld.slot[k].grp === "right" &&
 // audioMixer.js 첫 그리기 기본
 const A = read("src/audioMixer.js");
 const pbs = sliceFrom(A, "  const playerButtonSide = {", "\n  };");
-check(/rewind: "left"/.test(pbs) && /left: \["rewind", "sync", "forward"\]/.test(pbs) && /sync: \{ grp: "left", after: "pzp-playback-switch" \}/.test(pbs),
+const pbsVal = vm.runInNewContext(`(${pbs.replace(/^\s*const playerButtonSide = /, "").replace(/;\s*$/, "")})`);
+check(pbsVal.order.left.join() === LEFT_DEFAULT && pbsVal.order.right.join() === RIGHT_DEFAULT &&
+  LEFT_DEFAULT.split(",").every((k) => pbsVal.side[k] === "left" && pbsVal.slot[k].after === "pzp-playback-switch"),
   "audioMixer.js 첫 그리기 기본도 같다");
 // 화질 바꾸기 버튼 위치를 바꿔도 클립 버튼 앞에 고정됐다: audioMixer.js 목록에 quality 가 없어 설정이 보낸
 // 좌우·순서·자리를 버렸다. 세 파일의 버튼 목록이 같아야 한다.
@@ -87,6 +96,16 @@ const keysOf = (src, start) => JSON.stringify(vm.runInNewContext(`(${sliceFrom(s
 const contentKeys = keysOf(C, "  const PLAYER_BUTTON_KEYS = [");
 check(keysOf(A, "  const PLAYER_BTN_KEYS = [") === contentKeys, `audioMixer.js 버튼 목록이 content.js 와 같다(화질 바꾸기 포함) ${contentKeys}`);
 check(keysOf(S, "  const PLAYER_BTN_KEYS = [") === contentKeys, "settings.js 버튼 목록도 같다");
+// 채팅 활성도·방장·매니저 채팅 버튼은 위치 설정·좁을 때 숨김을 받지 못했다(버튼 목록에 없었다).
+const pbsKeys = sliceFrom(A, "  const playerButtonSide = {", "\n  };");
+check(["roleChat", "chatGraph"].every((k) => JSON.parse(contentKeys).includes(k) && new RegExp(`${k}: \\{ grp: "right"`).test(pbsKeys) &&
+  new RegExp(`${k}: \\[`).test(sliceFrom(A, "  const PLAYER_BTN_KEY_CLASSES = {", "\n  };")) &&
+  new RegExp(`${k}: "cheese-`).test(sliceFrom(C, "  const PLAYER_COMPACT_BUTTON_CLASSES = {", "\n  };"))),
+  "채팅 활성도·방장·매니저 채팅도 위치 설정(기본 자리·옮길 클래스)과 좁을 때 숨김 목록에 있다");
+const rightOnly = vm.runInNewContext(`(${sliceFrom(S, "  const RIGHT_ONLY_BUTTON_KEYS = [", "];").replace(/^.*?=\s*/s, "").replace(/;$/, "")})`);
+const forced = ctx.normalize({ side: { roleChat: "left", chatGraph: "left" } });
+check(["roleChat", "chatGraph"].every((k) => rightOnly.includes(k) && forced.side[k] === "right"),
+  "두 버튼은 오른쪽 전용이다(저장값이 왼쪽이어도 오른쪽, 설정 화면도 왼쪽 드롭을 막는다)");
 
 console.log(failed ? `\n${failed}개 실패` : "\n전부 통과");
 process.exit(failed ? 1 : 0);
