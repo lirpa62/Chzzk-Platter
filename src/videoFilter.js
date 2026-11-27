@@ -86,6 +86,8 @@
   // '기본 켜짐'에서 이번 페이지 동안 직접 껐는지. 저장하지 않는다 — 다음 방문에는
   // 다시 켜진 채로 시작하는 게 '기본값'이라는 말에 맞다.
   let videoFilterDefaultOffThisPage = false;
+  // 하드웨어 가속 안내(전역, 설정·토스트 '그만 보기'로 끈다). maybeShowHwNotice 참고.
+  let videoFilterHwNotice = true;
   // content.js 로부터 플래그를 한 번이라도 받았는지. 받기 전까지 재요청한다.
   let featureFlagsReceived = false;
 
@@ -103,6 +105,7 @@
     featureFlags.videoFilter = e.data.flags?.videoFilter === true;
     videoFilterAlwaysOn = e.data.videoFilterAlwaysOn === true;
     videoFilterDefaultOn = e.data.videoFilterDefaultOn === true;
+    videoFilterHwNotice = e.data.videoFilterHwNotice !== false;
     globalDefaultMode =
       e.data.videoFilterGlobalDefaultMode === "channel" ? "channel" : "global";
     if (typeof tick === "function") tick();
@@ -147,7 +150,11 @@
   const SHARPEN_HEAVY_THRESHOLD = 30;
   const TOAST_ID = "cheese-vf-toast";
   const TOAST_DURATION_MS = 3500; // 프리셋 선택 시 짧게만 안내
-  const SETTINGS_URL = "chrome://settings/system";
+  const TOAST_ACCEL_OFF_DURATION_MS = 7000; // 가속 꺼짐이 확인되면 읽을 시간을 더 준다
+  // Firefox 는 설정 > 일반 > 성능의 '가능하면 하드웨어 가속 사용'이다.
+  const SETTINGS_URL = /firefox/i.test(navigator.userAgent || "")
+    ? "about:preferences#general"
+    : "chrome://settings/system";
   // 선명도 자동 조절(전역 설정, localStorage). 미설정 환경은 성능 보호를 위해 기본 ON.
   const AUTO_SHARPEN_KEY = "cheeseVideoFilter.autoSharpen";
   // 프레임 드롭 감지 파라미터. 화면 rAF 주기는 모니터 주사율·채팅 렌더링에도 영향을
@@ -807,21 +814,194 @@
     return result;
   }
 
-  // ── 하드웨어 가속 안내 토스트 ───────────────────────────────────────────────
-  // 사용자가 선명도 높은 프리셋을 직접 선택할 때만 짧게 1회 띄운다(applyPreset).
-  function showHwToast() {
+  // ── 하드웨어 가속 안내 ─────────────────────────────────────────────────────
+  // 가속이 꺼진 브라우저는 필터를 매 프레임 CPU 로 합성해 프레임이 크게 떨어진다(가속 끔 +
+  // 필터 켬에서 드랍 52~69%). 예전에는 선명한 프리셋을 직접 고를 때만 안내해, 버튼·단축키로
+  // 켠 필터(처음 기본 '화질 향상')가 원인인 줄 알 수 없었다.
+  // - 가속 꺼짐(false): 보정이 걸린 필터가 켜질 때·프리셋을 고를 때마다 안내한다.
+  // - 판정 불가(null): 선명도가 높을 때만 안내한다(가속이 켜져 있을 수도 있어 헛 안내를 줄인다).
+  // - 가속 켜짐(true)이면 안내하지 않는다. 페이지 진입 자동 켜기는 이 탭에서 한 번만.
+  let hwNoticeAutoShown = false;
+  function maybeShowHwNotice({ auto = false } = {}) {
+    if (!videoFilterHwNotice) return;
+    if (!state.enabled || !hasEffectiveFilter()) return;
+    const gpu = isGpuAccelerated();
+    if (gpu === true) return;
+    // 확인 카드에서 '그대로 켜기'를 고른 탭은 이미 알고 켠 것이라 다시 띄우지 않는다.
+    if (gpu === false && accelContinuedThisTab) return;
+    if (gpu === null && state.filters.sharpness < SHARPEN_HEAVY_THRESHOLD) return;
+    if (auto) {
+      if (hwNoticeAutoShown) return;
+      hwNoticeAutoShown = true;
+    }
+    showHwToast(gpu === false);
+  }
+
+  // ── 가속 꺼짐 확인 카드 ─────────────────────────────────────────────────────
+  // 가속이 꺼진 것이 확실하면(isGpuAccelerated false) 직접 켤 때 필터를 바로 켜지 않고 먼저 묻는다.
+  // 켠 뒤에 뜨는 안내만으로는, 단축키를 잘못 눌러 켜진 필터가 끊김의 원인인 줄 알기 어려웠다.
+  // - 판정 불가(null)면 묻지 않는다(가속이 켜진 사람까지 막을 수 있다). 켠 뒤 안내만 한다.
+  // - 자동 켜기(항상 켜기·방문 시 켜기)는 묻지 않는다(탭에서 한 번 안내).
+  // - '그대로 켜기'를 고르면 이 탭에서는 다시 묻지 않는다. '다음부터 묻지 않고 켜기'면 설정을 끈다.
+  // - 가속 설정은 바꾼 뒤 브라우저를 다시 시작해야 적용된다(문구에 적는다).
+  const ACCEL_CONFIRM_ID = "cheese-vf-accel-confirm";
+  const IS_FIREFOX = /firefox/i.test(navigator.userAgent || "");
+  let accelContinuedThisTab = false;
+  let accelConfirmCleanup = null;
+
+  function filtersHaveEffect(filters) {
+    const prev = state.filters;
+    state.filters = filters;
+    try {
+      return hasEffectiveFilter();
+    } finally {
+      state.filters = prev;
+    }
+  }
+
+  function needsAccelConfirm(filters = state.filters) {
+    if (!videoFilterHwNotice || accelContinuedThisTab) return false;
+    if (!filtersHaveEffect(filters)) return false; // '원본'처럼 보정이 없으면 부담도 없다
+    return isGpuAccelerated() === false;
+  }
+
+  function isAccelConfirmOpen() {
+    return Boolean(document.getElementById(ACCEL_CONFIRM_ID));
+  }
+
+  function closeAccelConfirm() {
+    accelConfirmCleanup?.();
+    accelConfirmCleanup = null;
+    document.getElementById(ACCEL_CONFIRM_ID)?.remove();
+    releaseControlsVisible("vfaccel");
+  }
+
+  // 필터를 켜는 동작(run)을 가속 확인 뒤로 미룬다. 바로 실행했으면 true.
+  function runAfterAccelConfirm(run, filters = state.filters) {
+    if (!needsAccelConfirm(filters)) {
+      run();
+      return true;
+    }
+    showAccelConfirm(run);
+    return false;
+  }
+
+  function showAccelConfirm(onContinue) {
+    closeAccelConfirm();
+    document.getElementById(TOAST_ID)?.remove();
+    const button = document.querySelector(`.${BUTTON_CLASS}`);
+    const root = getPanelRoot(button) || findPlayer();
+    if (!root) {
+      onContinue();
+      return;
+    }
+    if (getComputedStyle(root).position === "static") {
+      root.style.position = "relative";
+    }
+    const card = document.createElement("div");
+    card.id = ACCEL_CONFIRM_ID;
+    card.className = "cheese-vf-accel-confirm";
+    card.setAttribute("role", "alertdialog");
+    card.setAttribute("aria-label", "하드웨어 가속이 꺼져 있어요");
+    const openLabel = IS_FIREFOX ? "주소 복사" : "가속 설정 열기";
+    card.innerHTML = `
+      <strong class="cheese-vf-accel-title">하드웨어 가속이 꺼져 있어요</strong>
+      <p class="cheese-vf-accel-desc">가속이 꺼진 브라우저에서 비디오 필터를 켜면 영상이 끊길 수 있어요.</p>
+      <p class="cheese-vf-accel-desc">브라우저 설정에서 <b>그래픽(하드웨어) 가속</b>을 켜고 <b>브라우저를 다시 시작</b>하면 끊김 없이 쓸 수 있어요.</p>
+      <code class="cheese-vf-accel-url">${SETTINGS_URL}</code>
+      <label class="cheese-vf-accel-remember"><input type="checkbox" data-vf-accel-remember> 다음부터 묻지 않고 켜기</label>
+      <div class="cheese-vf-accel-actions">
+        <button type="button" data-vf-accel-cancel>취소</button>
+        <button type="button" data-vf-accel-continue>그대로 켜기</button>
+        <button type="button" class="is-primary" data-vf-accel-open>${openLabel}</button>
+      </div>`;
+    root.appendChild(card);
+    keepControlsVisible(root, "vfaccel");
+    card.style.left = `${PANEL_RIGHT_PX}px`;
+    card.style.bottom = `${PANEL_BOTTOM_PX}px`;
+
+    card.querySelector("[data-vf-accel-cancel]").addEventListener("click", () => {
+      closeAccelConfirm();
+    });
+    card.querySelector("[data-vf-accel-continue]").addEventListener("click", () => {
+      accelContinuedThisTab = true;
+      if (card.querySelector("[data-vf-accel-remember]")?.checked) {
+        videoFilterHwNotice = false;
+        window.postMessage(
+          { source: "cheese-video-filter", type: "save-hw-notice", enabled: false },
+          BRIDGE_ORIGIN,
+        );
+      }
+      closeAccelConfirm();
+      onContinue();
+    });
+    card.querySelector("[data-vf-accel-open]").addEventListener("click", (e) => {
+      const btn = e.currentTarget;
+      if (IS_FIREFOX) {
+        // Firefox 확장은 about: 설정 페이지를 열 수 없다.
+        copyText(SETTINGS_URL);
+        btn.textContent = "복사됨! 주소창에 붙여 넣어 주세요";
+        return;
+      }
+      window.postMessage(
+        { source: "cheese-video-filter", type: "open-hw-settings" },
+        BRIDGE_ORIGIN,
+      );
+      btn.textContent = "여는 중…";
+    });
+    // 배경이 설정 탭을 열었는지 알려 준다. 못 열면 주소를 복사한다.
+    const onOpened = (e) => {
+      if (e.source !== window || e.data?.source !== "cheese-video-filter-content") return;
+      if (e.data.type !== "hw-settings-opened") return;
+      const btn = card.querySelector("[data-vf-accel-open]");
+      if (e.data.ok) {
+        closeAccelConfirm();
+        showPresetOsd("가속을 켠 뒤 브라우저를 다시 시작해 주세요", 4000);
+      } else if (btn) {
+        copyText(SETTINGS_URL);
+        btn.textContent = "복사됨! 주소창에 붙여 넣어 주세요";
+      }
+    };
+    // Esc·카드 밖 누르기 = 취소. 필터 버튼을 다시 누르면 handleButtonClick 이 닫는다.
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeAccelConfirm();
+    };
+    const onDown = (e) => {
+      if (card.contains(e.target)) return;
+      if (e.target?.closest?.(`.${BUTTON_CLASS}`)) return;
+      closeAccelConfirm();
+    };
+    window.addEventListener("message", onOpened);
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown, true);
+    accelConfirmCleanup = () => {
+      window.removeEventListener("message", onOpened);
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onDown, true);
+    };
+  }
+
+  function showHwToast(accelOff = false) {
     document.getElementById(TOAST_ID)?.remove();
     const toast = document.createElement("div");
     toast.id = TOAST_ID;
     toast.className = "cheese-vf-toast";
     toast.setAttribute("role", "status");
+    const title = accelOff ? "하드웨어 가속이 꺼져 있어요" : "선명도가 높은 필터예요";
+    const desc = accelOff
+      ? "비디오 필터가 켜져 있으면 영상이 끊길 수 있어요. 브라우저 설정에서 하드웨어 가속을 켜 주세요."
+      : "영상이 버벅이면 브라우저 하드웨어 가속을 켜 주세요.";
     toast.innerHTML = `
       <div class="cheese-vf-toast-body">
-        <strong>선명도가 높은 필터예요</strong>
-        <span>영상이 버벅이면 브라우저 하드웨어 가속을 켜 주세요.<br><code>${SETTINGS_URL}</code></span>
+        <strong>${title}</strong>
+        <span>${desc}<br><code>${SETTINGS_URL}</code></span>
       </div>
       <div class="cheese-vf-toast-actions">
         <button type="button" data-vf-toast-copy>주소 복사</button>
+        <button type="button" data-vf-toast-mute title="설정 > 비디오 필터에서 다시 켤 수 있어요">그만 보기</button>
         <button type="button" data-vf-toast-close aria-label="닫기">✕</button>
       </div>`;
     const root = findPlayer() || document.body;
@@ -841,7 +1021,20 @@
         btn.textContent = "복사됨!";
         setTimeout(remove, 800);
       });
-    window.setTimeout(remove, TOAST_DURATION_MS);
+    toast
+      .querySelector("[data-vf-toast-mute]")
+      ?.addEventListener("click", () => {
+        videoFilterHwNotice = false;
+        window.postMessage(
+          { source: "cheese-video-filter", type: "save-hw-notice", enabled: false },
+          BRIDGE_ORIGIN,
+        );
+        remove();
+      });
+    window.setTimeout(
+      remove,
+      accelOff ? TOAST_ACCEL_OFF_DURATION_MS : TOAST_DURATION_MS,
+    );
   }
 
   function copyText(text) {
@@ -1121,6 +1314,7 @@
     if (state.enabled) return; // 이미 켜짐
     if (!findVideo()) return; // video 준비 전이면 다음 기회
     setEnabled(true);
+    maybeShowHwNotice({ auto: true });
   }
 
   // ── 프리셋 적용/dirty 관리 ─────────────────────────────────────────────────
@@ -1131,6 +1325,11 @@
   function applyPreset(key, userSelected = false) {
     const p = PRESETS[key];
     if (!p) return;
+    // 꺼진 필터를 프리셋으로 켜는 것도 켜기다(가속 확인).
+    if (userSelected && !state.enabled && needsAccelConfirm(presetSnapshot(p))) {
+      showAccelConfirm(() => applyPreset(key, userSelected));
+      return;
+    }
     ensureFilterEnabled();
     state.preset = key;
     state.filters = presetSnapshot(p);
@@ -1142,16 +1341,8 @@
     applyState();
     saveState();
     syncUI();
-    // 사용자가 직접 고른 프리셋이 선명도 높은 설정이면 하드웨어 가속 안내를 1회 띄운다.
-    // 단, WebGL 렌더러로 가속이 '이미 켜져 있음'이 확인되면 불필요하므로 생략한다.
-    // (가속 꺼짐이거나 판정 불가일 때만 안내 — 가속 켜진 사용자에게 헛 안내 방지.)
-    if (
-      userSelected &&
-      state.filters.sharpness >= SHARPEN_HEAVY_THRESHOLD &&
-      isGpuAccelerated() !== true
-    ) {
-      showHwToast();
-    }
+    // 사용자가 직접 고른 프리셋이면 하드웨어 가속 안내 조건을 본다(maybeShowHwNotice).
+    if (userSelected) maybeShowHwNotice();
   }
 
   function resetToBasePreset() {
@@ -1393,6 +1584,18 @@
     dirtyFromKey = "";
     saveState({ forcePresets: true }); // 커스텀 빠른 저장 → 반드시 저장
     refreshPanelContent();
+  }
+
+  // 꺼진 필터를 커스텀 프리셋으로 켤 때도 가속 확인을 거친다(패널·휠).
+  function applyCustomPresetConfirmed(id) {
+    const saved = normalizeCustomPresets(state.customPresets).find(
+      (p) => p.id === id,
+    );
+    if (saved && !state.enabled && needsAccelConfirm(cloneFilters(saved.filters))) {
+      showAccelConfirm(() => applyCustomPreset(id));
+      return;
+    }
+    applyCustomPreset(id);
   }
 
   function applyCustomPreset(id, options = {}) {
@@ -1897,7 +2100,15 @@
       setEnabled(false);
       return;
     }
-    setEnabled(true);
+    // 가속 확인 카드가 떠 있을 때 다시 누르면(Shift+V 포함) 켜지 않고 닫는다.
+    if (isAccelConfirmOpen()) {
+      closeAccelConfirm();
+      return;
+    }
+    runAfterAccelConfirm(() => {
+      setEnabled(true);
+      maybeShowHwNotice(); // 버튼·Shift+V 로 켤 때
+    });
   }
 
   function openPanel() {
@@ -2556,15 +2767,25 @@
         // '기본 켜짐'(항상 켜기 아님)에서는 이번 페이지 동안만 기억하고, 저장되는
         // 채널 제외(userDisabled)는 건드리지 않는다 — 설정의 '항상 켜기 제외 채널'
         // 목록에 쌓이면 나중에 '항상 켜기'로 바꿨을 때 그 채널만 안 켜진다.
-        if (videoFilterDefaultOn && !videoFilterAlwaysOn) {
-          videoFilterDefaultOffThisPage = !t.checked;
-          setEnabled(t.checked);
+        const applyPower = (on) => {
+          if (videoFilterDefaultOn && !videoFilterAlwaysOn) {
+            videoFilterDefaultOffThisPage = !on;
+            setEnabled(on);
+            if (on) maybeShowHwNotice();
+            return;
+          }
+          // 사용자가 직접 끄면 이 채널은 '항상 켜기'에서 opt-out(다시 안 켜짐).
+          // 다시 켜면 opt-out 해제. setEnabled가 saveState로 함께 저장한다.
+          state.userDisabled = !on;
+          setEnabled(on);
+          if (on) maybeShowHwNotice();
+        };
+        if (t.checked && needsAccelConfirm()) {
+          t.checked = false; // 확인 전까지는 꺼진 채로 둔다
+          showAccelConfirm(() => applyPower(true));
           return;
         }
-        // 사용자가 직접 끄면 이 채널은 '항상 켜기'에서 opt-out(다시 안 켜짐).
-        // 다시 켜면 opt-out 해제. setEnabled가 saveState로 함께 저장한다.
-        state.userDisabled = !t.checked;
-        setEnabled(t.checked);
+        applyPower(t.checked);
       } else if (t.dataset.action === "auto-sharpen-toggle") {
         setAutoSharpen(t.checked);
       }
@@ -2626,7 +2847,7 @@
       return true;
     }
     if (action === "custom-apply" && id) {
-      applyCustomPreset(id);
+      applyCustomPresetConfirmed(id);
       return true;
     }
     if (action === "custom-edit" && id) {
@@ -2921,6 +3142,17 @@
           list.length
       ];
     if (!next) return;
+    if (!state.enabled) {
+      const filters = next.custom
+        ? cloneFilters(
+            normalizeCustomPresets(state.customPresets).find((p) => p.id === next.key)?.filters,
+          )
+        : presetSnapshot(PRESETS[next.key]);
+      if (needsAccelConfirm(filters)) {
+        showAccelConfirm(() => cyclePreset(direction));
+        return;
+      }
+    }
     if (next.custom) applyCustomPreset(next.key);
     else applyPreset(next.key);
     showPresetOsd(next.label);

@@ -66,6 +66,7 @@
     ["[data-mixer-auto-enable]", "[data-mixer-exclude-item]"],
     ["[data-mixer-global-default-enabled]", "[data-mixer-global-default-mode]"],
     ["[data-mixer-global-gain-default-enabled]", "[data-mixer-global-gain-default-mode]"],
+    ['[data-feature="videoFilter"]', "[data-video-filter-hw-notice]"],
     ["[data-video-filter-auto-enable]", "[data-video-filter-exclude-item]"],
     ["[data-video-filter-global-default-enabled]", "[data-video-filter-global-default-mode]"],
     // 다른 탭 알림은 토스트를 끄면 애초에 뜰 곳이 없다 → 부모가 꺼지면 잠근다.

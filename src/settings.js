@@ -388,6 +388,7 @@
     "cheeseSyncCooldownCustom",
     "cheeseVideoFilterAlwaysOn",
     "cheeseVideoFilterDefaultOn",
+    "cheeseVideoFilterHwNotice",
     "cheeseVideoFilter.autoSharpen",
     "cheeseVideoFilterGlobalDefaultMode",
     "cheeseVodAutoplayOff",
@@ -4351,6 +4352,39 @@
   loadMaxQuality();
   loadMaxQualityTarget();
   loadMaxQualityRespect();
+
+  // ── 비디오 필터 하드웨어 가속 안내(전역). false 로 저장돼 있을 때만 끈다 ───────
+  // 플레이어 토스트의 '그만 보기'도 같은 키를 false 로 쓴다(content.js save-hw-notice).
+  const VIDEO_FILTER_HW_NOTICE_KEY = "cheeseVideoFilterHwNotice";
+  const videoFilterHwNoticeInput = document.querySelector(
+    "[data-video-filter-hw-notice]",
+  );
+  async function loadVideoFilterHwNotice() {
+    let on = true;
+    try {
+      const data = await cachedStorageGet(VIDEO_FILTER_HW_NOTICE_KEY);
+      on = data?.[VIDEO_FILTER_HW_NOTICE_KEY] !== false;
+    } catch {}
+    if (videoFilterHwNoticeInput) videoFilterHwNoticeInput.checked = on;
+  }
+  videoFilterHwNoticeInput?.addEventListener("change", () => {
+    try {
+      cachedStorageSet({
+        [VIDEO_FILTER_HW_NOTICE_KEY]: videoFilterHwNoticeInput.checked,
+      });
+    } catch {}
+  });
+  loadVideoFilterHwNotice();
+  // 설정 창을 연 채 플레이어에서 '그만 보기'를 눌러도 스위치가 따라간다.
+  try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[VIDEO_FILTER_HW_NOTICE_KEY]) return;
+      if (videoFilterHwNoticeInput) {
+        videoFilterHwNoticeInput.checked =
+          changes[VIDEO_FILTER_HW_NOTICE_KEY].newValue !== false;
+      }
+    });
+  } catch {}
 
   // ── 라이브 되감기 바 표시(전역, 기본 OFF) ─────────────────────────────────
   const LIVE_SEEK_BAR_KEY = "cheeseLiveSeekBar";
@@ -11642,7 +11676,8 @@
       return CheeseChatHighlight.normalizeConfig(value);
     }
     if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly" ||
-        key === "cheeseMultiviewKeepMainOnSwap" || key === "cheeseSidebarScheduleHighlight") {
+        key === "cheeseMultiviewKeepMainOnSwap" || key === "cheeseSidebarScheduleHighlight" ||
+        key === "cheeseVideoFilterHwNotice") {
       return typeof value === "boolean" ? value : undefined;
     }
     if (key === "cheeseFeatureUserSet") {

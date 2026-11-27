@@ -13,6 +13,9 @@
   const ENABLED_KEY = "cheeseClipVideoFilterEnabled";
   const ALWAYS_ON_KEY = "cheeseClipVideoFilterAlwaysOn";
   const SELECTED_PRESET_KEY = "cheeseClipVideoFilterPreset";
+  // 플레이어 비디오 필터와 같은 '하드웨어 가속 안내' 설정(false=끔).
+  const HW_NOTICE_KEY = "cheeseVideoFilterHwNotice";
+  const ACCEL_CONFIRM_ID = "cheese-clip-vf-accel-confirm";
   const BUTTON_CLASS = "cheese-clip-video-filter-button";
   const SLOT_CLASS = "cheese-clip-video-filter-slot";
   const STACK_CLASS = "cheese-clip-media-tool-stack";
@@ -195,6 +198,9 @@
   let alwaysOn = false;
   let enabled = false;
   let autoEnableSuppressed = false;
+  let hwNotice = true;
+  let accelContinued = false; // 이 프레임에서 '그대로 켜기'를 골랐다
+  let accelConfirmCleanup = null;
   let selectedPreset = "beginner";
   let presetLabel = "화질 향상";
   let filters = normalizeFilters(BUILT_IN_PRESETS.beginner.filters);
@@ -343,6 +349,7 @@
       hidden.videoFilter === true;
     featureEnabled = data?.[ENABLED_KEY] === true; // 미설정=기본 OFF
     alwaysOn = data?.[ALWAYS_ON_KEY] === true;
+    hwNotice = data?.[HW_NOTICE_KEY] !== false;
     presetOptions = buildPresetOptions(data);
     const preset = resolveSelectedPreset(data);
     selectedPreset = preset.key;
@@ -370,6 +377,7 @@
           ENABLED_KEY,
           ALWAYS_ON_KEY,
           SELECTED_PRESET_KEY,
+          HW_NOTICE_KEY,
         ]),
       );
     } catch {
@@ -827,6 +835,7 @@
   }
 
   function removeButton() {
+    closeAccelConfirm();
     anchorResizeObserver?.disconnect();
     anchorToolTop?.removeAttribute("data-cheese-clip-video-filter-toolbar");
     const stack = slot?.closest(`.${STACK_CLASS}`);
@@ -848,12 +857,162 @@
       disableFilter();
       return;
     }
+    // 확인 카드가 떠 있을 때 다시 누르면 켜지 않고 닫는다.
+    if (document.getElementById(ACCEL_CONFIRM_ID)) {
+      closeAccelConfirm();
+      return;
+    }
+    const video = findActiveVideo();
+    if (!(video instanceof HTMLVideoElement)) return;
+    if (needsAccelConfirm()) {
+      showAccelConfirm(enableNow);
+      return;
+    }
+    enableNow();
+  }
+
+  function enableNow() {
     const video = findActiveVideo();
     if (!(video instanceof HTMLVideoElement)) return;
     autoEnableSuppressed = false;
     enabled = true;
     applyFilter(video);
     updateButton();
+  }
+
+  // ── 가속 꺼짐 확인 카드 ─────────────────────────────────────────────────────
+  // 플레이어 비디오 필터(videoFilter.js showAccelConfirm)와 같은 규칙이다. 가속이 꺼진 것이 확실할
+  // 때만(WebGL 렌더러가 소프트웨어이거나 WebGL 이 없음) 버튼으로 켜기 전에 묻는다. 판정 불가·
+  // '항상 켜기'(자동)·보정 없는 프리셋('원본')은 묻지 않는다. 이 프레임은 콘텐츠 스크립트라
+  // 저장소·배경에 바로 닿는다.
+  let gpuAcceleratedCache; // undefined=미조회
+  function isGpuAccelerated() {
+    if (gpuAcceleratedCache !== undefined) return gpuAcceleratedCache;
+    let result = null;
+    try {
+      const canvas = document.createElement("canvas");
+      const gl =
+        canvas.getContext("webgl") || canvas.getContext("experimental-webgl");
+      if (gl) {
+        const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+        const renderer = dbg
+          ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "")
+          : "";
+        if (renderer) {
+          result =
+            !/swiftshader|llvmpipe|software|basic render|microsoft basic/i.test(
+              renderer,
+            );
+        }
+        gl.getExtension("WEBGL_lose_context")?.loseContext?.();
+      } else {
+        result = false;
+      }
+    } catch {
+      result = null;
+    }
+    gpuAcceleratedCache = result;
+    return result;
+  }
+
+  function filtersHaveEffect() {
+    return (
+      round3(filters.brightness * filters.exposure) !== 1 ||
+      round3(filters.contrast) !== 1 ||
+      round3(filters.saturation) !== 1 ||
+      needsSvgFilter()
+    );
+  }
+
+  function needsAccelConfirm() {
+    if (!hwNotice || accelContinued) return false;
+    if (!filtersHaveEffect()) return false;
+    return isGpuAccelerated() === false;
+  }
+
+  function closeAccelConfirm() {
+    accelConfirmCleanup?.();
+    accelConfirmCleanup = null;
+    document.getElementById(ACCEL_CONFIRM_ID)?.remove();
+  }
+
+  function showAccelConfirm(onContinue) {
+    closeAccelConfirm();
+    const isFirefox = /firefox/i.test(navigator.userAgent || "");
+    const url = isFirefox ? "about:preferences#general" : "chrome://settings/system";
+    const card = document.createElement("div");
+    card.id = ACCEL_CONFIRM_ID;
+    card.className = "cheese-clip-vf-accel-confirm";
+    card.setAttribute("role", "alertdialog");
+    card.setAttribute("aria-label", "하드웨어 가속이 꺼져 있어요");
+    card.innerHTML = `
+      <strong class="cheese-clip-vf-accel-title">하드웨어 가속이 꺼져 있어요</strong>
+      <p class="cheese-clip-vf-accel-desc">가속이 꺼진 브라우저에서 비디오 필터를 켜면 영상이 끊길 수 있어요.</p>
+      <p class="cheese-clip-vf-accel-desc">브라우저 설정에서 <b>그래픽(하드웨어) 가속</b>을 켜고 <b>브라우저를 다시 시작</b>하면 끊김 없이 쓸 수 있어요.</p>
+      <code class="cheese-clip-vf-accel-url"></code>
+      <label class="cheese-clip-vf-accel-remember"><input type="checkbox" data-accel-remember> 다음부터 묻지 않고 켜기</label>
+      <div class="cheese-clip-vf-accel-actions">
+        <button type="button" data-accel-cancel>취소</button>
+        <button type="button" data-accel-continue>그대로 켜기</button>
+        <button type="button" class="is-primary" data-accel-open></button>
+      </div>`;
+    card.querySelector(".cheese-clip-vf-accel-url").textContent = url;
+    const openBtn = card.querySelector("[data-accel-open]");
+    openBtn.textContent = isFirefox ? "주소 복사" : "가속 설정 열기";
+    document.body.appendChild(card);
+
+    const copied = () => {
+      try {
+        void navigator.clipboard?.writeText(url);
+      } catch {}
+      openBtn.textContent = "복사됨! 주소창에 붙여 넣어 주세요";
+    };
+    card.querySelector("[data-accel-cancel]").addEventListener("click", closeAccelConfirm);
+    card.querySelector("[data-accel-continue]").addEventListener("click", () => {
+      accelContinued = true;
+      if (card.querySelector("[data-accel-remember]")?.checked) {
+        hwNotice = false;
+        try {
+          void chrome.storage.local.set({ [HW_NOTICE_KEY]: false });
+        } catch {}
+      }
+      closeAccelConfirm();
+      onContinue();
+    });
+    openBtn.addEventListener("click", () => {
+      // Firefox 확장은 about: 설정 페이지를 열 수 없다.
+      if (isFirefox) {
+        copied();
+        return;
+      }
+      openBtn.textContent = "여는 중…";
+      try {
+        chrome.runtime.sendMessage({ type: "CHEESE_OPEN_ACCEL_SETTINGS" }, (resp) => {
+          void chrome.runtime.lastError;
+          if (resp?.ok === true) closeAccelConfirm();
+          else copied();
+        });
+      } catch {
+        copied();
+      }
+    });
+    const onKey = (e) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      closeAccelConfirm();
+    };
+    const onDown = (e) => {
+      if (card.contains(e.target)) return;
+      if (e.target?.closest?.(`.${BUTTON_CLASS}`)) return;
+      closeAccelConfirm();
+    };
+    document.addEventListener("keydown", onKey, true);
+    document.addEventListener("pointerdown", onDown, true);
+    accelConfirmCleanup = () => {
+      document.removeEventListener("keydown", onKey, true);
+      document.removeEventListener("pointerdown", onDown, true);
+    };
   }
 
   function onButtonWheel(event) {
@@ -885,6 +1044,7 @@
 
   function hideButtonDuringTransition() {
     transitionHidden = true;
+    closeAccelConfirm(); // 다른 클립으로 넘어가면 묻던 카드는 닫는다
     if (slot) slot.hidden = true;
     stopFrameMonitor();
     clearFilter();
@@ -1093,7 +1253,8 @@
       changes[PRESETS_KEY] ||
       changes[ENABLED_KEY] ||
       changes[ALWAYS_ON_KEY] ||
-      changes[SELECTED_PRESET_KEY]
+      changes[SELECTED_PRESET_KEY] ||
+      changes[HW_NOTICE_KEY]
     ) {
       void loadSettings();
     }

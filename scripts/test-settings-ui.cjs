@@ -24,6 +24,7 @@ for (const key of [
   'cheeseEmbedClipMixerDefaultGain',
   'cheeseEmbedClipMixerDefaultGainEnabled',
   'cheeseEmbedClipMixerGain',
+  'cheeseVideoFilterHwNotice',
   // 설정 화면에서 켜고 끄는데 전송 목록에는 빠져 있던 키들(내보내기·불러오기 누락).
   'cheeseVodRoleChatEnabled',
   'cheeseVodRoleChatBots',

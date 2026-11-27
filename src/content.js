@@ -855,6 +855,9 @@
   let videoFilterAlwaysOn = false;
   const VIDEO_FILTER_DEFAULT_ON_KEY = "cheeseVideoFilterDefaultOn";
   let videoFilterDefaultOn = false; // 비디오 필터 기본 켜짐(전역, 끄기는 자유)
+  // 비디오 필터 하드웨어 가속 안내(전역). false 로 저장돼 있을 때만 끈다.
+  const VIDEO_FILTER_HW_NOTICE_KEY = "cheeseVideoFilterHwNotice";
+  let videoFilterHwNotice = true;
   const WIDE_SCREEN_AUTO_KEY = "cheeseWideScreenAuto";
   let wideScreenAuto = false; // 넓은 화면(viewmode) 진입 시 자동 적용(전역)
   const LIVE_SEEK_BAR_KEY = "cheeseLiveSeekBar";
@@ -58294,6 +58297,7 @@ html.cheese-sidebar-resizing div#layout-body {
         maxQualityRespectManual, // 수동 화질 변경 존중(전역)
         videoFilterAlwaysOn, // 비디오 필터 항상 켜기(전역)
         videoFilterDefaultOn, // 비디오 필터 기본 켜짐(전역)
+        videoFilterHwNotice, // 비디오 필터 하드웨어 가속 안내(전역)
         // 넓은 화면 자동 적용(전역). 팝업 플레이어 프레임에서는 팝업 설정이 켜져 있으면
         // 전역값과 무관하게 켠다(작은 창에서 레터박스를 줄이는 게 기본 기대 동작).
         // 멀티뷰 칸은 항상 넓은 화면(칸이 작아 레터박스를 최대한 줄인다).
@@ -58403,6 +58407,7 @@ html.cheese-sidebar-resizing div#layout-body {
     MAX_QUALITY_RESPECT_KEY,
     VIDEO_FILTER_ALWAYS_ON_KEY,
     VIDEO_FILTER_DEFAULT_ON_KEY,
+    VIDEO_FILTER_HW_NOTICE_KEY,
     WIDE_SCREEN_AUTO_KEY,
     LIVE_SEEK_BAR_KEY,
     LIVE_STALL_RECOVERY_KEY,
@@ -58723,6 +58728,7 @@ html.cheese-sidebar-resizing div#layout-body {
       maxQualityRespectManual = data?.[MAX_QUALITY_RESPECT_KEY] !== false; // 기본 ON
       videoFilterAlwaysOn = data?.[VIDEO_FILTER_ALWAYS_ON_KEY] === true;
       videoFilterDefaultOn = data?.[VIDEO_FILTER_DEFAULT_ON_KEY] === true;
+      videoFilterHwNotice = data?.[VIDEO_FILTER_HW_NOTICE_KEY] !== false;
       wideScreenAuto = data?.[WIDE_SCREEN_AUTO_KEY] === true;
       liveSeekBar = data?.[LIVE_SEEK_BAR_KEY] === true; // 미설정=기본 OFF
       liveStallRecovery = data?.[LIVE_STALL_RECOVERY_KEY] === true;
@@ -58997,6 +59003,10 @@ html.cheese-sidebar-resizing div#layout-body {
       if (changes[VIDEO_FILTER_DEFAULT_ON_KEY]) {
         videoFilterDefaultOn =
           changes[VIDEO_FILTER_DEFAULT_ON_KEY].newValue === true;
+      }
+      if (changes[VIDEO_FILTER_HW_NOTICE_KEY]) {
+        videoFilterHwNotice =
+          changes[VIDEO_FILTER_HW_NOTICE_KEY].newValue !== false;
       }
       if (changes[WIDE_SCREEN_AUTO_KEY]) {
         wideScreenAuto = changes[WIDE_SCREEN_AUTO_KEY].newValue === true;
@@ -59829,6 +59839,7 @@ html.cheese-sidebar-resizing div#layout-body {
         changes[MAX_QUALITY_RESPECT_KEY] ||
         changes[VIDEO_FILTER_ALWAYS_ON_KEY] ||
         changes[VIDEO_FILTER_DEFAULT_ON_KEY] ||
+        changes[VIDEO_FILTER_HW_NOTICE_KEY] ||
         changes[WIDE_SCREEN_AUTO_KEY] ||
         changes[LIVE_SEEK_BAR_KEY] ||
         changes[LIVE_STALL_RECOVERY_KEY] ||
@@ -62226,6 +62237,30 @@ html.cheese-sidebar-resizing div#layout-body {
     if (data.type === "save-auto-sharpen") {
       void chrome.storage.local
         .set({ [VIDEO_FILTER_AUTO_SHARPEN_KEY]: data.enabled === true })
+        .catch(() => {});
+      return;
+    }
+    if (data.type === "open-hw-settings") {
+      // 가속 확인 카드의 '가속 설정 열기'. 콘텐츠·MAIN 은 chrome:// 페이지를 열 수 없어 배경이 연다.
+      const reply = (ok) =>
+        window.postMessage(
+          { source: "cheese-video-filter-content", type: "hw-settings-opened", ok },
+          BRIDGE_ORIGIN,
+        );
+      try {
+        chrome.runtime.sendMessage({ type: "CHEESE_OPEN_ACCEL_SETTINGS" }, (resp) => {
+          void chrome.runtime.lastError;
+          reply(resp?.ok === true);
+        });
+      } catch {
+        reply(false);
+      }
+      return;
+    }
+    if (data.type === "save-hw-notice") {
+      // 토스트 '그만 보기'. 설정 화면 스위치와 같은 키다.
+      void chrome.storage.local
+        .set({ [VIDEO_FILTER_HW_NOTICE_KEY]: data.enabled === true })
         .catch(() => {});
       return;
     }

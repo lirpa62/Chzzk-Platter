@@ -7876,6 +7876,24 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
 
+  // 비디오 필터 가속 확인 카드의 '가속 설정 열기'. 페이지 쪽은 chrome:// 를 열 수 없다.
+  // Firefox 는 about: 설정 페이지를 확장이 열 수 없어 카드가 주소 복사로 대신한다(여기 오지 않음).
+  if (message.type === "CHEESE_OPEN_ACCEL_SETTINGS") {
+    const tab = sender?.tab;
+    const props = { url: "chrome://settings/system", active: true };
+    if (tab?.index != null) props.index = tab.index + 1;
+    if (tab?.id != null) props.openerTabId = tab.id;
+    if (tab?.windowId != null) props.windowId = tab.windowId;
+    try {
+      chrome.tabs.create(props, (created) => {
+        sendResponse({ ok: !chrome.runtime.lastError && Boolean(created) });
+      });
+    } catch {
+      sendResponse({ ok: false });
+    }
+    return true; // 비동기 응답
+  }
+
   // 탭 음소거 토글/조회 — 콘텐츠는 chrome.tabs.update를 못 쓰므로 background에서
   // sender.tab.id로 처리한다. action: "toggle" | "query". muted 상태를 응답.
   if (message.type === "CHEESE_TAB_MUTE") {
