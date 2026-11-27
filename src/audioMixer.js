@@ -153,6 +153,9 @@
   // 하단 버튼 배치: side=각 버튼 소속 그룹, order=그룹 내 순서. content.js 가 정규화해
   // { side, order, slot } 형태로 브로드캐스트한다. 되감기/앞으로는 각각 독립 이동.
   // 배열 순서 = 기본(초기화) 순서: 되감기·따라잡기·앞으로·탭음소거·스크린샷·스트림정보.
+  // ⚠ content.js PLAYER_BUTTON_KEYS 와 같은 목록이어야 한다. 여기 없는 key 는 설정이 보낸
+  //   좌우·순서·자리를 모두 버린다. 화질 바꾸기(quality)가 빠져 있어 위치를 바꿔도 처음 넣은
+  //   자리(클립 버튼 앞)에 고정됐다.
   const PLAYER_BTN_KEYS = [
     "rewind",
     "sync",
@@ -163,6 +166,7 @@
     "tabMute",
     "screenshot",
     "streamStats",
+    "quality",
   ];
   // 기본값은 content.js PLAYER_BUTTON_SIDE_DEFAULT 와 같게 둔다(설정을 받기 전 첫 그리기).
   const playerButtonSide = {

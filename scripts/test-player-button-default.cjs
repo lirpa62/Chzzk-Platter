@@ -81,6 +81,12 @@ const A = read("src/audioMixer.js");
 const pbs = sliceFrom(A, "  const playerButtonSide = {", "\n  };");
 check(/rewind: "left"/.test(pbs) && /left: \["rewind", "sync", "forward"\]/.test(pbs) && /sync: \{ grp: "left", after: "pzp-playback-switch" \}/.test(pbs),
   "audioMixer.js 첫 그리기 기본도 같다");
+// 화질 바꾸기 버튼 위치를 바꿔도 클립 버튼 앞에 고정됐다: audioMixer.js 목록에 quality 가 없어 설정이 보낸
+// 좌우·순서·자리를 버렸다. 세 파일의 버튼 목록이 같아야 한다.
+const keysOf = (src, start) => JSON.stringify(vm.runInNewContext(`(${sliceFrom(src, start, "];").slice(start.length - 1).replace(/;$/, "")})`));
+const contentKeys = keysOf(C, "  const PLAYER_BUTTON_KEYS = [");
+check(keysOf(A, "  const PLAYER_BTN_KEYS = [") === contentKeys, `audioMixer.js 버튼 목록이 content.js 와 같다(화질 바꾸기 포함) ${contentKeys}`);
+check(keysOf(S, "  const PLAYER_BTN_KEYS = [") === contentKeys, "settings.js 버튼 목록도 같다");
 
 console.log(failed ? `\n${failed}개 실패` : "\n전부 통과");
 process.exit(failed ? 1 : 0);
