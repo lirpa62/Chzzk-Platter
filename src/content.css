@@ -9947,6 +9947,8 @@ html.cheese-chat-nickname-message-split
   padding: 12px 14px 10px;
   border: 1px solid rgba(0, 255, 163, 0.35);
   border-radius: 12px;
+  /* 꼬리가 오른쪽 모서리에 닿으면(채팅창 오른쪽 배치) 그 모서리만 덜 둥글게 한다(content.js). */
+  border-top-right-radius: var(--cheese-coach-corner, 12px);
   background: #1f2125;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
   color: #fff;

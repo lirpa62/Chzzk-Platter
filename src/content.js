@@ -23596,13 +23596,21 @@
       });
       document.body.appendChild(coach);
     }
-    // 버튼 바로 아래, 오른쪽 끝을 버튼에 맞춘다(꼬리가 버튼 가운데를 가리킨다).
-    const right = Math.max(8, window.innerWidth - rect.right - 4);
+    // 버튼 바로 아래, 오른쪽 끝을 버튼에 맞춘다(꼬리가 버튼 가운데를 가리킨다). 화면 끝과는 8px 띄운다.
+    // ⚠ 채팅창이 오른쪽이면 더보기 버튼이 화면 끝에 붙어 있다(실측: 폭 1400 에서 1364~1400, 가운데 1382).
+    //   그러면 꼬리가 둥근 모서리(12px) 안에 들어가 잘린 것처럼 보였다. 꼬리가 모서리에 닿으면 그 모서리만
+    //   덜 둥글게 해 꼬리가 버튼 가운데를 그대로 가리키게 한다.
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const right = Math.max(8, vw - rect.right - 4);
+    const TAIL_HALF = 7; // 10px 정사각형을 45도 돌린 꼬리의 반폭
+    const CORNER = 12;
+    const tailCenter = Math.max(2 + TAIL_HALF, vw - right - (rect.left + rect.width / 2));
     coach.style.top = `${Math.round(rect.bottom + 10)}px`;
     coach.style.right = `${Math.round(right)}px`;
+    coach.style.setProperty("--cheese-coach-tail-right", `${Math.round(tailCenter - 6)}px`);
     coach.style.setProperty(
-      "--cheese-coach-tail-right",
-      `${Math.round(window.innerWidth - right - (rect.left + rect.width / 2) - 6)}px`,
+      "--cheese-coach-corner",
+      `${Math.round(Math.max(2, Math.min(CORNER, tailCenter - TAIL_HALF - 1)))}px`,
     );
   }
 
