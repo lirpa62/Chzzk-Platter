@@ -1747,10 +1747,14 @@
       const saved = e.data.state;
       if (saved && typeof saved === "object") {
         presetsLoaded = true; // 전역 프리셋 수신 완료 → 이후 저장은 customPresets 포함 가능
+        // ⚠ 필터를 저장한 적 없는 채널은 content.js 가 filters 없이(전역 프리셋·기본값만) 보낸다.
+        //   cloneFilters(undefined) 는 중립값이라, 프리셋 이름만 '화질 향상'이고 켜도 화면이
+        //   그대로였다. 저장값이 없으면 초기 프리셋 값을 쓴다.
+        const base = DEFAULT_STATE();
         state = {
-          ...DEFAULT_STATE(),
+          ...base,
           ...saved,
-          filters: cloneFilters(saved.filters),
+          filters: saved.filters ? cloneFilters(saved.filters) : base.filters,
           customPresets: normalizeCustomPresets(saved.customPresets),
         };
         globalDefaultPreset = normalizeGlobalDefaultPreset(saved.globalDefault);
