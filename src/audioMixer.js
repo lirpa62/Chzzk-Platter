@@ -7586,6 +7586,55 @@
     return Number.isFinite(at) ? at : 0;
   }
 
+  // DRM 이 걸린 영상·프라임 콘텐츠는 스크린샷 버튼과 단축키를 끈다. 판정은 치지직 번들과 같은 값을 쓴다.
+  // - 프라임: 치지직은 카드·방송 정보에서 `prime:!!paidProductId||!!watchPartyPaidProductId` 로,
+  //   라이브 상세에서는 paidProduct.paidProductId 로 유료(프라임) 여부를 정한다(같이보기 상품은
+  //   watchPartyPaidProductId — 치지직 기록에서도 is_paid 로 센다). 셋 중 하나라도 있으면 프라임이다.
+  // - DRM: 라이브 상세 drm 이 켜져 있으면 치지직이 DRM 제어기를 켜(enabled:!!drm) MediaKeys 를 붙인다.
+  //   다시보기 DRM(urn:naver:vod:drm:2020)도 MediaKeys 를 붙이므로 video.mediaKeys 로 함께 잡는다.
+  // - 보호로 치지 않는 것: encryptionType "AES"(HLS AES 라 캡처가 된다), paidPromotion('유료 광고 포함'),
+  //   livePlaybackJson.meta.paidLive(치지직은 CDN 인증 방식을 고르는 데만 쓴다).
+  function isProtectedContentMeta(c, live) {
+    // Con-Chzzk(라이브 알림 확장)도 라이브 상세 paidProduct 가 있으면 [프라임] 으로 알린다(`!!liveDetail.paidProduct`).
+    //   paidProduct 는 유료가 아니면 null 이라, 객체가 있기만 해도 프라임으로 본다.
+    if (c?.paidProduct || c?.paidProductId || c?.watchPartyPaidProductId) {
+      return true;
+    }
+    return live && c?.drm === true;
+  }
+
+  // 지금 페이지가 보호된 콘텐츠인지. 상세 정보를 받기 전에는 null(모름)이다.
+  //   모르는 동안에는 버튼을 그리지 않는다(프라임 화면에서 버튼이 잠깐 보였다 사라지지 않게).
+  //   받지 못하면(실패·3초 초과) 보호되지 않은 것으로 본다.
+  const SCREENSHOT_PROTECT_WAIT_MS = 3000;
+  let screenshotProtectKey = "";
+  let screenshotProtectValue = null;
+  function screenshotProtectedState() {
+    const video = document.querySelector(".webplayer-internal-video");
+    if (video?.mediaKeys) return true;
+    const ref = screenshotPageRef();
+    if (!ref) return false;
+    const key = `${ref.kind}:${ref.id}`;
+    if (screenshotProtectKey !== key) {
+      screenshotProtectKey = key;
+      screenshotProtectValue = null;
+      const timeout = new Promise((resolve) =>
+        window.setTimeout(() => resolve(null), SCREENSHOT_PROTECT_WAIT_MS),
+      );
+      Promise.race([fetchScreenshotMeta(ref), timeout]).then((meta) => {
+        if (screenshotProtectKey !== key) return;
+        screenshotProtectValue = meta?.protected === true;
+        forceFullTick = true;
+        if (typeof tick === "function") tick();
+      });
+    }
+    return screenshotProtectValue;
+  }
+  // 스크린샷 버튼을 둘지: 설정에서 숨기지 않았고, 보호된 콘텐츠가 아님이 확인됐을 때만.
+  function screenshotButtonWanted() {
+    return !featureFlags.screenshotButton && screenshotProtectedState() === false;
+  }
+
   function fetchScreenshotMeta(ref) {
     if (!ref) return Promise.resolve(null);
     const key = `${ref.kind}:${ref.id}`;
@@ -7601,6 +7650,7 @@
         const c = json?.content;
         if (!c) return null;
         return {
+          protected: isProtectedContentMeta(c, live),
           channel: String(c.channel?.channelName || ""),
           title: String((live ? c.liveTitle : c.videoTitle) || ""),
           category: String((live ? c.liveCategoryValue : c.videoCategoryValue) || ""),
@@ -8519,6 +8569,14 @@
       if (!document.querySelector(".webplayer-internal-video")) return;
       e.preventDefault();
       e.stopPropagation();
+      // DRM·프라임 콘텐츠는 단축키도 끈다(버튼과 같은 판정). 왜 안 되는지는 알려 준다.
+      const protectedNow = screenshotProtectedState();
+      if (protectedNow !== false) {
+        if (protectedNow === true) {
+          showScreenshotToast(false, "DRM·프라임 콘텐츠는 스크린샷을 찍을 수 없어요");
+        }
+        return;
+      }
       takeScreenshot();
     },
     true,
@@ -12577,9 +12635,9 @@
       return false;
     // 스크린샷
     if (
-      featureFlags.screenshotButton
-        ? has(SCREENSHOT_BUTTON_CLASS)
-        : !has(SCREENSHOT_BUTTON_CLASS)
+      screenshotButtonWanted()
+        ? !has(SCREENSHOT_BUTTON_CLASS)
+        : has(SCREENSHOT_BUTTON_CLASS)
     )
       return false;
     // 화질 바로 바꾸기
@@ -12816,10 +12874,10 @@
     } else {
       ensureTabMuteButton();
     }
-    if (featureFlags.screenshotButton) {
-      removeScreenshotButton();
-    } else {
+    if (screenshotButtonWanted()) {
       ensureScreenshotButton();
+    } else {
+      removeScreenshotButton();
     }
     // 재생 속도 버튼(다시보기 전용). 내부에서 페이지·설정을 판정한다.
     ensureSpeedButton();
