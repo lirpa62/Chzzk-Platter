@@ -8,6 +8,9 @@
 // 원인: 라이브 액션 버튼(_container_vgt54_) 말풍선은 _label_vgt54_588 _label_top_vgt54_606 _label_center_vgt54_615
 //   꼴이라(실측) _top_ 만 보던 판정이 걸러 내지 못했다.
 // 우리 버튼(즐겨찾기·타임라인 메모)의 말풍선도 같은 치지직 말풍선을 쓴다(setNativeButtonTip).
+// 증상(2026-11-27): 좁은 화면에서 접은 ⋮ 버튼에 마우스를 올려 두면 화면이 깜빡였다.
+// 원인: 가운데 말풍선이 바깥 스크롤 칸 끝을 넘어 막대가 생기고 줄이 다시 배치돼 버튼이 마우스 밑에서 비켜났다.
+//   떼면 돌아오고 다시 붙는 고리가 약 15ms 마다 돌았다(다시보기 실측 2초 262번). 말풍선을 칸 안으로 당긴다.
 const { spawn } = require("node:child_process");
 const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
@@ -25,7 +28,7 @@ const constLine = (name) => {
   return m[0];
 };
 const code = [sliceFn("normalizeActionButtonText"), sliceFn("getStableActionButtonText"), sliceFn("findFollowingActionButtons"),
-  constLine("NATIVE_BUTTON_LABEL_CLASS"), constLine("nativeButtonLabelClasses"), sliceFn("findNativeButtonLabelClass"), sliceFn("setNativeButtonTip")].join("\n");
+  constLine("NATIVE_BUTTON_LABEL_CLASS"), constLine("nativeButtonLabelClasses"), sliceFn("findNativeButtonLabelClass"), sliceFn("fitNativeButtonTip"), sliceFn("setNativeButtonTip")].join("\n");
 const dir = mkdtempSync(join(tmpdir(), "cheese-smi-"));
 const chrome = spawn(process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   ["--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-pipe", `--user-data-dir=${dir}`, "about:blank"],
@@ -109,7 +112,8 @@ const check = (ok, name) => {
   await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: live.x, y: live.y }, sessionId);
   await new Promise((r) => setTimeout(r, 150));
   const shown = await ev(`(() => { const b = document.getElementById("mine"); const l = b.querySelector(".cheese-native-label");
-    return { cls: l?.className || "", text: l?.textContent || "", title: b.getAttribute("title"), above: l ? l.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 1 : false }; })()`);
+    return { cls: l?.className || "", text: l?.textContent || "", title: b.getAttribute("title"), above: l ? l.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 1 : false,
+    centered: l ? Math.abs((l.getBoundingClientRect().left + l.getBoundingClientRect().right) / 2 - (b.getBoundingClientRect().left + b.getBoundingClientRect().right) / 2) <= 1 : false }; })()`);
   check(shown.cls === "_label_zz9q1_588 _label_top_zz9q1_606 _label_center_zz9q1_615 cheese-native-label" && shown.text === "타임라인 메모" && shown.title === null && shown.above,
     `호버하면 스타일시트에서 찾은 치지직 말풍선을 버튼 위에 붙이고 title 은 뗀다 ${JSON.stringify(shown)}`);
   await ev(`__tip.setNativeButtonTip(document.getElementById("mine"), "전용 팔로잉 즐겨찾기 해제"); true`);
@@ -117,6 +121,39 @@ const check = (ok, name) => {
   await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 700, y: 350 }, sessionId);
   await new Promise((r) => setTimeout(r, 100));
   check(await ev(`!document.querySelector(".cheese-native-label")`), "벗어나면 말풍선을 뗀다");
+  check(shown.centered, `칸 안이면 말풍선은 버튼 가운데에 둔다 ${JSON.stringify(shown)}`);
+
+  // 스크롤 칸 오른쪽 끝 버튼: 말풍선이 칸을 넘으면 막대가 생겨 버튼이 비켜나고, 다시 붙는 고리로 깜빡였다.
+  const edge = await ev(`(() => {
+    document.body.innerHTML =
+      '<div id="sc" style="position:absolute;left:0;top:0;width:300px;height:300px;overflow:auto">' +
+      '<div id="row" style="display:flex;justify-content:flex-end;padding-top:100px">' +
+      '<button id="edge" class="_container_zz9q1_2 _icon_container_zz9q1_415" style="margin:0">⋮</button></div></div>';
+    // 칸에 가로 막대가 생기면 줄이 아래로 밀려 버튼이 마우스 밑을 벗어나게 한다(실제 페이지의 연쇄를 줄인 꼴).
+    const sc = document.getElementById("sc");
+    new ResizeObserver(() => { document.getElementById("row").style.paddingTop = (sc.scrollWidth > sc.clientWidth ? 160 : 100) + "px"; }).observe(sc);
+    const b = document.getElementById("edge");
+    window.__edgeLog = [];
+    b.addEventListener("pointerenter", () => __edgeLog.push("enter"));
+    b.addEventListener("pointerleave", () => __edgeLog.push("leave"));
+    __tip.setNativeButtonTip(b, "치즈 플래터 버튼 더보기");
+    const r = b.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: edge.x, y: edge.y }, sessionId);
+  await new Promise((r) => setTimeout(r, 400));
+  const fit = await ev(`(() => { const sc = document.getElementById("sc"), b = document.getElementById("edge"), l = b.querySelector(".cheese-native-label");
+    const lr = l?.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+    return { shown: !!l, left: lr && Math.round(lr.left), right: lr && Math.round(lr.right), scRight: Math.round(sr.left + sc.clientWidth),
+      overflow: sc.scrollWidth > sc.clientWidth, log: __edgeLog.join(","), above: lr ? lr.bottom <= b.getBoundingClientRect().top + 1 : false }; })()`);
+  check(fit.shown && fit.above && !fit.overflow && fit.right <= fit.scRight - 4 + 1,
+    `칸 끝 버튼의 말풍선은 칸 안으로 당긴다(막대가 생기지 않는다) ${JSON.stringify(fit)}`);
+  check(fit.log === "enter", `칸 끝 버튼에 마우스를 올려 두어도 말풍선을 붙였다 뗐다 하지 않는다 (${fit.log})`);
+  await ev(`__tip.setNativeButtonTip(document.getElementById("edge"), "치즈 플래터 버튼 더보기 — 아주 긴 글자로 바꾼 말풍선"); true`);
+  const fit2 = await ev(`(() => { const sc = document.getElementById("sc"), l = document.querySelector("#edge .cheese-native-label");
+    const lr = l.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+    return { right: Math.round(lr.right), scRight: Math.round(sr.left + sc.clientWidth), overflow: sc.scrollWidth > sc.clientWidth }; })()`);
+  check(!fit2.overflow && fit2.right <= fit2.scRight - 4 + 1, `떠 있는 동안 글자가 길어져도 칸 안에 둔다 ${JSON.stringify(fit2)}`);
   chrome.kill();
   await new Promise((r) => setTimeout(r, 300)); // 브라우저가 프로필 폴더를 다 놓은 뒤 지운다
   try {

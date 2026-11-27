@@ -34791,11 +34791,39 @@ html.cheese-sidebar-resizing div#layout-body {
   function setAttrIfChanged(el, name, value) {
     if (el.getAttribute(name) !== value) el.setAttribute(name, value);
   }
+  // 가운데 맞춤 말풍선이 줄 끝 버튼(접은 ⋮ 등)에서 바깥 스크롤 칸 오른쪽 끝을 넘으면, 그 칸에 가로 막대가
+  // 생기고 이어서 페이지 세로 막대가 생겨 폭이 15px 줄고 줄이 다시 배치된다(다시보기 실측: 버튼이 39px
+  // 아래로 밀림). 그러면 마우스가 버튼을 벗어나 말풍선을 떼고, 제자리로 돌아오면 다시 붙이는 고리가 약
+  // 15ms 마다 돌아 화면이 깜빡였다. 이 연쇄는 한 번의 배치 계산 안에서 일어나서 붙인 뒤에 재면 이미 밀린
+  // 화면을 잰다. 그래서 먼저 버튼 오른쪽 끝에 맞춰(넘칠 수 없는 자리) 붙여 폭만 재고, 가운데 자리를
+  // 바깥 칸 안으로 당겨 둔다. 그리기 전이라 오른쪽 끝 자리는 보이지 않는다.
+  function fitNativeButtonTip(button, el) {
+    el.style.left = "auto";
+    el.style.right = "0px";
+    el.style.transform = "none";
+    const width = el.getBoundingClientRect().width;
+    if (!width) return;
+    const GAP = 4;
+    let min = 0;
+    let max = document.documentElement.clientWidth;
+    for (let node = button.parentElement; node && node !== document.documentElement; node = node.parentElement) {
+      if (getComputedStyle(node).overflowX === "visible") continue;
+      const r = node.getBoundingClientRect();
+      min = Math.max(min, r.left + node.clientLeft);
+      max = Math.min(max, r.left + node.clientLeft + node.clientWidth);
+    }
+    const b = button.getBoundingClientRect();
+    let left = b.left + b.width / 2 - width / 2;
+    left = Math.max(min + GAP, Math.min(left, max - GAP - width));
+    el.style.left = `${Math.round(left - b.left - button.clientLeft)}px`;
+    el.style.right = "auto";
+  }
   function setNativeButtonTip(button, text) {
     if (button.dataset.cheeseTip !== text) button.dataset.cheeseTip = text;
     const label = button.querySelector(`:scope > .${NATIVE_BUTTON_LABEL_CLASS}`);
     if (label && label.textContent !== text) {
       label.textContent = text;
+      fitNativeButtonTip(button, label);
     }
     if (button.dataset.cheeseTipBound === "1") return;
     button.dataset.cheeseTipBound = "1";
@@ -34816,6 +34844,7 @@ html.cheese-sidebar-resizing div#layout-body {
       }
       el.className = `${cls} ${NATIVE_BUTTON_LABEL_CLASS}`;
       el.textContent = tip;
+      fitNativeButtonTip(button, el);
     });
     // 네이티브처럼 호버가 끝나면 말풍선을 DOM 에서 뗀다.
     button.addEventListener("pointerleave", () => {
