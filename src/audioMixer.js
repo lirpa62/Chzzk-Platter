@@ -7122,11 +7122,12 @@
         ) {
           const lat = correctLiveLatencyMs(core.srcObject._getLiveLatency());
           if (Number.isFinite(lat)) {
-            // PC 시계를 보정했으면 얼마나 뺐는지 함께 보인다(치지직 원래 값과 다른 이유).
-            info.latency = `${numberFormat(Math.floor(lat))} ms` +
-              (clockOffsetMs
-                ? ` (PC 시계 ${clockOffsetMs > 0 ? "+" : "−"}${(Math.abs(clockOffsetMs) / 1000).toFixed(1)}초 보정)`
-                : "");
+            info.latency = `${numberFormat(Math.floor(lat))} ms`;
+            // PC 시계를 보정했으면 얼마나 뺐는지 따로 한 줄로 보인다(치지직 원래 값과 다른 이유).
+            // 예전에는 지연 값 뒤에 '(PC 시계 +N초 보정)'을 붙여 280px 패널에서 값이 어색하게 꺾였다.
+            info.clockFix = clockOffsetMs
+              ? `${clockOffsetMs > 0 ? "+" : "−"}${(Math.abs(clockOffsetMs) / 1000).toFixed(1)}초`
+              : null;
           }
         }
 
@@ -8421,6 +8422,7 @@
   //    패널과 같은 플레이어 영역(root)에 말풍선 하나를 따로 두고 줄 이름 위치에 맞춰 옮긴다.
   const STATS_TIPS = Object.freeze({
     latency: "실제 방송보다 화면이 늦게 보이는 시간입니다. 클수록 채팅·방송 소리보다 뒤처집니다.",
+    clockFix: "PC 시계가 치지직 서버 시계보다 빠르면(+) 느리면(−) 그만큼 레이턴시가 틀리게 나옵니다. 위 레이턴시는 이 차이를 고친 값입니다.",
     buffer: "미리 받아 둔 영상 길이입니다. 0초에 가까우면 회선이 느려 곧 멈출 수 있습니다.",
     bandwidth: "영상 조각을 받는 속도로 추정한 내 회선 속도입니다. 비트레이트보다 넉넉해야 끊기지 않습니다.",
     resolution: "지금 그리는 영상 크기입니다. '자동'은 회선에 따라 화질이 바뀌는 상태입니다.",
@@ -8436,7 +8438,12 @@
   function renderStatsPanel(panel) {
     const i = collectStreamInfo();
     const groups = [];
-    if (i.isLive) groups.push(["라이브", [["레이턴시", i.latency, STATS_TIPS.latency]]]);
+    if (i.isLive) {
+      groups.push(["라이브", [
+        ["레이턴시", i.latency, STATS_TIPS.latency],
+        ...(i.clockFix ? [["PC 시계 보정", i.clockFix, STATS_TIPS.clockFix]] : []),
+      ]]);
+    }
     groups.push(["네트워크", [
       ["버퍼", i.buffer, STATS_TIPS.buffer],
       ["회선 속도", i.bandwidth ? `${i.bandwidth} (추정)` : null, STATS_TIPS.bandwidth],

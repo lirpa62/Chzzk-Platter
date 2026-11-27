@@ -61,8 +61,10 @@ async function measure({ pcAhead, rtt = 40, startReal = 1_700_000_000_250 }) {
   // 연결: 따라잡기·채팅 입력창·스트림 정보가 모두 보정된 값을 쓴다.
   check(/const ms = correctLiveLatencyMs\(c\?\.srcObject\?\._getLiveLatency\?\.\(\)\);/.test(mixer),
     "getLiveLatencySeconds(따라잡기·입력창 지연·스크린샷 시각)가 보정된 값을 쓴다");
-  check(/const lat = correctLiveLatencyMs\(core\.srcObject\._getLiveLatency\(\)\);[\s\S]{0,400}?PC 시계 \$\{clockOffsetMs > 0 \? "\+" : "−"\}/.test(mixer),
-    "스트림 정보 레이턴시도 보정하고, 보정했으면 얼마나 뺐는지 보인다");
+  // 얼마나 뺐는지는 레이턴시 값 뒤가 아니라 'PC 시계 보정' 줄로 따로 보인다(값 뒤에 붙이면 280px 패널에서 꺾였다).
+  check(/const lat = correctLiveLatencyMs\(core\.srcObject\._getLiveLatency\(\)\);[\s\S]{0,600}?info\.clockFix = clockOffsetMs\s*\?\s*`\$\{clockOffsetMs > 0 \? "\+" : "−"\}/.test(mixer) &&
+    /\["PC 시계 보정", i\.clockFix, STATS_TIPS\.clockFix\]/.test(mixer),
+    "스트림 정보 레이턴시도 보정하고, 보정했으면 얼마나 뺐는지 'PC 시계 보정' 줄로 보인다");
   const raw = mixer.split("\n").filter((line) => !/^\s*\/\//.test(line) &&
     /srcObject(\?)?\._getLiveLatency(\?\.)?\(\)/.test(line)).length;
   check(raw === 2, `치지직 지연을 직접 읽는 곳은 보정을 거치는 두 곳뿐(${raw})`);
