@@ -112,8 +112,8 @@ const DEFAULT_OFF_MIGRATION_KEYS = [
 // 위와 같은 취지지만 저장 형태가 다르다. 이 넷은 cheeseFeatureHidden 객체 안에
 // 'true=숨김' 으로 들어간다(키가 없으면 코드의 기본값을 따른다).
 const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
+// ⚠ 실시간 따라잡기(liveSync)는 2026-11-28 부터 기본 표시라 뺐다(새 설치에 숨김을 써 넣지 않는다).
 const DEFAULT_HIDDEN_MIGRATION_KEYS = [
-  "liveSync", // 실시간 따라잡기
   "liveRewind", // 라이브 되감기
   "searchVideos", // 다시보기 검색
   "searchClips", // 클립 검색
@@ -276,6 +276,26 @@ async function showQualityButtonOnce(reason) {
   await chrome.storage.local.set(update);
 }
 
+// '실시간 따라잡기 버튼 표시'는 2026-11-28 부터 기본 켬이다. 예전 기본(숨김)이 저장된 기존 이용자도
+// 업데이트 때 한 번 켠다(화질 바꾸기 버튼과 같은 방식). 설정에서 직접 끈 기록(cheeseFeatureUserSet)이
+// 있으면 그대로 둔다. 2026-11-24 전에 직접 끈 것은 기본값과 가릴 기록이 없어 함께 켜진다.
+const LIVE_SYNC_BUTTON_SHOWN_ONCE_KEY = "cheeseLiveSyncButtonShownOnce";
+async function showLiveSyncButtonOnce(reason) {
+  const stored = await chrome.storage.local.get([
+    LIVE_SYNC_BUTTON_SHOWN_ONCE_KEY,
+    FEATURE_HIDDEN_STORAGE_KEY,
+    "cheeseFeatureUserSet",
+  ]);
+  if (stored?.[LIVE_SYNC_BUTTON_SHOWN_ONCE_KEY] === true) return;
+  const update = { [LIVE_SYNC_BUTTON_SHOWN_ONCE_KEY]: true };
+  const flags = stored?.[FEATURE_HIDDEN_STORAGE_KEY];
+  const userSet = stored?.cheeseFeatureUserSet?.liveSync === true;
+  if (reason === "update" && !userSet && flags && typeof flags === "object" && flags.liveSync === true) {
+    update[FEATURE_HIDDEN_STORAGE_KEY] = { ...flags, liveSync: false };
+  }
+  await chrome.storage.local.set(update);
+}
+
 // 채팅 활성도·방장·매니저 채팅 버튼은 2026-11-28 부터 '좁을 때 숨김'을 받는다. 눈 아이콘을 한 번이라도
 // 눌러 목록이 저장된 이용자는 새 버튼이 그 목록에 없어 좁아도 계속 보였다(저장값이 없으면 기본으로 숨김).
 // 업데이트 때 한 번 두 버튼을 저장된 목록에 더한다. 그 뒤에 눈을 켜면 그대로 둔다.
@@ -416,6 +436,12 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     await showQualityButtonOnce(details.reason);
   } catch (error) {
     console.warn("화질 바꾸기 버튼 기본값을 바꾸지 못했습니다.", error);
+  }
+
+  try {
+    await showLiveSyncButtonOnce(details.reason);
+  } catch (error) {
+    console.warn("실시간 따라잡기 버튼 기본값을 바꾸지 못했습니다.", error);
   }
 
   try {

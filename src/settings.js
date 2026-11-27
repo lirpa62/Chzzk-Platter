@@ -1416,8 +1416,7 @@
     "inboxDrops",
     // 수신함 방송 변경 탭도 1분마다 팔로잉 라이브 목록을 받으므로 opt-in.
     "inboxLiveChange",
-    // 아래 네 가지도 기본 숨김. content.js 의 FEATURE_DEFAULT_TRUE 와 맞춘다.
-    "liveSync",
+    // 아래도 기본 숨김. content.js 의 FEATURE_DEFAULT_TRUE 와 맞춘다(실시간 따라잡기는 2026-11-28 부터 기본 표시).
     "liveRewind",
     "searchVideos",
     "searchClips",

@@ -774,9 +774,10 @@
     "inboxDrops",
     // 수신함 방송 변경 탭도 1분마다 팔로잉 라이브 목록을 받으므로 원하는 사람만 켠다.
     "inboxLiveChange",
-    // 아래 네 가지도 기본 숨김(원하는 사람만 켠다). 플레이어 버튼과 검색 화면이
+    // 아래 세 가지도 기본 숨김(원하는 사람만 켠다). 플레이어 버튼과 검색 화면이
     // 처음부터 여러 개 붙어 있으면 치지직 기본 UI 와 달라 부담스럽다는 판단.
-    "liveSync",
+    // ⚠ 실시간 따라잡기 버튼은 2026-11-28 부터 기본 표시다(업데이트 때 한 번 켬 — background.js
+    //   showLiveSyncButtonOnce). 이 목록에 다시 넣지 않는다.
     "liveRewind",
     "searchVideos",
     "searchClips",

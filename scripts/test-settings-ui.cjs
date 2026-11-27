@@ -537,7 +537,8 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       check(saved.cheeseFeatureHidden.speedButton===false,'speed button flag dropped by another toggle');
       check(document.querySelector('[data-vod-speed-button]')?.checked===true,'speed button switch must stay on');
       const afterOn={...saved.cheeseFeatureHidden};
-      check(afterOn.liveSync===true&&afterOn.liveRewind===true,'default hidden values changed');
+      // 실시간 따라잡기는 2026-11-28 부터 기본 표시, 라이브 되감기는 기본 숨김.
+      check(afterOn.liveSync===false&&afterOn.liveRewind===true,'default hidden values changed');
       check(afterOn.videoFilter===false,'default visible filter changed');
       input.checked=false;input.dispatchEvent(new Event('change',{bubbles:true}));
       check(saved.cheeseFeatureHidden.audioMixer===true,'display off must save hidden true');
