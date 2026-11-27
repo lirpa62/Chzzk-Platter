@@ -127,6 +127,74 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await sleep(100);
     ok(await ev(`document.querySelectorAll(".cheese-player-compact-hidden").length`) === 0, "넓어지면 저절로 돌아온다");
 
+    // 볼륨 막대 펼침(치지직: 호버하면 0 → 72px + 오른쪽 여백 13px). 펼칠 때 볼륨 왼쪽 버튼을 숨기면 볼륨이
+    // 마우스 밑에서 밀려 접히고, 버튼이 돌아와 다시 펼쳐지는 고리로 깜빡였다. 볼륨 왼쪽 버튼은 접혔을 때나
+    // 펼쳤을 때나 같은 답을 내야 하고(볼륨이 움직이지 않음), 오른쪽 버튼은 지금 폭으로 숨긴다.
+    {
+      const bar2 = (width) => `<div class="pzp-pc__bottom-buttons" style="width:${width}px">
+        <div class="pzp-pc__bottom-buttons-left">
+          <button class="pzp-playback-switch" style="width:40px"></button>
+          <button class="cheese-live-rewind-button" style="width:40px"></button>
+          <button class="cheese-speed-control" style="width:40px"></button>
+          <div class="pzp-pc__volume-control" style="display:flex"><button style="width:40px"></button><div class="pzp-pc__volume-slider" style="width:0;margin:0;overflow:hidden"></div></div>
+          <div class="cheese-audio-mixer-control" style="width:40px"></div>
+        </div>
+        <div class="pzp-pc__bottom-buttons-right">
+          <button class="cheese-tab-mute-button" style="width:40px"></button><button class="cheese-screenshot-button" style="width:40px"></button><button class="pzp-setting-button" style="width:40px"></button>
+        </div></div>`;
+      // 왼쪽 200(재생·되감기·속도·볼륨·믹서) + 오른쪽 120 = 320, 볼륨을 펼치면 +85. 여백 좌우 10.
+      // 같은 줄에서 접힘 → 펼침 → 펼치는 중(30px) → 접힘 순서로 잰다(실제 호버 순서).
+      const run3 = (width) => ev(`(() => {
+        api.keys = ["rewind", "speed", "tabMute", "screenshot"];
+        document.querySelector(".pzp-pc__bottom-buttons").outerHTML = (${bar2.toString()})(${width});
+        const slider = document.querySelector(".pzp-pc__volume-slider");
+        const snap = () => {
+          api.compactPlayerControls();
+          const vol = document.querySelector(".pzp-pc__volume-control").getBoundingClientRect().left;
+          return { hidden: [...document.querySelectorAll(".cheese-player-compact-hidden")].map((el) => el.className.split(" ")[0]).sort().join(), vol };
+        };
+        const rest = snap();
+        slider.style.width = "72px"; slider.style.marginRight = "13px";
+        const open = snap();
+        slider.style.width = "30px"; slider.style.marginRight = "5px";
+        const half = snap();
+        slider.style.width = "0"; slider.style.marginRight = "0";
+        const back = snap();
+        return { rest, open, half, back };
+      })()`);
+      const leftPart = (h) => h.split(",").filter((c) => /rewind|speed/.test(c)).join();
+      for (const width of [440, 400, 380, 360, 340, 300, 260]) {
+        const r = await run3(width);
+        const same = [r.open, r.half, r.back].every((x) => leftPart(x.hidden) === leftPart(r.rest.hidden) && x.vol === r.rest.vol);
+        ok(same && r.back.hidden === r.rest.hidden,
+          `폭 ${width}: 볼륨을 펼치고 접어도 볼륨 왼쪽 버튼·볼륨 자리가 그대로 ${JSON.stringify(r)}`);
+      }
+      // 380(여백 빼면 360): 접혔을 때는 다 들어가고(320), 펼치면(405) 오른쪽 버튼만 둘 숨긴다.
+      let r = await run3(380);
+      ok(r.rest.hidden === "", `넉넉하면 접혔을 때 아무것도 숨기지 않는다(${r.rest.hidden})`);
+      ok(r.open.hidden === "cheese-screenshot-button,cheese-tab-mute-button", `펼치면 오른쪽 버튼부터 숨긴다(${r.open.hidden})`);
+      // 340: 펼치면 오른쪽 둘(80)로 모자라 속도까지 숨겨야 한다 → 접혔을 때도 속도를 미리 숨긴다.
+      r = await run3(340);
+      ok(r.rest.hidden === "cheese-speed-control", `볼륨 왼쪽 버튼은 펼쳤을 때 자리를 미리 비워 둔다(${r.rest.hidden})`);
+      // 펼쳐져 있는 동안 폭이 줄어도(창 크기 변경) 볼륨 왼쪽 버튼은 바꾸지 않고, 접히면 다시 정한다.
+      const shrink = await ev(`(() => {
+        api.keys = ["rewind", "speed", "tabMute", "screenshot"];
+        document.querySelector(".pzp-pc__bottom-buttons").outerHTML = (${bar2.toString()})(440);
+        const slider = document.querySelector(".pzp-pc__volume-slider");
+        const hidden = () => [...document.querySelectorAll(".cheese-player-compact-hidden")].map((el) => el.className.split(" ")[0]).sort().join();
+        api.compactPlayerControls();
+        slider.style.width = "72px"; slider.style.marginRight = "13px";
+        document.querySelector(".pzp-pc__bottom-buttons").style.width = "260px";
+        api.compactPlayerControls();
+        const during = hidden();
+        slider.style.width = "0"; slider.style.marginRight = "0";
+        api.compactPlayerControls();
+        return { during, after: hidden() };
+      })()`);
+      ok(!/rewind|speed/.test(shrink.during) && /rewind/.test(shrink.after) && /speed/.test(shrink.after),
+        `펼친 동안은 볼륨 왼쪽을 그대로 두고, 접히면 다시 정한다 ${JSON.stringify(shrink)}`);
+    }
+
     // 기본값: 저장값이 없으면 실시간 따라잡기를 뺀 내 버튼이 숨김 대상(믹서·필터 제외, 2026-11-28).
     {
       const vm = require("node:vm");

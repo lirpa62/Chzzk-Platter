@@ -58828,6 +58828,9 @@ html.cheese-sidebar-resizing div#layout-body {
   let playerCompactSaved = null;
   let playerCompactKeys = [];
   let playerCompactFrame = 0;
+  // 볼륨·게인 슬라이더가 펼쳐졌을 때 폭(여백 포함). 치지직 CSS 의 72px + 오른쪽 여백 13px 에서 시작해,
+  // 실제로 더 넓게 펼쳐진 것을 보면 그 값을 쓴다(compactPlayerBar).
+  let playerCompactSliderOpenWidth = 85;
   let playerCompactResizeObserver = null;
   let playerCompactMutationObserver = null;
   const playerCompactObserved = new WeakSet();
@@ -58865,7 +58868,8 @@ html.cheese-sidebar-resizing div#layout-body {
 
   function compactPlayerBar(bar, left, right) {
     // 지난번 숨김을 풀고 다시 잰다. 같은 프레임 안이라 화면에는 깜빡이지 않는다.
-    for (const el of bar.querySelectorAll(`.${PLAYER_COMPACT_HIDDEN_CLASS}`)) {
+    const wasHidden = new Set(bar.querySelectorAll(`.${PLAYER_COMPACT_HIDDEN_CLASS}`));
+    for (const el of wasHidden) {
       el.classList.remove(PLAYER_COMPACT_HIDDEN_CLASS);
     }
     if (!playerCompactKeys.length) return;
@@ -58888,15 +58892,59 @@ html.cheese-sidebar-resizing div#layout-body {
     const leftGap = parseFloat(getComputedStyle(left).columnGap) || 0;
     const rightGap = parseFloat(getComputedStyle(right).columnGap) || 0;
     let overflow = playerCompactGroupWidth(left) + playerCompactGroupWidth(right) + others + barGap - available;
-    if (overflow <= 0.5) return;
+    // ⚠ 볼륨·게인 슬라이더는 마우스를 올리면 0 → 72px(+오른쪽 여백 13px)로 펼쳐진다(치지직 CSS
+    //   `.pzp-pc__volume-control:hover .pzp-pc__volume-slider`). 펼쳐질 때 슬라이더 '왼쪽' 버튼(되감기·
+    //   재생 속도 등)을 숨기면 볼륨이 마우스 밑에서 왼쪽으로 밀려 마우스를 벗어나고, 접히면 버튼이 다시
+    //   보이며 제자리로 와 또 펼쳐졌다. 좁은 화면에서 볼륨 → 오디오 믹서로 옮기면 이 고리로 되감기·재생
+    //   속도·볼륨·믹서가 계속 깜빡였다(헤드리스 실측: 폭 1000px, 옮기는 0.7초 동안 숨김 81번 바뀜).
+    //   그래서 슬라이더 왼쪽 버튼은
+    //   - 슬라이더가 모두 접혀 있을 때만 다시 정한다. 조금이라도 펼쳐져 있으면(호버·끌기·키보드 초점,
+    //     0.23초 펼침 중 포함) 지난 숨김 그대로 둔다. 치지직은 볼륨 호버 때 자막·샵 버튼 여백도 바꿔서,
+    //     펼친 모양을 계산으로 맞히는 것만으로는 다시 정할 때 답이 달라질 수 있었다(실측 26번 바뀜).
+    //   - 다시 정할 때는 '슬라이더 하나를 펼쳐도' 들어가는지 본다. 펼쳤을 때 모자랄 자리를 미리 비워 둔다.
+    //   슬라이더 오른쪽 버튼(오른쪽 묶음 포함)은 숨겨도 슬라이더가 움직이지 않아 지금 폭으로 정한다.
+    const sliders = [];
+    for (const slider of left.querySelectorAll(".pzp-pc__volume-slider")) {
+      if (!slider.getClientRects().length || getComputedStyle(slider).display === "none") continue;
+      const now = playerCompactOuterWidth(slider);
+      playerCompactSliderOpenWidth = Math.max(playerCompactSliderOpenWidth, now);
+      sliders.push({ left: slider.getBoundingClientRect().left, now });
+    }
+    if (overflow <= 0.5 && !sliders.length) return;
     // 오른쪽 끝(화면에서 가장 오른쪽)부터 하나씩.
     const widths = new Map(marked.map((el) => [el, playerCompactOuterWidth(el)]));
-    marked.sort((a, b) => b.getBoundingClientRect().left - a.getBoundingClientRect().left);
-    for (const el of marked) {
-      el.classList.add(PLAYER_COMPACT_HIDDEN_CLASS);
-      overflow -= widths.get(el) + (left.contains(el) ? leftGap : rightGap);
-      if (overflow <= 0.5) break;
+    const rects = new Map(marked.map((el) => [el, el.getBoundingClientRect()]));
+    marked.sort((a, b) => rects.get(b).left - rects.get(a).left);
+    const gapOf = (el) => (left.contains(el) ? leftGap : rightGap);
+    const leftOf = (el, slider) => slider.left >= rects.get(el).right - 0.5;
+    const hide = new Set();
+    const pinned = (el) => sliders.some((slider) => leftOf(el, slider));
+    if (sliders.some((slider) => slider.now > 0.5)) {
+      // 펼쳐져 있는 동안: 슬라이더 왼쪽 버튼은 지난 숨김 그대로.
+      for (const el of marked) if (pinned(el) && wasHidden.has(el)) hide.add(el);
+    } else {
+      // 모두 접혀 있음: 슬라이더마다 '그것만 펼친' 경우를 오른쪽 끝부터 숨겨 보고, 그때 숨는 왼쪽 버튼을 숨긴다.
+      for (const slider of sliders) {
+        let need = overflow + playerCompactSliderOpenWidth;
+        for (const el of marked) {
+          if (need <= 0.5) break;
+          if (leftOf(el, slider)) hide.add(el);
+          need -= widths.get(el) + gapOf(el);
+        }
+      }
     }
+    for (const el of hide) overflow -= widths.get(el) + gapOf(el);
+    // 나머지(슬라이더 오른쪽): 지금 폭으로. 슬라이더가 모두 접혀 있는데도 모자라면 왼쪽 버튼도.
+    const allClosed = sliders.every((slider) => slider.now <= 0.5);
+    for (const pass of allClosed ? [false, true] : [false]) {
+      for (const el of marked) {
+        if (overflow <= 0.5) break;
+        if (hide.has(el) || pinned(el) !== pass) continue;
+        hide.add(el);
+        overflow -= widths.get(el) + gapOf(el);
+      }
+    }
+    for (const el of hide) el.classList.add(PLAYER_COMPACT_HIDDEN_CLASS);
   }
 
   function compactPlayerControls() {
