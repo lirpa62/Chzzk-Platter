@@ -71,6 +71,9 @@ const HARNESS = `
   const featureFlags = { playlist: true };
   window.__flags = featureFlags;
   const VIDEO_VAULT_PAGE_BUTTON_CLASS = "cheese-video-vault-page-button";
+  const MEMO_BUTTON_CLASS = "cheese-memo-button";
+  const setAttrIfChanged = (el, name, value) => { if (el.getAttribute(name) !== value) el.setAttribute(name, value); };
+  const setNativeButtonTip = (button, text) => { button.dataset.cheeseTip = text; };
   const CLIP_VAULT_PANEL_ID = "cheese-clip-vault-panel";
   const escapeHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const clipVaultXSvg = () => '<svg viewBox="0 0 24 24"><path d="M6 6l12 12"/></svg>';
@@ -179,12 +182,35 @@ const call = (method, params = {}, sessionId) => new Promise((resolve, reject) =
       for (let i = 0; i < 5; i++) api.ensurePlaylistButtons();
       mo.disconnect();
       const button = document.querySelector('.cheese-playlist-page-button');
-      return { first, moves, after: order(), classes: button.className, label: button.getAttribute('aria-label'), svg: !!button.querySelector('svg') };
+      return { first, moves, after: order(), classes: button.className, label: button.getAttribute('aria-label'), tip: button.dataset.cheeseTip, title: button.title, svg: !!button.querySelector('svg') };
     })()`);
     check(JSON.stringify(detail.first) === JSON.stringify(["_btn_x", "cheese-video-vault-page-button", "cheese-memo-button", "cheese-playlist-page-button", "_native_next"]),
       `상세: 보관함·메모 버튼 묶음 끝(치지직 버튼 앞)에 선다 ${JSON.stringify(detail.first)}`);
     check(detail.moves === 0, `상세: 다른 버튼이 순서를 바꿔도 묶음 안이면 옮기지 않는다(패스마다 자리 다툼 없음) moves=${detail.moves}`);
     check(detail.classes.startsWith("_btn_x ") && detail.svg && detail.label === "재생목록에 담기", "상세: 치지직 버튼 모양을 물려받는다");
+    check(detail.tip === "재생목록에 담기" && !detail.title, "상세: title 대신 치지직 말풍선(setNativeButtonTip)");
+    // 보관함·메모 버튼이 같은 anchor 를 써도 매 패스 자리를 맞바꾸지 않는다(정해진 순서: 보관함 → 메모 → 재생목록).
+    const swap = await ev(`(() => {
+      const more = document.querySelector('[data-more]');
+      const memo = document.querySelector('.cheese-memo-button');
+      const vault = document.querySelector('.cheese-video-vault-page-button');
+      more.after(memo);
+      for (let i = 0; i < 2; i++) { api.placeInCheeseActionRun(more, memo); api.placeInCheeseActionRun(more, vault); }
+      let moves = 0;
+      const mo = new MutationObserver((list) => { moves += list.length; });
+      mo.observe(document.getElementById('controls'), { childList: true });
+      for (let i = 0; i < 5; i++) { api.placeInCheeseActionRun(more, memo); api.placeInCheeseActionRun(more, vault); api.ensurePlaylistButtons(); }
+      mo.disconnect();
+      return { moves, order: [...document.querySelectorAll('#controls > *')].map((n) => n.className.split(' ').pop()) };
+    })()`);
+    check(swap.moves === 0 && JSON.stringify(swap.order) === JSON.stringify(["_btn_x", "cheese-video-vault-page-button", "cheese-memo-button", "cheese-playlist-page-button", "_native_next"]),
+      `상세: 보관함·메모 버튼이 서로 자리를 맞바꾸지 않는다 moves=${swap.moves} ${JSON.stringify(swap.order)}`);
+    const C = read("src/content.js");
+    const fnBody = (name) => C.slice(C.indexOf(`\n  function ${name}(`), C.indexOf("\n  }\n", C.indexOf(`\n  function ${name}(`)));
+    check(/placeInCheeseActionRun\(anchor, button\)/.test(fnBody("ensureMemoButton")) &&
+      /placeInCheeseActionRun\(context\.target, button\)/.test(fnBody("ensureVideoVaultDetailButton")) &&
+      !/button\.innerHTML = /.test(fnBody("ensureVideoVaultDetailButton")) && /setNativeButtonTip\(button, label\)/.test(fnBody("ensureVideoVaultDetailButton")),
+      "메모·보관함 버튼: 같은 자리 함수, 보관함은 아이콘을 매번 다시 그리지 않고 치지직 말풍선");
 
     // 상세에서 담기(현재 위치부터)
     await ev(`(() => {

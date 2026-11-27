@@ -34786,10 +34786,17 @@ html.cheese-sidebar-resizing div#layout-body {
     return cls;
   }
   // 말풍선 글자는 data-cheese-tip 에 둔다(버튼을 다시 그릴 때마다 바꿀 수 있게).
+  // 같은 값이면 쓰지 않는다. 매 확인마다 속성을 다시 쓰면 값이 같아도 변경 기록이 생겨, 개발자 도구에서
+  // 버튼이 계속 다시 그려지는 것처럼 깜빡인다.
+  function setAttrIfChanged(el, name, value) {
+    if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  }
   function setNativeButtonTip(button, text) {
-    button.dataset.cheeseTip = text;
+    if (button.dataset.cheeseTip !== text) button.dataset.cheeseTip = text;
     const label = button.querySelector(`:scope > .${NATIVE_BUTTON_LABEL_CLASS}`);
-    if (label) label.textContent = text;
+    if (label && label.textContent !== text) {
+      label.textContent = text;
+    }
     if (button.dataset.cheeseTipBound === "1") return;
     button.dataset.cheeseTipBound = "1";
     button.title = text;
@@ -34863,10 +34870,13 @@ html.cheese-sidebar-resizing div#layout-body {
     const nativeClasses = [...anchor.classList].filter(
       (name) => !name.startsWith("cheese-") && name !== "is-fav",
     );
-    button.className = `${nativeClasses.join(" ")} ${MEMO_BUTTON_CLASS}`;
-    button.setAttribute("aria-label", "타임라인 메모");
+    const className = `${nativeClasses.join(" ")} ${MEMO_BUTTON_CLASS}`;
+    if (button.className !== className) button.className = className;
+    setAttrIfChanged(button, "aria-label", "타임라인 메모");
     setNativeButtonTip(button, "타임라인 메모");
-    if (anchor.nextElementSibling !== button) anchor.after(button);
+    // ⚠ 다시보기에서는 보관함 버튼도 같은 anchor 를 쓴다. 둘 다 'anchor 바로 뒤'를 고집하면 확인할 때마다
+    //   서로 자리를 맞바꿨다(개발자 도구에서 버튼 묶음이 계속 다시 그려짐). 정해진 순서로 한 번만 놓는다.
+    placeInCheeseActionRun(anchor, button);
   }
 
   function normalizeActionButtonText(value) {
@@ -54345,24 +54355,23 @@ html.cheese-sidebar-resizing div#layout-body {
       (name) =>
         !name.startsWith("cheese-") && name !== "is-fav" && name !== "is-on",
     );
-    button.className = `${nativeClasses.join(" ")} ${VIDEO_VAULT_PAGE_BUTTON_CLASS}${on ? " is-on" : ""}`;
-    button.dataset.videoNo = context.videoNo;
-    button.setAttribute("aria-pressed", String(on));
-    button.setAttribute(
-      "aria-label",
-      on ? "다시보기 보관함에서 제거" : "다시보기 보관함에 추가",
-    );
-    button.title = on
-      ? "내 다시보기 보관함에서 제거"
-      : "내 다시보기 보관함에 추가";
-    button.innerHTML = videoVaultArchiveSvg(on);
-
-    if (
-      button.parentElement !== context.target.parentElement ||
-      context.target.nextElementSibling !== button
-    ) {
-      context.target.after(button);
+    // 바뀐 것만 쓴다. 예전에는 확인할 때마다 className·aria·title 을 다시 쓰고 아이콘(innerHTML)을 새로 그려
+    // 개발자 도구에서 버튼이 계속 다시 그려졌다.
+    const className = `${nativeClasses.join(" ")} ${VIDEO_VAULT_PAGE_BUTTON_CLASS}${on ? " is-on" : ""}`;
+    if (button.className !== className) button.className = className;
+    if (button.dataset.videoNo !== context.videoNo) button.dataset.videoNo = context.videoNo;
+    setAttrIfChanged(button, "aria-pressed", String(on));
+    const label = on ? "다시보기 보관함에서 제거" : "다시보기 보관함에 추가";
+    setAttrIfChanged(button, "aria-label", label);
+    setNativeButtonTip(button, label);
+    if (button.dataset.iconOn !== String(on)) {
+      button.dataset.iconOn = String(on);
+      // 말풍선 span 은 남기고 아이콘만 바꾼다(호버 중에 누르면 말풍선이 사라지지 않게).
+      button.querySelectorAll(":scope > svg").forEach((svg) => svg.remove());
+      button.insertAdjacentHTML("afterbegin", videoVaultArchiveSvg(on));
     }
+
+    placeInCheeseActionRun(context.target, button);
   }
 
   function formatVideoVaultRelativeTime(time) {
@@ -54903,8 +54912,18 @@ html.cheese-sidebar-resizing div#layout-body {
       button.dataset.on = String(on);
       button.classList.toggle("is-on", on);
       button.setAttribute("aria-pressed", String(on));
+      // 여기서 dataset.on 을 먼저 바꾸면 paintPlaylistButton 이 일찍 돌아가 글자가 옛 상태로 남았다.
+      setPlaylistButtonLabel(button, on);
     });
     syncClipPlaylistToFrame();
+  }
+
+  // 다시보기 상세 버튼은 치지직 말풍선, 카드 버튼은 title.
+  function setPlaylistButtonLabel(button, on) {
+    const label = playlistButtonLabel(on);
+    setAttrIfChanged(button, "aria-label", label);
+    if (button.classList.contains(PLAYLIST_DETAIL_BUTTON_CLASS)) setNativeButtonTip(button, label);
+    else if (button.title !== label) button.title = label;
   }
 
   function ensurePlaylistButtons() {
@@ -54929,9 +54948,8 @@ html.cheese-sidebar-resizing div#layout-body {
     button.dataset.on = String(on);
     button.classList.toggle("is-on", on);
     button.setAttribute("aria-pressed", String(on));
-    button.setAttribute("aria-label", playlistButtonLabel(on));
-    button.title = playlistButtonLabel(on);
-    if (!button.firstElementChild) button.innerHTML = playlistAddSvg(size);
+    setPlaylistButtonLabel(button, on);
+    if (!button.querySelector(":scope > svg")) button.insertAdjacentHTML("afterbegin", playlistAddSvg(size));
   }
 
   // 다시보기 상세: 보관함 버튼(없으면 더보기 메뉴) 바로 뒤.
@@ -54985,17 +55003,24 @@ html.cheese-sidebar-resizing div#layout-body {
     placeInCheeseActionRun(context.target, button);
   }
 
-  // anchor 바로 뒤에 이어진 우리 버튼(cheese-*) 묶음의 끝에 button 을 둔다. 이미 그 묶음 안이면
-  // 옮기지 않는다 — 보관함·메모 버튼도 같은 anchor '바로 뒤'를 쓰므로, 같은 방식으로 자리를 잡으면
-  // 매 패스 서로 밀어내며 자리를 바꾼다.
+  // anchor 바로 뒤에 이어진 우리 버튼(cheese-*) 묶음 안, 정해진 순서(보관함 → 타임라인 메모 → 재생목록) 자리에
+  // button 을 둔다. 이미 그 자리면 옮기지 않는다.
+  // ⚠ 예전에는 보관함·메모 버튼이 둘 다 'anchor 바로 뒤'를 고집해 확인할 때마다 서로 자리를 맞바꿨다.
   function placeInCheeseActionRun(anchor, button) {
-    let last = anchor;
+    const order = [VIDEO_VAULT_PAGE_BUTTON_CLASS, MEMO_BUTTON_CLASS, PLAYLIST_DETAIL_BUTTON_CLASS];
+    const rank = (el) => {
+      const i = order.findIndex((name) => el.classList.contains(name));
+      return i < 0 ? order.length : i;
+    };
+    const mine = rank(button);
+    let before = anchor;
     for (let node = anchor.nextElementSibling; node; node = node.nextElementSibling) {
-      if (node === button) return;
+      if (node === button) continue;
       if (![...node.classList].some((name) => name.startsWith("cheese-"))) break;
-      last = node;
+      if (rank(node) > mine) break;
+      before = node;
     }
-    last.after(button);
+    if (before.nextElementSibling !== button) before.after(button);
   }
 
   function clearPlaylistCardButtons() {
