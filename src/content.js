@@ -20580,8 +20580,8 @@
       handle.className = CHAT_RESIZER_CLASS;
       handle.setAttribute("role", "separator");
       handle.setAttribute("aria-orientation", "vertical");
-      handle.setAttribute("aria-label", "채팅창 넓이 조절");
-      handle.title = "채팅창 넓이 조절";
+      handle.setAttribute("aria-label", "채팅창 넓이 조절(더블클릭하면 원래 크기)");
+      handle.title = "채팅창 넓이 조절 · 더블클릭하면 원래 크기";
       aside.appendChild(handle);
       bindChatResizer(handle, aside);
     }
@@ -20637,6 +20637,16 @@
       document.documentElement.classList.add("cheese-chat-resizing");
       document.addEventListener("mousemove", onMove, true);
       document.addEventListener("mouseup", onUp, true);
+    });
+    // 더블클릭: 저장한 폭을 지워 치지직 원래 폭으로 돌아간다(사이드바 손잡이와 같다).
+    handle.addEventListener("dblclick", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      chatWidthValue = 0;
+      applyChatLayout(); // 저장값 0 → 강제 폭을 지우고 손잡이만 남긴다
+      applyFillScreen();
+      applyBannerAdWidth();
+      saveChatWidth();
     });
   }
 
