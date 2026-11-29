@@ -1544,17 +1544,22 @@
   height: 36px;
 }
 
+/* 치지직 재생 통계처럼 플레이어 화면 위에 띄우는 반투명 창. 자리·크기는 스크립트가 플레이어 안쪽으로 맞춘다
+   (머리줄을 끌어 옮기고, 오른쪽 아래 모서리로 크기를 바꾼다). 본문만 스크롤한다. */
 .cheese-stream-stats-panel {
   position: absolute;
   z-index: 2147483646;
   box-sizing: border-box;
-  width: min(280px, calc(100% - 24px));
-  max-height: min(440px, calc(100% - 90px));
-  overflow-y: auto;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
-  background: rgb(24 30 44 / 97%);
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+  display: flex;
+  flex-direction: column;
+  width: 280px;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  background: rgb(10 12 18 / 66%);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
   color: #fff;
   font-family:
     system-ui,
@@ -1563,25 +1568,38 @@
     "Apple SD Gothic Neo",
     sans-serif;
   font-size: 13px;
-  /* 타임스탬프 패널과 동일한 커스텀 스크롤바 */
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+  /* 타임스탬프 패널과 동일한 커스텀 스크롤바(본문이 물려받는다) */
   scrollbar-color: rgba(37, 223, 151, 0.72) rgba(255, 255, 255, 0.08);
+}
+
+.cheese-stream-stats-panel.is-dragging,
+.cheese-stream-stats-panel.is-resizing {
+  user-select: none;
+}
+
+.cheese-stream-stats-panel .cheese-stats-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
 
-.cheese-stream-stats-panel::-webkit-scrollbar,
+.cheese-stream-stats-panel .cheese-stats-body::-webkit-scrollbar,
 .cheese-sync-menu::-webkit-scrollbar {
   width: 8px;
 }
 
-.cheese-stream-stats-panel::-webkit-scrollbar-track,
+.cheese-stream-stats-panel .cheese-stats-body::-webkit-scrollbar-track,
 .cheese-sync-menu::-webkit-scrollbar-track {
   background: rgba(255, 255, 255, 0.08);
   border-radius: 999px;
   margin: 8px 0;
 }
 
-.cheese-stream-stats-panel::-webkit-scrollbar-thumb,
+.cheese-stream-stats-panel .cheese-stats-body::-webkit-scrollbar-thumb,
 .cheese-sync-menu::-webkit-scrollbar-thumb {
   background: linear-gradient(
     180deg,
@@ -1592,7 +1610,7 @@
   border-radius: 999px;
 }
 
-.cheese-stream-stats-panel::-webkit-scrollbar-thumb:hover,
+.cheese-stream-stats-panel .cheese-stats-body::-webkit-scrollbar-thumb:hover,
 .cheese-sync-menu::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(
     180deg,
@@ -1603,20 +1621,51 @@
 
 .cheese-stats-head {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 6px 6px 6px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  cursor: move;
+  touch-action: none;
 }
 
 .cheese-stats-head strong {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 800;
 }
 
+.cheese-stats-head .cheese-mixer-close {
+  cursor: pointer;
+}
+
+/* 크기 손잡이: 오른쪽 아래 모서리의 호. 창에 마우스를 올렸을 때만 또렷하게. */
+.cheese-stats-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  width: 18px;
+  height: 18px;
+  padding: 0 2px 2px 0;
+  box-sizing: border-box;
+  color: rgba(255, 255, 255, 0.35);
+  cursor: nwse-resize;
+  touch-action: none;
+  transition: color 0.12s ease;
+}
+
+.cheese-stream-stats-panel:hover .cheese-stats-resize,
+.cheese-stream-stats-panel.is-resizing .cheese-stats-resize {
+  color: rgba(255, 255, 255, 0.8);
+}
+
 .cheese-stats-body {
-  padding: 8px 14px 14px;
+  padding: 6px 12px 12px;
 }
 
 .cheese-stats-group-title {
@@ -1636,8 +1685,8 @@
   margin: 2px 0 4px;
   padding: 8px 10px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.72);
   font-size: 12px;
 }
 
@@ -1646,12 +1695,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 5px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .cheese-stats-row span {
-  color: rgba(255, 255, 255, 0.62);
+  color: rgba(255, 255, 255, 0.72);
   font-size: 12px;
 }
 

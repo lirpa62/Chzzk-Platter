@@ -89,5 +89,20 @@ check(/Date\.now\(\) - lastLiveLatencyAt < 1500/.test(fnSrc("measureLatencyAndBu
     "멀티뷰 통계는 0.75초마다(1초면 약 1초 톱니의 같은 자리만 재서 버퍼가 멈춘다)");
 }
 
+// 치지직 재생 통계처럼 플레이어 위 반투명 창: 머리줄 끌기·모서리 크기·플레이어 안쪽 맞춤·자리 기억, 바깥을 눌러도 안 닫힘.
+// 실제 다시보기에서 끌기·크기·작은 플레이어 맞춤·다시 열기 자리·두 번 눌러 처음 자리를 헤드리스로 확인했다.
+{
+  const open = fnSrc("openStatsPanel");
+  check(/data-stats-drag/.test(open) && /data-stats-resize/.test(open) && /bindStatsDrag\(panel\);/.test(open) &&
+    !/keepControlsVisible/.test(open), "스트림 정보: 끌기·크기 손잡이, 컨트롤 바는 붙잡지 않는다");
+  check(/for \(const type of \["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "contextmenu"\]\)/.test(open),
+    "창 안 누름은 플레이어로 보내지 않는다(재생/일시정지·전체 화면)");
+  const position = fnSrc("positionStatsPanel");
+  check(/rw - pw - edge/.test(position) && /rh - ph - edge/.test(position), "플레이어 안쪽으로 맞춘다");
+  check(/const STATS_RECT_KEY = "cheeseStreamStats\.rect";/.test(mixer) && /saveStatsRect\(\);/.test(fnSrc("bindStatsDrag")), "자리·크기를 기억한다");
+  check(/바깥을 눌러도 닫지 않는다/.test(mixer) && !/!e\.target\.closest\?\.\(`#\$\{STATS_PANEL_ID\}`\)/.test(mixer), "바깥을 눌러도 닫지 않는다");
+  check(/\.cheese-stream-stats-panel \{[^}]*background: rgb\(10 12 18 \/ 66%\);/.test(css), "배경은 반투명");
+}
+
 console.log(checks.map((label) => `  PASS ${label}`).join("\n"));
 console.log("전부 통과");

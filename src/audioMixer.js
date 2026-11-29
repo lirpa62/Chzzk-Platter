@@ -8384,15 +8384,34 @@
     if (getComputedStyle(root).position === "static") {
       root.style.position = "relative";
     }
-    root.style.overflow = "visible";
+    // 치지직 재생 통계처럼 플레이어 화면 위에 띄우는 반투명 창. 머리줄을 끌어 옮기고 오른쪽 아래 모서리로
+    // 크기를 바꾼다(플레이어 밖으로는 나가지 않는다). 영상 위에 계속 두고 보는 창이라 바깥을 눌러도 닫지 않고,
+    // 컨트롤 바도 붙잡아 두지 않는다.
     const panel = document.createElement("div");
     panel.id = STATS_PANEL_ID;
     panel.className = "cheese-stream-stats-panel";
     panel.setAttribute("role", "dialog");
     panel.setAttribute("aria-label", "스트림 정보");
+    panel.innerHTML =
+      `<div class="cheese-stats-head" data-stats-drag>` +
+      `<strong>스트림 정보</strong>` +
+      `<button type="button" class="cheese-mixer-close" data-stats-close aria-label="닫기">${closeIcon()}</button>` +
+      `</div>` +
+      `<div class="cheese-stats-body"></div>` +
+      `<div class="cheese-stats-resize" data-stats-resize aria-hidden="true">` +
+      `<svg viewBox="0 0 12 12" width="12" height="12"><path d="M11 4.5A6.5 6.5 0 0 1 4.5 11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>` +
+      `</div>`;
+    panel.querySelector("[data-stats-close]")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      closeStatsPanel();
+    });
+    // 창 안 누름·두 번 누름은 플레이어로 보내지 않는다(재생/일시정지·전체 화면이 바뀌지 않게).
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "dblclick", "contextmenu"]) {
+      panel.addEventListener(type, (e) => e.stopPropagation());
+    }
+    bindStatsDrag(panel);
     root.appendChild(panel);
     bindStatsTips(panel, root);
-    keepControlsVisible(root, "stats");
     renderStatsPanel(panel);
     button?.setAttribute("aria-expanded", "true");
     // 영상이 잠깐(재렌더로 교체되는 한두 틱) 안 잡혀도 바로 닫지 않는다. 연속으로
@@ -8410,6 +8429,13 @@
         return;
       }
       statsMissStreak = 0;
+      // 플레이어가 다시 그려져 창이 떨어졌으면 지금 플레이어에 다시 붙인다.
+      const liveRoot = getPanelRoot(document.querySelector(`.${STATS_BUTTON_CLASS}`)) || findPlayer();
+      if (liveRoot && p.parentElement !== liveRoot) {
+        if (getComputedStyle(liveRoot).position === "static") liveRoot.style.position = "relative";
+        liveRoot.appendChild(p);
+        hideStatsTip();
+      }
       renderStatsPanel(p);
     }, STATS_REFRESH_MS);
   }
@@ -8425,6 +8451,101 @@
     document
       .querySelector(`.${STATS_BUTTON_CLASS}`)
       ?.setAttribute("aria-expanded", "false");
+  }
+
+  // 창 자리·크기: 플레이어 왼쪽 위 기준 px. 높이 null = 내용만큼(플레이어 높이 안). 페이지 저장소에 하나만 둔다
+  // (모든 채널 같음). 플레이어가 작아지면(전체 화면 해제 등) 그때그때 안쪽으로 맞추고, 저장값은 그대로 둔다.
+  const STATS_RECT_KEY = "cheeseStreamStats.rect";
+  const STATS_EDGE_PX = 8;
+  const STATS_MIN_W = 200;
+  const STATS_MIN_H = 120;
+  const STATS_DEFAULT_RECT = Object.freeze({ left: 12, top: 12, width: 280, height: null });
+  let statsRect = loadStatsRect();
+  function loadStatsRect() {
+    try {
+      const raw = JSON.parse(window.localStorage.getItem(STATS_RECT_KEY) || "null");
+      if (!raw || typeof raw !== "object") return { ...STATS_DEFAULT_RECT };
+      const num = (v, min, max, fallback) => (Number.isFinite(Number(v)) ? Math.min(max, Math.max(min, Math.round(Number(v)))) : fallback);
+      return {
+        left: num(raw.left, 0, 10000, STATS_DEFAULT_RECT.left),
+        top: num(raw.top, 0, 10000, STATS_DEFAULT_RECT.top),
+        width: num(raw.width, STATS_MIN_W, 2000, STATS_DEFAULT_RECT.width),
+        height: raw.height == null ? null : num(raw.height, STATS_MIN_H, 2000, null),
+      };
+    } catch {
+      return { ...STATS_DEFAULT_RECT };
+    }
+  }
+  function saveStatsRect() {
+    try {
+      window.localStorage.setItem(STATS_RECT_KEY, JSON.stringify(statsRect));
+    } catch {}
+  }
+  // 끌기(머리줄)·크기 바꾸기(오른쪽 아래 모서리). 포인터를 붙잡아 플레이어 밖으로 나가도 이어서 받는다.
+  function bindStatsDrag(panel) {
+    let drag = null;
+    let lastHeadDown = null;
+    panel.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      const resize = e.target.closest?.("[data-stats-resize]");
+      const head = !resize && e.target.closest?.("[data-stats-drag]");
+      if (!resize && (!head || e.target.closest?.("button"))) return;
+      e.preventDefault();
+      hideStatsTip();
+      // 머리줄을 빠르게 두 번 누르면 처음 자리·크기로. ⚠ 포인터를 붙잡으면 dblclick 대상이 창 전체가 되어
+      //    머리줄인지 알 수 없다 → 누르기 간격으로 판단한다.
+      const now = Date.now();
+      if (head && lastHeadDown && now - lastHeadDown.at < 400 &&
+        Math.abs(e.clientX - lastHeadDown.x) < 6 && Math.abs(e.clientY - lastHeadDown.y) < 6) {
+        lastHeadDown = null;
+        statsRect = { ...STATS_DEFAULT_RECT };
+        saveStatsRect();
+        positionStatsPanel(panel);
+        return;
+      }
+      lastHeadDown = head ? { at: now, x: e.clientX, y: e.clientY } : null;
+      const box = panel.getBoundingClientRect();
+      drag = {
+        mode: resize ? "resize" : "move",
+        id: e.pointerId,
+        x: e.clientX,
+        y: e.clientY,
+        left: panel.offsetLeft,
+        top: panel.offsetTop,
+        width: box.width,
+        height: box.height,
+      };
+      try {
+        panel.setPointerCapture(e.pointerId);
+      } catch {}
+      panel.classList.add(resize ? "is-resizing" : "is-dragging");
+    });
+    panel.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x;
+      const dy = e.clientY - drag.y;
+      if (drag.mode === "move") {
+        statsRect.left = Math.round(drag.left + dx);
+        statsRect.top = Math.round(drag.top + dy);
+      } else {
+        statsRect.width = Math.round(drag.width + dx);
+        statsRect.height = Math.round(drag.height + dy);
+      }
+      positionStatsPanel(panel, drag.mode);
+    });
+    const end = (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      panel.classList.remove("is-dragging", "is-resizing");
+      drag = null;
+      // 맞춘 값(플레이어 안쪽)을 저장한다.
+      statsRect.left = panel.offsetLeft;
+      statsRect.top = panel.offsetTop;
+      statsRect.width = Math.round(panel.offsetWidth);
+      if (panel.style.height) statsRect.height = Math.round(panel.offsetHeight);
+      saveStatsRect();
+    };
+    panel.addEventListener("pointerup", end);
+    panel.addEventListener("pointercancel", end);
   }
 
   // 줄 이름에 마우스를 올리면 보이는 짧은 설명. 다른 패널 말풍선(.cheese-mixer-power)과 같은 모양.
@@ -8483,15 +8604,8 @@
             `<div class="cheese-stats-row"><span${tip ? ` class="cheese-stats-tip" data-stats-tip="${tip}"` : ""}>${label}</span><strong></strong></div>`).join("")
           : '<p class="cheese-stats-note">오디오 전용 (라디오 모드)</p>'),
       ).join("");
-      panel.innerHTML = `
-      <div class="cheese-stats-head">
-        <strong>스트림 정보</strong>
-        <button type="button" class="cheese-mixer-close" data-stats-close aria-label="닫기">${closeIcon()}</button>
-      </div>
-      <div class="cheese-stats-body">${body}</div>`;
-      panel
-        .querySelector("[data-stats-close]")
-        ?.addEventListener("click", closeStatsPanel);
+      const bodyEl = panel.querySelector(".cheese-stats-body");
+      if (bodyEl) bodyEl.innerHTML = body;
     }
     panel.querySelectorAll(".cheese-stats-row > strong").forEach((cell, index) => {
       const text = values[index] ?? "—";
@@ -8542,21 +8656,43 @@
       if (label && !label.contains(e.relatedTarget)) hideStatsTip();
     });
     // 스크롤하면 줄 이름이 움직여 말풍선이 엉뚱한 곳에 남는다.
-    panel.addEventListener("scroll", hideStatsTip, { passive: true });
+    // 스크롤은 안쪽 본문(.cheese-stats-body)에서 일어나 거품이 오르지 않는다 → 잡기 단계로 받는다.
+    panel.addEventListener("scroll", hideStatsTip, { passive: true, capture: true });
   }
 
-  function positionStatsPanel(panel) {
-    // 버튼이 왼쪽 컨트롤 그룹에 있으면 패널도 왼쪽 정렬(원래 오른쪽에 뜨던 문제 수정).
-    const btn = document.querySelector(`.${STATS_BUTTON_CLASS}`);
-    const onLeft = !!btn?.closest(".pzp-pc__bottom-buttons-left");
-    if (onLeft) {
-      panel.style.left = `${PANEL_RIGHT_PX}px`;
-      panel.style.right = "auto";
+  // 저장한 자리·크기를 플레이어 안쪽에 맞춰 놓는다. 크기를 바꾸는 중이면 자리는 두고 크기만 줄이고,
+  // 옮기는 중이면 크기는 두고 자리만 맞춘다.
+  function positionStatsPanel(panel, mode = "") {
+    const root = panel.offsetParent || panel.parentElement;
+    if (!root) return;
+    const rw = root.clientWidth;
+    const rh = root.clientHeight;
+    if (!rw || !rh) return;
+    const edge = STATS_EDGE_PX;
+    const maxW = Math.max(120, rw - edge * 2);
+    const maxH = Math.max(80, rh - edge * 2);
+    let width = Math.min(Math.max(statsRect.width, Math.min(STATS_MIN_W, maxW)), maxW);
+    if (mode === "resize") width = Math.min(width, Math.max(Math.min(STATS_MIN_W, maxW), rw - edge - panel.offsetLeft));
+    const w = `${Math.round(width)}px`;
+    if (panel.style.width !== w) panel.style.width = w;
+    const maxHeight = `${Math.round(maxH)}px`;
+    if (panel.style.maxHeight !== maxHeight) panel.style.maxHeight = maxHeight;
+    if (statsRect.height == null) {
+      if (panel.style.height) panel.style.height = "";
     } else {
-      panel.style.right = `${PANEL_RIGHT_PX}px`;
-      panel.style.left = "auto";
+      let height = Math.min(Math.max(statsRect.height, Math.min(STATS_MIN_H, maxH)), maxH);
+      if (mode === "resize") height = Math.min(height, Math.max(Math.min(STATS_MIN_H, maxH), rh - edge - panel.offsetTop));
+      const h = `${Math.round(height)}px`;
+      if (panel.style.height !== h) panel.style.height = h;
     }
-    panel.style.bottom = `${PANEL_BOTTOM_PX}px`;
+    const pw = panel.offsetWidth;
+    const ph = panel.offsetHeight;
+    const left = Math.round(Math.min(Math.max(statsRect.left, edge), Math.max(edge, rw - pw - edge)));
+    const top = Math.round(Math.min(Math.max(statsRect.top, edge), Math.max(edge, rh - ph - edge)));
+    if (panel.style.left !== `${left}px`) panel.style.left = `${left}px`;
+    if (panel.style.top !== `${top}px`) panel.style.top = `${top}px`;
+    panel.style.right = "auto";
+    panel.style.bottom = "auto";
   }
 
   // 스트림 정보 버튼/패널 클릭 위임(오디오 믹서와 동일하게 document 레벨).
@@ -8771,13 +8907,7 @@
       toggleStatsPanel();
       return;
     }
-    // 합성 클릭(isTrusted=false)은 무시 — 코드가 쏘는 .click()이 전파돼 패널이
-    // 저절로 닫히던 문제 방지(사용자 바깥 클릭일 때만 닫는다).
-    if (!e.isTrusted) return;
-    const panel = document.getElementById(STATS_PANEL_ID);
-    if (panel && !e.target.closest?.(`#${STATS_PANEL_ID}`)) {
-      closeStatsPanel();
-    }
+    // 스트림 정보 창은 영상 위에 띄워 두고 보는 창이라 바깥을 눌러도 닫지 않는다(× · 버튼 · Esc 로 닫는다).
   });
 
   // ══ 라이브 싱크 따라잡기 ════════════════════════════════════════════════════
