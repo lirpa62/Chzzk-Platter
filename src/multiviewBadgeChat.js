@@ -1750,6 +1750,24 @@
       `font-size:calc(11px * ${s}); font-weight:600; gap:8px; margin:4px 2px;}` +
       `.${p}-date-divider::before, .${p}-date-divider::after { background:currentColor; content:""; flex:1 1 auto; height:1px; opacity:.35;}` +
       `${L} .${p}-date-divider { color:#6d6e70;}` +
+      // 다시보기: 지금 재생 위치보다 뒤(되감아서 아직 다시 지나지 않은) 카드와 그 경계.
+      `.${p}-item.${p}-item-ahead { opacity:.38;}` +
+      `.${p}-now-divider { align-items:center; color:#00c98a; display:flex; flex:0 0 auto; font-size:calc(11px * ${s});` +
+      `font-weight:700; gap:8px; margin:4px 2px;}` +
+      `.${p}-now-divider::before, .${p}-now-divider::after { background:currentColor; content:""; flex:1 1 auto; height:1px; opacity:.5;}` +
+      `${L} .${p}-now-divider { color:#00875a;}` +
+      // 라이브: 같은 탭에서 이 채널 다시보기를 볼 때 모은 배지 채팅('지난 방송', 접어서 시작).
+      `.${p}-past-head { align-items:center; background:rgba(127,127,127,.12); border:0; border-radius:6px; color:inherit;` +
+      `cursor:pointer; display:flex; flex:0 0 auto; font:inherit; font-size:calc(12px * ${s}); font-weight:700; gap:6px;` +
+      `margin:2px 0; padding:5px 8px; text-align:left; width:100%;}` +
+      `.${p}-past-head:hover { background:rgba(127,127,127,.2);}` +
+      `.${p}-past-head svg { flex:none; transition:transform .15s ease;}` +
+      `.${p}-past-head[aria-expanded="true"] svg { transform:rotate(90deg);}` +
+      `.${p}-past-head small { font-weight:500; opacity:.65;}` +
+      `.${p}-past-title { color:var(--color-content-04, #9da5b6); flex:0 0 auto; font-size:calc(11px * ${s}); font-weight:600;` +
+      `margin:4px 2px 2px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
+      `${L} .${p}-past-title { color:#6d6e70;}` +
+      `.${p}-item.${p}-item-past { opacity:.72;}` +
       // 이모티콘(치지직 채팅과 같은 24px, 한줄보기에서는 줄 높이를 넘지 않게 가운데).
       `.${p}-item-message img.is-emote { display:inline-block; height:calc(24px * ${s}); margin:0 1px; object-fit:contain; vertical-align:middle;` +
       `width:auto;}` +
@@ -1844,6 +1862,9 @@
   // 같은 탭에서 SPA 이동·새로고침해도 모은 채팅 유지(기본 켬)·그 저장 키 앞부분(sessionStorage, 채널별).
   const BADGE_KEEP_SESSION_KEY = "cheeseBadgeChatKeepSession";
   const BADGE_SESSION_CACHE_PREFIX = "cheeseBadgeChatSession:";
+  // 다시보기에서 모은 배지 채팅(같은 탭, 채널별 최근 영상 3개). 라이브에서 '지난 방송' 묶음으로 보인다.
+  const BADGE_VOD_SESSION_PREFIX = "cheeseBadgeChatVodSession:";
+  const BADGE_VOD_SESSION_VIDEOS = 3;
   function createBadgeToast({ doc, classPrefix, findAnchor, onOpen, style = "inline" }) {
     const p = classPrefix;
     const view = doc.defaultView;
@@ -2401,6 +2422,10 @@
     function saveSessionCache(key = sessionCacheKey()) {
       win.clearTimeout(sessionCacheTimer);
       sessionCacheTimer = 0;
+      if (IS_VOD) {
+        saveVodSessionCache();
+        return;
+      }
       if (!key || key !== sessionRestoredKey || !badgeSettings.keepSession || !badgeSettingsLoaded) return;
       const items = roleMessages.map((message) => ({
         ...normalizeCapturedMessage(message),
@@ -2426,7 +2451,112 @@
         win.sessionStorage.setItem(key, raw);
       } catch {}
     }
+    // ── 다시보기 → 세션 캐시(채널별). 채널·제목은 다시보기 화면에서 읽는다(네트워크를 쓰지 않는다). ──
+    // 실측(2026-11-30): 영상 정보 영역(_content_left_) 안 채널 이름·썸네일 링크가 /<채널ID>(방송 중이면 /live/<채널ID>),
+    // 카테고리·태그 링크가 먼저 와도 채널 ID 꼴만 고른다. 문서 제목은
+    // '채널명 - 영상 제목 - CHZZK'.
+    let vodInfo = null; // { videoNo, channelId, title, openDate }
+    function sessionItemOf(message) {
+      return {
+        ...normalizeCapturedMessage(message),
+        role: message.role,
+        roles: message.roles,
+        timeText: message.timeText,
+        capturedAt: message.capturedAt,
+        ...(Number.isFinite(message.msgMs) ? { msgMs: message.msgMs } : {}),
+      };
+    }
+    function vodNoOfPage() {
+      return win.location.pathname.match(/^\/video\/(\d+)/)?.[1] || "";
+    }
+    function ensureVodInfo() {
+      const videoNo = vodNoOfPage();
+      if (!IS_VOD || !videoNo || vodInfo?.videoNo === videoNo) return;
+      const box = document.querySelector('[class*="_content_left_"]');
+      let channelId = "";
+      for (const link of box?.querySelectorAll("a[href]") || []) {
+        // ⚠ 그 채널이 방송 중이면 링크가 /live/<채널ID> 로 바뀐다(2026-11-30 실측). 예전에는 /<채널ID> 만 읽어
+        //   방송 중인 채널의 다시보기에서는 채널을 못 찾아 '지난 방송'이 저장되지 않았다.
+        channelId = link.getAttribute("href").match(/^\/(?:live\/)?([0-9a-f]{32})(?:[/?#]|$)/i)?.[1]?.toLowerCase() || "";
+        if (channelId) break;
+      }
+      if (!channelId) return; // 정보 영역이 아직 안 그려졌다 → 다음 저장 때 다시 본다
+      const docTitle = String(document.title || "").replace(/\s*-\s*CHZZK\s*$/i, "");
+      const cut = docTitle.indexOf(" - ");
+      const date = String(box?.textContent || "").match(/(\d{4})\.\s?(\d{1,2})\.\s?(\d{1,2})\./);
+      vodInfo = {
+        videoNo,
+        channelId,
+        title: (cut >= 0 ? docTitle.slice(cut + 3) : docTitle).trim().slice(0, 120),
+        openDate: date ? `${date[1]}-${date[2].padStart(2, "0")}-${date[3].padStart(2, "0")}` : "",
+      };
+    }
+    function saveVodSessionCache() {
+      ensureVodInfo();
+      if (!badgeSettings.keepSession || !badgeSettingsLoaded || !vodInfo || vodInfo.videoNo !== vodNoOfPage()) return;
+      const items = roleMessages.map(sessionItemOf).filter((item) => item.nickname || item.text);
+      if (!items.length) return;
+      const key = BADGE_VOD_SESSION_PREFIX + vodInfo.channelId;
+      let videos = [];
+      try {
+        const data = JSON.parse(win.sessionStorage.getItem(key) || "null");
+        videos = Array.isArray(data?.videos) ? data.videos : [];
+      } catch {}
+      videos = videos.filter((video) => video?.videoNo !== vodInfo.videoNo);
+      videos.push({ videoNo: vodInfo.videoNo, title: vodInfo.title, openDate: vodInfo.openDate, at: Date.now(), items });
+      videos = videos.slice(-BADGE_VOD_SESSION_VIDEOS);
+      let raw = JSON.stringify({ v: 1, videos });
+      // 너무 크면 카드 사본, 그다음 오래된 영상부터 뺀다.
+      for (const video of videos) {
+        if (raw.length <= SESSION_CACHE_MAX_CHARS) break;
+        video.items.forEach((item) => delete item.originalHtml);
+        raw = JSON.stringify({ v: 1, videos });
+      }
+      while (raw.length > SESSION_CACHE_MAX_CHARS && videos.length > 1) {
+        videos.shift();
+        raw = JSON.stringify({ v: 1, videos });
+      }
+      try {
+        win.sessionStorage.setItem(key, raw);
+      } catch {}
+    }
+    // 라이브: 이 채널 다시보기에서 모은 것(오래된 영상부터).
+    let pastGroups = [];
+    let pastExpanded = false;
+    function loadPastBroadcasts() {
+      pastGroups = [];
+      const channelId = detachChannelId();
+      if (IS_VOD || WINDOW_MODE || !channelId) return;
+      try {
+        const data = JSON.parse(win.sessionStorage.getItem(BADGE_VOD_SESSION_PREFIX + channelId) || "null");
+        const videos = Array.isArray(data?.videos) ? data.videos : [];
+        pastGroups = videos
+          .slice()
+          .sort((a, b) => (Number(a?.at) || 0) - (Number(b?.at) || 0))
+          .map((video) => ({
+            videoNo: String(video?.videoNo || ""),
+            title: String(video?.title || ""),
+            openDate: String(video?.openDate || ""),
+            items: (Array.isArray(video?.items) ? video.items : []).map((item) => {
+              const message = normalizeCapturedMessage(item);
+              if (!message) return null;
+              const roles = Array.isArray(item.roles) ? item.roles.filter((role) => ROLE_SET.has(role)) : [];
+              return {
+                ...message,
+                role: ROLE_SET.has(item.role) ? item.role : message.role,
+                roles: roles.length ? roles : [message.role],
+                timeText: typeof item.timeText === "string" ? item.timeText.slice(0, 24) : "",
+                playTime: null,
+              };
+            }).filter(Boolean),
+          }))
+          .filter((group) => group.items.length);
+      } catch {
+        pastGroups = [];
+      }
+    }
     function scheduleSessionCache() {
+      if (IS_VOD) ensureVodInfo();
       if (sessionCacheTimer || !badgeSettings.keepSession) return;
       sessionCacheTimer = win.setTimeout(saveSessionCache, 800);
     }
@@ -2434,6 +2564,8 @@
       const key = sessionCacheKey();
       if (!key || !aside || !badgeSettings.keepSession || !badgeSettingsLoaded || sessionRestoredKey === key) return;
       sessionRestoredKey = key;
+      loadPastBroadcasts();
+      if (pastGroups.length && popoverList) renderPopoverMessages(true);
       let items = [];
       try {
         const data = JSON.parse(win.sessionStorage.getItem(key) || "null");
@@ -2843,6 +2975,61 @@
 
     // 바닥 근처를 보던 중이거나 막 연 경우만 바닥에 붙인다. 위로 올려 읽는 중에는
     // 새 채팅이 와도 위치를 빼앗지 않는다(원본의 scrollListToBottom 과 같은 기준).
+    // 다시보기: 이 채팅이 지금 재생 위치보다 뒤인가(되감아서 아직 다시 지나지 않음).
+    let renderedAheadCount = 0;
+    let lastVodTime = null; // 다시보기 재생 위치(timeupdate·seeking 으로 갱신)
+    function isVodAhead(message, now) {
+      return IS_VOD && now !== null && Number.isFinite(message.playTime) && message.playTime > now + 1;
+    }
+    let nowDividerNode = null;
+    function nowDividerEl() {
+      if (!nowDividerNode) {
+        nowDividerNode = document.createElement("div");
+        nowDividerNode.className = "cheese-mv-badge-chat-now-divider";
+        nowDividerNode.textContent = "지금 위치";
+        nowDividerNode.setAttribute("role", "separator");
+      }
+      return nowDividerNode;
+    }
+    let pastHeadNode = null;
+    function pastHeadEl() {
+      if (!pastHeadNode) {
+        pastHeadNode = document.createElement("button");
+        pastHeadNode.type = "button";
+        pastHeadNode.className = "cheese-mv-badge-chat-past-head";
+        pastHeadNode.innerHTML =
+          '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>' +
+          "<span></span><small>이 채널 다시보기에서 모은 것</small>";
+        pastHeadNode.addEventListener("click", (event) => {
+          event.stopPropagation();
+          pastExpanded = !pastExpanded;
+          renderPopoverMessages();
+        });
+      }
+      return pastHeadNode;
+    }
+    const pastTitleNodes = new Map();
+    function pastTitleEl(group) {
+      let node = pastTitleNodes.get(group.videoNo);
+      if (!node) {
+        node = document.createElement("div");
+        node.className = "cheese-mv-badge-chat-past-title";
+        pastTitleNodes.set(group.videoNo, node);
+      }
+      const date = group.openDate ? group.openDate.slice(5, 10).replace("-", "/") + " " : "";
+      node.textContent = `${date}${group.title || `다시보기 ${group.videoNo}`}`;
+      node.title = node.textContent;
+      return node;
+    }
+    let pastNowNode = null;
+    function pastNowEl() {
+      if (!pastNowNode) {
+        pastNowNode = document.createElement("div");
+        pastNowNode.className = "cheese-mv-badge-chat-date-divider";
+        pastNowNode.textContent = "이번 방송";
+      }
+      return pastNowNode;
+    }
     // 모아보기 카드 다시 쓰기: 메시지 → { key(내용·설정), el }. 메시지가 버려지면 같이 사라진다.
     const badgeItemCache = new WeakMap();
     const dateDividerCache = new Map(); // 날짜 → 구분선
@@ -2861,6 +3048,46 @@
         badgeSettings.hidePopupBackground, badgeSettings.hidePopupBorder,
       ].join("|");
       const desired = [];
+      const cardFor = (message) => {
+        const key = `${settingsKey}\u001e${capturedMessageSignature(message)}\u001e${capturedMessageMetadataKey(message)}`;
+        const cached = badgeItemCache.get(message);
+        if (cached?.key === key) return cached.el;
+        const el = createBadgeItem(document, "cheese-mv-badge-chat", message, {
+          displayStyle: badgeSettings.displayStyle,
+          showTime: !badgeSettings.hidePopupTime,
+          roleBadgesOnly: badgeSettings.roleBadgesOnly,
+          hideBackground: badgeSettings.hidePopupBackground,
+          hideBorder: badgeSettings.hidePopupBorder,
+          onExclude: excludeSender,
+        });
+        badgeItemCache.set(message, { key, el });
+        return el;
+      };
+      // 라이브: 같은 탭에서 이 채널 다시보기를 보며 모은 것('지난 방송'). 이번 방송과 섞지 않고 맨 위에 접어 둔다.
+      const pastShown = pastGroups
+        .map((group) => ({ ...group, items: group.items.filter((message) => !senderFilter.excludes(message)) }))
+        .filter((group) => group.items.length);
+      if (pastShown.length) {
+        const total = pastShown.reduce((sum, group) => sum + group.items.length, 0);
+        const head = pastHeadEl();
+        head.setAttribute("aria-expanded", String(pastExpanded));
+        head.querySelector("span").textContent = `지난 방송 ${total}개`;
+        desired.push(head);
+        if (pastExpanded) {
+          for (const group of pastShown) {
+            desired.push(pastTitleEl(group));
+            for (const message of group.items) {
+              const el = cardFor(message);
+              el.classList.add("cheese-mv-badge-chat-item-past");
+              desired.push(el);
+            }
+          }
+          if (roleMessages.length) desired.push(pastNowEl());
+        }
+      }
+      // 다시보기: 지금 재생 위치보다 뒤 카드는 흐리게, 그 앞에 '지금 위치' 선.
+      const vodNow = IS_VOD ? (lastVodTime ?? videoTime()) : null;
+      let aheadCount = 0;
       // 날짜 구분선: 모은 날짜가 바뀌는 곳에(세션 캐시로 지난 날 채팅이 남아 있을 수 있다). 첫 채팅이 오늘이 아니면
       // 맨 위에도 단다. 모은 시각이 없는 채팅(전용 창으로 넘겨받은 것)은 건너뛴다.
       let lastDay = dayKeyOf(Date.now());
@@ -2876,23 +3103,20 @@
         }
         if (day) lastDay = day;
         else if (index === 0) lastDay = dayKeyOf(Date.now());
-        const key = `${settingsKey}\u001e${capturedMessageSignature(message)}\u001e${capturedMessageMetadataKey(message)}`;
-        const cached = badgeItemCache.get(message);
-        if (cached?.key === key) {
-          desired.push(cached.el);
-          return;
-        }
-        const el = createBadgeItem(document, "cheese-mv-badge-chat", message, {
-          displayStyle: badgeSettings.displayStyle,
-          showTime: !badgeSettings.hidePopupTime,
-          roleBadgesOnly: badgeSettings.roleBadgesOnly,
-          hideBackground: badgeSettings.hidePopupBackground,
-          hideBorder: badgeSettings.hidePopupBorder,
-          onExclude: excludeSender,
-        });
-        badgeItemCache.set(message, { key, el });
+        const ahead = isVodAhead(message, vodNow);
+        if (ahead && !aheadCount) desired.push(nowDividerEl());
+        if (ahead) aheadCount += 1;
+        const el = cardFor(message);
+        el.classList.toggle("cheese-mv-badge-chat-item-ahead", ahead);
         desired.push(el);
       });
+      renderedAheadCount = aheadCount;
+      const nowDivider = aheadCount ? nowDividerEl() : null;
+      const dividerWasVisible = nowDivider?.isConnected && (() => {
+        const r = nowDivider.getBoundingClientRect();
+        const l = popoverList.getBoundingClientRect();
+        return r.bottom > l.top && r.top < l.bottom;
+      })();
       const keep = new Set(desired);
       for (const child of Array.from(popoverList.children)) {
         if (!keep.has(child)) child.remove();
@@ -2906,7 +3130,12 @@
         popoverList.insertBefore(node, cursor);
       }
       syncEmptyState();
-      if (pinToBottom || nearBottom) {
+      // 다시보기에서 앞으로 올 카드가 있으면 '지금 위치' 선이 아래쪽에 보이게 둔다(따라 보던 중일 때).
+      if (nowDivider && (pinToBottom || nearBottom || dividerWasVisible)) {
+        const r = nowDivider.getBoundingClientRect();
+        const l = popoverList.getBoundingClientRect();
+        popoverList.scrollTop += r.bottom - l.bottom + 4;
+      } else if (pinToBottom || nearBottom) {
         popoverList.scrollTop = popoverList.scrollHeight;
         // 펼침 애니메이션·배지 이미지로 높이가 늦게 정해지는 경우를 한 번 더 맞춘다.
         win.requestAnimationFrame(() => {
@@ -2981,7 +3210,7 @@
     // 차지해 문구가 위로 치우쳤다). 설정에서 문구를 숨길 수 있다.
     function syncEmptyState() {
       if (!popoverList) return;
-      const empty = roleMessages.length === 0;
+      const empty = roleMessages.length === 0 && !pastGroups.length;
       popoverList.hidden = empty;
       if (popoverEmpty) {
         popoverEmpty.hidden = !empty;
@@ -3837,25 +4066,25 @@
       return Number.isFinite(time) ? time : null;
     }
     // 되감으면(재생 위치가 줄면) 그 뒤에 모은 채팅을 뺀다. '재생하며 지나간 배지 채팅'만 남긴다.
-    let lastVodTime = null;
     function handleVodSeek(event) {
       if (!IS_VOD || event.target?.tagName !== "VIDEO") return;
       const time = Number(event.target.currentTime);
       if (!Number.isFinite(time)) return;
       suppressToastUntil = Date.now() + 1500;
-      if (lastVodTime !== null && time < lastVodTime - 1) {
-        const before = roleMessages.length;
-        roleMessages = roleMessages.filter((item) => item.playTime === null || item.playTime <= time + 1);
-        if (roleMessages.length !== before) {
-          sentRows = new WeakMap();
-          updatePopoverCount();
-          if (isViewing()) renderPopoverMessages(true);
-        }
-      }
+      // 되감아도 모은 채팅은 지우지 않는다. 지금 위치보다 뒤 카드는 흐리게 보이고, 다시 지나가면 또렷해진다.
+      // ⚠ 예전에는 지금 위치 뒤 채팅을 지워, 이미 본 배지 채팅이 되감을 때마다 사라졌다.
       lastVodTime = time;
+      if (isViewing()) renderPopoverMessages(true);
     }
     function trackVodTime(event) {
-      if (event.target?.tagName === "VIDEO") lastVodTime = Number(event.target.currentTime);
+      if (event.target?.tagName !== "VIDEO") return;
+      lastVodTime = Number(event.target.currentTime);
+      // 흐린 카드 수가 바뀔 때만 다시 그린다(재생 중 초당 몇 번 온다).
+      if (!isViewing() || !renderedAheadCount) return;
+      const now = Number.isFinite(lastVodTime) ? lastVodTime : null;
+      let ahead = 0;
+      for (const message of roleMessages) if (isVodAhead(message, now)) ahead += 1;
+      if (ahead !== renderedAheadCount) renderPopoverMessages();
     }
 
     function addRow(node, includeDescendants = false) {

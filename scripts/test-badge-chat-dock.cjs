@@ -503,12 +503,23 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await sleep(150);
     let rows = await vodRows();
     ok(rows.length === 2, `재생하며 지나간 배지 채팅을 모은다 ${JSON.stringify(rows)}`);
-    // 150초로 되감기: 200초 공지는 빠진다. 치지직이 지나간 줄을 다시 그려도(100초 공지) 한 번만 남는다.
+    // 150초로 되감기: 모은 채팅은 지우지 않고, 지금 위치보다 뒤(200초 공지)는 흐리게·'지금 위치' 선.
+    // 치지직이 지나간 줄을 다시 그려도(100초 공지) 한 번만 남는다. 다시 지나가면 또렷해진다.
     await ev(`(() => { const v = document.querySelector("video"); v.currentTime = 150; v.dispatchEvent(new Event("seeking")); return true; })()`);
     await ev(`(() => { addRow(${vodList}, "매니저도토리", "100초 공지", "manager"); return true; })()`);
     await sleep(150);
-    rows = await vodRows();
-    ok(rows.length === 1 && /100초 공지/.test(rows[0]), `되감으면 그 뒤 채팅을 빼고, 다시 그려진 같은 채팅은 한 번만 ${JSON.stringify(rows)}`);
+    const aheadState = () => ev(`(() => { document.querySelector(".cheese-mv-badge-chat-trigger").click();
+      const out = { items: [...document.querySelectorAll(".cheese-mv-badge-chat-item")].map((r) => (r.classList.contains("cheese-mv-badge-chat-item-ahead") ? "흐림:" : "") + (r.textContent.match(/[12]00초 공지/)?.[0] || "")),
+        divider: [...document.querySelector(".cheese-mv-badge-chat-list").children].map((c) => c.classList.contains("cheese-mv-badge-chat-now-divider") ? "|" : "").join("") };
+      document.querySelector(".cheese-mv-badge-chat-trigger").click(); return out; })()`);
+    let ahead = await aheadState();
+    ok(JSON.stringify(ahead.items) === JSON.stringify(["100초 공지", "흐림:200초 공지"]) && ahead.divider === "|",
+      `되감아도 모은 채팅은 남고 지금 위치 뒤는 흐리게, 다시 그려진 같은 채팅은 한 번만 ${JSON.stringify(ahead)}`);
+    await setTime(205);
+    await sleep(100);
+    ahead = await aheadState();
+    ok(JSON.stringify(ahead.items) === JSON.stringify(["100초 공지", "200초 공지"]) && ahead.divider === "",
+      `다시 지나가면 또렷해지고 '지금 위치' 선이 사라진다 ${JSON.stringify(ahead)}`);
     // 다시보기 채팅 시간(실제 시각)과 재생 시점 표식은 어느 쪽이 먼저 붙을지 모른다. 어느 순서든 채팅창 시간을 쓴다.
     const vodMsg = (text) => `[...${vodList}.querySelectorAll("._chatting_message_x")].find((m) => m.textContent.includes("${text}"))`;
     const stampTime = (text, clock) => ev(`(() => { const t = document.createElement("span"); t.className = "cheese-chat-time"; t.textContent = "${clock}"; ${vodMsg(text)}.prepend(t); return true; })()`);
