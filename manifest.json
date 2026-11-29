@@ -89,6 +89,7 @@
         "src/multiviewBadgeChat.js",
         "src/watchTimeStore.js",
         "src/playlistStore.js",
+        "src/abLoopStore.js",
         "src/liveChangeStore.js",
         "src/newsToast.js",
         "src/timelineMemoStore.js",
@@ -321,6 +322,10 @@
         "src/playlist.css",
         "src/playlist.js",
         "src/playlistStore.js",
+        "abLoop.html",
+        "src/abLoop.css",
+        "src/abLoop.js",
+        "src/abLoopStore.js",
         "icons/channel-memo.png"
       ],
       "matches": [

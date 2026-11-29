@@ -205,6 +205,9 @@
     "cheeseVodSpeedPanel",
     "cheeseVodSpeedWheelStep",
     "cheeseVodSpeedRemember",
+    "cheeseVodAbPlayMode",
+    "cheeseVodAbRepeatEach",
+    "cheeseVodAbListEnd",
     "cheeseVodSpeedRate",
     "cheeseMultiviewVodTimestamps",
     "cheeseMultiviewVodMyChat",
@@ -1189,6 +1192,16 @@
     }
   }
 
+  // 구간 반복 관리 화면을 새 탭으로 연다(설정 > 다시보기 '저장한 반복 구간').
+  document.getElementById("openAbLoop")?.addEventListener("click", () => {
+    const url = chrome.runtime.getURL("abLoop.html");
+    if (chrome.tabs?.create) {
+      chrome.tabs.create({ url });
+      return;
+    }
+    window.open(url, "_blank", "noopener");
+  });
+
   // 채팅 리캡을 새 탭으로 연다.
   document.getElementById("openChatRecap")?.addEventListener("click", () => {
     const url = chrome.runtime.getURL("chatRecap.html");
@@ -1448,6 +1461,7 @@
     "searchVideos",
     "searchClips",
     "speedButton",
+    "abLoopButton",
   ]);
   const inputs = Array.from(document.querySelectorAll("[data-feature]"));
   const CLIP_EDITOR_ARROW_STEP_KEY = "cheeseClipEditorArrowStepS";
@@ -9407,6 +9421,29 @@
   });
   loadVodSpeedButton();
 
+  // 구간 반복 버튼(다시보기). 재생 속도 버튼과 같이 숨김 플래그(cheeseFeatureHidden.abLoopButton)를 뒤집어 저장한다.
+  const vodAbLoopButtonInput = document.querySelector("[data-vod-ab-loop-button]");
+  async function loadVodAbLoopButton() {
+    let hidden = true; // 기본 숨김(content.js 의 FEATURE_DEFAULT_TRUE 와 맞춘다)
+    try {
+      const data = await cachedStorageGet(FEATURE_HIDDEN_KEY);
+      const map = data?.[FEATURE_HIDDEN_KEY];
+      if (map && typeof map === "object" && typeof map.abLoopButton === "boolean") hidden = map.abLoopButton;
+    } catch {}
+    if (vodAbLoopButtonInput) vodAbLoopButtonInput.checked = !hidden;
+  }
+  vodAbLoopButtonInput?.addEventListener("change", async () => {
+    try {
+      const data = await cachedStorageGet(FEATURE_HIDDEN_KEY);
+      const map = data?.[FEATURE_HIDDEN_KEY] && typeof data[FEATURE_HIDDEN_KEY] === "object"
+        ? { ...data[FEATURE_HIDDEN_KEY] }
+        : {};
+      map.abLoopButton = !vodAbLoopButtonInput.checked;
+      cachedStorageSet({ [FEATURE_HIDDEN_KEY]: map });
+    } catch {}
+  });
+  loadVodAbLoopButton();
+
   // 재생 속도 휠 조절 단위(기본: 치지직 단계).
   const VOD_SPEED_WHEEL_STEP_KEY = "cheeseVodSpeedWheelStep";
   const vodSpeedWheelStepGroup = document.querySelector("[data-vod-speed-wheel-step]");
@@ -11688,6 +11725,7 @@
   const SETTINGS_TRANSFER_KEYS = new Set(SETTINGS_STORAGE_KEYS);
   const SETTINGS_FULL_DATA_KEYS = new Set([
     "cheesePlaylists",
+    "cheeseVodAbSegments", // 다시보기 저장 구간(관리 화면의 '이 구간부터 열기' 표식 cheeseVodAbPendingPlay 는 상태라 넣지 않는다)
     "cheeseClipVault", // 계정별 저장 이전의 레거시 보관함
     "cheeseTimelineMemoV1",
     "cheeseTimelineMemoTrash", // 지운 메모(30일)
@@ -12221,6 +12259,23 @@
       if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
       const log = CheeseLiveChange.normalizeLog(value);
       return Object.keys(log.accounts).length ? log : undefined;
+    }
+    // 구간 반복 재생 방식(abLoopStore.js 와 같은 값).
+    if (key === "cheeseVodAbPlayMode") {
+      return ["one", "order", "shuffle"].includes(value) ? value : undefined;
+    }
+    if (key === "cheeseVodAbRepeatEach") {
+      return [1, 2, 3, 5].includes(value) ? value : undefined;
+    }
+    if (key === "cheeseVodAbListEnd") {
+      return value === "restart" || value === "stop" ? value : undefined;
+    }
+    if (key === "cheeseVodAbSegments") {
+      if (!value || typeof value !== "object" || Array.isArray(value) || value.v !== 1 ||
+          !value.videos || typeof value.videos !== "object" || Array.isArray(value.videos) ||
+          Object.keys(value.videos).length > 2000) return undefined;
+      const normalized = globalThis.CheeseAbLoopStore?.normalize(value);
+      return normalized && Object.keys(normalized.videos).length ? normalized : undefined;
     }
     if (key === "cheesePlaylists") {
       if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -13980,6 +14035,7 @@
     "chatRecap",
     "chatGraph",
     "roleChat",
+    "abLoop",
     "quality",
     "streamStats",
   ];
@@ -13995,6 +14051,7 @@
     chatRecap: "내 채팅 기록",
     roleChat: "방장·매니저 채팅",
     chatGraph: "채팅 활성도",
+    abLoop: "구간 반복",
     rewind: "되감기",
     forward: "앞으로",
     sync: "실시간 따라잡기",
@@ -14161,7 +14218,14 @@
             seen.add(k);
           }
         }
-        for (const k of wanted) if (!seen.has(k)) outOrder[grp].push(k);
+        // 저장 뒤에 생긴 버튼은 기본 순서에서 바로 뒤 버튼 앞에 끼운다(content.js 와 같다: 구간 반복 → 화질 바꾸기 앞).
+        for (const k of wanted) {
+          if (seen.has(k)) continue;
+          const next = arr.length ? PLAYER_BTN_KEYS.slice(PLAYER_BTN_KEYS.indexOf(k) + 1).find((key) => seen.has(key)) : null;
+          if (next) outOrder[grp].splice(outOrder[grp].indexOf(next), 0, k);
+          else outOrder[grp].push(k);
+          seen.add(k);
+        }
       }
       // slot: 저장값 우선, 없거나 앵커가 그룹 허용 밖이면 기본(우측=샵 뒤, 좌측=START).
       const savedSlot = saved && typeof saved === "object" ? saved.slot : null;
@@ -14181,11 +14245,21 @@
           after = "START";
         outSlot[k] = { grp, after };
       }
+      // 저장 뒤에 생긴 버튼은 끼운 자리 뒤 버튼과 같은 자리(slot)에 둔다(content.js 와 같다).
+      for (const grp of ["left", "right"]) {
+        const arr = savedOrder && Array.isArray(savedOrder[grp]) ? savedOrder[grp] : [];
+        if (!arr.length) continue;
+        outOrder[grp].forEach((k, index) => {
+          if (arr.includes(k) || savedSlot?.[k]) return;
+          const next = outOrder[grp].slice(index + 1).find((key) => arr.includes(key));
+          if (next && outSlot[next]?.grp === grp) outSlot[k] = { ...outSlot[next] };
+        });
+      }
       return { order: outOrder, slot: outSlot };
     }
 
     // 다시보기에서만 나타나는 버튼은 라이브 버튼과 배경색을 달리한다.
-    const VOD_ONLY_KEYS = new Set(["speed", "commentTs", "chatRecap", "roleChat", "chatGraph"]);
+    const VOD_ONLY_KEYS = new Set(["speed", "commentTs", "chatRecap", "roleChat", "chatGraph", "abLoop"]);
 
     function makeItem(key) {
       const li = document.createElement("li");

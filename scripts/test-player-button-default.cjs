@@ -35,7 +35,8 @@ const ctx = {};
 vm.runInNewContext(contentCode, ctx);
 const fresh = ctx.normalize(null);
 const LEFT_DEFAULT = "rewind,speed,sync,forward";
-const RIGHT_DEFAULT = "tabMute,screenshot,commentTs,chatRecap,chatGraph,roleChat,quality,streamStats";
+// 2026-11-29: 구간 반복(abLoop, 다시보기)은 방장·매니저 채팅 뒤.
+const RIGHT_DEFAULT = "tabMute,screenshot,commentTs,chatRecap,chatGraph,roleChat,abLoop,quality,streamStats";
 check(LEFT_DEFAULT.split(",").every((k) => fresh.side[k] === "left" && fresh.slot[k].after === "pzp-playback-switch") &&
   fresh.order.left.join() === LEFT_DEFAULT, `처음 쓰는 사람: 되감기·재생 속도·따라잡기·앞으로는 재생 뒤(왼쪽) ${JSON.stringify(fresh.order)}`);
 check(fresh.order.right.join() === RIGHT_DEFAULT && RIGHT_DEFAULT.split(",").every((k) => fresh.slot[k].after === "custom__shop-button"),
@@ -82,6 +83,21 @@ const sKept = sctx.toState(savedRight);
 check(["rewind", "sync", "forward"].every((k) => sKept.slot[k].grp === "right") && sKept.slot.rewind.after === "pzp-pip-button", "설정 화면도 저장값을 그대로 보인다");
 const sOld = sctx.toState({ side: { seek: "right" } });
 check(["rewind", "sync", "forward"].every((k) => sOld.slot[k].grp === "right" && sOld.slot[k].after === "custom__shop-button"), "설정 화면: 빠진 버튼은 예전 기본");
+
+// 저장 뒤에 생긴 버튼(구간 반복)은 기본 순서에서 바로 뒤 버튼(화질 바꾸기) 앞, 같은 자리에 끼운다.
+{
+  const savedNoAb = { side: { quality: "right", streamStats: "right", tabMute: "right" },
+    order: { left: [], right: ["streamStats", "quality", "tabMute"] },
+    slot: { quality: { grp: "right", after: "pzp-pip-button" } } };
+  const c = ctx.normalize(savedNoAb);
+  const r = c.order.right;
+  check(r.indexOf("abLoop") === r.indexOf("quality") - 1 && c.slot.abLoop.after === c.slot.quality.after,
+    `저장한 배치에 없던 구간 반복은 화질 바꾸기 바로 앞·같은 자리 ${JSON.stringify({ r, ab: c.slot.abLoop, q: c.slot.quality })}`);
+  const st = sctx.toState(savedNoAb);
+  const sr = st.order.right;
+  check(sr.indexOf("abLoop") === sr.indexOf("quality") - 1 && st.slot.abLoop.after === st.slot.quality.after,
+    `설정 화면도 같다 ${JSON.stringify({ sr, ab: st.slot.abLoop, q: st.slot.quality })}`);
+}
 
 // audioMixer.js 첫 그리기 기본
 const A = read("src/audioMixer.js");

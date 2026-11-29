@@ -297,6 +297,25 @@ async function addDefaultRoleBotsOnce() {
   await chrome.storage.local.set(update);
 }
 
+// 새로 생긴 플레이어 버튼의 '좁을 때 숨김' 기본(숨김). 눈 아이콘을 한 번이라도 눌러 목록을 저장한 이용자는 저장된
+// 목록만 써서 새 버튼이 '좁을 때도 표시'로 들어간다. 업데이트 때 한 번만 목록에 더한다(저장값이 없으면 기본 규칙이
+// 이미 숨김이라 손대지 않는다).
+const PLAYER_COMPACT_ADDED_KEY = "cheesePlayerButtonCompactAdded";
+const PLAYER_COMPACT_TO_ADD = Object.freeze(["abLoop"]);
+async function addPlayerCompactDefaultsOnce() {
+  const stored = await chrome.storage.local.get([PLAYER_COMPACT_ADDED_KEY, "cheesePlayerButtonCompact"]);
+  const done = Array.isArray(stored?.[PLAYER_COMPACT_ADDED_KEY]) ? stored[PLAYER_COMPACT_ADDED_KEY] : [];
+  const pending = PLAYER_COMPACT_TO_ADD.filter((key) => !done.includes(key));
+  if (!pending.length) return;
+  const update = { [PLAYER_COMPACT_ADDED_KEY]: [...done, ...pending] };
+  const list = stored?.cheesePlayerButtonCompact;
+  if (Array.isArray(list)) {
+    const add = pending.filter((key) => !list.includes(key));
+    if (add.length) update.cheesePlayerButtonCompact = [...list, ...add];
+  }
+  await chrome.storage.local.set(update);
+}
+
 // '실시간 따라잡기 버튼 표시'는 2026-11-28 부터 기본 켬이다. 예전 기본(숨김)이 저장된 기존 이용자도
 // 업데이트 때 한 번 켠다(화질 바꾸기 버튼과 같은 방식). 설정에서 직접 끈 기록(cheeseFeatureUserSet)이
 // 있으면 그대로 둔다. 2026-11-24 전에 직접 끈 것은 기본값과 가릴 기록이 없어 함께 켜진다.
@@ -463,6 +482,12 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     await showLiveSyncButtonOnce(details.reason);
   } catch (error) {
     console.warn("실시간 따라잡기 버튼 기본값을 바꾸지 못했습니다.", error);
+  }
+
+  try {
+    await addPlayerCompactDefaultsOnce();
+  } catch (error) {
+    console.warn("새 플레이어 버튼의 '좁을 때 숨김' 기본값을 더하지 못했습니다.", error);
   }
 
   try {

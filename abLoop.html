@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>치즈 플래터 - 구간 반복</title>
+    <script src="src/themeInit.js"></script>
+    <link rel="stylesheet" href="src/popup.css" />
+    <link rel="stylesheet" href="src/recordManage.css" />
+    <link rel="stylesheet" href="src/playlist.css" />
+    <link rel="stylesheet" href="src/abLoop.css" />
+  </head>
+  <body>
+    <main class="pl-shell">
+      <header class="pl-header">
+        <div>
+          <h1>구간 반복</h1>
+          <p class="pl-subtitle">
+            다시보기에서 저장한 반복 구간을 채널·다시보기별로 모아 봅니다. 이름과 시간을 고치거나, 구간을 눌러
+            그 다시보기를 열고 바로 반복할 수 있습니다. 공유 코드·파일로 다른 치즈 플래터 사용자와 나눌 수 있습니다.
+          </p>
+        </div>
+        <div class="pl-header-actions">
+          <button type="button" class="pl-button" id="abImport">불러오기</button>
+          <div class="pl-menu-wrap">
+            <button type="button" class="pl-button" id="abExport" aria-haspopup="menu" aria-expanded="false">내보내기</button>
+            <div class="pl-menu" id="abExportMenu" role="menu" hidden>
+              <button type="button" role="menuitem" data-export="video-code">이 다시보기 공유 코드</button>
+              <button type="button" role="menuitem" data-export="channel-code">이 채널 공유 코드</button>
+              <button type="button" role="menuitem" data-export="channel-file">이 채널 파일로 저장</button>
+              <button type="button" role="menuitem" data-export="all-file">전체 파일로 저장</button>
+            </div>
+          </div>
+          <button type="button" class="pl-button pl-icon-button" id="abTheme" aria-label="라이트/다크 모드 전환"></button>
+        </div>
+      </header>
+
+      <div class="ab-off-banner" id="abOffBanner" role="status" hidden>
+        <span>다시보기 플레이어의 <b>구간 반복 버튼</b>이 꺼져 있어, 구간을 열어도 반복하지 않습니다.</span>
+        <button type="button" class="pl-button pl-primary" id="abTurnOn">버튼 켜기</button>
+      </div>
+
+      <div class="pl-layout ab-layout">
+        <aside class="pl-panel pl-lists" aria-labelledby="abChannelsTitle">
+          <div class="pl-panel-head">
+            <h2 id="abChannelsTitle">채널</h2>
+          </div>
+          <ul class="pl-list-nav ab-channel-nav" id="abChannelNav" role="listbox" aria-label="채널"></ul>
+          <p class="pl-empty" id="abNoData" hidden>
+            아직 저장한 구간이 없습니다. 다시보기 플레이어의 구간 반복 버튼에서 A·B 를 정하고 '구간 저장'을 누르거나,
+            공유받은 코드를 불러오세요.
+          </p>
+        </aside>
+
+        <section class="pl-panel ab-videos" aria-labelledby="abVideosTitle" id="abVideosPanel" hidden>
+          <div class="pl-panel-head">
+            <h2 id="abVideosTitle">다시보기</h2>
+            <input type="search" class="ab-filter" id="abFilter" maxlength="60" placeholder="제목·구간 이름 찾기" aria-label="제목·구간 이름 찾기" />
+          </div>
+          <ul class="ab-video-list" id="abVideoList" role="listbox" aria-label="다시보기"></ul>
+          <p class="pl-empty" id="abNoVideos" hidden>찾는 다시보기가 없습니다.</p>
+        </section>
+
+        <section class="pl-panel ab-segments" aria-labelledby="abSegmentsTitle" id="abSegmentsPanel" hidden>
+          <div class="ab-seg-head">
+            <a class="ab-seg-title" id="abSegmentsTitle" target="_blank" rel="noopener"></a>
+            <p class="pl-detail-meta" id="abSegmentsMeta"></p>
+            <div class="pl-detail-actions">
+              <button type="button" class="pl-button pl-primary" id="abPlayAll">처음 구간부터 열기</button>
+              <button type="button" class="pl-button pl-danger" id="abDeleteVideo">이 다시보기 구간 모두 지우기</button>
+            </div>
+          </div>
+          <div class="ab-play-mode">
+            <span>여는 방식</span>
+            <div class="pl-segmented" role="radiogroup" aria-label="재생 방식" id="abMode">
+              <button type="button" role="radio" data-mode="one" aria-checked="true">한 구간</button>
+              <button type="button" role="radio" data-mode="order" aria-checked="false">차례로</button>
+              <button type="button" role="radio" data-mode="shuffle" aria-checked="false">무작위</button>
+            </div>
+            <div class="ab-play-opts" id="abModeOpts" hidden>
+              <span>구간마다</span>
+              <div class="pl-segmented" role="radiogroup" aria-label="구간마다 반복 횟수" id="abRepeat">
+                <button type="button" role="radio" data-repeat="1" aria-checked="true">1번</button>
+                <button type="button" role="radio" data-repeat="2" aria-checked="false">2번</button>
+                <button type="button" role="radio" data-repeat="3" aria-checked="false">3번</button>
+                <button type="button" role="radio" data-repeat="5" aria-checked="false">5번</button>
+              </div>
+              <span>끝나면</span>
+              <div class="pl-segmented" role="radiogroup" aria-label="목록이 끝나면" id="abEnd">
+                <button type="button" role="radio" data-end="restart" aria-checked="true">처음부터</button>
+                <button type="button" role="radio" data-end="stop" aria-checked="false">멈춤</button>
+              </div>
+            </div>
+          </div>
+          <ol class="ab-seg-list" id="abSegList" aria-label="구간"></ol>
+          <form class="ab-seg-add" id="abSegAdd">
+            <input type="text" name="name" maxlength="60" placeholder="새 구간 이름(비우면 시간)" aria-label="새 구간 이름" autocomplete="off" />
+            <input type="text" name="a" inputmode="numeric" placeholder="A 0:00" aria-label="새 구간 시작(분:초)" autocomplete="off" />
+            <input type="text" name="b" inputmode="numeric" placeholder="B 0:00" aria-label="새 구간 끝(분:초)" autocomplete="off" />
+            <button type="submit" class="pl-button">구간 추가</button>
+          </form>
+          <p class="pl-hint">시간은 1:02:03 · 62:03 · 3723(초)처럼 적습니다. 구간은 시작 시각 순서로 놓이고, 차례로 재생도 이 순서를 따릅니다.</p>
+        </section>
+      </div>
+    </main>
+    <div class="pl-toast" id="abToast" role="status" hidden></div>
+    <input type="file" id="abFileInput" accept="application/json,.json" hidden />
+    <script src="src/recordManage.js"></script>
+    <script src="src/abLoopStore.js"></script>
+    <script src="src/abLoop.js"></script>
+  </body>
+</html>

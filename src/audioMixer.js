@@ -92,6 +92,7 @@
     tabMute: false,
     screenshotButton: false, // 스크린샷 버튼 숨김(true=숨김, 기본 표시)
     speedButton: false, // 재생 속도 버튼 숨김(true=숨김, 기본 표시)
+    abLoopButton: false, // 구간 반복 버튼 숨김(true=숨김)
     qualityButton: false, // 화질 바로 바꾸기 버튼 숨김(true=숨김, 기본 표시)
     networkLagNotice: false, // 네트워크 느림 안내 숨김(true=숨김, 기본 표시)
   };
@@ -167,6 +168,7 @@
     "chatRecap",
     "chatGraph",
     "roleChat",
+    "abLoop",
     "quality",
     "streamStats",
   ];
@@ -184,6 +186,7 @@
       chatRecap: "right",
       roleChat: "right",
       chatGraph: "right",
+      abLoop: "right",
       quality: "right",
     },
     order: {
@@ -195,6 +198,7 @@
         "chatRecap",
         "chatGraph",
         "roleChat",
+        "abLoop",
         "quality",
         "streamStats",
       ],
@@ -289,6 +293,7 @@
     featureFlags.tabMute = f.tabMute === true;
     featureFlags.screenshotButton = f.screenshotButton === true;
     featureFlags.speedButton = f.speedButton === true;
+    featureFlags.abLoopButton = f.abLoopButton === true;
     featureFlags.qualityButton = f.qualityButton === true;
     featureFlags.networkLagNotice = f.networkLagNotice === true;
     ensureNetLagWatch();
@@ -629,6 +634,8 @@
   //   더 넓히면 네이티브 메뉴에 없는 값이 걸려 두 UI 표시가 어긋난다.
   const SPEED_BUTTON_CLASS = "cheese-speed-button";
   const SPEED_CONTROL_CLASS = "cheese-speed-control";
+  const AB_LOOP_BUTTON_CLASS = "cheese-ab-loop-button";
+  const AB_LOOP_CONTROL_CLASS = "cheese-ab-loop-control";
   const QUALITY_BUTTON_CLASS = "cheese-quality-button";
   const QUALITY_MENU_ID = "cheese-quality-menu";
   // ⚠ 아래 둘은 content.js(ISOLATED)가 만드는 버튼이다. 우리가 만들지는 않지만
@@ -7253,6 +7260,8 @@
     chatRecap: [CHAT_RECAP_BUTTON_CLASS],
     // 방장·매니저·파트너 채팅·채팅 활성도도 content.js 가 오른쪽 컨트롤에 만든다(클래스로 옮긴다).
     roleChat: ["cheese-role-chat-button"],
+    // 구간 반복도 패널 기준점 때문에 래퍼로 감싸 래퍼를 옮긴다.
+    abLoop: [AB_LOOP_CONTROL_CLASS],
     chatGraph: ["cheese-chat-graph-button"],
     rewind: [REWIND_BUTTON_CLASS],
     forward: [FORWARD_BUTTON_CLASS],
@@ -11070,6 +11079,1059 @@
       .forEach((b) => b.remove());
   }
 
+  // ── 구간 반복(다시보기) ─────────────────────────────────────────────────────
+  // 시작점(A)과 끝점(B)을 정하면 재생 위치가 B 를 지날 때 A 로 되돌린다. 영상 요소의 재생 위치만 바꾼다(치지직
+  // 플레이어 설정은 건드리지 않는다).
+  //  - 버튼: 누르면 패널(A·B 지금 위치/직접 입력, 반복 켜기·풀기, 단축키). 패널은 재생 속도 패널과 같은 모양.
+  //  - 단축키: [ = A, ] = B(둘 다 있으면 반복 시작), \ = 풀기.
+  //  - timeupdate 는 0.25초쯤 간격이라 그대로 쓰면 B 를 지나쳐 돌아간다. 반복 중에만 0.05초마다 확인한다.
+  //  - 사용자가 B 너머로 옮기면(재생바·방향키) 붙잡지 않는다 — A~B 안에서 B 를 지나칠 때만 되돌린다.
+  //  - 너무 짧은 구간은 되돌릴 때마다 영상 조각을 다시 받아 끊겨 보여 1초보다 짧으면 반복하지 않는다.
+  //  - 페이지(영상)를 옮기면 푼다. 재생바에 A~B 구간을 칠한다.
+  const AB_LOOP_MIN_S = 1;
+  const AB_LOOP_TICK_MS = 50;
+  const abLoop = { a: null, b: null, on: false, path: "", timer: 0, last: null, hovered: false };
+
+  function abLoopVideo() {
+    const player = findPlayer();
+    return (player && speedTargetVideo(player)) || player?.querySelector("video") || null;
+  }
+
+  function formatAbTime(seconds) {
+    if (!Number.isFinite(seconds)) return "--:--";
+    const total = Math.max(0, Math.floor(seconds));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = total % 60;
+    const two = (v) => String(v).padStart(2, "0");
+    return h ? `${h}:${two(m)}:${two(sec)}` : `${two(m)}:${two(sec)}`;
+  }
+
+  // "1:02:03" · "62:03" · "3723" → 초. 못 읽으면 null.
+  function parseAbTime(text) {
+    const value = String(text || "").trim();
+    if (!value) return null;
+    if (/^\d+(\.\d+)?$/.test(value)) return Number(value);
+    const parts = value.split(":").map((part) => part.trim());
+    if (parts.length < 2 || parts.length > 3 || parts.some((part) => !/^\d+(\.\d+)?$/.test(part))) return null;
+    return parts.map(Number).reduce((sum, part) => sum * 60 + part, 0);
+  }
+
+  function abLoopValid() {
+    return abLoop.a != null && abLoop.b != null && abLoop.b - abLoop.a >= AB_LOOP_MIN_S;
+  }
+
+  function stopAbLoopTimer() {
+    if (abLoop.timer) clearInterval(abLoop.timer);
+    abLoop.timer = 0;
+  }
+
+  function abLoopTick() {
+    if (!abLoop.on || !abLoopValid()) return stopAbLoopTimer();
+    if (location.pathname !== abLoop.path) return clearAbLoop();
+    const video = abLoopVideo();
+    if (!video || video.paused && video.readyState < 2) return;
+    const cur = Number(video.currentTime);
+    if (!Number.isFinite(cur)) return;
+    const last = abLoop.last;
+    abLoop.last = cur;
+    // A~B 안에서 재생하다 B 에 닿았을 때만 되돌린다(B 너머로 직접 옮긴 것은 그대로 둔다).
+    const wasInside = last != null && last >= abLoop.a - 0.5 && last < abLoop.b;
+    if (cur >= abLoop.b - 0.03 && (wasInside || cur - abLoop.b < 0.3)) {
+      // 저장한 구간을 차례로·무작위로 재생 중이면 다음 구간으로 넘어갈 수 있다.
+      if (abSegReachedEnd(video)) return;
+      try {
+        video.currentTime = abLoop.a;
+        abLoop.last = abLoop.a;
+        diagEvent("ab-loop", { a: abLoop.a, b: abLoop.b });
+      } catch {}
+    }
+  }
+
+  function syncAbLoopTimer() {
+    if (abLoop.on && abLoopValid()) {
+      if (!abLoop.timer) abLoop.timer = setInterval(abLoopTick, AB_LOOP_TICK_MS);
+    } else {
+      stopAbLoopTimer();
+    }
+  }
+
+  function setAbLoopOn(on) {
+    abLoop.on = on === true && abLoopValid();
+    abLoop.last = null;
+    syncAbLoopTimer();
+    // 켜는 순간 A~B 밖에 있으면 A 로 간다(바로 반복이 보이게).
+    if (abLoop.on) {
+      const video = abLoopVideo();
+      const cur = Number(video?.currentTime);
+      if (video && Number.isFinite(cur) && (cur < abLoop.a - 0.5 || cur >= abLoop.b)) {
+        try {
+          video.currentTime = abLoop.a;
+        } catch {}
+      }
+    }
+    syncAbLoopUi();
+  }
+
+  // which: "a" | "b". time 을 안 주면 지금 재생 위치.
+  function setAbPoint(which, time) {
+    const video = abLoopVideo();
+    let t = Number.isFinite(time) ? time : Number(video?.currentTime);
+    if (!Number.isFinite(t)) return;
+    const duration = Number(video?.duration);
+    t = Math.max(0, Number.isFinite(duration) && duration > 0 ? Math.min(t, duration) : t);
+    abLoop.path = location.pathname;
+    abLoop[which] = Math.round(t * 10) / 10;
+    abSegs.queue = null; // 손으로 고친 구간은 차례 재생에서 빠진다(한 구간 반복)
+    // 순서가 뒤바뀌면 바꿔 끼운다(B 를 먼저 정해도 된다).
+    if (abLoop.a != null && abLoop.b != null && abLoop.a > abLoop.b) [abLoop.a, abLoop.b] = [abLoop.b, abLoop.a];
+    // B 를 정했고 구간이 맞으면 바로 반복한다. 구간이 짧아지면 멈춘다.
+    if (which === "b" && abLoopValid()) setAbLoopOn(true);
+    else {
+      if (!abLoopValid()) abLoop.on = false;
+      syncAbLoopTimer();
+      syncAbLoopUi();
+    }
+  }
+
+  function clearAbLoop() {
+    abLoop.a = null;
+    abLoop.b = null;
+    abLoop.on = false;
+    abLoop.last = null;
+    abSegs.activeId = "";
+    abSegs.queue = null;
+    stopAbLoopTimer();
+    syncAbLoopUi();
+  }
+
+  // 재생바에 A~B 구간(A 만 있으면 A 위치 선)을 칠한다.
+  function syncAbLoopRange() {
+    const player = findPlayer();
+    const wrap = player?.querySelector(".pzp-pc__progress-slider .pzp-ui-slider__wrap");
+    let range = player?.querySelector(".cheese-ab-loop-range");
+    const video = abLoopVideo();
+    const duration = Number(video?.duration);
+    syncAbSegmentMarks(wrap, duration);
+    if (!wrap || !(duration > 0) || abLoop.a == null || featureFlags.abLoopButton || !isVodSeekPage()) {
+      range?.remove();
+      return;
+    }
+    if (!range) {
+      range = document.createElement("div");
+      range.className = "cheese-ab-loop-range";
+      range.setAttribute("aria-hidden", "true");
+    }
+    if (range.parentElement !== wrap) wrap.appendChild(range);
+    const start = Math.min(100, (abLoop.a / duration) * 100);
+    const end = abLoop.b != null ? Math.min(100, (abLoop.b / duration) * 100) : start;
+    range.style.left = `${start}%`;
+    range.style.width = `${Math.max(0, end - start)}%`;
+    range.classList.toggle("is-point", abLoop.b == null);
+    range.classList.toggle("is-on", abLoop.on);
+  }
+
+  function syncAbLoopUi() {
+    const btn = document.querySelector(`.${AB_LOOP_BUTTON_CLASS}`);
+    if (btn) {
+      // 모양: 아무것도 안 정함 'A↔B' · A 만 정함 'A↔'(노랑) · 반복 중 반복 아이콘(초록). 반복 중인지 한눈에 보이게
+      // 글자 대신 아이콘으로 바꾼다.
+      const label = btn.querySelector(".cheese-ab-loop-label");
+      const state = abLoop.on ? "on" : abLoop.a != null && abLoop.b == null ? "a" : "idle";
+      if (label && label.dataset.state !== state) {
+        label.dataset.state = state;
+        if (state === "on") {
+          label.innerHTML =
+            '<svg class="cheese-ab-loop-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" ' +
+            'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+            '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/>' +
+            '<path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+        } else {
+          label.textContent = state === "a" ? "A↔" : "A↔B";
+        }
+      }
+      btn.classList.toggle("is-active", abLoop.on);
+      btn.classList.toggle("is-pending", !abLoop.on && abLoop.a != null);
+      const tip = abLoop.on
+        ? `구간 반복 중 ${formatAbTime(abLoop.a)}~${formatAbTime(abLoop.b)} · [ A · ] B · \\ 풀기`
+        : "구간 반복 · [ A · ] B · \\ 풀기";
+      btn.setAttribute("aria-label", tip);
+      btn.setAttribute("aria-pressed", String(abLoop.on));
+      const tooltip = btn.querySelector(".pzp-button__tooltip");
+      if (tooltip && tooltip.textContent !== tip) tooltip.textContent = tip;
+    }
+    document.querySelectorAll(".cheese-ab-loop-panel").forEach((panel) => {
+      for (const which of ["a", "b"]) {
+        const input = panel.querySelector(`[data-ab-input="${which}"]`);
+        // 입력 중인 칸은 덮어쓰지 않는다.
+        if (input && document.activeElement !== input) input.value = abLoop[which] == null ? "" : formatAbTime(abLoop[which]);
+      }
+      const toggle = panel.querySelector("[data-ab-toggle]");
+      if (toggle) {
+        toggle.textContent = abLoop.on ? "반복 끄기" : "반복 켜기";
+        toggle.disabled = !abLoopValid();
+        toggle.setAttribute("aria-pressed", String(abLoop.on));
+      }
+      const clear = panel.querySelector("[data-ab-clear]");
+      if (clear) clear.disabled = abLoop.a == null && abLoop.b == null;
+      const note = panel.querySelector(".cheese-ab-loop-note");
+      if (note) {
+        note.textContent = abLoop.a != null && abLoop.b != null && !abLoopValid()
+          ? `구간이 너무 짧습니다(${AB_LOOP_MIN_S}초 이상)`
+          : abLoop.on
+            ? `${formatAbTime(abLoop.a)} ~ ${formatAbTime(abLoop.b)} 반복 중${abSegQueueText()}`
+            : "";
+        note.hidden = !note.textContent;
+      }
+      renderAbSegmentPanel(panel);
+    });
+    syncAbLoopRange();
+  }
+
+  // ── 구간 반복: 저장한 구간 ──────────────────────────────────────────────────
+  // 다시보기마다 '이름 + A~B'를 저장해 두고 골라 반복한다. 저장은 content.js(abLoopStore.js)가 한다 — 여기는
+  // 지금 보는 영상의 구간만 받아 보이고, 고친 것을 보낸다.
+  //  - 재생 방식: 한 구간 반복 / 차례로 / 무작위. 차례·무작위는 구간마다 N번 돈 뒤 다음 구간으로 가고,
+  //    목록 끝에서 처음부터(무작위는 다시 섞음) 또는 멈춤.
+  //  - 손으로 A·B 를 바꾸면 차례 재생에서 빠지고(그 구간만 반복), 고른 구간이 남아 있으면 '구간 고치기'가 뜬다.
+  //  - 재생바에 저장한 구간을 옅게 칠한다(지금 반복 중인 구간은 위 A~B 칠하기가 진하게 덮는다).
+  const AB_SEG_OUT = "cheese-ab-segments";
+  const AB_SEG_IN = "cheese-ab-segments-content";
+  const AB_SEG_REPEATS = [1, 2, 3, 5];
+  const abSegs = {
+    videoNo: "",
+    video: null,
+    loaded: false,
+    prefs: { mode: "one", repeat: 1, end: "restart" },
+    activeId: "",
+    queue: null, // { ids, index, count }
+    naming: false,
+    renamingId: "",
+    importing: false,
+    notice: null, // { text, undo? }
+    noticeTimer: 0,
+    pendingPlay: "",
+    pendingUntil: 0,
+    pendingTimer: 0,
+    reqSeq: 0,
+    waits: new Map(),
+    metaAsked: "",
+  };
+  const abSegMetaCache = new Map();
+
+  const abSegList = () => abSegs.video?.segments || [];
+  const abSegById = (id) => abSegList().find((seg) => seg.id === id) || null;
+  const abSegSameRange = (seg) => seg && abLoop.a != null && abLoop.b != null &&
+    Math.abs(seg.a - abLoop.a) < 0.05 && Math.abs(seg.b - abLoop.b) < 0.05;
+  const abSegDefaultName = (a, b) => `${formatAbTime(a)}–${formatAbTime(b)}`;
+
+  function abSegVideoNo() {
+    return location.pathname.match(/^\/video\/(\d{1,12})(?:\/|$)/)?.[1] || "";
+  }
+
+  function abSegPost(type, payload = {}) {
+    window.postMessage({ source: AB_SEG_OUT, type, videoNo: abSegs.videoNo, ...payload }, BRIDGE_ORIGIN);
+  }
+
+  // 답이 필요한 요청. 8초 안에 답이 없으면 { ok: false }.
+  function abSegRequest(type, payload = {}) {
+    const reqId = `ab${Date.now().toString(36)}${(abSegs.reqSeq += 1)}`;
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => {
+        abSegs.waits.delete(reqId);
+        resolve({ ok: false, error: "timeout" });
+      }, 8000);
+      abSegs.waits.set(reqId, (result) => {
+        clearTimeout(timer);
+        resolve(result);
+      });
+      abSegPost(type, { ...payload, reqId });
+    });
+  }
+
+  // 영상이 바뀌면 그 영상의 구간을 받는다.
+  function abSegSync() {
+    const videoNo = isVodSeekPage() && !featureFlags.abLoopButton ? abSegVideoNo() : "";
+    if (videoNo === abSegs.videoNo) return;
+    abSegs.videoNo = videoNo;
+    abSegs.video = null;
+    abSegs.loaded = false;
+    abSegs.activeId = "";
+    abSegs.queue = null;
+    abSegs.naming = false;
+    abSegs.renamingId = "";
+    abSegs.importing = false;
+    abSegs.pendingPlay = "";
+    abSegSetNotice(null);
+    if (videoNo) abSegPost("load");
+  }
+
+  async function fetchAbVideoMeta(videoNo) {
+    if (abSegMetaCache.has(videoNo)) return abSegMetaCache.get(videoNo);
+    try {
+      const res = await fetch(`https://api.chzzk.naver.com/service/v2/videos/${videoNo}`, {
+        credentials: "include",
+        headers: { accept: "application/json" },
+      });
+      if (!res.ok) return null;
+      const content = (await res.json())?.content;
+      if (!content) return null;
+      const meta = {
+        channelId: content.channel?.channelId || "",
+        channelName: content.channel?.channelName || "",
+        title: content.videoTitle || "",
+        thumb: content.thumbnailImageUrl || "",
+        duration: Number(content.duration) || 0,
+        date: Number(content.publishDateAt) || 0,
+      };
+      abSegMetaCache.set(videoNo, meta);
+      return meta;
+    } catch {
+      return null;
+    }
+  }
+
+  function abSegSetNotice(notice, ms = 6000) {
+    clearTimeout(abSegs.noticeTimer);
+    abSegs.notice = notice;
+    if (notice) abSegs.noticeTimer = setTimeout(() => abSegSetNotice(null), ms);
+    document.querySelectorAll(".cheese-ab-loop-panel").forEach(renderAbSegmentPanel);
+  }
+
+  function abSegQueueText() {
+    const q = abSegs.queue;
+    if (!q || !abSegSameRange(abSegById(abSegs.activeId))) return "";
+    const turn = abSegs.prefs.repeat > 1 ? ` · ${Math.min(q.count + 1, abSegs.prefs.repeat)}/${abSegs.prefs.repeat}번` : "";
+    return ` (${q.index + 1}/${q.ids.length}${turn})`;
+  }
+
+  function abSegBuildQueue(startId) {
+    const segments = abSegList();
+    if (abSegs.prefs.mode === "one" || !segments.length) return null;
+    const ids = segments.map((seg) => seg.id);
+    if (abSegs.prefs.mode === "shuffle") {
+      const rest = ids.filter((id) => id !== startId);
+      for (let i = rest.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [rest[i], rest[j]] = [rest[j], rest[i]];
+      }
+      return { ids: ids.includes(startId) ? [startId, ...rest] : rest, index: 0, count: 0 };
+    }
+    return { ids, index: Math.max(0, ids.indexOf(startId)), count: 0 };
+  }
+
+  // 저장한 구간 하나를 반복한다(처음부터 보이게 A 로 옮긴다). fromQueue 면 지금 차례 재생을 이어 간다.
+  function playAbSegment(id, { fromQueue = false } = {}) {
+    const seg = abSegById(id);
+    if (!seg) return false;
+    abLoop.path = location.pathname;
+    abLoop.a = seg.a;
+    abLoop.b = seg.b;
+    abSegs.activeId = seg.id;
+    if (!fromQueue) abSegs.queue = abSegBuildQueue(seg.id);
+    abLoop.on = abLoopValid();
+    abLoop.last = seg.a;
+    syncAbLoopTimer();
+    const video = abLoopVideo();
+    if (video) {
+      try {
+        video.currentTime = seg.a;
+      } catch {}
+    }
+    diagEvent("ab-segment", { a: seg.a, b: seg.b, mode: abSegs.prefs.mode });
+    syncAbLoopUi();
+    return true;
+  }
+
+  // B 에 닿았을 때. 차례 재생이면 횟수를 세고 다음 구간으로 넘긴다. 처리했으면 true(A 로 되돌리지 않는다).
+  function abSegReachedEnd(video) {
+    const q = abSegs.queue;
+    if (!q || !abSegSameRange(abSegById(abSegs.activeId))) return false;
+    q.count += 1;
+    if (q.count < abSegs.prefs.repeat) {
+      syncAbLoopUi();
+      return false;
+    }
+    // 다음 구간(그새 지운 구간은 건너뛴다).
+    let next = null;
+    while (!next) {
+      q.index += 1;
+      if (q.index >= q.ids.length) {
+        if (abSegs.prefs.end === "stop") {
+          abSegs.queue = null;
+          abLoop.on = false;
+          syncAbLoopTimer();
+          try {
+            video.pause();
+          } catch {}
+          syncAbLoopUi();
+          return true;
+        }
+        const segments = abSegList();
+        if (!segments.length) return false;
+        const first = abSegs.prefs.mode === "shuffle"
+          ? segments[Math.floor(Math.random() * segments.length)].id
+          : segments[0].id;
+        abSegs.queue = abSegBuildQueue(first);
+        if (!abSegs.queue) return false;
+        abSegs.queue.index = 0;
+        next = abSegById(abSegs.queue.ids[0]);
+        break;
+      }
+      next = abSegById(q.ids[q.index]);
+    }
+    if (abSegs.queue) abSegs.queue.count = 0;
+    return playAbSegment(next.id, { fromQueue: true });
+  }
+
+  function abSegSetPrefs(patch) {
+    abSegs.prefs = { ...abSegs.prefs, ...patch };
+    abSegPost("prefs", abSegs.prefs);
+    // 반복 중인 저장 구간이 있으면 새 방식으로 다시 줄 세운다.
+    if (abSegs.activeId && abLoop.on && abSegSameRange(abSegById(abSegs.activeId))) {
+      const keep = abSegs.queue && abSegs.prefs.mode !== "one" ? abSegs.queue.count : 0;
+      abSegs.queue = abSegBuildQueue(abSegs.activeId);
+      if (abSegs.queue) abSegs.queue.count = Math.min(keep, abSegs.prefs.repeat - 1);
+    }
+    syncAbLoopUi();
+  }
+
+  async function abSegSaveCurrent(name) {
+    if (!abLoopValid() || !abSegs.videoNo) return;
+    const a = abLoop.a;
+    const b = abLoop.b;
+    const meta = await fetchAbVideoMeta(abSegs.videoNo);
+    const result = await abSegRequest("add", { segment: { name, a, b }, meta });
+    if (!result.ok) {
+      abSegSetNotice({ text: result.error === "full" ? "이 다시보기에는 구간을 100개까지 저장합니다" : "저장하지 못했습니다" });
+      return;
+    }
+    if (abLoop.a === a && abLoop.b === b) abSegs.activeId = result.id;
+    abSegSetNotice({ text: result.duplicate ? "같은 구간이 이미 있습니다" : "구간을 저장했습니다" }, 2500);
+  }
+
+  async function abSegUpdateTimes() {
+    const seg = abSegById(abSegs.activeId);
+    if (!seg || !abLoopValid()) return;
+    const result = await abSegRequest("update", { id: seg.id, patch: { a: abLoop.a, b: abLoop.b } });
+    abSegSetNotice({ text: result.ok ? "구간 시간을 고쳤습니다" : "고치지 못했습니다" }, 2500);
+  }
+
+  async function abSegRemove(id) {
+    const seg = abSegById(id);
+    if (!seg) return;
+    if (abSegs.activeId === id) {
+      abSegs.activeId = "";
+      abSegs.queue = null;
+    }
+    const result = await abSegRequest("remove", { ids: [id] });
+    const removed = Array.isArray(result.removed) ? result.removed : [];
+    if (!removed.length) return;
+    abSegSetNotice({ text: `'${seg.name}' 구간을 지웠습니다`, undo: removed });
+  }
+
+  async function abSegImport(code) {
+    const result = await abSegRequest("import", { code });
+    if (!result.ok) {
+      abSegSetNotice({ text: result.error && result.error !== "timeout" ? result.error : "넣지 못했습니다" }, 6000);
+      return false;
+    }
+    const others = (result.videos || []).filter((no) => no !== abSegs.videoNo).length;
+    const parts = [`구간 ${result.added}개를 넣었습니다`];
+    if (result.skipped) parts.push(`같은 구간 ${result.skipped}개는 건너뜀`);
+    if (others) parts.push(`다른 다시보기 ${others}개 포함`);
+    abSegSetNotice({ text: parts.join(" · ") }, 6000);
+    return true;
+  }
+
+  async function abSegCopyCode(panel) {
+    const result = await abSegRequest("share");
+    if (!result.ok || !result.code) {
+      abSegSetNotice({ text: "공유할 구간이 없습니다" }, 3000);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(result.code);
+      abSegSetNotice({ text: "공유 코드를 복사했습니다. 다른 사용자가 '코드 넣기'로 넣으면 같은 구간이 생깁니다" }, 5000);
+    } catch {
+      // 복사가 막히면 칸에 보여 주고 직접 복사하게 한다.
+      abSegs.importing = true;
+      renderAbSegmentPanel(panel);
+      const input = panel.querySelector("[data-ab-seg-import-input]");
+      if (input) {
+        input.value = result.code;
+        input.focus();
+        input.select();
+      }
+      abSegSetNotice({ text: "복사하지 못했습니다. 칸의 글자를 직접 복사하세요" }, 6000);
+    }
+  }
+
+  // 관리 화면에서 '이 구간부터 열기'로 들어왔으면 광고가 끝나고 영상이 준비된 뒤 그 구간을 튼다.
+  function abSegTryPendingPlay() {
+    clearTimeout(abSegs.pendingTimer);
+    if (!abSegs.pendingPlay) return;
+    if (Date.now() > abSegs.pendingUntil) {
+      abSegs.pendingPlay = "";
+      return;
+    }
+    const video = abLoopVideo();
+    const ready = abSegs.loaded && video && Number(video.duration) > 0 && video.readyState >= 1 && !isSpeedAdVisible();
+    if (ready && abSegById(abSegs.pendingPlay)) {
+      const id = abSegs.pendingPlay;
+      abSegs.pendingPlay = "";
+      playAbSegment(id);
+      return;
+    }
+    if (abSegs.loaded && !abSegById(abSegs.pendingPlay)) {
+      abSegs.pendingPlay = "";
+      return;
+    }
+    abSegs.pendingTimer = setTimeout(abSegTryPendingPlay, 500);
+  }
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (data?.source !== AB_SEG_IN) return;
+    if (data.type === "result") {
+      abSegs.waits.get(data.reqId)?.(data);
+      abSegs.waits.delete(data.reqId);
+      return;
+    }
+    if (String(data.videoNo || "") !== abSegs.videoNo || !abSegs.videoNo) return;
+    if (data.type === "data") {
+      abSegs.video = data.video && Array.isArray(data.video.segments) ? data.video : null;
+      abSegs.loaded = true;
+      if (data.prefs && typeof data.prefs === "object") {
+        abSegs.prefs = {
+          mode: ["one", "order", "shuffle"].includes(data.prefs.mode) ? data.prefs.mode : "one",
+          repeat: AB_SEG_REPEATS.includes(Number(data.prefs.repeat)) ? Number(data.prefs.repeat) : 1,
+          end: data.prefs.end === "stop" ? "stop" : "restart",
+        };
+      }
+      if (abSegs.activeId && !abSegById(abSegs.activeId)) {
+        abSegs.activeId = "";
+        abSegs.queue = null;
+      }
+      if (abSegs.renamingId && !abSegById(abSegs.renamingId)) abSegs.renamingId = "";
+      // 공유받은 구간은 제목이 비어 있다 → 이 영상의 제목·채널을 채운다(영상마다 한 번).
+      if (abSegs.video && !abSegs.video.title && abSegs.metaAsked !== abSegs.videoNo) {
+        abSegs.metaAsked = abSegs.videoNo;
+        const videoNo = abSegs.videoNo;
+        void fetchAbVideoMeta(videoNo).then((meta) => {
+          if (meta && videoNo === abSegs.videoNo) abSegPost("meta", { meta });
+        });
+      }
+      syncAbLoopUi();
+      abSegTryPendingPlay();
+    } else if (data.type === "play" && typeof data.id === "string") {
+      abSegs.pendingPlay = data.id;
+      abSegs.pendingUntil = Date.now() + 90000;
+      abSegTryPendingPlay();
+    }
+  });
+
+  // 재생바에 저장한 구간을 옅게 칠한다.
+  function syncAbSegmentMarks(wrap, duration) {
+    const segments = !featureFlags.abLoopButton && isVodSeekPage() && duration > 0 ? abSegList() : [];
+    const old = wrap ? [...wrap.querySelectorAll(":scope > .cheese-ab-seg-mark")] : [];
+    if (!wrap || !segments.length) {
+      old.forEach((el) => el.remove());
+      if (!wrap) document.querySelectorAll(".cheese-ab-seg-mark").forEach((el) => el.remove());
+      return;
+    }
+    const sig = `${duration}|${segments.map((seg) => `${seg.id}:${seg.a}:${seg.b}`).join(",")}|${abSegs.activeId}`;
+    if (wrap.dataset.cheeseAbSegSig === sig && old.length === segments.length) return;
+    wrap.dataset.cheeseAbSegSig = sig;
+    old.forEach((el) => el.remove());
+    for (const seg of segments) {
+      const mark = document.createElement("div");
+      mark.className = "cheese-ab-seg-mark";
+      mark.setAttribute("aria-hidden", "true");
+      mark.classList.toggle("is-active", seg.id === abSegs.activeId);
+      const start = Math.min(100, (seg.a / duration) * 100);
+      const end = Math.min(100, (seg.b / duration) * 100);
+      mark.style.left = `${start}%`;
+      mark.style.width = `${Math.max(0, end - start)}%`;
+      wrap.appendChild(mark);
+    }
+  }
+
+  function abSegButton(attrs, text, title) {
+    const button = document.createElement("button");
+    button.type = "button";
+    for (const [key, value] of Object.entries(attrs)) button.setAttribute(key, value);
+    button.textContent = text;
+    if (title) {
+      button.title = title;
+      button.setAttribute("aria-label", title);
+    }
+    return button;
+  }
+
+  // 패널의 저장 구간 부분을 그린다. 입력 중인 칸이 있으면 목록은 다시 만들지 않는다.
+  function renderAbSegmentPanel(panel) {
+    const box = panel.querySelector(".cheese-ab-seg");
+    if (!box) return;
+    const segments = abSegList();
+    const active = abSegById(abSegs.activeId);
+    const save = panel.querySelector("[data-ab-seg-save]");
+    if (save) save.disabled = !abLoopValid() || !abSegs.videoNo;
+    const fix = panel.querySelector("[data-ab-seg-fix]");
+    if (fix) fix.hidden = !(active && abLoopValid() && !abSegSameRange(active));
+    const nameRow = panel.querySelector(".cheese-ab-seg-name-row");
+    if (nameRow) {
+      const wasHidden = nameRow.hidden;
+      nameRow.hidden = !abSegs.naming || !abLoopValid();
+      const input = nameRow.querySelector("input");
+      if (input && !nameRow.hidden) {
+        input.placeholder = abSegDefaultName(abLoop.a, abLoop.b);
+        if (wasHidden) {
+          input.value = "";
+          setTimeout(() => input.focus(), 0);
+        }
+      }
+    }
+    const importRow = panel.querySelector(".cheese-ab-seg-import-row");
+    if (importRow) {
+      const wasHidden = importRow.hidden;
+      importRow.hidden = !abSegs.importing;
+      if (wasHidden && !importRow.hidden) {
+        const input = importRow.querySelector("input");
+        input.value = "";
+        setTimeout(() => input.focus(), 0);
+      }
+    }
+    const notice = panel.querySelector(".cheese-ab-seg-notice");
+    if (notice) {
+      notice.hidden = !abSegs.notice;
+      const sig = abSegs.notice ? `${abSegs.notice.text}|${Boolean(abSegs.notice.undo)}` : "";
+      if (notice.dataset.sig !== sig) {
+        notice.dataset.sig = sig;
+        notice.replaceChildren();
+        if (abSegs.notice) {
+          const label = document.createElement("span");
+          label.textContent = abSegs.notice.text;
+          notice.append(label);
+          if (abSegs.notice.undo) notice.append(abSegButton({ "data-ab-seg-undo": "" }, "되돌리기"));
+        }
+      }
+    }
+    const count = panel.querySelector(".cheese-ab-seg-count");
+    if (count) count.textContent = segments.length ? String(segments.length) : "";
+    const empty = panel.querySelector(".cheese-ab-seg-empty");
+    if (empty) empty.hidden = segments.length > 0;
+    const list = panel.querySelector(".cheese-ab-seg-list");
+    if (list) {
+      list.hidden = !segments.length;
+      const playing = abLoop.on && active && abSegSameRange(active) ? active.id : "";
+      const sig = JSON.stringify([segments.map((seg) => [seg.id, seg.name, seg.a, seg.b]), abSegs.activeId, playing, abSegs.renamingId]);
+      const editing = list.contains(document.activeElement) && document.activeElement.matches("input");
+      if (list.dataset.sig !== sig && !editing) {
+        list.dataset.sig = sig;
+        list.replaceChildren();
+        for (const seg of segments) {
+          const item = document.createElement("li");
+          item.className = "cheese-ab-seg-item";
+          item.classList.toggle("is-active", seg.id === abSegs.activeId);
+          item.classList.toggle("is-playing", seg.id === playing);
+          if (seg.id === abSegs.renamingId) {
+            const input = document.createElement("input");
+            input.type = "text";
+            input.maxLength = 60;
+            input.spellcheck = false;
+            input.autocomplete = "off";
+            input.value = seg.name;
+            input.setAttribute("data-ab-seg-rename-input", seg.id);
+            input.setAttribute("aria-label", "구간 이름");
+            item.append(input);
+            setTimeout(() => {
+              input.focus();
+              input.select();
+            }, 0);
+          } else {
+            const play = abSegButton({ "data-ab-seg-play": seg.id, class: "cheese-ab-seg-play" }, "", `${seg.name} 반복`);
+            const name = document.createElement("span");
+            name.className = "cheese-ab-seg-name";
+            name.textContent = seg.name;
+            play.append(name);
+            // 이름을 안 붙인 구간은 이름이 곧 시간이라 시간을 두 번 쓰지 않는다.
+            if (seg.name !== abSegDefaultName(seg.a, seg.b)) {
+              const range = document.createElement("span");
+              range.className = "cheese-ab-seg-time";
+              range.textContent = abSegDefaultName(seg.a, seg.b);
+              play.append(range);
+            } else {
+              name.classList.add("cheese-ab-seg-time");
+            }
+            item.append(
+              play,
+              abSegButton({ "data-ab-seg-rename": seg.id, class: "cheese-ab-seg-icon" }, "✎", "이름 바꾸기"),
+              abSegButton({ "data-ab-seg-remove": seg.id, class: "cheese-ab-seg-icon" }, "✕", "구간 지우기"),
+            );
+          }
+          list.append(item);
+        }
+      }
+    }
+    for (const button of panel.querySelectorAll("[data-ab-seg-mode]")) {
+      button.setAttribute("aria-checked", String(button.dataset.abSegMode === abSegs.prefs.mode));
+    }
+    for (const button of panel.querySelectorAll("[data-ab-seg-repeat]")) {
+      button.setAttribute("aria-checked", String(Number(button.dataset.abSegRepeat) === abSegs.prefs.repeat));
+    }
+    for (const button of panel.querySelectorAll("[data-ab-seg-end]")) {
+      button.setAttribute("aria-checked", String(button.dataset.abSegEnd === abSegs.prefs.end));
+    }
+    const opts = panel.querySelector(".cheese-ab-seg-opts");
+    if (opts) opts.hidden = abSegs.prefs.mode === "one";
+    const share = panel.querySelector("[data-ab-seg-share]");
+    if (share) share.disabled = !segments.length;
+  }
+
+  function abSegPanelHtml() {
+    const seg = (attr, value, label) =>
+      `<button type="button" role="radio" aria-checked="false" ${attr}="${value}">${label}</button>`;
+    return (
+      `<div class="cheese-ab-seg">` +
+      `<div class="cheese-ab-seg-save-row">` +
+      `<button type="button" data-ab-seg-save>+ 구간 저장</button>` +
+      `<button type="button" data-ab-seg-fix hidden>구간 고치기</button>` +
+      `</div>` +
+      `<div class="cheese-ab-seg-name-row" hidden>` +
+      `<input type="text" maxlength="60" spellcheck="false" autocomplete="off" data-ab-seg-name-input aria-label="구간 이름">` +
+      `<button type="button" data-ab-seg-name-ok>저장</button>` +
+      `<button type="button" data-ab-seg-name-cancel>취소</button>` +
+      `</div>` +
+      `<div class="cheese-ab-seg-notice" role="status" hidden></div>` +
+      `<div class="cheese-ab-seg-head">저장한 구간 <span class="cheese-ab-seg-count"></span></div>` +
+      `<ol class="cheese-ab-seg-list" hidden></ol>` +
+      `<p class="cheese-ab-seg-empty">A·B 를 정하고 '구간 저장'을 누르면 이 다시보기에 남습니다.</p>` +
+      `<div class="cheese-ab-seg-choice" role="radiogroup" aria-label="재생 방식">` +
+      seg("data-ab-seg-mode", "one", "한 구간") +
+      seg("data-ab-seg-mode", "order", "차례로") +
+      seg("data-ab-seg-mode", "shuffle", "무작위") +
+      `</div>` +
+      `<div class="cheese-ab-seg-opts" hidden>` +
+      `<div class="cheese-ab-seg-opt"><span>구간마다</span><div class="cheese-ab-seg-choice" role="radiogroup" aria-label="구간마다 반복 횟수">` +
+      AB_SEG_REPEATS.map((n) => seg("data-ab-seg-repeat", n, `${n}번`)).join("") +
+      `</div></div>` +
+      `<div class="cheese-ab-seg-opt"><span>끝나면</span><div class="cheese-ab-seg-choice" role="radiogroup" aria-label="목록이 끝나면">` +
+      seg("data-ab-seg-end", "restart", "처음부터") +
+      seg("data-ab-seg-end", "stop", "멈춤") +
+      `</div></div>` +
+      `</div>` +
+      `<div class="cheese-ab-seg-tools">` +
+      `<button type="button" data-ab-seg-share>코드 복사</button>` +
+      `<button type="button" data-ab-seg-import>코드 넣기</button>` +
+      `<button type="button" data-ab-seg-manage>관리</button>` +
+      `</div>` +
+      `<div class="cheese-ab-seg-import-row" hidden>` +
+      `<input type="text" spellcheck="false" autocomplete="off" data-ab-seg-import-input placeholder="CAB1:…" aria-label="구간 공유 코드">` +
+      `<button type="button" data-ab-seg-import-ok>넣기</button>` +
+      `<button type="button" data-ab-seg-import-cancel>취소</button>` +
+      `</div>` +
+      `</div>`
+    );
+  }
+
+  // 패널 안 저장 구간 부분의 누르기. 처리했으면 true.
+  function handleAbSegmentClick(button, panel) {
+    const data = button.dataset;
+    if (data.abSegPlay) {
+      playAbSegment(data.abSegPlay);
+    } else if (data.abSegRename) {
+      abSegs.renamingId = data.abSegRename;
+      renderAbSegmentPanel(panel);
+    } else if (data.abSegRemove) {
+      void abSegRemove(data.abSegRemove);
+    } else if (button.hasAttribute("data-ab-seg-save")) {
+      abSegs.naming = true;
+      renderAbSegmentPanel(panel);
+    } else if (button.hasAttribute("data-ab-seg-name-ok")) {
+      const input = panel.querySelector("[data-ab-seg-name-input]");
+      abSegs.naming = false;
+      void abSegSaveCurrent(input?.value || "");
+      renderAbSegmentPanel(panel);
+    } else if (button.hasAttribute("data-ab-seg-name-cancel")) {
+      abSegs.naming = false;
+      renderAbSegmentPanel(panel);
+    } else if (button.hasAttribute("data-ab-seg-fix")) {
+      void abSegUpdateTimes();
+    } else if (button.hasAttribute("data-ab-seg-undo")) {
+      const segments = abSegs.notice?.undo;
+      abSegSetNotice(null);
+      if (Array.isArray(segments)) abSegPost("restore", { segments, meta: abSegMetaCache.get(abSegs.videoNo) || null });
+    } else if (data.abSegMode) {
+      abSegSetPrefs({ mode: data.abSegMode });
+    } else if (data.abSegRepeat) {
+      abSegSetPrefs({ repeat: Number(data.abSegRepeat) });
+    } else if (data.abSegEnd) {
+      abSegSetPrefs({ end: data.abSegEnd });
+    } else if (button.hasAttribute("data-ab-seg-share")) {
+      void abSegCopyCode(panel);
+    } else if (button.hasAttribute("data-ab-seg-import")) {
+      abSegs.importing = !abSegs.importing;
+      renderAbSegmentPanel(panel);
+    } else if (button.hasAttribute("data-ab-seg-import-ok")) {
+      const input = panel.querySelector("[data-ab-seg-import-input]");
+      const code = input?.value || "";
+      if (!code.trim()) return true;
+      void abSegImport(code).then((ok) => {
+        if (!ok) return;
+        abSegs.importing = false;
+        renderAbSegmentPanel(panel);
+      });
+    } else if (button.hasAttribute("data-ab-seg-import-cancel")) {
+      abSegs.importing = false;
+      renderAbSegmentPanel(panel);
+    } else if (button.hasAttribute("data-ab-seg-manage")) {
+      abSegPost("manage");
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  // 패널 안 글자 칸의 Enter·Esc.
+  function handleAbSegmentKey(e, panel) {
+    const input = e.target;
+    if (input.matches("[data-ab-seg-name-input]")) {
+      if (e.key === "Enter") panel.querySelector("[data-ab-seg-name-ok]")?.click();
+      else if (e.key === "Escape") panel.querySelector("[data-ab-seg-name-cancel]")?.click();
+      else return;
+    } else if (input.matches("[data-ab-seg-import-input]")) {
+      if (e.key === "Enter") panel.querySelector("[data-ab-seg-import-ok]")?.click();
+      else if (e.key === "Escape") panel.querySelector("[data-ab-seg-import-cancel]")?.click();
+      else return;
+    } else if (input.matches("[data-ab-seg-rename-input]")) {
+      if (e.key === "Enter") input.blur();
+      else if (e.key === "Escape") {
+        input.dataset.cancel = "1";
+        input.blur();
+      } else return;
+    } else {
+      return;
+    }
+    e.preventDefault();
+  }
+
+  // 이름 바꾸기 칸을 벗어나면 저장(Esc 면 취소).
+  function handleAbSegmentRenameBlur(input, panel) {
+    const id = input.dataset.abSegRenameInput;
+    const cancel = input.dataset.cancel === "1";
+    abSegs.renamingId = "";
+    const seg = abSegById(id);
+    const name = input.value.trim();
+    if (!cancel && seg && name !== seg.name) {
+      void abSegRequest("update", { id, patch: { name } });
+    }
+    const list = panel.querySelector(".cheese-ab-seg-list");
+    if (list) delete list.dataset.sig;
+    setTimeout(() => renderAbSegmentPanel(panel), 0);
+  }
+
+  function createAbLoopPanel() {
+    const panel = document.createElement("div");
+    panel.className = "cheese-speed-panel cheese-ab-loop-panel";
+    const row = (which) =>
+      `<div class="cheese-ab-loop-row">` +
+      `<span class="cheese-ab-loop-tag">${which.toUpperCase()}</span>` +
+      `<input type="text" inputmode="numeric" spellcheck="false" autocomplete="off" data-ab-input="${which}" ` +
+      `placeholder="--:--" aria-label="${which === "a" ? "시작점" : "끝점"} 시각(분:초)">` +
+      `<button type="button" data-ab-now="${which}">지금</button>` +
+      `</div>`;
+    panel.innerHTML =
+      `<div class="cheese-speed-panel-box cheese-ab-loop-box">` +
+      row("a") + row("b") +
+      `<div class="cheese-ab-loop-actions">` +
+      `<button type="button" data-ab-toggle>반복 켜기</button>` +
+      `<button type="button" data-ab-clear>풀기</button>` +
+      `</div>` +
+      `<div class="cheese-ab-loop-note" hidden></div>` +
+      abSegPanelHtml() +
+      `<div class="cheese-speed-panel-keys cheese-ab-loop-keys" aria-label="구간 반복 단축키">` +
+      `<kbd>[</kbd><em>시작점(A)</em>` +
+      `<kbd>]</kbd><em>끝점(B)·반복</em>` +
+      `<kbd>\\</kbd><em>풀기</em>` +
+      `</div>` +
+      `</div>`;
+    // 플레이어는 자기 위 누름 뒤에 초점을 플레이어(.pzp-pc)로 가져간다 → 패널 글자 칸을 눌러도 초점이 바로 빠져
+    // 코드·이름을 칠 수 없었다(코드로 연 첫 초점만 됐다). 패널 안 누름은 플레이어로 보내지 않는다.
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
+      panel.addEventListener(type, (e) => e.stopPropagation());
+    }
+    panel.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const button = e.target.closest?.("button");
+      if (!button) return;
+      e.preventDefault();
+      if (button.dataset.abNow) setAbPoint(button.dataset.abNow);
+      else if (button.hasAttribute("data-ab-toggle")) setAbLoopOn(!abLoop.on);
+      else if (button.hasAttribute("data-ab-clear")) clearAbLoop();
+      else handleAbSegmentClick(button, panel);
+      // 초점이 남으면 마우스를 치워도 패널이 닫히지 않는다(글자 칸으로 옮긴 초점은 그대로 둔다).
+      if (document.activeElement === button) button.blur();
+    });
+    // 직접 입력: Enter·칸을 벗어나면 적용. 못 읽으면 되돌린다. 입력 중 키는 플레이어로 보내지 않는다.
+    panel.addEventListener("keydown", (e) => {
+      if (e.target.matches?.("input") && !e.target.matches("[data-ab-input]")) {
+        e.stopPropagation();
+        handleAbSegmentKey(e, panel);
+        return;
+      }
+      if (!e.target.matches?.("[data-ab-input]")) return;
+      e.stopPropagation();
+      if (e.key === "Enter") {
+        e.preventDefault();
+        e.target.blur();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.target.value = abLoop[e.target.dataset.abInput] == null ? "" : formatAbTime(abLoop[e.target.dataset.abInput]);
+        e.target.blur();
+      }
+    });
+    panel.addEventListener("focusout", (e) => {
+      if (e.target.matches?.("[data-ab-seg-rename-input]")) {
+        handleAbSegmentRenameBlur(e.target, panel);
+        return;
+      }
+      if (!e.target.matches?.("[data-ab-input]")) return;
+      const which = e.target.dataset.abInput;
+      const value = e.target.value.trim();
+      if (!value) {
+        if (abLoop[which] != null) {
+          abLoop[which] = null;
+          abLoop.on = false;
+          abSegs.queue = null;
+          syncAbLoopTimer();
+        }
+        syncAbLoopUi();
+        return;
+      }
+      const t = parseAbTime(value);
+      if (t == null) {
+        syncAbLoopUi();
+        return;
+      }
+      setAbPoint(which, t);
+    });
+    return panel;
+  }
+
+  function createAbLoopButton() {
+    const btn = document.createElement("button");
+    btn.className = `${AB_LOOP_BUTTON_CLASS} pzp-pc__setting-button pzp-button pzp-pc-ui-button`;
+    btn.type = "button";
+    // 라벨은 .pzp-ui-icon 으로 감싼다(재생 속도 버튼과 같은 이유: 툴팁 기준점).
+    btn.innerHTML =
+      `<span class="pzp-button__tooltip pzp-button__tooltip--top"></span>` +
+      `<span class="pzp-ui-icon"><span class="cheese-ab-loop-label" aria-hidden="true">A↔B</span></span>`;
+    // 누르기: 반복 중이면 끄고, 아니면 패널(마우스를 올리면 뜬다)을 키보드로도 열 수 있게 초점만 옮긴다.
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (abLoop.on) setAbLoopOn(false);
+      else if (abLoopValid()) setAbLoopOn(true);
+      btn.blur();
+    });
+    // 우클릭 = 풀기(재생 속도 버튼 우클릭 1x 와 같은 결).
+    btn.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      clearAbLoop();
+      btn.blur();
+    });
+    return btn;
+  }
+
+  function ensureAbLoopButton() {
+    if (!isVodSeekPage() || featureFlags.abLoopButton) {
+      removeAbLoopButton();
+      return;
+    }
+    // 다른 영상으로 옮기면 푼다.
+    if ((abLoop.a != null || abLoop.b != null) && abLoop.path && abLoop.path !== location.pathname) clearAbLoop();
+    abSegSync();
+    const player = findPlayer();
+    if (!player) return;
+    const controls = sideControls(player, "abLoop");
+    if (!controls) return;
+    let wrap = player.querySelector(`.${AB_LOOP_CONTROL_CLASS}`);
+    if (!wrap) {
+      wrap = document.createElement("div");
+      // ⚠ 재생 속도 래퍼 클래스(cheese-speed-control)는 쓰지 않는다 — 재생 속도 코드가 그 클래스로 자기 래퍼를 찾는다.
+      wrap.className = AB_LOOP_CONTROL_CLASS;
+      wrap.appendChild(createAbLoopButton());
+      wrap.appendChild(createAbLoopPanel());
+      // 버튼·패널 위에 있는 동안(입력 중 포함) 컨트롤 바가 숨지 않게 한다.
+      const hold = (on) => {
+        if (abLoop.hovered === on) return;
+        abLoop.hovered = on;
+        keepControlsAlive(on);
+      };
+      wrap.addEventListener("mouseenter", () => {
+        hold(true);
+        positionSpeedPanel(wrap);
+        // 저장한 구간까지 넣으면 패널이 길다 → 작은 플레이어에서는 플레이어 위쪽을 넘지 않게 줄이고 안에서 스크롤한다.
+        const box = wrap.querySelector(".cheese-ab-loop-box");
+        const playerRect = findPlayer()?.getBoundingClientRect();
+        if (box && playerRect) {
+          const room = wrap.getBoundingClientRect().top - playerRect.top - 16;
+          box.style.maxHeight = `${Math.max(180, Math.round(room))}px`;
+        }
+      });
+      wrap.addEventListener("mouseleave", () => {
+        if (!wrap.contains(document.activeElement)) hold(false);
+      });
+      wrap.addEventListener("focusout", () => {
+        setTimeout(() => {
+          if (!wrap.contains(document.activeElement) && !wrap.matches(":hover")) hold(false);
+        }, 0);
+      });
+    }
+    if (wrap.parentElement !== controls) {
+      const anchor =
+        controls.querySelector(`.${QUALITY_BUTTON_CLASS}`) ||
+        controls.querySelector(".custom__clip-button") ||
+        controls.firstChild;
+      controls.insertBefore(wrap, insertAnchorFor(controls, "abLoop", anchor));
+    }
+    syncAbLoopUi();
+  }
+
+  function removeAbLoopButton() {
+    if (abLoop.hovered) {
+      abLoop.hovered = false;
+      keepControlsAlive(false);
+    }
+    document.querySelectorAll(`.${AB_LOOP_CONTROL_CLASS}`).forEach((b) => b.remove());
+    document.querySelectorAll(".cheese-ab-loop-range, .cheese-ab-seg-mark").forEach((b) => b.remove());
+    if (abLoop.on || abLoop.a != null || abLoop.b != null) clearAbLoop();
+    abSegSync();
+  }
+
+  // 구간 반복 단축키(다시보기, 버튼을 켠 때만): [ = A, ] = B(반복 시작), \ = 풀기. 수식 키와 함께면 쓰지 않는다.
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+      if (!isVodSeekPage() || featureFlags.abLoopButton) return;
+      if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return;
+      if (!document.querySelector(".webplayer-internal-video")) return;
+      let handled = true;
+      if (e.code === "BracketLeft" || e.key === "[") setAbPoint("a");
+      else if (e.code === "BracketRight" || e.key === "]") setAbPoint("b");
+      else if (e.code === "Backslash" || e.key === "\\") clearAbLoop();
+      else handled = false;
+      if (!handled) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
+
   // ── 화질 바로 바꾸기 ───────────────────────────────────────────────────────
   // 톱니바퀴 > 해상도 > 화질 세 단계를 버튼 하나로 줄인다. 라벨에 지금 화질을 보이고,
   // 누르면 화질 목록이 바로 뜬다. 바꾸는 방법은 멀티뷰 화질 패널과 같다(치지직 화질 메뉴
@@ -13036,6 +14098,8 @@
     }
     // 재생 속도 버튼(다시보기 전용). 내부에서 페이지·설정을 판정한다.
     ensureSpeedButton();
+    // 구간 반복(다시보기 전용). 내부에서 페이지·설정을 판정한다.
+    ensureAbLoopButton();
     // 화질 바로 바꾸기(라이브·다시보기). 내부에서 설정을 판정한다.
     ensureQualityButton();
     // 우리 버튼들을 order 대로 정렬(순서 이미 맞으면 no-op). 재렌더로 순서가 흐트러져도

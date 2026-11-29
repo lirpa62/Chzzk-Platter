@@ -152,6 +152,378 @@
   color: #00ffa3;
 }
 
+/* 구간 반복(다시보기): 버튼은 'A↔B' 글자, 패널은 재생 속도 패널과 같은 모양(cheese-speed-panel 을 함께 쓴다). */
+.cheese-ab-loop-control {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+.cheese-ab-loop-control:hover .cheese-ab-loop-panel,
+.cheese-ab-loop-control:focus-within .cheese-ab-loop-panel {
+  display: block;
+}
+.cheese-ab-loop-control:hover .pzp-button__tooltip,
+.cheese-ab-loop-control:focus-within .pzp-button__tooltip {
+  display: none !important;
+}
+.cheese-ab-loop-button {
+  width: auto;
+  min-width: 36px;
+  padding: 0 4px;
+}
+.cheese-ab-loop-button .pzp-ui-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.cheese-ab-loop-button .cheese-ab-loop-label {
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.cheese-ab-loop-button.is-active {
+  color: #00ffa3;
+}
+.cheese-ab-loop-label[data-state="on"] {
+  display: inline-flex;
+}
+.cheese-ab-loop-icon {
+  display: block;
+}
+.cheese-ab-loop-button.is-pending {
+  color: #ffd54f;
+}
+.cheese-ab-loop-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 168px;
+}
+.cheese-ab-loop-row {
+  align-items: center;
+  display: flex;
+  gap: 5px;
+}
+.cheese-ab-loop-tag {
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  width: 14px;
+}
+.cheese-ab-loop-row input {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: #fff;
+  flex: 1 1 auto;
+  font: inherit;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  height: 26px;
+  min-width: 0;
+  padding: 0 7px;
+  text-align: center;
+  width: 78px;
+}
+.cheese-ab-loop-row input:focus {
+  border-color: #00ffa3;
+  outline: none;
+}
+.cheese-ab-loop-row button,
+.cheese-ab-loop-actions button {
+  background: rgba(255, 255, 255, 0.12);
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  height: 26px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.cheese-ab-loop-actions {
+  display: flex;
+  gap: 5px;
+}
+.cheese-ab-loop-actions button {
+  flex: 1 1 0;
+}
+.cheese-ab-loop-actions [data-ab-toggle][aria-pressed="true"] {
+  background: rgba(0, 255, 163, 0.18);
+  color: #00ffa3;
+}
+.cheese-ab-loop-row button:hover:not(:disabled),
+.cheese-ab-loop-actions button:hover:not(:disabled),
+.cheese-ab-loop-row button:focus-visible,
+.cheese-ab-loop-actions button:focus-visible {
+  background: rgba(255, 255, 255, 0.24);
+}
+.cheese-ab-loop-actions button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+.cheese-ab-loop-note {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11px;
+  text-align: center;
+}
+.cheese-ab-loop-note[hidden] {
+  display: none;
+}
+.cheese-speed-panel-keys.cheese-ab-loop-keys {
+  grid-template-columns: auto 1fr;
+}
+/* 재생바의 A~B 구간(A 만 정했으면 A 위치 선). 반복 중이면 진하게. */
+.cheese-ab-loop-range {
+  background: rgba(255, 213, 79, 0.35);
+  border-left: 2px solid #ffd54f;
+  border-right: 2px solid #ffd54f;
+  box-sizing: border-box;
+  height: 100%;
+  min-width: 2px;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  z-index: 1;
+}
+.cheese-ab-loop-range.is-point {
+  border-right: 0;
+  width: 2px !important;
+}
+.cheese-ab-loop-range.is-on {
+  background: rgba(0, 255, 163, 0.32);
+  border-color: #00ffa3;
+}
+/* 저장한 구간(옅게). 지금 반복 중인 구간은 위 A~B 칠하기가 덮는다. */
+.cheese-ab-seg-mark {
+  background: rgba(255, 255, 255, 0.22);
+  border-left: 1px solid rgba(255, 255, 255, 0.55);
+  border-right: 1px solid rgba(255, 255, 255, 0.55);
+  box-sizing: border-box;
+  height: 100%;
+  min-width: 2px;
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  z-index: 1;
+}
+
+/* 구간 반복 패널: 저장한 구간 */
+.cheese-ab-loop-box {
+  box-sizing: border-box;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  white-space: normal;
+  width: 236px;
+}
+.cheese-ab-seg {
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 2px;
+  padding-top: 6px;
+}
+.cheese-ab-seg [hidden] {
+  display: none !important;
+}
+.cheese-ab-seg-save-row,
+.cheese-ab-seg-name-row,
+.cheese-ab-seg-import-row,
+.cheese-ab-seg-tools {
+  display: flex;
+  gap: 5px;
+}
+.cheese-ab-seg button {
+  background: rgba(255, 255, 255, 0.12);
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  height: 26px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.cheese-ab-seg button:hover:not(:disabled),
+.cheese-ab-seg button:focus-visible {
+  background: rgba(255, 255, 255, 0.24);
+}
+.cheese-ab-seg button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+.cheese-ab-seg-save-row button,
+.cheese-ab-seg-tools button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.cheese-ab-seg-save-row [data-ab-seg-save]:not(:disabled) {
+  background: rgba(0, 255, 163, 0.16);
+  color: #00ffa3;
+}
+.cheese-ab-seg input {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: #fff;
+  flex: 1 1 auto;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  height: 26px;
+  min-width: 0;
+  padding: 0 7px;
+}
+.cheese-ab-seg input:focus {
+  border-color: #00ffa3;
+  outline: none;
+}
+.cheese-ab-seg input::placeholder {
+  color: rgba(255, 255, 255, 0.45);
+}
+.cheese-ab-seg-notice {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 6px;
+  display: flex;
+  font-size: 11px;
+  gap: 6px;
+  justify-content: space-between;
+  line-height: 1.35;
+  padding: 4px 6px;
+}
+.cheese-ab-seg-notice button {
+  color: #00ffa3;
+  flex: 0 0 auto;
+  height: 22px;
+}
+.cheese-ab-seg-head {
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 11px;
+  font-weight: 700;
+}
+.cheese-ab-seg-count {
+  color: #fff;
+}
+.cheese-ab-seg-empty {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+  line-height: 1.4;
+  margin: 0;
+}
+.cheese-ab-seg-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  max-height: 156px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  scrollbar-width: thin;
+}
+.cheese-ab-seg-item {
+  align-items: center;
+  border-radius: 6px;
+  display: flex;
+  gap: 2px;
+  min-height: 30px;
+}
+.cheese-ab-seg-item.is-active {
+  background: rgba(255, 255, 255, 0.08);
+}
+.cheese-ab-seg-item.is-playing {
+  background: rgba(0, 255, 163, 0.14);
+}
+.cheese-ab-seg .cheese-ab-seg-play {
+  align-items: center;
+  background: transparent;
+  display: flex;
+  flex: 1 1 auto;
+  gap: 6px;
+  height: 30px;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 0 6px;
+  text-align: left;
+}
+.cheese-ab-seg-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cheese-ab-seg-time {
+  color: rgba(255, 255, 255, 0.6);
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.cheese-ab-seg-item.is-playing .cheese-ab-seg-time {
+  color: #00ffa3;
+}
+.cheese-ab-seg .cheese-ab-seg-icon {
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0;
+  width: 24px;
+}
+.cheese-ab-seg .cheese-ab-seg-icon:hover {
+  color: #fff;
+}
+.cheese-ab-seg-item input {
+  margin: 2px;
+}
+.cheese-ab-seg-choice {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 7px;
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+}
+.cheese-ab-seg .cheese-ab-seg-choice button {
+  background: transparent;
+  flex: 1 1 0;
+  height: 24px;
+  min-width: 0;
+  padding: 0 4px;
+}
+.cheese-ab-seg .cheese-ab-seg-choice button[aria-checked="true"] {
+  background: rgba(0, 255, 163, 0.18);
+  color: #00ffa3;
+}
+.cheese-ab-seg-opts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.cheese-ab-seg-opt {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+.cheese-ab-seg-opt > span {
+  color: rgba(255, 255, 255, 0.7);
+  flex: 0 0 42px;
+  font-size: 11px;
+}
+.cheese-ab-seg-opt .cheese-ab-seg-choice {
+  flex: 1 1 auto;
+}
+
 /* 화질 바로 바꾸기: 아이콘 대신 지금 화질(1080p·자동)을 글자로 보인다. */
 .cheese-quality-button {
   width: auto;

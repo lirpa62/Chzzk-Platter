@@ -1,0 +1,275 @@
+/* 치즈 플래터 - 구간 반복 관리 화면(abLoop.html). 틀·버튼은 playlist.css(pl-*)를 같이 쓰고, 여기는 이 화면만의 것. */
+.ab-layout {
+  grid-template-areas: "lists detail add";
+  grid-template-columns: 240px minmax(0, 1fr) minmax(0, 1.15fr);
+}
+.ab-videos {
+  grid-area: detail;
+}
+.ab-segments {
+  grid-area: add;
+}
+@media (max-width: 1120px) {
+  .ab-layout {
+    grid-template-areas:
+      "lists detail"
+      "lists add";
+    grid-template-columns: 220px minmax(0, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .ab-layout {
+    grid-template-areas: "lists" "detail" "add";
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ab-off-banner {
+  align-items: center;
+  background: color-mix(in srgb, var(--popup-brand) 12%, var(--popup-surface));
+  border: 1px solid color-mix(in srgb, var(--popup-brand) 40%, var(--popup-border));
+  border-radius: 10px;
+  display: flex;
+  font-size: 13px;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 14px;
+}
+.ab-off-banner[hidden] {
+  display: none;
+}
+
+/* 채널 목록: 썸네일 없이 이름 + 개수 */
+.ab-channel-nav {
+  gap: 2px;
+}
+.ab-channel-nav button {
+  border-radius: 8px;
+  padding: 8px 10px;
+}
+.ab-channel-nav button:hover {
+  background: var(--popup-soft-bg);
+}
+.ab-channel-nav button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--popup-brand) 14%, transparent);
+}
+
+.ab-filter {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  max-width: 200px;
+  min-width: 0;
+  padding: 6px 9px;
+  width: 100%;
+}
+
+/* 다시보기 목록 */
+.ab-video-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  max-height: calc(100vh - 220px);
+  overflow-y: auto;
+  padding: 0;
+}
+.ab-video-list button {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  gap: 10px;
+  grid-template-columns: 104px minmax(0, 1fr);
+  padding: 6px;
+  text-align: left;
+  width: 100%;
+}
+.ab-video-list button:hover {
+  background: var(--popup-soft-bg);
+}
+.ab-video-list button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--popup-brand) 14%, transparent);
+}
+.ab-video-list button:focus-visible {
+  outline: 2px solid var(--popup-focus-ring, var(--popup-brand));
+  outline-offset: 1px;
+}
+.ab-thumb {
+  aspect-ratio: 16 / 9;
+  background: var(--popup-thumb-bg, var(--popup-soft-bg));
+  border-radius: 6px;
+  display: block;
+  overflow: hidden;
+  position: relative;
+}
+.ab-thumb img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+.ab-thumb-count {
+  background: rgba(0, 0, 0, 0.72);
+  border-radius: 5px;
+  bottom: 4px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  position: absolute;
+  right: 4px;
+}
+.ab-video-text {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.ab-video-text strong {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  display: -webkit-box;
+  font-size: 13px;
+  line-height: 1.35;
+  overflow: hidden;
+}
+.ab-video-text small {
+  color: var(--popup-muted);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 구간 */
+.ab-seg-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ab-seg-title {
+  color: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.ab-seg-title:hover {
+  text-decoration: underline;
+}
+.ab-play-mode {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 6px 8px;
+}
+.ab-play-mode > span,
+.ab-play-opts > span {
+  color: var(--popup-muted);
+}
+.ab-play-opts {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+.ab-play-opts[hidden] {
+  display: none;
+}
+.ab-seg-list {
+  counter-reset: ab-seg;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  max-height: calc(100vh - 340px);
+  overflow-y: auto;
+  padding: 0;
+}
+.ab-seg-item {
+  align-items: center;
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 22px minmax(0, 1fr) 84px 84px 54px auto;
+  padding: 6px 8px;
+}
+.ab-seg-item::before {
+  color: var(--popup-muted);
+  content: counter(ab-seg);
+  counter-increment: ab-seg;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.ab-seg-item input,
+.ab-seg-add input {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+  padding: 5px 7px;
+  width: 100%;
+}
+.ab-seg-item input[data-field="a"],
+.ab-seg-item input[data-field="b"],
+.ab-seg-add input[name="a"],
+.ab-seg-add input[name="b"] {
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.ab-seg-item input.is-error,
+.ab-seg-add input.is-error {
+  border-color: var(--popup-error);
+}
+.ab-seg-len {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ab-seg-actions {
+  display: flex;
+  gap: 2px;
+}
+.ab-seg-add {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr) 84px 84px auto;
+}
+@media (max-width: 560px) {
+  .ab-seg-item {
+    grid-template-columns: 22px minmax(0, 1fr) auto;
+  }
+  .ab-seg-item input[data-field="name"] {
+    grid-column: 2 / 4;
+  }
+  .ab-seg-item input[data-field="a"],
+  .ab-seg-item input[data-field="b"],
+  .ab-seg-len {
+    grid-column: auto;
+  }
+  .ab-seg-add {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .ab-seg-add input[name="name"] {
+    grid-column: 1 / 3;
+  }
+}

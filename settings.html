@@ -3765,6 +3765,64 @@
                   <i aria-hidden="true"></i>
                 </label>
               </li>
+              <li class="settings-item" data-new-feature="vod-ab-loop">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="구간 반복 A-B 반복 AB 루프 다시보기 반복 재생"
+                    >구간 반복 버튼</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="다시보기 플레이어에 시작점(A)~끝점(B)을 되풀이하는 버튼을 추가합니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >다시보기 플레이어에 <b>구간 반복</b> 버튼을 추가합니다.
+                        마우스를 올리면 시작점(A)·끝점(B)을 지금 위치로 정하거나
+                        직접 입력하는 패널이 뜹니다.</span
+                      ><span
+                        >단축키는 <b>[</b> 시작점, <b>]</b> 끝점(반복 시작),
+                        <b>\</b> 풀기입니다. 버튼 <b>클릭</b>은 반복 켜고 끄기,
+                        <b>우클릭</b>은 풀기입니다.</span
+                      ><span
+                        >1초보다 짧은 구간은 반복하지 않습니다. 다른 영상으로 옮기면
+                        풀립니다.</span
+                      ></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-vod-ab-loop-button />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="vod-ab-segments">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="구간 반복 저장 구간 목록 관리 공유 코드 차례 무작위 A-B"
+                    >저장한 반복 구간</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="다시보기마다 저장한 반복 구간을 채널·다시보기별로 모아 고치고 나눕니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >구간 반복 패널의 <b>구간 저장</b>으로 다시보기마다 이름 붙인
+                        구간을 남기고, 다시 볼 때 목록에서 골라 반복합니다.</span
+                      ><span
+                        >저장한 구간은 <b>한 구간</b>·<b>차례로</b>·<b>무작위</b>로
+                        재생하고, 차례·무작위는 구간마다 반복 횟수와 끝난 뒤 동작을
+                        고릅니다.</span
+                      ><span
+                        ><b>관리 화면</b>에서 채널·다시보기별로 이름과 시간을 고치고,
+                        공유 코드·파일로 내보내고 불러옵니다.</span
+                      ></span
+                    ></span
+                  >
+                </label>
+                <button type="button" class="settings-order-reset" id="openAbLoop">
+                  관리 화면 열기
+                </button>
+              </li>
               <li
                 class="settings-item"
                 data-new-feature="vod-chat-recap-player-controls"

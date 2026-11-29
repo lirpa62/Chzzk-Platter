@@ -783,6 +783,8 @@
     "searchClips",
     // 재생 속도 버튼도 기본 숨김.
     "speedButton",
+    // 구간 반복 버튼(다시보기)도 기본 숨김(설정 > 다시보기 '구간 반복'으로 켠다).
+    "abLoopButton",
     // ⚠ 화질 바로 바꾸기 버튼은 2026-11-24 부터 기본 표시다(업데이트 때 한 번 켬 — background.js
     //   showQualityButtonOnce). 이 목록에 다시 넣지 않는다.
   ]);
@@ -1057,6 +1059,7 @@
     "chatRecap",
     "chatGraph",
     "roleChat",
+    "abLoop",
     "quality",
     "streamStats",
   ];
@@ -1073,6 +1076,7 @@
     chatRecap: "right",
     roleChat: "right",
     chatGraph: "right",
+    abLoop: "right",
     rewind: "left",
     forward: "left",
     sync: "left",
@@ -1216,7 +1220,9 @@
       const wanted = PLAYER_BUTTON_KEYS.filter((k) => side[k] === grp);
       const savedArr =
         savedOrder && Array.isArray(savedOrder[grp]) ? savedOrder[grp] : [];
-      // 저장 순서 중 이 그룹에 실제 속한 key 만, 그 순서대로. 빠진 건 정의 순서로 뒤에 붙임.
+      // 저장 순서 중 이 그룹에 실제 속한 key 만, 그 순서대로. 빠진 건(저장 뒤에 생긴 버튼) 기본 순서에서 바로 뒤에
+      // 오는 버튼 앞에 끼우고 그 버튼과 같은 자리(slot)에 둔다 — 구간 반복이 화질 바꾸기 앞에 오도록. 뒤에 올
+      // 버튼이 없으면 맨 뒤.
       const seen = new Set();
       for (const k of savedArr) {
         if (wanted.includes(k) && !seen.has(k)) {
@@ -1225,7 +1231,17 @@
         }
       }
       for (const k of wanted) {
-        if (!seen.has(k)) order[grp].push(k);
+        if (seen.has(k)) continue;
+        const next = savedArr.length
+          ? PLAYER_BUTTON_KEYS.slice(PLAYER_BUTTON_KEYS.indexOf(k) + 1).find((key) => seen.has(key))
+          : null;
+        if (next) {
+          order[grp].splice(order[grp].indexOf(next), 0, k);
+          if (slot[next]?.grp === grp) slot[k] = { ...slot[next] };
+        } else {
+          order[grp].push(k);
+        }
+        seen.add(k);
       }
     }
     return { side, order, slot };
@@ -2242,6 +2258,7 @@
     tabMute: false, // 플레이어 우측 컨트롤의 '탭 음소거' 버튼 숨김
     screenshotButton: false, // 플레이어 컨트롤의 '스크린샷' 버튼 숨김(true=숨김, 기본 표시)
     speedButton: false, // 다시보기 '재생 속도' 버튼 숨김(true=숨김, 기본 표시)
+    abLoopButton: false, // 다시보기 '구간 반복' 버튼 숨김(true=숨김)
     qualityButton: false, // 플레이어 '화질 바로 바꾸기' 버튼 숨김(true=숨김, 기본 표시)
     networkLagNotice: false, // 라이브 '네트워크 느림' 화질 낮추기 안내 숨김(true=숨김, 기본 표시)
     hideBlockedCards: false, // 차단한 유저 카드(_is_block_)를 탐색/검색 목록에서 완전히 숨김
@@ -59753,6 +59770,8 @@ html.cheese-sidebar-resizing div#layout-body {
       flags.screenshotButton = hidden(multiviewBtnScreenshot);
       // 멀티뷰는 상단 화질 패널이 같은 일을 한다.
       flags.qualityButton = true;
+      // 구간 반복은 멀티뷰 칸에 두지 않는다(칸이 작고, 다시보기 칸끼리 재생 위치를 맞춘다).
+      flags.abLoopButton = true;
       if (isMultiviewReplay()) {
         flags.speedButton = !multiviewVodSpeedButton;
         flags.commentTimestamp = isCommentTimestampHidden();
@@ -59798,6 +59817,7 @@ html.cheese-sidebar-resizing div#layout-body {
     "tabMute",
     "screenshotButton",
     "speedButton",
+    "abLoopButton",
   ];
 
   // 기본 플레이어에서 '기능도 끄기'를 껐을 때, 숨김 대상 버튼을 CSS 로만 숨기기 위한
@@ -59830,6 +59850,7 @@ html.cheese-sidebar-resizing div#layout-body {
     chatRecap: "cheese-chat-recap-button",
     roleChat: "cheese-role-chat-button",
     chatGraph: "cheese-chat-graph-button",
+    abLoop: "cheese-ab-loop-control",
     tabMute: "cheese-tab-mute-button",
     screenshot: "cheese-screenshot-button",
     streamStats: "cheese-stream-stats-button",
@@ -63757,6 +63778,140 @@ html.cheese-sidebar-resizing div#layout-body {
       chrome.storage?.local?.set({ [VOD_SPEED_RATE_KEY]: rate });
     } catch {}
   });
+
+  // 구간 반복 저장: MAIN world(audioMixer.js 구간 반복 패널)는 chrome.storage 를 못 쓴다. 저장 구조·공유 코드는
+  // abLoopStore.js(CheeseAbLoopStore). 지금 보는 다시보기의 구간만 MAIN 으로 보낸다(다른 탭·관리 화면에서 고쳐도
+  // storage.onChanged 로 따라간다). 관리 화면의 '이 구간부터 열기' 표식(PENDING_PLAY_KEY)도 여기서 읽고 지운다.
+  const abSegmentBridge = (() => {
+    const store = globalThis.CheeseAbLoopStore;
+    if (!store) return null;
+    const OUT = "cheese-ab-segments-content";
+    let videoNo = "";
+    const post = (message) => window.postMessage({ source: OUT, ...message }, BRIDGE_ORIGIN);
+    const prefKeys = Object.values(store.PREF_KEYS);
+    async function sendData() {
+      if (!videoNo) return;
+      const asked = videoNo;
+      const state = await store.load();
+      let prefs = store.normalizePrefs({});
+      try {
+        prefs = store.normalizePrefs(await chrome.storage.local.get(prefKeys));
+      } catch {}
+      if (asked !== videoNo) return;
+      post({ type: "data", videoNo: asked, video: store.videoOf(state, asked), prefs });
+    }
+    async function checkPendingPlay() {
+      if (!videoNo) return;
+      try {
+        const data = await chrome.storage.local.get(store.PENDING_PLAY_KEY);
+        const pending = data?.[store.PENDING_PLAY_KEY];
+        if (!pending || typeof pending !== "object") return;
+        // 표식을 남긴 뒤에 열린 문서만 쓴다(같은 다시보기를 이미 띄워 둔 다른 탭이 가로채지 않게).
+        if (performance.timeOrigin < Number(pending.at) - 1000) return;
+        const fresh = Date.now() - Number(pending.at) < store.PENDING_PLAY_MAX_AGE_MS;
+        if (!fresh || String(pending.videoNo) === videoNo) await chrome.storage.local.remove(store.PENDING_PLAY_KEY);
+        if (fresh && String(pending.videoNo) === videoNo && typeof pending.id === "string") {
+          post({ type: "play", videoNo, id: pending.id });
+        }
+      } catch {}
+    }
+    function reply(reqId, result) {
+      if (reqId) post({ type: "result", reqId, ...result });
+    }
+    async function handle(data) {
+      const no = /^\d{1,12}$/.test(String(data.videoNo || "")) ? String(data.videoNo) : "";
+      const reqId = typeof data.reqId === "string" ? data.reqId.slice(0, 40) : "";
+      switch (data.type) {
+        case "load":
+          if (!no) return;
+          videoNo = no;
+          await sendData();
+          await checkPendingPlay();
+          return;
+        case "add": {
+          if (!no) return;
+          const result = await store.update((state) => store.addSegment(state, no, data.segment, data.meta));
+          reply(reqId, { ok: Boolean(result.segment), id: result.segment?.id || "", duplicate: result.duplicate === true, error: result.error || "" });
+          return;
+        }
+        case "update": {
+          if (!no) return;
+          const result = await store.update((state) => store.updateSegment(state, no, String(data.id || ""), data.patch));
+          reply(reqId, { ok: Boolean(result.segment), error: result.error || "" });
+          return;
+        }
+        case "remove": {
+          if (!no || !Array.isArray(data.ids)) return;
+          const result = await store.update((state) => store.removeSegments(state, no, data.ids.map(String)));
+          reply(reqId, { ok: true, removed: result.removed || [] });
+          return;
+        }
+        case "restore": {
+          if (!no || !Array.isArray(data.segments)) return;
+          await store.update((state) => store.restoreSegments(state, no, data.segments, data.meta));
+          reply(reqId, { ok: true });
+          return;
+        }
+        case "meta":
+          if (no) await store.update((state) => store.applyMeta(state, no, data.meta));
+          return;
+        case "prefs": {
+          const prefs = store.normalizePrefs({
+            [store.PREF_KEYS.mode]: data.mode,
+            [store.PREF_KEYS.repeat]: data.repeat,
+            [store.PREF_KEYS.end]: data.end,
+          });
+          try {
+            await chrome.storage.local.set({
+              [store.PREF_KEYS.mode]: prefs.mode,
+              [store.PREF_KEYS.repeat]: prefs.repeat,
+              [store.PREF_KEYS.end]: prefs.end,
+            });
+          } catch {}
+          return;
+        }
+        case "share": {
+          try {
+            const code = await store.encodeShareCode(await store.load(), [no]);
+            reply(reqId, { ok: true, code });
+          } catch (error) {
+            reply(reqId, { ok: false, error: String(error?.message || error) });
+          }
+          return;
+        }
+        case "import": {
+          try {
+            const videos = await store.decodeShareCode(String(data.code || "").slice(0, 400000));
+            const result = await store.update((state) => store.mergeImported(state, videos));
+            reply(reqId, { ok: true, added: result.added, skipped: result.skipped, videos: result.videos, here: result.videos.includes(videoNo) });
+          } catch (error) {
+            reply(reqId, { ok: false, error: String(error?.message || error) });
+          }
+          return;
+        }
+        case "manage": {
+          const url = chrome.runtime.getURL(`abLoop.html${no ? `?video=${no}` : ""}`);
+          window.open(url, "_blank", "noopener");
+          return;
+        }
+        default:
+      }
+    }
+    window.addEventListener("message", (event) => {
+      if (event.source !== window) return;
+      const data = event.data;
+      if (data?.source !== "cheese-ab-segments" || typeof data.type !== "string") return;
+      void handle(data).catch(() => {});
+    });
+    try {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local" || !videoNo) return;
+        if (changes[store.KEY] || prefKeys.some((key) => changes[key])) void sendData();
+      });
+    } catch {}
+    return { sendData };
+  })();
+  void abSegmentBridge;
 
   window.addEventListener("message", (event) => {
     if (event.source !== window) return;

@@ -106,6 +106,9 @@ for (const key of [
   'cheeseBadgeChatExcludedUsers',
   'cheeseBadgeChatKeepSession',
   'cheeseMultiviewBadgeChat',
+  'cheeseVodAbPlayMode',
+  'cheeseVodAbRepeatEach',
+  'cheeseVodAbListEnd',
   'cheeseMaxQualityTarget',
   'audioMixer:shareAcrossChannels',
 ]) {
