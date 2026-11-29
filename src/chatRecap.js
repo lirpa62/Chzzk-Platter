@@ -10132,6 +10132,169 @@
     }
   }
 
+  // ── 파티 후원(실측 2026-11-30) ─────────────────────────────────────────────
+  // - 후원하면 대기(status HOLDING)로 service/v1/donations/party-donations/my/active 에 있다가,
+  //   호스트가 후원을 끝내고 결과를 확정하면 …/my/completed?searchYear&searchMonth(사용 내역)로 넘어간다.
+  //   항목: partyDonationNo, payAmount, status, hostChannelId·Name·ProfileImageUrl, partyName,
+  //   donationText, donationDateTime("2026-11-30 02:18:28").
+  // - 두 목록은 호스트 채널만 알려 준다. 실제로 치즈가 가는 채널은 다른 참여자일 수 있다.
+  //   후원한 채널은 요청 훅(content.js, src:"party")만 안다 → 그 행을 찾아 상태·번호만 고친다.
+  // - 훅 기록이 없는 후원(이 기능 전, 다른 브라우저)은 호스트 채널에 hostOnly 로 남긴다.
+  const PARTY_DONATION_API = `${API_BASE}/service/v1/donations/party-donations/my`;
+  const PARTY_HISTORY_START_YEAR = 2025;
+  const PARTY_HISTORY_START_MONTH = 1;
+  const PARTY_PAGE_SIZE = 50;
+  const PARTY_MATCH_WINDOW_MS = 120000;
+
+  async function fetchPartyDonationList(kind, year = 0, month = 0) {
+    const out = [];
+    let ok = true;
+    for (let page = 0; page < HISTORY_PAGE_MAX; page += 1) {
+      if (cancelRequested) break;
+      try {
+        const query = new URLSearchParams({ page: String(page), size: String(PARTY_PAGE_SIZE) });
+        if (year) {
+          query.set("searchYear", String(year));
+          query.set("searchMonth", String(month));
+        }
+        const res = await fetch(`${PARTY_DONATION_API}/${kind}?${query}`, {
+          credentials: "include",
+          headers: { accept: "application/json" },
+        });
+        if (!res.ok) {
+          ok = false;
+          break;
+        }
+        const content = (await res.json())?.content;
+        if (!content || !Array.isArray(content.data)) {
+          ok = false;
+          break;
+        }
+        for (const it of content.data) {
+          const entry = partyDonationEntry(it, kind === "completed");
+          if (entry) out.push(entry);
+        }
+        const totalPages = Number(content.totalPages);
+        if (!content.data.length || (Number.isFinite(totalPages) ? page + 1 >= totalPages : content.data.length < PARTY_PAGE_SIZE)) break;
+      } catch {
+        ok = false;
+        break;
+      }
+    }
+    return { rows: out, ok };
+  }
+
+  function partyDonationEntry(it, completed) {
+    const no = Number(it?.partyDonationNo) || 0;
+    const amount = Number(it?.payAmount) || 0;
+    const t = parseHistoryDate(it?.donationDateTime);
+    if (!no || amount <= 0 || !t) return null;
+    const hostChannelId = String(it?.hostChannelId || "").toLowerCase();
+    return {
+      no,
+      amount,
+      t,
+      // 대기 목록은 HOLDING. 확정 목록의 값은 아직 본 적이 없어 받은 그대로 두고, 없으면 COMPLETED.
+      status: String(it?.status || (completed ? "COMPLETED" : "HOLDING")).toUpperCase(),
+      hostChannelId: HASH_RE.test(hostChannelId) ? hostChannelId : "",
+      hostChannelName: String(it?.hostChannelName || ""),
+      partyName: String(it?.partyName || ""),
+      text: String(it?.donationText || ""),
+    };
+  }
+
+  function isPartyRow(item) {
+    return item?.d?.kind === "DONATION" && String(item.d.type || "").toUpperCase() === "PARTY";
+  }
+
+  // 저장된 파티 행 하나에 내역 항목을 맞춘다. 같은 내역 번호가 정답, 번호가 없으면 금액·2분 안 시각.
+  function partyEntryMatches(item, entry) {
+    if (!isPartyRow(item)) return false;
+    const stored = Number(item.d.partyDonationNo) || 0;
+    if (stored) return stored === entry.no;
+    return Number(item.d.amount) === entry.amount &&
+      Math.abs((Number(item.t) || 0) - entry.t) <= PARTY_MATCH_WINDOW_MS;
+  }
+
+  function applyPartyEntry(item, entry, channelId) {
+    const d = {
+      ...item.d,
+      src: "party", // 다시보기 채팅에서 온 행이어도 이제 내역과 연결된 파티 기록이다
+      status: entry.status,
+      partyDonationNo: entry.no,
+    };
+    if (!d.partyName && entry.partyName) d.partyName = entry.partyName;
+    if (entry.hostChannelId && entry.hostChannelId !== channelId) {
+      d.hostChannelId = entry.hostChannelId;
+      if (entry.hostChannelName) d.hostChannelName = entry.hostChannelName;
+    }
+    return { ...item, m: item.m || entry.text, d };
+  }
+
+  // 내역 항목을 저장된 파티 행에 반영한다. 반영하지 못한 항목을 돌려준다.
+  async function applyPartyDonationsToStore(accountId, entries) {
+    if (!entries.length) return { rest: [], channelIds: new Set() };
+    const catalogKey = `${CATALOG_PREFIX}${accountId}`;
+    let catalog = normalizeRecapCatalog(
+      (await chrome.storage.local.get(catalogKey))?.[catalogKey],
+    );
+    if (!catalog) {
+      const all = (await chrome.storage.local.get(null)) || {};
+      catalog = await rebuildRecapCatalog(accountId, all);
+    }
+    // 시각 앞뒤 2분이 달을 넘을 수 있어 양쪽 달을 다 본다.
+    const months = new Set();
+    for (const entry of entries) {
+      months.add(monthKey(entry.t - PARTY_MATCH_WINDOW_MS));
+      months.add(monthKey(entry.t + PARTY_MATCH_WINDOW_MS));
+    }
+    const matched = new Set();
+    const channelIds = new Set();
+    for (const [channelId, channelMonths] of Object.entries(catalog || {})) {
+      for (const month of channelMonths) {
+        if (!months.has(month) || matched.size === entries.length) continue;
+        const key = `${STORE_PREFIX}${accountId}:${channelId}:${month}`;
+        const mergeState = await STORE_API.readForMerge(chrome.storage.local, key, []);
+        const items = mergeState.items;
+        let changed = false;
+        // 번호로 맞는 것부터, 그다음 금액·시각이 가장 가까운 행.
+        for (const byNumber of [true, false]) {
+          for (const entry of entries) {
+            if (matched.has(entry)) continue;
+            let best = -1;
+            let bestDelta = Infinity;
+            items.forEach((item, index) => {
+              if (!partyEntryMatches(item, entry)) return;
+              if (byNumber !== Boolean(Number(item.d.partyDonationNo))) return;
+              const delta = Math.abs((Number(item.t) || 0) - entry.t);
+              if (delta < bestDelta) {
+                best = index;
+                bestDelta = delta;
+              }
+            });
+            if (best < 0) continue;
+            matched.add(entry);
+            const next = applyPartyEntry(items[best], entry, channelId);
+            if (!sameRecapStoredRow(items[best], next)) {
+              items[best] = next;
+              changed = true;
+            }
+          }
+        }
+        if (changed) {
+          await STORE_API.writeMerged(
+            chrome.storage.local,
+            mergeState,
+            items.sort((a, b) => (Number(a.t) || 0) - (Number(b.t) || 0)),
+            STORE_CHUNK_MAX,
+          );
+          channelIds.add(channelId);
+        }
+      }
+    }
+    return { rest: entries.filter((entry) => !matched.has(entry)), channelIds };
+  }
+
   function mergeIntoStoreResult(added, changed, reportChanges) {
     return reportChanges ? { added, changed } : added;
   }
@@ -11599,6 +11762,54 @@
           if (merged.changed) touchedChannels.add(channelId);
         }
         if (failedMonthRun >= 3) break;
+      }
+      // 3) 파티 후원 — 대기 목록과 달별 확정 목록(사용 내역). 같은 번호가 둘 다에 있으면 확정이 이긴다.
+      if (!cancelRequested) {
+        setDonProgress("파티 후원 대기 내역 불러오는 중…", 0.98);
+        const entries = new Map();
+        const active = await fetchPartyDonationList("active");
+        if (!active.ok) failedSources += 1;
+        for (const entry of active.rows) entries.set(entry.no, entry);
+        const partyMonths = Math.max(
+          0,
+          (now.getFullYear() - PARTY_HISTORY_START_YEAR) * 12 +
+            now.getMonth() - (PARTY_HISTORY_START_MONTH - 1) + 1,
+        );
+        for (let i = 0; i < partyMonths && !cancelRequested; i += 1) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          setDonProgress(`파티 후원 내역 ${d.getFullYear()}년 ${d.getMonth() + 1}월 불러오는 중…`, 0.98);
+          const done = await fetchPartyDonationList("completed", d.getFullYear(), d.getMonth() + 1);
+          if (!done.ok) failedSources += 1;
+          for (const entry of done.rows) entries.set(entry.no, entry);
+        }
+        const list = [...entries.values()].sort((a, b) => a.t - b.t);
+        checked += list.length;
+        const applied = await applyPartyDonationsToStore(accountId, list);
+        for (const id of applied.channelIds) touchedChannels.add(id);
+        // 요청 훅 기록이 없는 후원: 후원한 채널을 알 수 없어 호스트 채널에 남긴다.
+        const byHost = new Map();
+        for (const entry of applied.rest) {
+          if (!entry.hostChannelId || !keep(entry.hostChannelId)) continue;
+          addHistoryRow(byHost, entry.hostChannelId, {
+            t: entry.t,
+            m: entry.text,
+            d: {
+              kind: "DONATION",
+              type: "PARTY",
+              amount: entry.amount,
+              src: "party",
+              status: entry.status,
+              partyDonationNo: entry.no,
+              ...(entry.partyName ? { partyName: entry.partyName } : {}),
+              hostOnly: true,
+            },
+          });
+        }
+        for (const [channelId, rows] of byHost) {
+          const merged = await mergeIntoStore(accountId, channelId, rows, { reportChanges: true });
+          added += merged.added;
+          if (merged.changed) touchedChannels.add(channelId);
+        }
       }
     } finally {
       // 취소·거절된 미션 후원 정리. 이번 가져오기에서 건드린 채널만이 아니라

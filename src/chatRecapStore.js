@@ -138,6 +138,16 @@
     return JSON.stringify([videoNo, Math.round(offset), String(item?.m || "")]);
   }
 
+  // 요청 훅이 남긴 후원(미션 src:"mission", 파티 src:"party")에 다른 출처 행이 합쳐질 때.
+  // - 미션: 종류·금액은 확정본(결제 내역)을 정본으로 삼고 출처 표시만 남긴다.
+  // - 파티: 훅이 아는 것(내역 번호·상태·호스트·익명)이 정본이다. 다시보기 채팅 행은 파티 이름 같은
+  //   빈 칸만 채운다. ⚠ 예전처럼 채팅 행으로 통째로 바꾸면 대기/확정 상태와 내역 번호가 사라진다.
+  function mergePendingDonation(current, incoming) {
+    if (current?.src === "party") return { ...incoming, ...current, src: "party" };
+    if (current?.src === "mission") return { ...incoming, src: "mission" };
+    return incoming;
+  }
+
   // 예전 버전은 다시보기 메시지를 절대 시각(t)으로만 구분했다. API 재조회 때
   // t가 조금 달라지면 같은 영상·재생 위치의 메시지가 새 행으로 쌓였으므로,
   // 메시지 ID(i)를 우선하고 없는 레거시 행만 영상+초 단위 위치+본문으로 합친다.
@@ -185,8 +195,8 @@
         //   성공·실패·거절이 확정된 순간이라 내가 후원한 시점과 다르다.
         //   대기 때 잡아 둔 시각(src:"mission")이 있으면 그쪽을 유지하고,
         //   종류·금액만 확정본으로 갱신한다.
-        const keepPendingTime = next.d?.src === "mission";
-        next.d = keepPendingTime ? { ...item.d, src: "mission" } : item.d;
+        const keepPendingTime = next.d?.src === "mission" || next.d?.src === "party";
+        next.d = mergePendingDonation(next.d, item.d);
         if (
           !keepPendingTime &&
           item.d.src === "history" &&
@@ -216,10 +226,8 @@
         incoming.d.src === "history" ||
         next.d?.src !== "history")
     ) {
-      const keepPendingTime = next.d?.src === "mission";
-      next.d = keepPendingTime
-        ? { ...incoming.d, src: "mission" }
-        : incoming.d;
+      const keepPendingTime = next.d?.src === "mission" || next.d?.src === "party";
+      next.d = mergePendingDonation(next.d, incoming.d);
       if (keepPendingTime && Number(current?.t) > 0) next.t = current.t;
     }
     return next;
@@ -235,7 +243,10 @@
   }
 
   function liveRowMatchKey(item, donationKeyOf) {
-    const text = String(
+    // 파티 후원은 요청 훅이 후원 메시지를 못 읽을 수 있어(요청 필드 이름 미확인) 본문을 보지 않는다.
+    // 금액·종류와 5초 안 시각으로만 맞춘다.
+    const party = String(item?.d?.type || "").toUpperCase() === "PARTY";
+    const text = party ? "" : String(
       item?.m !== undefined ? item.m : item?.text || "",
     ).trim();
     return JSON.stringify([text, String(donationKeyOf(item?.d) || "")]);

@@ -13667,6 +13667,79 @@
     })();
   });
 
+  // 파티 후원. MAIN world(missionDonate.js)가 party-donate 요청을 잡아 알려 준다.
+  // ⚠ 파티 후원은 호스트가 결과를 확정할 때까지 대기(HOLDING)다. 내역 API(party-donations/my/active·
+  //   completed)는 호스트 채널만 알려 주고, 실제로 치즈가 가는 채널은 다른 참여자일 수 있다.
+  //   그래서 후원한 채널(요청의 channelId)과 시각은 이 순간에 남기고, 내역 번호·파티 이름·상태는
+  //   대기 목록에서 바로 찾아 붙인다(리캡 가져오기 때 확정 여부를 다시 맞춘다).
+  // ⚠ 익명 후원은 채팅으로 내 것인지 알 수 없어, 이 기록이 유일한 출처다.
+  const PARTY_DONATION_ACTIVE_URL =
+    "https://api.chzzk.naver.com/service/v1/donations/party-donations/my/active?page=0&size=50";
+  function parsePartyDonationDate(text) {
+    // "2026-11-30 02:18:28" → epoch ms(로컬 시각, 결제 내역과 같은 방식)
+    const m = String(text || "").match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+    if (!m) return 0;
+    return new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime();
+  }
+  async function findActivePartyDonation(at, amount) {
+    try {
+      const res = await fetch(PARTY_DONATION_ACTIVE_URL, {
+        credentials: "include",
+        headers: { accept: "application/json" },
+      });
+      if (!res.ok) return null;
+      const rows = (await res.json())?.content?.data;
+      if (!Array.isArray(rows)) return null;
+      let best = null;
+      for (const row of rows) {
+        if (Number(row?.payAmount) !== amount) continue;
+        const delta = Math.abs(parsePartyDonationDate(row?.donationDateTime) - at);
+        if (!(delta <= 120000)) continue;
+        if (!best || delta < best.delta) best = { row, delta };
+      }
+      return best?.row || null;
+    } catch {
+      return null;
+    }
+  }
+  window.addEventListener("message", (event) => {
+    if (event.source !== window) return;
+    if (event.data?.source !== "cheese-mission-donate") return;
+    if (event.data?.type !== "party") return;
+    const channelId = String(event.data.channelId || "").toLowerCase();
+    const at = Number(event.data.at) || 0;
+    const amount = Number(event.data.amount) || 0;
+    if (!/^[0-9a-f]{32}$/.test(channelId) || !at || amount <= 0) return;
+    void (async () => {
+      const accountId = currentClipVaultAccountId();
+      if (!accountId) return;
+      const found = await findActivePartyDonation(at, amount);
+      const hostChannelId = String(found?.hostChannelId || "").toLowerCase();
+      await saveChatRecapBatch(accountId, channelId, [
+        {
+          t: at,
+          m: String(event.data.text || ""),
+          d: {
+            kind: "DONATION",
+            type: "PARTY",
+            amount,
+            src: "party",
+            status: String(found?.status || "HOLDING"),
+            ...(event.data.anonymous === true ? { anonymous: true } : {}),
+            ...(Number(event.data.partyNo) > 0 ? { partyNo: Number(event.data.partyNo) } : {}),
+            ...(Number(found?.partyDonationNo) > 0
+              ? { partyDonationNo: Number(found.partyDonationNo) }
+              : {}),
+            ...(found?.partyName ? { partyName: String(found.partyName) } : {}),
+            ...(/^[0-9a-f]{32}$/.test(hostChannelId) && hostChannelId !== channelId
+              ? { hostChannelId, hostChannelName: String(found?.hostChannelName || "") }
+              : {}),
+          },
+        },
+      ]);
+    })();
+  });
+
   async function recapVideoEventLinkState(accountId, videoNo, channelId) {
     const store = chatHistoryStore();
     if (!store || !accountId || !videoNo || !channelId) {
@@ -16251,9 +16324,19 @@
       el.textContent = d.amount
         ? `${label} ${Number(d.amount).toLocaleString()}`
         : label;
-      if (d.type === "PARTY" && d.partyName) el.title = d.partyName;
       // 내가 익명으로 한 후원. 배지 문구는 그대로 두고 툴팁으로만 알린다.
       if (d.anonymous) el.title = "익명으로 후원";
+      if (d.type === "PARTY") {
+        // 파티 후원은 호스트가 결과를 확정할 때까지 대기(HOLDING)다.
+        const holding = String(d.status || "").toUpperCase() === "HOLDING";
+        if (holding) el.textContent += " · 대기";
+        el.title = [
+          d.partyName ? `파티: ${d.partyName}` : "",
+          holding ? "대기 중: 호스트가 결과를 확정하면 사용 처리됩니다" : d.status ? "확정됨" : "",
+          d.hostOnly ? "후원한 채널을 몰라 호스트 채널에 기록했습니다" : d.hostChannelName ? `호스트: ${d.hostChannelName}` : "",
+          d.anonymous ? "익명으로 후원" : "",
+        ].filter(Boolean).join("\n");
+      }
       if (d.videoType)
         el.title = d.videoType === "YOUTUBE" ? "YouTube" : "클립";
     } else if (d.kind === "SUBSCRIPTION") {

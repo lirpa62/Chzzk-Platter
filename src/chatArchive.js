@@ -467,14 +467,28 @@
     const no = Number(d?.tier) || 0;
     return no ? `${no}티어` : "";
   }
+  const partyHolding = (d) => String(d?.status || "").toUpperCase() === "HOLDING";
+  function partyDonationTitle(d) {
+    return [
+      d.partyName ? `파티: ${d.partyName}` : "",
+      partyHolding(d) ? "대기 중: 호스트가 결과를 확정하면 사용 처리됩니다" : d.status ? "확정됨" : "",
+      d.hostOnly ? "후원한 채널을 몰라 호스트 채널에 기록했습니다" : d.hostChannelName ? `호스트: ${d.hostChannelName}` : "",
+      d.anonymous ? "익명으로 후원" : "",
+    ].filter(Boolean).join("\n");
+  }
   function donationLabel(d) {
     if (!d || typeof d !== "object") return null;
     if (d.kind === "DONATION") {
       const label = DONATION_TYPE_LABEL[d.type] || "후원";
+      const text = d.amount ? `${label} ${Number(d.amount).toLocaleString()}` : label;
+      if (d.type === "PARTY") {
+        // 파티 후원은 호스트가 결과를 확정할 때까지 대기(HOLDING)다.
+        return { tone: donationTone(d.amount), text: partyHolding(d) ? `${text} · 대기` : text, title: partyDonationTitle(d) };
+      }
       return {
         tone: donationTone(d.amount),
-        text: d.amount ? `${label} ${Number(d.amount).toLocaleString()}` : label,
-        title: d.anonymous ? "익명으로 후원" : d.type === "PARTY" ? d.partyName || "" : d.videoType ? (d.videoType === "YOUTUBE" ? "YouTube" : "클립") : "",
+        text,
+        title: d.anonymous ? "익명으로 후원" : d.videoType ? (d.videoType === "YOUTUBE" ? "YouTube" : "클립") : "",
       };
     }
     if (d.kind === "SUBSCRIPTION") {
