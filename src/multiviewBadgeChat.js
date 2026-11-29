@@ -1862,9 +1862,69 @@
   // 같은 탭에서 SPA 이동·새로고침해도 모은 채팅 유지(기본 켬)·그 저장 키 앞부분(sessionStorage, 채널별).
   const BADGE_KEEP_SESSION_KEY = "cheeseBadgeChatKeepSession";
   const BADGE_SESSION_CACHE_PREFIX = "cheeseBadgeChatSession:";
-  // 다시보기에서 모은 배지 채팅(같은 탭, 채널별 최근 영상 3개). 라이브에서 '지난 방송' 묶음으로 보인다.
-  const BADGE_VOD_SESSION_PREFIX = "cheeseBadgeChatVodSession:";
+  // 다시보기에서 모은 배지 채팅(채널별 최근 영상 3개). 같은 채널 라이브에서 '지난 방송' 묶음으로 보인다.
+  // 탭 사이에서도 보이게 확장 세션 저장소(storage.session, 브라우저를 닫으면 지워진다)에 둔다. 백그라운드가 콘텐츠
+  // 스크립트에도 열어 둔다(setAccessLevel). 못 쓰면(Firefox 등) 확장 로컬 저장소에 두고 12시간 지나면 지운다.
+  // 보는 동안의 캐시라 설정 내보내기·백업에 넣지 않는다.
+  const BADGE_PAST_KEY_PREFIX = "cheeseBadgeChatPast:";
   const BADGE_VOD_SESSION_VIDEOS = 3;
+  const BADGE_PAST_CHANNELS = 5;
+  const BADGE_PAST_MAX_CHARS = 600000;
+  const BADGE_PAST_LOCAL_TTL_MS = 12 * 60 * 60 * 1000;
+  let badgePastAreaPromise = null;
+  // 쓸 저장소: { area, local } (local 이면 12시간 만료를 본다).
+  function badgePastArea() {
+    if (badgePastAreaPromise) return badgePastAreaPromise;
+    const storage = globalThis.chrome?.storage;
+    badgePastAreaPromise = (async () => {
+      try {
+        if (storage?.session?.get) {
+          await storage.session.get("cheeseBadgeChatPastProbe");
+          return { area: storage.session, name: "session", local: false };
+        }
+      } catch {}
+      return storage?.local ? { area: storage.local, name: "local", local: true } : null;
+    })();
+    return badgePastAreaPromise;
+  }
+  function freshPastVideos(data, local) {
+    const videos = Array.isArray(data?.videos) ? data.videos : [];
+    if (!local) return videos;
+    const cutoff = Date.now() - BADGE_PAST_LOCAL_TTL_MS;
+    return videos.filter((video) => Number(video?.at) > cutoff);
+  }
+  // 다시보기 화면의 방송 날짜(YYYY-MM-DD). 정보 영역 글(실측 2026-11-30)은 영상 나이에 따라
+  //   '등록일 : 4시간 전라이브 시작일 : 7시간 전' / '등록일 : 11.27라이브 시작일 : 11.26' / '… : 2025.11.20.'.
+  // 라이브 시작일을 먼저 보고 없으면 등록일. 상대 표기는 지금에서 빼고, 월.일은 올해(앞날이면 작년)로 본다.
+  // ⚠ 처음에는 '월.일' 꼴을 몰라 올해 지난 다시보기의 날짜가 비었다.
+  function vodBroadcastDate(text, now = Date.now()) {
+    const all = String(text || "");
+    const at = all.indexOf("라이브 시작일");
+    const reg = all.indexOf("등록일");
+    const start = at >= 0 ? at : reg;
+    if (start < 0) return "";
+    const value = all.slice(start, start + 40).replace(/^[^:]*:\s*/, "");
+    const pad = (v) => String(v).padStart(2, "0");
+    const ymd = (ms) => {
+      const d = new Date(ms);
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    };
+    const full = value.match(/^(\d{4})\.\s?(\d{1,2})\.\s?(\d{1,2})/);
+    if (full) return `${full[1]}-${pad(full[2])}-${pad(full[3])}`;
+    const md = value.match(/^(\d{1,2})\.\s?(\d{1,2})(?!\d)/);
+    if (md) {
+      const today = new Date(now);
+      let year = today.getFullYear();
+      if (new Date(year, Number(md[1]) - 1, Number(md[2])).getTime() > now) year -= 1;
+      return `${year}-${pad(md[1])}-${pad(md[2])}`;
+    }
+    if (/^방금/.test(value)) return ymd(now);
+    const rel = value.match(/^(\d+)\s*(초|분|시간|일|주)\s*전/);
+    if (!rel) return "";
+    const unit = { 초: 1e3, 분: 6e4, 시간: 36e5, 일: 864e5, 주: 6048e5 }[rel[2]];
+    return ymd(now - Number(rel[1]) * unit);
+  }
+
   function createBadgeToast({ doc, classPrefix, findAnchor, onOpen, style = "inline" }) {
     const p = classPrefix;
     const view = doc.defaultView;
@@ -2471,8 +2531,13 @@
     }
     function ensureVodInfo() {
       const videoNo = vodNoOfPage();
-      if (!IS_VOD || !videoNo || vodInfo?.videoNo === videoNo) return;
+      if (!IS_VOD || !videoNo) return;
       const box = document.querySelector('[class*="_content_left_"]');
+      // 같은 영상인데 날짜를 아직 못 읽었으면(정보 영역 글이 늦게 그려짐) 날짜만 다시 읽는다.
+      if (vodInfo?.videoNo === videoNo) {
+        if (!vodInfo.openDate) vodInfo.openDate = vodBroadcastDate(box?.textContent);
+        return;
+      }
       let channelId = "";
       for (const link of box?.querySelectorAll("a[href]") || []) {
         // ⚠ 그 채널이 방송 중이면 링크가 /live/<채널ID> 로 바뀐다(2026-11-30 실측). 예전에는 /<채널ID> 만 읽어
@@ -2483,77 +2548,120 @@
       if (!channelId) return; // 정보 영역이 아직 안 그려졌다 → 다음 저장 때 다시 본다
       const docTitle = String(document.title || "").replace(/\s*-\s*CHZZK\s*$/i, "");
       const cut = docTitle.indexOf(" - ");
-      const date = String(box?.textContent || "").match(/(\d{4})\.\s?(\d{1,2})\.\s?(\d{1,2})\./);
       vodInfo = {
         videoNo,
         channelId,
         title: (cut >= 0 ? docTitle.slice(cut + 3) : docTitle).trim().slice(0, 120),
-        openDate: date ? `${date[1]}-${date[2].padStart(2, "0")}-${date[3].padStart(2, "0")}` : "",
+        openDate: vodBroadcastDate(box?.textContent),
       };
     }
+    let vodSaveChain = Promise.resolve();
     function saveVodSessionCache() {
       ensureVodInfo();
       if (!badgeSettings.keepSession || !badgeSettingsLoaded || !vodInfo || vodInfo.videoNo !== vodNoOfPage()) return;
       const items = roleMessages.map(sessionItemOf).filter((item) => item.nickname || item.text);
       if (!items.length) return;
-      const key = BADGE_VOD_SESSION_PREFIX + vodInfo.channelId;
-      let videos = [];
-      try {
-        const data = JSON.parse(win.sessionStorage.getItem(key) || "null");
-        videos = Array.isArray(data?.videos) ? data.videos : [];
-      } catch {}
-      videos = videos.filter((video) => video?.videoNo !== vodInfo.videoNo);
-      videos.push({ videoNo: vodInfo.videoNo, title: vodInfo.title, openDate: vodInfo.openDate, at: Date.now(), items });
-      videos = videos.slice(-BADGE_VOD_SESSION_VIDEOS);
-      let raw = JSON.stringify({ v: 1, videos });
-      // 너무 크면 카드 사본, 그다음 오래된 영상부터 뺀다.
-      for (const video of videos) {
-        if (raw.length <= SESSION_CACHE_MAX_CHARS) break;
-        video.items.forEach((item) => delete item.originalHtml);
-        raw = JSON.stringify({ v: 1, videos });
-      }
-      while (raw.length > SESSION_CACHE_MAX_CHARS && videos.length > 1) {
-        videos.shift();
-        raw = JSON.stringify({ v: 1, videos });
-      }
-      try {
-        win.sessionStorage.setItem(key, raw);
-      } catch {}
+      const info = { ...vodInfo };
+      // 같은 탭의 저장이 겹치지 않게 차례로 쓴다.
+      vodSaveChain = vodSaveChain.then(async () => {
+        const store = await badgePastArea();
+        if (!store) return;
+        const key = BADGE_PAST_KEY_PREFIX + info.channelId;
+        let videos = [];
+        try {
+          videos = freshPastVideos((await store.area.get(key))?.[key], store.local);
+        } catch {}
+        videos = videos.filter((video) => video?.videoNo !== info.videoNo);
+        videos.push({ videoNo: info.videoNo, title: info.title, openDate: info.openDate, at: Date.now(), items });
+        videos = videos.slice(-BADGE_VOD_SESSION_VIDEOS);
+        let raw = JSON.stringify(videos);
+        // 너무 크면 카드 사본, 그다음 오래된 영상부터 뺀다.
+        for (const video of videos) {
+          if (raw.length <= BADGE_PAST_MAX_CHARS) break;
+          video.items.forEach((item) => delete item.originalHtml);
+          raw = JSON.stringify(videos);
+        }
+        while (raw.length > BADGE_PAST_MAX_CHARS && videos.length > 1) {
+          videos.shift();
+          raw = JSON.stringify(videos);
+        }
+        try {
+          await store.area.set({ [key]: { v: 1, at: Date.now(), videos } });
+          // 채널이 너무 많으면 오래된 채널부터 지운다(로컬이면 만료된 것도).
+          const all = (await store.area.get(null)) || {};
+          const channels = Object.entries(all)
+            .filter(([name]) => name.startsWith(BADGE_PAST_KEY_PREFIX))
+            .sort((a, b) => (Number(b[1]?.at) || 0) - (Number(a[1]?.at) || 0));
+          const stale = channels
+            .filter(([, value], index) => index >= BADGE_PAST_CHANNELS ||
+              (store.local && Number(value?.at) < Date.now() - BADGE_PAST_LOCAL_TTL_MS))
+            .map(([name]) => name);
+          if (stale.length) await store.area.remove(stale);
+        } catch {}
+      }).catch(() => {});
     }
     // 라이브: 이 채널 다시보기에서 모은 것(오래된 영상부터).
     let pastGroups = [];
     let pastExpanded = false;
-    function loadPastBroadcasts() {
-      pastGroups = [];
+    let pastLoadSeq = 0;
+    let pastWatchKey = "";
+    let pastStoreListener = null;
+    async function loadPastBroadcasts() {
       const channelId = detachChannelId();
-      if (IS_VOD || WINDOW_MODE || !channelId) return;
-      try {
-        const data = JSON.parse(win.sessionStorage.getItem(BADGE_VOD_SESSION_PREFIX + channelId) || "null");
-        const videos = Array.isArray(data?.videos) ? data.videos : [];
-        pastGroups = videos
-          .slice()
-          .sort((a, b) => (Number(a?.at) || 0) - (Number(b?.at) || 0))
-          .map((video) => ({
-            videoNo: String(video?.videoNo || ""),
-            title: String(video?.title || ""),
-            openDate: String(video?.openDate || ""),
-            items: (Array.isArray(video?.items) ? video.items : []).map((item) => {
-              const message = normalizeCapturedMessage(item);
-              if (!message) return null;
-              const roles = Array.isArray(item.roles) ? item.roles.filter((role) => ROLE_SET.has(role)) : [];
-              return {
-                ...message,
-                role: ROLE_SET.has(item.role) ? item.role : message.role,
-                roles: roles.length ? roles : [message.role],
-                timeText: typeof item.timeText === "string" ? item.timeText.slice(0, 24) : "",
-                playTime: null,
-              };
-            }).filter(Boolean),
-          }))
-          .filter((group) => group.items.length);
-      } catch {
+      const seq = ++pastLoadSeq;
+      if (IS_VOD || WINDOW_MODE || !channelId) {
         pastGroups = [];
+        return;
       }
+      const store = await badgePastArea();
+      if (!store || seq !== pastLoadSeq || disposed) return;
+      const key = BADGE_PAST_KEY_PREFIX + channelId;
+      watchPastStore(store, key);
+      let videos = [];
+      try {
+        videos = freshPastVideos((await store.area.get(key))?.[key], store.local);
+      } catch {}
+      if (seq !== pastLoadSeq || disposed) return;
+      pastGroups = videos
+        .slice()
+        .sort((a, b) => (Number(a?.at) || 0) - (Number(b?.at) || 0))
+        .map((video) => ({
+          videoNo: String(video?.videoNo || ""),
+          title: String(video?.title || ""),
+          openDate: String(video?.openDate || "").slice(0, 10),
+          items: (Array.isArray(video?.items) ? video.items : []).map((item) => {
+            const message = normalizeCapturedMessage(item);
+            if (!message) return null;
+            const roles = Array.isArray(item.roles) ? item.roles.filter((role) => ROLE_SET.has(role)) : [];
+            return {
+              ...message,
+              role: ROLE_SET.has(item.role) ? item.role : message.role,
+              roles: roles.length ? roles : [message.role],
+              timeText: typeof item.timeText === "string" ? item.timeText.slice(0, 24) : "",
+              playTime: null,
+            };
+          }).filter(Boolean),
+        }))
+        .filter((group) => group.items.length);
+      updatePopoverSettings();
+      if (popoverList) renderPopoverMessages();
+    }
+    // 다른 탭(다시보기)에서 이 채널 것을 더 모으면 바로 따라간다.
+    function watchPastStore(store, key) {
+      if (pastWatchKey === key) return;
+      unwatchPastStore();
+      pastWatchKey = key;
+      const onChanged = globalThis.chrome?.storage?.onChanged;
+      if (!onChanged) return;
+      pastStoreListener = (changes, areaName) => {
+        if (areaName === store.name && changes[pastWatchKey]) void loadPastBroadcasts();
+      };
+      onChanged.addListener(pastStoreListener);
+    }
+    function unwatchPastStore() {
+      if (pastStoreListener) globalThis.chrome?.storage?.onChanged?.removeListener(pastStoreListener);
+      pastStoreListener = null;
+      pastWatchKey = "";
     }
     function scheduleSessionCache() {
       if (IS_VOD) ensureVodInfo();
@@ -2564,8 +2672,7 @@
       const key = sessionCacheKey();
       if (!key || !aside || !badgeSettings.keepSession || !badgeSettingsLoaded || sessionRestoredKey === key) return;
       sessionRestoredKey = key;
-      loadPastBroadcasts();
-      if (pastGroups.length && popoverList) renderPopoverMessages(true);
+      void loadPastBroadcasts(); // 비동기: 읽으면 다시 그린다
       let items = [];
       try {
         const data = JSON.parse(win.sessionStorage.getItem(key) || "null");
@@ -3016,23 +3123,28 @@
         node.className = "cheese-mv-badge-chat-past-title";
         pastTitleNodes.set(group.videoNo, node);
       }
-      const date = group.openDate ? group.openDate.slice(5, 10).replace("-", "/") + " " : "";
-      node.textContent = `${date}${group.title || `다시보기 ${group.videoNo}`}`;
+      node.textContent = group.title || `다시보기 ${group.videoNo}`;
       node.title = node.textContent;
       return node;
     }
-    let pastNowNode = null;
-    function pastNowEl() {
-      if (!pastNowNode) {
-        pastNowNode = document.createElement("div");
-        pastNowNode.className = "cheese-mv-badge-chat-date-divider";
-        pastNowNode.textContent = "이번 방송";
+    // 날짜 구분선(범위·날짜·덧붙임 글자별로 다시 쓴다).
+    const dateDividerNodes = new Map();
+    function dateDividerFor(ms, suffix = "", scope = "") {
+      const key = `${scope}|${dayKeyOf(ms)}|${suffix}`;
+      let node = dateDividerNodes.get(key);
+      if (!node) {
+        node = createDateDivider(document, "cheese-mv-badge-chat", ms);
+        if (suffix) node.querySelector("span").textContent += ` · ${suffix}`;
+        dateDividerNodes.set(key, node);
       }
-      return pastNowNode;
+      return node;
+    }
+    function dateOfYmd(ymd) {
+      const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 12).getTime() : NaN;
     }
     // 모아보기 카드 다시 쓰기: 메시지 → { key(내용·설정), el }. 메시지가 버려지면 같이 사라진다.
     const badgeItemCache = new WeakMap();
-    const dateDividerCache = new Map(); // 날짜 → 구분선
     function renderPopoverMessages(pinToBottom = false) {
       if (!popoverList) return;
       const nearBottom =
@@ -3074,7 +3186,14 @@
         head.querySelector("span").textContent = `지난 방송 ${total}개`;
         desired.push(head);
         if (pastExpanded) {
+          // 방송 날짜가 바뀌는 곳에 날짜 구분선, 그 아래 영상 제목.
+          let pastDay = "";
           for (const group of pastShown) {
+            const ms = dateOfYmd(group.openDate);
+            if (Number.isFinite(ms) && dayKeyOf(ms) !== pastDay) {
+              desired.push(dateDividerFor(ms, "", "past"));
+              pastDay = dayKeyOf(ms);
+            }
             desired.push(pastTitleEl(group));
             for (const message of group.items) {
               const el = cardFor(message);
@@ -3082,27 +3201,33 @@
               desired.push(el);
             }
           }
-          if (roleMessages.length) desired.push(pastNowEl());
         }
       }
       // 다시보기: 지금 재생 위치보다 뒤 카드는 흐리게, 그 앞에 '지금 위치' 선.
       const vodNow = IS_VOD ? (lastVodTime ?? videoTime()) : null;
       let aheadCount = 0;
-      // 날짜 구분선: 모은 날짜가 바뀌는 곳에(세션 캐시로 지난 날 채팅이 남아 있을 수 있다). 첫 채팅이 오늘이 아니면
-      // 맨 위에도 단다. 모은 시각이 없는 채팅(전용 창으로 넘겨받은 것)은 건너뛴다.
-      let lastDay = dayKeyOf(Date.now());
+      // 날짜 구분선.
+      // - 라이브: 첫 카드 위에 늘 그 날짜, 그 뒤 모은 날짜가 바뀌는 곳에(자정).
+      //   모은 시각이 없는 채팅(전용 창으로 넘겨받은 것)은 날짜를 바꾸지 않는다.
+      // - 다시보기: 모은 날이 아니라 그 방송 날짜 하나를 맨 위에(화면에서 읽은 날짜, 못 읽으면 없음).
+      if (IS_VOD) {
+        ensureVodInfo();
+        const ms = dateOfYmd(vodInfo?.openDate);
+        if (roleMessages.length && Number.isFinite(ms)) desired.push(dateDividerFor(ms));
+      }
+      let lastDay = "";
       roleMessages.forEach((message, index) => {
-        const day = Number.isFinite(message.capturedAt) ? dayKeyOf(message.capturedAt) : "";
-        if (day && day !== lastDay) {
-          let divider = dateDividerCache.get(day);
-          if (!divider) {
-            divider = createDateDivider(document, "cheese-mv-badge-chat", message.capturedAt);
-            dateDividerCache.set(day, divider);
+        if (!IS_VOD) {
+          const known = Number.isFinite(message.capturedAt);
+          const ms = known ? message.capturedAt : Date.now();
+          if (index === 0) {
+            desired.push(dateDividerFor(ms));
+            lastDay = dayKeyOf(ms);
+          } else if (known && dayKeyOf(ms) !== lastDay) {
+            desired.push(dateDividerFor(ms));
+            lastDay = dayKeyOf(ms);
           }
-          desired.push(divider);
         }
-        if (day) lastDay = day;
-        else if (index === 0) lastDay = dayKeyOf(Date.now());
         const ahead = isVodAhead(message, vodNow);
         if (ahead && !aheadCount) desired.push(nowDividerEl());
         if (ahead) aheadCount += 1;
@@ -4198,6 +4323,7 @@
       initialFlushDone = false;
       restoredSignatures = null;
       sessionRestoredKey = "";
+      pastGroups = [];
       takeDetachSeed();
       aside = next;
       if (!aside) {
@@ -4286,6 +4412,7 @@
       disposed = true;
       win.clearInterval(detachedCheckTimer);
       win.removeEventListener(BADGE_CHAT_COMMAND_EVENT, handleCommand);
+      unwatchPastStore();
       listObserver?.disconnect();
       parentObserver?.disconnect();
       discoveryObserver?.disconnect();

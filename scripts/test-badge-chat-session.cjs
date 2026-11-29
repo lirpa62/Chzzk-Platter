@@ -154,12 +154,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     ok(st.count === "", `되살린 채팅은 읽은 것으로 친다(알림 버튼 수 없음) ${JSON.stringify(st)}`);
     await openPopover();
     st = await popover();
-    ok(JSON.stringify(st.rows) === JSON.stringify(["첫 공지", "두 번째 공지"]),
+    const todayLabel = (() => { const d = new Date(); return `[${d.getMonth() + 1}월 ${d.getDate()}일 ${"일월화수목금토"[d.getDay()]}요일]`; })();
+    // 라이브는 첫 카드 위에 늘 그 날짜 구분선을 둔다(2026-11-30 사용자 결정).
+    ok(JSON.stringify(st.rows) === JSON.stringify([todayLabel, "첫 공지", "두 번째 공지"]),
       `새로고침해도 모은 채팅이 남고, 채팅창에 떠 있던 같은 채팅은 한 번만 ${JSON.stringify(st.rows)}`);
     await ev(`addRow("매니저하나", "새로고침 뒤 공지", "manager"); true`);
     await sleep(300);
     st = await popover();
-    ok(st.rows.at(-1) === "새로고침 뒤 공지" && st.rows.length === 3, `되살린 뒤 새 채팅은 이어서 붙는다 ${JSON.stringify(st.rows)}`);
+    ok(st.rows.at(-1) === "새로고침 뒤 공지" && st.rows.length === 4, `되살린 뒤 새 채팅은 이어서 붙는다 ${JSON.stringify(st.rows)}`);
     await sleep(1000);
 
     // 3) 날짜 구분선: 새로고침한 뒤(떠날 때 저장이 끝난 다음) 첫 채팅을 어제로 바꿔 두고 붙는다
@@ -174,7 +176,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     const today = new Date();
     const label = (d) => `${d.getMonth() + 1}월 ${d.getDate()}일 ${"일월화수목금토"[d.getDay()]}요일`;
     ok(JSON.stringify(st.rows) === JSON.stringify([`[${label(yesterday)}]`, "첫 공지", `[${label(today)}]`, "두 번째 공지", "새로고침 뒤 공지"]),
-      `날짜가 바뀌는 곳에 구분선(지난 날이 맨 위면 맨 위에도) ${JSON.stringify(st.rows)}`);
+      `맨 위에 첫 채팅 날짜, 날짜가 바뀌는 곳에 구분선 ${JSON.stringify(st.rows)}`);
 
     // 4) 끄면 되살리지 않고 지운다
     await ev(`chrome.storage.local.set({ cheeseBadgeChatKeepSession: false }); true`);
