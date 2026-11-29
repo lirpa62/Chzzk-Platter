@@ -932,6 +932,7 @@
       const next = normalizeBadgeDockState(change.newValue);
       // 이 탭이 쓴 값도 알림으로 돌아오지만 위치가 같아 아무것도 하지 않는다.
       if (next.docked === state.docked && next.position === state.position) return;
+      orderFix = { host: null, at: 0, gaveUp: false }; // 다른 탭에서 옮긴 위치로 간다
       state.docked = next.docked;
       state.position = next.position;
       if (!next.docked) state.collapsed = false;
@@ -995,6 +996,22 @@
       resizeHandle?.setAttribute("aria-valuenow", String(Math.round(height)));
     }
 
+    // 순서 고치기 다툼 막기: 치지직이 목록 바로 앞(뒤)에 요소를 계속 다시 끼우는 채팅창이 있다(실기기 기록: 0.27초마다
+    // 패널이 세 번 빠졌다 붙음). 우리가 그때마다 패널을 다시 끼우면 서로 자리를 뺏어, 포인터 캡처가 풀려 높이 조절이
+    // 안 되고 스크롤이 처음으로 돌아가며 누르기와 떼기 사이에 요소가 옮겨져 클릭(지난 방송 열기)이 되지 않았다.
+    // → 순서를 고친 뒤 1.5초 안에 또 어긋나면 그 채팅창에서는 순서를 더 고치지 않는다(패널을 잃었을 때만 다시 붙인다).
+    let orderFix = { host: null, at: 0, gaveUp: false };
+    function orderFixAllowed(host) {
+      if (orderFix.host !== host) orderFix = { host, at: 0, gaveUp: false };
+      if (orderFix.gaveUp || drag) return false;
+      const now = Date.now();
+      if (orderFix.at && now - orderFix.at < 1500) {
+        orderFix.gaveUp = true;
+        return false;
+      }
+      orderFix.at = now;
+      return true;
+    }
     function place(found) {
       if (!home) home = { parent: popover.parentNode, next: popover.nextSibling };
       const want = state.position === "bottom" ? found.list.nextSibling : found.list;
@@ -1002,7 +1019,7 @@
       const spotOk = parentOk && (state.position === "bottom"
         ? popover.previousSibling === found.list
         : popover.nextSibling === found.list);
-      if (!spotOk) found.host.insertBefore(popover, want);
+      if (!parentOk || (!spotOk && orderFixAllowed(found.host))) found.host.insertBefore(popover, want);
       placed = found;
       popover.hidden = false;
       popover.inert = state.collapsed;
@@ -1037,6 +1054,7 @@
     }
 
     function dock(position) {
+      orderFix = { host: null, at: 0, gaveUp: false }; // 직접 옮기는 것은 다툼이 아니다
       state.docked = true;
       if (BADGE_DOCK_POSITIONS.includes(position)) state.position = position;
       state.collapsed = false;
@@ -1076,9 +1094,26 @@
         pointerId: event.pointerId,
       };
       resizeHandle.setPointerCapture?.(event.pointerId);
+      // 끄는 동안은 창 전체에서 받는다. ⚠ 손잡이에만 걸면 캡처가 풀렸을 때(패널이 다시 끼워짐 등) 떼기를 놓쳐
+      //   '끄는 중'에 갇히고, 손을 뗀 뒤 손잡이 위로 지나가기만 해도 높이가 바뀌었다.
+      view.addEventListener("pointermove", onPointerMove, true);
+      view.addEventListener("pointerup", onPointerUp, true);
+      view.addEventListener("pointercancel", onPointerUp, true);
+    }
+    function endDrag() {
+      drag = null;
+      view.removeEventListener("pointermove", onPointerMove, true);
+      view.removeEventListener("pointerup", onPointerUp, true);
+      view.removeEventListener("pointercancel", onPointerUp, true);
+      save();
     }
     function onPointerMove(event) {
       if (!drag || drag.pointerId !== event.pointerId || !placed) return;
+      // 버튼이 이미 떼어져 있으면(떼기를 놓침) 끝낸다.
+      if (event.pointerType === "mouse" && !(event.buttons & 1)) {
+        endDrag();
+        return;
+      }
       event.stopImmediatePropagation();
       const delta = (event.clientY - drag.y) * (state.position === "bottom" ? -1 : 1);
       state.height = Math.round(Math.max(BADGE_DOCK_MIN_PX, Math.min(drag.max, drag.height + delta)));
@@ -1087,8 +1122,7 @@
     function onPointerUp(event) {
       if (!drag || drag.pointerId !== event.pointerId) return;
       event.stopImmediatePropagation();
-      drag = null;
-      save();
+      endDrag();
     }
     function onKeyDown(event) {
       if (!placed || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
@@ -1132,11 +1166,12 @@
           const spotOk = state.position === "bottom"
             ? popover.previousSibling === placed.list
             : popover.nextSibling === placed.list;
-          if (spotOk) return;
+          if (spotOk || drag || (orderFix.host === placed.host && orderFix.gaveUp)) return;
         }
         refresh();
       },
       load(value) {
+        orderFix = { host: null, at: 0, gaveUp: false };
         state = normalizeBadgeDockState(value);
         loaded = true;
         refresh();
@@ -1144,6 +1179,7 @@
       },
       dispose() {
         disposed = true;
+        if (drag) endDrag();
         hostObserver?.disconnect();
         view.clearTimeout(saveTimer);
         storage?.onChanged?.removeListener?.(onStorageChanged);

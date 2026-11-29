@@ -311,6 +311,45 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await ev(`${live}.querySelector("._ranking_x").remove(); true`);
     await sleep(200);
 
+    // 치지직이 목록 바로 앞에 요소를 계속 다시 끼우는 채팅창(실기기 기록: 0.27초마다 패널이 세 번 빠졌다 붙음).
+    // 서로 자리를 뺏지 않고(패널을 거의 옮기지 않는다), 그동안 손잡이를 진짜 마우스로 끌어도 높이가 바뀌고 저장된다.
+    await ev(`(() => { const aside = ${live}; const list = aside.querySelector("._container_list");
+      const x = document.createElement("div"); x.className = "_churn_x"; x.style.height = "30px"; aside.insertBefore(x, list);
+      window.__moves = 0; const pop = document.querySelector(".cheese-mv-badge-chat-popover");
+      window.__churnObs = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n === pop) window.__moves++; });
+      window.__churnObs.observe(aside, { childList: true });
+      window.__churn = setInterval(() => aside.insertBefore(x, list), 270); return true; })()`);
+    await sleep(2500);
+    const churnMoves = await ev(`window.__moves`);
+    ok(churnMoves <= 2, `목록 앞에 요소가 계속 다시 끼워져도 패널을 거의 옮기지 않는다(2.5초에 ${churnMoves}번)`);
+    const handleAt = await ev(`(() => { const r = document.querySelector(".cheese-mv-badge-chat-docked .cheese-mv-badge-chat-resize").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+    const beforeDrag = await ev(`Math.round(document.querySelector(".cheese-mv-badge-chat-docked").getBoundingClientRect().height)`);
+    const mouse = (type, x, y, extra = {}) => call("Input.dispatchMouseEvent", { type, x, y, ...extra }, sessionId);
+    await mouse("mouseMoved", handleAt.x, handleAt.y);
+    await mouse("mousePressed", handleAt.x, handleAt.y, { button: "left", clickCount: 1, buttons: 1 });
+    for (let i = 1; i <= 6; i++) {
+      await mouse("mouseMoved", handleAt.x, handleAt.y + i * 5, { button: "left", buttons: 1 });
+      await sleep(60);
+    }
+    await mouse("mouseReleased", handleAt.x, handleAt.y + 30, { button: "left", clickCount: 1 });
+    await sleep(400);
+    const afterDrag = await ev(`Math.round(document.querySelector(".cheese-mv-badge-chat-docked").getBoundingClientRect().height)`);
+    const savedAfterDrag = await ev(`window.__store.cheeseBadgeChatPanel.height`);
+    ok(afterDrag === beforeDrag + 30 && savedAfterDrag === afterDrag, `그동안 손잡이를 끌면 높이가 바뀌고 저장된다 ${JSON.stringify({ beforeDrag, afterDrag, savedAfterDrag })}`);
+    await mouse("mouseMoved", handleAt.x, handleAt.y + 90);
+    await sleep(200);
+    ok(await ev(`Math.round(document.querySelector(".cheese-mv-badge-chat-docked").getBoundingClientRect().height)`) === afterDrag,
+      "손을 뗀 뒤에는 움직여도 높이가 그대로다");
+    // 뒤 시험을 위해 끌어서 원래 높이로 되돌린다.
+    const back = await ev(`(() => { const r = document.querySelector(".cheese-mv-badge-chat-docked .cheese-mv-badge-chat-resize").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+    await mouse("mouseMoved", back.x, back.y);
+    await mouse("mousePressed", back.x, back.y, { button: "left", clickCount: 1, buttons: 1 });
+    await mouse("mouseMoved", back.x, back.y - 30, { button: "left", buttons: 1 });
+    await mouse("mouseReleased", back.x, back.y - 30, { button: "left", clickCount: 1 });
+    await sleep(300);
+    await ev(`(() => { clearInterval(window.__churn); window.__churnObs.disconnect(); ${live}.querySelector("._churn_x").remove(); return true; })()`);
+    await sleep(300);
+
     // 아래로 옮기기 → 손잡이는 위 가장자리
     await ev(`document.querySelector('.cheese-mv-badge-chat-dock-seg [data-position="bottom"]').click(); true`);
     await sleep(400);
