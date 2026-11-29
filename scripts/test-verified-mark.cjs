@@ -98,7 +98,9 @@ for (const css of fs.readdirSync(path.join(root, "src")).filter((f) => f.endsWit
   check(!/icon_official_mark|icon_official\.0fac5d40/.test(outside), `${css}: 기본 마크 배경에 예전 주소(이제 파란 공식 마크·404)를 쓰지 않는다`);
 }
 const jsOld = ["src/multiviewVodChat.js", "src/multiviewWatch.js", "src/multiviewBadgeChat.js", "src/content.js", "src/popup.js"]
-  .filter((file) => /["'`]https:\/\/ssl\.pstatic\.net\/static\/nng\/glive\/image\/icon_official_mark\.png/.test(read(file)));
+  // 공식 마크 자체로 쓰는 표(official: "…icon_official_mark.png")는 괜찮다. 파트너 자리에 남은 것만 찾는다.
+  .filter((file) => /["'`]https:\/\/ssl\.pstatic\.net\/static\/nng\/glive\/image\/icon_official_mark\.png/
+    .test(read(file).replace(/official:\s*"https:\/\/ssl\.pstatic\.net\/static\/nng\/glive\/image\/icon_official_mark\.png"/g, "")));
 check(jsOld.length === 0, `스크립트에 예전 파트너 주소가 남지 않았다 ${JSON.stringify(jsOld)}`);
 
 // ── 그리는 곳이 종류를 따라간다 ──

@@ -108,7 +108,7 @@
       "all_frames": false
     },
     {
-      "matches": ["https://chzzk.naver.com/live/*"],
+      "matches": ["https://chzzk.naver.com/*"],
       "js": ["src/multiviewAchievementBridge.js"],
       "run_at": "document_idle",
       "world": "MAIN",

@@ -92,6 +92,184 @@
     );
   }
 
+  // ── 모아보기에서 뺄 사람: 채팅봇(공용 봇 목록)·직접 고른 닉네임 ─────────────────────
+  // 봇 목록은 다시보기 '방장·매니저·파트너 채팅'·채팅 하이라이트와 같은 키(cheeseVodRoleChatBots)를 쓴다.
+  // ⚠ 투명 닉네임(글자색 알파 0)은 이름을 비교하지 않는다 — 빼지도, 뺄 목록에 넣지도 않는다.
+  const BADGE_EXCLUDE_BOTS_KEY = "cheeseBadgeChatExcludeBots";
+  const BADGE_EXCLUDED_USERS_KEY = "cheeseBadgeChatExcludedUsers";
+  const BADGE_BOT_LIST_KEY = "cheeseVodRoleChatBots";
+  const BADGE_EXCLUDED_USERS_MAX = 200;
+  const BADGE_EXCLUDE_KEYS = Object.freeze([
+    BADGE_EXCLUDE_BOTS_KEY,
+    BADGE_EXCLUDED_USERS_KEY,
+    BADGE_BOT_LIST_KEY,
+  ]);
+
+  // 봇 목록: 공백·대소문자만 다른 이름은 같은 봇으로 본다("나디아 봇" / "나디아봇").
+  function normalizeSenderName(name) {
+    return String(name || "").replace(/\s+/g, "").trim().toLowerCase();
+  }
+
+  // 뺄 사람: 닉네임이 공백·대소문자까지 같아야 같은 사람이다("Abc" / "abc" / "A bc" 는 서로 다른 사람). 앞뒤 공백만 뗀다.
+  function excludedUserKey(name) {
+    return String(name ?? "").trim();
+  }
+
+  function normalizeExcludedUsers(value) {
+    if (!Array.isArray(value)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const raw of value) {
+      const name = excludedUserKey(raw).slice(0, 40);
+      const key = name;
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(name);
+      if (out.length >= BADGE_EXCLUDED_USERS_MAX) break;
+    }
+    return out;
+  }
+
+  // 알파가 0 인 색(rgba(…, 0) · rgb(… / 0) · transparent). ⚠ 알파가 없는 rgb(0, 0, 0)(검은 닉네임)은 투명이 아니다.
+  function isTransparentColor(color) {
+    const value = String(color || "").trim().toLowerCase();
+    if (value === "transparent") return true;
+    const inner = value.match(/^rgba?\(([^)]*)\)$/);
+    if (!inner) return false;
+    const parts = inner[1].split(/[\s,/]+/).filter(Boolean);
+    return parts.length >= 4 && parseFloat(parts[3]) === 0;
+  }
+
+  function isTransparentSender(message) {
+    return message?.transparentNick === true || isTransparentColor(message?.nicknameColor);
+  }
+
+  function createSenderFilter() {
+    let excludeBots = true;
+    let bots = null; // 저장값을 읽기 전에는 기본 봇 목록
+    let users = [];
+    let userKeys = new Set();
+    const defaultBots = () =>
+      new Set((globalThis.CheeseChatRecapStore?.DEFAULT_VOD_ROLE_CHAT_BOTS || []).map(normalizeSenderName));
+    return {
+      // 바뀐 값만 넘겨도 된다. 거르는 기준이 바뀌었으면 true.
+      apply(values = {}) {
+        let changed = false;
+        if (Object.hasOwn(values, BADGE_EXCLUDE_BOTS_KEY)) {
+          const next = values[BADGE_EXCLUDE_BOTS_KEY] !== false;
+          changed ||= next !== excludeBots;
+          excludeBots = next;
+        }
+        if (Object.hasOwn(values, BADGE_BOT_LIST_KEY)) {
+          const stored = values[BADGE_BOT_LIST_KEY];
+          // 빈 배열은 '전부 지웠다'는 뜻이다(설정 화면과 같다).
+          bots = Array.isArray(stored)
+            ? new Set(stored.map(normalizeSenderName).filter(Boolean))
+            : null;
+          changed = true;
+        }
+        if (Object.hasOwn(values, BADGE_EXCLUDED_USERS_KEY)) {
+          users = normalizeExcludedUsers(values[BADGE_EXCLUDED_USERS_KEY]);
+          userKeys = new Set(users);
+          changed = true;
+        }
+        return changed;
+      },
+      excludes(message) {
+        if (!message || isTransparentSender(message)) return false;
+        const exact = excludedUserKey(message.nickname);
+        if (!exact) return false;
+        if (userKeys.has(exact)) return true;
+        return excludeBots && (bots || defaultBots()).has(normalizeSenderName(exact));
+      },
+      get users() {
+        return users.slice();
+      },
+    };
+  }
+
+  const MARK_VARIANTS = Object.freeze(["partner", "challenger", "official"]);
+  const MARK_ICONS = Object.freeze({
+    partner: "https://ssl.pstatic.net/static/nng/glive/image/icon_partner_mark.png",
+    challenger: "https://ssl.pstatic.net/static/nng/glive/image/icon_challenger_mark.png",
+    official: "https://ssl.pstatic.net/static/nng/glive/image/icon_official_mark.png",
+  });
+  const SPECIAL_KINDS = Object.freeze(["donation", "subscription", "mission"]);
+  const ORIGINAL_CHAT_MAX_LENGTH = 80000;
+  // 채팅 줄 표식(MAIN world src/multiviewAchievementBridge.js 가 메시지 데이터를 읽어 단다). 후원·구독 카드에는
+  // 역할 배지 그림이 없어 이것으로만 역할을 안다.
+  const SENDER_ROLE_ATTR = "data-cheese-chat-role";
+  const SENDER_MARK_ATTR = "data-cheese-chat-mark";
+  // 다시보기 채팅 줄의 재생 시점(ms, MAIN 표식). 모아보기는 이 시점으로 시간을 쓰고 순서대로 끼워 넣는다.
+  const PLAY_TIME_ATTR = "data-cheese-chat-play-ms";
+  // 라이브 채팅 줄의 메시지 시각(ms, MAIN multiviewAchievementBridge.js 가 단다). 같은 채팅이 새 요소로 다시 그려져도
+  // 알아보고, 스크롤로 불려 온 지난 채팅을 시각 순서로 넣는다.
+  const MSG_TIME_ATTR = "data-cheese-chat-msg-ms";
+
+  // 닉네임 옆 인증 마크 <i> 의 종류(클래스 is_partner / is_challenger / is_official). 치지직은 세 종류를 같은 숨김
+  // 글자('인증 마크')로 그려 클래스로만 가른다.
+  function markVariantOf(row) {
+    const marks = row?.querySelectorAll?.('i[class*="_mark_"], i[class*="_is_"]') || [];
+    for (const mark of marks) {
+      const cls = String(mark.getAttribute("class") || "");
+      for (const variant of MARK_VARIANTS) {
+        if (new RegExp(`(?:^|[\\s_])is_${variant}(?:_|\\s|$)`).test(cls)) return variant;
+      }
+    }
+    const stamped = row?.getAttribute?.(SENDER_MARK_ATTR);
+    return MARK_VARIANTS.includes(stamped) ? stamped : "";
+  }
+
+  function specialKindOf(row) {
+    if (row?.querySelector?.('[class*="_is_mission_"]')) return "mission";
+    if (row?.querySelector?.('[class*="_is_subscription_"]')) return "subscription";
+    if (row?.querySelector?.('[class*="_is_donation_"]')) return "donation";
+    return "";
+  }
+
+  // 원본 카드 사본을 그릴 수 있게 거른다(배지 모아 챗 createOriginalSpecialChatSnapshot 과 같다):
+  // 스크립트·입력·팝업 요소, on* 속성, javascript: 주소, 링크 주소를 빼고 버튼은 눌리지 않게 한다.
+  function sanitizeOriginalChat(doc, html) {
+    const value = String(html || "").trim();
+    if (!value || value.length > ORIGINAL_CHAT_MAX_LENGTH) return null;
+    const template = doc.createElement("template");
+    template.innerHTML = value;
+    template.content
+      .querySelectorAll(
+        "script, style, link, iframe, object, embed, form, input, textarea, select, option, meta, base, " +
+          "[role='alertdialog'], [role='dialog'], [role='menu']",
+      )
+      .forEach((node) => node.remove());
+    template.content.querySelectorAll("*").forEach((element) => {
+      Array.from(element.attributes).forEach((attribute) => {
+        const name = attribute.name.toLowerCase();
+        const attr = String(attribute.value || "");
+        if (
+          name.startsWith("on") ||
+          name === "srcdoc" ||
+          name === "action" ||
+          name === "formaction" ||
+          name === "id" ||
+          ((name === "href" || name === "src" || name === "xlink:href") && /^\s*javascript:/i.test(attr))
+        ) {
+          element.removeAttribute(attribute.name);
+        }
+      });
+      if (element.tagName === "A") {
+        element.removeAttribute("href");
+        element.removeAttribute("target");
+        element.removeAttribute("rel");
+      }
+      if (element.tagName === "BUTTON") {
+        element.type = "button";
+        element.tabIndex = -1;
+        element.setAttribute("aria-disabled", "true");
+      }
+    });
+    const root = template.content.firstElementChild;
+    return root || null;
+  }
+
   function normalizeCapturedMessage(message) {
     if (!message || typeof message !== "object" || !ROLE_SET.has(message.role))
       return null;
@@ -127,7 +305,39 @@
     if (typeof message.messageColor === "string")
       normalized.messageColor = message.messageColor.slice(0, 80);
     if (message.special === true) normalized.special = true;
+    // 인증 마크 종류(파트너 초록·챌린저 금색·공식 파랑). 카드 색과 닉네임 뒤 마크 그림을 고른다.
+    if (MARK_VARIANTS.includes(message.markVariant)) normalized.markVariant = message.markVariant;
+    // 글과 이모티콘을 차례대로(이모티콘은 치지직 그림 주소만).
+    if (Array.isArray(message.parts)) {
+      const parts = [];
+      let length = 0;
+      for (const part of message.parts) {
+        if (parts.length >= 80 || !part || typeof part !== "object") break;
+        if (typeof part.t === "string" && part.t) {
+          const t = part.t.slice(0, Math.max(0, 700 - length));
+          if (!t) break;
+          length += t.length;
+          parts.push({ t });
+        } else if (typeof part.e === "string" && /^https:\/\//i.test(part.e)) {
+          parts.push({ e: part.e.slice(0, 2048), a: String(part.a || "").slice(0, 80) });
+        }
+      }
+      if (parts.some((part) => part.e)) normalized.parts = parts;
+    }
+    // 후원·구독·미션 카드: 치지직 채팅 카드 사본(그릴 때 다시 거른다, 배지 모아 챗 originalChatHtml).
+    if (typeof message.originalHtml === "string" && message.originalHtml.length <= ORIGINAL_CHAT_MAX_LENGTH &&
+        SPECIAL_KINDS.includes(message.specialKind)) {
+      normalized.originalHtml = message.originalHtml;
+      normalized.specialKind = message.specialKind;
+    }
     return normalized;
+  }
+
+  // 메시지 글자 + 이모티콘 주소(같은 사람이 이모티콘만 보낸 채팅끼리 하나로 합쳐지지 않게).
+  function capturedMessageSignature(message) {
+    const emotes = (message?.parts || []).filter((part) => part.e).map((part) => part.e).join(",");
+    return `${message?.nickname || ""}\u001f${message?.text || ""}${emotes ? `\u001f${emotes}` : ""}${
+      message?.originalHtml ? `\u001f${message.specialKind}` : ""}`;
   }
 
   function canonicalBadgeUrl(value) {
@@ -176,6 +386,23 @@
     return /^https:\/\//i.test(src) ? { src, alt: "", position: "after" } : null;
   }
 
+  // 치지직은 닉네임 뒤(인증 마크 다음)에 업적 배지를 <img> 가 아니라 배경 그림 <i> 로 그린다
+  // (닉네임 컴포넌트가 style.backgroundImage 에 배지 주소를 넣고, 채팅에서는 첫 번째 하나만 그린다 —
+  // 2026-11 번들 showOnlyMainBadge). 인증 마크 <i> 는 클래스로 그려 style 에 그림이 없다.
+  function drawnAchievementBadge(source) {
+    if (!source?.querySelectorAll) return null;
+    for (const node of source.querySelectorAll('i[style*="background-image"], span[style*="background-image"]')) {
+      const match = String(node.style?.backgroundImage || "").match(/url\(\s*["']?(https:\/\/[^"')]+)["']?\s*\)/i);
+      if (!match) continue;
+      return {
+        src: match[1],
+        alt: (node.querySelector(".blind")?.textContent || "").trim().slice(0, 80),
+        position: "after",
+      };
+    }
+    return null;
+  }
+
   // 모아보기 줄에 그릴 배지(원본 배지 모아 챗과 같은 배치).
   // - 닉네임 뒤: 파트너 마크가 맨 앞, 그다음 업적 등 나머지 마크.
   // - 파트너는 채팅창에 마크 이미지가 없어도(치지직이 그리지 않을 때가 있다) 역할로 판정되면
@@ -210,7 +437,7 @@
       before: rest.filter((badge) => badge.position === "before"),
       after: [
         ...(isPartner
-          ? [{ src: partnerBadge?.src || partnerUrl, alt: "파트너", position: "after" }]
+          ? [{ src: MARK_ICONS[message?.markVariant] || partnerBadge?.src || partnerUrl, alt: "인증 마크", position: "after" }]
           : []),
         ...rest.filter((badge) => badge.position === "after"),
       ],
@@ -278,6 +505,10 @@
       "timeText",
       "nicknameColor",
       "messageColor",
+      "markVariant",
+      "parts",
+      "originalHtml",
+      "specialKind",
     ]) {
       if (!merged[key] && previous[key]) merged[key] = previous[key];
     }
@@ -294,6 +525,9 @@
       nicknameColor: message.nicknameColor,
       messageColor: message.messageColor,
       special: message.special,
+      markVariant: message.markVariant,
+      parts: message.parts,
+      originalHtml: message.originalHtml?.length || 0,
     });
   }
 
@@ -406,11 +640,12 @@
       const nickname = String(message.nickname || "알 수 없음");
       let actor = actors.get(nickname);
       if (!actor) {
-        actor = { nickname, count: 0, roles: new Set(), last: 0 };
+        actor = { nickname, count: 0, roles: new Set(), last: 0, markVariant: "" };
         actors.set(nickname, actor);
       }
       actor.count += 1;
       actor.last = order;
+      if (MARK_VARIANTS.includes(message.markVariant)) actor.markVariant = message.markVariant;
       (message.roles || [message.role]).forEach((role) => {
         if (ROLE_SET.has(role)) actor.roles.add(role);
       });
@@ -420,7 +655,7 @@
 
   // 알림 버튼 표시. 여러 명이면 순환하고, 새 채팅이 오면 맨 앞 사람을 잠시 고정한 채
   // 역할색으로 빛난다. 라이브 채팅 프레임과 다시보기 피드가 함께 쓴다.
-  function createBadgePill({ trigger, badges, label, count, classPrefix }) {
+  function createBadgePill({ trigger, badges, label, count, classPrefix, onPaint = null }) {
     const doc = trigger.ownerDocument;
     const view = doc.defaultView;
     let actors = [];
@@ -480,7 +715,7 @@
       const key = compact
         ? `c:${unseen}`
         : actor
-          ? `a:${actor.nickname}:${actor.count}:${[...actor.roles].join(",")}`
+          ? `a:${actor.nickname}:${actor.count}:${[...actor.roles].join(",")}:${actor.markVariant || ""}`
           : "e";
       if (key === paintedKey) return;
       paintedKey = key;
@@ -500,16 +735,25 @@
         name.className = `${classPrefix}-name`;
         name.textContent = actor.nickname;
         label.append(name);
-        if (actor.roles.has("partner"))
-          label.append(roleImage("partner", `${classPrefix}-partner-mark`));
+        if (actor.roles.has("partner")) {
+          // 인증 마크는 종류(파트너·챌린저·공식)에 맞는 그림으로.
+          const mark = roleImage("partner", `${classPrefix}-partner-mark`);
+          if (MARK_ICONS[actor.markVariant]) mark.src = MARK_ICONS[actor.markVariant];
+          label.append(mark);
+        }
         text = `${actor.nickname} 배지 채팅 ${actor.count}개 모아보기`;
       } else {
-        label.textContent = "새 채팅 없음";
+        // 글자 줄임(…)이 되게 span 에 담는다(label 은 inline-flex 라 바로 넣으면 말줄임 없이 잘렸다).
+        const empty = doc.createElement("span");
+        empty.className = `${classPrefix}-name`;
+        empty.textContent = "새 채팅 없음";
+        label.append(empty);
       }
       count.textContent = shown > 99 ? "99+" : shown ? String(shown) : "";
       count.hidden = shown <= 0;
       trigger.setAttribute("aria-label", text);
       trigger.title = text;
+      onPaint?.();
     }
 
     function render(next) {
@@ -603,6 +847,1281 @@
     return { open, close, dispose: () => view.clearTimeout(timer) };
   }
 
+  // ── 채팅창 패널(위·아래) ───────────────────────────────────────────────────────
+  // 모아보기 팝업을 채팅창 세로 줄 안(채팅 목록 위 또는 아래)으로 옮겨 붙인다. 팝업처럼 채팅을
+  // 덮지 않고 채팅 목록이 그만큼 줄어든다. 가장자리 손잡이로 높이를 바꾸고, 접으면 높이 0 으로
+  // 미끄러져 들어간다. 배지 모아 챗의 '팝업 고정(핀)' 대신이다.
+  // - 채팅창(세로 줄)이 BADGE_DOCK_MIN_HOST_PX 보다 낮으면 패널을 쓰지 않고 팝업만 쓴다(멀티뷰 칸 등).
+  //   고정해 둔 상태는 기억해 두었다가 높이가 다시 넉넉해지면 되돌린다.
+  // - findLayout() 은 { host(세로 flex 줄), list(그 안의 채팅 목록 칸) } 를 돌려준다.
+  const BADGE_DOCK_MIN_HOST_PX = 420;
+  const BADGE_DOCK_MIN_CHAT_PX = 140; // 패널을 늘려도 채팅 목록은 이만큼 남긴다
+  const BADGE_DOCK_MIN_PX = 96;
+  const BADGE_DOCK_DEFAULT_PX = 220;
+  const BADGE_DOCK_POSITIONS = ["top", "bottom"];
+
+  function normalizeBadgeDockState(value) {
+    const raw = value && typeof value === "object" ? value : {};
+    const height = Number(raw.height);
+    return {
+      docked: raw.docked === true,
+      position: BADGE_DOCK_POSITIONS.includes(raw.position) ? raw.position : "top",
+      height: Number.isFinite(height)
+        ? Math.round(Math.min(900, Math.max(BADGE_DOCK_MIN_PX, height)))
+        : BADGE_DOCK_DEFAULT_PX,
+      collapsed: raw.collapsed === true,
+    };
+  }
+
+  // 채팅 목록 칸 찾기: 목록 맨 아래 표식(_list_bottom_)에서 올라가며 제목(h2)이 든 세로 줄을 만나면 그 줄이
+  // host, 바로 아래 자식이 list 다. 라이브(aside#aside-chatting)·다시보기(aside#vod-aside 안 컨테이너)·
+  // 채팅 전용 창이 모두 '머리줄 → (랭킹) → 목록 → (입력창)' 세로 줄이다(2026-11-28 실측).
+  function findChatColumn(root) {
+    const bottom = root?.querySelector?.('[class*="_list_bottom_"]');
+    if (!bottom) return null;
+    let list = bottom;
+    while (list.parentElement && list.parentElement !== root.parentElement) {
+      if (list.parentElement.querySelector(":scope > * h2, :scope > h2")) break;
+      list = list.parentElement;
+    }
+    const host = list.parentElement;
+    if (!host || host === root.parentElement) return null;
+    return { host, list, heading: host.querySelector("h2") };
+  }
+
+  function createBadgeDock({
+    popover,
+    resizeHandle,
+    findLayout,
+    classPrefix,
+    storageKey,
+    storage = globalThis.chrome?.storage?.local,
+    minHostHeight = BADGE_DOCK_MIN_HOST_PX,
+    onStateChange = () => {},
+  }) {
+    const doc = popover.ownerDocument;
+    const view = doc.defaultView;
+    let state = normalizeBadgeDockState(null);
+    let loaded = false;
+    let available = false;
+    let placed = null; // { host, list } 지금 패널이 붙어 있는 자리
+    let home = null; // 팝업 원래 자리(부모·다음 형제)
+    let hostObserver = null;
+    let observedHost = null;
+    let drag = null;
+    let saveTimer = 0;
+    let disposed = false;
+
+    function save() {
+      view.clearTimeout(saveTimer);
+      saveTimer = view.setTimeout(() => {
+        saveTimer = 0;
+        try {
+          storage?.set?.({ [storageKey]: { ...state } })?.catch?.(() => {});
+        } catch {}
+      }, 150);
+    }
+
+    // 다른 탭에서 패널 위치(팝업·위·아래)를 바꾸면 이 탭도 따라간다.
+    // 높이와 접힘은 탭마다 창 크기·보는 상황이 달라 따라가지 않는다.
+    // ⚠ 이 탭에 아직 쓰지 않은 변경이 있으면 이 탭 것이 이긴다. 그러지 않으면 늦게 도착한 자기 알림이
+    // 방금 바꾼 위치를 되돌린다.
+    function onStorageChanged(changes) {
+      const change = changes?.[storageKey];
+      if (disposed || !loaded || !change || saveTimer) return;
+      const next = normalizeBadgeDockState(change.newValue);
+      // 이 탭이 쓴 값도 알림으로 돌아오지만 위치가 같아 아무것도 하지 않는다.
+      if (next.docked === state.docked && next.position === state.position) return;
+      state.docked = next.docked;
+      state.position = next.position;
+      if (!next.docked) state.collapsed = false;
+      if (placed) animate();
+      if (next.docked) refresh();
+      else restoreHome();
+      onStateChange(api);
+    }
+    storage?.onChanged?.addListener?.(onStorageChanged);
+
+    function layout() {
+      try {
+        return findLayout() || null;
+      } catch {
+        return null;
+      }
+    }
+
+    function hostHeight(found) {
+      if (!found?.host) return 0;
+      // 패널이 이미 붙어 있으면 그 높이를 빼지 않아도 된다(세로 줄 전체 높이를 본다).
+      return found.host.getBoundingClientRect().height;
+    }
+
+    function maxPanelHeight(found) {
+      if (!found?.list) return BADGE_DOCK_DEFAULT_PX;
+      const listHeight = found.list.getBoundingClientRect().height;
+      const current = placed && !state.collapsed ? popover.getBoundingClientRect().height : 0;
+      return Math.max(BADGE_DOCK_MIN_PX, Math.floor(listHeight + current - BADGE_DOCK_MIN_CHAT_PX));
+    }
+
+    function observeHost(host) {
+      if (observedHost === host) return;
+      hostObserver?.disconnect();
+      observedHost = host || null;
+      if (!host || !view.ResizeObserver) return;
+      hostObserver = new view.ResizeObserver(() => refresh());
+      hostObserver.observe(host);
+    }
+
+    function restoreHome() {
+      if (!placed) return;
+      placed = null;
+      popover.classList.remove(
+        `${classPrefix}-docked`, "is-dock-top", "is-dock-bottom", "is-collapsed", "is-dock-animating",
+      );
+      popover.style.removeProperty("height");
+      popover.style.removeProperty("--cheese-badge-dock-height");
+      popover.hidden = true;
+      popover.inert = false;
+      if (home?.parent?.isConnected) {
+        if (home.next?.parentNode === home.parent) home.parent.insertBefore(popover, home.next);
+        else home.parent.append(popover);
+      }
+    }
+
+    function applyHeight(found = placed) {
+      if (!placed) return;
+      const height = Math.min(state.height, maxPanelHeight(found));
+      popover.style.setProperty("--cheese-badge-dock-height", `${Math.round(height)}px`);
+      resizeHandle?.setAttribute("aria-valuenow", String(Math.round(height)));
+    }
+
+    function place(found) {
+      if (!home) home = { parent: popover.parentNode, next: popover.nextSibling };
+      const want = state.position === "bottom" ? found.list.nextSibling : found.list;
+      const parentOk = popover.parentNode === found.host;
+      const spotOk = parentOk && (state.position === "bottom"
+        ? popover.previousSibling === found.list
+        : popover.nextSibling === found.list);
+      if (!spotOk) found.host.insertBefore(popover, want);
+      placed = found;
+      popover.hidden = false;
+      popover.inert = state.collapsed;
+      popover.classList.add(`${classPrefix}-docked`);
+      popover.classList.toggle("is-dock-top", state.position === "top");
+      popover.classList.toggle("is-dock-bottom", state.position === "bottom");
+      popover.classList.toggle("is-collapsed", state.collapsed);
+      popover.style.removeProperty("left");
+      popover.style.removeProperty("top");
+      popover.style.removeProperty("width");
+      popover.style.removeProperty("height");
+      applyHeight(found);
+    }
+
+    // 지금 상태에 맞춰 패널을 붙이거나 떼고, 바뀌었으면 알린다.
+    function refresh() {
+      if (disposed) return;
+      const found = layout();
+      observeHost(found?.host);
+      const wasAvailable = available;
+      const wasPlaced = Boolean(placed);
+      available = Boolean(found) && hostHeight(found) >= minHostHeight;
+      if (loaded && state.docked && available) place(found);
+      else restoreHome();
+      if (wasAvailable !== available || wasPlaced !== Boolean(placed)) onStateChange(api);
+    }
+
+    function animate() {
+      if (view.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+      popover.classList.add("is-dock-animating");
+      view.setTimeout(() => popover.classList.remove("is-dock-animating"), 320);
+    }
+
+    function dock(position) {
+      state.docked = true;
+      if (BADGE_DOCK_POSITIONS.includes(position)) state.position = position;
+      state.collapsed = false;
+      save();
+      animate();
+      refresh();
+      onStateChange(api);
+    }
+
+    function undock() {
+      state.docked = false;
+      state.collapsed = false;
+      save();
+      restoreHome();
+      onStateChange(api);
+    }
+
+    function setCollapsed(collapsed) {
+      if (!state.docked) return;
+      state.collapsed = collapsed === true;
+      save();
+      animate();
+      refresh();
+      onStateChange(api);
+    }
+
+    // 손잡이: 위 패널은 아래 가장자리, 아래 패널은 위 가장자리를 끈다.
+    function onPointerDown(event) {
+      if (!placed || event.button !== 0) return;
+      event.preventDefault();
+      // 같은 손잡이에 붙은 팝업용 처리(호출한 쪽)는 돌지 않게 한다.
+      event.stopImmediatePropagation();
+      drag = {
+        y: event.clientY,
+        height: Math.min(state.height, maxPanelHeight(placed)),
+        max: maxPanelHeight(placed),
+        pointerId: event.pointerId,
+      };
+      resizeHandle.setPointerCapture?.(event.pointerId);
+    }
+    function onPointerMove(event) {
+      if (!drag || drag.pointerId !== event.pointerId || !placed) return;
+      event.stopImmediatePropagation();
+      const delta = (event.clientY - drag.y) * (state.position === "bottom" ? -1 : 1);
+      state.height = Math.round(Math.max(BADGE_DOCK_MIN_PX, Math.min(drag.max, drag.height + delta)));
+      applyHeight();
+    }
+    function onPointerUp(event) {
+      if (!drag || drag.pointerId !== event.pointerId) return;
+      event.stopImmediatePropagation();
+      drag = null;
+      save();
+    }
+    function onKeyDown(event) {
+      if (!placed || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      const grow = (event.key === "ArrowDown") === (state.position === "top");
+      state.height = Math.round(Math.max(BADGE_DOCK_MIN_PX,
+        Math.min(maxPanelHeight(placed), state.height + (grow ? 24 : -24))));
+      applyHeight();
+      save();
+    }
+    // 팝업 모드의 손잡이 처리(호출한 쪽 것)보다 먼저 받는다(capture).
+    resizeHandle?.addEventListener("pointerdown", onPointerDown, true);
+    resizeHandle?.addEventListener("pointermove", onPointerMove, true);
+    resizeHandle?.addEventListener("pointerup", onPointerUp, true);
+    resizeHandle?.addEventListener("pointercancel", onPointerUp, true);
+    resizeHandle?.addEventListener("keydown", onKeyDown, true);
+
+    const api = {
+      get state() {
+        return { ...state };
+      },
+      // 패널로 쓸 수 있는 높이인가(아니면 팝업만).
+      available: () => available,
+      // 지금 패널로 붙어 있는가.
+      isDocked: () => Boolean(placed),
+      isExpanded: () => Boolean(placed) && !state.collapsed,
+      dock,
+      undock,
+      expand: () => setCollapsed(false),
+      collapse: () => setCollapsed(true),
+      toggleExpanded: () => setCollapsed(!state.collapsed),
+      refresh,
+      // 붙어 있어야 하는데 자리를 잃었으면(채팅 목록이 아직 없었거나 치지직이 줄을 다시 그림) 다시 붙인다.
+      // 목록 바로 앞/뒤가 아니어도 다시 붙인다. 채팅 팝업을 닫으면 치지직이 목록부터 다시 그리고
+      // 랭킹을 목록 앞에 끼워 넣어, 위 패널이 랭킹 위로 밀려 올라가 있었다.
+      // 채팅 감시에서 자주 부르므로, 할 일이 없으면 레이아웃을 읽지 않는다(형제 비교만).
+      check() {
+        if (disposed || !loaded || !state.docked) return;
+        if (placed && popover.parentNode === placed.host && placed.list.isConnected) {
+          const spotOk = state.position === "bottom"
+            ? popover.previousSibling === placed.list
+            : popover.nextSibling === placed.list;
+          if (spotOk) return;
+        }
+        refresh();
+      },
+      load(value) {
+        state = normalizeBadgeDockState(value);
+        loaded = true;
+        refresh();
+        onStateChange(api);
+      },
+      dispose() {
+        disposed = true;
+        hostObserver?.disconnect();
+        view.clearTimeout(saveTimer);
+        storage?.onChanged?.removeListener?.(onStorageChanged);
+        restoreHome();
+        resizeHandle?.removeEventListener("pointerdown", onPointerDown, true);
+        resizeHandle?.removeEventListener("pointermove", onPointerMove, true);
+        resizeHandle?.removeEventListener("pointerup", onPointerUp, true);
+        resizeHandle?.removeEventListener("pointercancel", onPointerUp, true);
+        resizeHandle?.removeEventListener("keydown", onKeyDown, true);
+      },
+    };
+    return api;
+  }
+
+  // 팝업 머리줄 도구: 팝업일 때는 '패널로 고정'(위·아래 고르기), 패널일 때는 위/아래 바꾸기·접기.
+  // 채팅 더보기 메뉴 옆 패널(content.js)과 모아보기 사이의 명령 이벤트 이름.
+  const BADGE_CHAT_COMMAND_EVENT = "cheese-badge-chat-command";
+
+  function createBadgeDockTools({ doc, classPrefix, dock, onClose }) {
+    const svgNs = "http://www.w3.org/2000/svg";
+    const icon = (d) => {
+      const svg = doc.createElementNS(svgNs, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "15");
+      svg.setAttribute("height", "15");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "2");
+      svg.setAttribute("stroke-linecap", "round");
+      svg.setAttribute("stroke-linejoin", "round");
+      svg.setAttribute("aria-hidden", "true");
+      for (const part of d.split("|")) {
+        const path = doc.createElementNS(svgNs, "path");
+        path.setAttribute("d", part);
+        svg.append(path);
+      }
+      return svg;
+    };
+    const button = (cls, label, iconPath) => {
+      const el = doc.createElement("button");
+      el.type = "button";
+      el.className = `${classPrefix}-dock-button ${cls}`;
+      el.setAttribute("aria-label", label);
+      el.title = label;
+      if (iconPath) el.append(icon(iconPath));
+      return el;
+    };
+    const root = doc.createElement("span");
+    root.className = `${classPrefix}-dock-tools`;
+    // 팝업일 때: 패널로 고정(메뉴).
+    const pin = button(`${classPrefix}-dock-pin`, "채팅창 패널로 고정", "M3 5h18|M3 19h18|M7 9h10v6H7z");
+    pin.setAttribute("aria-haspopup", "menu");
+    pin.setAttribute("aria-expanded", "false");
+    const menu = doc.createElement("div");
+    menu.className = `${classPrefix}-dock-menu`;
+    menu.setAttribute("role", "menu");
+    menu.hidden = true;
+    const menuItem = (position, text) => {
+      const item = doc.createElement("button");
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.dataset.position = position;
+      item.textContent = text;
+      menu.append(item);
+      return item;
+    };
+    menuItem("top", "채팅창 위쪽 패널로 고정");
+    menuItem("bottom", "채팅창 아래쪽 패널로 고정");
+    // 패널일 때: 위/아래·접기.
+    const seg = doc.createElement("span");
+    seg.className = `${classPrefix}-dock-seg`;
+    seg.setAttribute("role", "group");
+    seg.setAttribute("aria-label", "패널 위치");
+    const segTop = doc.createElement("button");
+    segTop.type = "button";
+    segTop.textContent = "위";
+    segTop.dataset.position = "top";
+    segTop.setAttribute("aria-label", "채팅창 위쪽에 두기");
+    const segBottom = doc.createElement("button");
+    segBottom.type = "button";
+    segBottom.textContent = "아래";
+    segBottom.dataset.position = "bottom";
+    segBottom.setAttribute("aria-label", "채팅창 아래쪽에 두기");
+    seg.append(segTop, segBottom);
+    const fold = button(`${classPrefix}-dock-fold`, "패널 접기", "m6 15 6-6 6 6");
+    root.append(pin, menu, seg, fold);
+
+    const closeMenu = () => {
+      menu.hidden = true;
+      pin.setAttribute("aria-expanded", "false");
+    };
+    pin.addEventListener("click", (event) => {
+      event.stopPropagation();
+      menu.hidden = !menu.hidden;
+      pin.setAttribute("aria-expanded", String(!menu.hidden));
+    });
+    menu.addEventListener("click", (event) => {
+      const item = event.target.closest?.("[data-position]");
+      if (!item) return;
+      event.stopPropagation();
+      closeMenu();
+      onClose?.();
+      dock.dock(item.dataset.position);
+    });
+    seg.addEventListener("click", (event) => {
+      const item = event.target.closest?.("[data-position]");
+      if (!item) return;
+      event.stopPropagation();
+      dock.dock(item.dataset.position);
+    });
+    fold.addEventListener("click", (event) => {
+      event.stopPropagation();
+      dock.collapse();
+    });
+    const onDocPointerDown = (event) => {
+      if (!menu.hidden && !root.contains(event.target)) closeMenu();
+    };
+    doc.addEventListener("pointerdown", onDocPointerDown, true);
+
+    function sync() {
+      const docked = dock.isDocked();
+      const position = dock.state.position;
+      pin.hidden = docked || !dock.available();
+      seg.hidden = !docked;
+      fold.hidden = !docked;
+      if (docked) closeMenu();
+      segTop.setAttribute("aria-pressed", String(position === "top"));
+      segBottom.setAttribute("aria-pressed", String(position === "bottom"));
+      fold.setAttribute("aria-label", position === "bottom" ? "패널 접기(아래로)" : "패널 접기(위로)");
+      fold.title = fold.getAttribute("aria-label");
+      fold.classList.toggle("is-down", position === "bottom");
+    }
+    sync();
+    return {
+      element: root,
+      sync,
+      dispose: () => doc.removeEventListener("pointerdown", onDocPointerDown, true),
+    };
+  }
+
+  // ── 모아보기 카드(배지 모아 챗과 같은 모양) ───────────────────────────────────────
+  // 배지 모아 챗(badge-popup-render.js createEntryItem·badge-popup.css)과 같은 구조·수치다.
+  // item > head > head-main > [시간] + user(배지·닉네임·마크) (+ 블록보기는 시간이 뒤) / message > body
+  // 한줄보기는 머리(head)를 왼쪽에 띄우고(float) 메시지가 옆으로 이어진다.
+  const BADGE_LIGHT_HTML = 'html:not(.theme_dark):not([data-theme="dark"]):not([data-theme="theme_dark"])';
+
+  function formatClockTime(ms) {
+    const date = new Date(ms);
+    if (!Number.isFinite(date.getTime())) return "";
+    return `${String(date.getHours()).padStart(2, "0")}:${String(date.getMinutes()).padStart(2, "0")}`;
+  }
+
+  function formatPlayTime(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const h = Math.floor(total / 3600);
+    const m = Math.floor((total % 3600) / 60);
+    const sec = total % 60;
+    const two = (v) => String(v).padStart(2, "0");
+    return h ? `${h}:${two(m)}:${two(sec)}` : `${two(m)}:${two(sec)}`;
+  }
+
+  function createBadgeItem(doc, p, message, opts = {}) {
+    const el = (tag, cls) => {
+      const node = doc.createElement(tag);
+      node.className = cls;
+      return node;
+    };
+    const role = ROLE_SET.has(message.role) ? message.role : "partner";
+    const item = el("article", `${p}-item ${p}-item-highlight-${role}`);
+    // 인증 마크 종류별 색(파트너 초록 · 챌린저 금색 · 공식 파랑, 배지 모아 챗 item-mark-*).
+    if (role === "partner" && MARK_VARIANTS.includes(message.markVariant))
+      item.classList.add(`${p}-item-mark-${message.markVariant}`);
+    // 후원·구독·미션: 치지직 채팅 카드를 그대로 보여 준다(배지 모아 챗 원본 카드). 누르기는 막는다.
+    const original = message.originalHtml ? sanitizeOriginalChat(doc, message.originalHtml) : null;
+    if (original) {
+      item.classList.add(`${p}-item-original-chat`, "is-special");
+      const wrap = el("div", `${p}-original-chat`);
+      wrap.dataset.kind = message.specialKind || "";
+      wrap.setAttribute("aria-label", `${message.nickname || ""} ${message.text || ""}`.trim());
+      wrap.append(original);
+      item.append(wrap);
+      appendExcludeButton(item);
+      return item;
+    }
+    if (message.special) item.classList.add("is-special");
+    if (opts.hideBackground && !message.special) item.classList.add("is-message-bg-hidden");
+    if (opts.hideBorder) item.classList.add("is-message-border-hidden");
+    const head = el("div", `${p}-item-head`);
+    const headMain = el("div", `${p}-item-head-main`);
+    const user = el("div", `${p}-item-user`);
+    const split = splitDisplayBadges(message);
+    const keep = (badge) =>
+      !opts.roleBadgesOnly || ROLE_ORDER.includes(classifyBadgeRole([badge.src, badge.alt]));
+    const badgeList = (badges, mark) => {
+      if (!badges.length) return null;
+      const box = el("span", `${p}-badge-list${mark ? ` ${p}-mark-list` : ""}`);
+      badges.forEach((badge) => {
+        const wrap = el("span", `${p}-badge${mark ? " is-mark" : ""}`);
+        const image = doc.createElement("img");
+        image.src = badge.src;
+        // 배지 모아 챗처럼 닉네임 뒤쪽 마크는 장식 이미지로만 표시한다.
+        image.alt = mark ? "" : badge.alt || "";
+        image.decoding = "async";
+        wrap.append(image);
+        box.append(wrap);
+      });
+      return box;
+    };
+    const before = badgeList(split.before.filter(keep), false);
+    if (before) user.append(before);
+    const nickname = el("span", `${p}-item-nickname`);
+    nickname.textContent = message.nickname || "알 수 없음";
+    if (message.nicknameColor) nickname.style.color = message.nicknameColor;
+    user.append(nickname);
+    const after = badgeList(split.after.filter(keep), true);
+    if (after) user.append(after);
+    if (opts.showTime && message.timeText) {
+      const time = el("time", `${p}-item-time`);
+      time.textContent = message.timeText;
+      if (opts.displayStyle === "block") headMain.append(user, time);
+      else headMain.append(time, user);
+    } else {
+      headMain.append(user);
+    }
+    head.append(headMain);
+    const body = el("div", `${p}-item-message`);
+    if (message.messageColor) body.style.color = message.messageColor;
+    const text = el("span", `${p}-item-message-body`);
+    appendMessageParts(doc, text, message);
+    body.append(text);
+    item.append(head, body);
+    appendExcludeButton(item);
+    return item;
+
+    // 이 사람 빼기(마우스를 올리면 오른쪽 위에 뜬다). 투명 닉네임은 이름을 목록에 넣지 않으므로 달지 않는다.
+    function appendExcludeButton(item) {
+      if (typeof opts.onExclude === "function" && message.nickname && !isTransparentSender(message)) {
+        const exclude = el("button", `${p}-item-exclude`);
+        exclude.type = "button";
+        exclude.title = "이 사람 모아보기에서 빼기";
+        exclude.setAttribute("aria-label", `${message.nickname} 님 모아보기에서 빼기`);
+        const svgNs = "http://www.w3.org/2000/svg";
+        const icon = doc.createElementNS(svgNs, "svg");
+        icon.setAttribute("viewBox", "0 0 24 24");
+        icon.setAttribute("width", "14");
+        icon.setAttribute("height", "14");
+        icon.setAttribute("fill", "none");
+        icon.setAttribute("stroke", "currentColor");
+        icon.setAttribute("stroke-width", "2");
+        icon.setAttribute("stroke-linecap", "round");
+        icon.setAttribute("aria-hidden", "true");
+        const path = doc.createElementNS(svgNs, "path");
+        // 사람 + 빼기
+        path.setAttribute("d", "M15 19v-1a4 4 0 0 0-4-4H7a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6M16 11h6");
+        icon.append(path);
+        exclude.append(icon);
+        exclude.addEventListener("click", (event) => {
+          event.stopPropagation();
+          opts.onExclude(message);
+        });
+        item.append(exclude);
+      }
+    }
+  }
+
+  function dayKeyOf(ms) {
+    const date = new Date(ms);
+    return Number.isFinite(date.getTime()) ? `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}` : "";
+  }
+
+  // 날짜 구분선(예: 11월 29일 토요일).
+  function createDateDivider(doc, p, ms) {
+    const date = new Date(ms);
+    const divider = doc.createElement("div");
+    divider.className = `${p}-date-divider`;
+    divider.setAttribute("role", "separator");
+    const label = doc.createElement("span");
+    const today = new Date();
+    const sameYear = date.getFullYear() === today.getFullYear();
+    label.textContent = `${sameYear ? "" : `${date.getFullYear()}년 `}${date.getMonth() + 1}월 ${date.getDate()}일 ` +
+      `${"일월화수목금토"[date.getDay()]}요일`;
+    divider.append(label);
+    return divider;
+  }
+
+  // 메시지 글자와 이모티콘을 차례대로 넣는다(이모티콘이 없으면 글자만).
+  function appendMessageParts(doc, target, message) {
+    const parts = Array.isArray(message?.parts) && message.parts.some((part) => part.e) ? message.parts : null;
+    if (!parts) {
+      target.textContent = message?.text || "";
+      return;
+    }
+    parts.forEach((part) => {
+      if (part.e) {
+        const image = doc.createElement("img");
+        image.src = part.e;
+        image.alt = part.a || "";
+        image.decoding = "async";
+        image.className = "is-emote";
+        target.append(image);
+      } else if (part.t) {
+        target.append(doc.createTextNode(part.t));
+      }
+    });
+  }
+
+  // 팝업·패널 머리줄을 실제 폭에 맞춘다. 정해 둔 폭 기준으로 줄이면 패널(위/아래·접기)과
+  // 팝업(고정 버튼 하나)의 너비 차이 때문에 넓은 쪽에 맞춰 너무 일찍 줄어든다.
+  // 단계마다 is-fit-1…N 을 겹쳐 붙이고, 남은 칸들의 폭+간격이 머리줄 안쪽 폭에 들어가는 첫 단계에서 멈춘다.
+  function createHeadFitter({ win, head, maxLevel = 4 }) {
+    if (!win || !head) return { refit() {}, dispose() {} };
+    let level = 0;
+    let disposed = false;
+    let observer = null;
+    const setLevel = (next) => {
+      for (let i = 1; i <= maxLevel; i += 1) head.classList.toggle(`is-fit-${i}`, i <= next);
+    };
+    const fits = () => {
+      const style = win.getComputedStyle(head);
+      const inner = head.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
+      const gap = parseFloat(style.columnGap) || 0;
+      let used = 0;
+      let count = 0;
+      for (const child of head.children) {
+        const width = child.getBoundingClientRect().width;
+        if (!width) continue;
+        const cs = win.getComputedStyle(child);
+        used += width + (parseFloat(cs.marginLeft) || 0) + (parseFloat(cs.marginRight) || 0);
+        count += 1;
+      }
+      used += gap * Math.max(0, count - 1);
+      return used <= inner + 0.5;
+    };
+    const refit = () => {
+      if (disposed || !head.isConnected || !head.clientWidth) return;
+      for (const child of head.children) observer?.observe(child);
+      let next = 0;
+      setLevel(0);
+      while (next < maxLevel && !fits()) {
+        next += 1;
+        setLevel(next);
+      }
+      level = next;
+    };
+    if (typeof win.ResizeObserver === "function") {
+      observer = new win.ResizeObserver(() => refit());
+      observer.observe(head);
+    }
+    return {
+      refit,
+      get level() { return level; },
+      dispose() {
+        disposed = true;
+        observer?.disconnect();
+        observer = null;
+      },
+    };
+  }
+
+  // 머리줄 아이콘 말풍선. 브라우저 기본 title 말풍선은 늦게 뜨고 모양도 달라서, 치지직 버튼 말풍선
+  // (어두운 바탕·12px·반지름 6px)과 같은 모양으로 아이콘 위에 띄운다. 위에 자리가 없으면 아래로.
+  // title 은 data-cheese-tip 으로 옮겨 기본 말풍선이 겹치지 않게 한다(버튼 이름은 aria-label 이 맡는다).
+  function createHeadTooltip({ win, doc, head, classPrefix: p, delay = 120 }) {
+    if (!win || !doc || !head) return { hide() {}, dispose() {} };
+    const TEXT_ATTR = "data-cheese-tip";
+    let tip = null;
+    let current = null;
+    let timer = 0;
+    const moveTitle = (el) => {
+      if (!el?.hasAttribute?.("title")) return;
+      el.setAttribute(TEXT_ATTR, el.getAttribute("title"));
+      el.removeAttribute("title");
+    };
+    head.querySelectorAll("[title]").forEach(moveTitle);
+    const titleObserver = typeof win.MutationObserver === "function"
+      ? new win.MutationObserver((records) => {
+        for (const record of records) {
+          if (record.type === "attributes") moveTitle(record.target);
+          else record.addedNodes.forEach((node) => {
+            if (node.nodeType !== 1) return;
+            moveTitle(node);
+            node.querySelectorAll?.("[title]").forEach(moveTitle);
+          });
+        }
+      })
+      : null;
+    titleObserver?.observe(head, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
+    const textOf = (el) => (el.getAttribute(TEXT_ATTR) || el.getAttribute("aria-label") || "").trim();
+    const targetOf = (node) => {
+      const el = node?.closest?.("button");
+      if (!el || !head.contains(el) || el.closest(`.${p}-dock-menu`)) return null;
+      return el;
+    };
+    const hide = () => {
+      win.clearTimeout(timer);
+      timer = 0;
+      current = null;
+      tip?.remove();
+    };
+    const place = () => {
+      if (!tip || !current?.isConnected) return hide();
+      const r = current.getBoundingClientRect();
+      if (!r.width) return hide();
+      const vw = doc.documentElement.clientWidth || win.innerWidth;
+      const w = tip.offsetWidth;
+      const h = tip.offsetHeight;
+      const left = Math.max(4, Math.min(r.left + r.width / 2 - w / 2, vw - w - 4));
+      let top = r.top - h - 6;
+      const below = top < 4;
+      if (below) top = r.bottom + 6;
+      tip.classList.toggle("is-below", below);
+      tip.style.left = `${Math.round(left)}px`;
+      tip.style.top = `${Math.round(top)}px`;
+    };
+    const show = (el) => {
+      timer = 0;
+      const text = textOf(el);
+      if (!text || el.getAttribute("aria-expanded") === "true") return hide();
+      current = el;
+      if (!tip) {
+        tip = doc.createElement("div");
+        tip.className = `${p}-tip`;
+        tip.setAttribute("role", "tooltip");
+      }
+      tip.textContent = text;
+      if (!tip.isConnected) (doc.body || doc.documentElement).append(tip);
+      place();
+    };
+    const onOver = (event) => {
+      const el = targetOf(event.target);
+      if (!el || el === current) return;
+      moveTitle(el);
+      win.clearTimeout(timer);
+      // 이미 말풍선이 떠 있으면(옆 아이콘으로 옮김) 바로 바꾼다.
+      if (tip?.isConnected) show(el);
+      else timer = win.setTimeout(() => show(el), delay);
+    };
+    const onOut = (event) => {
+      const el = targetOf(event.target);
+      if (!el) return;
+      if (event.relatedTarget && el.contains(event.relatedTarget)) return;
+      if (el === current || timer) hide();
+    };
+    const onFocus = (event) => {
+      const el = targetOf(event.target);
+      if (el?.matches?.(":focus-visible")) show(el);
+    };
+    head.addEventListener("pointerover", onOver);
+    head.addEventListener("pointerout", onOut);
+    head.addEventListener("focusin", onFocus);
+    head.addEventListener("focusout", hide);
+    head.addEventListener("pointerdown", hide, true);
+    win.addEventListener("scroll", hide, true);
+    win.addEventListener("blur", hide);
+    return {
+      hide,
+      get element() { return tip; },
+      dispose() {
+        hide();
+        titleObserver?.disconnect();
+        head.removeEventListener("pointerover", onOver);
+        head.removeEventListener("pointerout", onOut);
+        head.removeEventListener("focusin", onFocus);
+        head.removeEventListener("focusout", hide);
+        head.removeEventListener("pointerdown", hide, true);
+        win.removeEventListener("scroll", hide, true);
+        win.removeEventListener("blur", hide);
+      },
+    };
+  }
+
+  // 한줄·블록 보기 버튼(배지 모아 챗 popup-view-modes 와 같은 아이콘·글자).
+  function createViewModeToggle({ doc, classPrefix: p, value = "inline", onChange = () => {} }) {
+    const svgNs = "http://www.w3.org/2000/svg";
+    const root = doc.createElement("div");
+    root.className = `${p}-view-modes`;
+    root.setAttribute("role", "radiogroup");
+    root.setAttribute("aria-label", "보기 방식");
+    const make = (mode) => {
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.className = `${p}-view-mode`;
+      button.dataset.mode = mode;
+      button.setAttribute("role", "radio");
+      button.title = mode === "inline" ? "한줄보기" : "블록보기";
+      const svg = doc.createElementNS(svgNs, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("width", "13");
+      svg.setAttribute("height", "13");
+      svg.setAttribute("fill", "none");
+      svg.setAttribute("stroke", "currentColor");
+      svg.setAttribute("stroke-width", "2");
+      svg.setAttribute("aria-hidden", "true");
+      if (mode === "inline") {
+        const path = doc.createElementNS(svgNs, "path");
+        path.setAttribute("d", "M4 6h16M4 12h16M4 18h16");
+        svg.append(path);
+      } else {
+        for (const [x, y] of [[3, 3], [14, 3], [14, 14], [3, 14]]) {
+          const rect = doc.createElementNS(svgNs, "rect");
+          rect.setAttribute("x", String(x));
+          rect.setAttribute("y", String(y));
+          rect.setAttribute("width", "7");
+          rect.setAttribute("height", "7");
+          svg.append(rect);
+        }
+      }
+      const label = doc.createElement("span");
+      label.className = `${p}-view-mode-label`;
+      label.textContent = mode === "inline" ? "한줄" : "블록";
+      button.append(svg, label);
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        set(mode);
+        onChange(mode);
+      });
+      root.append(button);
+      return button;
+    };
+    const inline = make("inline");
+    const block = make("block");
+    function set(mode) {
+      const isBlock = mode === "block";
+      inline.classList.toggle("is-active", !isBlock);
+      block.classList.toggle("is-active", isBlock);
+      inline.setAttribute("aria-checked", String(!isBlock));
+      block.setAttribute("aria-checked", String(isBlock));
+    }
+    set(value);
+    return { element: root, set };
+  }
+
+  // 모아보기 카드·머리줄 도구 모양. 라이브 칸(cheese-mv-badge-chat)과 멀티뷰 다시보기(mv-badge-chat)가 같이 쓴다.
+  function badgeItemCss(p) {
+    const L = BADGE_LIGHT_HTML;
+    const s = "var(--mv-badge-chat-font-scale, 1)";
+    return (
+      `.${p}-list { gap:3px; padding:6px 8px;}` +
+      `.${p}-item { flex:0 0 auto; box-sizing:border-box; border:1px solid rgba(255,255,255,.1); border-radius:8px;` +
+      `padding:8px; background:var(--sem-color-surface-neutral-weakest, #222325); overflow-wrap:anywhere;` +
+      `transition:background-color .18s ease,border-color .18s ease;}` +
+      // 라이트 기본 바탕: 치지직 변수(#f0f1f2)는 흰 팝업 위에서 무거워 보였다. 역할 카드는 아래 역할색이 덮는다.
+      `${L} .${p}-item { background:#f6f7f8; border-color:rgba(0,0,0,.05);}` +
+      `.${p}-item-head { align-items:center; display:flex; gap:6px; justify-content:space-between; margin-bottom:6px;}` +
+      `.${p}-item-head-main { align-items:center; display:inline-flex; flex:1 1 auto; gap:6px; justify-content:space-between; min-width:0;}` +
+      `.${p}-item-user { align-items:center; display:inline-flex; flex-wrap:wrap; gap:3px; min-width:0;}` +
+      `.${p}-item-nickname { font-size:calc(13px * ${s}); font-weight:700; height:calc(18px * ${s});` +
+      `line-height:calc(19.5px * ${s}); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
+      `.${p}-item-time { color:var(--color-content-04, #9da5b6); flex:0 0 auto; font-size:calc(10px * ${s});` +
+      `font-variant-numeric:tabular-nums; height:calc(18px * ${s}); line-height:calc(18px * ${s});}` +
+      `${L} .${p}-item-time { color:var(--color-content-04, #666);}` +
+      `.${p}-item-message { font-size:calc(13px * ${s}); line-height:1.4; white-space:pre-wrap; word-break:break-word;}` +
+      `.${p}-item-message-body { display:inline; font-weight:600;}` +
+      `.${p}-item-message img { display:inline-block; height:24px; margin:0 1px; object-fit:cover; vertical-align:middle; width:24px;}` +
+      `.${p}-badge-list { align-items:center; display:inline-flex; flex-wrap:wrap; gap:2px; max-width:100%;}` +
+      `.${p}-badge { align-items:center; display:inline-flex; flex:0 0 auto; height:calc(18px * ${s});` +
+      `justify-content:center; overflow:hidden; width:calc(18px * ${s});}` +
+      `.${p}-badge img { display:block; height:100%; object-fit:cover; width:100%;}` +
+      `.${p}-mark-list .${p}-badge { height:calc(14px * ${s}); width:calc(14px * ${s});}` +
+      `.${p}-mark-list .${p}-badge img { object-fit:contain;}` +
+      // 한줄보기
+      `.${p}-list.is-inline .${p}-item { border-radius:6px; display:flow-root; line-height:calc(20px * ${s}); padding:4px 6px;}` +
+      `.${p}-list.is-inline .${p}-item-head { align-items:center; display:inline-flex; float:left; gap:4px; margin:0 8px 0 0;` +
+      `max-width:100%; vertical-align:top;}` +
+      `.${p}-list.is-inline .${p}-item-head-main { align-items:center; display:inline-flex; gap:4px; min-width:0; vertical-align:top;}` +
+      `.${p}-list.is-inline .${p}-item-user { flex-wrap:nowrap; max-width:100%; vertical-align:top;}` +
+      `.${p}-list.is-inline .${p}-item-nickname { flex:0 1 auto; max-width:160px; min-width:0;}` +
+      `.${p}-list.is-inline .${p}-item-message { display:block; line-height:calc(19px * ${s}); vertical-align:top;}` +
+      `.${p}-list.is-inline .${p}-badge-list { flex-wrap:nowrap;}` +
+      // 역할 강조(배지 모아 챗 item-highlight-*)
+      `.${p}-item.${p}-item-highlight-manager:not(.is-special) { background:linear-gradient(90deg,rgba(94,157,255,.18),rgba(94,157,255,.05));` +
+      `border-color:rgba(94,157,255,.55);}` +
+      `.${p}-item.${p}-item-highlight-streamer:not(.is-special) { background:linear-gradient(90deg,rgba(255,105,125,.2),rgba(255,105,125,.06));` +
+      `border-color:rgba(255,105,125,.58);}` +
+      `.${p}-item.${p}-item-highlight-operator:not(.is-special) { background:linear-gradient(90deg,rgba(0,199,155,.2),rgba(0,199,155,.06));` +
+      `border-color:rgba(0,199,155,.58);}` +
+      `.${p}-item.${p}-item-highlight-partner:not(.is-special) { background:linear-gradient(90deg,rgba(34,197,94,.2),rgba(34,197,94,.06));` +
+      `border-color:rgba(34,197,94,.58);}` +
+      `.${p}-item.${p}-item-highlight-partner:not(.is-special) :is(.${p}-item-nickname,.${p}-item-message) { color:#4ade80 !important;}` +
+      // 라이트: 같은 역할색을 다크보다 연하게(흰 팝업 위에서 다크 수치는 진해 보인다). 역할이 없는 카드만 #f6f7f8.
+      `${L} .${p}-item.${p}-item-highlight-manager:not(.is-special) { background:linear-gradient(90deg,rgba(94,157,255,.11),rgba(94,157,255,.03));` +
+      `border-color:rgba(94,157,255,.34);}` +
+      `${L} .${p}-item.${p}-item-highlight-streamer:not(.is-special) { background:linear-gradient(90deg,rgba(255,105,125,.12),rgba(255,105,125,.035));` +
+      `border-color:rgba(255,105,125,.36);}` +
+      `${L} .${p}-item.${p}-item-highlight-operator:not(.is-special) { background:linear-gradient(90deg,rgba(0,199,155,.12),rgba(0,199,155,.035));` +
+      `border-color:rgba(0,199,155,.36);}` +
+      `${L} .${p}-item.${p}-item-highlight-partner:not(.is-special) { background:linear-gradient(90deg,rgba(34,197,94,.12),rgba(34,197,94,.035));` +
+      `border-color:rgba(34,197,94,.36);}` +
+      // 인증 마크 종류별(배지 모아 챗 item-mark-*): 챌린저 금색, 공식 파랑. 라이트는 같은 색을 연하게.
+      `.${p}-item.${p}-item-mark-challenger:not(.is-special) { background:linear-gradient(90deg,rgba(245,158,11,.22),rgba(245,158,11,.06));` +
+      `border-color:rgba(245,158,11,.62);}` +
+      `.${p}-item.${p}-item-mark-challenger:not(.is-special) :is(.${p}-item-nickname,.${p}-item-message) { color:#fbbf24 !important;}` +
+      `.${p}-item.${p}-item-mark-official:not(.is-special) { background:linear-gradient(90deg,rgba(37,99,235,.24),rgba(37,99,235,.07));` +
+      `border-color:rgba(59,130,246,.66);}` +
+      `.${p}-item.${p}-item-mark-official:not(.is-special) :is(.${p}-item-nickname,.${p}-item-message) { color:#60a5fa !important;}` +
+      `${L} .${p}-item.${p}-item-mark-challenger:not(.is-special) { background:linear-gradient(90deg,rgba(245,158,11,.13),rgba(245,158,11,.04));` +
+      `border-color:rgba(245,158,11,.4);}` +
+      `${L} .${p}-item.${p}-item-mark-challenger:not(.is-special) :is(.${p}-item-nickname,.${p}-item-message) { color:#b45309 !important;}` +
+      `${L} .${p}-item.${p}-item-mark-official:not(.is-special) { background:linear-gradient(90deg,rgba(37,99,235,.12),rgba(37,99,235,.035));` +
+      `border-color:rgba(59,130,246,.38);}` +
+      `${L} .${p}-item.${p}-item-mark-official:not(.is-special) :is(.${p}-item-nickname,.${p}-item-message) { color:#1d4ed8 !important;}` +
+      // 날짜 구분선
+      `.${p}-date-divider { align-items:center; color:var(--color-content-04, #9da5b6); display:flex; flex:0 0 auto;` +
+      `font-size:calc(11px * ${s}); font-weight:600; gap:8px; margin:4px 2px;}` +
+      `.${p}-date-divider::before, .${p}-date-divider::after { background:currentColor; content:""; flex:1 1 auto; height:1px; opacity:.35;}` +
+      `${L} .${p}-date-divider { color:#6d6e70;}` +
+      // 이모티콘(치지직 채팅과 같은 24px, 한줄보기에서는 줄 높이를 넘지 않게 가운데).
+      `.${p}-item-message img.is-emote { display:inline-block; height:calc(24px * ${s}); margin:0 1px; object-fit:contain; vertical-align:middle;` +
+      `width:auto;}` +
+      // 후원·구독·미션 원본 카드(배지 모아 챗 item-original-chat): 치지직 카드 모양 그대로, 누르기는 막는다.
+      `.${p}-item.${p}-item-original-chat { background:transparent !important; border:0 !important; display:block !important;` +
+      `flex-shrink:0; overflow:visible; padding:0 !important; position:relative;}` +
+      `.${p}-original-chat { min-width:0; overflow:visible; pointer-events:none; width:100%;}` +
+      `.${p}-original-chat > [class*="_item_"], .${p}-original-chat > [class*="_container_"] { box-sizing:border-box !important;` +
+      `margin:0 !important; max-width:100% !important; padding-left:0 !important; padding-right:0 !important; width:100% !important;}` +
+      `.${p}-original-chat :is(button, a) { pointer-events:none !important;}` +
+      `${L} .${p}-item.${p}-item-highlight-partner:not(.is-special) :is(.${p}-item-nickname,.${p}-item-message) { color:#15803d !important;}` +
+      // 이 사람 빼기 버튼: 카드에 마우스를 올리거나 키보드로 들어오면 오른쪽 위에 뜬다.
+      `.${p}-item:has(> .${p}-item-exclude) { position:relative;}` +
+      `.${p}-item-exclude { align-items:center; background:rgba(20,21,23,.86); border:1px solid rgba(255,255,255,.14);` +
+      `border-radius:6px; color:#c9ced6; cursor:pointer; display:inline-flex; height:22px; justify-content:center; opacity:0;` +
+      `padding:0; pointer-events:none; position:absolute; right:4px; top:4px; transition:opacity .12s ease; width:22px;}` +
+      `.${p}-item:hover > .${p}-item-exclude, .${p}-item:focus-within > .${p}-item-exclude { opacity:1; pointer-events:auto;}` +
+      `.${p}-item-exclude:hover { background:#2a2f3a; color:#fff;}` +
+      `${L} .${p}-item-exclude { background:rgba(255,255,255,.94); border-color:rgba(0,0,0,.12); color:#5b5f66;}` +
+      `${L} .${p}-item-exclude:hover { background:#e8edf5; color:#1f2f4c;}` +
+      `@media (hover:none) { .${p}-item-exclude { opacity:.7; pointer-events:auto;}}` +
+      // 뺀 뒤 되돌리기 안내(목록 아래쪽에 잠깐).
+      `.${p}-undo { align-items:center; background:rgba(31,33,37,.96); border:1px solid rgba(255,255,255,.16); border-radius:8px;` +
+      `bottom:10px; box-shadow:0 6px 16px rgba(0,0,0,.35); box-sizing:border-box; color:#fff; display:flex; font-size:12px; gap:8px;` +
+      `left:10px; padding:6px 6px 6px 10px; position:absolute; right:10px; z-index:3;}` +
+      `.${p}-undo[hidden] { display:none !important;}` +
+      `.${p}-undo span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
+      `.${p}-undo button { background:transparent; border:0; border-radius:6px; color:#00ffa3; cursor:pointer; flex:none;` +
+      `font:inherit; font-weight:700; padding:3px 8px;}` +
+      `.${p}-undo button:hover { background:rgba(0,255,163,.12);}` +
+      `${L} .${p}-undo { background:rgba(255,255,255,.98); border-color:rgba(0,0,0,.12); box-shadow:0 6px 16px rgba(0,0,0,.14); color:#1f2124;}` +
+      `${L} .${p}-undo button { color:#00875a;} ${L} .${p}-undo button:hover { background:rgba(0,163,104,.1);}` +
+      `.${p}-item.is-message-bg-hidden:not(.is-special) { background:transparent !important;}` +
+      `.${p}-item.is-message-border-hidden { border-color:transparent !important;}` +
+      // 빈 목록: 문구를 팝업 가운데에(목록 칸은 접는다).
+      `.${p}-list[hidden] { display:none !important;}` +
+      `.${p}-empty { align-items:center; display:flex; flex:1 1 auto; justify-content:center; min-height:60px; text-align:center;}` +
+      // 머리줄: 한줄·블록 보기, 별도 창, 닫기(배지 모아 챗 수치)
+      `.${p}-view-modes { align-items:center; background:rgba(255,255,255,.06); border-radius:7px; display:inline-flex;` +
+      `flex:none; gap:2px; margin-right:auto; padding:2px;}` +
+      `${L} .${p}-view-modes { background:rgba(0,0,0,.05);}` +
+      `.${p}-view-mode { align-items:center; background:transparent; border:0; border-radius:6px; color:#aeb4c2; cursor:pointer;` +
+      `display:inline-flex; font:inherit; font-size:11px; gap:4px; height:22px; padding:0 6px; white-space:nowrap;` +
+      `transition:color .18s ease,background-color .18s ease;}` +
+      `${L} .${p}-view-mode { color:#5b5f66;}` +
+      `.${p}-view-mode svg { display:block; flex:0 0 auto; height:13px; width:13px;}` +
+      `.${p}-view-mode-label { line-height:1;}` +
+      `.${p}-view-mode.is-active { background:#4a5161; color:#fff;}` +
+      `${L} .${p}-view-mode.is-active { background:#d4d7dc; color:#1f2124;}` +
+      // 머리줄이 넘칠 때만 차례로 줄인다(createHeadFitter 가 실제 폭을 재서 is-fit-N 을 붙인다):
+      // 보기 글자 → 글자 크기 값 → 글자 크기 묶음 → 보기 버튼. 닫기·패널 도구·별도 창은 끝까지 남긴다.
+      // 고정 메뉴가 머리줄 아래로 내려오므로 머리줄은 자르지 않는다.
+      `.${p}-popover-head { justify-content:flex-end !important;}` +
+      `.${p}-popover-head > * { flex-shrink:0;}` +
+      `.${p}-popover-head.is-fit-1 .${p}-view-mode-label { display:none;}` +
+      `.${p}-popover-head.is-fit-1 .${p}-view-mode { padding:0 5px;}` +
+      `.${p}-popover-head.is-fit-2 .${p}-font-scale [class*="value"] { display:none !important;}` +
+      `.${p}-popover-head.is-fit-2 .${p}-font-scale button { flex-basis:24px !important; width:24px !important;}` +
+      `.${p}-popover-head.is-fit-2 .${p}-dock-seg button { padding:0 6px;}` +
+      `.${p}-popover-head.is-fit-3 .${p}-font-scale { display:none !important;}` +
+      `.${p}-popover-head.is-fit-4 .${p}-view-modes { display:none;}` +
+      `.${p}-detach { align-items:center; background:transparent; border:0; border-radius:5px; color:#9aa1a9; cursor:pointer;` +
+      `display:inline-flex; height:26px; justify-content:center; padding:0; width:26px;}` +
+      `.${p}-detach[hidden] { display:none !important;}` +
+      // 버튼 위에 올렸을 때: 라이트는 밝은 바탕에 진한 아이콘, 다크는 어두운 바탕에 흰 아이콘.
+      `html .${p}-popover :is(.${p}-dock-button,.${p}-detach,.${p}-close,.${p}-popover-close,.${p}-view-mode:not(.is-active)):hover:not(:disabled),` +
+      `html .${p}-popover .${p}-dock-button[aria-expanded="true"] { background:#2a2f3a; color:#fff;}` +
+      `${L} .${p}-popover :is(.${p}-dock-button,.${p}-detach,.${p}-close,.${p}-popover-close,.${p}-view-mode:not(.is-active)):hover:not(:disabled),` +
+      `${L} .${p}-popover .${p}-dock-button[aria-expanded="true"] { background:#e8edf5; color:#1f2f4c;` +
+      `box-shadow:inset 0 0 0 1px rgba(31,47,76,.08),0 1px 2px rgba(31,47,76,.08);}` +
+      `${L} .${p}-popover :is(.${p}-dock-button,.${p}-detach,.${p}-close,.${p}-popover-close) { color:#5b5f66;}` +
+      `${L} .${p}-dock-seg { background:rgba(0,0,0,.05);}` +
+      `${L} .${p}-dock-seg button[aria-pressed="true"] { background:rgba(0,163,104,.14); color:#00875a;}` +
+      `${L} .${p}-dock-menu { background:#fff; border-color:rgba(0,0,0,.12); box-shadow:0 8px 20px rgba(0,0,0,.14);}` +
+      `${L} .${p}-dock-menu button { color:#1f2124;}` +
+      `${L} .${p}-dock-menu button:hover { background:#e8edf5; color:#1f2f4c;}` +
+      `${L} .${p}-toast { background:rgba(255,255,255,.97); border-color:rgba(0,0,0,.12); box-shadow:0 8px 20px rgba(0,0,0,.14); color:#1f2124;}` +
+      `${L} .${p}-toast em { color:rgba(0,0,0,.5);}`
+    );
+  }
+
+  // ── 새 배지 채팅 토스트 ─────────────────────────────────────────────────────────
+  // 모아보기가 닫혀 있을 때(팝업이 닫혀 있고 패널도 접혀 있거나 없을 때) 새 배지 채팅을 채팅 목록
+  // 위쪽에 잠깐 띄운다. 떠 있는 동안 온 채팅은 수신함 토스트처럼 뒤에 겹쳐 쌓고(맨 앞이 최신, '외 N개'),
+  // 마우스를 올리면 쌓인 채팅을 모두 펼쳐 보여 준다. 누르면 모아보기를 연다.
+  // 모양: 한줄(inline) | 블록(block, 닉네임 아래에 채팅).
+  const BADGE_TOAST_SHOW_MS = 5000;
+  const BADGE_TOAST_MAX = 30;
+  const BADGE_TOAST_PEEK_PX = 5;
+  const BADGE_TOAST_GAP_PX = 4;
+  const BADGE_TOAST_STYLE_KEY = "cheeseBadgeChatToastStyle";
+  // 같은 탭에서 SPA 이동·새로고침해도 모은 채팅 유지(기본 켬)·그 저장 키 앞부분(sessionStorage, 채널별).
+  const BADGE_KEEP_SESSION_KEY = "cheeseBadgeChatKeepSession";
+  const BADGE_SESSION_CACHE_PREFIX = "cheeseBadgeChatSession:";
+  function createBadgeToast({ doc, classPrefix, findAnchor, onOpen, style = "inline" }) {
+    const p = classPrefix;
+    const view = doc.defaultView;
+    let root = null;
+    let track = null;
+    let entries = []; // 최신이 앞
+    let timer = 0;
+    let hovered = false;
+    let toastStyle = style === "block" ? "block" : "inline";
+    let maxHeight = 240;
+
+    function remove() {
+      view.clearTimeout(timer);
+      timer = 0;
+      hovered = false;
+      entries = [];
+      root?.remove();
+      root = null;
+      track = null;
+    }
+
+    function schedule() {
+      view.clearTimeout(timer);
+      timer = view.setTimeout(() => {
+        if (hovered) return schedule();
+        if (!root) return;
+        root.classList.add("is-leaving");
+        timer = view.setTimeout(remove, 220);
+      }, BADGE_TOAST_SHOW_MS);
+    }
+
+    function position(found) {
+      if (!root) return;
+      const host = found.host;
+      if (view.getComputedStyle(host).position === "static") host.style.position = "relative";
+      const hostRect = host.getBoundingClientRect();
+      const listRect = found.list.getBoundingClientRect();
+      root.style.top = `${Math.round(listRect.top - hostRect.top + 8)}px`;
+      maxHeight = Math.max(80, Math.round(listRect.height - 16));
+    }
+
+    function buildCard(message) {
+      const card = doc.createElement("button");
+      card.type = "button";
+      const role = message.role && ROLE_BADGES[message.role] ? message.role : "";
+      card.className = `${p}-toast${role ? ` is-role-${role}` : ""}`;
+      if (role === "partner" && MARK_VARIANTS.includes(message.markVariant)) card.classList.add(`is-mark-${message.markVariant}`);
+      const line = doc.createElement("span");
+      line.className = `${p}-toast-line`;
+      if (role && role !== "partner") {
+        const [alt, src] = ROLE_BADGES[role];
+        const image = doc.createElement("img");
+        image.src = src;
+        image.alt = alt;
+        image.width = 16;
+        image.height = 16;
+        line.append(image);
+      }
+      const name = doc.createElement("strong");
+      name.textContent = message.nickname || "알 수 없음";
+      const text = doc.createElement("span");
+      text.className = `${p}-toast-text`;
+      appendMessageParts(doc, text, message);
+      // 후원·구독·미션은 무엇인지 작은 꼬리표를 앞에 단다.
+      const kindLabel = { donation: "후원", subscription: "구독", mission: "미션" }[message.specialKind];
+      if (kindLabel) {
+        const tag = doc.createElement("span");
+        tag.className = `${p}-toast-kind`;
+        tag.textContent = kindLabel;
+        text.prepend(tag);
+      }
+      const more = doc.createElement("em");
+      more.hidden = true;
+      line.append(name);
+      card.append(line, text, more);
+      card.setAttribute("aria-label", `${name.textContent}: ${text.textContent} — 눌러서 배지 채팅 모아보기`);
+      card.addEventListener("click", (event) => {
+        event.stopPropagation();
+        remove();
+        onOpen?.();
+      });
+      return card;
+    }
+
+    // 접힘: 맨 앞 카드 뒤로 최대 두 장을 살짝 내려 겹친다(뒤 카드는 앞 카드 높이로 맞추고 내용은 숨김).
+    // 펼침(마우스를 올림): 모두 세로로 늘어놓고, 채팅 목록 높이를 넘으면 스크롤한다.
+    function layout() {
+      if (!root || !track) return;
+      const cards = entries.map((entry) => entry.card);
+      const expanded = hovered && cards.length > 1;
+      root.classList.toggle("is-block", toastStyle === "block");
+      root.classList.toggle("is-expanded", expanded);
+      cards.forEach((card) => {
+        card.classList.toggle("is-block", toastStyle === "block");
+        card.style.height = "";
+      });
+      const heights = cards.map((card) => card.offsetHeight);
+      if (expanded) {
+        let used = 0;
+        cards.forEach((card, index) => {
+          card.style.transform = `translateY(${used}px)`;
+          card.style.opacity = "1";
+          card.style.visibility = "";
+          card.style.zIndex = String(cards.length - index);
+          card.classList.remove("is-behind");
+          used += heights[index] + BADGE_TOAST_GAP_PX;
+        });
+        const content = Math.max(0, used - BADGE_TOAST_GAP_PX);
+        track.style.height = `${content}px`;
+        root.style.height = `${Math.min(content, maxHeight)}px`;
+        root.classList.toggle("is-scroll", content > maxHeight);
+      } else {
+        const front = heights[0] || 0;
+        cards.forEach((card, index) => {
+          const depth = Math.min(index, 3);
+          card.style.transform = `translateY(${depth * BADGE_TOAST_PEEK_PX}px) scale(${1 - depth * 0.04})`;
+          card.style.opacity = index > 2 ? "0" : String(1 - index * 0.2);
+          card.style.visibility = index > 2 ? "hidden" : "";
+          card.style.zIndex = String(cards.length - index);
+          card.style.height = index > 0 ? `${front}px` : "";
+          card.classList.toggle("is-behind", index > 0);
+        });
+        const height = front + Math.min(cards.length - 1, 2) * BADGE_TOAST_PEEK_PX;
+        track.style.height = `${height}px`;
+        root.style.height = `${height}px`;
+        root.classList.remove("is-scroll");
+        root.scrollTop = 0;
+      }
+      cards.forEach((card, index) => {
+        const more = card.querySelector("em");
+        if (!more) return;
+        const extra = index === 0 && !expanded ? cards.length - 1 : 0;
+        more.hidden = extra <= 0;
+        more.textContent = extra > 0 ? `외 ${extra}개` : "";
+      });
+    }
+
+    function ensureRoot(found) {
+      if (root?.isConnected && root.parentElement === found.host) return;
+      remove();
+      root = doc.createElement("div");
+      root.className = `${p}-toast-stack`;
+      root.setAttribute("role", "status");
+      root.setAttribute("aria-label", "새 배지 채팅");
+      track = doc.createElement("div");
+      track.className = `${p}-toast-track`;
+      root.append(track);
+      root.addEventListener("pointerenter", () => {
+        hovered = true;
+        layout();
+      });
+      root.addEventListener("pointerleave", () => {
+        hovered = false;
+        layout();
+        schedule();
+      });
+      found.host.append(root);
+    }
+
+    function show(message) {
+      const found = findAnchor?.();
+      if (!found?.host || !found?.list) return;
+      ensureRoot(found);
+      root.classList.remove("is-leaving");
+      const card = buildCard(message);
+      track.prepend(card);
+      entries.unshift({ message, card });
+      while (entries.length > BADGE_TOAST_MAX) entries.pop().card.remove();
+      position(found);
+      layout();
+      schedule();
+    }
+
+    function setStyle(next) {
+      const value = next === "block" ? "block" : "inline";
+      if (value === toastStyle) return;
+      toastStyle = value;
+      layout();
+    }
+
+    return {
+      show,
+      hide: remove,
+      dispose: remove,
+      setStyle,
+      get element() {
+        return root;
+      },
+      get count() {
+        return entries.length;
+      },
+    };
+  }
+
+  // 패널·패널 도구·토스트 모양. 라이브 채팅 프레임(classPrefix cheese-mv-badge-chat)과 멀티뷰 다시보기
+  // (mv-badge-chat)가 같이 쓴다. 팝업 기본 모양 위에 '붙은 패널'일 때만 덮어쓴다.
+  function badgeDockCss(p) {
+    return (
+      `.${p}-popover.${p}-docked { position:relative !important; left:auto !important; top:auto !important;` +
+      `width:auto !important; max-height:none !important; min-height:0 !important; flex:none !important;` +
+      `height:var(--cheese-badge-dock-height, 220px) !important; border-radius:0 !important; box-shadow:none !important;` +
+      `border-left:0 !important; border-right:0 !important; animation:none !important; transform:none !important;` +
+      `z-index:auto !important;}` +
+      `.${p}-popover.${p}-docked.is-dock-top { border-top:0 !important;}` +
+      `.${p}-popover.${p}-docked.is-dock-bottom { border-bottom:0 !important;}` +
+      `.${p}-popover.${p}-docked.is-dock-animating { transition:height .28s cubic-bezier(.16,1,.3,1),opacity .2s ease;}` +
+      `.${p}-popover.${p}-docked.is-collapsed { height:0 !important; opacity:0; border-width:0 !important; pointer-events:none;}` +
+      `.${p}-popover.${p}-docked.is-dock-bottom .${p}-resize { order:-1;}` +
+      `.${p}-popover.${p}-docked.is-dock-bottom .${p}-resize::after { margin:4px auto 0;}` +
+      // 머리줄 아이콘 말풍선(createHeadTooltip): 치지직 버튼 말풍선과 같은 바탕·크기.
+      `.${p}-tip { animation:${p}-tip-in .12s ease-out; background:#2e3033; border-radius:6px;` +
+      `box-shadow:0 2px 8px rgba(0,0,0,.24); box-sizing:border-box; color:#fff; font-size:12px; font-weight:500;` +
+      `left:0; letter-spacing:0; line-height:16px; max-width:min(260px,calc(100vw - 8px)); overflow:hidden; padding:5px 8px;` +
+      `pointer-events:none; position:fixed; text-overflow:ellipsis; top:0; white-space:nowrap; z-index:2147483000;}` +
+      `@keyframes ${p}-tip-in { from { opacity:0; transform:translateY(2px);} to { opacity:1; transform:none;}}` +
+      `.${p}-tip.is-below { animation-name:${p}-tip-in-below;}` +
+      `@keyframes ${p}-tip-in-below { from { opacity:0; transform:translateY(-2px);} to { opacity:1; transform:none;}}` +
+      `@media (prefers-reduced-motion:reduce) { .${p}-tip { animation:none;}}` +
+      `.${p}-dock-tools { align-items:center; display:inline-flex; flex:none; gap:4px; position:relative;}` +
+      `.${p}-dock-tools [hidden] { display:none !important;}` +
+      `.${p}-dock-button { align-items:center; background:transparent; border:0; border-radius:5px; color:#9aa1a9;` +
+      `cursor:pointer; display:inline-flex; height:26px; justify-content:center; padding:0; width:26px;}` +
+      `.${p}-dock-button:hover, .${p}-dock-button[aria-expanded="true"] { background:rgba(139,108,232,.2); color:#e8eaed;}` +
+      `.${p}-dock-fold.is-down svg { transform:rotate(180deg);}` +
+      `.${p}-dock-seg { border-radius:7px; display:inline-flex; overflow:hidden; background:rgba(127,127,127,.14);}` +
+      `.${p}-dock-seg button { background:transparent; border:0; color:inherit; cursor:pointer; font:inherit;` +
+      `font-size:11px; font-weight:600; height:26px; opacity:.65; padding:0 8px;}` +
+      `.${p}-dock-seg button[aria-pressed="true"] { background:rgba(0,255,163,.18); color:#00c98a; opacity:1;}` +
+      `html.theme_dark .${p}-dock-seg button[aria-pressed="true"], html[data-theme="dark"] .${p}-dock-seg button[aria-pressed="true"]` +
+      ` { color:#00ffa3;}` +
+      `.${p}-dock-menu { background:#2a2c31; border:1px solid rgba(255,255,255,.12); border-radius:9px;` +
+      `box-shadow:0 8px 20px rgba(0,0,0,.45); display:flex; flex-direction:column; padding:4px; position:absolute;` +
+      `right:0; top:calc(100% + 4px); width:max-content; z-index:5;}` +
+      `.${p}-dock-menu button { background:transparent; border:0; border-radius:6px; color:#fff; cursor:pointer;` +
+      `font:inherit; font-size:12px; padding:7px 10px; text-align:left;}` +
+      `.${p}-dock-menu button:hover { background:rgba(0,255,163,.14); color:#00ffa3;}` +
+      // 토스트 묶음: 채팅 목록 위쪽에 뜬다. 카드는 묶음 안에서 겹치거나(접힘) 늘어선다(펼침, layout()).
+      `.${p}-toast-stack { left:10px; overscroll-behavior:contain; position:absolute; right:10px; z-index:1000;` +
+      `transition:height .22s cubic-bezier(.16,1,.3,1),opacity .2s ease;}` +
+      `.${p}-toast-stack.is-scroll { overflow-x:hidden; overflow-y:auto; scrollbar-width:thin;}` +
+      `.${p}-toast-stack.is-leaving { opacity:0; transform:translateY(-4px); transition:opacity .2s ease,transform .2s ease;}` +
+      `.${p}-toast-track { position:relative;}` +
+      `.${p}-toast { align-items:center; background:rgba(31,33,37,.96); border:1px solid rgba(255,255,255,.16); border-radius:10px;` +
+      `box-shadow:0 8px 20px rgba(0,0,0,.4); box-sizing:border-box; color:#fff; cursor:pointer; display:flex;` +
+      `font:12px/1.4 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; gap:6px;` +
+      `left:0; margin:0; overflow:hidden; padding:7px 10px; position:absolute; right:0; text-align:left; top:0;` +
+      `transform-origin:50% 0; transition:transform .22s cubic-bezier(.16,1,.3,1),opacity .22s ease,height .22s ease; width:100%;}` +
+      `.${p}-toast:first-child { animation:${p}-toast-in .22s cubic-bezier(.16,1,.3,1);}` +
+      `.${p}-toast-stack.is-scroll .${p}-toast { box-shadow:none;}` +
+      `.${p}-toast.is-behind > * { opacity:0;}` +
+      `.${p}-toast-line { align-items:center; display:inline-flex; flex:0 1 auto; gap:6px; max-width:45%; min-width:0;}` +
+      `.${p}-toast img { flex:none; height:16px; width:16px;}` +
+      `.${p}-toast strong { font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
+      `.${p}-toast-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
+      `.${p}-toast em { color:rgba(255,255,255,.55); flex:none; font-style:normal; font-size:11px;}` +
+      `.${p}-toast-text img.is-emote { display:inline-block; height:18px; margin:0 1px; vertical-align:-4px; width:auto;}` +
+      `.${p}-toast-kind { border:1px solid currentColor; border-radius:4px; display:inline-block; font-size:10px; font-weight:700;` +
+      `line-height:14px; margin-right:5px; opacity:.75; padding:0 4px; vertical-align:1px;}` +
+      `.${p}-toast em[hidden] { display:none;}` +
+      // 블록: 닉네임 줄 아래에 채팅(접힘 두 줄, 펼침 세 줄까지).
+      `.${p}-toast.is-block { align-items:start; column-gap:6px; display:grid; grid-template-columns:minmax(0,1fr) auto;` +
+      `padding:8px 10px; row-gap:3px;}` +
+      `.${p}-toast.is-block .${p}-toast-line { grid-column:1; grid-row:1; max-width:100%;}` +
+      `.${p}-toast.is-block em { align-self:center; grid-column:2; grid-row:1;}` +
+      `.${p}-toast.is-block .${p}-toast-text { -webkit-box-orient:vertical; -webkit-line-clamp:2; display:-webkit-box;` +
+      `grid-column:1 / -1; grid-row:2; white-space:normal; word-break:break-word;}` +
+      `.${p}-toast-stack.is-expanded .${p}-toast.is-block .${p}-toast-text { -webkit-line-clamp:3;}` +
+      `.${p}-toast.is-role-streamer { border-color:rgba(255,166,84,.6);} .${p}-toast.is-role-streamer strong { color:#ffa654;}` +
+      `.${p}-toast.is-role-manager { border-color:rgba(110,177,255,.6);} .${p}-toast.is-role-manager strong { color:#78beff;}` +
+      `.${p}-toast.is-role-operator { border-color:rgba(0,215,168,.6);} .${p}-toast.is-role-operator strong { color:#00d7a8;}` +
+      `.${p}-toast.is-role-partner { border-color:rgba(74,222,128,.55);} .${p}-toast.is-role-partner strong { color:#4ade80;}` +
+      `.${p}-toast.is-mark-challenger { border-color:rgba(245,158,11,.6);} .${p}-toast.is-mark-challenger strong { color:#fbbf24;}` +
+      `.${p}-toast.is-mark-official { border-color:rgba(59,130,246,.6);} .${p}-toast.is-mark-official strong { color:#60a5fa;}` +
+      `@keyframes ${p}-toast-in { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; }}` +
+      `@media (prefers-reduced-motion:reduce) { .${p}-toast, .${p}-toast-stack { animation:none; transition:none;} .${p}-popover.${p}-docked.is-dock-animating { transition:none;}}`
+    );
+  }
+
   function rowMessage(row) {
     const identity = row.querySelector(
       'button[class*="_nickname_"], button[class*="_profile_button_"], button[class*="_name_"]',
@@ -655,6 +2174,22 @@
       text = textWithoutDecorations(messageContainer);
     if (!text && !messageContainer)
       text = textWithoutDecorations(row);
+    // 글과 이모티콘을 차례대로. 치지직은 이모티콘을 채팅 글(_text_) 안 <button><img> 로 그린다(2026-11 실측).
+    const parts = [];
+    const walk = (node) => {
+      if (node.nodeType === 3) {
+        if (node.textContent) parts.push({ t: node.textContent });
+        return;
+      }
+      if (node.nodeType !== 1 || node.matches?.(excludedTextSelector)) return;
+      if (node.tagName === "IMG") {
+        const src = node.currentSrc || node.src || "";
+        if (/^https:\/\//i.test(src)) parts.push({ e: src, a: node.alt || "" });
+        return;
+      }
+      node.childNodes.forEach(walk);
+    };
+    if (content) content.childNodes.forEach(walk);
     const badges = [];
     identity?.querySelectorAll("img").forEach((image) => {
       const src = image.currentSrc || image.src || "";
@@ -676,8 +2211,13 @@
       row.querySelector?.(`[${ACHIEVEMENT_ID_ATTR}]`)?.getAttribute(ACHIEVEMENT_ID_ATTR) ||
       "";
     // 업적 배지는 하나만(치지직·배지 모아 챗: 활성화된 것 중 첫 번째). 메시지 데이터의
-    // 배지 ID(첫 번째)를 우선하고, 없을 때만 채팅창 이미지에서 찾은 첫 번째를 쓴다.
-    const achievement = achievementBadgeFromId(achievementId) || achievementBadges[0] || null;
+    // 배지 ID(첫 번째)를 우선하고, 그다음 치지직이 닉네임 뒤에 그린 배지, 마지막으로 채팅창 이미지에서
+    // 찾은 첫 번째를 쓴다.
+    const achievement =
+      achievementBadgeFromId(achievementId) ||
+      drawnAchievementBadge(nicknameNode || identity) ||
+      achievementBadges[0] ||
+      null;
     const achievementCanonical = achievement ? canonicalBadgeUrl(achievement.src) : "";
     const mappedUrls = new Set(
       achievementBadges.map((badge) => canonicalBadgeUrl(badge.src)),
@@ -707,27 +2247,70 @@
       row.querySelector("time") ||
       row.querySelector("[data-chat-epoch-ms]");
     const special = isSpecialMessageRow(row);
+    // 후원·구독·미션: 치지직 채팅 카드를 그대로 떠 둔다(배지 모아 챗 originalChatHtml). 카드에는 닉네임 버튼이 없어
+    // 닉네임은 카드 머리(_nickname_ 안 _text_), 글은 카드 본문(p._text_)에서 읽는다.
+    const specialKind = specialKindOf(row);
+    let originalHtml = "";
+    let cardNickname = "";
+    let cardText = "";
+    if (specialKind) {
+      const clone = row.cloneNode(true);
+      // 우리 표식·하이라이트 속성은 사본에서 뺀다(모아보기 안에서 다시 칠해지지 않게).
+      [clone, ...clone.querySelectorAll("*")].forEach((element) => {
+        Array.from(element.attributes).forEach((attribute) => {
+          if (/^data-cheese/i.test(attribute.name)) element.removeAttribute(attribute.name);
+        });
+      });
+      originalHtml = clone.outerHTML;
+      if (!identity) {
+        cardNickname = String(row.querySelector('[class*="_nickname_"] [class*="_text_"]')?.textContent || "").trim();
+        cardText = String(row.querySelector('p[class*="_text_"]')?.textContent || "").trim();
+      }
+    }
     return normalizeCapturedMessage({
       role: "partner",
-      nickname,
-      text,
+      nickname: nickname || cardNickname,
+      text: specialKind && cardText ? cardText : text,
       badges,
       timeText: timeNode?.textContent || "",
       nicknameColor: getColor(nicknameNode),
       messageColor: getColor(content),
-      special,
+      special: special || Boolean(specialKind),
+      markVariant: markVariantOf(row),
+      parts,
+      originalHtml,
+      specialKind,
     });
   }
 
-  function createRoleHighlighter(win) {
+  // options(라이브·다시보기 본 페이지에서 쓸 때):
+  // - rootSelector: 채팅창 뿌리(기본 멀티뷰·채팅 전용 창의 aside#aside-chatting)
+  // - vod: 다시보기 채팅(되감으면 그 뒤 채팅을 빼고, 같은 채팅이 다시 그려져도 한 번만 모은다)
+  // - pillPlacement: "heading"(제목 왼쪽에 띄움) | "buttons"(다시보기 머리줄 버튼 묶음 맨 앞)
+  // - dockStorageKey: 패널 위치·높이·고정 기억 키
+  function createRoleHighlighter(win, options = {}) {
     const document = win.document;
+    const ROOT_SELECTOR = options.rootSelector || "aside#aside-chatting";
+    const IS_VOD = options.vod === true;
+    const PILL_PLACEMENT = options.pillPlacement === "buttons" ? "buttons" : "heading";
+    const DOCK_STORAGE_KEY = options.dockStorageKey || "cheeseMultiviewBadgeChatPanel";
+    const TOAST_STORAGE_KEY = "cheeseBadgeChatToast";
+    const EMPTY_TEXT_STORAGE_KEY = "cheeseBadgeChatHideEmptyText";
+    // 모아보기 전용 창(/live/<id>/chat?cheeseBadgeOnly=1): 채팅을 가리고 모아보기만 창 가득 펼친다.
+    const WINDOW_MODE = options.windowMode === true;
+    // '별도 창으로 열기'는 라이브(채널이 있는 채팅)에서만(배지 모아 챗과 같다).
+    const ALLOW_DETACH = !IS_VOD && !WINDOW_MODE && options.allowDetach !== false;
     const rowSelector =
       '[class*="live_chatting_list_item"], [class*="vod_chatting_item"], [class*="_item_"]';
     // 항목은 메시지(_chatting_message_)에서 가장 가까운 _item_ 조상으로 정한다.
     // 닉네임 버튼 안쪽에도 _item_ 이 붙은 요소가 있어 거기서 closest 하면 엉뚱한
     // 요소에 하이라이트가 걸린다(원본의 isNewChatItem 과 같은 기준).
+    // 후원·구독·미션은 메시지(_chatting_message_)가 없는 카드라 카드 표식으로 줄을 찾는다.
     const messageSelector =
-      '[class*="_chatting_message_"], [class*="chatting_message_container"]';
+      '[class*="_chatting_message_"], [class*="chatting_message_container"], ' +
+      '[class*="_is_donation_"], [class*="_is_subscription_"], [class*="_is_mission_"]';
+    // 모으지 않는 채팅 줄 사본: 우리 패널 안 카드, 다른 확장이 채팅창 안에 복사해 둔 줄.
+    const OTHER_COPY_SELECTOR = ".cheese-mv-badge-chat-popover, #tbc-clone__chzzkui";
     let aside = null;
     let listObserver = null;
     let parentObserver = null;
@@ -759,8 +2342,17 @@
     let nextMessageSequence = 0;
     let popoverHeight = 320;
     let resizeStart = null;
+    let dock = null;
+    let dockTools = null;
+    let headFitter = null;
+    let headTooltip = null;
+    let viewModeToggle = null;
+    let detachButton = null;
+    let toast = null;
+    let dockState = null; // 저장값(읽기 전 null)
+    let initialFlushDone = false; // 채팅창을 처음 붙일 때 이미 있던 채팅은 토스트로 알리지 않는다
+    let suppressToastUntil = 0;
     let storageChangeListener = null;
-    let badgeSettingsRevision = 0;
     const badgeSettings = {
       hidePillButton: false,
       hideEmptyButton: false,
@@ -773,8 +2365,113 @@
       compactPill: false,
       // 한줄보기(inline) | 블록보기(block). 배지 모아 챗의 보기 방식과 같다.
       displayStyle: "inline",
+      toast: false, // 새 배지 채팅 토스트(모아보기가 닫혀 있을 때)
+      toastStyle: "inline", // 토스트 모양: 한줄(inline) | 블록(block)
+      keepSession: true, // 같은 탭에서 SPA 이동·새로고침해도 이 채널에서 모은 채팅 유지(sessionStorage)
+      hideEmptyText: false, // '배지 채팅 없음' 문구 숨기기
     };
+    // 모아보기에서 뺄 사람(채팅봇·직접 고른 닉네임).
+    const senderFilter = createSenderFilter();
+    let badgeSettingsLoaded = false;
+
+    // ── 세션 캐시: 같은 탭에서 SPA 이동·새로고침해도 이 채널에서 모은 채팅을 다시 보여 준다 ──
+    // 탭의 sessionStorage 에 채널별로 둔다(탭을 닫으면 지워진다). 라이브만(다시보기는 되감으면 그 뒤 채팅을 빼는
+    // 방식이라 쓰지 않는다). 모아보기 전용 창은 여는 쪽이 넘긴 것으로 시작한다.
+    const SESSION_CACHE_MAX_CHARS = 1500000;
+    let sessionCacheTimer = 0;
+    let sessionRestoredKey = "";
+    // 복원한 채팅의 서명. 채팅창에 붙을 때 이미 떠 있던 같은 채팅을 다시 넣지 않는다(첫 묶음에서만).
+    let restoredSignatures = null;
+    function sessionCacheKey() {
+      if (IS_VOD || WINDOW_MODE) return "";
+      const channelId = detachChannelId();
+      return channelId ? BADGE_SESSION_CACHE_PREFIX + channelId : "";
+    }
+    function clearSessionCache() {
+      win.clearTimeout(sessionCacheTimer);
+      sessionCacheTimer = 0;
+      const key = sessionCacheKey();
+      try {
+        if (key) win.sessionStorage.removeItem(key);
+      } catch {}
+    }
+    // ⚠ 이 채널 캐시를 먼저 되살린 뒤에만 쓴다. 예전에는 새로고침 직후 채팅창이 처음 붙을 때 '떠나는 채널 저장'이
+    //   빈 목록으로 캐시를 덮어써(실측: 0.69초에 12개 → 0개), 새로고침하면 모아 둔 채팅이 사라졌다. SPA 이동 때는
+    //   주소가 이미 새 채널이라 떠나는 채널 키(sessionRestoredKey)를 넘겨받는다.
+    function saveSessionCache(key = sessionCacheKey()) {
+      win.clearTimeout(sessionCacheTimer);
+      sessionCacheTimer = 0;
+      if (!key || key !== sessionRestoredKey || !badgeSettings.keepSession || !badgeSettingsLoaded) return;
+      const items = roleMessages.map((message) => ({
+        ...normalizeCapturedMessage(message),
+        role: message.role,
+        roles: message.roles,
+        timeText: message.timeText,
+        capturedAt: message.capturedAt,
+        ...(Number.isFinite(message.msgMs) ? { msgMs: message.msgMs } : {}),
+      })).filter((item) => item.nickname || item.text);
+      let raw = JSON.stringify({ at: Date.now(), items });
+      // 너무 크면(후원 카드 사본 등) 오래된 것부터 카드 사본을 빼고, 그래도 크면 오래된 채팅을 뺀다.
+      for (let index = 0; raw.length > SESSION_CACHE_MAX_CHARS && index < items.length; index += 1) {
+        if (items[index].originalHtml) {
+          delete items[index].originalHtml;
+          raw = JSON.stringify({ at: Date.now(), items });
+        }
+      }
+      while (raw.length > SESSION_CACHE_MAX_CHARS && items.length) {
+        items.shift();
+        raw = JSON.stringify({ at: Date.now(), items });
+      }
+      try {
+        win.sessionStorage.setItem(key, raw);
+      } catch {}
+    }
+    function scheduleSessionCache() {
+      if (sessionCacheTimer || !badgeSettings.keepSession) return;
+      sessionCacheTimer = win.setTimeout(saveSessionCache, 800);
+    }
+    function restoreSessionCache() {
+      const key = sessionCacheKey();
+      if (!key || !aside || !badgeSettings.keepSession || !badgeSettingsLoaded || sessionRestoredKey === key) return;
+      sessionRestoredKey = key;
+      let items = [];
+      try {
+        const data = JSON.parse(win.sessionStorage.getItem(key) || "null");
+        items = Array.isArray(data?.items) ? data.items : [];
+      } catch {}
+      if (!items.length) return;
+      const restored = [];
+      for (const item of items.slice(-150)) {
+        const message = normalizeCapturedMessage(item);
+        if (!message || senderFilter.excludes(message)) continue;
+        const roles = Array.isArray(item.roles) ? item.roles.filter((role) => ROLE_SET.has(role)) : [];
+        restored.push({
+          ...message,
+          role: ROLE_SET.has(item.role) ? item.role : message.role,
+          roles: roles.length ? roles : [message.role],
+          timeText: typeof item.timeText === "string" ? item.timeText.slice(0, 24) : "",
+          capturedAt: Number.isFinite(Number(item.capturedAt)) ? Number(item.capturedAt) : undefined,
+          ...(Number.isFinite(Number(item.msgMs)) && Number(item.msgMs) > 0 ? { msgMs: Number(item.msgMs) } : {}),
+          playTime: null,
+        });
+      }
+      if (!restored.length) return;
+      const signatures = new Set(restored.map(capturedMessageSignature));
+      // 복원보다 먼저 모인 채팅(채팅창에 떠 있던 것) 가운데 복원본과 같은 것은 뺀다.
+      const fresh = roleMessages.filter((message) => !signatures.has(capturedMessageSignature(message)));
+      roleMessages = [...restored, ...fresh].slice(-150);
+      roleMessages.forEach((message) => {
+        message.sequence = ++nextMessageSequence;
+      });
+      // 복원한 것은 읽은 것으로 친다(새로 온 것만 알림 버튼에 센다).
+      lastSeenSequence = nextMessageSequence - fresh.length;
+      if (!initialFlushDone) restoredSignatures = signatures;
+      updatePopoverCount();
+      if (popoverList) renderPopoverMessages(true);
+    }
     const BADGE_SETTING_KEYS = [
+      TOAST_STORAGE_KEY,
+      EMPTY_TEXT_STORAGE_KEY,
       "cheeseMultiviewBadgeChatButton",
       "cheeseMultiviewBadgeChatHideEmptyButton",
       "cheeseMultiviewBadgeChatHidePopupBackground",
@@ -786,9 +2483,34 @@
       "cheeseMultiviewBadgeChatCompactPill",
       "cheeseMultiviewBadgeChatHidePillButton",
       "cheeseMultiviewBadgeChatDisplayStyle",
+      BADGE_TOAST_STYLE_KEY,
+      BADGE_KEEP_SESSION_KEY,
+      ...BADGE_EXCLUDE_KEYS,
     ];
 
     function applyBadgeSettings(values = {}) {
+      if (Object.hasOwn(values, TOAST_STORAGE_KEY))
+        badgeSettings.toast = values[TOAST_STORAGE_KEY] === true;
+      if (Object.hasOwn(values, BADGE_TOAST_STYLE_KEY)) {
+        badgeSettings.toastStyle = values[BADGE_TOAST_STYLE_KEY] === "block" ? "block" : "inline";
+        toast?.setStyle(badgeSettings.toastStyle);
+      }
+      // 뺄 사람이 바뀌면 이미 모은 채팅에서도 뺀다(다시 넣는 것은 새로 오는 채팅부터).
+      if (senderFilter.apply(values)) pruneExcludedMessages();
+      if (Object.hasOwn(values, BADGE_KEEP_SESSION_KEY)) {
+        badgeSettings.keepSession = values[BADGE_KEEP_SESSION_KEY] !== false;
+        if (!badgeSettings.keepSession) clearSessionCache();
+      }
+      // 처음 설정을 읽은 뒤에 복원한다(끈 사람에게 되살리지 않게).
+      if (!badgeSettingsLoaded) {
+        badgeSettingsLoaded = true;
+        restoreSessionCache();
+      } else if (badgeSettings.keepSession && Object.hasOwn(values, BADGE_KEEP_SESSION_KEY)) {
+        // 도중에 켰으면 지금부터 이 채널 캐시에 쓴다(빈 캐시를 되살리며 이 채널 키를 정한다).
+        restoreSessionCache();
+      }
+      if (Object.hasOwn(values, EMPTY_TEXT_STORAGE_KEY))
+        badgeSettings.hideEmptyText = values[EMPTY_TEXT_STORAGE_KEY] === true;
       if (Object.hasOwn(values, "cheeseMultiviewBadgeChatDisplayStyle"))
         badgeSettings.displayStyle =
           values.cheeseMultiviewBadgeChatDisplayStyle === "block" ? "block" : "inline";
@@ -823,11 +2545,23 @@
         badgeSettings.compactPill =
           values.cheeseMultiviewBadgeChatCompactPill === true;
       if (badgeSettings.hidePillButton) badgeSettings.keepPopupOpen = false;
+      // 알림 버튼을 끄는 순간에만 열린 팝업을 닫는다. ⚠ 다시 그릴 때마다 닫으면 버튼을 꺼 둔 채
+      //   토스트로 연 팝업이 새 채팅이 올 때 바로 닫혔다.
+      const pillTurnedOff =
+        badgeSettings.hidePillButton &&
+        (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePillButton") ||
+          Object.hasOwn(values, "cheeseMultiviewBadgeChatButton"));
+      if (pillTurnedOff && popoverOpen) closePopover(true);
       updatePopoverCount();
       updatePopoverSettings();
-      if (popoverOpen) renderPopoverMessages();
-      else if (badgeSettings.keepPopupOpen && roleMessages.length)
+      if (isViewing()) renderPopoverMessages();
+      else if (badgeSettings.keepPopupOpen && roleMessages.length && !dock?.isDocked())
         openPopover();
+    }
+
+    // 모아보기를 보고 있는가: 팝업이 열려 있거나 패널이 펼쳐져 있다.
+    function isViewing() {
+      return popoverOpen || dock?.isExpanded() === true;
     }
 
     function updatePopoverSettings() {
@@ -835,21 +2569,31 @@
         popoverTrigger.hidden =
           badgeSettings.hidePillButton ||
           (badgeSettings.hideEmptyButton && !hasUnreadMessages());
-      if (popoverClose) popoverClose.disabled = badgeSettings.keepPopupOpen;
+      if (popoverClose) popoverClose.disabled = badgeSettings.keepPopupOpen && !dock?.isDocked();
       if (popover)
         popover.classList.toggle("is-locked-open", badgeSettings.keepPopupOpen);
       popoverList?.classList.toggle("is-block", badgeSettings.displayStyle === "block");
-      if (badgeSettings.hidePillButton && popoverOpen) closePopover(true);
+      popoverList?.classList.toggle("is-inline", badgeSettings.displayStyle !== "block");
+      viewModeToggle?.set(badgeSettings.displayStyle);
+      syncEmptyState();
     }
 
     function triggerAttention() {
       if (
         !badgeSettings.pillGlowEnabled ||
         badgeSettings.keepPopupOpen ||
-        popoverOpen
+        isViewing()
       )
         return;
       pill?.attention();
+    }
+
+    // 모아보기가 닫혀 있을 때 새 배지 채팅을 토스트로 알린다. 채팅창이 낮으면(멀티뷰 좁은 칸) 띄우지 않는다.
+    function notifyToast(message) {
+      if (!badgeSettings.toast || isViewing() || !initialFlushDone) return;
+      if (Date.now() < suppressToastUntil) return;
+      if (!dock?.available()) return;
+      toast?.show(message);
     }
 
     function hasUnreadMessages() {
@@ -973,7 +2717,8 @@
       `.cheese-mv-badge-chat-badges img { display:block; height:16px; object-fit:contain; width:16px;}` +
       `.cheese-mv-badge-chat-label { max-width:min(180px,30vw); overflow:hidden; text-overflow:ellipsis;` +
       `align-items:center; display:inline-flex; gap:2px; min-width:0;}` +
-      `.cheese-mv-badge-chat-name { height:20px; line-height:22px; min-width:0; overflow:hidden;` +
+      // 줄 높이를 칸 높이와 같게 둔다(22px 이면 글자가 배지보다 약 0.6px 아래로 내려갔다).
+      `.cheese-mv-badge-chat-name { height:20px; line-height:20px; min-width:0; overflow:hidden;` +
       `text-overflow:ellipsis; white-space:nowrap;}` +
       `.cheese-mv-badge-chat-partner-mark { display:block; flex:none; height:14px; object-fit:contain; width:14px;}` +
       `.cheese-mv-badge-chat-trigger.has-unseen:not(.is-compact) .cheese-mv-badge-chat-count {` +
@@ -1074,11 +2819,33 @@
       `html[data-theme="light"] .cheese-mv-badge-chat-close { color:#626b78;}` +
       `html[data-theme="light"] .cheese-mv-badge-chat-row.is-badge-streamer:not(.is-special) {` +
       `background:linear-gradient(90deg,rgba(255,166,84,.14),rgba(255,166,84,.035)); border-color:rgba(255,166,84,.44);}` +
-      `html[data-theme="light"] .cheese-mv-badge-chat-row.is-badge-partner:not(.is-special) strong { color:#15803d;}`;
+      `html[data-theme="light"] .cheese-mv-badge-chat-row.is-badge-partner:not(.is-special) strong { color:#15803d;}` +
+      // 다시보기 머리줄: 제목이 왼쪽에 있어 버튼 묶음 맨 앞에 붙인다(띄우지 않는다).
+      `.cheese-mv-badge-chat-anchor.is-inline { position:static; transform:none; margin-right:4px; flex:0 1 auto; min-width:0;}` +
+      `.cheese-mv-badge-chat-anchor.is-inline .cheese-mv-badge-chat-trigger { height:28px;}` +
+      `.cheese-mv-badge-chat-vod-head > h2 { flex-shrink:0 !important; white-space:nowrap !important;}` +
+      `.cheese-mv-badge-chat-vod-head > [class*="_buttons_"] { flex-shrink:1; min-width:0;}` +
+      `.cheese-mv-badge-chat-name { display:block;}` +
+      badgeDockCss("cheese-mv-badge-chat") +
+      badgeItemCss("cheese-mv-badge-chat") +
+      // 라이브·다시보기 본 페이지 라이트 테마(치지직은 다크에서만 html.theme_dark 를 붙인다).
+      `${BADGE_LIGHT_HTML} .cheese-mv-badge-chat-popover { background:#fff; border-color:rgba(186,197,220,.56); color:#202224;` +
+      `box-shadow:0 18px 30px rgba(0,0,0,.14);}` +
+      `${BADGE_LIGHT_HTML} .cheese-mv-badge-chat-popover-head { border-color:rgba(186,197,220,.56);}` +
+      `${BADGE_LIGHT_HTML} .cheese-mv-badge-chat-empty { color:#6d6e70;}` +
+      // 모아보기 전용 창: 치지직 채팅은 그대로 받되 가리고, 모아보기만 창 가득.
+      `html.cheese-badge-window body > :not(.cheese-mv-badge-chat-popover) { visibility:hidden !important;}` +
+      `html.cheese-badge-window .cheese-mv-badge-chat-popover { border:0 !important; border-radius:0 !important;` +
+      `height:100vh !important; inset:0 !important; max-height:none !important; visibility:visible !important;` +
+      `width:100vw !important; animation:none !important; transform:none !important;}` +
+      `html.cheese-badge-window .cheese-mv-badge-chat-resize { display:none !important;}`;
     (document.head || document.documentElement).appendChild(style);
 
     // 바닥 근처를 보던 중이거나 막 연 경우만 바닥에 붙인다. 위로 올려 읽는 중에는
     // 새 채팅이 와도 위치를 빼앗지 않는다(원본의 scrollListToBottom 과 같은 기준).
+    // 모아보기 카드 다시 쓰기: 메시지 → { key(내용·설정), el }. 메시지가 버려지면 같이 사라진다.
+    const badgeItemCache = new WeakMap();
+    const dateDividerCache = new Map(); // 날짜 → 구분선
     function renderPopoverMessages(pinToBottom = false) {
       if (!popoverList) return;
       const nearBottom =
@@ -1087,66 +2854,58 @@
           popoverList.clientHeight <
         24;
       const previousScrollTop = popoverList.scrollTop;
-      const fragment = document.createDocumentFragment();
-      roleMessages.forEach((message) => {
-        const row = document.createElement("article");
-        row.className = `cheese-mv-badge-chat-row is-badge-${message.role}`;
-        if (message.special) row.classList.add("is-special");
-        if (badgeSettings.hidePopupBackground && !message.special)
-          row.classList.add("is-message-bg-hidden");
-        if (badgeSettings.hidePopupBorder)
-          row.classList.add("is-message-border-hidden");
-        const inline = document.createElement("span");
-        inline.className = "cheese-mv-badge-chat-inline";
-        if (!badgeSettings.hidePopupTime && message.timeText) {
-          const time = document.createElement("time");
-          time.className = "cheese-mv-badge-chat-time";
-          time.textContent = message.timeText;
-          inline.append(time);
+      // ⚠ 예전에는 새 배지 채팅이 올 때마다 카드 150개를 모두 새로 만들었다(가짜 채팅창 초당 20줄·배지 10%
+      //   부하에서 이 함수만 3분에 2.1초). 내용·설정이 같은 카드는 다시 쓰고, DOM 은 빠진 것 빼기·새 것 넣기만 한다.
+      const settingsKey = [
+        badgeSettings.displayStyle, badgeSettings.hidePopupTime, badgeSettings.roleBadgesOnly,
+        badgeSettings.hidePopupBackground, badgeSettings.hidePopupBorder,
+      ].join("|");
+      const desired = [];
+      // 날짜 구분선: 모은 날짜가 바뀌는 곳에(세션 캐시로 지난 날 채팅이 남아 있을 수 있다). 첫 채팅이 오늘이 아니면
+      // 맨 위에도 단다. 모은 시각이 없는 채팅(전용 창으로 넘겨받은 것)은 건너뛴다.
+      let lastDay = dayKeyOf(Date.now());
+      roleMessages.forEach((message, index) => {
+        const day = Number.isFinite(message.capturedAt) ? dayKeyOf(message.capturedAt) : "";
+        if (day && day !== lastDay) {
+          let divider = dateDividerCache.get(day);
+          if (!divider) {
+            divider = createDateDivider(document, "cheese-mv-badge-chat", message.capturedAt);
+            dateDividerCache.set(day, divider);
+          }
+          desired.push(divider);
         }
-        const identity = document.createElement("span");
-        identity.className = "cheese-mv-badge-chat-identity";
-        const displayBadges = splitDisplayBadges(message);
-        const appendBadges = (position) => {
-          const badges = displayBadges[position].filter(
-            (badge) =>
-              !badgeSettings.roleBadgesOnly ||
-              ROLE_ORDER.includes(classifyBadgeRole([badge.src, badge.alt])),
-          );
-          if (!badges.length) return;
-          const group = document.createElement("span");
-          group.className = `cheese-mv-badge-chat-badge-group is-${position}`;
-          badges.forEach((badge) => {
-            const image = document.createElement("img");
-            image.src = badge.src;
-            // 배지 모아 챗처럼 닉네임 뒤쪽 마크는 장식 이미지로만 표시한다.
-            image.alt = position === "after" ? "" : badge.alt;
-            image.width = position === "after" ? 14 : 18;
-            image.height = position === "after" ? 14 : 18;
-            image.decoding = "async";
-            group.append(image);
-          });
-          identity.append(group);
-        };
-        appendBadges("before");
-        const nickname = document.createElement("strong");
-        nickname.textContent = message.nickname || "알 수 없음";
-        if (message.nicknameColor) nickname.style.color = message.nicknameColor;
-        identity.append(nickname);
-        appendBadges("after");
-        inline.append(identity);
-        if (message.text) {
-          const text = document.createElement("span");
-          text.className = "cheese-mv-badge-chat-message";
-          text.textContent = message.text;
-          if (message.messageColor) text.style.color = message.messageColor;
-          inline.append(text);
+        if (day) lastDay = day;
+        else if (index === 0) lastDay = dayKeyOf(Date.now());
+        const key = `${settingsKey}\u001e${capturedMessageSignature(message)}\u001e${capturedMessageMetadataKey(message)}`;
+        const cached = badgeItemCache.get(message);
+        if (cached?.key === key) {
+          desired.push(cached.el);
+          return;
         }
-        row.append(inline);
-        fragment.append(row);
+        const el = createBadgeItem(document, "cheese-mv-badge-chat", message, {
+          displayStyle: badgeSettings.displayStyle,
+          showTime: !badgeSettings.hidePopupTime,
+          roleBadgesOnly: badgeSettings.roleBadgesOnly,
+          hideBackground: badgeSettings.hidePopupBackground,
+          hideBorder: badgeSettings.hidePopupBorder,
+          onExclude: excludeSender,
+        });
+        badgeItemCache.set(message, { key, el });
+        desired.push(el);
       });
-      popoverList.replaceChildren(fragment);
-      if (popoverEmpty) popoverEmpty.hidden = roleMessages.length > 0;
+      const keep = new Set(desired);
+      for (const child of Array.from(popoverList.children)) {
+        if (!keep.has(child)) child.remove();
+      }
+      let cursor = popoverList.firstChild;
+      for (const node of desired) {
+        if (node === cursor) {
+          cursor = cursor.nextSibling;
+          continue;
+        }
+        popoverList.insertBefore(node, cursor);
+      }
+      syncEmptyState();
       if (pinToBottom || nearBottom) {
         popoverList.scrollTop = popoverList.scrollHeight;
         // 펼침 애니메이션·배지 이미지로 높이가 늦게 정해지는 경우를 한 번 더 맞춘다.
@@ -1158,30 +2917,107 @@
       }
     }
 
+    // 뺄 사람에 해당하는 채팅을 모은 목록에서 지운다. 지운 채팅을 돌려준다(되돌리기용).
+    function pruneExcludedMessages() {
+      const removed = roleMessages.filter((message) => senderFilter.excludes(message));
+      if (!removed.length) return removed;
+      roleMessages = roleMessages.filter((message) => !removed.includes(message));
+      scheduleSessionCache();
+      updatePopoverCount();
+      if (popoverList) renderPopoverMessages();
+      return removed;
+    }
+
+    // 카드의 '이 사람 빼기': 뺄 목록에 넣어 저장하고(다른 탭·멀티뷰도 같은 목록), 잠깐 되돌리기를 띄운다.
+    let undoBar = null;
+    let undoTimer = 0;
+    function hideUndo() {
+      win.clearTimeout(undoTimer);
+      undoTimer = 0;
+      undoBar?.remove();
+      undoBar = null;
+    }
+    function excludeSender(message) {
+      const name = excludedUserKey(message?.nickname).slice(0, 40);
+      if (!name || isTransparentSender(message)) return;
+      const before = senderFilter.users;
+      const key = name;
+      if (before.includes(key)) return;
+      const next = normalizeExcludedUsers([...before, name]);
+      senderFilter.apply({ [BADGE_EXCLUDED_USERS_KEY]: next });
+      const removed = pruneExcludedMessages();
+      try {
+        storage?.local?.set({ [BADGE_EXCLUDED_USERS_KEY]: next })?.catch?.(() => {});
+      } catch {}
+      if (!popover) return;
+      hideUndo();
+      undoBar = document.createElement("div");
+      undoBar.className = "cheese-mv-badge-chat-undo";
+      undoBar.setAttribute("role", "status");
+      const label = document.createElement("span");
+      label.textContent = `${name} 님을 모아보기에서 뺐습니다`;
+      const undo = document.createElement("button");
+      undo.type = "button";
+      undo.textContent = "되돌리기";
+      undo.addEventListener("click", (event) => {
+        event.stopPropagation();
+        hideUndo();
+        const restored = senderFilter.users.filter((user) => user !== key);
+        senderFilter.apply({ [BADGE_EXCLUDED_USERS_KEY]: restored });
+        roleMessages = [...roleMessages, ...removed].sort((a, b) => a.sequence - b.sequence);
+        scheduleSessionCache();
+        updatePopoverCount();
+        renderPopoverMessages();
+        try {
+          storage?.local?.set({ [BADGE_EXCLUDED_USERS_KEY]: restored })?.catch?.(() => {});
+        } catch {}
+      });
+      undoBar.append(label, undo);
+      popover.append(undoBar);
+      undoTimer = win.setTimeout(hideUndo, 6000);
+    }
+
+    // 비어 있으면 목록 칸을 접어 '배지 채팅 없음'이 팝업 가운데에 오게 한다(예전에는 목록 칸이 아래 절반을
+    // 차지해 문구가 위로 치우쳤다). 설정에서 문구를 숨길 수 있다.
+    function syncEmptyState() {
+      if (!popoverList) return;
+      const empty = roleMessages.length === 0;
+      popoverList.hidden = empty;
+      if (popoverEmpty) {
+        popoverEmpty.hidden = !empty;
+        popoverEmpty.textContent = badgeSettings.hideEmptyText ? "" : "배지 채팅 없음";
+      }
+    }
+
     function updatePopoverCount() {
       if (!pill) return;
       pill.render({
         actors: collectPillActors(
           roleMessages.filter((message) => message.sequence > lastSeenSequence),
         ),
-        compact: badgeSettings.compactPill,
+        compact: badgeSettings.compactPill || pillCompactForced,
         glow: badgeSettings.pillGlowEnabled,
       });
       updatePopoverSettings();
     }
 
     function positionPopover() {
-      if (!popoverOpen || !popoverTrigger || !popover) return;
-      const anchorRect = popoverTrigger.getBoundingClientRect();
+      if (!popoverOpen || !popoverTrigger || !popover || WINDOW_MODE) return;
+      // 알림 버튼을 꺼 두었으면(토스트로 연 경우) 채팅창 머리줄 아래에 띄운다.
+      const triggerRect = popoverTrigger.getBoundingClientRect();
+      const anchorRect = triggerRect.width
+        ? triggerRect
+        : popoverHeadingParent?.getBoundingClientRect() || triggerRect;
       const asideRect = aside?.getBoundingClientRect();
       const margin = 8;
-      const width = Math.max(
-        0,
-        Math.min(
-          asideRect?.width || win.innerWidth - margin * 2,
-          win.innerWidth - margin * 2,
-        ),
+      // 채팅창 폭 안에 둔다. 채팅창이 화면 왼쪽 끝에 붙어 있으면(왼쪽 배치) 예전에는 왼쪽 여백 8px 만큼
+      // 오른쪽으로 밀려 채팅창 밖으로 나갔다.
+      const columnLeft = Math.max(margin, asideRect?.left ?? margin);
+      const columnRight = Math.min(
+        win.innerWidth - margin,
+        asideRect ? asideRect.right : win.innerWidth - margin,
       );
+      const width = Math.max(0, columnRight - columnLeft);
       popover.style.width = `${width}px`;
       const maxHeight = Math.max(
         120,
@@ -1204,10 +3040,7 @@
         margin,
         win.innerWidth - panelRect.width - margin,
       );
-      const left = Math.min(
-        maxLeft,
-        Math.max(margin, asideRect?.left ?? anchorRect.left),
-      );
+      const left = Math.min(maxLeft, columnLeft);
       let top = anchorRect.bottom + 6;
       const above = top + panelRect.height > win.innerHeight - margin;
       if (above) top = anchorRect.top - panelRect.height - 6;
@@ -1221,6 +3054,7 @@
     }
 
     function closePopover(force = false) {
+      if (WINDOW_MODE && !force) return;
       if (
         !force &&
         badgeSettings.keepPopupOpen &&
@@ -1239,7 +3073,7 @@
     }
 
     function handleOutsidePointer(event) {
-      if (badgeSettings.keepPopupOpen) return;
+      if (badgeSettings.keepPopupOpen || WINDOW_MODE) return;
       if (
         !popoverAnchor?.contains(event.target) &&
         !popover?.contains(event.target)
@@ -1248,15 +3082,57 @@
     }
 
     function handlePopoverKeydown(event) {
-      if (badgeSettings.keepPopupOpen) return;
+      if (badgeSettings.keepPopupOpen || WINDOW_MODE) return;
       if (event.key === "Escape") {
         closePopover();
         popoverTrigger?.focus();
       }
     }
 
-    function openPopover() {
-      if (!popover || !popoverTrigger || badgeSettings.hidePillButton) return;
+    // 팝업(떠 있는 모양)을 끝내고 패널이 그 요소를 넘겨받는다. 애니메이션 타이머가 패널을 숨기지 않게 멈춘다.
+    function leavePopoverMode() {
+      popoverOpen = false;
+      popoverMotion?.dispose();
+      popover?.classList.remove("is-opening", "is-closing", "is-above");
+      popoverTrigger?.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", handleOutsidePointer, true);
+      document.removeEventListener("keydown", handlePopoverKeydown, true);
+      document.removeEventListener("scroll", positionPopover, true);
+      win.removeEventListener("resize", positionPopover);
+      dismissListenersAttached = false;
+    }
+
+    function handleDockChange() {
+      if (!dock) return;
+      dockState = dock.state;
+      if (dock.isDocked()) {
+        if (popoverOpen) leavePopoverMode();
+        popoverTrigger?.setAttribute("aria-expanded", String(dock.isExpanded()));
+        if (dock.isExpanded()) {
+          pill?.clearAttention();
+          toast?.hide();
+          lastSeenSequence = nextMessageSequence;
+          updatePopoverCount();
+          renderPopoverMessages(true);
+        }
+      } else if (!popoverOpen) {
+        popoverTrigger?.setAttribute("aria-expanded", "false");
+      }
+      if (popoverClose) {
+        const label = dock.isDocked() ? "패널 닫기(팝업으로 되돌리기)" : "배지 채팅 팝오버 닫기";
+        popoverClose.setAttribute("aria-label", label);
+        popoverClose.title = dock.isDocked() ? "패널 닫기" : "";
+      }
+      updatePopoverSettings();
+      dockTools?.sync();
+    }
+
+    function openPopover({ fromToast = false } = {}) {
+      if (!popover || !popoverTrigger || (badgeSettings.hidePillButton && !fromToast)) return;
+      if (dock?.isDocked()) {
+        dock.expand();
+        return;
+      }
       pill?.clearAttention();
       popoverOpen = true;
       lastSeenSequence = nextMessageSequence;
@@ -1275,12 +3151,25 @@
     }
 
     function removePopover() {
+      hideUndo();
+      dockTools?.dispose();
+      dockTools = null;
+      headFitter?.dispose();
+      headFitter = null;
+      headTooltip?.dispose();
+      headTooltip = null;
+      dock?.dispose();
+      dock = null;
+      toast?.dispose();
+      toast = null;
       closePopover(true);
       pill?.dispose();
       popoverMotion?.dispose();
       pill = null;
       popoverMotion = null;
-      popoverHeadingParent?.classList.remove("cheese-mv-badge-chat-heading");
+      headingResizeObserver?.disconnect();
+      headingResizeObserver = null;
+      popoverHeadingParent?.classList.remove("cheese-mv-badge-chat-heading", "cheese-mv-badge-chat-vod-head");
       popoverAnchor?.remove();
       popover?.remove();
       popoverAnchor = null;
@@ -1298,14 +3187,86 @@
       popoverResize = null;
     }
 
+    // 알림 버튼이 들어갈 자리. 라이브는 가운데 제목('채팅') 글자 왼쪽까지, 다시보기는 머리줄에서 제목·다른
+    // 버튼을 뺀 나머지다. 닉네임·'새 채팅 없음'이 다 들어가지 않으면 글자를 자르지 않고 간단히 표시(아이콘·개수)로
+    // 바꾼다. 다시 넓어지면(필요한 폭이 생기면) 되돌린다.
+    let pillCompactForced = false;
+    let pillNeedWidth = 0;
+    let fittingPill = false;
+    // 채팅창 폭은 창 크기와 따로 바뀐다(채팅창 넓이 조절·접기). 머리줄 크기가 바뀌면 다시 맞춘다.
+    let headingResizeObserver = null;
+    let headingResizeFrame = 0;
+    function pillRoom() {
+      if (popoverAnchor.classList.contains("is-inline")) {
+        const group = popoverAnchor.parentElement;
+        const head = popoverHeadingParent.getBoundingClientRect();
+        const title = popoverHeading.getBoundingClientRect();
+        const others = [...group.children].filter((node) => node !== popoverAnchor)
+          .reduce((sum, node) => sum + node.getBoundingClientRect().width, 0);
+        const gap = Number.parseFloat(win.getComputedStyle(group).columnGap) || 0;
+        const pad = Number.parseFloat(win.getComputedStyle(popoverHeadingParent).paddingRight) || 0;
+        return head.right - pad - title.right - 12 - others - gap * Math.max(0, group.children.length - 1) - 4;
+      }
+      const range = document.createRange();
+      range.selectNodeContents(popoverHeading);
+      const text = range.getBoundingClientRect();
+      if (!text.width) return Infinity;
+      return text.left - popoverAnchor.getBoundingClientRect().left - 6;
+    }
+    // 닉네임은 이만큼(약 세 글자) 보이는 동안은 말줄임(…)으로 버티고, 그보다 좁아지면 간단히 표시로 바꾼다.
+    const PILL_NAME_MIN_PX = 30;
+    function fitPillToHeading() {
+      if (!popoverTrigger || !popoverHeading || !popoverAnchor || fittingPill) return;
+      fittingPill = true;
+      try {
+        const room = Math.floor(pillRoom());
+        if (!Number.isFinite(room)) return;
+        popoverTrigger.style.maxWidth = `${Math.max(32, room)}px`;
+        if (pillCompactForced) {
+          if (room >= pillNeedWidth) {
+            pillCompactForced = false;
+            updatePopoverCount();
+          }
+          return;
+        }
+        const label = popoverLabel;
+        const name = label?.querySelector(".cheese-mv-badge-chat-name");
+        const cut = (node) => node && node.scrollWidth > node.clientWidth + 1;
+        // 닉네임은 말줄임으로 조금 줄여도 되지만, '새 채팅 없음'은 잘리면 뜻이 안 보여 바로 간단히 표시로 간다.
+        const empty = popoverTrigger.classList.contains("is-empty");
+        const nameKeep = name ? (empty ? name.scrollWidth : Math.min(name.scrollWidth, PILL_NAME_MIN_PX)) : 0;
+        const squeezed = name ? name.clientWidth + 1 < nameKeep : cut(label);
+        if (!badgeSettings.compactPill && (room < 56 || squeezed)) {
+          const labelNeed = name ? label.clientWidth - name.clientWidth + nameKeep : label.scrollWidth;
+          pillNeedWidth = Math.ceil(popoverTrigger.getBoundingClientRect().width - label.clientWidth + labelNeed + 2);
+          pillCompactForced = true;
+          updatePopoverCount();
+        }
+      } catch {
+        // 버튼이 막 떨어진 순간 등은 다음 그리기 때 맞춘다.
+      } finally {
+        fittingPill = false;
+      }
+    }
+    win.addEventListener("resize", fitPillToHeading);
+
     function ensurePopover() {
-      if (!aside) return;
+      // ⚠ 문서에서 떨어진 채팅창에는 만들지 않는다. 떨어진 채팅창 머리줄에 넣은 버튼은 '연결 안 됨'이라 다음 감시
+      //   콜백이 지우고 다시 넣고, 그 넣기가 또 감시를 깨워 끝없이 돌았다(SPA 이동 때 탭 멈춤).
+      if (!aside?.isConnected) return;
       if (popoverAnchor?.isConnected && popoverHeading?.isConnected) return;
       if (popoverAnchor || popover) removePopover();
-      const heading = Array.from(aside.querySelectorAll("h2")).find(
-        (node) => node.textContent.trim() === "채팅",
-      );
+      const column = findChatColumn(aside);
+      const heading =
+        column?.heading ||
+        Array.from(aside.querySelectorAll("h2")).find(
+          (node) => node.textContent.trim() === "채팅",
+        );
       if (!heading?.parentElement || !document.body) return;
+      const buttonGroup = PILL_PLACEMENT === "buttons"
+        ? heading.parentElement.querySelector('[class*="_buttons_"]')
+        : null;
+      if (PILL_PLACEMENT === "buttons" && !buttonGroup) return;
 
       popoverAnchor = document.createElement("span");
       popoverAnchor.className = "cheese-mv-badge-chat-anchor";
@@ -1351,8 +3312,41 @@
       popoverAnchor.append(popoverTrigger);
       popoverHeading = heading;
       popoverHeadingParent = heading.parentElement;
-      popoverHeadingParent.classList.add("cheese-mv-badge-chat-heading");
-      popoverHeadingParent.insertBefore(popoverAnchor, heading);
+      if (win.ResizeObserver) {
+        headingResizeObserver = new win.ResizeObserver(() => {
+          if (headingResizeFrame) return;
+          headingResizeFrame = win.requestAnimationFrame(() => {
+            headingResizeFrame = 0;
+            fitPillToHeading();
+          });
+        });
+        headingResizeObserver.observe(heading.parentElement);
+      }
+      // 알림 버튼 글꼴은 그 채팅창 제목(h2)과 같게 한다(치지직 글꼴을 그대로 쓴다).
+      try {
+        popoverTrigger.style.fontFamily = win.getComputedStyle(heading).fontFamily;
+      } catch {}
+      if (buttonGroup) {
+        popoverAnchor.classList.add("is-inline");
+        // 다시보기 제목('라이브 채팅 다시보기')이 버튼에 밀려 여러 줄로 꺾이지 않게 한다(줄은 버튼이 양보).
+        popoverHeadingParent.classList.add("cheese-mv-badge-chat-vod-head");
+        buttonGroup.insertBefore(popoverAnchor, buttonGroup.firstChild);
+        fitPillToHeading();
+      } else {
+        popoverHeadingParent.classList.add("cheese-mv-badge-chat-heading");
+        popoverHeadingParent.insertBefore(popoverAnchor, heading);
+        // 라이브 본 페이지 머리줄 왼쪽에는 채팅 접기 버튼(_fold_)이 떠 있다. 그 아이콘 오른쪽에 둔다.
+        // 버튼 칸(0~44px)은 아이콘(오른쪽 끝 36px)보다 넓어서, 칸 끝에 붙이면 닉네임 자리가 그만큼 줄었다.
+        const fold = popoverHeadingParent.querySelector(':scope > [class*="_fold_"]');
+        const foldRect = fold?.getBoundingClientRect();
+        if (foldRect?.width) {
+          const headRect = popoverHeadingParent.getBoundingClientRect();
+          const iconRect = fold.querySelector("svg, img")?.getBoundingClientRect();
+          const edge = iconRect?.width ? iconRect.right + 4 : foldRect.right + 2;
+          popoverAnchor.style.left = `${Math.round(Math.min(edge, foldRect.right + 2) - headRect.left)}px`;
+        }
+        fitPillToHeading();
+      }
 
       popover = document.createElement("section");
       popover.className = "cheese-mv-badge-chat-popover";
@@ -1365,8 +3359,47 @@
       );
       const header = document.createElement("header");
       header.className = "cheese-mv-badge-chat-popover-head";
-      const title = document.createElement("strong");
-      title.textContent = "배지 채팅 모아보기";
+      // 제목 대신 배지 모아 챗처럼 한줄·블록 보기와 별도 창 버튼을 둔다.
+      viewModeToggle = createViewModeToggle({
+        doc: document,
+        classPrefix: "cheese-mv-badge-chat",
+        value: badgeSettings.displayStyle,
+        onChange: (mode) => {
+          badgeSettings.displayStyle = mode;
+          updatePopoverSettings();
+          renderPopoverMessages();
+          try {
+            storage?.local?.set({ cheeseMultiviewBadgeChatDisplayStyle: mode })?.catch?.(() => {});
+          } catch {}
+        },
+      });
+      detachButton = document.createElement("button");
+      detachButton.type = "button";
+      detachButton.className = "cheese-mv-badge-chat-detach";
+      detachButton.setAttribute("aria-label", "모아보기 별도 창으로 열기");
+      detachButton.title = "별도 창으로 열기";
+      detachButton.hidden = !ALLOW_DETACH || !detachChannelId();
+      {
+        const svgNs = "http://www.w3.org/2000/svg";
+        const icon = document.createElementNS(svgNs, "svg");
+        icon.setAttribute("viewBox", "0 0 24 24");
+        icon.setAttribute("width", "15");
+        icon.setAttribute("height", "15");
+        icon.setAttribute("fill", "none");
+        icon.setAttribute("stroke", "currentColor");
+        icon.setAttribute("stroke-width", "2");
+        icon.setAttribute("stroke-linecap", "round");
+        icon.setAttribute("stroke-linejoin", "round");
+        icon.setAttribute("aria-hidden", "true");
+        const path = document.createElementNS(svgNs, "path");
+        path.setAttribute("d", "M14 4h6v6M20 4l-8 8M18 13v5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5");
+        icon.append(path);
+        detachButton.append(icon);
+      }
+      detachButton.addEventListener("click", (event) => {
+        event.stopPropagation();
+        openDetachedWindow();
+      });
       const fontScaleControls = createFontScaleControls({
         doc: document,
         classPrefix: "cheese-mv-badge-chat",
@@ -1400,13 +3433,16 @@
       path.setAttribute("d", "m18 6-12 12M6 6l12 12");
       svg.append(path);
       closeButton.append(svg);
-      header.append(title, fontScaleControls?.element, closeButton);
+      header.append(viewModeToggle.element, fontScaleControls?.element, detachButton, closeButton);
+
       popoverEmpty = document.createElement("div");
       popoverEmpty.className = "cheese-mv-badge-chat-empty";
-      popoverEmpty.textContent = "배지 채팅 없음";
+      popoverEmpty.textContent = badgeSettings.hideEmptyText ? "" : "배지 채팅 없음";
       popoverList = document.createElement("div");
       popoverList.className = "cheese-mv-badge-chat-list";
-      popoverList.setAttribute("role", "log");
+      // ⚠ role="log" 를 쓰지 않는다. 채팅 시간·작성 기기·하이라이트 등은 채팅 목록을 'aside [role=log]' 첫 번째로
+      //   찾는데, 위쪽 패널로 붙으면 이 목록이 먼저 나와 치지직 채팅 대신 잡혔다(채팅 시간·기기 아이콘이 사라짐).
+      popoverList.setAttribute("role", "feed");
       popoverList.setAttribute("aria-live", "off");
       popoverResize = document.createElement("div");
       popoverResize.className = "cheese-mv-badge-chat-resize";
@@ -1419,23 +3455,63 @@
       popoverResize.tabIndex = 0;
       popover.append(header, popoverEmpty, popoverList, popoverResize);
       document.body.append(popover);
+      dock = WINDOW_MODE ? null : createBadgeDock({
+        popover,
+        resizeHandle: popoverResize,
+        findLayout: () => findChatColumn(aside),
+        classPrefix: "cheese-mv-badge-chat",
+        storageKey: DOCK_STORAGE_KEY,
+        storage: storage?.local,
+        onStateChange: handleDockChange,
+      });
+      dockTools = dock ? createBadgeDockTools({
+        doc: document,
+        classPrefix: "cheese-mv-badge-chat",
+        dock,
+        onClose: () => leavePopoverMode(),
+      }) : null;
+      if (dockTools) header.insertBefore(dockTools.element, detachButton);
+      headFitter = createHeadFitter({ win, head: header });
+      headTooltip = createHeadTooltip({ win, doc: document, head: header, classPrefix: "cheese-mv-badge-chat" });
+      toast = WINDOW_MODE ? null : createBadgeToast({
+        doc: document,
+        classPrefix: "cheese-mv-badge-chat",
+        findAnchor: () => findChatColumn(aside),
+        // 알림 버튼을 숨겨 두었으면 팝업 대신 패널(붙어 있으면)을 펼친다.
+        // 알림 버튼을 꺼 두었어도 연다(패널이면 펼치고, 팝업이면 머리줄 아래에 띄운다).
+        onOpen: () => (dock?.isDocked() ? dock.expand() : openPopover({ fromToast: true })),
+        style: badgeSettings.toastStyle,
+      });
       pill = createBadgePill({
         trigger: popoverTrigger,
         badges: popoverBadges,
         label: popoverLabel,
         count: popoverCount,
         classPrefix: "cheese-mv-badge-chat",
+        onPaint: () => fitPillToHeading(),
       });
       popoverMotion = createPopoverMotion(popover);
       popoverTrigger.addEventListener("click", (event) => {
         event.stopPropagation();
+        toast?.hide();
+        if (dock?.isDocked()) {
+          dock.toggleExpanded();
+          return;
+        }
         if (popoverOpen) {
           if (!badgeSettings.keepPopupOpen) closePopover();
           return;
         }
         openPopover();
       });
-      closeButton.addEventListener("click", () => closePopover());
+      closeButton.addEventListener("click", () => {
+        if (WINDOW_MODE) {
+          win.close();
+          return;
+        }
+        if (dock?.isDocked()) dock.undock();
+        else closePopover();
+      });
       popoverResize.addEventListener("pointerdown", (event) => {
         if (event.button !== 0) return;
         resizeStart = {
@@ -1486,12 +3562,75 @@
       updatePopoverCount();
       updatePopoverSettings();
       renderPopoverMessages();
+      if (dockState) dock?.load(dockState);
+      if (WINDOW_MODE) {
+        document.documentElement.classList.add("cheese-badge-window");
+        closeButton.setAttribute("aria-label", "모아보기 창 닫기");
+        openPopover();
+        return;
+      }
       if (
         badgeSettings.keepPopupOpen &&
         !badgeSettings.hidePillButton &&
-        roleMessages.length
+        roleMessages.length &&
+        !dock?.isDocked()
       )
         openPopover();
+    }
+
+    // ── 모아보기 별도 창 ──
+    // 치지직 채팅 팝업 주소(/live/<id>/chat)에 cheeseBadgeOnly=1 을 붙여 새 창으로 연다(배지 모아 챗의 moaOnly 와
+    // 같은 방식). 그 창은 자기 채팅을 받아 모으고, 여기서 모은 것은 sessionStorage 로 넘긴다(같은 출처에서
+    // window.open 으로 연 창은 여는 쪽 sessionStorage 를 복사해 받는다).
+    const SEED_KEY_PREFIX = "cheeseBadgeChatSeed:";
+    function detachChannelId() {
+      return win.location.pathname.match(/^\/live\/([0-9a-f]{32})(?:\/chat)?\/?$/i)?.[1] || "";
+    }
+    let detachedWindow = null;
+    function openDetachedWindow() {
+      const channelId = detachChannelId();
+      if (!channelId) return;
+      if (detachedWindow && !detachedWindow.closed) {
+        try {
+          detachedWindow.focus();
+          return;
+        } catch {}
+      }
+      try {
+        win.sessionStorage.setItem(
+          SEED_KEY_PREFIX + channelId,
+          JSON.stringify({ at: Date.now(), messages: roleMessages.slice(-150) }),
+        );
+      } catch {}
+      const height = Math.max(480, Math.min(900, Math.round(win.screen?.availHeight || 720)));
+      try {
+        detachedWindow = win.open(
+          `${win.location.origin}/live/${channelId}/chat?cheeseBadgeOnly=1`,
+          `cheese-badge-chat-${channelId}`,
+          `popup=yes,width=420,height=${height}`,
+        );
+        detachedWindow?.focus();
+      } catch {
+        detachedWindow = null;
+      }
+      if (detachedWindow && popoverOpen) closePopover(true);
+    }
+    // 전용 창: 여는 쪽이 넘긴 모은 채팅으로 시작한다(10분 넘은 것은 쓰지 않는다).
+    function takeDetachSeed() {
+      if (!WINDOW_MODE) return;
+      const channelId = detachChannelId();
+      try {
+        const raw = win.sessionStorage.getItem(SEED_KEY_PREFIX + channelId);
+        win.sessionStorage.removeItem(SEED_KEY_PREFIX + channelId);
+        const seed = raw ? JSON.parse(raw) : null;
+        if (!seed || Date.now() - Number(seed.at) > 10 * 60 * 1000) return;
+        (Array.isArray(seed.messages) ? seed.messages : []).forEach((message) => {
+          if (!message || typeof message !== "object") return;
+          roleMessages.push({ ...normalizeCapturedMessage(message), role: message.role, roles: message.roles || [],
+            sequence: ++nextMessageSequence, playTime: null, timeText: String(message.timeText || "") });
+        });
+        lastSeenSequence = nextMessageSequence;
+      } catch {}
     }
 
     function appendRoleMessage(role, message, row, roles) {
@@ -1499,7 +3638,7 @@
         ROLE_SET.has(item),
       );
       // 배지 이미지와 시간 표시는 원본 행 뒤에 비동기로 붙을 수 있어 같은 행을 보강한다.
-      const signature = `${message.nickname}\u001f${message.text}`;
+      const signature = capturedMessageSignature(message);
       const rowMessageKey = {
         historyId:
           row.getAttribute("data-cheese-history-id") ||
@@ -1525,6 +3664,16 @@
           !rowMessageKey.epochMs ||
           previous.rowMessageKey.epochMs === rowMessageKey.epochMs);
       if (!signature) return;
+      // 다시보기: 그 채팅의 재생 시점(MAIN 표식). 없으면(표식 전) 지금 영상 위치로 어림하고 나중에 고친다.
+      const rowPlayMs = IS_VOD && row.hasAttribute(PLAY_TIME_ATTR) ? Number(row.getAttribute(PLAY_TIME_ATTR)) : NaN;
+      const rowPlayTime = Number.isFinite(rowPlayMs) && rowPlayMs >= 0 ? rowPlayMs / 1000 : null;
+      // 라이브: 그 채팅의 메시지 시각(MAIN 표식). 같은 사람·같은 내용·같은 시각이면 같은 채팅이다.
+      // ⚠ 예전에는 줄 요소로만 알아봐서, 채팅창을 위아래로 스크롤해 치지직이 지난 채팅을 새 요소로 다시 그릴
+      //   때마다 같은 채팅이 맨 끝에 또 붙었다(중복·시간 역순).
+      const rowMsgMs = !IS_VOD && row.hasAttribute(MSG_TIME_ATTR) ? Number(row.getAttribute(MSG_TIME_ATTR)) : NaN;
+      const msgMs = Number.isFinite(rowMsgMs) && rowMsgMs > 0 ? rowMsgMs : null;
+      const sameLiveMessage = (item) =>
+        msgMs !== null && item.msgMs === msgMs && capturedMessageSignature(item) === signature;
       if (sameMessage) {
         const target = previous.message;
         const before = capturedMessageMetadataKey(target);
@@ -1532,6 +3681,37 @@
           role,
           roles: normalizedRoles,
         });
+        // 채팅창 시간이 늦게 붙었으면 그것을 쓴다(아래 재생 시점으로 덮어쓰지 않는다).
+        // ⚠ 다시보기는 채팅 시간(실제 시각)과 재생 시점 표식 중 어느 쪽이 먼저 붙느냐에 따라
+        // 카드마다 실제 시각·재생 시점이 섞여 보였다.
+        if (message.timeText) target.timeGuessed = false;
+        // 메시지 시각이 늦게 붙었다: 이미 모인 같은 채팅이 있으면 하나로 합치고, 없으면 시각 순서 자리로 옮긴다.
+        if (msgMs !== null && target.msgMs !== msgMs) {
+          target.msgMs = msgMs;
+          const twin = roleMessages.find((item) => item !== target && sameLiveMessage(item));
+          const rest = roleMessages.filter((item) => item !== target);
+          if (twin) {
+            roleMessages = rest;
+            previous.message = twin;
+          } else {
+            roleMessages = placeByMessageTime(rest, target);
+          }
+          scheduleSessionCache();
+          updatePopoverCount();
+          if (isViewing()) renderPopoverMessages();
+          return;
+        }
+        // 어림한 재생 시점을 줄의 실제 시점으로 고치고 제자리로 옮긴다.
+        if (rowPlayTime !== null && target.playGuessed) {
+          target.playTime = rowPlayTime;
+          target.playGuessed = false;
+          if (target.timeGuessed) target.timeText = formatPlayTime(rowPlayTime);
+          roleMessages = sortByPlayTime(roleMessages);
+          scheduleSessionCache();
+          updatePopoverCount();
+          if (popoverOpen || isViewing()) renderPopoverMessages();
+          return;
+        }
         previous.rowMessageKey = {
           historyId:
             rowMessageKey.historyId || previous.rowMessageKey.historyId,
@@ -1539,26 +3719,143 @@
         };
         if (before !== capturedMessageMetadataKey(target)) {
           updatePopoverCount();
-          if (popoverOpen) renderPopoverMessages();
+          // ⚠ 팝업만 보던 때는 패널에 늦게 붙은 채팅 시간이 반영되지 않아, 끝난 방송의 지난 채팅이
+          // 실제 시각 대신 모은 시각으로 남았다.
+          if (isViewing()) renderPopoverMessages();
         }
         return;
+      }
+      // 라이브: 이미 모인 같은 채팅(다시 그려진 줄·세션 캐시로 되살린 것)이면 넣지 않는다.
+      if (msgMs !== null) {
+        const existing = roleMessages.find(sameLiveMessage);
+        if (existing) {
+          sentRows.set(row, { signature, rowMessageKey, message: existing });
+          return;
+        }
+      }
+      // 세션 캐시로 되살린 채팅이 채팅창에도 떠 있으면(붙을 때 첫 묶음) 다시 넣지 않는다.
+      if (!initialFlushDone && restoredSignatures?.has(signature)) {
+        const existing = roleMessages.find((item) => capturedMessageSignature(item) === signature);
+        if (existing) {
+          sentRows.set(row, { signature, rowMessageKey, message: existing });
+          return;
+        }
+      }
+      const nowTime = IS_VOD ? videoTime() : null;
+      const playTime = IS_VOD ? (rowPlayTime ?? nowTime) : null;
+      if (IS_VOD && playTime !== null) {
+        // 다시보기: 되감거나 채팅창을 다시 열면 지나간 채팅 줄을 새로 그린다. 같은 사람의 같은 말이 이미 모였으면
+        // 새로 넣지 않는다(재생 시점을 알면 그 시점 1.5초 안, 모르면 재생 위치 기준 2분 안).
+        const duplicate = roleMessages.find((item) =>
+          item.nickname === message.nickname &&
+          item.text === message.text &&
+          item.playTime !== null &&
+          (rowPlayTime !== null && !item.playGuessed
+            ? Math.abs(item.playTime - playTime) <= 1.5
+            : item.playTime >= playTime - VOD_DUPLICATE_WINDOW_S));
+        if (duplicate) {
+          sentRows.set(row, { signature, rowMessageKey, message: duplicate });
+          return;
+        }
       }
       const captured = {
         ...message,
         role,
         roles: normalizedRoles,
         sequence: ++nextMessageSequence,
+        playTime,
+        playGuessed: IS_VOD && rowPlayTime === null,
+        capturedAt: Date.now(),
+        ...(msgMs !== null ? { msgMs } : {}),
       };
+      // 채팅창에 시간이 없으면(치즈 플래터 채팅 시간 꺼짐 등) 배지 모아 챗처럼 모은 시각을 쓴다.
+      // 다시보기는 그 채팅의 재생 시점을 쓴다.
+      if (!captured.timeText) {
+        captured.timeText = playTime !== null ? formatPlayTime(playTime) : formatClockTime(Date.now());
+        captured.timeGuessed = IS_VOD;
+      }
       sentRows.set(row, { signature, rowMessageKey, message: captured });
-      roleMessages.push(captured);
+      // 다시보기는 재생 시점 순서로 끼워 넣는다(채팅창을 스크롤해 불러온 지난 채팅도 제자리로).
+      // 라이브는 메시지 시각 순서로 넣는다(스크롤로 불려 온 지난 채팅도 제자리로).
+      if (IS_VOD) roleMessages = sortByPlayTime([...roleMessages, captured]);
+      else roleMessages = placeByMessageTime(roleMessages, captured);
+      // 라이브에서 맨 끝이 아닌 자리에 들어간 것은 스크롤로 불려 온 지난 채팅이다. 새 채팅으로 세지 않는다.
+      const liveHistory = !IS_VOD && roleMessages[roleMessages.length - 1] !== captured;
+      if (liveHistory) captured.sequence = 0;
       if (roleMessages.length > 150)
         roleMessages.splice(0, roleMessages.length - 150);
-      if (popoverOpen) lastSeenSequence = nextMessageSequence;
+      scheduleSessionCache();
+      if (isViewing()) lastSeenSequence = nextMessageSequence;
       updatePopoverCount();
-      if (popoverOpen) renderPopoverMessages();
-      else if (badgeSettings.keepPopupOpen && !badgeSettings.hidePillButton)
+      // 다시보기에서 스크롤로 불러온 지난 채팅(지금 위치보다 한참 앞)은 새 채팅처럼 알리지 않는다.
+      const isHistory = liveHistory ||
+        (IS_VOD && rowPlayTime !== null && nowTime !== null && rowPlayTime < nowTime - 10);
+      if (isViewing()) renderPopoverMessages();
+      else if (isHistory) {
+        if (popoverList) renderPopoverMessages();
+      } else if (badgeSettings.keepPopupOpen && !badgeSettings.hidePillButton && !dock?.isDocked())
         openPopover();
-      else triggerAttention();
+      else {
+        triggerAttention();
+        notifyToast(captured);
+      }
+    }
+
+    // 라이브: 메시지 시각 순서 자리에 넣는다. 뒤에서부터 더 나중 시각인 것만 건너뛴다(시각을 모르는 것에서 멈춘다).
+    function placeByMessageTime(list, item) {
+      const next = list.slice();
+      let at = next.length;
+      if (Number.isFinite(item.msgMs)) {
+        while (at > 0) {
+          const before = next[at - 1];
+          if (!Number.isFinite(before.msgMs) || before.msgMs <= item.msgMs) break;
+          at -= 1;
+        }
+      }
+      next.splice(at, 0, item);
+      return next;
+    }
+
+    // 재생 시점 순(같으면 모은 순). 시점을 모르는 것은 제자리(뒤)에 둔다.
+    function sortByPlayTime(list) {
+      return list
+        .map((item, index) => ({ item, index }))
+        .sort((a, b) => {
+          const pa = a.item.playTime;
+          const pb = b.item.playTime;
+          if (pa === null || pb === null || pa === undefined || pb === undefined) return a.index - b.index;
+          return pa - pb || a.index - b.index;
+        })
+        .map(({ item }) => item);
+    }
+
+    // ── 다시보기: 재생 위치 ──
+    const VOD_DUPLICATE_WINDOW_S = 120;
+    function videoTime() {
+      const video = document.querySelector("video");
+      const time = Number(video?.currentTime);
+      return Number.isFinite(time) ? time : null;
+    }
+    // 되감으면(재생 위치가 줄면) 그 뒤에 모은 채팅을 뺀다. '재생하며 지나간 배지 채팅'만 남긴다.
+    let lastVodTime = null;
+    function handleVodSeek(event) {
+      if (!IS_VOD || event.target?.tagName !== "VIDEO") return;
+      const time = Number(event.target.currentTime);
+      if (!Number.isFinite(time)) return;
+      suppressToastUntil = Date.now() + 1500;
+      if (lastVodTime !== null && time < lastVodTime - 1) {
+        const before = roleMessages.length;
+        roleMessages = roleMessages.filter((item) => item.playTime === null || item.playTime <= time + 1);
+        if (roleMessages.length !== before) {
+          sentRows = new WeakMap();
+          updatePopoverCount();
+          if (isViewing()) renderPopoverMessages(true);
+        }
+      }
+      lastVodTime = time;
+    }
+    function trackVodTime(event) {
+      if (event.target?.tagName === "VIDEO") lastVodTime = Number(event.target.currentTime);
     }
 
     function addRow(node, includeDescendants = false) {
@@ -1566,7 +3863,9 @@
       if (!element || !aside) return;
       const queue = (message) => {
         const row = message.closest(rowSelector);
-        if (row && aside.contains(row)) pendingRows.add(row);
+        // ⚠ 패널(채팅창 안에 붙은 모아보기)의 후원 카드 사본도 치지직 줄 모양이다. 다시 모으면 끝없이 늘어난다.
+        // 다른 확장이 채팅 목록 위 칸에 복사해 둔 줄(#tbc-clone__chzzkui)도 같은 채팅의 사본이라 한 번 더 모으지 않는다.
+        if (row && aside.contains(row) && !row.closest(OTHER_COPY_SELECTOR)) pendingRows.add(row);
       };
       const ownMessage = element.closest(messageSelector);
       if (ownMessage) queue(ownMessage);
@@ -1576,8 +3875,17 @@
       }
       if (includeDescendants)
         element.querySelectorAll?.(messageSelector).forEach(queue);
-      if (pendingRows.size && !renderFrame)
-        renderFrame = win.requestAnimationFrame(flushRows);
+      if (pendingRows.size) scheduleFlush();
+    }
+
+    // 줄 처리는 다음 그리기 때 한 번에 한다. 숨은 탭은 requestAnimationFrame 이 돌지 않으므로 타이머로도
+    // 건다(먼저 오는 쪽이 처리, 숨은 탭 타이머는 브라우저가 1초 단위로 늦춘다).
+    // ⚠ 예전에는 그리기 콜백만 걸어, 탭을 보고 있지 않으면 채팅이 모이지 않았다. 대기 중인 줄은
+    //   치지직이 지운 뒤에도 붙잡혀 숨어 있는 동안 계속 쌓였고, 돌아오면 이미 지워진 줄이라 버려졌다.
+    let renderTimer = 0;
+    function scheduleFlush() {
+      if (!renderFrame) renderFrame = win.requestAnimationFrame(flushRows);
+      if (!renderTimer) renderTimer = win.setTimeout(flushRows, 250);
     }
 
     function handleImageLoad(event) {
@@ -1585,10 +3893,17 @@
     }
 
     function flushRows() {
+      if (renderFrame) win.cancelAnimationFrame(renderFrame);
+      if (renderTimer) win.clearTimeout(renderTimer);
       renderFrame = 0;
-      // 오래된 줄부터 넣어야 모아보기 목록이 과거 → 최신(위 → 아래)이 된다.
-      const rows = orderRowsOldestFirst(pendingRows, win);
+      renderTimer = 0;
+      const firstFlush = !initialFlushDone;
+      const rows = Array.from(pendingRows);
       pendingRows = new Set();
+      // 역할을 먼저 가리고, 모을 줄만 오래된 것부터 넣는다(모아보기 목록이 과거 → 최신, 위 → 아래).
+      // ⚠ 예전에는 대기 중인 모든 채팅 줄의 화면 위치(getBoundingClientRect)를 읽어 정렬해, 치지직이 줄을
+      //   넣을 때마다 강제 레이아웃이 일어났다(같은 부하에서 3분에 3.7초). 위치는 모을 줄이 둘 이상일 때만 읽는다.
+      const collect = [];
       rows.forEach((row) => {
         if (!row.isConnected) return;
         const special = isSpecialMessageRow(row);
@@ -1597,24 +3912,32 @@
         const roles = [
           ...new Set(signals.map(classifyBadgeRole).filter(Boolean)),
         ];
+        // 후원·구독 카드에는 역할 배지 그림이 없다. MAIN 표식(메시지 데이터의 역할)으로 안다.
+        const stampedRole = row.getAttribute(SENDER_ROLE_ATTR);
+        if (ROLE_SET.has(stampedRole) && !roles.includes(stampedRole)) roles.push(stampedRole);
+        // 챌린저·공식 인증 마크도 인증 마크 채팅으로 모은다(배지 모아 챗과 같다). 마크 그림은 클래스로만 갈린다.
+        if (!roles.includes("partner") && markVariantOf(row)) roles.push("partner");
         const role =
           ROLE_ORDER.find((candidate) => roles.includes(candidate)) ||
           classifyBadgeRole(signals);
         if (role) {
           if (row.getAttribute("data-cheese-mv-badge-role") !== role)
             row.setAttribute("data-cheese-mv-badge-role", role);
-          const captured = rowMessage(row);
-          if (captured)
-            appendRoleMessage(
-              role,
-              captured,
-              row,
-              roles.length ? roles : [role],
-            );
+          collect.push({ row, role, roles: roles.length ? roles : [role] });
         } else {
           row.removeAttribute("data-cheese-mv-badge-role");
         }
       });
+      const byRow = new Map(collect.map((entry) => [entry.row, entry]));
+      orderRowsOldestFirst(collect.map((entry) => entry.row), win).forEach((row) => {
+        const { role, roles } = byRow.get(row);
+        const captured = rowMessage(row);
+        if (captured && !senderFilter.excludes(captured)) appendRoleMessage(role, captured, row, roles);
+      });
+      if (firstFlush) {
+        initialFlushDone = true;
+        restoredSignatures = null;
+      }
     }
 
     function watchForAside() {
@@ -1628,7 +3951,7 @@
 
     function attachAside() {
       if (disposed) return;
-      const next = document.querySelector("aside#aside-chatting");
+      const next = document.querySelector(ROOT_SELECTOR);
       if (next === aside) {
         ensurePopover();
         if (!next) watchForAside();
@@ -1638,10 +3961,15 @@
       parentObserver?.disconnect();
       aside?.removeEventListener("load", handleImageLoad, true);
       removePopover();
+      if (aside && sessionRestoredKey) saveSessionCache(sessionRestoredKey); // 떠나는 채널 것을 바로 저장한다(SPA 이동)
       roleMessages = [];
       lastSeenSequence = 0;
       nextMessageSequence = 0;
       sentRows = new WeakMap();
+      initialFlushDone = false;
+      restoredSignatures = null;
+      sessionRestoredKey = "";
+      takeDetachSeed();
       aside = next;
       if (!aside) {
         watchForAside();
@@ -1651,7 +3979,13 @@
       discoveryObserver?.disconnect();
       discoveryObserver = null;
       listObserver = new win.MutationObserver((mutations) => {
+        // SPA 이동 때 치지직은 채팅창의 조상째 떼어 낸다(부모 감시는 모른다). 떨어진 채팅창은 고치지 않고 다시 찾는다.
+        if (!aside?.isConnected) {
+          attachAside();
+          return;
+        }
         ensurePopover();
+        dock?.check();
         mutations.forEach((mutation) => {
           addRow(mutation.target);
           mutation.addedNodes.forEach((node) => addRow(node, true));
@@ -1668,8 +4002,12 @@
           "class",
           "data-chat-epoch-ms",
           "data-cheese-history-id",
-          // 업적 배지 ID 가 줄 캡처 뒤에 붙어도 다시 읽는다.
+          // 업적 배지 ID·후원 카드 역할 표식이 줄 캡처 뒤에 붙어도 다시 읽는다.
           ACHIEVEMENT_ID_ATTR,
+          SENDER_ROLE_ATTR,
+          SENDER_MARK_ATTR,
+          PLAY_TIME_ATTR,
+          MSG_TIME_ATTR,
         ],
         characterData: true,
         childList: true,
@@ -1680,19 +4018,55 @@
         parentObserver.observe(aside.parentElement, { childList: true });
       }
       ensurePopover();
+      restoreSessionCache();
       addRow(aside, true);
     }
 
     const storage = globalThis.chrome?.storage;
 
+    // 채팅 더보기 메뉴 옆 패널(content.js)이 보내는 명령. 같은 격리 세계의 창 이벤트로 받는다.
+    //  - { action: "view", view: "popup" | "top" | "bottom" }: 팝업/위·아래 패널로 바로 바꾼다. 배지 알림 버튼을
+    //    숨겨 둔 때도 패널로 볼 수 있게 하는 길이라, 고를 때마다 패널을 펼친다.
+    //  - { action: "detach" }: 모아보기 별도 창.
+    // 받았으면 detail.handled 를 true 로 둔다(못 받으면 보낸 쪽이 저장값만 바꾼다).
+    function handleCommand(event) {
+      const detail = event?.detail;
+      if (!detail || typeof detail !== "object" || disposed) return;
+      if (detail.action === "view" && dock) {
+        detail.handled = true;
+        if (detail.view === "top" || detail.view === "bottom") {
+          if (popoverOpen) leavePopoverMode();
+          dock.dock(detail.view); // 펼친 상태로 붙인다
+        } else if (dock.state.docked) {
+          dock.undock();
+        }
+      } else if (detail.action === "open" && popover) {
+        // 채팅 메뉴의 '모아보기 열기'. 배지 알림 버튼을 꺼 두었어도 연다(토스트로 여는 것과 같은 자리).
+        detail.handled = true;
+        if (dock?.isDocked()) dock.expand();
+        else if (!popoverOpen) openPopover({ fromToast: true });
+      } else if (detail.action === "detach" && ALLOW_DETACH && detachChannelId()) {
+        detail.handled = true;
+        openDetachedWindow();
+      }
+    }
+    if (options.commands === true) win.addEventListener(BADGE_CHAT_COMMAND_EVENT, handleCommand);
+
     function dispose() {
+      saveSessionCache();
       disposed = true;
+      win.clearInterval(detachedCheckTimer);
+      win.removeEventListener(BADGE_CHAT_COMMAND_EVENT, handleCommand);
       listObserver?.disconnect();
       parentObserver?.disconnect();
       discoveryObserver?.disconnect();
       aside?.removeEventListener("load", handleImageLoad, true);
       if (renderFrame) win.cancelAnimationFrame(renderFrame);
+      if (renderTimer) win.clearTimeout(renderTimer);
       pendingRows.clear();
+      win.removeEventListener("resize", fitPillToHeading);
+      document.removeEventListener("seeking", handleVodSeek, true);
+      document.removeEventListener("timeupdate", trackVodTime, true);
       removePopover();
       if (storageChangeListener)
         storage?.onChanged?.removeListener(storageChangeListener);
@@ -1700,24 +4074,48 @@
       win.removeEventListener("pagehide", dispose);
     }
 
+    if (IS_VOD) {
+      // 미디어 이벤트는 올라오지 않지만 잡기 단계(capture)로는 문서에서 받을 수 있다.
+      document.addEventListener("seeking", handleVodSeek, true);
+      document.addEventListener("timeupdate", trackVodTime, true);
+    }
     attachAside();
-    const settingsRevision = badgeSettingsRevision;
+    // 조상째 떨어진 채팅창은 감시 콜백이 오지 않을 수도 있다(그 안에서 변경이 없으면). 1초마다 보고 새 채팅창을 찾는다.
+    const detachedCheckTimer = win.setInterval(() => {
+      if (aside && !aside.isConnected) attachAside();
+    }, 1000);
+    storage?.local
+      ?.get(DOCK_STORAGE_KEY)
+      .then((values) => {
+        if (disposed) return;
+        dockState = normalizeBadgeDockState(values?.[DOCK_STORAGE_KEY]);
+        dock?.load(dockState);
+      })
+      .catch(() => {});
+    // 처음 읽는 동안 바뀐 배지 설정 키는 처음 값(옛 값)으로 덮지 않는다.
+    // ⚠ 예전에는 저장소의 아무 키나 바뀌어도(시청 시간·채팅 기록 등 다른 기능이 수시로 쓴다) 처음 읽은
+    //   배지 설정을 통째로 버려, 새로고침하면 가끔 '배지 채팅 없음' 숨기기 등 설정이 기본값으로 보였다.
+    const changedWhileLoading = new Set();
+    let initialSettingsRead = false;
     storage?.local
       ?.get(BADGE_SETTING_KEYS)
       .then((values) => {
-        if (settingsRevision === badgeSettingsRevision)
-          applyBadgeSettings(values);
+        initialSettingsRead = true;
+        const fresh = { ...(values || {}) };
+        changedWhileLoading.forEach((key) => delete fresh[key]);
+        applyBadgeSettings(fresh);
       })
       .catch(() => {});
     if (storage?.onChanged) {
       storageChangeListener = (changes, areaName) => {
         if (areaName !== "local") return;
-        badgeSettingsRevision += 1;
         const values = {};
         BADGE_SETTING_KEYS.forEach((key) => {
           if (changes[key]) values[key] = changes[key].newValue;
         });
-        if (Object.keys(values).length) applyBadgeSettings(values);
+        if (!Object.keys(values).length) return;
+        if (!initialSettingsRead) Object.keys(values).forEach((key) => changedWhileLoading.add(key));
+        applyBadgeSettings(values);
       };
       storage.onChanged.addListener(storageChangeListener);
     }
@@ -1734,6 +4132,11 @@
     collectMappedAchievementBadges,
     achievementBadgeFromId,
     splitDisplayBadges,
+    markVariantOf,
+    specialKindOf,
+    sanitizeOriginalChat,
+    SENDER_ROLE_ATTR,
+    SENDER_MARK_ATTR,
     orderRowsOldestFirst,
     mergeCapturedMessage,
     collectPillActors,
@@ -1741,17 +4144,117 @@
     createFontScaleControls,
     createPopoverMotion,
     createRoleHighlighter,
+    // 채팅창 패널·토스트(라이브·다시보기·멀티뷰 공용). multiviewWatch.js 도 쓴다.
+    normalizeBadgeDockState,
+    findChatColumn,
+    createBadgeDock,
+    createBadgeDockTools,
+    createBadgeToast,
+    BADGE_TOAST_STYLE_KEY,
+    BADGE_KEEP_SESSION_KEY,
+    BADGE_SESSION_CACHE_PREFIX,
+    dayKeyOf,
+    // 모아보기에서 뺄 사람(설정 화면·멀티뷰 다시보기도 같은 기준을 쓴다).
+    createSenderFilter,
+    normalizeExcludedUsers,
+    normalizeSenderName,
+    BADGE_EXCLUDE_BOTS_KEY,
+    BADGE_EXCLUDED_USERS_KEY,
+    BADGE_EXCLUDE_KEYS,
+    drawnAchievementBadge,
+    badgeDockCss,
+    createBadgeItem,
+    createViewModeToggle,
+    createHeadFitter,
+    createHeadTooltip,
+    BADGE_CHAT_COMMAND_EVENT,
+    badgeItemCss,
+    formatClockTime,
+    formatPlayTime,
   });
   globalThis.CheeseMultiviewBadgeChat = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 
   const win = globalThis.window;
-  if (
-    !win ||
-    win === win.top ||
-    win.location.origin !== "https://chzzk.naver.com"
-  )
+  if (!win || win.location.origin !== "https://chzzk.naver.com") return;
+
+  // 배지 모아 챗(별도 확장)이 있으면 우리 것은 양보한다. 이 기능은 그 확장을 옮겨 온 것이라 둘 다
+  // 켜지면 배지 알림 버튼·모아보기·토스트가 두 겹이 된다.
+  // - 1.4.2 부터 그 확장은 문서 시작 때 <html data-chzzk-badge-moa> 표식을 남긴다 → 처음부터 그리지 않는다.
+  // - 그 전 판은 표식이 없어 채팅창에 붙는 .chzzk-badge-moa-root 를 지켜보다가 생기면 우리 것을 걷는다
+  //   (알림 버튼을 숨겨도 남는다).
+  // 다른 확장의 스크립트 변수는 볼 수 없어 DOM 표식으로 판정한다.
+  // ⚠ 예전에는 옛 판이 뜨는지 2초 기다린 뒤 켜서, 채팅창이 준비되고도 1.5~2.7초 뒤에야 알림 버튼·패널이
+  // 붙었다(실측: 라이브 3.9~4.7초, 다시보기 3.7~4.1초). 지금은 바로 켜고, 옛 판 버튼이 잠깐 겹치는 것은 감수한다.
+  const BADGE_MOA_MARK_ATTR = "data-chzzk-badge-moa";
+  const BADGE_MOA_ROOT = ".chzzk-badge-moa-root";
+  const badgeMoaPresent = () =>
+    win.document.documentElement?.hasAttribute(BADGE_MOA_MARK_ATTR) === true ||
+    Boolean(win.document.querySelector(BADGE_MOA_ROOT));
+
+  if (win === win.top) {
+    startPageBadgeChat();
     return;
+  }
+
+  // ── 라이브·다시보기 본 페이지(설정 '배지 채팅 모아보기'의 라이브·다시보기 스위치) ──
+  function startPageBadgeChat() {
+    const LIVE_KEY = "cheeseBadgeChatLive";
+    const VOD_KEY = "cheeseBadgeChatVod";
+    const storage = globalThis.chrome?.storage;
+    const enabled = { live: false, vod: false };
+    let loaded = false;
+    let current = null; // { kind, dispose }
+    const pageKind = () => {
+      const path = win.location.pathname;
+      // 모아보기 전용 창(알림 팝업의 '별도 창으로 열기')은 스위치와 상관없이 켠다.
+      if (/^\/live\/[0-9a-f]{32}\/chat\/?$/i.test(path) &&
+          new URLSearchParams(win.location.search).get("cheeseBadgeOnly") === "1") return "window";
+      if (/^\/live\/[0-9a-f]{32}(?:\/chat)?\/?$/i.test(path)) return "live";
+      if (/^\/video\/\d+\/?$/.test(path)) return "vod";
+      return "";
+    };
+    const stop = () => {
+      current?.dispose?.();
+      current = null;
+    };
+    const tick = () => {
+      if (!loaded) return;
+      const kind = pageKind();
+      const want = kind && (kind === "window" || enabled[kind]) && !badgeMoaPresent() ? kind : "";
+      if ((current?.kind || "") === want) return;
+      stop();
+      // 옛 판 배지 모아 챗이 나중에 뜨면 다음 확인 때 want 가 비어 걷힌다.
+      if (!want) return;
+      const dispose = createRoleHighlighter(win, want === "vod"
+        ? { rootSelector: "aside#vod-aside", vod: true, pillPlacement: "buttons", dockStorageKey: "cheeseBadgeChatPanel", commands: true }
+        : { rootSelector: "aside#aside-chatting", dockStorageKey: "cheeseBadgeChatPanel", windowMode: want === "window",
+          commands: want !== "window" });
+      current = { kind: want, dispose };
+    };
+    storage?.local
+      ?.get([LIVE_KEY, VOD_KEY])
+      .then((values) => {
+        enabled.live = values?.[LIVE_KEY] === true;
+        enabled.vod = values?.[VOD_KEY] === true;
+        loaded = true;
+        tick();
+      })
+      .catch(() => {});
+    storage?.onChanged?.addListener((changes, area) => {
+      if (area !== "local") return;
+      if (changes[LIVE_KEY]) enabled.live = changes[LIVE_KEY].newValue === true;
+      if (changes[VOD_KEY]) enabled.vod = changes[VOD_KEY].newValue === true;
+      if (changes[LIVE_KEY] || changes[VOD_KEY]) tick();
+    });
+    // SPA 이동·배지 모아 챗 등장은 1초마다 본다(주소 문자열 비교와 속성 하나 읽기뿐이다).
+    const timer = win.setInterval(tick, 1000);
+    win.addEventListener("pagehide", () => {
+      win.clearInterval(timer);
+      stop();
+    }, { once: true });
+  }
+
   // 멀티뷰 칸 설정. 치지직 페이지 위 멀티뷰는 같은 탭·같은 출처의 sessionStorage 에 칸 주소
   // 키로 넘긴다(⚠ window.name 은 치지직 스크립트가 비운다). 예전 방식(iframe 이름·주소 쿼리)도 읽는다.
   function multiviewFrameParams() {
@@ -1782,19 +4285,16 @@
   )
     return;
 
-  // 배지 모아 챗(별도 확장)이 이 채팅 칸에서 동작하면 우리 것은 양보한다. 이 기능은 그
-  // 확장을 옮겨 온 것이라 둘 다 켜지면 배지 알림 버튼·모아보기·채팅 하이라이트가 두 겹이 된다
-  // (치지직 페이지 위 멀티뷰가 되면서 그 확장도 채팅 칸에 들어온다). 그 확장은 채팅창에
-  // .chzzk-badge-moa-root 를 붙이고, 알림 버튼을 숨겨도 이 뿌리는 남는다.
-  // 다른 확장의 스크립트 변수는 볼 수 없어 DOM 표식으로 판정한다.
-  const BADGE_MOA_ROOT = ".chzzk-badge-moa-root";
-  // ⚠ 계속 감시하지 않는다. 그 확장은 채팅 헤더가 생기면 설정을 읽은 뒤 곧바로(보통 몇 초 안)
-  //   뿌리를 붙이므로, 채팅 칸이 뜬 뒤 이 시간 동안만 확인하고 판정이 나면 멈춘다. 판정 뒤에
-  //   그 확장을 켜고 끈 것은 채팅 칸이 다시 뜰 때(채널 변경·재연결) 반영된다.
+  // 멀티뷰 채팅 칸: 치지직 페이지 위 멀티뷰가 되면서 배지 모아 챗(/live/*/chat* all_frames)도 칸에
+  // 들어온다. 표식이 있으면 처음부터 켜지 않고, 옛 판이면 칸이 뜬 뒤 BADGE_MOA_DECIDE_MS 동안만
+  // 뿌리가 생기는지 본다. ⚠ 계속 감시하지 않는다. 판정 뒤에 그 확장을 켜고 끈 것은 채팅 칸이 다시 뜰 때
+  // (채널 변경·재연결) 반영된다.
   const BADGE_MOA_CHECK_MS = 1000;
   const BADGE_MOA_DECIDE_MS = 20000;
-  // ⚠ 바로 켜면 그 확장이 뜨기 전에 우리 버튼이 잠깐 나타났다 사라진다. 이만큼은 기다린다.
-  const BADGE_MOA_GRACE_MS = 2000;
+  // 멀티뷰 채팅 칸의 배지 채팅 모아보기 켜고 끄기(설정·채팅 더보기 메뉴, 기본 켬).
+  const MULTIVIEW_ENABLED_KEY = "cheeseMultiviewBadgeChat";
+  let multiviewEnabled = null; // 저장값을 읽기 전 null
+  let badgeMoaYielded = false;
   const badgeMoaStartedAt = Date.now();
   let disposeHighlighter = null;
   let badgeMoaTimer = 0;
@@ -1802,18 +4302,48 @@
     if (badgeMoaTimer) win.clearInterval(badgeMoaTimer);
     badgeMoaTimer = 0;
   };
+  const stopHighlighter = () => {
+    disposeHighlighter?.();
+    disposeHighlighter = null;
+  };
+  const startHighlighter = () => {
+    if (disposeHighlighter || badgeMoaYielded || multiviewEnabled !== true || badgeMoaPresent()) return;
+    // 채팅 더보기 메뉴 옆 패널의 보기 위치(팝업/위·아래 패널) 명령도 받는다.
+    disposeHighlighter = createRoleHighlighter(win, { commands: true });
+  };
   const checkBadgeMoa = () => {
     const elapsed = Date.now() - badgeMoaStartedAt;
-    if (win.document.querySelector(BADGE_MOA_ROOT)) {
-      disposeHighlighter?.();
-      disposeHighlighter = null;
+    if (badgeMoaPresent()) {
+      badgeMoaYielded = true;
+      stopHighlighter();
       stopBadgeMoaCheck();
       return;
     }
-    if (!disposeHighlighter && elapsed >= BADGE_MOA_GRACE_MS)
-      disposeHighlighter = createRoleHighlighter(win);
+    startHighlighter();
     if (elapsed >= BADGE_MOA_DECIDE_MS) stopBadgeMoaCheck();
   };
+  if (win.document.documentElement?.hasAttribute(BADGE_MOA_MARK_ATTR)) return;
+  try {
+    const local = globalThis.chrome?.storage?.local;
+    // 저장소를 못 읽으면 기본(켬)으로 둔다. ⚠ 안 정하면 영영 켜지지 않는다.
+    if (typeof local?.get !== "function") multiviewEnabled = true;
+    else local.get(MULTIVIEW_ENABLED_KEY).then((values) => {
+      multiviewEnabled = values?.[MULTIVIEW_ENABLED_KEY] !== false;
+      startHighlighter(); // 저장값을 읽자마자 켠다(양보했으면 켜지 않는다)
+    }).catch(() => {
+      multiviewEnabled = true;
+      startHighlighter();
+    });
+    globalThis.chrome?.storage?.onChanged?.addListener((changes, area) => {
+      if (area !== "local" || !changes[MULTIVIEW_ENABLED_KEY]) return;
+      multiviewEnabled = changes[MULTIVIEW_ENABLED_KEY].newValue !== false;
+      if (multiviewEnabled) startHighlighter();
+      else stopHighlighter();
+    });
+  } catch {
+    multiviewEnabled = true;
+  }
   badgeMoaTimer = win.setInterval(checkBadgeMoa, BADGE_MOA_CHECK_MS);
   win.addEventListener("pagehide", stopBadgeMoaCheck, { once: true });
+  startHighlighter(); // 저장소가 없어 기본(켬)으로 정했으면 바로 켠다
 })();

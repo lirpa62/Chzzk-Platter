@@ -1,0 +1,546 @@
+// 배지 채팅 모아보기: 라이브·다시보기 본 페이지와 채팅창 패널(위·아래)·새 채팅 토스트.
+// - 모아보기 팝업을 '패널로 고정'하면 채팅창 세로 줄 안(채팅 목록 위·아래)에 붙어 채팅 목록이 줄어든다.
+// - 가장자리 손잡이로 높이를 바꾸고(위 패널은 아래 가장자리, 아래 패널은 위 가장자리), 알림 버튼으로 접고 편다.
+// - 채팅창이 낮으면(420px 미만, 멀티뷰 좁은 칸) 패널·토스트 없이 팝업만 쓴다.
+// - 다시보기는 재생하며 지나간 배지 채팅만 모은다(되감으면 그 뒤 채팅을 빼고, 다시 그려진 같은 채팅은 한 번만).
+// 가짜 치지직 채팅창(머리줄 h2 → 목록(_list_bottom_) → 입력창)을 헤드리스 Chrome 에 그려 실제 배치로 잰다.
+// 닉네임은 지어낸 값이다.
+"use strict";
+const { spawn } = require("node:child_process");
+const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join } = require("node:path");
+
+const root = join(__dirname, "..");
+const SRC = readFileSync(join(root, "src/multiviewBadgeChat.js"), "utf8");
+const settingsJs = readFileSync(join(root, "src/settings.js"), "utf8");
+const settingsHtml = readFileSync(join(root, "settings.html"), "utf8");
+const watchJs = readFileSync(join(root, "src/multiviewWatch.js"), "utf8");
+
+const PAGE = `<!doctype html><html class="theme_dark"><head><style>
+  body { margin:0; background:#141517; color:#fff; font:13px sans-serif; }
+  aside { display:flex; flex-direction:column; width:340px; position:relative; }
+  .h { height:44px; position:relative; display:flex; justify-content:center; align-items:center; }
+  .h h2 { margin:0; font-size:15px; }
+  .h ._buttons_x { display:flex; }
+  ._container_list { flex:1 1 auto; min-height:0; overflow:hidden; }
+  ._wrapper_list { height:100%; display:flex; flex-direction:column-reverse; overflow:auto; }
+  ._area_input { height:100px; flex:none; }
+  video { display:none; }
+</style></head><body>
+<aside id="aside-chatting" style="height:800px">
+  <div class="h"><h2>채팅</h2></div>
+  <div class="_container_list"><div class="_wrapper_list"><div class="_list_bottom_x"></div></div></div>
+  <div class="_area_input"></div>
+</aside>
+<aside id="vod-aside" style="height:600px;display:none"><div class="_container_vod" style="display:flex;flex-direction:column;height:100%">
+  <div class="h" style="justify-content:space-between"><h2>라이브 채팅 다시보기</h2><div class="_buttons_x"><button>더보기</button></div></div>
+  <div class="_content_vod" style="flex:1 1 auto;min-height:0"><div class="_list_vod" style="height:100%;display:flex;flex-direction:column-reverse;overflow:auto"><div class="_list_bottom_v"></div></div></div>
+</div></aside>
+<video></video>
+</body></html>`;
+
+// 채팅 줄(치지직 모양을 줄인 것). manager 면 매니저 배지 그림을 단다.
+const ROW_FN = `(list, nick, text, role) => {
+  const item = document.createElement("div");
+  item.className = "_item_x";
+  const msg = document.createElement("div");
+  msg.className = "_chatting_message_x";
+  const btn = document.createElement("button");
+  btn.className = "_nickname_btn _name_x";
+  if (role === "manager") {
+    const img = document.createElement("img");
+    img.src = "https://ssl.pstatic.net/static/nng/glive/icon/manager.png";
+    img.alt = "채널 관리자";
+    btn.append(img);
+  }
+  const name = document.createElement("span");
+  name.className = "_nickname_x";
+  name.textContent = nick;
+  btn.append(name);
+  const body = document.createElement("span");
+  body.className = "_text_x";
+  body.textContent = text;
+  msg.append(btn, body);
+  item.append(msg);
+  list.insertBefore(item, list.firstChild.nextSibling);
+}`;
+
+const dir = mkdtempSync(join(tmpdir(), "cheese-badge-dock-"));
+const chrome = spawn(
+  process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  ["--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-pipe", `--user-data-dir=${dir}`],
+  { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] },
+);
+let buf = "";
+let seq = 0;
+const pending = new Map();
+chrome.stdio[4].on("data", (chunk) => {
+  buf += chunk;
+  for (let end; (end = buf.indexOf("\0")) >= 0;) {
+    const raw = buf.slice(0, end);
+    buf = buf.slice(end + 1);
+    if (!raw) continue;
+    const msg = JSON.parse(raw);
+    const job = pending.get(msg.id);
+    if (!job) continue;
+    pending.delete(msg.id);
+    msg.error ? job.reject(Error(JSON.stringify(msg.error))) : job.resolve(msg.result);
+  }
+});
+const call = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+  const id = ++seq;
+  pending.set(id, { resolve, reject });
+  chrome.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + "\0");
+});
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+(async () => {
+  let failed = 0;
+  const ok = (condition, label) => {
+    console.log(`${condition ? "  PASS" : "  FAIL"} ${label}`);
+    if (!condition) failed += 1;
+  };
+  try {
+    // 설정·표식(정적 검사)
+    ok(["cheeseBadgeChatLive", "cheeseBadgeChatVod", "cheeseBadgeChatToast", "cheeseBadgeChatPanel", "cheeseMultiviewBadgeChatPanel"]
+      .every((key) => settingsJs.includes(`"${key}",`)), "새 설정 키를 내보내기·불러오기·백업 목록에 넣었다");
+    ok(/key === "cheeseBadgeChatPanel" \|\| key === "cheeseMultiviewBadgeChatPanel"/.test(settingsJs), "패널 저장값을 불러올 때 모양을 검사한다");
+    ok(['data-badge-chat-live', 'data-badge-chat-vod', 'data-badge-chat-toast'].every((attr) =>
+      settingsJs.includes(`[${attr}]`) && settingsHtml.includes(attr)), "설정 화면 스위치(라이브·다시보기·토스트)");
+    ok(/\["\[data-badge-chat-live\]", "cheeseBadgeChatLive", false\]/.test(settingsJs) &&
+      /\["\[data-badge-chat-toast\]", "cheeseBadgeChatToast", false\]/.test(settingsJs) &&
+      /toast: false, \/\/ 새 배지 채팅 토스트/.test(SRC) && /badgeSettings\.toast = values\[TOAST_STORAGE_KEY\] === true;/.test(SRC),
+      "라이브·다시보기·새 채팅 토스트는 기본 끔");
+    ok(/data-tab="badgeChat"/.test(settingsHtml) && /data-panel="badgeChat"\s+aria-label="배지 채팅 모아보기"/.test(settingsHtml) &&
+      /data-panel="badgeChat"\s+aria-label="모아보기 팝업·패널"/.test(settingsHtml), "배지 채팅 설정은 채팅 탭 아래 '배지 채팅' 탭(멀티뷰와 함께 씀)");
+    ok(/BADGE_CHAT_API\.createBadgeDock\(/.test(watchJs) && /BADGE_CHAT_API\.createBadgeToast\(/.test(watchJs),
+      "멀티뷰 다시보기도 같은 패널·토스트 코드를 쓴다");
+    ok(SRC.includes('const BADGE_MOA_MARK_ATTR = "data-chzzk-badge-moa";') &&
+      /const want = kind && \(kind === "window" \|\| enabled\[kind\]\) && !badgeMoaPresent\(\) \? kind : "";/.test(SRC),
+      "본 페이지도 배지 모아 챗 표식이 있으면 켜지 않는다");
+
+    const contentJs = readFileSync(join(root, "src/content.js"), "utf8");
+    ok(/function placeBadgeChatMenuRows\(popup, template\)/.test(contentJs) &&
+      /placeBadgeChatMenuRows\(popup, row\);/.test(contentJs) && /placeBadgeChatMenuRows\(popup, template\);/.test(contentJs),
+      "채팅 더보기 메뉴(라이브·채팅 팝업)에 배지 채팅 줄을 넣는다");
+    ok(/kind === "vod" \? "cheeseBadgeChatVod" : kind === "multiview" \? MULTIVIEW_BADGE_CHAT_KEY : "cheeseBadgeChatLive",/.test(contentJs) &&
+      /if \(IS_MULTIVIEW_CHAT_FRAME\) return "multiview";/.test(contentJs),
+      "메뉴 줄은 지금 화면(라이브·다시보기·멀티뷰 채팅 칸)의 스위치를 바꾼다");
+    ok(/!chatHlCoachLoaded \|\| !chatHlCoachSeen \|\| document\.getElementById\(CHAT_HL_COACH_ID\)/.test(contentJs) &&
+      /ensureBadgeChatCoach\(\); \/\/ 배지 채팅 모아보기 안내/.test(contentJs) && !settingsJs.includes("cheeseBadgeChatCoachSeen\","),
+      "코치마크는 하이라이트 안내를 본 뒤에 한 번만, 확인 기록은 백업에 넣지 않는다");
+    ok(/kind === "window" \|\| enabled\[kind\]/.test(SRC) && /cheeseBadgeOnly=1/.test(SRC) && /html\.cheese-badge-window/.test(SRC),
+      "별도 창(/live/<id>/chat?cheeseBadgeOnly=1)은 스위치와 상관없이 모아보기만 창 가득");
+    ok(SRC.includes('popoverList.setAttribute("role", "feed");') && !/popoverList\.setAttribute\("role", "log"\)/.test(SRC) &&
+      /id="mvVodBadgeChatList" role="feed"/.test(readFileSync(join(root, "multiviewWatch.html"), "utf8")),
+      "모아보기 목록은 role=log 를 쓰지 않는다(위 패널일 때 채팅 시간·기기 아이콘이 치지직 채팅 대신 이 목록을 잡았다)");
+    ok(/popoverTrigger\.style\.fontFamily = win\.getComputedStyle\(heading\)\.fontFamily;/.test(SRC),
+      "알림 버튼 글꼴은 채팅창 제목(h2) 글꼴");
+    ok(/\.cheese-mv-badge-chat-vod-head > h2 \{ flex-shrink:0 !important; white-space:nowrap !important;\}/.test(SRC),
+      "다시보기 제목은 알림 버튼에 밀려 줄바꿈하지 않는다");
+    ok(!/@container|container-type/.test(SRC) && /headFitter = createHeadFitter\(\{ win, head: header \}\);/.test(SRC) &&
+      /createHeadFitter\?\.\(\{ win: window, head: vodBadgeChatHeader \}\)/.test(readFileSync(join(root, "src/multiviewWatch.js"), "utf8")),
+      "머리줄은 정해 둔 폭이 아니라 실제로 넘칠 때만 줄인다(머리줄을 자르지 않아 고정 메뉴가 보인다)");
+    const { targetId } = await call("Target.createTarget", { url: "about:blank" });
+    const { sessionId } = await call("Target.attachToTarget", { targetId, flatten: true });
+    await call("Emulation.setDeviceMetricsOverride", { width: 900, height: 900, deviceScaleFactor: 1, mobile: false }, sessionId);
+    const ev = async (expression) => {
+      const r = await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, sessionId);
+      if (r.exceptionDetails) throw Error(JSON.stringify(r.exceptionDetails).slice(0, 800));
+      return r.result.value;
+    };
+    await ev(`document.open(); document.write(${JSON.stringify(PAGE)}); document.close(); true`);
+    // 가짜 chrome.storage(저장 기록) 위에 모듈을 싣는다. 출처가 치지직이 아니라 자동 실행 부분은 돌지 않는다.
+    await ev(`(() => {
+      window.__store = { cheeseBadgeChatToast: true };
+      window.__saves = [];
+      window.__localListeners = new Set();
+      window.__fire = (obj) => { const changes = {}; for (const k of Object.keys(obj)) changes[k] = { newValue: obj[k] }; window.__localListeners.forEach((fn) => fn(changes)); };
+      window.__otherTab = (obj) => { Object.assign(window.__store, obj); window.__fire(obj); };
+      window.chrome = { storage: {
+        local: {
+          get: async (keys) => { if (window.__getDelay) await new Promise((r) => setTimeout(r, window.__getDelay)); const out = {}; [].concat(keys).forEach((k) => { if (k in window.__store) out[k] = window.__store[k]; }); return out; },
+          set: async (obj) => { Object.assign(window.__store, obj); window.__saves.push(JSON.parse(JSON.stringify(obj))); setTimeout(() => window.__fire(obj), 0); },
+          // 실제처럼 이 탭이 쓴 값도 알림으로 돌아온다. __otherTab 은 다른 탭이 쓴 것처럼 알린다.
+          onChanged: { addListener(fn) { window.__localListeners.add(fn); }, removeListener(fn) { window.__localListeners.delete(fn); } },
+        },
+        // 영역 공용 알림(chrome.storage.onChanged). __areaChange 로 다른 기능이 저장한 것처럼 알린다.
+        onChanged: { addListener(fn) { window.__areaListeners.add(fn); }, removeListener(fn) { window.__areaListeners.delete(fn); } },
+      } };
+      window.__areaListeners = new Set();
+      window.__areaChange = (obj) => { const changes = {}; for (const k of Object.keys(obj)) changes[k] = { newValue: obj[k] }; window.__areaListeners.forEach((fn) => fn(changes, "local")); };
+      const s = document.createElement("script"); s.textContent = ${JSON.stringify(SRC)}; document.head.append(s);
+      window.addRow = ${ROW_FN};
+      return Boolean(window.CheeseMultiviewBadgeChat);
+    })()`);
+    const live = `document.querySelector("#aside-chatting")`;
+    const list = `${live}.querySelector("._wrapper_list")`;
+    await ev(`(() => { addRow(${list}, "지난매니저", "들어오기 전 채팅", "manager"); return true; })()`);
+    await ev(`window.__dispose = CheeseMultiviewBadgeChat.createRoleHighlighter(window, { rootSelector: "aside#aside-chatting", dockStorageKey: "cheeseBadgeChatPanel" }); true`);
+    await sleep(300);
+    const state = () => ev(`(() => {
+      const aside = ${live};
+      const pop = document.querySelector(".cheese-mv-badge-chat-popover");
+      const listBox = aside.querySelector("._container_list").getBoundingClientRect();
+      const kids = [...aside.children].map((el) => el.classList.contains("cheese-mv-badge-chat-popover") ? "panel" : el.className.replace(/^_/, "").split(" ")[0]);
+      return {
+        anchor: Boolean(aside.querySelector(".h .cheese-mv-badge-chat-anchor")),
+        toast: document.querySelector(".cheese-mv-badge-chat-toast")?.textContent || "",
+        docked: pop?.classList.contains("cheese-mv-badge-chat-docked") || false,
+        collapsed: pop?.classList.contains("is-collapsed") || false,
+        hidden: pop?.hidden,
+        panelH: Math.round(pop?.getBoundingClientRect().height || 0),
+        listH: Math.round(listBox.height),
+        kids: kids.join(","),
+        rows: pop?.querySelectorAll(".cheese-mv-badge-chat-item").length || 0,
+        pin: !document.querySelector(".cheese-mv-badge-chat-dock-pin")?.hidden,
+        handleFirst: pop?.querySelector(".cheese-mv-badge-chat-resize") === [...pop.children].find((c) => getComputedStyle(c).order === "-1"),
+      };
+    })()`);
+    let s = await state();
+    ok(s.anchor && !s.docked && s.hidden && s.listH === 656, `처음엔 알림 버튼만(팝업 닫힘, 목록 그대로) ${JSON.stringify(s)}`);
+    ok(s.toast === "", "채팅창을 붙일 때 이미 있던 배지 채팅은 토스트로 알리지 않는다");
+
+    await ev(`(() => { addRow(${list}, "매니저도토리", "공지: 룰렛은 10시에 열려요", "manager"); addRow(${list}, "그냥시청자", "ㅋㅋ", ""); return true; })()`);
+    await sleep(200);
+    s = await state();
+    ok(/매니저도토리/.test(s.toast) && /룰렛/.test(s.toast), `새 배지 채팅은 토스트로 알린다 ${JSON.stringify(s.toast)}`);
+    await ev(`(() => { addRow(${list}, "매니저도토리", "두 번째 공지", "manager"); return true; })()`);
+    await sleep(200);
+    s = await state();
+    ok(/두 번째 공지/.test(s.toast) && /외 1개/.test(s.toast), `떠 있는 토스트는 최신으로 바꾸고 '외 N개'를 센다 ${JSON.stringify(s.toast)}`);
+
+    // 팝업 → 패널로 고정(위)
+    await ev(`document.querySelector(".cheese-mv-badge-chat-toast").click(); true`);
+    await sleep(100);
+    s = await state();
+    ok(!s.hidden && !s.docked && s.toast === "" && s.rows === 3, `토스트를 누르면 모아보기 팝업이 열린다 ${JSON.stringify(s)}`);
+    // 팝업 머리줄: 넉넉한 폭이면 줄이지 않고, 아이콘은 오른쪽에 모인다(사이가 벌어지지 않는다).
+    const headInfo = () => ev(`(() => {
+      const head = document.querySelector(".cheese-mv-badge-chat-popover-head");
+      const hr = head.getBoundingClientRect();
+      const kids = [...head.children].filter((c) => c.getBoundingClientRect().width > 0).map((c) => c.getBoundingClientRect());
+      const gaps = kids.slice(1).map((r, i) => Math.round(r.left - kids[i].right));
+      return { w: Math.round(hr.width), fit: [1, 2, 3, 4].filter((i) => head.classList.contains("is-fit-" + i)).length,
+        inside: kids.every((r) => r.left >= hr.left - 0.5 && r.right <= hr.right + 0.5), gaps,
+        labels: [...head.querySelectorAll(".cheese-mv-badge-chat-view-mode-label")].some((l) => l.getBoundingClientRect().width > 0) };
+    })()`);
+    let head = await headInfo();
+    ok(head.fit === 0 && head.labels && head.inside, `넉넉한 팝업 머리줄은 줄이지 않는다 ${JSON.stringify(head)}`);
+    // 머리줄 아이콘 말풍선: 기본 title 대신 우리 말풍선(아이콘 위, 화면 안), 벗어나면 사라진다.
+    const tipOn = await ev(`(() => {
+      const btn = document.querySelector('.cheese-mv-badge-chat-popover-head .cheese-mv-badge-chat-view-mode[data-mode="block"]');
+      btn.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }));
+      return new Promise((done) => setTimeout(() => {
+        const tip = document.querySelector("body > .cheese-mv-badge-chat-tip");
+        const t = tip?.getBoundingClientRect();
+        const b = btn.getBoundingClientRect();
+        done({ text: tip?.textContent, title: btn.hasAttribute("title"), above: t ? t.bottom <= b.top : null,
+          inView: t ? t.left >= 0 && t.right <= innerWidth : null, bg: tip && getComputedStyle(tip).backgroundColor });
+      }, 250));
+    })()`);
+    ok(tipOn.text === "블록보기" && !tipOn.title && tipOn.above && tipOn.inView && tipOn.bg === "rgb(46, 48, 51)",
+      `머리줄 아이콘에 올리면 우리 말풍선을 띄우고 기본 title 말풍선은 막는다 ${JSON.stringify(tipOn)}`);
+    const tipOff = await ev(`(() => {
+      const btn = document.querySelector('.cheese-mv-badge-chat-popover-head .cheese-mv-badge-chat-view-mode[data-mode="block"]');
+      btn.dispatchEvent(new PointerEvent("pointerout", { bubbles: true, relatedTarget: document.body }));
+      return !document.querySelector(".cheese-mv-badge-chat-tip")?.isConnected;
+    })()`);
+    ok(tipOff, "아이콘에서 벗어나면 말풍선을 뗀다");
+    await ev(`document.querySelector(".cheese-mv-badge-chat-dock-pin").click(); true`);
+    await sleep(100);
+    const menuSeen = await ev(`(() => {
+      const item = document.querySelector('.cheese-mv-badge-chat-dock-menu [data-position="top"]');
+      const r = item.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return { w: Math.round(r.width), h: Math.round(r.height), hit: hit === item };
+    })()`);
+    ok(menuSeen.w > 0 && menuSeen.h > 0 && menuSeen.hit, `'패널로 고정'을 누르면 위·아래 고르는 메뉴가 보인다 ${JSON.stringify(menuSeen)}`);
+    await ev(`document.querySelector('.cheese-mv-badge-chat-dock-menu [data-position="top"]').click(); true`);
+    await sleep(400);
+    s = await state();
+    ok(s.docked && s.kids === "h,panel,container_list,area_input" && s.panelH === 220 && s.listH === 656 - 220,
+      `위쪽 패널은 머리줄과 채팅 목록 사이에 붙고 목록이 그만큼 줄어든다 ${JSON.stringify(s)}`);
+    let saved = await ev(`window.__store.cheeseBadgeChatPanel`);
+    ok(saved?.docked === true && saved.position === "top", `고정 상태를 기억한다 ${JSON.stringify(saved)}`);
+
+    // 패널 머리줄: 채팅창 폭을 줄이면 넘칠 때만 한 단계씩 줄이고, 아이콘은 오른쪽에 붙어 있다.
+    const widths = {};
+    for (const w of [340, 300, 260, 230, 200]) {
+      await ev(`document.querySelector("#aside-chatting").style.width = "${w}px"; true`);
+      await sleep(150);
+      head = await headInfo();
+      widths[w] = head.fit;
+      ok(head.inside && head.gaps.slice(1).every((g) => g <= 6), `채팅창 ${w}px: 머리줄 칸이 넘치지 않고 오른쪽 아이콘 사이가 벌어지지 않는다 ${JSON.stringify(head)}`);
+    }
+    ok(widths[340] <= widths[300] && widths[300] <= widths[260] && widths[260] <= widths[230] && widths[230] <= widths[200] && widths[200] > widths[340], `폭이 좁아질수록 한 단계씩 줄인다 ${JSON.stringify(widths)}`);
+    await ev(`document.querySelector("#aside-chatting").style.width = "340px"; true`);
+    await sleep(150);
+
+    // 손잡이(위 패널: 아래 가장자리)를 키보드로 키운다 → 저장
+    await ev(`(() => { const h = document.querySelector(".cheese-mv-badge-chat-docked .cheese-mv-badge-chat-resize"); h.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })); return true; })()`);
+    await sleep(300);
+    s = await state();
+    ok(s.panelH === 244 && s.listH === 656 - 244, `위 패널 손잡이: 아래로 키운다 ${JSON.stringify(s)}`);
+
+    // 알림 버튼으로 접고 편다
+    await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
+    await sleep(400);
+    s = await state();
+    ok(s.docked && s.collapsed && s.panelH === 0 && s.listH === 656, `알림 버튼을 누르면 패널이 접히고 목록이 돌아온다 ${JSON.stringify(s)}`);
+    await ev(`(() => { addRow(${list}, "매니저도토리", "접힌 동안 공지", "manager"); return true; })()`);
+    await sleep(200);
+    s = await state();
+    ok(/접힌 동안 공지/.test(s.toast), "패널이 접혀 있으면 토스트로 알린다");
+    await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
+    await sleep(400);
+    s = await state();
+    ok(!s.collapsed && s.panelH === 244 && s.rows === 4 && s.toast === "", `다시 누르면 펼친다(새 채팅 포함) ${JSON.stringify(s)}`);
+    await ev(`(() => { addRow(${list}, "매니저도토리", "펼친 동안 공지", "manager"); return true; })()`);
+    await sleep(200);
+    s = await state();
+    ok(s.toast === "" && s.rows === 5, "펼친 패널이 보이는 동안은 토스트를 띄우지 않고 패널에 바로 넣는다");
+
+    // 채팅 팝업을 닫으면 치지직이 랭킹을 목록 앞에 다시 끼워 넣는다 → 위 패널은 랭킹 아래(목록 바로 앞)로 돌아간다.
+    await ev(`(() => { const aside = ${live}; const r = document.createElement("div"); r.className = "_ranking_x"; r.style.height = "60px";
+      aside.insertBefore(r, aside.querySelector("._container_list")); return true; })()`);
+    await sleep(200);
+    s = await state();
+    ok(s.kids === "h,ranking_x,panel,container_list,area_input", `목록 앞에 다시 그려진 랭킹 아래로 위 패널을 옮긴다 ${JSON.stringify(s)}`);
+    await ev(`${live}.querySelector("._ranking_x").remove(); true`);
+    await sleep(200);
+
+    // 아래로 옮기기 → 손잡이는 위 가장자리
+    await ev(`document.querySelector('.cheese-mv-badge-chat-dock-seg [data-position="bottom"]').click(); true`);
+    await sleep(400);
+    s = await state();
+    ok(s.kids === "h,container_list,panel,area_input" && s.handleFirst, `아래쪽 패널은 목록과 입력창 사이, 손잡이는 위 가장자리 ${JSON.stringify(s)}`);
+    await ev(`(() => { const h = document.querySelector(".cheese-mv-badge-chat-docked .cheese-mv-badge-chat-resize"); h.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); return true; })()`);
+    await sleep(300);
+    s = await state();
+    ok(s.panelH === 268, `아래 패널 손잡이: 위로 키운다 ${JSON.stringify(s)}`);
+
+    // 채팅창이 낮아지면 팝업만(패널·토스트 없음), 다시 높아지면 패널로 돌아온다
+    await ev(`${live}.style.height = "380px"; true`);
+    await sleep(300);
+    s = await state();
+    ok(!s.docked && s.hidden && !s.pin && s.kids === "h,container_list,area_input", `채팅창이 낮으면 패널을 떼고 '패널로 고정'도 숨긴다 ${JSON.stringify(s)}`);
+    await ev(`(() => { addRow(${list}, "매니저도토리", "낮은 칸 공지", "manager"); return true; })()`);
+    await sleep(200);
+    s = await state();
+    ok(s.toast === "", "낮은 채팅창에서는 토스트를 띄우지 않는다");
+    await ev(`${live}.style.height = "800px"; true`);
+    await sleep(300);
+    s = await state();
+    ok(s.docked && s.kids === "h,container_list,panel,area_input", `다시 높아지면 패널로 돌아온다 ${JSON.stringify(s)}`);
+
+    // 닫기 → 팝업으로 되돌린다
+    await ev(`document.querySelector(".cheese-mv-badge-chat-close").click(); true`);
+    await sleep(200);
+    s = await state();
+    saved = await ev(`window.__store.cheeseBadgeChatPanel`);
+    ok(!s.docked && s.hidden && s.kids === "h,container_list,area_input" && saved.docked === false && saved.position === "bottom",
+      `패널 닫기는 팝업으로 되돌리고 위치는 기억한다 ${JSON.stringify(saved)}`);
+
+    // 다른 탭에서 보기 위치(팝업·위·아래)를 바꾸면 이 탭도 따라간다(높이·접힘은 탭마다 따로).
+    await ev(`window.__otherTab({ cheeseBadgeChatPanel: { docked: true, position: "top", height: 300, collapsed: false } }); true`);
+    await sleep(400);
+    s = await state();
+    ok(s.docked && s.kids === "h,panel,container_list,area_input" && s.panelH !== 300,
+      `다른 탭에서 위로 고정하면 이 탭도 위 패널이 된다(높이는 이 탭 것) ${JSON.stringify(s)}`);
+    await ev(`window.__otherTab({ cheeseBadgeChatPanel: { docked: true, position: "bottom", height: 300, collapsed: false } }); true`);
+    await sleep(400);
+    s = await state();
+    ok(s.docked && s.kids === "h,container_list,panel,area_input", `다른 탭에서 아래로 옮기면 이 탭도 아래로 ${JSON.stringify(s)}`);
+    await ev(`window.__otherTab({ cheeseBadgeChatPanel: { docked: false, position: "bottom", height: 300, collapsed: false } }); true`);
+    await sleep(400);
+    s = await state();
+    ok(!s.docked && s.hidden && s.kids === "h,container_list,area_input", `다른 탭에서 팝업으로 바꾸면 이 탭도 패널을 뗀다 ${JSON.stringify(s)}`);
+    // 이 탭에서 바꾼 직후(아직 쓰기 전)에 도착한 다른 값은 이 탭 것을 되돌리지 않는다.
+    await ev(`(() => { document.querySelector(".cheese-mv-badge-chat-trigger").click(); return true; })()`);
+    await sleep(200);
+    const pinPos = await ev(`(() => { const b = document.querySelector('.cheese-mv-badge-chat-dock-pin'); if (!b || b.hidden) return "no-pin"; b.click();
+      const item = document.querySelector('.cheese-mv-badge-chat-dock-menu [data-position="top"]'); item.click();
+      window.__otherTab({ cheeseBadgeChatPanel: { docked: false, position: "bottom", height: 300, collapsed: false } }); return "ok"; })()`);
+    await sleep(400);
+    s = await state();
+    saved = await ev(`window.__store.cheeseBadgeChatPanel`);
+    ok(pinPos === "ok" && s.docked && s.kids === "h,panel,container_list,area_input" && saved.docked === true && saved.position === "top",
+      `이 탭에서 방금 바꾼 위치는 늦게 온 알림에 되돌려지지 않는다 ${pinPos} ${JSON.stringify(s)} ${JSON.stringify(saved)}`);
+    await ev(`document.querySelector(".cheese-mv-badge-chat-close").click(); true`); // 아래 시험은 팝업 상태에서 시작한다
+    await sleep(300);
+    await ev(`window.__dispose(); true`);
+
+    // 알림 버튼 자리가 모자라면 글자를 자르지 않고 간단히 표시로(채팅창 폭이 바뀌어도 다시 맞춘다)
+    await ev(`window.__dispose = CheeseMultiviewBadgeChat.createRoleHighlighter(window, { rootSelector: "aside#aside-chatting", dockStorageKey: "cheeseBadgeChatPanel" }); true`);
+    await sleep(300);
+    await ev(`(() => { document.querySelector("#aside-chatting").style.width = "150px"; return true; })()`);
+    await sleep(400);
+    const narrowPill = await ev(`(() => { const t = document.querySelector(".cheese-mv-badge-chat-trigger"); return { compact: t.classList.contains("is-compact"), w: Math.round(t.getBoundingClientRect().width) }; })()`);
+    await ev(`(() => { document.querySelector("#aside-chatting").style.width = "340px"; return true; })()`);
+    await sleep(400);
+    const widePill = await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").classList.contains("is-compact")`);
+    ok(narrowPill.compact && !widePill, `채팅창이 좁아 글자가 안 들어가면 간단히 표시, 넓어지면 되돌린다 ${JSON.stringify(narrowPill)}`);
+    // 닉네임이 조금 길면 말줄임(…)으로 버티고, 세 글자쯤도 안 보일 만큼 좁을 때만 간단히 표시로 간다.
+    await ev(`(() => { addRow(document.querySelector("#aside-chatting ._list_bottom_x").parentElement, "아주아주긴닉네임매니저", "긴 이름 공지", "manager"); return true; })()`);
+    await sleep(400);
+    const pillAt = async (w) => {
+      await ev(`document.querySelector("#aside-chatting").style.width = "${w}px"; true`);
+      await sleep(400);
+      return ev(`(() => { const t = document.querySelector(".cheese-mv-badge-chat-trigger"); const n = t.querySelector(".cheese-mv-badge-chat-name");
+        return { w: ${w}, compact: t.classList.contains("is-compact"), shown: n ? n.clientWidth : 0, full: n ? n.scrollWidth : 0 }; })()`);
+    };
+    const longWide = await pillAt(300);
+    const longTight = await pillAt(150);
+    const longBack = await pillAt(300);
+    ok(!longWide.compact && longWide.shown >= 30 && longWide.shown < longWide.full && longTight.compact && !longBack.compact,
+      `긴 닉네임은 말줄임으로 버티다가 아주 좁을 때만 간단히 표시 ${JSON.stringify([longWide, longTight, longBack])}`);
+    await ev(`window.__dispose(); true`);
+
+    // 빈 상태·보기 전환·왼쪽 배치(2026-11-28 실기기 의견)
+    await ev(`window.__dispose(); window.__store.cheeseBadgeChatPanel = { docked: false, position: "top", height: 220 };
+      const aside = document.querySelector("#aside-chatting"); aside.style.position = "absolute"; aside.style.left = "0px"; aside.style.top = "0px";
+      aside.querySelectorAll("._item_x").forEach((n) => n.remove());
+      window.__dispose = CheeseMultiviewBadgeChat.createRoleHighlighter(window, { rootSelector: "aside#aside-chatting", dockStorageKey: "cheeseBadgeChatPanel" }); true`);
+    await sleep(300);
+    await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
+    await sleep(450);
+    const emptyState = await ev(`(() => {
+      const pop = document.querySelector(".cheese-mv-badge-chat-popover");
+      const empty = pop.querySelector(".cheese-mv-badge-chat-empty").getBoundingClientRect();
+      const head = pop.querySelector(".cheese-mv-badge-chat-popover-head").getBoundingClientRect();
+      const resize = pop.querySelector(".cheese-mv-badge-chat-resize").getBoundingClientRect();
+      const aside = document.querySelector("#aside-chatting").getBoundingClientRect();
+      const box = pop.getBoundingClientRect();
+      return { listHidden: pop.querySelector(".cheese-mv-badge-chat-list").hidden,
+        emptyMid: Math.round((empty.top + empty.bottom) / 2), areaMid: Math.round((head.bottom + resize.top) / 2),
+        title: Boolean(pop.querySelector(".cheese-mv-badge-chat-popover-head strong")),
+        modes: [...pop.querySelectorAll(".cheese-mv-badge-chat-view-mode")].map((b) => b.dataset.mode + ":" + b.classList.contains("is-active")).join(),
+        detach: Boolean(pop.querySelector(".cheese-mv-badge-chat-detach")),
+        inside: box.left >= aside.left - 0.5 && box.right <= aside.right + 0.5, box: [Math.round(box.left), Math.round(box.right)], aside: [aside.left, aside.right] };
+    })()`);
+    ok(emptyState.listHidden && Math.abs(emptyState.emptyMid - emptyState.areaMid) <= 1,
+      `'배지 채팅 없음'은 팝업 가운데(목록 칸을 접는다) ${JSON.stringify(emptyState)}`);
+    ok(!emptyState.title && emptyState.modes === "inline:true,block:false" && emptyState.detach,
+      "머리줄: 제목 대신 한줄·블록 보기와 별도 창 버튼");
+    ok(emptyState.inside, `채팅창이 화면 왼쪽 끝에 있어도 팝업이 채팅창 밖으로 나가지 않는다 ${JSON.stringify(emptyState)}`);
+    await ev(`(() => { window.__store.cheeseBadgeChatHideEmptyText = true; return true; })()`);
+    await ev(`document.querySelector('.cheese-mv-badge-chat-view-mode[data-mode="block"]').click(); true`);
+    await sleep(200);
+    ok(await ev(`window.__store.cheeseMultiviewBadgeChatDisplayStyle === "block" &&
+      document.querySelector(".cheese-mv-badge-chat-list").classList.contains("is-block")`), "블록보기를 누르면 저장하고 바로 바뀐다");
+    await ev(`(() => { addRow(${list}, "매니저도토리", "시간 확인", "manager"); return true; })()`);
+    await sleep(200);
+    const item = await ev(`(() => { const it = document.querySelector(".cheese-mv-badge-chat-item");
+      return { head: it.querySelector(".cheese-mv-badge-chat-item-head-main").children.length,
+        order: [...it.querySelector(".cheese-mv-badge-chat-item-head-main").children].map((c) => c.className.replace("cheese-mv-badge-chat-", "")).join(),
+        time: it.querySelector(".cheese-mv-badge-chat-item-time")?.textContent || "", hl: it.className }; })()`);
+    ok(/^\d\d:\d\d$/.test(item.time) && item.order === "item-user,item-time" && /item-highlight-manager/.test(item.hl),
+      `블록보기 카드: 닉네임 왼쪽·시간 오른쪽, 채팅창에 시간이 없으면 모은 시각 ${JSON.stringify(item)}`);
+    // 새로고침 직후 설정을 읽는 사이 다른 기능이 저장소에 쓰면(시청 시간·채팅 기록 등 수시로 쓴다)
+    // 처음 읽은 배지 설정을 버려 '배지 채팅 없음' 숨기기 같은 설정이 안 먹던 문제.
+    await ev(`window.__dispose(); window.__store.cheeseBadgeChatHideEmptyText = true; window.__getDelay = 120;
+      ${live}.querySelectorAll("._item_x").forEach((n) => n.remove());
+      window.__dispose = CheeseMultiviewBadgeChat.createRoleHighlighter(window, { rootSelector: "aside#aside-chatting", dockStorageKey: "cheeseBadgeChatPanel" });
+      setTimeout(() => window.__areaChange({ cheeseWatchTimeSomething: 1 }), 30); true`);
+    await sleep(400);
+    await ev(`window.__getDelay = 0; document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
+    await sleep(300);
+    const emptyAfterRace = await ev(`document.querySelector(".cheese-mv-badge-chat-empty")?.textContent ?? "none"`);
+    ok(emptyAfterRace === "", `설정을 읽는 사이 다른 저장값이 바뀌어도 '배지 채팅 없음' 숨기기가 적용된다 ${JSON.stringify(emptyAfterRace)}`);
+    // 끝난 방송 채팅창: 지난 채팅이 먼저 그려지고 채팅 시간(.cheese-chat-time)은 뒤에 붙는다.
+    // 패널로 보고 있어도 모은 시각 대신 채팅창의 시간으로 바꿔 그린다.
+    await ev(`window.__otherTab({ cheeseBadgeChatPanel: { docked: true, position: "top", height: 220, collapsed: false } }); true`);
+    await sleep(300);
+    await ev(`(() => { addRow(${list}, "매니저도토리", "끝난 방송 지난 채팅", "manager"); return true; })()`);
+    await sleep(200);
+    await ev(`(() => { const msg = [...${live}.querySelectorAll("._chatting_message_x")].find((m) => m.textContent.includes("끝난 방송 지난 채팅"));
+      const t = document.createElement("span"); t.className = "cheese-chat-time"; t.textContent = "01:49"; msg.prepend(t); return true; })()`);
+    await sleep(300);
+    const endedTime = await ev(`(() => { const it = [...document.querySelectorAll(".cheese-mv-badge-chat-docked .cheese-mv-badge-chat-item")].find((r) => r.textContent.includes("끝난 방송 지난 채팅"));
+      return it?.querySelector(".cheese-mv-badge-chat-item-time")?.textContent || "none"; })()`);
+    ok(endedTime === "01:49", `패널: 채팅 시간이 늦게 붙으면 모은 시각 대신 채팅 시간으로 바꾼다 ${endedTime}`);
+    // 숨은 탭은 requestAnimationFrame 이 돌지 않는다 → 타이머로도 줄을 처리해 채팅이 모인다.
+    await ev(`window.__raf = window.requestAnimationFrame; window.requestAnimationFrame = () => 0; true`);
+    await ev(`(() => { addRow(${list}, "매니저도토리", "숨은 탭 채팅", "manager"); return true; })()`);
+    await sleep(700);
+    const hiddenCollected = await ev(`[...document.querySelectorAll(".cheese-mv-badge-chat-docked .cheese-mv-badge-chat-item")].some((r) => r.textContent.includes("숨은 탭 채팅"))`);
+    await ev(`window.requestAnimationFrame = window.__raf; true`);
+    ok(hiddenCollected, "탭을 보고 있지 않아도(그리기 콜백 없음) 배지 채팅이 모인다");
+    // 라이브 채팅창을 위아래로 스크롤하면 치지직이 지난 채팅을 새 요소로 다시 그린다. 메시지 시각(MAIN 표식
+    // data-cheese-chat-msg-ms)이 같으면 같은 채팅으로 보고, 지난 채팅은 시각 순서 자리에 넣는다.
+    await ev(`(() => { window.addRowMs = (text, ms) => { addRow(${list}, "매니저도토리", text, "manager");
+      ${list}.firstChild.nextSibling.setAttribute("data-cheese-chat-msg-ms", String(ms)); }; return true; })()`);
+    await ev(`(() => { addRowMs("시각 채팅 A", 1795970000000); addRowMs("시각 채팅 B", 1795970060000); return true; })()`);
+    await sleep(400);
+    await ev(`(() => { [...${list}.querySelectorAll("._item_x")].filter((r) => /시각 채팅/.test(r.textContent)).forEach((r) => r.remove());
+      addRowMs("시각 채팅 A", 1795970000000); addRowMs("시각 채팅 B", 1795970060000); addRowMs("시각 채팅 0", 1795969000000); return true; })()`);
+    await sleep(500);
+    const timed = await ev(`[...document.querySelectorAll(".cheese-mv-badge-chat-docked .cheese-mv-badge-chat-item")].map((r) => r.textContent.match(/시각 채팅 [0AB]/)?.[0]).filter(Boolean)`);
+    ok(JSON.stringify(timed) === JSON.stringify(["시각 채팅 0", "시각 채팅 A", "시각 채팅 B"]),
+      `다시 그려진 같은 채팅은 한 번만, 스크롤로 불려 온 지난 채팅은 시각 순서 자리에 ${JSON.stringify(timed)}`);
+    await ev(`window.__otherTab({ cheeseBadgeChatPanel: { docked: false, position: "top", height: 220, collapsed: false } }); true`);
+    await sleep(300);
+    await ev(`window.__dispose(); true`);
+
+    // 다시보기: 머리줄 버튼 묶음 맨 앞, 되감으면 그 뒤 채팅을 빼고, 다시 그려진 같은 채팅은 한 번만
+    await ev(`(() => { document.querySelector("#aside-chatting").style.display = "none"; document.querySelector("#vod-aside").style.display = "block";
+      const v = document.querySelector("video"); Object.defineProperty(v, "currentTime", { configurable: true, writable: true, value: 100 });
+      window.__dispose = CheeseMultiviewBadgeChat.createRoleHighlighter(window, { rootSelector: "aside#vod-aside", vod: true, pillPlacement: "buttons", dockStorageKey: "cheeseBadgeChatPanel" });
+      return true; })()`);
+    await sleep(300);
+    const vodList = `document.querySelector("#vod-aside ._list_vod")`;
+    ok(await ev(`Boolean(document.querySelector("#vod-aside ._buttons_x > .cheese-mv-badge-chat-anchor.is-inline:first-child"))`),
+      "다시보기: 알림 버튼은 머리줄 버튼 묶음 맨 앞(제목을 가리지 않음)");
+    const vodRows = () => ev(`(() => { document.querySelector(".cheese-mv-badge-chat-trigger").click(); const n = [...document.querySelectorAll(".cheese-mv-badge-chat-item")].map((r) => r.textContent); document.querySelector(".cheese-mv-badge-chat-trigger").click(); return n; })()`);
+    const setTime = (t) => ev(`(() => { const v = document.querySelector("video"); v.currentTime = ${t}; v.dispatchEvent(new Event("timeupdate")); return true; })()`);
+    await setTime(100);
+    await ev(`(() => { addRow(${vodList}, "매니저도토리", "100초 공지", "manager"); return true; })()`);
+    await sleep(150);
+    await setTime(200);
+    await ev(`(() => { addRow(${vodList}, "매니저도토리", "200초 공지", "manager"); return true; })()`);
+    await sleep(150);
+    let rows = await vodRows();
+    ok(rows.length === 2, `재생하며 지나간 배지 채팅을 모은다 ${JSON.stringify(rows)}`);
+    // 150초로 되감기: 200초 공지는 빠진다. 치지직이 지나간 줄을 다시 그려도(100초 공지) 한 번만 남는다.
+    await ev(`(() => { const v = document.querySelector("video"); v.currentTime = 150; v.dispatchEvent(new Event("seeking")); return true; })()`);
+    await ev(`(() => { addRow(${vodList}, "매니저도토리", "100초 공지", "manager"); return true; })()`);
+    await sleep(150);
+    rows = await vodRows();
+    ok(rows.length === 1 && /100초 공지/.test(rows[0]), `되감으면 그 뒤 채팅을 빼고, 다시 그려진 같은 채팅은 한 번만 ${JSON.stringify(rows)}`);
+    // 다시보기 채팅 시간(실제 시각)과 재생 시점 표식은 어느 쪽이 먼저 붙을지 모른다. 어느 순서든 채팅창 시간을 쓴다.
+    const vodMsg = (text) => `[...${vodList}.querySelectorAll("._chatting_message_x")].find((m) => m.textContent.includes("${text}"))`;
+    const stampTime = (text, clock) => ev(`(() => { const t = document.createElement("span"); t.className = "cheese-chat-time"; t.textContent = "${clock}"; ${vodMsg(text)}.prepend(t); return true; })()`);
+    const stampPlay = (text, ms) => ev(`(() => { ${vodMsg(text)}.closest("._item_x").setAttribute("data-cheese-chat-play-ms", "${ms}"); return true; })()`);
+    await setTime(300);
+    await ev(`(() => { addRow(${vodList}, "매니저도토리", "시간 먼저", "manager"); addRow(${vodList}, "매니저도토리", "표식 먼저", "manager"); return true; })()`);
+    await sleep(200);
+    await stampTime("시간 먼저", "23:14");
+    await stampPlay("표식 먼저", "295000");
+    await sleep(200);
+    await stampPlay("시간 먼저", "290000");
+    await stampTime("표식 먼저", "23:15");
+    await sleep(300);
+    const vodTimes = await ev(`(() => { document.querySelector(".cheese-mv-badge-chat-trigger").click();
+      const out = [...document.querySelectorAll(".cheese-mv-badge-chat-item")].map((r) => (r.querySelector(".cheese-mv-badge-chat-item-text, .cheese-mv-badge-chat-text")?.textContent || r.textContent).slice(-6) + "=" + (r.querySelector(".cheese-mv-badge-chat-item-time")?.textContent || ""));
+      document.querySelector(".cheese-mv-badge-chat-trigger").click(); return out; })()`);
+    ok(vodTimes.some((x) => /시간 먼저=23:14$/.test(x)) && vodTimes.some((x) => /표식 먼저=23:15$/.test(x)),
+      `다시보기: 채팅 시간·재생 표식이 붙는 순서와 상관없이 채팅창 시간으로 보인다 ${JSON.stringify(vodTimes)}`);
+    await ev(`window.__dispose(); true`);
+  } catch (error) {
+    console.error(error);
+    failed += 1;
+  } finally {
+    await new Promise((resolve) => {
+      chrome.once("exit", resolve);
+      chrome.kill();
+    });
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+  if (failed) {
+    console.log(`FAIL ${failed}`);
+    process.exit(1);
+  }
+  console.log("전부 통과");
+})();

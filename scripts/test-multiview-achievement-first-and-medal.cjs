@@ -50,7 +50,7 @@ check(split.after.filter((b) => Object.values(MAP).includes(b.src)).length === 1
   split.after.some((b) => /cheatkey_24m/.test(b.src)),
   "라이브 모아보기: 업적 배지는 첫 번째 하나만, 다른 활동 배지는 그대로");
 const source = read("src/multiviewBadgeChat.js");
-check(/const achievement = achievementBadgeFromId\(achievementId\) \|\| achievementBadges\[0\] \|\| null;/.test(source) &&
+check(/const achievement =\s*achievementBadgeFromId\(achievementId\) \|\|\s*drawnAchievementBadge\(nicknameNode \|\| identity\) \|\|\s*achievementBadges\[0\] \|\|\s*null;/.test(source) &&
   /badges\.splice\(index, 1\); \/\/ 두 번째 이후 업적 배지는 뺀다/.test(source),
   "라이브: 메시지 데이터의 첫 번째 배지 ID 를 우선하고 나머지 업적 배지는 뺀다");
 

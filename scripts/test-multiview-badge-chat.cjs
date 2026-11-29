@@ -153,7 +153,8 @@ assert.match(source, /aside#aside-chatting/);
 assert.match(source, /\[class\*="manager"\]/);
 assert.match(source, /getAttribute\("data-role"\)/);
 assert.match(source, /new win\.MutationObserver/);
-assert.match(source, /image\.alt = position === "after" \? "" : badge\.alt/);
+// 닉네임 뒤 마크는 장식 이미지(배지 모아 챗과 같다). 2026-11-28 카드 모양을 배지 모아 챗과 같게 바꿈(createBadgeItem).
+assert.match(source, /image\.alt = mark \? "" : badge\.alt \|\| "";/);
 assert.match(source, /cheese-mv-badge-chat-trigger/);
 assert.match(source, /cheese-mv-badge-chat-popover/);
 assert.match(source, /CHAT_FONT_SCALE_STEPS = Object\.freeze\(\[100, 125, 150, 175\]\)/);
@@ -162,8 +163,9 @@ assert.match(source, /fontScaleControls\?\.element/);
 assert.match(source, /--mv-badge-chat-font-scale/);
 assert.match(watch, /createFontScaleControls\(/);
 assert.match(watch, /vodBadgeChatHeader\.insertBefore\(vodBadgeChatFontScaleControls\.element/);
-assert.match(source, /asideRect\?\.width/);
-assert.match(source, /asideRect\?\.left/);
+// 팝업 폭·자리는 채팅창 가로 범위(왼쪽·오른쪽 끝) 안으로 둔다(왼쪽 배치에서 채팅창 밖으로 나가던 문제).
+assert.match(source, /const columnLeft = Math\.max\(margin, asideRect\?\.left \?\? margin\);/);
+assert.match(source, /asideRect \? asideRect\.right : win\.innerWidth - margin/);
 assert.match(source, /popoverHeadingParent\.insertBefore\(popoverAnchor, heading\)/);
 assert.match(source, /\.cheese-mv-badge-chat-anchor[^`]*position:absolute/);
 assert.match(source, /left:10px; top:50%; transform:translateY\(-50%\)/);
@@ -190,7 +192,8 @@ assert.match(source, /message\.nicknameColor/);
 assert.match(source, /message\.messageColor/);
 assert.match(source, /cheese-mv-badge-chat-identity/);
 assert.match(source, /cheese-mv-badge-chat-time/);
-assert.match(source, /appendRoleMessage\(\s*role,\s*captured,\s*row,\s*roles\.length\s*\?\s*roles\s*:\s*\[role\],?\s*\)/);
+assert.match(source, /collect\.push\(\{ row, role, roles: roles\.length \? roles : \[role\] \}\)/);
+assert.match(source, /appendRoleMessage\(role, captured, row, roles\)/);
 assert.match(source, /handleOutsidePointer/);
 assert.match(source, /function watchForAside\(\)[\s\S]*new win\.MutationObserver\(attachAside\)/);
 assert.match(source, /if \(next === aside\)[\s\S]*if \(!next\) watchForAside\(\)/);
@@ -233,7 +236,8 @@ assert.match(watch, /BADGE_CHAT_LIMIT = 150/);
 assert.match(watch, /renderVodBadgeChat\(visible\)/);
 assert.match(watch, /CheeseMultiviewBadgeChat\.createBadgePill\(/);
 assert.match(watch, /CheeseMultiviewBadgeChat\.createPopoverMotion\(vodBadgeChatPopover\)/);
-assert.match(watch, /collectPillActors\(unreadEntries\)/);
+// 다시보기 데이터 roles 에는 파트너 마크만 있어 챌린저·공식은 vodBadgeChatRoles 로 partner 를 더해 넘긴다.
+assert.match(watch, /collectPillActors\(\s*unreadEntries\.map\(\(message\) => \(\{ \.\.\.message, roles: vodBadgeChatRoles\(message\), markVariant: message\.mark \|\| "" \}\)\)/);
 assert.match(watch, /unreadEntries = entries\.filter\(\(message\) => !vodBadgeChatSeenIds\.has\(message\.id\)\)/);
 assert.match(watch, /cheeseMultiviewBadgeChatHidePopupTime/);
 assert.doesNotMatch(watch, /cheeseMultiviewBadgeChatHideChat(?:Background|Border)/);
@@ -316,9 +320,13 @@ for (const selector of [
   "data-multiview-badge-chat-keep-popup-open",
   "data-multiview-badge-chat-pill-glow",
   "data-multiview-badge-chat-compact-pill",
-  "data-multiview-badge-chat-hide-pill-button",
+  "data-multiview-badge-chat-show-pill-button",
+  "data-badge-chat-toast-style",
+  "data-badge-chat-exclude-bots",
+  "data-badge-chat-exclude-list",
 ]) assert.ok(settingsHtml.includes(selector), `${selector} 설정 UI가 있음`);
-assert.match(settingsHtml, /aria-label="모아보기 팝업"/);
+// 2026-11-28: 모아보기 팝업 설정은 채팅 탭 '모아보기 팝업·패널'로 옮겼다(라이브·다시보기·멀티뷰 공용, 같은 키).
+assert.match(settingsHtml, /data-panel="badgeChat" aria-label="모아보기 팝업·패널"/);
 assert.match(settingsHtml, /aria-label="채팅창 표시"/);
 assert.doesNotMatch(settingsHtml, /하이라이트 배경색 숨기기|하이라이트 테두리선 숨기기/);
 assert.match(settingsHtml, /채팅 탭의 <b>채팅 하이라이트<\/b> 설정을\s*따릅니다[\s\S]{0,400}data-multiview-chat-highlight/);
@@ -329,7 +337,11 @@ assert.match(settingsHtml, /역할 배지만 표시[\s\S]*방장·매니저·운
 assert.match(settingsHtml, /항상 펼침[\s\S]*자동으로 열고 닫히지 않게 합니다/);
 assert.match(settingsHtml, /새 채팅 반짝임 사용/);
 assert.match(settingsHtml, /알림 버튼 간단히 표시/);
-assert.match(settingsHtml, /배지 알림 버튼 숨김/);
+// 2026-11-29: '배지 알림 버튼 숨김' → '배지 알림 버튼 표시'(기본 켬). 저장은 예전 숨김 키에 반대로 한다.
+assert.match(settingsHtml, />배지 알림 버튼 표시</);
+assert.doesNotMatch(settingsHtml, />배지 알림 버튼 숨김</);
+assert.match(settingsJs, /cachedStorageSet\(\{ cheeseMultiviewBadgeChatHidePillButton: !show \}\)/);
+assert.match(settingsJs, /badgeChatShowButtonInput\.checked = !hidden;/);
 assert.match(settingsJs, /cheeseMultiviewBadgeChatKeepPopupOpen[\s\S]*cheeseMultiviewBadgeChatHidePillButton/);
 assert.match(settingsJs, /cheeseMultiviewBadgeChatButton === false/);
 assert.match(settingsJs, /imported\.cheeseMultiviewBadgeChatHidePillButton =\s*imported\.cheeseMultiviewBadgeChatButton === false/);

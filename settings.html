@@ -373,6 +373,15 @@
           <button
             type="button"
             class="settings-tab"
+            data-tab="badgeChat"
+            role="tab"
+            aria-selected="false"
+          >
+            배지 채팅
+          </button>
+          <button
+            type="button"
+            class="settings-tab"
             data-tab="chatBlock"
             role="tab"
             aria-selected="false"
@@ -10285,140 +10294,6 @@
           <section
             class="settings-group"
             data-panel="multiview"
-            aria-label="모아보기 팝업"
-          >
-            <h2
-              class="settings-group-title"
-              data-new-feature="multiview-badge-chat"
-            >
-              모아보기 팝업
-            </h2>
-            <p class="settings-group-desc">
-              멀티뷰 라이브·다시보기 배지 채팅 팝업의 표시 방식을 설정합니다.
-            </p>
-            <ul class="settings-list">
-              <li
-                class="settings-item settings-item-stacked"
-                data-new-feature="multiview-badge-chat-display-style"
-              >
-                <div>
-                  <span class="settings-item-name">보기 방식</span>
-                  <span class="settings-item-desc">
-                    한줄보기는 시간·닉네임·채팅을 한 줄로 이어 보여 주고,
-                    블록보기는 닉네임과 시간 아래에 채팅을 보여 줍니다.
-                  </span>
-                </div>
-                <div
-                  class="settings-segmented settings-segmented-2"
-                  data-multiview-badge-chat-display-style
-                  role="radiogroup"
-                  aria-label="모아보기 보기 방식"
-                >
-                  <button
-                    type="button"
-                    class="settings-segmented-btn is-active"
-                    data-mv-badge-chat-display-value="inline"
-                    role="radio"
-                    aria-checked="true"
-                  >
-                    한줄보기
-                  </button>
-                  <button
-                    type="button"
-                    class="settings-segmented-btn"
-                    data-mv-badge-chat-display-value="block"
-                    role="radio"
-                    aria-checked="false"
-                  >
-                    블록보기
-                  </button>
-                </div>
-              </li>
-              <li class="settings-item">
-                <label>
-                  <span class="settings-item-name">역할 배지만 표시</span>
-                  <span class="settings-item-desc"
-                    >모아보기 팝업의 닉네임 옆에 방장·매니저·운영자·파트너
-                    배지만 표시합니다.</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input
-                    type="checkbox"
-                    data-multiview-badge-chat-role-badges-only
-                  />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item">
-                <label>
-                  <span class="settings-item-name">항상 펼침</span>
-                  <span class="settings-item-desc"
-                    >역할 배지 채팅이 있으면 모아보기 팝업을 자동으로 열고
-                    닫히지 않게 합니다. 배지 알림 버튼 숨김과 함께 사용할 수
-                    없습니다.</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input
-                    type="checkbox"
-                    data-multiview-badge-chat-keep-popup-open
-                  />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item">
-                <label>
-                  <span class="settings-item-name">메시지 배경 숨기기</span>
-                  <span class="settings-item-desc"
-                    >팝업 패널은 유지하고 일반 채팅 메시지 카드의 배경만
-                    숨깁니다. 특수 메시지 배경은 유지됩니다.</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input
-                    type="checkbox"
-                    data-multiview-badge-chat-hide-popup-background
-                  />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item">
-                <label>
-                  <span class="settings-item-name">메시지 테두리 숨기기</span>
-                  <span class="settings-item-desc"
-                    >팝업 패널은 유지하고 각 채팅 메시지 카드의 테두리만
-                    숨깁니다.</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input
-                    type="checkbox"
-                    data-multiview-badge-chat-hide-popup-border
-                  />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item">
-                <label>
-                  <span class="settings-item-name">팝업 채팅 시간 숨기기</span>
-                  <span class="settings-item-desc"
-                    >모아보기 팝업의 각 채팅에 표시되는 시간을 숨깁니다.</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input
-                    type="checkbox"
-                    data-multiview-badge-chat-hide-popup-time
-                  />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-            </ul>
-          </section>
-          <section
-            class="settings-group"
-            data-panel="multiview"
             aria-label="채팅창 표시"
           >
             <h2
@@ -10429,11 +10304,11 @@
             </h2>
             <div class="settings-group-desc settings-desc-rich">
               <ul class="settings-desc-points">
+                <li>멀티뷰 채팅 칸의 역할 배지 채팅 하이라이트를 켜고 끕니다.</li>
                 <li>
-                  역할 배지 채팅의 하이라이트와 모아보기 버튼 동작을
-                  설정합니다.
+                  배지 알림 버튼·모아보기 팝업·패널·토스트 설정은 채팅 탭의
+                  <b>배지 채팅 모아보기</b>로 옮겼습니다(라이브·다시보기와 함께 씁니다).
                 </li>
-                <li>모아보기 팝업 카드 설정과는 <b>별개</b>입니다.</li>
                 <li>
                   <b>배지 모아 챗</b> 확장 프로그램이 동작 중인 라이브
                   채팅창에서는 모아보기 버튼을 그 확장에 맡기고, 하이라이트는
@@ -10468,66 +10343,28 @@
                   <i aria-hidden="true"></i>
                 </label>
               </li>
-              <li class="settings-item">
+              <li class="settings-item" data-new-feature="multiview-badge-chat-switch">
                 <label>
-                  <span class="settings-item-name">새 채팅 반짝임 사용</span>
-                  <span class="settings-item-desc"
-                    >새 역할 배지 채팅이 도착하면 알림 버튼을 잠시
-                    강조합니다.</span
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="멀티뷰 배지 채팅 모아보기 알림 버튼 방장 매니저 파트너"
+                    >배지 채팅 모아보기</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="멀티뷰 라이브 채팅 칸에 배지 알림 버튼과 모아보기를 붙입니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >멀티뷰 라이브 채팅 칸에 <b>배지 알림 버튼과 모아보기</b>를
+                        붙입니다.</span
+                      ><span
+                        >보기 방식·토스트·뺄 사람 등은 배지 채팅 탭 설정을 따릅니다.
+                        채팅 칸의 더보기 메뉴에서도 켜고 끌 수 있습니다.</span
+                      ></span
+                    ></span
                   >
                 </label>
                 <label class="settings-switch">
-                  <input type="checkbox" data-multiview-badge-chat-pill-glow />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item">
-                <label>
-                  <span class="settings-item-name">알림 버튼 간단히 표시</span>
-                  <span class="settings-item-desc"
-                    >닉네임과 역할 배지 대신 채팅 아이콘과 읽지 않은 채팅 수만
-                    표시합니다.</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input
-                    type="checkbox"
-                    data-multiview-badge-chat-compact-pill
-                  />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item">
-                <label>
-                  <span class="settings-item-name">배지 알림 버튼 숨김</span>
-                  <span class="settings-item-desc"
-                    >라이브·다시보기 채팅창의 배지 알림 버튼을 숨깁니다.
-                    모아보기 팝업을 직접 열 수 없습니다.</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input
-                    type="checkbox"
-                    data-multiview-badge-chat-hide-pill-button
-                  />
-                  <i aria-hidden="true"></i>
-                </label>
-              </li>
-              <li class="settings-item">
-                <label>
-                  <span class="settings-item-name"
-                    >새 채팅이 없을 때 버튼 숨기기</span
-                  >
-                  <span class="settings-item-desc"
-                    >읽지 않은 역할 배지 채팅이 없으면 모아보기 버튼을
-                    숨깁니다.</span
-                  >
-                </label>
-                <label class="settings-switch">
-                  <input
-                    type="checkbox"
-                    data-multiview-badge-chat-hide-empty-button
-                  />
+                  <input type="checkbox" data-multiview-badge-chat />
                   <i aria-hidden="true"></i>
                 </label>
               </li>
@@ -12785,7 +12622,7 @@
                     >채팅 메뉴에 하이라이트 표시</span
                   >
                   <span class="settings-item-desc"
-                    >라이브·다시보기·팝업 채팅 더보기 메뉴에 하이라이트를 켜고 끄는 줄을 둡니다. 켜면 그 아래에서 상자 강조·왼쪽 막대·역할색 점도 켜고 끌 수 있습니다. 위 하이라이트를 꺼 두어도 메뉴에서 바로 켤 수 있습니다</span
+                    >라이브·다시보기·팝업 채팅 더보기 메뉴에 하이라이트를 켜고 끄는 줄을 둡니다. 그 줄에 마우스를 올리거나 › 를 누르면 옆 패널에서 상자 강조·왼쪽 막대·역할색 점과 대상 역할을 바꿀 수 있습니다. 위 하이라이트를 꺼 두어도 메뉴에서 바로 켤 수 있습니다</span
                   >
                 </label>
                 <label class="settings-switch">
@@ -12795,7 +12632,6 @@
               </li>
             </ul>
           </section>
-
           <section
             class="settings-group"
             data-panel="chat"
@@ -13032,6 +12868,463 @@
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></svg>
               내 채팅 보관함 열기
             </button>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="badgeChat"
+            aria-label="배지 채팅 모아보기"
+          >
+            <h2 class="settings-group-title" data-new-feature="badge-chat-page">
+              배지 채팅 모아보기
+            </h2>
+            <div class="settings-group-desc settings-desc-rich">
+              <ul class="settings-desc-points">
+                <li>
+                  <b>방장·매니저·운영자·인증 마크</b> 채팅을 채팅창 위쪽 알림 버튼에
+                  모아 둡니다. 누르면 모아보기 팝업이 열립니다.
+                </li>
+                <li>
+                  팝업 머리줄의 <b>패널로 고정</b>을 누르면 채팅창 위쪽이나 아래쪽에
+                  붙는 패널이 됩니다. 패널은 채팅을 가리지 않고, 가장자리를 끌어
+                  높이를 바꿉니다.
+                </li>
+                <li>
+                  멀티뷰 채팅 칸에서도 쓰입니다. 칸이 낮으면 패널과 토스트 없이
+                  팝업만 씁니다.
+                </li>
+                <li>
+                  <b>배지 모아 챗</b> 확장 프로그램이 동작 중이면 이 기능을 그 확장에
+                  맡깁니다.
+                </li>
+              </ul>
+            </div>
+            <ul class="settings-list">
+              <li class="settings-item" data-new-feature="badge-chat-live">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="배지 모아 챗 배지 채팅 모아보기 라이브 알림 버튼 방장 매니저 파트너"
+                    >라이브 채팅창에 표시</span
+                  >
+                  <span class="settings-item-desc"
+                    >라이브 채팅창에 배지 알림 버튼과 모아보기를 붙입니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-badge-chat-live />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="badge-chat-vod">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="배지 모아 챗 배지 채팅 모아보기 다시보기 VOD 알림 버튼"
+                    >다시보기 채팅창에 표시</span
+                  >
+                  <span class="settings-item-desc"
+                    >재생하며 지나간 배지 채팅을 모읍니다. 되감으면 그 뒤
+                    채팅은 빠집니다. 영상 전체 목록은 '방장·매니저 채팅'
+                    버튼에서 봅니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-badge-chat-vod />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="badge-chat-menu">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="배지 채팅 채팅 메뉴 더보기 메뉴"
+                    >채팅 메뉴에 표시</span
+                  >
+                  <span class="settings-item-desc"
+                    >채팅 더보기 메뉴에 '배지 채팅 모아보기' 켜고 끄기를 넣습니다.
+                    지금 보는 화면(라이브·다시보기)의 스위치를 바꿉니다. 그 줄에
+                    마우스를 올리거나 › 를 누르면 옆 패널에서 팝업·위 패널·아래 패널,
+                    새 채팅 토스트, 보기 방식 등을 바로 바꿀 수 있습니다. 배지 알림
+                    버튼을 꺼 두어도 여기서 패널로 볼 수 있습니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-badge-chat-menu />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="badge-chat-toast">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="배지 채팅 토스트 알림 새 채팅 알림"
+                    >새 채팅 토스트 알림</span
+                  >
+                  <span class="settings-item-desc"
+                    >모아보기를 닫아 둔 동안 새 배지 채팅을 채팅 목록 위쪽에
+                    잠깐 띄웁니다. 떠 있는 동안 온 채팅은 뒤에 겹쳐 쌓이고,
+                    마우스를 올리면 모두 펼쳐 볼 수 있습니다. 누르면 모아보기가
+                    열립니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-badge-chat-toast />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-new-feature="badge-chat-toast-style"
+              >
+                <div>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="배지 채팅 토스트 모양 한줄 블록"
+                    >└ 토스트 모양</span
+                  >
+                  <span class="settings-item-desc">
+                    한줄은 닉네임과 채팅을 한 줄로, 블록은 닉네임 아래에 채팅을
+                    두 줄까지 보여 줍니다.
+                  </span>
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-2"
+                  data-badge-chat-toast-style
+                  role="radiogroup"
+                  aria-label="새 채팅 토스트 모양"
+                >
+                  <button
+                    type="button"
+                    class="settings-segmented-btn is-active"
+                    data-badge-chat-toast-style-value="inline"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    한줄
+                  </button>
+                  <button
+                    type="button"
+                    class="settings-segmented-btn"
+                    data-badge-chat-toast-style-value="block"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    블록
+                  </button>
+                </div>
+              </li>
+              <li class="settings-item" data-new-feature="badge-chat-keep-session">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="배지 채팅 세션 캐시 새로고침 유지 기억 페이지 이동"
+                    >새로고침해도 모은 채팅 유지</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="같은 탭에서 페이지를 옮기거나 새로고침해도 그 채널에서 모은 배지 채팅을 다시 보여 줍니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >같은 탭에서 페이지를 옮기거나 <b>새로고침</b>해도 그 라이브
+                        채널에서 모은 배지 채팅을 다시 보여 줍니다.</span
+                      ><span
+                        >탭을 닫으면 지워집니다. 날짜가 바뀌면 모아보기에
+                        <b>날짜 구분선</b>을 넣습니다.</span
+                      ></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-badge-chat-keep-session />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="badge-chat-exclude-bots">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="배지 채팅 채팅봇 봇 제외 빼기"
+                    >채팅봇 빼기</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="채팅봇이 남긴 채팅은 모아보기·알림 버튼·토스트에 넣지 않습니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >매니저 배지를 단 <b>채팅봇</b>의 채팅은 모아보기·알림
+                        버튼·토스트에 넣지 않습니다.</span
+                      ><span
+                        >봇 이름은 다시보기 '방장·매니저·파트너 채팅'의
+                        <b>제외할 봇</b> 목록을 같이 씁니다.</span
+                      ></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-badge-chat-exclude-bots />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                style="flex-direction: column; gap: 0"
+                data-new-feature="badge-chat-exclude-users"
+              >
+                <div style="width: 100%">
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="배지 채팅 제외 빼기 닉네임 사람 차단"
+                    >모아보기에서 뺄 사람</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="여기 적은 닉네임의 채팅은 모아보기에 넣지 않습니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >여기 적은 이름과 <b>정확히 같은 닉네임</b>의 채팅은
+                        모아보기에 넣지 않습니다(공백·대소문자가 다르면 다른
+                        사람으로 봅니다).</span
+                      ><span
+                        >모아보기 카드에 마우스를 올려 <b>이 사람 빼기</b>를
+                        눌러도 여기에 더해집니다. ✕ 를 누르면 다시 모읍니다.</span
+                      ></span
+                    ></span
+                  >
+                </div>
+                <div class="settings-bot-input">
+                  <input
+                    type="text"
+                    data-badge-chat-exclude-input
+                    placeholder="닉네임"
+                    maxlength="40"
+                  />
+                  <button type="button" data-badge-chat-exclude-add>추가</button>
+                </div>
+                <div class="settings-bot-list" data-badge-chat-exclude-list></div>
+                <div class="settings-memo-actions">
+                  <button type="button" data-badge-chat-exclude-clear>모두 지우기</button>
+                </div>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">새 채팅 반짝임 사용</span>
+                  <span class="settings-item-desc"
+                    >새 역할 배지 채팅이 도착하면 알림 버튼을 잠시
+                    강조합니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-multiview-badge-chat-pill-glow />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">알림 버튼 간단히 표시</span>
+                  <span class="settings-item-desc"
+                    >닉네임과 역할 배지 대신 채팅 아이콘과 읽지 않은 채팅 수만
+                    표시합니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input
+                    type="checkbox"
+                    data-multiview-badge-chat-compact-pill
+                  />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="배지 알림 버튼 숨김 숨기기"
+                    >배지 알림 버튼 표시</span
+                  >
+                  <span class="settings-item-desc"
+                    >라이브·다시보기·멀티뷰 채팅창 머리줄에 배지 알림 버튼을
+                    표시합니다. 끄면 모아보기 팝업은 열 수 없고, 채팅 더보기
+                    메뉴에서 위·아래 패널로 볼 수 있습니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input
+                    type="checkbox"
+                    data-multiview-badge-chat-show-pill-button
+                  />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name"
+                    >새 채팅이 없을 때 버튼 숨기기</span
+                  >
+                  <span class="settings-item-desc"
+                    >읽지 않은 역할 배지 채팅이 없으면 모아보기 버튼을
+                    숨깁니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input
+                    type="checkbox"
+                    data-multiview-badge-chat-hide-empty-button
+                  />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+            </ul>
+          </section>
+          <section
+            class="settings-group"
+            data-panel="badgeChat"
+            aria-label="모아보기 팝업·패널"
+          >
+            <h2
+              class="settings-group-title"
+              data-new-feature="multiview-badge-chat"
+            >
+              모아보기 팝업·패널
+            </h2>
+            <p class="settings-group-desc">
+              라이브·다시보기·멀티뷰 배지 채팅 모아보기 팝업과 채팅창 패널의
+              표시 방식을 설정합니다.
+            </p>
+            <ul class="settings-list">
+              <li
+                class="settings-item settings-item-stacked"
+                data-new-feature="multiview-badge-chat-display-style"
+              >
+                <div>
+                  <span class="settings-item-name">보기 방식</span>
+                  <span class="settings-item-desc">
+                    한줄보기는 시간·닉네임·채팅을 한 줄로 이어 보여 주고,
+                    블록보기는 닉네임과 시간 아래에 채팅을 보여 줍니다.
+                  </span>
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-2"
+                  data-multiview-badge-chat-display-style
+                  role="radiogroup"
+                  aria-label="모아보기 보기 방식"
+                >
+                  <button
+                    type="button"
+                    class="settings-segmented-btn is-active"
+                    data-mv-badge-chat-display-value="inline"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    한줄보기
+                  </button>
+                  <button
+                    type="button"
+                    class="settings-segmented-btn"
+                    data-mv-badge-chat-display-value="block"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    블록보기
+                  </button>
+                </div>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">역할 배지만 표시</span>
+                  <span class="settings-item-desc"
+                    >모아보기 팝업의 닉네임 옆에 방장·매니저·운영자·파트너
+                    배지만 표시합니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input
+                    type="checkbox"
+                    data-multiview-badge-chat-role-badges-only
+                  />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">항상 펼침</span>
+                  <span class="settings-item-desc"
+                    >역할 배지 채팅이 있으면 모아보기 팝업을 자동으로 열고
+                    닫히지 않게 합니다. 채팅창 패널로 고정해 두었을 때는 쓰지
+                    않습니다. 배지 알림 버튼을 표시할 때만 사용할 수
+                    있습니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input
+                    type="checkbox"
+                    data-multiview-badge-chat-keep-popup-open
+                  />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">메시지 배경 숨기기</span>
+                  <span class="settings-item-desc"
+                    >팝업 패널은 유지하고 일반 채팅 메시지 카드의 배경만
+                    숨깁니다. 특수 메시지 배경은 유지됩니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input
+                    type="checkbox"
+                    data-multiview-badge-chat-hide-popup-background
+                  />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">메시지 테두리 숨기기</span>
+                  <span class="settings-item-desc"
+                    >팝업 패널은 유지하고 각 채팅 메시지 카드의 테두리만
+                    숨깁니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input
+                    type="checkbox"
+                    data-multiview-badge-chat-hide-popup-border
+                  />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="badge-chat-hide-empty-text">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="배지 채팅 없음 빈 문구 숨김"
+                    >'배지 채팅 없음' 문구 숨기기</span
+                  >
+                  <span class="settings-item-desc"
+                    >모은 배지 채팅이 없을 때 팝업·패널 가운데에 뜨는 문구를
+                    숨깁니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-badge-chat-hide-empty-text />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item">
+                <label>
+                  <span class="settings-item-name">팝업 채팅 시간 숨기기</span>
+                  <span class="settings-item-desc"
+                    >모아보기 팝업의 각 채팅에 표시되는 시간을 숨깁니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input
+                    type="checkbox"
+                    data-multiview-badge-chat-hide-popup-time
+                  />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+            </ul>
           </section>
 
           <section

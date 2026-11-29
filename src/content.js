@@ -23358,20 +23358,24 @@
       if (canAddChatHighlightMenuRow()) {
         if (!hlRow) {
           const scaleRow = row.nextElementSibling?.hasAttribute(CHAT_SCALE_ROW_ATTR) ? row.nextElementSibling : row;
-          // 하이라이트 줄 아래에 모양 줄(켜져 있을 때만 보인다).
-          const styleRows = CHAT_HL_STYLE_ROWS.map(([key, name]) => createChatHighlightMenuRow(row, key, name));
-          scaleRow.after(createChatHighlightMenuRow(row), ...styleRows);
+          // 모양·대상은 줄에 마우스를 올리면 옆 패널(openChatFlyout)에서 바꾼다.
+          scaleRow.after(createChatHighlightMenuRow(row));
         }
       } else {
         hlRow?.remove();
-        popup.querySelectorAll(`[${CHAT_HL_STYLE_ATTR}]`).forEach((el) => el.remove());
       }
+      placeBadgeChatMenuRows(popup, row);
+      placeChatLayoutMenuRow(popup, row);
       fitChatMenuPopup(popup);
       // 메뉴 폭·좁은 모양이 정해진 뒤에 이름 길이를 고른다.
       const ours = row.nextElementSibling;
       if (ours?.hasAttribute(CHAT_SCALE_ROW_ATTR)) fitChatScaleRowLabel(ours);
       const hl = popup.querySelector(`[${CHAT_HL_ROW_ATTR}]`);
       if (hl) fitChatScaleRowLabel(hl, CHAT_HL_ROW_LABELS);
+      const badgeRow = popup.querySelector(`[${BADGE_CHAT_ROW_ATTR}]`);
+      if (badgeRow) fitChatScaleRowLabel(badgeRow, BADGE_CHAT_ROW_LABELS);
+      const layoutRow = popup.querySelector(`[${CHAT_LAYOUT_ROW_ATTR}]`);
+      if (layoutRow) fitChatScaleRowLabel(layoutRow, CHAT_LAYOUT_ROW_LABELS);
     });
     ensurePopupChatMenuRows(canAdd);
   }
@@ -23386,7 +23390,8 @@
       if (!popup || popup.querySelector('[class*="_scale_text_"]:not([data-cheese-chat-scale-row] *)')) return;
       const template = [...popup.children].find((row) =>
         !row.hasAttribute(CHAT_SCALE_ROW_ATTR) && !row.hasAttribute(CHAT_HL_ROW_ATTR) &&
-        !row.hasAttribute(CHAT_HL_STYLE_ATTR) && row.querySelector('button [class*="_value_"]'));
+        !row.hasAttribute(BADGE_CHAT_ROW_ATTR) && !row.hasAttribute(CHAT_LAYOUT_ROW_ATTR) &&
+        row.querySelector('button [class*="_value_"]'));
       if (!template) return;
       let anchor = popup.lastElementChild;
       const nativeScale = document.querySelector('aside [class*="_scale_"]:has(> [class*="_scale_text_"])');
@@ -23402,14 +23407,11 @@
       anchor = popup.querySelector(`[${CHAT_SCALE_ROW_ATTR}]`) || popup.lastElementChild;
       const hlRow = popup.querySelector(`[${CHAT_HL_ROW_ATTR}]`);
       if (canAddChatHighlightMenuRow()) {
-        if (!hlRow) {
-          const styleRows = CHAT_HL_STYLE_ROWS.map(([key, name]) => createChatHighlightMenuRow(template, key, name));
-          anchor.after(createChatHighlightMenuRow(template), ...styleRows);
-        }
+        if (!hlRow) anchor.after(createChatHighlightMenuRow(template));
       } else {
         hlRow?.remove();
-        popup.querySelectorAll(`[${CHAT_HL_STYLE_ATTR}]`).forEach((el) => el.remove());
       }
+      placeBadgeChatMenuRows(popup, template);
       fitChatMenuPopup(popup);
       const ours = popup.querySelector(`[${CHAT_SCALE_ROW_ATTR}]`);
       if (ours) fitChatScaleRowLabel(ours);
@@ -23537,64 +23539,76 @@
   const CHAT_HL_ROW_ICON =
     '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>';
   function canAddChatHighlightMenuRow() {
-    return Boolean(CHAT_HIGHLIGHT_API) && !IS_MULTIVIEW_CHAT_FRAME && chatHighlightConfig?.menu !== false;
+    return Boolean(CHAT_HIGHLIGHT_API) && chatHighlightConfig?.menu !== false;
   }
-  // 하이라이트를 켜면 그 아래에 보이는 모양 줄(설정 화면의 상자 강조·왼쪽 막대·역할색 점과 같은 값).
-  const CHAT_HL_STYLE_ATTR = "data-cheese-chat-hl-style";
+  // 이 채팅창에서 하이라이트가 켜져 있는가. 멀티뷰 채팅 칸은 멀티뷰 스위치(cheeseMultiviewChatHighlight)를 따른다
+  // (모양·대상 역할은 공용 설정 그대로).
+  function chatHighlightOn() {
+    return IS_MULTIVIEW_CHAT_FRAME ? multiviewChatHighlightOn : chatHighlightConfig?.enabled === true;
+  }
+  // 옆 패널의 모양 줄(설정 화면의 상자 강조·왼쪽 막대·역할색 점과 같은 값)과 대상 역할.
   const CHAT_HL_STYLE_ROWS = [["box", "상자 강조"], ["bar", "왼쪽 막대"], ["dot", "역할색 점"]];
-  // lucide corner-down-right(하위 줄 표시)
-  const CHAT_HL_STYLE_ICON =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 10 20 15 15 20"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>';
-  // styleKey 가 없으면 하이라이트 켜고 끄기 줄, 있으면 그 모양 줄.
-  function createChatHighlightMenuRow(nativeRow, styleKey = "", styleName = "") {
+  const CHAT_HL_ROLE_CHIPS = [["streamer", "방장"], ["manager", "매니저"], ["operator", "운영자"], ["mark", "인증 마크"]];
+  function createChatHighlightMenuRow(nativeRow) {
     const row = nativeRow.cloneNode(true);
-    if (styleKey) row.setAttribute(CHAT_HL_STYLE_ATTR, styleKey);
-    else row.setAttribute(CHAT_HL_ROW_ATTR, "");
+    row.setAttribute(CHAT_HL_ROW_ATTR, "");
     const item = row.querySelector('[class*="_is_static_"]') || row.firstElementChild;
     if (item) {
       [...item.classList].filter((c) => c.includes("_is_static_")).forEach((c) => item.classList.remove(c));
       item.setAttribute("role", "switch");
       item.tabIndex = 0;
+      // 좁은 채팅창(옆 패널이 메뉴를 덮는 곳)에서는 줄을 누르면 켜고 끄지 않고 패널을 연다(패널 머리의 스위치로 켠다).
+      const activate = () => {
+        if (chatFlyoutNeedsCover(row)) openChatFlyout("highlight", row, true);
+        else toggleChatHighlightFromMenu();
+      };
       item.addEventListener("click", (event) => {
         event.preventDefault();
-        toggleChatHighlightFromMenu(styleKey);
+        activate();
       });
       item.addEventListener("keydown", (event) => {
         if (event.key !== "Enter" && event.key !== " ") return;
         event.preventDefault();
-        toggleChatHighlightFromMenu(styleKey);
+        activate();
       });
     }
     const icon = row.querySelector('[class*="_contents_"] > svg');
-    if (icon) icon.outerHTML = styleKey ? CHAT_HL_STYLE_ICON : CHAT_HL_ROW_ICON;
+    if (icon) icon.outerHTML = CHAT_HL_ROW_ICON;
     const label = row.querySelector('[class*="_contents_"] > span');
-    if (label) label.textContent = styleKey ? styleName : CHAT_HL_ROW_LABELS[0];
+    if (label) label.textContent = CHAT_HL_ROW_LABELS[0];
     const value = row.querySelector('[class*="_value_"]');
     value?.replaceChildren(document.createElement("strong"));
+    bindChatFlyoutRow(row, "highlight");
     renderChatHighlightMenuRow(row);
     return row;
   }
   function renderChatHighlightMenuRow(row) {
-    const styleKey = row.getAttribute(CHAT_HL_STYLE_ATTR) || "";
-    const enabled = chatHighlightConfig?.enabled === true;
-    const on = styleKey ? enabled && chatHighlightConfig?.[styleKey] === true : enabled;
-    // 모양 줄은 하이라이트가 켜져 있을 때만 보인다(치지직 줄 클래스가 display 를 정해 hidden 대신 속성+CSS).
-    if (styleKey) row.toggleAttribute("data-cheese-off", !enabled);
+    const on = chatHighlightOn();
     const strong = row.querySelector('[class*="_value_"] > strong');
     if (strong && strong.textContent !== (on ? "켜짐" : "꺼짐")) strong.textContent = on ? "켜짐" : "꺼짐";
     row.querySelector('[role="switch"]')?.setAttribute("aria-checked", String(on));
   }
   function renderChatHighlightMenuRows() {
-    document.querySelectorAll(`[${CHAT_HL_ROW_ATTR}], [${CHAT_HL_STYLE_ATTR}]`).forEach(renderChatHighlightMenuRow);
+    document.querySelectorAll(`[${CHAT_HL_ROW_ATTR}]`).forEach(renderChatHighlightMenuRow);
+    renderChatFlyout();
   }
-  function toggleChatHighlightFromMenu(styleKey = "") {
+  function setChatHighlightFromMenu(next) {
     if (!CHAT_HIGHLIGHT_API) return;
-    const key = styleKey || "enabled";
-    const next = { ...chatHighlightConfig, [key]: !chatHighlightConfig?.[key] };
     setChatHighlightConfig(next); // 바로 보이게(저장 뒤 onChanged 가 한 번 더 맞춘다)
     try {
       chrome.storage.local.set({ [CHAT_HIGHLIGHT_KEY]: chatHighlightConfig }).catch(() => {});
     } catch {}
+  }
+  function toggleChatHighlightFromMenu() {
+    if (IS_MULTIVIEW_CHAT_FRAME) {
+      multiviewChatHighlightOn = !multiviewChatHighlightOn;
+      applyChatHighlight(); // 바로 보이게(저장 뒤 onChanged 가 한 번 더 맞춘다)
+      try {
+        chrome.storage.local.set({ [MULTIVIEW_CHAT_HIGHLIGHT_KEY]: multiviewChatHighlightOn }).catch(() => {});
+      } catch {}
+      return;
+    }
+    setChatHighlightFromMenu({ ...chatHighlightConfig, enabled: !chatHighlightConfig?.enabled });
   }
   // ── 채팅 하이라이트 코치마크: 한 번만, 라이브 채팅창 더보기 버튼 아래에 '여기서 켤 수 있다' 안내 ──
   // 하이라이트는 기본으로 꺼져 있고 켜는 곳이 채팅 더보기 메뉴라 설정을 열지 않으면 알 수 없다.
@@ -23628,6 +23642,7 @@
     try {
       chrome.storage.local.set({ [CHAT_HL_COACH_KEY]: true }).catch(() => {});
     } catch {}
+    // 다음 안내(배지 채팅 모아보기)는 다음 페이지 변화 때 순서대로 뜬다.
   }
   // 메뉴에 들어간 하이라이트 줄을 잠깐 빛나게 한다(메뉴가 그려지는 데 0.1~0.7초 걸린다).
   function pulseChatHighlightMenuRow(tries = 8) {
@@ -23721,6 +23736,10 @@
       });
       document.body.appendChild(coach);
     }
+    placeChatMenuCoach(coach, rect);
+  }
+  // 코치마크 자리(채팅 하이라이트·배지 채팅 모아보기 공용).
+  function placeChatMenuCoach(coach, rect) {
     // 버튼 바로 아래, 오른쪽 끝을 버튼에 맞춘다(꼬리가 버튼 가운데를 가리킨다). 화면 끝과는 8px 띄운다.
     // ⚠ 채팅창이 오른쪽이면 더보기 버튼이 화면 끝에 붙어 있다(실측: 폭 1400 에서 1364~1400, 가운데 1382).
     //   그러면 꼬리가 둥근 모서리(12px) 안에 들어가 잘린 것처럼 보였다. 꼬리가 모서리에 닿으면 그 모서리만
@@ -23737,6 +23756,887 @@
       "--cheese-coach-corner",
       `${Math.round(Math.max(2, Math.min(CORNER, tailCenter - TAIL_HALF - 1)))}px`,
     );
+  }
+
+  // ── 채팅 더보기 메뉴의 '배지 채팅 모아보기' 줄(multiviewBadgeChat.js) ─────────────────────
+  // 하이라이트 줄 아래(없으면 사이즈 줄 아래)에 '배지 채팅 모아보기 켜짐/꺼짐' 줄을 둔다. 지금 화면에 맞는
+  // 스위치(라이브 cheeseBadgeChatLive · 다시보기 cheeseBadgeChatVod)를 바꾸고, 하위 옵션은 옆 패널에서 바꾼다.
+  // 배지 모아 챗(별도 확장)이 동작 중이면 그 확장에 맡기므로 넣지 않는다.
+  const BADGE_CHAT_ROW_ATTR = "data-cheese-badge-chat-row";
+  const BADGE_CHAT_ROW_LABELS = ["배지 채팅 모아보기", "배지 채팅"];
+  const BADGE_CHAT_COACH_KEY = "cheeseBadgeChatCoachSeen";
+  const BADGE_CHAT_PANEL_KEY = "cheeseBadgeChatPanel";
+  const MULTIVIEW_BADGE_CHAT_KEY = "cheeseMultiviewBadgeChat";
+  const MULTIVIEW_BADGE_CHAT_PANEL_KEY = "cheeseMultiviewBadgeChatPanel";
+  const BADGE_CHAT_STATE_KEYS = [
+    "cheeseBadgeChatLive", "cheeseBadgeChatVod", "cheeseBadgeChatToast", "cheeseBadgeChatMenu", BADGE_CHAT_COACH_KEY,
+    BADGE_CHAT_PANEL_KEY, "cheeseMultiviewBadgeChatCompactPill", "cheeseMultiviewBadgeChatRoleBadgesOnly",
+    "cheeseMultiviewBadgeChatDisplayStyle", "cheeseBadgeChatToastStyle", "cheeseBadgeChatExcludeBots",
+    "cheeseMultiviewBadgeChatHidePillButton", "cheeseMultiviewBadgeChatButton",
+    "cheeseMultiviewBadgeChatHidePopupBackground", "cheeseMultiviewBadgeChatHidePopupBorder",
+    // 멀티뷰 채팅 칸: 켜고 끄기(기본 켬)와 그 칸의 패널 위치.
+    MULTIVIEW_BADGE_CHAT_KEY, MULTIVIEW_BADGE_CHAT_PANEL_KEY,
+  ];
+  const badgeChatState = {
+    live: false, vod: false, multiview: true, toast: false, menu: true, coachSeen: true, loaded: false,
+    panel: null, compactPill: false, roleBadgesOnly: false, displayStyle: "inline",
+    toastStyle: "inline", excludeBots: true, hideMessageBg: false, hideMessageBorder: false,
+    // 배지 알림 버튼 숨김(저장 키 cheeseMultiviewBadgeChatHidePillButton, 없으면 옛 키 Button=false 를 숨김으로 본다).
+    hidePill: null, legacyButtonOff: false,
+  };
+  function badgeChatPillShown() {
+    return !(badgeChatState.hidePill ?? badgeChatState.legacyButtonOff);
+  }
+  // lucide messages-square
+  const BADGE_CHAT_ROW_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>';
+  function badgeChatPageKey() {
+    if (IS_MULTIVIEW_CHAT_FRAME) return "multiview";
+    return /^\/video\/\d+/.test(location.pathname) ? "vod" : "live";
+  }
+  function badgeMoaInstalled() {
+    return document.documentElement.hasAttribute("data-chzzk-badge-moa") ||
+      Boolean(document.querySelector(".chzzk-badge-moa-root"));
+  }
+  function canAddBadgeChatMenuRow() {
+    return (IS_TOP_FRAME || IS_MULTIVIEW_CHAT_FRAME) && badgeChatState.loaded && badgeChatState.menu &&
+      Boolean(globalThis.CheeseMultiviewBadgeChat) && !badgeMoaInstalled();
+  }
+  function createBadgeChatMenuRow(nativeRow) {
+    const row = nativeRow.cloneNode(true);
+    row.setAttribute(BADGE_CHAT_ROW_ATTR, "");
+    row.removeAttribute(CHAT_SCALE_ROW_ATTR);
+    row.removeAttribute(CHAT_HL_ROW_ATTR);
+    const item = row.querySelector('[class*="_is_static_"]') || row.firstElementChild;
+    if (item) {
+      [...item.classList].filter((c) => c.includes("_is_static_")).forEach((c) => item.classList.remove(c));
+      item.setAttribute("role", "switch");
+      item.tabIndex = 0;
+      // 좁은 채팅창에서는 줄을 누르면 패널을 연다(패널 머리의 스위치로 켜고 끈다).
+      const toggle = (event) => {
+        event.preventDefault();
+        if (chatFlyoutNeedsCover(row)) openChatFlyout("badge", row, true);
+        else toggleBadgeChatFromMenu();
+      };
+      item.addEventListener("click", toggle);
+      item.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") toggle(event);
+      });
+    }
+    const icon = row.querySelector('[class*="_contents_"] > svg');
+    if (icon) icon.outerHTML = BADGE_CHAT_ROW_ICON;
+    const label = row.querySelector('[class*="_contents_"] > span');
+    if (label) label.textContent = BADGE_CHAT_ROW_LABELS[0];
+    const value = row.querySelector('[class*="_value_"]');
+    value?.replaceChildren(document.createElement("strong"));
+    bindChatFlyoutRow(row, "badge");
+    renderBadgeChatMenuRow(row);
+    return row;
+  }
+  function badgeChatOn() {
+    return badgeChatState[badgeChatPageKey()] === true;
+  }
+  function renderBadgeChatMenuRow(row) {
+    const on = badgeChatOn();
+    const strong = row.querySelector('[class*="_value_"] > strong');
+    if (strong && strong.textContent !== (on ? "켜짐" : "꺼짐")) strong.textContent = on ? "켜짐" : "꺼짐";
+    row.querySelector('[role="switch"]')?.setAttribute("aria-checked", String(on));
+  }
+  function renderBadgeChatMenuRows() {
+    document.querySelectorAll(`[${BADGE_CHAT_ROW_ATTR}]`).forEach(renderBadgeChatMenuRow);
+    renderChatFlyout();
+  }
+  function setBadgeChatSetting(key, field, value) {
+    badgeChatState[field] = value;
+    renderBadgeChatMenuRows(); // 바로 보이게(저장 뒤 onChanged 가 한 번 더 맞춘다)
+    try {
+      chrome.storage.local.set({ [key]: value }).catch(() => {});
+    } catch {}
+  }
+  function toggleBadgeChatFromMenu() {
+    const kind = badgeChatPageKey();
+    const next = !badgeChatState[kind];
+    if (next) markBadgeChatCoachSeen();
+    setBadgeChatSetting(
+      kind === "vod" ? "cheeseBadgeChatVod" : kind === "multiview" ? MULTIVIEW_BADGE_CHAT_KEY : "cheeseBadgeChatLive",
+      kind,
+      next,
+    );
+  }
+  // 모아보기 자리: 팝업 | 위 패널 | 아래 패널(저장값 cheeseBadgeChatPanel 의 docked·position).
+  function badgeChatView() {
+    const panel = badgeChatState.panel;
+    if (!panel?.docked) return "popup";
+    return panel.position === "bottom" ? "bottom" : "top";
+  }
+  // 떠 있는 모아보기에 바로 알리고(배지 알림 버튼을 숨겨 두어도 패널로 붙는다), 아직 없으면 저장값만 바꾼다.
+  function sendBadgeChatCommand(detail) {
+    const name = globalThis.CheeseMultiviewBadgeChat?.BADGE_CHAT_COMMAND_EVENT;
+    if (!name) return false;
+    window.dispatchEvent(new CustomEvent(name, { detail }));
+    return detail.handled === true;
+  }
+  function setBadgeChatView(view) {
+    const prev = badgeChatState.panel && typeof badgeChatState.panel === "object" ? badgeChatState.panel : {};
+    const next = view === "popup"
+      ? { ...prev, docked: false, collapsed: false }
+      : { ...prev, docked: true, position: view, collapsed: false };
+    badgeChatState.panel = next;
+    renderChatFlyout();
+    if (sendBadgeChatCommand({ action: "view", view })) return; // 모아보기가 저장한다
+    try {
+      chrome.storage.local.set({
+        [IS_MULTIVIEW_CHAT_FRAME ? MULTIVIEW_BADGE_CHAT_PANEL_KEY : BADGE_CHAT_PANEL_KEY]: next,
+      }).catch(() => {});
+    } catch {}
+  }
+  // 메뉴 안 우리 줄 맨 뒤(하이라이트 줄·사이즈 줄 뒤)에 붙인다.
+  function placeBadgeChatMenuRows(popup, template) {
+    const existing = popup.querySelector(`[${BADGE_CHAT_ROW_ATTR}]`);
+    if (!canAddBadgeChatMenuRow()) {
+      existing?.remove();
+      return;
+    }
+    if (existing) return;
+    // '채팅창 설정' 줄이 먼저 들어가 있으면 그 아래(하이라이트 줄이 있으면 그 아래).
+    const ours = [...popup.querySelectorAll(`[${CHAT_SCALE_ROW_ATTR}], [${CHAT_LAYOUT_ROW_ATTR}], [${CHAT_HL_ROW_ATTR}]`)];
+    const anchor = ours.at(-1) || template;
+    anchor.after(createBadgeChatMenuRow(template));
+  }
+
+  // ── 채팅 더보기 메뉴의 '채팅창 설정' 줄: 채팅 시간 표시·채팅창 왼쪽 배치·채팅창 너비 조절 ──────────
+  // 보면서 자주 바꾸는 채팅창 모양 설정을 줄 하나 + 옆 패널로 모았다(줄마다 넣으면 메뉴가 너무 길어진다).
+  // 켜고 끄는 줄이 아니라 패널만 여는 줄이다. 값은 설정 화면 스위치와 같은 cheeseFeatureHidden 이다.
+  // 왼쪽 배치·너비는 본 시청 화면 채팅창 것이라 멀티뷰 채팅 칸·독립 채팅 팝업에는 넣지 않는다.
+  const CHAT_LAYOUT_ROW_ATTR = "data-cheese-chat-layout-row";
+  const CHAT_LAYOUT_ROW_LABELS = ["채팅창 설정", "채팅창"];
+  // lucide sliders-horizontal
+  const CHAT_LAYOUT_ROW_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></svg>';
+  const CHAT_LAYOUT_SWITCHES = [
+    ["chatShowTime", "채팅 시간 표시"],
+    ["chatLeftPosition", "채팅창 왼쪽 배치"],
+    ["chatWidthResize", "채팅창 너비 조절"],
+  ];
+  function canAddChatLayoutMenuRow() {
+    return IS_TOP_FRAME && !IS_MULTIVIEW_CHAT_FRAME && !isStandaloneChatPopup();
+  }
+  function placeChatLayoutMenuRow(popup, template) {
+    const existing = popup.querySelector(`[${CHAT_LAYOUT_ROW_ATTR}]`);
+    if (!canAddChatLayoutMenuRow()) {
+      existing?.remove();
+      return;
+    }
+    if (existing) return;
+    // 우리 줄 맨 위(사이즈 줄 바로 아래, 하이라이트·배지 채팅 줄 위)에 둔다.
+    const row = createChatLayoutMenuRow(template);
+    const hl = popup.querySelector(`[${CHAT_HL_ROW_ATTR}]`);
+    const badge = popup.querySelector(`[${BADGE_CHAT_ROW_ATTR}]`);
+    if (hl || badge) (hl || badge).before(row);
+    else (popup.querySelector(`[${CHAT_SCALE_ROW_ATTR}]`) || template).after(row);
+  }
+  function createChatLayoutMenuRow(nativeRow) {
+    const row = nativeRow.cloneNode(true);
+    row.setAttribute(CHAT_LAYOUT_ROW_ATTR, "");
+    row.removeAttribute(CHAT_SCALE_ROW_ATTR);
+    row.removeAttribute(CHAT_HL_ROW_ATTR);
+    row.removeAttribute(BADGE_CHAT_ROW_ATTR);
+    const item = row.querySelector('[class*="_is_static_"]') || row.firstElementChild;
+    if (item) {
+      [...item.classList].filter((c) => c.includes("_is_static_")).forEach((c) => item.classList.remove(c));
+      item.setAttribute("role", "button");
+      item.tabIndex = 0;
+      const open = (event) => {
+        event.preventDefault();
+        openChatFlyout("layout", row, true);
+      };
+      item.addEventListener("click", open);
+      item.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") open(event);
+      });
+    }
+    const icon = row.querySelector('[class*="_contents_"] > svg');
+    if (icon) icon.outerHTML = CHAT_LAYOUT_ROW_ICON;
+    const label = row.querySelector('[class*="_contents_"] > span');
+    if (label) label.textContent = CHAT_LAYOUT_ROW_LABELS[0];
+    row.querySelector('[class*="_value_"]')?.replaceChildren();
+    bindChatFlyoutRow(row, "layout");
+    return row;
+  }
+  // 메뉴에서 바꾼 기능 스위치를 설정 화면과 같은 곳에 저장한다(직접 바꾼 기록 cheeseFeatureUserSet 도 남긴다).
+  async function setChatFeatureFromMenu(key, value) {
+    featureFlags[key] = value === true;
+    renderChatFlyout(); // 바로 보이게(저장 뒤 onChanged 가 기능을 적용한다)
+    try {
+      const data = await chrome.storage.local.get([FEATURE_HIDDEN_KEY, "cheeseFeatureUserSet"]);
+      const plain = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+      await chrome.storage.local.set({
+        [FEATURE_HIDDEN_KEY]: { ...plain(data?.[FEATURE_HIDDEN_KEY]), [key]: value === true },
+        cheeseFeatureUserSet: { ...plain(data?.cheeseFeatureUserSet), [key]: true },
+      });
+    } catch {}
+  }
+  function buildChatLayoutFlyout(el, renders) {
+    for (const [key, label] of CHAT_LAYOUT_SWITCHES) {
+      flyoutSwitch(el, renders, {
+        label,
+        get: () => featureFlags[key] === true,
+        set: (value) => void setChatFeatureFromMenu(key, value),
+        // 배지 모아 챗(별도 확장)이 이 기능을 맡고 있으면 우리 것은 쉬므로 잠근다.
+        disabled: () => moaHasChat(key),
+      });
+    }
+  }
+
+  // ── 채팅 더보기 메뉴 옆 패널: 하이라이트·배지 채팅 모아보기의 하위 옵션 ─────────────────────
+  // 하위 줄을 메뉴 안에 늘어놓으면 기능을 켤 때마다 메뉴가 길어졌다. 우리 줄에 마우스를 올리거나 › 를 누르면
+  // 메뉴 옆(채팅창이 오른쪽이면 왼쪽, 왼쪽이면 오른쪽)에 패널을 띄운다. 줄의 스위치는 지금처럼 켜고 끄기만 한다.
+  // - 줄에서 패널로 대각선으로 옮기는 동안 닫히지 않게 닫기를 잠깐 미룬다.
+  // - 키보드: 줄에서 → 로 열고 첫 항목으로, Esc·← 로 닫고 줄로 돌아온다.
+  // - 패널은 body 에 붙어 치지직 메뉴 밖이다. 치지직의 '바깥 누르면 닫기'가 보지 않게 누르기 이벤트를 멈춘다.
+  // - 바탕·글자색·모서리·그림자·글꼴은 치지직 메뉴에서 읽어 쓰고, 못 읽으면 content.css 값을 쓴다.
+  const CHAT_FLYOUT_ID = "cheese-chat-menu-flyout";
+  const CHAT_FLYOUT_ROW_ATTR = "data-cheese-flyout";
+  const CHAT_FLYOUT_CLOSE_DELAY_MS = 180;
+  // lucide chevron-right
+  const CHAT_FLYOUT_CHEVRON =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>';
+  let chatFlyout = null; // { el, kind, row, renders: [] }
+  let chatFlyoutCloseTimer = 0;
+  let chatFlyoutWatchTimer = 0;
+  let chatFlyoutSwitchTimer = 0;
+  const CHAT_FLYOUT_SWITCH_DELAY_MS = 220;
+
+  function chatFlyoutTitle(kind) {
+    if (kind === "badge") return "배지 채팅 모아보기";
+    if (kind === "layout") return "채팅창 설정";
+    return "채팅 하이라이트";
+  }
+  // 줄의 누르는 칸: 켜고 끄는 줄은 switch, 패널만 여는 줄('채팅창 설정')은 button.
+  const CHAT_FLYOUT_ITEM_SELECTOR = '[role="switch"], [role="button"]';
+  function bindChatFlyoutRow(row, kind) {
+    row.setAttribute(CHAT_FLYOUT_ROW_ATTR, kind);
+    const item = row.querySelector(CHAT_FLYOUT_ITEM_SELECTOR);
+    const value = row.querySelector('[class*="_value_"]');
+    if (value && !value.querySelector(".cheese-chat-flyout-chevron")) {
+      const chevron = document.createElement("span");
+      chevron.className = "cheese-chat-flyout-chevron";
+      chevron.setAttribute("role", "button");
+      chevron.setAttribute("aria-label", `${chatFlyoutTitle(kind)} 옵션`);
+      chevron.innerHTML = CHAT_FLYOUT_CHEVRON;
+      // 줄 스위치(item click)보다 먼저 받아 켜고 끄기 없이 패널만 연다.
+      chevron.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        openChatFlyout(kind, row, true);
+      });
+      value.append(chevron);
+    }
+    item?.setAttribute("aria-haspopup", "true");
+    item?.setAttribute("aria-expanded", "false");
+    row.addEventListener("pointerenter", (event) => {
+      // 좁은 채팅창(멀티뷰 채팅 칸 등)에서는 패널이 메뉴를 덮으므로 올리기만으로는 열지 않는다(› 로 연다).
+      if (event.pointerType === "touch" || chatFlyoutNeedsCover(row)) return;
+      clearTimeout(chatFlyoutSwitchTimer);
+      // 다른 줄의 패널이 열려 있으면 잠깐 기다렸다 바꾼다. 열린 패널로 대각선으로 옮기다 이 줄을 지나도
+      // 패널이 바뀌지 않게 한다(줄이 세 개라 가운데 줄을 지나기 쉽다).
+      if (chatFlyout && chatFlyout.row !== row) {
+        chatFlyoutSwitchTimer = setTimeout(() => openChatFlyout(kind, row), CHAT_FLYOUT_SWITCH_DELAY_MS);
+        return;
+      }
+      openChatFlyout(kind, row);
+    });
+    row.addEventListener("pointerleave", (event) => {
+      clearTimeout(chatFlyoutSwitchTimer);
+      if (event.relatedTarget && chatFlyout?.el.contains(event.relatedTarget)) return;
+      if (chatFlyout?.el.dataset.mode === "cover") return;
+      scheduleChatFlyoutClose();
+    });
+    item?.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.key === "ArrowRight") openChatFlyout(kind, row, true);
+      else closeChatFlyout();
+    });
+  }
+  function scheduleChatFlyoutClose() {
+    clearTimeout(chatFlyoutCloseTimer);
+    chatFlyoutCloseTimer = setTimeout(() => closeChatFlyout(), CHAT_FLYOUT_CLOSE_DELAY_MS);
+  }
+  function closeChatFlyout(focusRow = false) {
+    clearTimeout(chatFlyoutCloseTimer);
+    clearInterval(chatFlyoutWatchTimer);
+    chatFlyoutCloseTimer = 0;
+    chatFlyoutWatchTimer = 0;
+    if (!chatFlyout) return;
+    const { el, row } = chatFlyout;
+    chatFlyout = null;
+    el.remove();
+    const item = row?.querySelector(CHAT_FLYOUT_ITEM_SELECTOR);
+    item?.setAttribute("aria-expanded", "false");
+    row?.removeAttribute("data-cheese-flyout-open");
+    if (focusRow && row?.isConnected) item?.focus();
+  }
+  // 치지직 메뉴 상자에서 바탕·글자색 등을 읽는다(투명하면 한 단계씩 바깥으로).
+  function harvestChatMenuLook(popup, el) {
+    let box = popup;
+    for (let i = 0; i < 4 && box; i += 1, box = box.parentElement) {
+      const cs = getComputedStyle(box);
+      const bg = cs.backgroundColor;
+      if (bg && bg !== "transparent" && !/^rgba\([^)]*,\s*0\)$/.test(bg)) {
+        el.style.setProperty("--cheese-flyout-bg", bg);
+        // 선·눌림·강조색은 읽은 바탕의 밝기로 고른다(테마 클래스와 메뉴 바탕이 어긋나도 맞게).
+        const [r, g, b] = (bg.match(/[\d.]+/g) || []).map(Number);
+        if ([r, g, b].every(Number.isFinite)) el.dataset.tone = 0.2126 * r + 0.7152 * g + 0.0722 * b < 128 ? "dark" : "light";
+        el.style.setProperty("--cheese-flyout-color", cs.color);
+        if (cs.borderRadius && cs.borderRadius !== "0px") el.style.setProperty("--cheese-flyout-radius", cs.borderRadius);
+        if (cs.boxShadow && cs.boxShadow !== "none") el.style.setProperty("--cheese-flyout-shadow", cs.boxShadow);
+        break;
+      }
+    }
+    const font = getComputedStyle(popup).fontFamily;
+    if (font) el.style.setProperty("--cheese-flyout-font", font);
+  }
+  // 메뉴 양옆 어디에도 패널(240px)이 들어가지 않으면(멀티뷰 채팅 칸처럼 좁을 때) 메뉴 위를 덮는 방식으로 연다.
+  const CHAT_FLYOUT_WIDTH_PX = 240;
+  function chatFlyoutNeedsCover(row) {
+    const popupRect = row?.parentElement?.getBoundingClientRect();
+    if (!popupRect?.width) return false;
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    return popupRect.left - CHAT_FLYOUT_WIDTH_PX - 6 < 8 && popupRect.right + 6 + CHAT_FLYOUT_WIDTH_PX > vw - 8;
+  }
+  function placeChatFlyout() {
+    if (!chatFlyout) return;
+    const { el, row } = chatFlyout;
+    if (el.dataset.mode === "cover") {
+      // 메뉴 자리에 겹쳐 놓는다(오른쪽 끝을 메뉴에 맞추고 화면 안으로). 화면보다 길면 안에서 스크롤.
+      const popupRect = row.parentElement?.getBoundingClientRect();
+      if (!row.isConnected || !popupRect?.width) {
+        closeChatFlyout();
+        return;
+      }
+      const vw = document.documentElement.clientWidth || window.innerWidth;
+      const vh = document.documentElement.clientHeight || window.innerHeight;
+      const w = Math.min(Math.max(popupRect.width, CHAT_FLYOUT_WIDTH_PX), vw - 16);
+      el.style.width = `${Math.round(w)}px`;
+      const x = Math.max(8, Math.min(popupRect.right - w, vw - w - 8));
+      const y = Math.max(8, Math.min(popupRect.top, vh - 120));
+      el.style.left = `${Math.round(x)}px`;
+      el.style.top = `${Math.round(y)}px`;
+      el.style.maxHeight = `${Math.round(vh - y - 8)}px`;
+      el.dataset.side = "cover";
+      return;
+    }
+    const popup = row.parentElement;
+    const rowRect = row.getBoundingClientRect();
+    const popupRect = popup?.getBoundingClientRect();
+    if (!row.isConnected || !popupRect || !rowRect.width || !rowRect.height) {
+      closeChatFlyout();
+      return;
+    }
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const vh = document.documentElement.clientHeight || window.innerHeight;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const GAP = 6;
+    const leftX = popupRect.left - w - GAP;
+    const rightX = popupRect.right + GAP;
+    // 채팅창이 화면 오른쪽 절반에 있으면 왼쪽(영상 쪽)으로, 아니면 오른쪽으로 연다. 자리가 없으면 반대쪽.
+    const aside = row.closest("aside") || popup;
+    const asideRect = aside.getBoundingClientRect();
+    const preferLeft = asideRect.left + asideRect.width / 2 > vw / 2;
+    const fitsLeft = leftX >= 8;
+    const fitsRight = rightX + w <= vw - 8;
+    const useLeft = preferLeft ? fitsLeft || !fitsRight : !fitsRight && fitsLeft;
+    const x = useLeft ? Math.max(8, leftX) : Math.min(rightX, vw - w - 8);
+    const y = Math.max(8, Math.min(rowRect.top - 6, vh - h - 8));
+    el.style.left = `${Math.round(x)}px`;
+    el.style.top = `${Math.round(y)}px`;
+    el.dataset.side = useLeft ? "left" : "right";
+  }
+  function openChatFlyout(kind, row, focusFirst = false) {
+    clearTimeout(chatFlyoutCloseTimer);
+    chatFlyoutCloseTimer = 0;
+    if (chatFlyout?.kind === kind && chatFlyout.row === row) {
+      placeChatFlyout();
+      if (focusFirst) chatFlyout.el.querySelector("button:not(:disabled)")?.focus();
+      return;
+    }
+    closeChatFlyout();
+    const el = document.createElement("div");
+    el.id = CHAT_FLYOUT_ID;
+    el.className = "cheese-chat-flyout";
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", `${chatFlyoutTitle(kind)} 옵션`);
+    el.dataset.kind = kind;
+    const cover = chatFlyoutNeedsCover(row);
+    let coverRender = null;
+    if (cover) {
+      el.dataset.mode = "cover";
+      // 덮는 방식은 맨 위에 '‹ 이름' 줄로 메뉴로 돌아간다.
+      const back = document.createElement("button");
+      back.type = "button";
+      back.className = "cheese-chat-flyout-back";
+      back.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>';
+      const backLabel = document.createElement("span");
+      backLabel.textContent = chatFlyoutTitle(kind);
+      back.append(backLabel);
+      back.setAttribute("aria-label", "채팅 메뉴로 돌아가기");
+      back.addEventListener("click", (event) => {
+        event.preventDefault();
+        closeChatFlyout(true);
+      });
+      // 머리줄 오른쪽 스위치: 이 기능 켜고 끄기(메뉴 줄 대신 여기서 한다).
+      const power = document.createElement("button");
+      power.type = "button";
+      power.className = "cheese-chat-flyout-power";
+      power.setAttribute("role", "switch");
+      power.setAttribute("aria-label", `${backLabel.textContent} 켜기`);
+      power.innerHTML = '<span class="cheese-chat-flyout-knob" aria-hidden="true"></span>';
+      power.addEventListener("click", (event) => {
+        event.preventDefault();
+        if (kind === "badge") toggleBadgeChatFromMenu();
+        else toggleChatHighlightFromMenu();
+      });
+      const head = document.createElement("div");
+      head.className = "cheese-chat-flyout-head";
+      // '채팅창 설정'은 켜고 끄는 기능이 아니라 머리줄 스위치가 없다.
+      if (kind === "layout") head.append(back);
+      else head.append(back, power);
+      el.append(head);
+      if (kind !== "layout")
+        coverRender = () => power.setAttribute("aria-checked", String(kind === "badge" ? badgeChatOn() : chatHighlightOn()));
+    }
+    const renders = [];
+    if (coverRender) renders.push(coverRender);
+    ({ badge: buildBadgeChatFlyout, layout: buildChatLayoutFlyout }[kind] || buildChatHighlightFlyout)(el, renders);
+    // 치지직 메뉴의 '바깥 누르면 닫기'가 패널 안 누르기를 보지 않게 한다(코치마크와 같은 방식).
+    ["pointerdown", "mousedown", "mouseup", "click", "touchstart"].forEach((type) =>
+      el.addEventListener(type, (event) => event.stopPropagation()));
+    el.addEventListener("pointerenter", () => {
+      clearTimeout(chatFlyoutCloseTimer);
+      clearTimeout(chatFlyoutSwitchTimer);
+    });
+    el.addEventListener("pointerleave", (event) => {
+      // 덮는 방식은 마우스가 잠깐 벗어나도 닫지 않는다(돌아가기·Esc·메뉴 닫힘으로 닫는다).
+      if (cover || (event.relatedTarget && row.contains(event.relatedTarget))) return;
+      scheduleChatFlyoutClose();
+    });
+    el.addEventListener("keydown", (event) => {
+      const back = el.dataset.side === "left" ? "ArrowRight" : "ArrowLeft";
+      if (event.key === "Escape" || event.key === back) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeChatFlyout(true);
+      }
+    });
+    harvestChatMenuLook(row.parentElement, el);
+    (document.fullscreenElement || document.body).append(el);
+    chatFlyout = { el, kind, row, renders };
+    row.setAttribute("data-cheese-flyout-open", "");
+    row.querySelector(CHAT_FLYOUT_ITEM_SELECTOR)?.setAttribute("aria-expanded", "true");
+    renderChatFlyout();
+    placeChatFlyout();
+    // 치지직 메뉴가 닫히면(줄이 사라지거나 숨으면) 패널도 닫는다.
+    chatFlyoutWatchTimer = setInterval(() => {
+      if (!chatFlyout) return;
+      const rect = chatFlyout.row.getBoundingClientRect();
+      if (!chatFlyout.row.isConnected || !rect.width || !rect.height) closeChatFlyout();
+    }, 200);
+    if (focusFirst) el.querySelector("button:not(:disabled)")?.focus();
+  }
+  function renderChatFlyout() {
+    if (!chatFlyout) return;
+    chatFlyout.renders.forEach((render) => render());
+  }
+
+  // 옆 패널 부품: 제목 줄, 스위치 줄, 둘·셋 중 고르기 줄, 여러 개 켜는 칩 줄, 누르면 하는 줄.
+  function flyoutCaption(el, text) {
+    const caption = document.createElement("div");
+    caption.className = "cheese-chat-flyout-caption";
+    caption.textContent = text;
+    el.append(caption);
+    return caption;
+  }
+  function flyoutNote(el, renders, text, show) {
+    const note = document.createElement("div");
+    note.className = "cheese-chat-flyout-note";
+    note.textContent = text;
+    el.append(note);
+    renders.push(() => { note.hidden = !show(); });
+  }
+  function flyoutSwitch(el, renders, { label, get, set, disabled = () => false, sub = false }) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cheese-chat-flyout-row cheese-chat-flyout-switch";
+    if (sub) button.classList.add("is-sub");
+    button.setAttribute("role", "switch");
+    button.innerHTML = '<span class="cheese-chat-flyout-label"></span><span class="cheese-chat-flyout-knob" aria-hidden="true"></span>';
+    button.querySelector(".cheese-chat-flyout-label").textContent = label;
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (!button.disabled) set(!get());
+    });
+    el.append(button);
+    renders.push(() => {
+      button.setAttribute("aria-checked", String(get() === true));
+      button.disabled = disabled();
+    });
+  }
+  function flyoutChoice(el, renders, { label, options, get, set, disabled = () => false, multi = false, wide = false, sub = false }) {
+    const row = document.createElement("div");
+    row.className = "cheese-chat-flyout-row cheese-chat-flyout-choice";
+    // wide: 이름은 한 줄 위에, 고르기 칸은 패널 폭을 가득 채운다.
+    if (wide) row.classList.add("is-wide");
+    if (sub) row.classList.add("is-sub");
+    const name = document.createElement("span");
+    name.className = "cheese-chat-flyout-label";
+    name.textContent = label;
+    const group = document.createElement("span");
+    group.className = multi ? "cheese-chat-flyout-chips" : "cheese-chat-flyout-seg";
+    group.setAttribute("role", multi ? "group" : "radiogroup");
+    group.setAttribute("aria-label", label);
+    const buttons = options.map(([value, text]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.dataset.value = value;
+      if (!multi) button.setAttribute("role", "radio");
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        if (button.disabled) return;
+        if (multi) set(value, !get(value));
+        else set(value);
+      });
+      group.append(button);
+      return button;
+    });
+    if (label) row.append(name);
+    row.append(group);
+    el.append(row);
+    renders.push(() => {
+      const off = disabled();
+      buttons.forEach((button) => {
+        const on = multi ? get(button.dataset.value) === true : get() === button.dataset.value;
+        button.setAttribute(multi ? "aria-pressed" : "aria-checked", String(on));
+        button.disabled = off;
+      });
+      row.classList.toggle("is-disabled", off);
+    });
+  }
+  function flyoutAction(el, renders, { label, run, icon = "window", disabled = () => false, hidden = () => false }) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cheese-chat-flyout-row cheese-chat-flyout-action";
+    // window = 새 창(바깥 화살표), open = 이 화면에서 펼치기(목록 상자)
+    const paths = icon === "open"
+      ? '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10"/><path d="M7 13h10"/><path d="M7 17h6"/>'
+      : '<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>';
+    button.innerHTML = '<span class="cheese-chat-flyout-label"></span>' +
+      `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+    button.querySelector(".cheese-chat-flyout-label").textContent = label;
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      if (!button.disabled) run();
+    });
+    el.append(button);
+    renders.push(() => {
+      button.hidden = hidden();
+      button.disabled = disabled();
+    });
+  }
+
+  function buildChatHighlightFlyout(el, renders) {
+    const cfg = () => chatHighlightConfig || {};
+    const off = () => !chatHighlightOn();
+    flyoutNote(el, renders, "하이라이트를 켜면 바꿀 수 있습니다", off);
+    flyoutCaption(el, "모양");
+    for (const [key, name] of CHAT_HL_STYLE_ROWS) {
+      flyoutSwitch(el, renders, {
+        label: name,
+        get: () => cfg()[key] === true,
+        set: (value) => setChatHighlightFromMenu({ ...cfg(), [key]: value }),
+        disabled: off,
+      });
+      if (key === "dot") {
+        flyoutSwitch(el, renders, {
+          label: "점 깜빡임",
+          sub: true,
+          get: () => cfg().dotBlink === true,
+          set: (value) => setChatHighlightFromMenu({ ...cfg(), dotBlink: value }),
+          disabled: () => off() || cfg().dot !== true,
+        });
+      }
+    }
+    flyoutCaption(el, "대상");
+    flyoutChoice(el, renders, {
+      label: "",
+      multi: true,
+      options: CHAT_HL_ROLE_CHIPS,
+      get: (role) => cfg().roles?.[role] === true,
+      set: (role, value) => setChatHighlightFromMenu({ ...cfg(), roles: { ...(cfg().roles || {}), [role]: value } }),
+      disabled: off,
+    });
+  }
+
+  function buildBadgeChatFlyout(el, renders) {
+    const off = () => !badgeChatOn();
+    flyoutNote(el, renders, "배지 채팅 모아보기를 켜면 바꿀 수 있습니다", off);
+    // 배지 알림 버튼을 꺼 두면 팝업·접힌 패널을 열 곳이 없어 여기서 연다.
+    flyoutAction(el, renders, {
+      label: "모아보기 열기",
+      icon: "open",
+      run: () => {
+        if (sendBadgeChatCommand({ action: "open" })) closeChatFlyout();
+      },
+      disabled: off,
+    });
+    flyoutChoice(el, renders, {
+      label: "보기 위치",
+      wide: true,
+      options: [["popup", "팝업"], ["top", "위 패널"], ["bottom", "아래 패널"]],
+      get: badgeChatView,
+      set: setBadgeChatView,
+      disabled: off,
+    });
+    flyoutChoice(el, renders, {
+      label: "보기 방식",
+      options: [["inline", "한줄"], ["block", "블록"]],
+      get: () => badgeChatState.displayStyle,
+      set: (value) => setBadgeChatSetting("cheeseMultiviewBadgeChatDisplayStyle", "displayStyle", value),
+      disabled: off,
+    });
+    // 모아보기 카드(팝업·패널)의 배경·테두리. 설정 화면 '배지 채팅' 탭의 같은 두 스위치와 같은 저장값이다.
+    flyoutSwitch(el, renders, {
+      label: "메시지 배경 숨기기",
+      get: () => badgeChatState.hideMessageBg,
+      set: (value) => setBadgeChatSetting("cheeseMultiviewBadgeChatHidePopupBackground", "hideMessageBg", value),
+      disabled: off,
+    });
+    flyoutSwitch(el, renders, {
+      label: "메시지 테두리 숨기기",
+      get: () => badgeChatState.hideMessageBorder,
+      set: (value) => setBadgeChatSetting("cheeseMultiviewBadgeChatHidePopupBorder", "hideMessageBorder", value),
+      disabled: off,
+    });
+    flyoutSwitch(el, renders, {
+      label: "새 채팅 토스트",
+      get: () => badgeChatState.toast,
+      set: (value) => setBadgeChatSetting("cheeseBadgeChatToast", "toast", value),
+      disabled: off,
+    });
+    flyoutChoice(el, renders, {
+      label: "토스트 모양",
+      sub: true,
+      options: [["inline", "한줄"], ["block", "블록"]],
+      get: () => badgeChatState.toastStyle,
+      set: (value) => setBadgeChatSetting("cheeseBadgeChatToastStyle", "toastStyle", value),
+      disabled: () => off() || !badgeChatState.toast,
+    });
+    flyoutSwitch(el, renders, {
+      label: "배지 알림 버튼 표시",
+      get: badgeChatPillShown,
+      set: (value) => {
+        // '항상 펼침'은 알림 버튼으로 닫는 기능이라 버튼을 끄면 같이 끈다(설정 화면과 같다).
+        if (!value) {
+          try {
+            chrome.storage.local.set({ cheeseMultiviewBadgeChatKeepPopupOpen: false }).catch(() => {});
+          } catch {}
+        }
+        setBadgeChatSetting("cheeseMultiviewBadgeChatHidePillButton", "hidePill", !value);
+      },
+      disabled: off,
+    });
+    flyoutSwitch(el, renders, {
+      label: "알림 버튼 간단히 표시",
+      sub: true,
+      get: () => badgeChatState.compactPill,
+      set: (value) => setBadgeChatSetting("cheeseMultiviewBadgeChatCompactPill", "compactPill", value),
+      disabled: () => off() || !badgeChatPillShown(),
+    });
+    flyoutSwitch(el, renders, {
+      label: "역할 배지만 표시",
+      get: () => badgeChatState.roleBadgesOnly,
+      set: (value) => setBadgeChatSetting("cheeseMultiviewBadgeChatRoleBadgesOnly", "roleBadgesOnly", value),
+      disabled: off,
+    });
+    flyoutSwitch(el, renders, {
+      label: "채팅봇 빼기",
+      get: () => badgeChatState.excludeBots,
+      set: (value) => setBadgeChatSetting("cheeseBadgeChatExcludeBots", "excludeBots", value),
+      disabled: off,
+    });
+    flyoutAction(el, renders, {
+      label: "별도 창으로 열기",
+      run: () => {
+        if (sendBadgeChatCommand({ action: "detach" })) closeChatFlyout();
+      },
+      disabled: off,
+      hidden: () => badgeChatPageKey() !== "live" || isStandaloneChatPopup(),
+    });
+  }
+
+  function applyBadgeChatState(values) {
+    if (Object.hasOwn(values, "cheeseBadgeChatLive")) badgeChatState.live = values.cheeseBadgeChatLive === true;
+    if (Object.hasOwn(values, "cheeseBadgeChatVod")) badgeChatState.vod = values.cheeseBadgeChatVod === true;
+    if (Object.hasOwn(values, "cheeseBadgeChatToast")) badgeChatState.toast = values.cheeseBadgeChatToast === true;
+    if (Object.hasOwn(values, "cheeseBadgeChatMenu")) badgeChatState.menu = values.cheeseBadgeChatMenu !== false;
+    if (Object.hasOwn(values, BADGE_CHAT_COACH_KEY)) badgeChatState.coachSeen = values[BADGE_CHAT_COACH_KEY] === true;
+    if (Object.hasOwn(values, MULTIVIEW_BADGE_CHAT_KEY))
+      badgeChatState.multiview = values[MULTIVIEW_BADGE_CHAT_KEY] !== false;
+    // 패널 위치는 이 화면의 키(멀티뷰 채팅 칸은 멀티뷰 키)만 본다.
+    const panelKey = IS_MULTIVIEW_CHAT_FRAME ? MULTIVIEW_BADGE_CHAT_PANEL_KEY : BADGE_CHAT_PANEL_KEY;
+    if (Object.hasOwn(values, panelKey)) {
+      const panel = values[panelKey];
+      badgeChatState.panel = panel && typeof panel === "object" && !Array.isArray(panel) ? panel : null;
+    }
+    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatCompactPill"))
+      badgeChatState.compactPill = values.cheeseMultiviewBadgeChatCompactPill === true;
+    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatRoleBadgesOnly"))
+      badgeChatState.roleBadgesOnly = values.cheeseMultiviewBadgeChatRoleBadgesOnly === true;
+    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatDisplayStyle"))
+      badgeChatState.displayStyle = values.cheeseMultiviewBadgeChatDisplayStyle === "block" ? "block" : "inline";
+    if (Object.hasOwn(values, "cheeseBadgeChatToastStyle"))
+      badgeChatState.toastStyle = values.cheeseBadgeChatToastStyle === "block" ? "block" : "inline";
+    if (Object.hasOwn(values, "cheeseBadgeChatExcludeBots"))
+      badgeChatState.excludeBots = values.cheeseBadgeChatExcludeBots !== false;
+    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePopupBackground"))
+      badgeChatState.hideMessageBg = values.cheeseMultiviewBadgeChatHidePopupBackground === true;
+    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePopupBorder"))
+      badgeChatState.hideMessageBorder = values.cheeseMultiviewBadgeChatHidePopupBorder === true;
+    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePillButton")) {
+      const hidden = values.cheeseMultiviewBadgeChatHidePillButton;
+      badgeChatState.hidePill = typeof hidden === "boolean" ? hidden : null;
+    }
+    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatButton"))
+      badgeChatState.legacyButtonOff = values.cheeseMultiviewBadgeChatButton === false;
+    renderBadgeChatMenuRows();
+    ensureBadgeChatCoach();
+  }
+  if (IS_TOP_FRAME || IS_MULTIVIEW_CHAT_FRAME) {
+    try {
+      chrome.storage.local.get(BADGE_CHAT_STATE_KEYS).then((data) => {
+        badgeChatState.loaded = true;
+        // 저장값이 없을 때의 기본(라이브·다시보기·토스트 끔, 메뉴 켬, 안내 아직)을 함께 넘긴다.
+        const values = {};
+        BADGE_CHAT_STATE_KEYS.forEach((key) => { values[key] = data?.[key]; });
+        applyBadgeChatState(values);
+      }).catch(() => {});
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== "local") return;
+        const values = {};
+        BADGE_CHAT_STATE_KEYS.forEach((key) => {
+          if (changes[key]) values[key] = changes[key].newValue;
+        });
+        if (Object.keys(values).length) applyBadgeChatState(values);
+      });
+    } catch {}
+  }
+
+  // ── '배지 채팅 모아보기' 코치마크: 한 번만, 라이브 채팅창 더보기 버튼 아래 ──
+  // 채팅 하이라이트 코치마크와 같은 모양·자리다. 두 안내가 한꺼번에 뜨지 않게 하이라이트 안내를 본 뒤에만
+  // 띄운다. 닫기·메뉴 열기를 누르거나, 직접 더보기 메뉴를 열거나, 이미 켜져 있으면 다시 보이지 않는다.
+  // 확인 기록이라 설정 내보내기·백업에는 넣지 않는다.
+  const BADGE_CHAT_COACH_ID = "cheese-badge-chat-coach";
+  const BADGE_CHAT_COACH_DELAY_MS = 2500;
+  let badgeChatCoachReadyAt = 0;
+  let badgeChatCoachTimer = 0;
+  let badgeChatCoachBound = false;
+  function hideBadgeChatCoach() {
+    document.getElementById(BADGE_CHAT_COACH_ID)?.remove();
+  }
+  function markBadgeChatCoachSeen() {
+    hideBadgeChatCoach();
+    if (badgeChatState.coachSeen) return;
+    badgeChatState.coachSeen = true;
+    try {
+      chrome.storage.local.set({ [BADGE_CHAT_COACH_KEY]: true }).catch(() => {});
+    } catch {}
+  }
+  function pulseBadgeChatMenuRow(tries = 8) {
+    const row = document.querySelector(`[${BADGE_CHAT_ROW_ATTR}]`);
+    if (!row) {
+      if (tries > 0) setTimeout(() => pulseBadgeChatMenuRow(tries - 1), 150);
+      return;
+    }
+    row.scrollIntoView?.({ block: "nearest" });
+    row.setAttribute("data-cheese-coach-pulse", "");
+    setTimeout(() => row.removeAttribute("data-cheese-coach-pulse"), 2600);
+  }
+  function ensureBadgeChatCoach() {
+    const kind = badgeChatPageKey();
+    if (IS_MULTIVIEW_CHAT_FRAME || !canAddBadgeChatMenuRow() || badgeChatState.coachSeen || kind !== "live" ||
+        !chatHlCoachLoaded || !chatHlCoachSeen || document.getElementById(CHAT_HL_COACH_ID)) {
+      hideBadgeChatCoach();
+      return;
+    }
+    if (badgeChatState.live) {
+      markBadgeChatCoachSeen(); // 이미 켜서 쓰고 있다
+      return;
+    }
+    const button = findLiveChatMoreButton();
+    const rect = button?.getBoundingClientRect();
+    const fs = document.fullscreenElement;
+    const visible =
+      rect && rect.width > 0 && rect.height > 0 &&
+      rect.bottom > 0 && rect.top < window.innerHeight &&
+      (!fs || fs.contains(button)) &&
+      button.getAttribute("aria-expanded") !== "true";
+    if (!visible) {
+      hideBadgeChatCoach();
+      badgeChatCoachReadyAt = 0;
+      return;
+    }
+    if (!badgeChatCoachBound) {
+      badgeChatCoachBound = true;
+      document.addEventListener("click", (event) => {
+        if (badgeChatState.coachSeen) return;
+        const more = findLiveChatMoreButton();
+        if (more && event.target?.closest?.("button") === more) {
+          markBadgeChatCoachSeen();
+          pulseBadgeChatMenuRow();
+        }
+      }, true);
+      window.addEventListener("resize", () => ensureBadgeChatCoach(), { passive: true });
+    }
+    const now = Date.now();
+    if (!badgeChatCoachReadyAt) badgeChatCoachReadyAt = now + BADGE_CHAT_COACH_DELAY_MS;
+    if (now < badgeChatCoachReadyAt) {
+      clearTimeout(badgeChatCoachTimer);
+      badgeChatCoachTimer = setTimeout(ensureBadgeChatCoach, badgeChatCoachReadyAt - now + 30);
+      return;
+    }
+    let coach = document.getElementById(BADGE_CHAT_COACH_ID);
+    if (!coach) {
+      coach = document.createElement("div");
+      coach.id = BADGE_CHAT_COACH_ID;
+      coach.className = "cheese-chat-hl-coach";
+      coach.setAttribute("role", "dialog");
+      coach.setAttribute("aria-label", "새 기능 안내: 배지 채팅 모아보기");
+      coach.innerHTML =
+        `<div class="cheese-chat-hl-coach-title"><span class="cheese-chat-hl-coach-new">NEW</span>배지 채팅 모아보기</div>` +
+        `<p class="cheese-chat-hl-coach-text">방장·매니저·운영자·인증 마크 채팅을 채팅창 위쪽 버튼에 모아 봅니다. ` +
+        `<b>채팅 더보기 메뉴</b>에서 켜고 끌 수 있어요.</p>` +
+        `<div class="cheese-chat-hl-coach-actions">` +
+        `<button type="button" data-coach-close>닫기</button>` +
+        `<button type="button" class="is-primary" data-coach-open>메뉴 열기</button></div>`;
+      coach.addEventListener("click", (event) => {
+        // 치지직 메뉴의 '바깥 누르면 닫기'가 이 클릭을 보고 방금 연 메뉴를 닫지 않게 여기서 멈춘다.
+        event.stopPropagation();
+        if (event.target.closest("[data-coach-close]")) {
+          markBadgeChatCoachSeen();
+        } else if (event.target.closest("[data-coach-open]")) {
+          markBadgeChatCoachSeen();
+          setTimeout(() => {
+            findLiveChatMoreButton()?.click();
+            pulseBadgeChatMenuRow();
+          }, 0);
+        }
+      });
+      document.body.appendChild(coach);
+    }
+    placeChatMenuCoach(coach, rect);
   }
 
   // 다시보기 채팅 메뉴는 오른쪽에서 57px 떨어진 자리에 최소 284px 로 뜬다(style 직접 지정).
@@ -61378,6 +62278,7 @@ html.cheese-sidebar-resizing div#layout-body {
     applyChatStackedClass(); // 상하 분할 시 채팅 입력창 높이 제한(채팅 기능 무관, 항상)
     chatHighlightController?.sync(); // 새로 생긴 채팅창에 하이라이트 감시자를 붙인다(꺼져 있으면 바로 끝)
     ensureChatHighlightCoach(); // 채팅 하이라이트 안내(한 번만, 본 뒤에는 바로 끝)
+    ensureBadgeChatCoach(); // 배지 채팅 모아보기 안내(하이라이트 안내를 본 뒤 한 번만)
     ensureChatPopupPipButton(); // 독립 채팅 팝업의 항상 위 Document PiP 버튼 보장
     applyChatFoldPersist(); // 채팅창 접힘 상태 유지(옵션 시, 라이브 진입 1회 복원)
     applyPopupPlayerInitialChatFold(); // 새 팝업을 채팅 없이 시작(옵션 시, 초기 네이티브 접힘 안정화)

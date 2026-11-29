@@ -198,8 +198,11 @@ check(/if \(!CHAT_HIGHLIGHT_API \|\| !badgeApi\?\.roleSignals\) return;/.test(co
   /multiviewChatHighlightOn = data\?\.\[MULTIVIEW_CHAT_HIGHLIGHT_KEY\] !== false;/.test(content) &&
   /if \(changes\[MULTIVIEW_CHAT_HIGHLIGHT_KEY\]\) \{[\s\S]{0,200}if \(IS_MULTIVIEW_CHAT_FRAME\) applyChatHighlight\(\);/.test(content),
   "멀티뷰 채팅 칸: 모양·대상은 공용 설정, 켜고 끄기는 멀티뷰 스위치(기본 켬)");
-check(/canAddChatHighlightMenuRow\(\) \{\s*return Boolean\(CHAT_HIGHLIGHT_API\) && !IS_MULTIVIEW_CHAT_FRAME/.test(content),
-  "멀티뷰 채팅 칸에는 메뉴 줄을 넣지 않는다(공용 켜기 스위치를 바꾸게 되므로)");
+// 2026-11-29: 멀티뷰 채팅 칸에도 메뉴 줄을 넣는다. 그 칸의 줄은 공용 켜기가 아니라 멀티뷰 스위치를 바꾼다.
+check(/canAddChatHighlightMenuRow\(\) \{\s*return Boolean\(CHAT_HIGHLIGHT_API\) && chatHighlightConfig\?\.menu !== false;/.test(content) &&
+  /function chatHighlightOn\(\) \{\s*return IS_MULTIVIEW_CHAT_FRAME \? multiviewChatHighlightOn : chatHighlightConfig\?\.enabled === true;/.test(content) &&
+  /if \(IS_MULTIVIEW_CHAT_FRAME\) \{\s*multiviewChatHighlightOn = !multiviewChatHighlightOn;[\s\S]{0,300}\[MULTIVIEW_CHAT_HIGHLIGHT_KEY\]: multiviewChatHighlightOn/.test(content),
+  "멀티뷰 채팅 칸 메뉴 줄은 멀티뷰 하이라이트 스위치를 켜고 끈다(공용 켜기 스위치는 그대로)");
 check(/\[data-cheese-hl="mark"\]\[data-cheese-hl-nick\]\s*button\[class\*="_nickname_"\]\s*\[class\*="_nickname_"\],\s*\[data-cheese-hl="mark"\]\s*\[class\*="_chatting_message_"\]\s*> \[class\*="_text_"\] \{\s*color: var\(--cheese-hl-text\) !important;/.test(css) &&
   /\.theme_dark \[data-cheese-hl="mark"\]\[data-cheese-hl-mark="challenger"\] \{\s*--cheese-hl-text: #fbbf24;/.test(css) &&
   /\[data-cheese-hl="mark"\]\[data-cheese-hl-mark="official"\] \{\s*--cheese-hl-text: #1d4ed8;/.test(css),
@@ -231,10 +234,9 @@ check(/canAddChatHighlightMenuRow\(\)/.test(content) && /chatHighlightConfig\?\.
   /const CHAT_HL_ROW_LABELS = \["채팅 하이라이트", "하이라이트"\];/.test(content),
   "채팅 더보기 메뉴의 하이라이트 켜짐/꺼짐 줄(설정으로 끔, 좁으면 이름 줄임)");
 check(/const CHAT_HL_STYLE_ROWS = \[\["box", "상자 강조"\], \["bar", "왼쪽 막대"\], \["dot", "역할색 점"\]\];/.test(content) &&
-  /if \(styleKey\) row\.toggleAttribute\("data-cheese-off", !enabled\);/.test(content) &&
-  /const key = styleKey \|\| "enabled";/.test(content) &&
-  /\[data-cheese-chat-hl-style\]\[data-cheese-off\] \{\s*display: none !important;/.test(css),
-  "메뉴: 하이라이트를 켜면 아래에 상자 강조·왼쪽 막대·역할색 점 켜짐/꺼짐 줄이 보인다");
+  /bindChatFlyoutRow\(row, "highlight"\);/.test(content) && /function buildChatHighlightFlyout\(el, renders\)/.test(content) &&
+  !/data-cheese-chat-hl-style/.test(content + css),
+  "메뉴: 상자 강조·왼쪽 막대·역할색 점은 하이라이트 줄 옆 패널에서 바꾼다(동작은 test-chat-menu-flyout)");
 
 const settingsJs = read("src/settings.js");
 const settingsHtml = read("settings.html");

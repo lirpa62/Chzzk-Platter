@@ -9947,9 +9947,294 @@ html.cheese-chat-nickname-message-split
   z-index: auto !important;
 }
 
-/* 채팅 더보기 메뉴의 하이라이트 모양 줄: 하이라이트가 꺼져 있으면 숨긴다. */
-[data-cheese-chat-hl-style][data-cheese-off] {
+/* 채팅 더보기 메뉴 옆 패널(하이라이트·배지 채팅 모아보기 하위 옵션). 바탕·글자색·모서리·그림자·글꼴은
+   치지직 메뉴에서 읽어 --cheese-flyout-* 로 넣고, 못 읽으면 아래 값을 쓴다. */
+.cheese-chat-flyout-chevron {
+  align-items: center;
+  border-radius: 4px;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 20px;
+  justify-content: center;
+  margin: 0 -4px 0 2px;
+  opacity: 0.6;
+  width: 18px;
+}
+.cheese-chat-flyout-chevron:hover,
+[data-cheese-flyout-open] .cheese-chat-flyout-chevron {
+  opacity: 1;
+}
+[data-cheese-flyout] [class*="_value_"] {
+  align-items: center;
+  display: inline-flex;
+}
+.cheese-chat-flyout {
+  --cheese-flyout-bg: #fff;
+  --cheese-flyout-color: #2e3033;
+  --cheese-flyout-radius: 10px;
+  --cheese-flyout-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+  --cheese-flyout-line: rgba(0, 0, 0, 0.08);
+  --cheese-flyout-hover: rgba(0, 0, 0, 0.05);
+  --cheese-flyout-muted: #777b82;
+  --cheese-flyout-accent: #00c98a;
+  --cheese-flyout-seg-bg: rgba(0, 0, 0, 0.06);
+  --cheese-flyout-seg-on: #fff;
+  animation: cheese-chat-flyout-in 0.12s ease-out;
+  background: var(--cheese-flyout-bg);
+  border: 1px solid var(--cheese-flyout-line);
+  border-radius: var(--cheese-flyout-radius);
+  box-shadow: var(--cheese-flyout-shadow);
+  box-sizing: border-box;
+  color: var(--cheese-flyout-color);
+  display: flex;
+  flex-direction: column;
+  font-family: var(--cheese-flyout-font, inherit);
+  font-size: 13px;
+  gap: 1px;
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  padding: 6px;
+  position: fixed;
+  width: 240px;
+  z-index: 2147483000;
+}
+:is(html.theme_dark, html[data-theme="dark"], html[data-theme="theme_dark"]) .cheese-chat-flyout:not([data-tone="light"]),
+.cheese-chat-flyout[data-tone="dark"] {
+  --cheese-flyout-bg: #2e3033;
+  --cheese-flyout-color: #dfe2ea;
+  --cheese-flyout-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  --cheese-flyout-line: rgba(255, 255, 255, 0.08);
+  --cheese-flyout-hover: rgba(255, 255, 255, 0.07);
+  --cheese-flyout-muted: #9da5b6;
+  --cheese-flyout-accent: #00ffa3;
+  --cheese-flyout-seg-bg: rgba(255, 255, 255, 0.08);
+  --cheese-flyout-seg-on: #4a5161;
+}
+.cheese-chat-flyout[data-side="left"] {
+  transform-origin: right top;
+}
+@keyframes cheese-chat-flyout-in {
+  from { opacity: 0; transform: translateX(var(--cheese-flyout-shift, 4px)); }
+  to { opacity: 1; transform: none; }
+}
+.cheese-chat-flyout[data-side="right"] {
+  --cheese-flyout-shift: -4px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cheese-chat-flyout { animation: none; }
+}
+.cheese-chat-flyout [hidden] {
   display: none !important;
+}
+.cheese-chat-flyout-caption {
+  color: var(--cheese-flyout-muted);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 6px 8px 2px;
+}
+.cheese-chat-flyout-note {
+  border-bottom: 1px solid var(--cheese-flyout-line);
+  color: var(--cheese-flyout-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  margin-bottom: 4px;
+  padding: 4px 8px 8px;
+}
+.cheese-chat-flyout-row {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: inherit;
+  display: flex;
+  font: inherit;
+  gap: 8px;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 4px 8px;
+  text-align: left;
+  width: 100%;
+}
+button.cheese-chat-flyout-row {
+  cursor: pointer;
+}
+button.cheese-chat-flyout-row:hover:not(:disabled),
+button.cheese-chat-flyout-row:focus-visible {
+  background: var(--cheese-flyout-hover);
+}
+.cheese-chat-flyout-row:disabled,
+.cheese-chat-flyout-row.is-disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.cheese-chat-flyout-row.is-sub {
+  padding-left: 20px;
+}
+.cheese-chat-flyout-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cheese-chat-flyout-knob {
+  background: var(--cheese-flyout-seg-bg);
+  border-radius: 999px;
+  flex: none;
+  height: 18px;
+  position: relative;
+  transition: background-color 0.15s ease;
+  width: 32px;
+}
+.cheese-chat-flyout-knob::after {
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  content: "";
+  height: 14px;
+  left: 2px;
+  position: absolute;
+  top: 2px;
+  transition: transform 0.15s ease;
+  width: 14px;
+}
+[aria-checked="true"] > .cheese-chat-flyout-knob {
+  background: var(--cheese-flyout-accent);
+}
+[aria-checked="true"] > .cheese-chat-flyout-knob::after {
+  transform: translateX(14px);
+}
+.cheese-chat-flyout-choice {
+  flex-wrap: wrap;
+}
+/* 좁은 채팅창: 메뉴 위를 덮는 패널(안에서 스크롤)과 맨 위 '‹ 이름' 돌아가기 줄 */
+.cheese-chat-flyout[data-mode="cover"] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+/* 높이를 넘으면 줄이 눌려 겹치지 않고 패널 안에서 스크롤한다. */
+.cheese-chat-flyout[data-mode="cover"] > * {
+  flex-shrink: 0;
+}
+.cheese-chat-flyout-head {
+  align-items: center;
+  border-bottom: 1px solid var(--cheese-flyout-line);
+  display: flex;
+  gap: 4px;
+  margin-bottom: 4px;
+  padding-right: 8px;
+}
+.cheese-chat-flyout-head .cheese-chat-flyout-back {
+  border-bottom: 0;
+  flex: 1 1 auto;
+  margin-bottom: 0;
+  min-width: 0;
+}
+.cheese-chat-flyout-power {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  padding: 6px 0;
+}
+.cheese-chat-flyout-back {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--cheese-flyout-line);
+  border-radius: 6px 6px 0 0;
+  box-sizing: border-box;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-weight: 700;
+  gap: 4px;
+  margin-bottom: 4px;
+  min-height: 34px;
+  padding: 4px 6px;
+  text-align: left;
+  width: 100%;
+}
+.cheese-chat-flyout-back:hover,
+.cheese-chat-flyout-back:focus-visible {
+  background: var(--cheese-flyout-hover);
+}
+/* 이름은 위 줄, 고르기 칸은 패널 폭을 가득(보기 위치). */
+.cheese-chat-flyout-choice.is-wide {
+  padding-bottom: 6px;
+  row-gap: 6px;
+}
+.cheese-chat-flyout-choice.is-wide > .cheese-chat-flyout-label {
+  flex-basis: 100%;
+}
+.cheese-chat-flyout-choice.is-wide > .cheese-chat-flyout-seg {
+  display: flex;
+  flex: 1 1 100%;
+}
+.cheese-chat-flyout-choice.is-wide > .cheese-chat-flyout-seg button {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.cheese-chat-flyout-seg {
+  background: var(--cheese-flyout-seg-bg);
+  border-radius: 7px;
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
+  padding: 2px;
+}
+.cheese-chat-flyout-seg button,
+.cheese-chat-flyout-chips button {
+  background: transparent;
+  border: 0;
+  border-radius: 5px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  height: 24px;
+  padding: 0 8px;
+  white-space: nowrap;
+}
+.cheese-chat-flyout-seg button[aria-checked="true"] {
+  background: var(--cheese-flyout-seg-on);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  font-weight: 700;
+}
+.cheese-chat-flyout-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.cheese-chat-flyout-chips button {
+  border: 1px solid var(--cheese-flyout-line);
+  opacity: 0.7;
+  padding: 0 7px;
+}
+.cheese-chat-flyout-chips button[aria-pressed="true"] {
+  border-color: var(--cheese-flyout-accent);
+  color: var(--cheese-flyout-accent);
+  font-weight: 700;
+  opacity: 1;
+}
+.cheese-chat-flyout :is(.cheese-chat-flyout-seg, .cheese-chat-flyout-chips) button:disabled {
+  cursor: default;
+}
+.cheese-chat-flyout :is(.cheese-chat-flyout-seg, .cheese-chat-flyout-chips) button:hover:not(:disabled) {
+  background: var(--cheese-flyout-hover);
+}
+.cheese-chat-flyout-seg button[aria-checked="true"]:hover:not(:disabled) {
+  background: var(--cheese-flyout-seg-on);
+}
+.cheese-chat-flyout-action svg {
+  flex: none;
+  opacity: 0.7;
 }
 
 /* 채팅 하이라이트 코치마크(한 번만). 라이브 채팅창 더보기 버튼 바로 아래에 꼬리를 단 말풍선. */
@@ -10044,7 +10329,8 @@ html.cheese-chat-nickname-message-split
 }
 
 /* 코치마크로 메뉴를 열었을 때 하이라이트 줄을 잠깐 빛나게 한다. */
-[data-cheese-chat-hl-row][data-cheese-coach-pulse] {
+[data-cheese-chat-hl-row][data-cheese-coach-pulse],
+[data-cheese-badge-chat-row][data-cheese-coach-pulse] {
   border-radius: 8px;
   animation: cheese-chat-hl-coach-pulse 0.8s ease-in-out 3;
 }

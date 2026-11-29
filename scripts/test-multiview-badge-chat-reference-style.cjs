@@ -34,11 +34,14 @@ check(split.after.length === 1 && split.after[0].src === achievement.src,
   "파트너가 아니면 파트너 마크를 붙이지 않는다");
 
 // ── 닉네임 뒤 배지 14px × 글자 배율 ────────────────────────────────────
-check(/group\.className = `cheese-mv-badge-chat-badge-group is-\$\{position\}`;/.test(source) &&
-  /image\.width = position === "after" \? 14 : 18;/.test(source),
-  "라이브 모아보기: 닉네임 앞·뒤 배지 묶음을 구분한다");
-check(/\.cheese-mv-badge-chat-badge-group\.is-after img \{ height:calc\(14px \* var\(--mv-badge-chat-font-scale, 1\)\);`\s*\+\s*`width:calc\(14px \* var\(--mv-badge-chat-font-scale, 1\)\);\}/.test(source),
-  "라이브 모아보기: 닉네임 뒤 배지는 14px × 글자 배율(원본과 같다)");
+// 2026-11-28: 카드 구조·수치를 배지 모아 챗(badge-list-popup·mark-list)과 같게 바꿨다(createBadgeItem·badgeItemCss).
+check(/const box = el\("span", `\$\{p\}-badge-list\$\{mark \? ` \$\{p\}-mark-list` : ""\}`\);/.test(source) &&
+  /const before = badgeList\(split\.before\.filter\(keep\), false\);/.test(source) &&
+  /const after = badgeList\(split\.after\.filter\(keep\), true\);/.test(source),
+  "라이브 모아보기: 닉네임 앞 배지와 뒤 마크 묶음을 구분한다");
+check(/`\.\$\{p\}-badge \{ align-items:center; display:inline-flex; flex:0 0 auto; height:calc\(18px \* \$\{s\}\);/.test(source) &&
+  /`\.\$\{p\}-mark-list \.\$\{p\}-badge \{ height:calc\(14px \* \$\{s\}\); width:calc\(14px \* \$\{s\}\);\}`/.test(source),
+  "라이브 모아보기: 닉네임 앞 배지 18px, 뒤 마크 14px × 글자 배율(원본과 같다)");
 check(/mv-vod-chat-profile-badge-group is-\$\{position\}/.test(watch) &&
   /\.mv-badge-chat-list\s+\.mv-vod-chat-profile-badge-group\.is-after\s+\.mv-vod-chat-profile-badge \{\s*height: calc\(14px \* var\(--mv-vod-chat-scale, 1\)\);\s*width: calc\(14px \* var\(--mv-vod-chat-scale, 1\)\);/.test(css),
   "다시보기 모아보기: 닉네임 뒤 배지도 14px × 글자 배율");

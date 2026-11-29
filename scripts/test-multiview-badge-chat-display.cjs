@@ -61,8 +61,13 @@ check(/\.mv-badge-chat-list \{[^}]*flex-direction: column;/.test(css) && !/colum
   parent.reversed = false;
   check(names(badgeChat.orderRowsOldestFirst([hidden[2], hidden[0], hidden[1]], view)) === "new,mid,old",
     "라이브: 보통 방향 목록이면 DOM 순서를 그대로 쓴다");
-  check(/const rows = orderRowsOldestFirst\(pendingRows, win\);/.test(live),
-    "라이브: 줄을 넣기 전에 오래된 순으로 정렬한다");
+  check(/orderRowsOldestFirst\(collect\.map\(\(entry\) => entry\.row\), win\)/.test(live) &&
+    !/orderRowsOldestFirst\(pendingRows/.test(live),
+    "라이브: 모을 줄만 넣기 전에 오래된 순으로 정렬한다(모든 채팅 줄의 위치를 읽지 않는다)");
+  // 다른 확장이 채팅창 안 위 칸(#tbc-clone__chzzkui)에 복사해 둔 채팅 줄은 같은 채팅의 사본이라 다시 모으지 않는다.
+  check(/const OTHER_COPY_SELECTOR = "\.cheese-mv-badge-chat-popover, #tbc-clone__chzzkui";/.test(live) &&
+    /!row\.closest\(OTHER_COPY_SELECTOR\)\) pendingRows\.add\(row\)/.test(live),
+    "우리 패널 카드·다른 확장의 채팅 사본은 모으지 않는다");
 }
 
 // ── 다시보기: 목록이 위에서부터 채워진다 ────────────────────────────────
@@ -84,8 +89,9 @@ check(/data-multiview-badge-chat-display-style/.test(settingsHtml) &&
   /data-mv-badge-chat-display-value="inline"[\s\S]*?한줄보기/.test(settingsHtml) &&
   /data-mv-badge-chat-display-value="block"[\s\S]*?블록보기/.test(settingsHtml),
   "설정 - 멀티뷰 - 모아보기 팝업에 한줄보기·블록보기 선택이 있다");
-const popupSection = settingsHtml.slice(settingsHtml.indexOf('aria-label="모아보기 팝업"'),
-  settingsHtml.indexOf('aria-label="채팅창 표시"'));
+// 2026-11-28: 채팅 탭 '모아보기 팝업·패널'로 옮겼다(라이브·다시보기·멀티뷰 공용).
+const popupStart = settingsHtml.indexOf('aria-label="모아보기 팝업·패널"');
+const popupSection = settingsHtml.slice(popupStart, settingsHtml.indexOf("</section>", popupStart));
 check(popupSection.includes("data-multiview-badge-chat-display-style"), "모아보기 팝업 묶음 안에 둔다");
 check(/"cheeseMultiviewBadgeChatDisplayStyle",/.test(settingsJs.slice(0, 20000)) &&
   /if \(key === "cheeseMultiviewBadgeChatDisplayStyle"\) \{\s*return value === "block" \|\| value === "inline" \? value : undefined;/.test(settingsJs),

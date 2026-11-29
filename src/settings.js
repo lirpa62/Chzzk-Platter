@@ -221,6 +221,22 @@
     "cheeseMultiviewBadgeChatPillGlowEnabled",
     "cheeseMultiviewBadgeChatCompactPill",
     "cheeseMultiviewBadgeChatHidePillButton",
+    // 배지 채팅 모아보기(라이브·다시보기 본 페이지 켜기, 토스트, 채팅창 패널 위치·높이·고정).
+    "cheeseBadgeChatLive",
+    "cheeseBadgeChatVod",
+    "cheeseBadgeChatToast",
+    // 토스트 모양(한줄 inline | 블록 block)·모아보기에서 뺄 사람(채팅봇 켬/끔, 직접 고른 닉네임 목록).
+    "cheeseBadgeChatToastStyle",
+    "cheeseBadgeChatExcludeBots",
+    "cheeseBadgeChatExcludedUsers",
+    // 같은 탭에서 SPA 이동·새로고침해도 모은 채팅 유지(기본 켬). 모은 채팅 자체(sessionStorage)는 보는 동안의 상태라 넣지 않는다.
+    "cheeseBadgeChatKeepSession",
+    // 멀티뷰 라이브 채팅 칸의 배지 채팅 모아보기 켜고 끄기(기본 켬).
+    "cheeseMultiviewBadgeChat",
+    "cheeseBadgeChatHideEmptyText",
+    "cheeseBadgeChatMenu",
+    "cheeseBadgeChatPanel",
+    "cheeseMultiviewBadgeChatPanel",
     "cheeseMultiviewRememberQuickState",
     "cheeseMultiviewSyncDiagnosticsUi",
     "cheeseMultiviewLiveCatchUp",
@@ -5774,6 +5790,7 @@
     ["[data-multiview-badge-chat-hide-empty-button]", "cheeseMultiviewBadgeChatHideEmptyButton", false],
     // 멀티뷰 채팅 하이라이트 켜기(기본 켬). 모양·대상 역할은 공용 채팅 하이라이트(cheeseChatHighlight)를 따른다.
     ["[data-multiview-chat-highlight]", "cheeseMultiviewChatHighlight", true],
+    ["[data-multiview-badge-chat]", "cheeseMultiviewBadgeChat", true],
     ["[data-multiview-badge-chat-hide-popup-background]", "cheeseMultiviewBadgeChatHidePopupBackground", false],
     ["[data-multiview-badge-chat-hide-popup-border]", "cheeseMultiviewBadgeChatHidePopupBorder", false],
     ["[data-multiview-badge-chat-hide-popup-time]", "cheeseMultiviewBadgeChatHidePopupTime", false],
@@ -5781,7 +5798,16 @@
     ["[data-multiview-badge-chat-keep-popup-open]", "cheeseMultiviewBadgeChatKeepPopupOpen", false],
     ["[data-multiview-badge-chat-pill-glow]", "cheeseMultiviewBadgeChatPillGlowEnabled", true],
     ["[data-multiview-badge-chat-compact-pill]", "cheeseMultiviewBadgeChatCompactPill", false],
-    ["[data-multiview-badge-chat-hide-pill-button]", "cheeseMultiviewBadgeChatHidePillButton", false],
+    // 배지 채팅 모아보기: 라이브·다시보기 본 페이지(기본 끔)·새 채팅 토스트(기본 켬). multiviewBadgeChat.js 가 읽는다.
+    ["[data-badge-chat-live]", "cheeseBadgeChatLive", false],
+    ["[data-badge-chat-vod]", "cheeseBadgeChatVod", false],
+    ["[data-badge-chat-toast]", "cheeseBadgeChatToast", false],
+    ["[data-badge-chat-hide-empty-text]", "cheeseBadgeChatHideEmptyText", false],
+    // 모아보기에서 채팅봇 빼기(기본 켬). 봇 목록은 공용 cheeseVodRoleChatBots.
+    ["[data-badge-chat-exclude-bots]", "cheeseBadgeChatExcludeBots", true],
+    ["[data-badge-chat-keep-session]", "cheeseBadgeChatKeepSession", true],
+    // 채팅 더보기 메뉴의 '배지 채팅 모아보기' 줄(기본 켬). 안내 확인 기록(cheeseBadgeChatCoachSeen)은 넣지 않는다.
+    ["[data-badge-chat-menu]", "cheeseBadgeChatMenu", true],
     ["[data-multiview-remember-quick-state]", "cheeseMultiviewRememberQuickState", false],
     ["[data-multiview-main-border]", "cheeseMultiviewMainBorder", true],
     // 멀티뷰 칸을 끌어 자리를 바꿔도 메인을 그대로 둔다(기본 꺼짐 = 메인 자리로 옮기면 메인이 바뀜).
@@ -5824,14 +5850,8 @@
     (async () => {
       let on = defaultOn;
       try {
-        const d = await cachedStorageGet(
-          key === "cheeseMultiviewBadgeChatHidePillButton"
-            ? [key, "cheeseMultiviewBadgeChatButton"]
-            : key,
-        );
+        const d = await cachedStorageGet(key);
         on = defaultOn ? d?.[key] !== false : d?.[key] === true;
-        if (key === "cheeseMultiviewBadgeChatHidePillButton" && d?.[key] === undefined)
-          on = d?.cheeseMultiviewBadgeChatButton === false;
       } catch {}
       input.checked = on;
       // 하위 옵션 잠금은 change 때만 다시 계산된다. 저장값을 늦게 채웠으니 지금 맞춘다
@@ -5851,34 +5871,165 @@
     });
   });
 
+  // '배지 알림 버튼 표시'(기본 켬). 저장은 예전 숨김 키(cheeseMultiviewBadgeChatHidePillButton)에 반대로 한다 —
+  // 라이브·다시보기·멀티뷰가 이 키를 읽고, 더 옛 키(cheeseMultiviewBadgeChatButton=false)도 숨김으로 본다.
+  // '항상 펼침'은 버튼을 눌러 닫는 기능이라 버튼을 끄면 같이 끈다(반대로 켜면 버튼도 켠다).
   const badgeChatKeepOpenInput = document.querySelector(
     "[data-multiview-badge-chat-keep-popup-open]",
   );
-  const badgeChatHideButtonInput = document.querySelector(
-    "[data-multiview-badge-chat-hide-pill-button]",
+  const badgeChatShowButtonInput = document.querySelector(
+    "[data-multiview-badge-chat-show-pill-button]",
   );
-  if (badgeChatKeepOpenInput && badgeChatHideButtonInput) {
+  if (badgeChatShowButtonInput) {
     (async () => {
-      const values = await cachedStorageGet([
-        "cheeseMultiviewBadgeChatKeepPopupOpen",
-        "cheeseMultiviewBadgeChatHidePillButton",
-      ]);
-      if (values.cheeseMultiviewBadgeChatHidePillButton === true) {
+      let hidden = false;
+      let keepOpen = false;
+      try {
+        const values = await cachedStorageGet([
+          "cheeseMultiviewBadgeChatKeepPopupOpen",
+          "cheeseMultiviewBadgeChatHidePillButton",
+          "cheeseMultiviewBadgeChatButton",
+        ]);
+        hidden = values?.cheeseMultiviewBadgeChatHidePillButton === undefined
+          ? values?.cheeseMultiviewBadgeChatButton === false
+          : values.cheeseMultiviewBadgeChatHidePillButton === true;
+        keepOpen = values?.cheeseMultiviewBadgeChatKeepPopupOpen === true;
+      } catch {}
+      badgeChatShowButtonInput.checked = !hidden;
+      if (hidden && keepOpen && badgeChatKeepOpenInput) {
         badgeChatKeepOpenInput.checked = false;
         cachedStorageSet({ cheeseMultiviewBadgeChatKeepPopupOpen: false });
-      } else if (values.cheeseMultiviewBadgeChatKeepPopupOpen === true) {
-        badgeChatHideButtonInput.checked = false;
       }
+      settingsDisclosures?.refresh?.();
     })();
-    badgeChatKeepOpenInput.addEventListener("change", () => {
-      if (!badgeChatKeepOpenInput.checked) return;
-      badgeChatHideButtonInput.checked = false;
+    badgeChatShowButtonInput.addEventListener("change", () => {
+      const show = badgeChatShowButtonInput.checked;
+      cachedStorageSet({ cheeseMultiviewBadgeChatHidePillButton: !show });
+      if (!show && badgeChatKeepOpenInput?.checked) {
+        badgeChatKeepOpenInput.checked = false;
+        cachedStorageSet({ cheeseMultiviewBadgeChatKeepPopupOpen: false });
+      }
+    });
+    badgeChatKeepOpenInput?.addEventListener("change", () => {
+      if (!badgeChatKeepOpenInput.checked || badgeChatShowButtonInput.checked) return;
+      badgeChatShowButtonInput.checked = true;
       cachedStorageSet({ cheeseMultiviewBadgeChatHidePillButton: false });
     });
-    badgeChatHideButtonInput.addEventListener("change", () => {
-      if (!badgeChatHideButtonInput.checked) return;
-      badgeChatKeepOpenInput.checked = false;
-      cachedStorageSet({ cheeseMultiviewBadgeChatKeepPopupOpen: false });
+  }
+
+  // 모아보기에서 뺄 닉네임(직접 고른 사람). 모아보기 카드의 '이 사람 빼기'로도 더해진다.
+  const BADGE_EXCLUDED_USERS_KEY = "cheeseBadgeChatExcludedUsers";
+  const badgeExcludeList = document.querySelector("[data-badge-chat-exclude-list]");
+  const badgeExcludeInput = document.querySelector("[data-badge-chat-exclude-input]");
+  const badgeExcludeAdd = document.querySelector("[data-badge-chat-exclude-add]");
+  const badgeExcludeClear = document.querySelector("[data-badge-chat-exclude-clear]");
+  let badgeExcludedUsers = [];
+  // 공백·대소문자까지 같아야 같은 사람(multiviewBadgeChat.js 의 excludedUserKey 와 같다).
+  const badgeExcludeKey = (name) => String(name || "").trim();
+  function renderBadgeExcludedUsers() {
+    if (!badgeExcludeList) return;
+    if (badgeExcludeClear) badgeExcludeClear.disabled = !badgeExcludedUsers.length;
+    if (!badgeExcludedUsers.length) {
+      badgeExcludeList.innerHTML = '<p class="settings-memo-empty">뺀 사람이 없습니다.</p>';
+      return;
+    }
+    badgeExcludeList.innerHTML = badgeExcludedUsers
+      .map(
+        (name, index) =>
+          `<span class="settings-bot-chip">${escapeHtml(name)}` +
+          `<button type="button" data-badge-chat-exclude-remove="${index}" ` +
+          `aria-label="${escapeHtml(name)} 다시 모으기">✕</button></span>`,
+      )
+      .join("");
+  }
+  function saveBadgeExcludedUsers() {
+    try {
+      cachedStorageSet({ [BADGE_EXCLUDED_USERS_KEY]: badgeExcludedUsers });
+    } catch {}
+  }
+  function addBadgeExcludedUser() {
+    const name = badgeExcludeKey(badgeExcludeInput?.value).slice(0, 40);
+    if (badgeExcludeInput) badgeExcludeInput.value = "";
+    if (!name || badgeExcludedUsers.some((x) => badgeExcludeKey(x) === badgeExcludeKey(name))) return;
+    if (badgeExcludedUsers.length >= 200) return;
+    badgeExcludedUsers.push(name);
+    renderBadgeExcludedUsers();
+    saveBadgeExcludedUsers();
+  }
+  if (badgeExcludeList) {
+    (async () => {
+      try {
+        const data = await cachedStorageGet(BADGE_EXCLUDED_USERS_KEY);
+        const stored = data?.[BADGE_EXCLUDED_USERS_KEY];
+        badgeExcludedUsers = Array.isArray(stored)
+          ? stored.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 200)
+          : [];
+      } catch {}
+      renderBadgeExcludedUsers();
+    })();
+    badgeExcludeAdd?.addEventListener("click", addBadgeExcludedUser);
+    badgeExcludeInput?.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      addBadgeExcludedUser();
+    });
+    badgeExcludeList.addEventListener("click", (event) => {
+      const button = event.target.closest("[data-badge-chat-exclude-remove]");
+      if (!button) return;
+      const index = Number(button.dataset.badgeChatExcludeRemove);
+      if (!Number.isInteger(index)) return;
+      badgeExcludedUsers.splice(index, 1);
+      renderBadgeExcludedUsers();
+      saveBadgeExcludedUsers();
+    });
+    badgeExcludeClear?.addEventListener("click", () => {
+      badgeExcludedUsers = [];
+      renderBadgeExcludedUsers();
+      saveBadgeExcludedUsers();
+    });
+    // 모아보기 카드에서 뺀 사람이 열린 설정 화면에도 바로 보이게 한다.
+    chrome.storage?.onChanged?.addListener((changes, area) => {
+      if (area !== "local" || !changes[BADGE_EXCLUDED_USERS_KEY]) return;
+      const next = changes[BADGE_EXCLUDED_USERS_KEY].newValue;
+      if (storageCacheData) storageCacheData[BADGE_EXCLUDED_USERS_KEY] = next;
+      badgeExcludedUsers = Array.isArray(next) ? next.map((x) => String(x || "").trim()).filter(Boolean).slice(0, 200) : [];
+      renderBadgeExcludedUsers();
+    });
+  }
+
+  // 새 채팅 토스트 모양(한줄 inline | 블록 block).
+  const badgeChatToastStyleGroup = document.querySelector("[data-badge-chat-toast-style]");
+  if (badgeChatToastStyleGroup) {
+    const toastStyleKey = "cheeseBadgeChatToastStyle";
+    const toastStyleButtons = Array.from(
+      badgeChatToastStyleGroup.querySelectorAll("[data-badge-chat-toast-style-value]"),
+    );
+    const reflectToastStyle = (style) => {
+      const value = style === "block" ? "block" : "inline";
+      toastStyleButtons.forEach((button) => {
+        const active = button.dataset.badgeChatToastStyleValue === value;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-checked", String(active));
+      });
+    };
+    (async () => {
+      let style = "inline";
+      try {
+        const stored = await cachedStorageGet(toastStyleKey);
+        if (stored?.[toastStyleKey] === "block") style = "block";
+      } catch {}
+      reflectToastStyle(style);
+    })();
+    toastStyleButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        const style = button.dataset.badgeChatToastStyleValue === "block" ? "block" : "inline";
+        reflectToastStyle(style);
+        cachedStorageSet({ [toastStyleKey]: style });
+      });
+    });
+    // 채팅 메뉴 옆 패널에서 바꾼 값도 열린 설정 화면에 보이게 한다.
+    chrome.storage?.onChanged?.addListener((changes, area) => {
+      if (area === "local" && changes[toastStyleKey]) reflectToastStyle(changes[toastStyleKey].newValue);
     });
   }
 
@@ -10169,6 +10320,7 @@
     "스텔라이브 봇",
     "픽셀봇",
     "인챈트 봇",
+    "아티 봇",
   ];
   const vodRoleChatInput = document.querySelector("[data-vod-role-chat]");
   const roleBotRow = document.querySelector("[data-role-bot-row]");
@@ -11724,6 +11876,42 @@
         key === "cheeseMultiviewKeepMainOnSwap" || key === "cheeseSidebarScheduleHighlight" ||
         key === "cheeseVideoFilterHwNotice") {
       return typeof value === "boolean" ? value : undefined;
+    }
+    if (key === "cheeseBadgeChatLive" || key === "cheeseBadgeChatVod" || key === "cheeseBadgeChatToast" ||
+        key === "cheeseBadgeChatHideEmptyText" || key === "cheeseBadgeChatMenu" ||
+        key === "cheeseBadgeChatExcludeBots" || key === "cheeseBadgeChatKeepSession" ||
+        key === "cheeseMultiviewBadgeChat") {
+      return typeof value === "boolean" ? value : undefined;
+    }
+    if (key === "cheeseBadgeChatToastStyle") {
+      return value === "block" || value === "inline" ? value : undefined;
+    }
+    // 모아보기에서 뺄 닉네임: 문자열 배열(이름 40자·200명까지, 공백·대소문자까지 같은 이름만 하나로).
+    if (key === "cheeseBadgeChatExcludedUsers") {
+      if (!Array.isArray(value)) return undefined;
+      const seen = new Set();
+      const out = [];
+      for (const raw of value) {
+        if (typeof raw !== "string") continue;
+        const name = raw.trim().slice(0, 40);
+        const id = name;
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        out.push(name);
+        if (out.length >= 200) break;
+      }
+      return out;
+    }
+    // 배지 채팅 패널 { docked, position: top|bottom, height(96~900), collapsed }.
+    if (key === "cheeseBadgeChatPanel" || key === "cheeseMultiviewBadgeChatPanel") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+      const height = Number(value.height);
+      return {
+        docked: value.docked === true,
+        position: value.position === "bottom" ? "bottom" : "top",
+        height: Number.isFinite(height) ? Math.round(Math.min(900, Math.max(96, height))) : 220,
+        collapsed: value.collapsed === true,
+      };
     }
     if (key === "cheeseFeatureUserSet") {
       if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;

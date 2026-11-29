@@ -276,6 +276,27 @@ async function showQualityButtonOnce(reason) {
   await chrome.storage.local.set(update);
 }
 
+// 기본 봇 목록에 새로 넣은 봇(방장·매니저 채팅·채팅 하이라이트·배지 채팅 모아보기가 같이 쓴다). 목록을 한 번이라도
+// 고친 이용자는 저장된 목록(cheeseVodRoleChatBots)을 써서 기본값이 바뀌어도 들어가지 않으므로, 업데이트 때 한 번만
+// 더한다. 저장값이 없으면 기본 목록을 그대로 쓰니 손대지 않는다. 공백·대소문자만 다른 이름이 있으면 더하지 않는다.
+const ROLE_BOTS_ADDED_KEY = "cheeseVodRoleChatBotsAdded";
+const ROLE_BOTS_TO_ADD = Object.freeze(["아티 봇"]);
+async function addDefaultRoleBotsOnce() {
+  const stored = await chrome.storage.local.get([ROLE_BOTS_ADDED_KEY, "cheeseVodRoleChatBots"]);
+  const done = Array.isArray(stored?.[ROLE_BOTS_ADDED_KEY]) ? stored[ROLE_BOTS_ADDED_KEY] : [];
+  const pending = ROLE_BOTS_TO_ADD.filter((name) => !done.includes(name));
+  if (!pending.length) return;
+  const update = { [ROLE_BOTS_ADDED_KEY]: [...done, ...pending] };
+  const list = stored?.cheeseVodRoleChatBots;
+  if (Array.isArray(list)) {
+    const key = (name) => String(name || "").replace(/\s+/g, "").toLowerCase();
+    const have = new Set(list.map(key));
+    const add = pending.filter((name) => !have.has(key(name)));
+    if (add.length) update.cheeseVodRoleChatBots = [...list, ...add];
+  }
+  await chrome.storage.local.set(update);
+}
+
 // '실시간 따라잡기 버튼 표시'는 2026-11-28 부터 기본 켬이다. 예전 기본(숨김)이 저장된 기존 이용자도
 // 업데이트 때 한 번 켠다(화질 바꾸기 버튼과 같은 방식). 설정에서 직접 끈 기록(cheeseFeatureUserSet)이
 // 있으면 그대로 둔다. 2026-11-24 전에 직접 끈 것은 기본값과 가릴 기록이 없어 함께 켜진다.
@@ -442,6 +463,12 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     await showLiveSyncButtonOnce(details.reason);
   } catch (error) {
     console.warn("실시간 따라잡기 버튼 기본값을 바꾸지 못했습니다.", error);
+  }
+
+  try {
+    await addDefaultRoleBotsOnce();
+  } catch (error) {
+    console.warn("기본 봇 목록에 새 봇을 더하지 못했습니다.", error);
   }
 
   try {

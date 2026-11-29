@@ -66,7 +66,7 @@ check(badgeChat.achievementBadgeFromId("unknown_badge") === null &&
 
 // ── 연결 ────────────────────────────────────────────────────────────────
 check(/const achievementId =\s*row\.getAttribute\?\.\(ACHIEVEMENT_ID_ATTR\)/.test(badgeSource) &&
-  /const achievement = achievementBadgeFromId\(achievementId\) \|\| achievementBadges\[0\] \|\| null;/.test(badgeSource),
+  /const achievement =\s*achievementBadgeFromId\(achievementId\) \|\|\s*drawnAchievementBadge\(nicknameNode \|\| identity\) \|\|\s*achievementBadges\[0\] \|\|\s*null;/.test(badgeSource),
   "하이라이터가 줄의 배지 ID 로 닉네임 뒤 배지를 채운다");
 check(/"data-cheese-history-id",\s*\/\/[^\n]*\n\s*ACHIEVEMENT_ID_ATTR,/.test(badgeSource),
   "배지 ID 가 캡처 뒤에 붙어도 다시 읽는다(속성 감시)");
@@ -75,8 +75,20 @@ check(/'\[class\*="live_chatting_list_item"\], \[class\*="vod_chatting_item"\], 
   "다리와 하이라이터가 같은 기준으로 줄을 정한다");
 const entry = manifest.content_scripts.find((item) => item.js?.includes("src/multiviewAchievementBridge.js"));
 check(entry?.world === "MAIN" && entry.all_frames === true &&
-  entry.matches.includes("https://chzzk.naver.com/live/*"),
-  "React 데이터를 읽도록 MAIN world, 채팅 칸 iframe 에서 돈다");
+  entry.matches.includes("https://chzzk.naver.com/*"),
+  "React 데이터를 읽도록 MAIN world, 채팅 칸 iframe·본 페이지(SPA 이동 포함)에서 돈다");
+// 맨 위 창: 후원·구독·미션 카드에 보낸 사람 역할·인증 마크를 남긴다(카드에는 역할 배지 그림이 없다).
+check(bridge.senderRole({ userRoleCode: "streamer" }) === "streamer" &&
+  bridge.senderRole({ userRoleCode: "streaming_channel_manager" }) === "manager" &&
+  bridge.senderRole({ userRoleCode: "streaming_chat_manager" }) === "manager" &&
+  bridge.senderRole({ userRoleCode: "common_user", badge: { imageUrl: "https://ssl.pstatic.net/static/nng/glive/icon/owner.png" } }) === "operator" &&
+  bridge.senderRole({ userRoleCode: "common_user" }) === "" &&
+  bridge.senderMark({ verifiedMarkType: "CHALLENGER" }) === "challenger" &&
+  bridge.senderMark({ verifiedMarkType: "OFFICIAL" }) === "official" &&
+  bridge.senderMark({ verifiedMark: true }) === "",
+  "후원 카드 역할 판정(배지 모아 챗 extractRoleInfo·인증 마크 타입과 같다)");
+check(/if \(win === win\.top\) \{[\s\S]*?aside#aside-chatting, aside#vod-aside[\s\S]*?return;\n  \}/.test(bridgeSource),
+  "맨 위 창은 채팅창만 지켜보고 후원 카드에 역할을 남긴다");
 check(/win === win\.top/.test(bridgeSource) &&
   /params\.get\("cheeseMultiChat"\) !== "1"/.test(bridgeSource) &&
   /\\\/chat\\\/\?\$\/i\.test\(win\.location\.pathname\)/.test(bridgeSource),
