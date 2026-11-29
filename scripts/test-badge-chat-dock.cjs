@@ -301,6 +301,25 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await sleep(200);
     s = await state();
     ok(s.toast === "" && s.rows === 5, "펼친 패널이 보이는 동안은 토스트를 띄우지 않고 패널에 바로 넣는다");
+    // 패널로 붙어 있으면 알림 버튼이 '새 채팅 없음'에 머물지 않는다: 펼침 '배지 채팅 N ▴'(모은 개수·접기), 접힘 새 채팅 ▾.
+    const pillState = () => ev(`(() => { const t = document.querySelector(".cheese-mv-badge-chat-trigger");
+      const chev = t.querySelector(".cheese-mv-badge-chat-pill-chevron path");
+      return { name: t.querySelector(".cheese-mv-badge-chat-name")?.textContent || "", count: t.querySelector(".cheese-mv-badge-chat-count").hidden ? "" : t.querySelector(".cheese-mv-badge-chat-count").textContent,
+        chevron: chev ? (chev.getAttribute("d") === "m6 15 6-6 6 6" ? "up" : "down") : "", open: t.classList.contains("is-panel-open"), label: t.getAttribute("aria-label") }; })()`);
+    let pillNow = await pillState();
+    ok(pillNow.name === "배지 채팅" && pillNow.count === "5" && pillNow.chevron === "up" && pillNow.open && /패널 접기/.test(pillNow.label),
+      `펼친 패널: 알림 버튼은 '배지 채팅 5 ▴' ${JSON.stringify(pillNow)}`);
+    await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
+    await sleep(400);
+    pillNow = await pillState();
+    ok(pillNow.chevron === "down" && !pillNow.open && pillNow.name === "새 채팅 없음" && /패널 펼치기/.test(pillNow.label),
+      `접은 패널: 새 채팅(없으면 '새 채팅 없음') ▾ ${JSON.stringify(pillNow)}`);
+    await ev(`(() => { addRow(${list}, "매니저도토리", "접힌 동안 또 공지", "manager"); return true; })()`);
+    await sleep(300);
+    pillNow = await pillState();
+    ok(pillNow.name === "매니저도토리" && pillNow.count === "1" && pillNow.chevron === "down", `접힌 동안 온 채팅은 지금처럼 이름·개수 ${JSON.stringify(pillNow)}`);
+    await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
+    await sleep(400);
 
     // 채팅 팝업을 닫으면 치지직이 랭킹을 목록 앞에 다시 끼워 넣는다 → 위 패널은 랭킹 아래(목록 바로 앞)로 돌아간다.
     await ev(`(() => { const aside = ${live}; const r = document.createElement("div"); r.className = "_ranking_x"; r.style.height = "60px";

@@ -695,6 +695,9 @@
       vodBadgeChatSignature = "reset";
       renderVodChat();
       if (vodBadgeChatList) vodBadgeChatList.scrollTop = vodBadgeChatList.scrollHeight;
+    } else {
+      vodBadgeChatSignature = "reset"; // 접거나 떼면 알림 버튼을 다시 그린다
+      renderVodChat();
     }
     vodBadgeChatDockTools?.sync();
   }
@@ -770,6 +773,9 @@
       actors,
       compact: vodBadgeChatSettings.compactPill,
       glow: vodBadgeChatSettings.pillGlowEnabled,
+      // 패널로 붙어 있으면 펼침 '배지 채팅 N ▴' / 접힘 새 채팅 ▾(본 페이지 모아보기와 같다).
+      panel: vodBadgeChatDock?.isDocked() ? (vodBadgeChatDock.isExpanded() ? "open" : "closed") : "",
+      total: entries.length,
     });
     if (vodBadgeChatTrigger) {
       vodBadgeChatTrigger.hidden = vodBadgeChatSettings.hidePillButton ||

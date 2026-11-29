@@ -3414,6 +3414,19 @@ html[data-theme="dark"] {
   top: -5px;
   z-index: 3;
 }
+/* 패널로 붙어 있을 때 접기·펴기 화살표(본 페이지 모아보기와 같다). 간단히 표시에서는 숨기고, 펼친 패널의
+   개수는 '읽지 않음' 분홍 대신 회색(모은 개수). */
+.mv-badge-chat-pill-chevron {
+  flex: none;
+  margin-left: -1px;
+  opacity: 0.72;
+}
+.mv-badge-chat-trigger.is-compact .mv-badge-chat-pill-chevron {
+  display: none !important;
+}
+.mv-badge-chat-trigger.is-panel-open.is-compact .mv-badge-chat-count {
+  background: #6b7280;
+}
 .mv-badge-chat-trigger.has-unseen:not(.is-compact) .mv-badge-chat-count {
   background: rgba(255, 74, 124, 0.76);
   border-color: rgba(255, 255, 255, 0.42);

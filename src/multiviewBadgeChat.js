@@ -667,6 +667,23 @@
     let attentionTimer = 0;
     let lockUntil = 0;
     let paintedKey = "";
+    // 채팅창 패널로 붙어 있을 때: "open"(펼침) | "closed"(접힘) | ""(팝업). 펼친 동안은 새 채팅이 바로 패널에 보여
+    // '새 채팅 없음'에 머물렀다 → '배지 채팅 N ▴'(모은 개수·접기)로 보인다. 접힌 동안은 지금처럼 새 채팅 + ▾.
+    let panel = "";
+    let total = 0;
+    let chevron = null; // 패널로 붙을 때 처음 만든다
+    let chevronPath = null;
+    function ensureChevron() {
+      if (chevron || !panel) return;
+      const ns = "http://www.w3.org/2000/svg";
+      chevron = doc.createElementNS(ns, "svg");
+      for (const [name, value] of [["class", `${classPrefix}-pill-chevron`], ["viewBox", "0 0 24 24"], ["width", "12"],
+        ["height", "12"], ["fill", "none"], ["stroke", "currentColor"], ["stroke-width", "2.6"],
+        ["stroke-linecap", "round"], ["stroke-linejoin", "round"], ["aria-hidden", "true"]]) chevron.setAttribute(name, value);
+      chevronPath = doc.createElementNS(ns, "path");
+      chevron.append(chevronPath);
+      trigger.append(chevron);
+    }
 
     function stopCycle() {
       if (cycleTimer) view.clearInterval(cycleTimer);
@@ -693,6 +710,36 @@
     }
 
     function paint() {
+      ensureChevron();
+      if (chevron) {
+        chevron.style.display = panel ? "" : "none";
+        chevronPath.setAttribute("d", panel === "open" ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6");
+      }
+      trigger.classList.toggle("is-panel-open", panel === "open");
+      if (panel === "open") {
+        // 펼친 패널: 모은 개수와 접기. 반짝임·순환 없이.
+        trigger.classList.toggle("is-compact", compact);
+        // 색은 '새 채팅 없음'과 같은 차분한 색(is-empty)으로 — 분홍은 새 채팅이 온 것처럼 읽힌다.
+        trigger.classList.add("is-empty");
+        trigger.classList.remove("has-unseen", "is-rotating");
+        ROLE_ORDER.forEach((item) => trigger.classList.remove(`is-role-${item}`));
+        const key = `p:${compact ? 1 : 0}:${total}`;
+        if (key === paintedKey) return;
+        paintedKey = key;
+        badges.replaceChildren();
+        label.replaceChildren();
+        const name = doc.createElement("span");
+        name.className = `${classPrefix}-name`;
+        name.textContent = "배지 채팅";
+        label.append(name);
+        count.textContent = total > 99 ? "99+" : String(total);
+        count.hidden = total <= 0;
+        const text = `배지 채팅 ${total}개 · 패널 접기`;
+        trigger.setAttribute("aria-label", text);
+        trigger.title = text;
+        onPaint?.();
+        return;
+      }
       const locked = Date.now() < lockUntil;
       const actor = actors.length
         ? actors[locked ? 0 : index % actors.length]
@@ -712,11 +759,11 @@
         trigger.classList.toggle(`is-role-${item}`, item === role),
       );
       // 다시보기는 재생 틱마다 부른다. 보이는 내용이 같으면 배지 img 를 다시 만들지 않는다.
-      const key = compact
+      const key = (panel === "closed" ? "pc:" : "") + (compact
         ? `c:${unseen}`
         : actor
           ? `a:${actor.nickname}:${actor.count}:${[...actor.roles].join(",")}:${actor.markVariant || ""}`
-          : "e";
+          : "e");
       if (key === paintedKey) return;
       paintedKey = key;
       badges.replaceChildren();
@@ -751,6 +798,7 @@
       }
       count.textContent = shown > 99 ? "99+" : shown ? String(shown) : "";
       count.hidden = shown <= 0;
+      if (panel === "closed") text += " · 패널 펼치기";
       trigger.setAttribute("aria-label", text);
       trigger.title = text;
       onPaint?.();
@@ -760,6 +808,17 @@
       actors = next.actors || [];
       compact = next.compact === true;
       glow = next.glow !== false;
+      panel = next.panel === "open" || next.panel === "closed" ? next.panel : "";
+      total = Math.max(0, Number(next.total) || 0);
+      if (panel === "open") {
+        // 펼친 패널에서는 이름 순환·강조를 하지 않는다.
+        actors = [];
+        signature = "";
+        stopCycle();
+        clearAttention();
+        paint();
+        return;
+      }
       if (!glow || !actors.length) clearAttention();
       const nextSignature = actors
         .map((actor) => `${actor.nickname}:${actor.count}:${actor.last}`)
@@ -3005,6 +3064,13 @@
       `display:inline-flex; font-size:10px; font-variant-numeric:tabular-nums; font-weight:700;` +
       `height:18px; justify-content:center; min-width:fit-content; padding:0 6px;}` +
       `.cheese-mv-badge-chat-count[hidden] { display:none !important;}` +
+      // 패널로 붙어 있을 때 접기·펴기 화살표. 간단히 표시(아이콘만)에서는 숨긴다(개수 점만).
+      `.cheese-mv-badge-chat-pill-chevron { flex:none; margin-left:-1px; opacity:.72;}` +
+      `.cheese-mv-badge-chat-trigger.is-compact .cheese-mv-badge-chat-pill-chevron { display:none !important;}` +
+      `.cheese-mv-badge-chat-trigger.is-panel-open:not(.is-compact) .cheese-mv-badge-chat-count {` +
+      `background:var(--pill-count-bg); border-color:var(--pill-count-border); color:var(--pill-count-color);}` +
+      // 간단히 표시 + 펼친 패널: 개수 점을 '읽지 않음' 분홍 대신 회색으로(모은 개수라서).
+      `.cheese-mv-badge-chat-trigger.is-panel-open.is-compact .cheese-mv-badge-chat-count { background:#6b7280;}` +
       `.cheese-mv-badge-chat-popover { background:#141517; border:1px solid #34383d; border-radius:10px;` +
       `box-shadow:0 18px 30px rgba(0,0,0,.35); color:#e8eaed; display:flex; flex-direction:column;` +
       `box-sizing:border-box; height:min(320px,65vh); max-height:calc(100vh - 16px); min-height:120px; overflow:hidden; position:fixed;` +
@@ -3387,6 +3453,8 @@
         ),
         compact: badgeSettings.compactPill || pillCompactForced,
         glow: badgeSettings.pillGlowEnabled,
+        panel: dock?.isDocked() ? (dock.isExpanded() ? "open" : "closed") : "",
+        total: roleMessages.length,
       });
       updatePopoverSettings();
     }
@@ -3502,12 +3570,12 @@
           pill?.clearAttention();
           toast?.hide();
           lastSeenSequence = nextMessageSequence;
-          updatePopoverCount();
           renderPopoverMessages(true);
         }
       } else if (!popoverOpen) {
         popoverTrigger?.setAttribute("aria-expanded", "false");
       }
+      updatePopoverCount(); // 알림 버튼: 펼침 '배지 채팅 N ▴' / 접힘 새 채팅 ▾ / 팝업
       if (popoverClose) {
         const label = dock.isDocked() ? "패널 닫기(팝업으로 되돌리기)" : "배지 채팅 팝오버 닫기";
         popoverClose.setAttribute("aria-label", label);
