@@ -56942,6 +56942,30 @@ html.cheese-sidebar-resizing div#layout-body {
       },
       true,
     );
+    // 구간 항목(end 있음): 재생하다 구간 끝을 지나면 다음 항목으로. 사용자가 끝 뒤로 옮긴 것(건너뛰기·seek)은
+    // 지난 것으로 보지 않는다 — 직전 위치가 끝 앞이고 한 번에 2초 넘게 뛰지 않았을 때만.
+    let segmentLast = { video: null, time: NaN };
+    document.addEventListener(
+      "timeupdate",
+      (event) => {
+        const video = event.target;
+        if (!(video instanceof HTMLVideoElement) || !playlistPlayback.session) return;
+        const list = playlistPlaybackList();
+        const item = list?.items[playlistPlaybackIndex(list)];
+        const now = Number(video.currentTime);
+        const before = segmentLast.video === video ? segmentLast.time : NaN;
+        segmentLast = { video, time: now };
+        if (!item?.end || item.type !== "video" || playlistPlayback.session.paused) return;
+        if (isAdPlaying() || video.closest(AD_MARKER_SEL) || !(video.duration > 30) || video.seeking) return;
+        if (!PLAYLIST_STORE.matchesLocation(item, location.pathname)) return;
+        if (!(before < item.end && now >= item.end && now - before <= 2)) return;
+        // 목록 끝(반복 꺼짐)이면 구간 끝에서 멈춘다. 다음 항목으로 가면 그쪽이 이어서 재생한다.
+        void advancePlaylist(1, { auto: true }).then(() => {
+          if (playlistPlayback.finished && video.isConnected) video.pause();
+        });
+      },
+      true,
+    );
     window.addEventListener("message", (event) => {
       if (event.origin !== "https://m.naver.com") return;
       if (event.data?.type !== PLAYLIST_CLIP_ENDED_MSG || !playlistPlayback.session) return;
@@ -57037,7 +57061,8 @@ html.cheese-sidebar-resizing div#layout-body {
     renderPlaylistPanel(list);
     // 같은 다시보기를 다른 시작 시간으로: 이동 없이 그 자리로.
     if (item.type === "video" && PLAYLIST_STORE.matchesLocation(item, location.pathname)) {
-      if (item.start) seekVideoToCommentTimestamp(item.start);
+      // 구간 항목은 0초 시작이어도 처음으로 돌아가야 한다(같은 영상의 다른 구간).
+      if (item.start || item.end) seekVideoToCommentTimestamp(item.start || 0);
       playlistPlayback.startFix = null;
       return;
     }
@@ -57624,7 +57649,12 @@ html.cheese-sidebar-resizing div#layout-body {
   // 항목 글자: 제목 · 채널(시작 시간) · 조회수·올린 날짜(치지직 재생목록과 같은 '▷ 1,234 · 2025.08.13' 표기).
   function playlistItemTextHtml(item) {
     const title = item.title || (item.type === "clip" ? "클립" : `다시보기 ${item.videoNo}`);
-    const sub = [item.channelName, item.type === "video" && item.start ? `${PLAYLIST_STORE.formatClock(item.start)}부터` : "", item.type === "clip" ? "클립" : ""].filter(Boolean).join(" · ");
+    const segment = PLAYLIST_STORE.segmentText(item);
+    const sub = [
+      item.channelName,
+      segment ? `구간 ${segment}` : item.type === "video" && item.start ? `${PLAYLIST_STORE.formatClock(item.start)}부터` : "",
+      item.type === "clip" ? "클립" : "",
+    ].filter(Boolean).join(" · ");
     const date = item.date ? new Date(item.date) : null;
     const stats = [
       item.views ? `▷ ${Number(item.views).toLocaleString("ko-KR")}` : "",

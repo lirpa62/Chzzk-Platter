@@ -6,6 +6,8 @@
 //   - verifiedMark 는 채널 인증 마크(파트너 등)를 확인했을 때만 둔다(없으면 '아직 모름' → 화면이 채널 정보로 채운다).
 //   - start 는 다시보기만(초). 치지직 공유 주소의 ?currentTime= 과 같은 뜻이다.
 //   - 같은 영상을 다른 시작 시간으로 여러 번 담을 수 있게 항목마다 id 를 따로 준다.
+//   - 구간 항목(다시보기만): end(초, start 보다 1초 이상 뒤) + label(구간 이름). 재생하면 end 에서 다음 항목으로 간다.
+//     저장한 반복 구간(구간 반복 관리 화면)에서 담는다. 없으면 키를 두지 않는다(예전 항목과 같은 모양).
 // 계정 구분은 하지 않는다(나누는 건 내보내기·불러오기로 한다).
 (() => {
   "use strict";
@@ -22,6 +24,7 @@
   // 풀면 수백 MB 가 되도록 꾸민 것(압축 폭탄)은 다 풀기 전에 끊는다.
   const CODE_MAX_INFLATED = 1024 * 1024;
   const MAX_START = 60 * 60 * 72; // 72시간
+  const SEGMENT_MIN_S = 1; // 구간 항목의 가장 짧은 길이(구간 반복과 같다)
 
   const HASH_RE = /^[0-9a-f]{32}$/;
   const VIDEO_NO_RE = /^\d{1,12}$/;
@@ -57,10 +60,21 @@
     return Number.isFinite(n) && n > 0 ? Math.min(n, max) : 0;
   };
 
+  // 구간 끝은 0.1초까지 둔다(저장한 반복 구간과 같은 단위). 시작은 주소 currentTime 이라 초 단위다.
+  const segmentEnd = (value) => {
+    const n = Math.round(Number(value) * 10) / 10;
+    return Number.isFinite(n) && n > 0 ? Math.min(n, MAX_START) : 0;
+  };
+
   function itemKey(item) {
     if (item?.type === "video") return `video:${item.videoNo}`;
     if (item?.type === "clip") return `clip:${item.clipUID}`;
     return "";
+  }
+
+  // 구간 항목을 가리는 키(같은 영상의 같은 시간 구간). 구간이 아니면 "".
+  function segmentKey(item) {
+    return item?.type === "video" && item.end ? `video:${item.videoNo}@${seconds(item.start)}-${segmentEnd(item.end)}` : "";
   }
 
   // 조회수·올린 날짜(받은 때 기준 — 목록에 보이기만 한다). 날짜는 ms, 초 단위·"2025-08-13 12:00:00"(한국 시각)도 받는다.
@@ -102,7 +116,15 @@
     if (type === "video") {
       const videoNo = String(raw.videoNo ?? "").trim();
       if (!VIDEO_NO_RE.test(videoNo)) return null;
-      return { ...base, videoNo, start: seconds(raw.start) };
+      const start = seconds(raw.start);
+      const item = { ...base, videoNo, start };
+      const end = segmentEnd(raw.end);
+      if (end && end - start >= SEGMENT_MIN_S) {
+        item.end = end;
+        const label = text(raw.label, LIMITS.name);
+        if (label) item.label = label;
+      }
+      return item;
     }
     if (type === "clip") {
       const clipUID = String(raw.clipUID ?? "").trim();
@@ -235,7 +257,16 @@
   function setStart(state, listId, itemId, start) {
     return withList(state, listId, (list) => ({
       ...list,
-      items: list.items.map((item) => (item.id === itemId && item.type === "video" ? { ...item, start: seconds(start) } : item)),
+      items: list.items.map((item) => {
+        if (item.id !== itemId || item.type !== "video") return item;
+        const next = { ...item, start: seconds(start) };
+        // 시작을 구간 끝 가까이·뒤로 옮기면 구간이 아니라 '여기부터' 항목이 된다.
+        if (next.end && next.end - next.start < SEGMENT_MIN_S) {
+          delete next.end;
+          delete next.label;
+        }
+        return next;
+      }),
     }));
   }
 
@@ -293,7 +324,8 @@
   }
 
   function totalDuration(list) {
-    return (list?.items || []).reduce((sum, item) => sum + Math.max(0, (item.duration || 0) - (item.start || 0)), 0);
+    return (list?.items || []).reduce((sum, item) =>
+      sum + Math.max(0, (item.end ? Math.min(item.end, item.duration || item.end) : item.duration || 0) - (item.start || 0)), 0);
   }
 
   // ── 주소 ──
@@ -345,6 +377,15 @@
     return h ? `${h}:${pad(m)}:${pad(sec)}` : `${m}:${pad(sec)}`;
   }
 
+  // 구간 항목 표기: '첫 구간 · 1:40–1:46'(이름이 없거나 시간 이름이면 시간만). 구간이 아니면 "".
+  function segmentText(item) {
+    if (!item?.end) return "";
+    const range = `${formatClock(item.start || 0)}–${formatClock(item.end)}`;
+    const label = String(item.label || "");
+    // 저장한 반복 구간의 '시간 이름'(03:20–03:25)은 범위와 같은 말이라 두 번 쓰지 않는다.
+    return label && !/^\d{1,3}:\d{2}(?::\d{2})?–\d{1,3}:\d{2}(?::\d{2})?$/.test(label) ? `${label} · ${range}` : range;
+  }
+
   // "1:23:45" / "83:20" / "5025" / "1시간 2분 3초" → 초. 못 읽으면 null.
   function parseClock(value) {
     const raw = String(value ?? "").trim();
@@ -376,12 +417,12 @@
   // ── 내보내기·불러오기 ──
   // 불러올 때 남기는 것: 종류·번호·시작 시간뿐.
   function importedItem(raw) {
-    if (raw?.type === "video") return { type: "video", videoNo: String(raw.videoNo ?? ""), start: raw.start };
+    if (raw?.type === "video") return { type: "video", videoNo: String(raw.videoNo ?? ""), start: raw.start, end: raw.end, label: raw.label };
     if (raw?.type === "clip") return { type: "clip", clipUID: String(raw.clipUID ?? "") };
     return null;
   }
 
-  const EXPORT_FIELDS = ["type", "videoNo", "clipUID", "start", "title", "thumb", "channelId", "channelName", "duration", "adult"];
+  const EXPORT_FIELDS = ["type", "videoNo", "clipUID", "start", "end", "label", "title", "thumb", "channelId", "channelName", "duration", "adult"];
 
   function exportFile(state, listIds) {
     const pick = listIds ? new Set(listIds) : null;
@@ -462,7 +503,9 @@
   async function encodeShareCode(list) {
     const payload = [1, list.name, list.items.map((item) =>
       item.type === "video"
-        ? (item.start ? [0, item.videoNo, item.start] : [0, item.videoNo])
+        ? (item.end
+          ? [0, item.videoNo, item.start || 0, item.end, ...(item.label ? [item.label] : [])]
+          : item.start ? [0, item.videoNo, item.start] : [0, item.videoNo])
         : [1, item.clipUID])];
     const bytes = new TextEncoder().encode(JSON.stringify(payload));
     return CODE_PREFIX + toBase64Url(await pipeBytes(bytes, new CompressionStream("deflate-raw")));
@@ -484,7 +527,10 @@
     if (!Array.isArray(payload) || payload[0] !== 1 || !Array.isArray(payload[2])) throw new Error("공유 코드 형식이 다릅니다.");
     const items = payload[2].map((entry) => {
       if (!Array.isArray(entry)) return null;
-      if (entry[0] === 0) return normalizeItem({ type: "video", videoNo: String(entry[1] ?? ""), start: entry[2] });
+      if (entry[0] === 0) {
+        return normalizeItem({ type: "video", videoNo: String(entry[1] ?? ""), start: entry[2], end: entry[3],
+          label: typeof entry[4] === "string" ? entry[4] : "" });
+      }
       if (entry[0] === 1) return normalizeItem({ type: "clip", clipUID: String(entry[1] ?? "") });
       return null;
     }).filter(Boolean);
@@ -545,6 +591,8 @@
     removeItems,
     moveItem,
     setStart,
+    segmentKey,
+    segmentText,
     applyMeta,
     applyChannelMark,
     listContains,

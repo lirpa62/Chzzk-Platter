@@ -387,6 +387,7 @@
     renderNav();
     renderDetail();
     renderResults(); // 고른 목록이 바뀌면 검색 결과의 '담김' 표시도 바뀐다
+    if (add.tab === "segment") renderSegments();
   }
 
   // 수정 시각을 '최근 업데이트됨'·'3일 전 업데이트'처럼(치지직 재생목록 카드와 같은 말투).
@@ -443,8 +444,13 @@
     const selected = state.selected.has(item.id);
     // 19세 영상도 썸네일은 그대로 두고 연령 제한 표시를 덮는다(검색 결과 카드와 같다).
     const thumb = item.thumb ? `<img src="${esc(item.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
-    const duration = item.duration ? `<span class="pl-duration">${esc(S.formatClock(item.duration))}</span>` : "";
-    const start = item.type === "video"
+    // 구간 항목은 볼 길이(구간 길이)를 보인다.
+    const length = item.end ? Math.max(1, item.end - (item.start || 0)) : item.duration;
+    const duration = length ? `<span class="pl-duration">${esc(S.formatClock(length))}</span>` : "";
+    const segment = S.segmentText(item);
+    const start = segment
+      ? `<span class="pl-seg-badge" title="이 구간만 보고 다음 항목으로 넘어갑니다">구간 ${esc(segment)}</span>`
+      : item.type === "video"
       ? `<label class="pl-start">시작 <input type="text" inputmode="numeric" data-start data-clock-max="${item.duration > 0 ? item.duration - 1 : ""}" value="${item.start ? esc(S.formatClock(item.start)) : ""}" placeholder="0:00:00" aria-label="${index + 1}번 시작 시간" title="${esc(CLOCK_INPUT_TIP)}"></label>`
       : "";
     return (
@@ -1261,6 +1267,7 @@
     document.querySelectorAll("[data-add-body]").forEach((body) => {
       body.hidden = body.dataset.addBody !== tab;
     });
+    if (tab === "segment") void loadSegments();
     if (tab === "video" && !add.videoPager) void loadVideos(true);
     if (tab === "clip" && !add.clipLoaded) void loadClips(true);
     if (tab === "video") maybeLoadMoreVideos();
@@ -2092,9 +2099,176 @@
     if (button) void toggleResult(add.clipItems, Number(button.dataset.result));
   });
 
+  // ── 반복 구간(구간 반복 패널에서 저장한 구간)으로 담기 ──
+  // 항목은 다시보기 + 시작(A) + 끝(B) + 구간 이름. 같은 시간 구간이 이 목록에 있으면 '담김'이고, 누르면 뺀다.
+  const AB = globalThis.CheeseAbLoopStore;
+  const seg = { data: null, channel: "", query: "" };
+
+  async function loadSegments() {
+    if (!AB) return;
+    seg.data = await AB.load();
+    renderSegments();
+  }
+
+  function segmentItem(videoNo, video, segment) {
+    return {
+      type: "video",
+      videoNo,
+      start: segment.a,
+      end: segment.b,
+      label: segment.name,
+      title: video.title,
+      thumb: video.thumb,
+      channelId: video.channelId,
+      channelName: video.channelName,
+      duration: video.duration,
+    };
+  }
+
+  function segmentKeysIn(list) {
+    return new Set((list?.items || []).map((item) => S.segmentKey(item)).filter(Boolean));
+  }
+
+  function renderSegments() {
+    const box = $("plSegResults");
+    const empty = $("plSegEmpty");
+    if (!box || !seg.data) return;
+    const groups = AB.channelsOf(seg.data);
+    // 채널 고르기: 전체 + 채널마다(구간 수).
+    const select = $("plSegChannel");
+    if (seg.channel && !groups.some((group) => group.channelId === seg.channel)) seg.channel = "";
+    const options = [`<option value="">모든 채널</option>`].concat(groups.map((group) =>
+      `<option value="${esc(group.channelId)}">${esc(group.channelName || "채널 모름")} (${group.segments})</option>`));
+    const optionsHtml = options.join("");
+    if (select.dataset.sig !== optionsHtml) {
+      select.dataset.sig = optionsHtml;
+      select.innerHTML = optionsHtml;
+    }
+    select.value = seg.channel;
+    const query = seg.query.toLowerCase();
+    const added = segmentKeysIn(currentList());
+    const videos = groups
+      .filter((group) => !seg.channel || group.channelId === seg.channel)
+      .flatMap((group) => group.videos);
+    let shown = 0;
+    const html = videos.map((video) => {
+      const titleHit = !query || `${video.title} ${video.channelName}`.toLowerCase().includes(query);
+      const segments = [...video.segments]
+        .sort((x, y) => x.a - y.a)
+        .filter((segment) => titleHit || segment.name.toLowerCase().includes(query));
+      if (!segments.length) return "";
+      shown += segments.length;
+      const rows = segments.map((segment) => {
+        const key = S.segmentKey(S.normalizeItem(segmentItem(video.videoNo, video, segment)));
+        const on = added.has(key);
+        const range = `${S.formatClock(segment.a)}–${S.formatClock(segment.b)}`;
+        const named = segment.name && segment.name !== AB.defaultName(segment.a, segment.b);
+        return (
+          `<li><button type="button" class="pl-seg-row${on ? " is-added" : ""}" data-seg="${esc(video.videoNo)}|${esc(segment.id)}" aria-pressed="${on}">` +
+          `<span class="pl-seg-name">${esc(named ? segment.name : range)}</span>` +
+          (named ? `<span class="pl-seg-range">${esc(range)}</span>` : "") +
+          `<span class="pl-seg-len">${esc(S.formatClock(Math.max(1, segment.b - segment.a)))}</span>` +
+          `<span class="pl-seg-check" aria-hidden="true">${on ? CHECK_SVG : "+"}</span>` +
+          `</button></li>`
+        );
+      }).join("");
+      const thumb = video.thumb ? `<img src="${esc(video.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : "";
+      const allIn = segments.every((segment) => added.has(S.segmentKey(S.normalizeItem(segmentItem(video.videoNo, video, segment)))));
+      return (
+        `<section class="pl-seg-video">` +
+        `<div class="pl-seg-video-head">` +
+        `<span class="pl-seg-thumb">${thumb}</span>` +
+        `<div class="pl-seg-video-text"><strong title="${esc(video.title)}">${esc(video.title || `다시보기 ${video.videoNo}`)}</strong>` +
+        `<small>${esc([video.channelName, `${segments.length}개 구간`].filter(Boolean).join(" · "))}</small></div>` +
+        `<button type="button" class="pl-button" data-seg-all="${esc(video.videoNo)}"${allIn ? " disabled" : ""}>${allIn ? "모두 담김" : "모두 담기"}</button>` +
+        `</div><ul class="pl-seg-list">${rows}</ul></section>`
+      );
+    }).join("");
+    box.innerHTML = html;
+    const total = groups.reduce((sum, group) => sum + group.segments, 0);
+    empty.hidden = shown > 0;
+    empty.textContent = total
+      ? "찾는 구간이 없습니다."
+      : "저장한 반복 구간이 없습니다. 다시보기 플레이어의 구간 반복(A↔B) 패널에서 '구간 저장'으로 남기면 여기서 담을 수 있습니다.";
+  }
+
+  function findSegment(videoNo, id) {
+    const video = seg.data?.videos?.[videoNo];
+    const segment = video?.segments.find((entry) => entry.id === id);
+    return video && segment ? { video: { videoNo, ...video }, segment } : null;
+  }
+
+  async function toggleSegment(videoNo, id) {
+    const list = currentList();
+    const found = findSegment(videoNo, id);
+    if (!list || !found) return;
+    const item = segmentItem(videoNo, found.video, found.segment);
+    const key = S.segmentKey(S.normalizeItem(item));
+    if (segmentKeysIn(list).has(key)) {
+      await mutate((current) => {
+        const target = S.findList(current, list.id);
+        const ids = (target?.items || []).filter((entry) => S.segmentKey(entry) === key).map((entry) => entry.id);
+        return S.removeItems(current, list.id, ids);
+      });
+      toast(`'${list.name}'에서 뺐습니다.`);
+      return;
+    }
+    const result = await mutate((current) => S.addItems(current, list.id, [item]));
+    if (result.skipped) {
+      toast(`한 목록에는 ${S.LIMITS.items}개까지 담을 수 있습니다.`);
+      return;
+    }
+    toast(`'${list.name}'에 구간을 담았습니다.`);
+    void fillMissingMeta();
+  }
+
+  async function addAllSegments(videoNo) {
+    const list = currentList();
+    const video = seg.data?.videos?.[videoNo];
+    if (!list || !video) return;
+    const added = segmentKeysIn(list);
+    const items = [...video.segments]
+      .sort((x, y) => x.a - y.a)
+      .map((segment) => segmentItem(videoNo, video, segment))
+      .filter((item) => !added.has(S.segmentKey(S.normalizeItem(item))));
+    if (!items.length) return;
+    const result = await mutate((current) => S.addItems(current, list.id, items));
+    toast(result.skipped
+      ? `${result.added.length}개를 담았습니다. ${result.skipped}개는 한도(${S.LIMITS.items}개)로 건너뜀.`
+      : `'${list.name}'에 구간 ${result.added.length}개를 담았습니다.`);
+    void fillMissingMeta();
+  }
+
+  $("plSegResults").addEventListener("click", (event) => {
+    const all = event.target.closest("[data-seg-all]");
+    if (all) {
+      void addAllSegments(all.dataset.segAll);
+      return;
+    }
+    const row = event.target.closest("[data-seg]");
+    if (!row) return;
+    const [videoNo, id] = row.dataset.seg.split("|");
+    void toggleSegment(videoNo, id);
+  });
+  $("plSegChannel").addEventListener("change", (event) => {
+    seg.channel = event.target.value;
+    renderSegments();
+  });
+  $("plSegSearch").addEventListener("submit", (event) => event.preventDefault());
+  $("plSegSearch").querySelector("input").addEventListener("input", (event) => {
+    seg.query = event.target.value.trim();
+    renderSegments();
+  });
+  $("plSegManage").addEventListener("click", () => {
+    const url = chrome.runtime.getURL("abLoop.html");
+    if (chrome.tabs?.create) chrome.tabs.create({ url });
+    else window.open(url, "_blank", "noopener");
+  });
+
   // 다른 탭(치지직에서 담기 등)이 바꾸면 따라간다.
   let reloadTimer = 0;
   chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && AB && changes[AB.KEY] && add.tab === "segment") void loadSegments();
     if (area !== "local" || !changes[S.KEY]) return;
     clearTimeout(reloadTimer);
     reloadTimer = setTimeout(() => void reload(), 120);

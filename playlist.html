@@ -76,6 +76,7 @@
             <button type="button" role="tab" data-add-tab="url" aria-selected="true">주소</button>
             <button type="button" role="tab" data-add-tab="video" aria-selected="false">다시보기</button>
             <button type="button" role="tab" data-add-tab="clip" aria-selected="false">클립</button>
+            <button type="button" role="tab" data-add-tab="segment" aria-selected="false">반복 구간</button>
           </div>
           <div class="pl-tab-body" data-add-body="url">
             <label class="pl-field-label" for="plUrls">치지직 다시보기·클립 주소(한 줄에 하나)</label>
@@ -125,6 +126,21 @@
             <ul class="pl-cards" id="plVideoResults" aria-label="다시보기 결과(누르면 담기/빼기)"></ul>
             <div class="pl-row-end">
               <span class="pl-status" id="plVideoStatus" role="status"></span>
+            </div>
+          </div>
+          <!-- 다시보기 플레이어 구간 반복(A↔B) 패널에서 저장한 구간. 누르면 그 구간만 보는 항목으로 담기/빼기. -->
+          <div class="pl-tab-body" data-add-body="segment" hidden>
+            <div class="pl-tab-tools">
+              <select class="pl-seg-channel" id="plSegChannel" aria-label="채널"></select>
+              <form class="pl-search pl-seg-search" id="plSegSearch">
+                <input type="search" maxlength="60" placeholder="제목·구간 이름" aria-label="제목·구간 이름으로 거르기" autocomplete="off" />
+              </form>
+            </div>
+            <div class="pl-seg-results" id="plSegResults" aria-label="저장한 반복 구간(누르면 담기/빼기)"></div>
+            <p class="pl-empty" id="plSegEmpty" hidden></p>
+            <div class="pl-row-end">
+              <span class="pl-status" id="plSegStatus" role="status">구간 항목은 시작부터 끝까지만 보고 다음 항목으로 넘어갑니다.</span>
+              <button type="button" class="pl-button" id="plSegManage">구간 관리</button>
             </div>
           </div>
           <div class="pl-tab-body" data-add-body="clip" hidden>
@@ -191,6 +207,7 @@
     <input type="file" id="plFileInput" accept="application/json,.json" hidden />
     <script src="src/recordManage.js"></script>
     <script src="src/playlistStore.js"></script>
+    <script src="src/abLoopStore.js"></script>
     <script src="src/multiviewSources.js"></script>
     <script src="src/searchDateRange.js"></script>
     <script src="src/multiviewVideoSearchControls.js"></script>
