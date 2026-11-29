@@ -233,6 +233,94 @@
   border-color: #00ffa3;
   outline: none;
 }
+/* 구간 시간 조절판(시간 칸에 커서가 있을 때 그 줄 아래). 나만의 재생목록 시작 시간 조절판과 같은 구성. */
+.cheese-ab-clock {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  display: grid;
+  gap: 4px;
+  padding: 6px 6px 5px;
+  user-select: none;
+}
+.cheese-ab-clock[hidden] {
+  display: none;
+}
+.cheese-ab-clock-cols {
+  align-items: center;
+  display: flex;
+  gap: 2px;
+  justify-content: center;
+}
+.cheese-ab-clock-sep {
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 14px;
+  font-weight: 700;
+  padding-bottom: 12px;
+}
+.cheese-ab-clock-col {
+  align-items: center;
+  display: grid;
+  justify-items: center;
+  width: 42px;
+}
+.cheese-ab-clock-col output {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.cheese-ab-clock-col small {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 10px;
+  line-height: 1.2;
+}
+.cheese-ab-clock button {
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+.cheese-ab-clock-col button {
+  display: grid;
+  height: 20px;
+  place-items: center;
+  touch-action: none;
+  width: 36px;
+}
+.cheese-ab-clock button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+}
+.cheese-ab-clock-col button:active:not(:disabled) {
+  color: #00ffa3;
+}
+.cheese-ab-clock-col button:disabled {
+  cursor: default;
+  opacity: 0.3;
+}
+.cheese-ab-clock.is-invalid output {
+  color: #ff6b6b;
+}
+.cheese-ab-clock-foot {
+  align-items: center;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  font-size: 11px;
+  gap: 6px;
+  justify-content: space-between;
+  padding-top: 4px;
+}
+.cheese-ab-clock-foot button {
+  color: #00ffa3;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+}
+.cheese-ab-clock-foot span {
+  color: rgba(255, 255, 255, 0.55);
+}
 .cheese-ab-loop-row button,
 .cheese-ab-loop-actions button {
   background: rgba(255, 255, 255, 0.12);

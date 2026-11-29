@@ -11932,6 +11932,143 @@
     setTimeout(() => renderAbSegmentPanel(panel), 0);
   }
 
+  // ── 구간 시간 조절판 ── 시간 칸(A·B)에 커서가 있으면 그 줄 아래에 시·분·초 ▲▼ 를 펼친다(나만의 재생목록
+  // '시작 시간' 조절판과 같은 쓰임). 누르고 있으면 이어서, 열 위 휠은 그 단위로, Shift 는 10배. 버튼은 초점을 가져가지
+  // 않아 칸에 커서가 남고, 칸을 벗어날 때(또는 Enter) 적용한다. 빈 칸을 누르면 지금 재생 위치를 넣어 둔다.
+  // ⚠ 패널은 마우스를 올려야 뜨는 플레이어 컨트롤 위 패널이라 조절판을 바깥에 띄우면 패널이 닫히거나 전체 화면에서
+  //   가려진다 → 패널 안 줄로 펼친다.
+  const AB_CLOCK_UNITS = [["시", 3600], ["분", 60], ["초", 1]];
+  const AB_CLOCK_CHEVRON = (up) =>
+    `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${up ? "m6 15 6-6 6 6" : "m6 9 6 6 6-6"}"/></svg>`;
+  let abClockRepeat = 0;
+  function abClockMax() {
+    const duration = Number(abLoopVideo()?.duration);
+    return Number.isFinite(duration) && duration > 0 ? Math.floor(duration) : Infinity;
+  }
+  function abNowSeconds() {
+    const t = Number(abLoopVideo()?.currentTime);
+    return Number.isFinite(t) ? Math.floor(t) : 0;
+  }
+  // 칸의 커서가 있는 자리의 단위(초·분·시). "1:02:03" 의 마지막 자리 = 초.
+  function abClockUnitAt(input) {
+    const text = input.value;
+    const pos = input.selectionStart ?? text.length;
+    const before = text.slice(0, pos).split(":").length - 1;
+    const total = text.split(":").length - 1;
+    return [1, 60, 3600][Math.min(2, Math.max(0, total - before))];
+  }
+  function setAbClockValue(input, seconds) {
+    const next = Math.max(0, Math.min(abClockMax(), Math.round(seconds)));
+    const unit = abClockUnitAt(input);
+    input.value = formatAbTime(next);
+    // 고치던 자리에 커서를 둔다(자리 수가 바뀌어도 뒤에서 센다).
+    const parts = input.value.split(":");
+    const fromEnd = unit === 3600 ? 2 : unit === 60 ? 1 : 0;
+    const index = Math.max(0, parts.length - 1 - fromEnd);
+    const start = parts.slice(0, index).join(":").length + (index ? 1 : 0);
+    input.setSelectionRange(start, start + parts[index].length);
+    updateAbClock(input);
+  }
+  function stepAbClock(input, unit, direction) {
+    const current = parseAbTime(input.value);
+    setAbClockValue(input, (current ?? abNowSeconds()) + direction * unit);
+  }
+  function abClockEl(input) {
+    return input.closest(".cheese-ab-loop-box")?.querySelector(".cheese-ab-clock") || null;
+  }
+  function ensureAbClock(panel) {
+    let clock = panel.querySelector(".cheese-ab-clock");
+    if (clock) return clock;
+    clock = document.createElement("div");
+    clock.className = "cheese-ab-clock";
+    clock.hidden = true;
+    clock.setAttribute("role", "group");
+    clock.setAttribute("aria-label", "구간 시간 조절");
+    clock.innerHTML =
+      `<div class="cheese-ab-clock-cols">` +
+      AB_CLOCK_UNITS.map(([label, unit], index) =>
+        (index ? `<span class="cheese-ab-clock-sep" aria-hidden="true">:</span>` : "") +
+        `<div class="cheese-ab-clock-col" data-ab-clock-unit="${unit}">` +
+        `<button type="button" tabindex="-1" data-ab-clock-step="1" aria-label="${label} 올리기">${AB_CLOCK_CHEVRON(true)}</button>` +
+        `<output data-ab-clock-part="${unit}">0</output><small>${label}</small>` +
+        `<button type="button" tabindex="-1" data-ab-clock-step="-1" aria-label="${label} 내리기">${AB_CLOCK_CHEVRON(false)}</button>` +
+        `</div>`).join("") +
+      `</div>` +
+      `<div class="cheese-ab-clock-foot"><button type="button" tabindex="-1" data-ab-clock-now>지금 위치</button><span data-ab-clock-length></span></div>`;
+    // 눌러도 칸의 커서를 빼앗지 않는다.
+    clock.addEventListener("mousedown", (e) => e.preventDefault());
+    clock.addEventListener("pointerdown", (e) => {
+      const button = e.target.closest?.("[data-ab-clock-step]");
+      const input = clock.__input;
+      if (!button || !input || e.button !== 0) return;
+      e.preventDefault();
+      const unit = Number(button.closest("[data-ab-clock-unit]").dataset.abClockUnit) * (e.shiftKey ? 10 : 1);
+      const direction = Number(button.dataset.abClockStep);
+      const run = () => (clock.__input ? stepAbClock(input, unit, direction) : stopAbClockRepeat());
+      stopAbClockRepeat();
+      run();
+      abClockRepeat = setTimeout(function repeat() {
+        run();
+        abClockRepeat = setTimeout(repeat, 70);
+      }, 420);
+      button.setPointerCapture?.(e.pointerId);
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) clock.addEventListener(type, stopAbClockRepeat);
+    clock.addEventListener("wheel", (e) => {
+      const col = e.target.closest?.("[data-ab-clock-unit]");
+      const input = clock.__input;
+      if (!col || !input || !e.deltaY) return;
+      e.preventDefault();
+      e.stopPropagation(); // 플레이어 휠(음량 등)로 가지 않게
+      stepAbClock(input, Number(col.dataset.abClockUnit) * (e.shiftKey ? 10 : 1), e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+    clock.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const input = clock.__input;
+      if (!input) return;
+      if (e.target.closest?.("[data-ab-clock-now]")) setAbClockValue(input, abNowSeconds());
+    });
+    return clock;
+  }
+  function stopAbClockRepeat() {
+    clearTimeout(abClockRepeat);
+    abClockRepeat = 0;
+  }
+  function updateAbClock(input) {
+    const clock = abClockEl(input);
+    if (!clock || clock.__input !== input) return;
+    const value = parseAbTime(input.value);
+    const total = Math.floor(value ?? 0);
+    const parts = { 3600: Math.floor(total / 3600), 60: Math.floor((total % 3600) / 60), 1: total % 60 };
+    clock.classList.toggle("is-invalid", value == null);
+    for (const output of clock.querySelectorAll("[data-ab-clock-part]")) {
+      const unit = Number(output.dataset.abClockPart);
+      output.textContent = value == null ? "--" : unit === 3600 ? String(parts[unit]) : String(parts[unit]).padStart(2, "0");
+    }
+    const max = abClockMax();
+    clock.querySelector("[data-ab-clock-length]").textContent = Number.isFinite(max) ? `영상 길이 ${formatAbTime(max)}` : "";
+    for (const button of clock.querySelectorAll("[data-ab-clock-step]")) {
+      const up = button.dataset.abClockStep === "1";
+      button.disabled = value != null && (up ? total >= max : total <= 0);
+    }
+  }
+  function showAbClock(input) {
+    const panel = input.closest(".cheese-ab-loop-panel");
+    if (!panel) return;
+    const clock = ensureAbClock(panel);
+    input.closest(".cheese-ab-loop-row")?.after(clock);
+    clock.__input = input;
+    clock.hidden = false;
+    updateAbClock(input);
+  }
+  function hideAbClock(input) {
+    const clock = abClockEl(input);
+    stopAbClockRepeat();
+    if (!clock || clock.__input !== input) return;
+    clock.__input = null;
+    clock.hidden = true;
+  }
+
   function createAbLoopPanel() {
     const panel = document.createElement("div");
     panel.className = "cheese-speed-panel cheese-ab-loop-panel";
@@ -11983,14 +12120,38 @@
       }
       if (!e.target.matches?.("[data-ab-input]")) return;
       e.stopPropagation();
-      if (e.key === "Enter") {
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        // 커서가 있는 자리(시·분·초) 단위로, Shift 는 10배.
         e.preventDefault();
+        stepAbClock(e.target, abClockUnitAt(e.target) * (e.shiftKey ? 10 : 1), e.key === "ArrowUp" ? 1 : -1);
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        e.target.dataset.abAccept = "1"; // 넣어 둔 지금 위치를 그대로 쓰겠다는 뜻
         e.target.blur();
       } else if (e.key === "Escape") {
         e.preventDefault();
         e.target.value = abLoop[e.target.dataset.abInput] == null ? "" : formatAbTime(abLoop[e.target.dataset.abInput]);
+        e.target.dataset.abOriginal = e.target.value;
         e.target.blur();
       }
+    });
+    // 시간 칸에 들어가면 조절판을 펼친다. 빈 칸이면 지금 재생 위치를 넣어 둔다(그대로 벗어나면 넣지 않는다).
+    panel.addEventListener("focusin", (e) => {
+      const input = e.target.closest?.("[data-ab-input]");
+      if (!input) return;
+      input.dataset.abOriginal = input.value;
+      delete input.dataset.abAccept;
+      if (!input.value.trim()) {
+        input.value = formatAbTime(abNowSeconds());
+        input.dataset.abSuggested = input.value;
+        requestAnimationFrame(() => input.select());
+      } else {
+        delete input.dataset.abSuggested;
+      }
+      showAbClock(input);
+    });
+    panel.addEventListener("input", (e) => {
+      if (e.target.matches?.("[data-ab-input]")) updateAbClock(e.target);
     });
     panel.addEventListener("focusout", (e) => {
       if (e.target.matches?.("[data-ab-seg-rename-input]")) {
@@ -11998,8 +12159,21 @@
         return;
       }
       if (!e.target.matches?.("[data-ab-input]")) return;
-      const which = e.target.dataset.abInput;
-      const value = e.target.value.trim();
+      const input = e.target;
+      hideAbClock(input);
+      const accepted = input.dataset.abAccept === "1";
+      delete input.dataset.abAccept;
+      // 넣어 둔 지금 위치를 고치지 않고 벗어났으면 비워 둔다. 값을 바꾸지 않았으면 그대로 둔다
+      // (⚠ 예전에는 그냥 들어갔다 나와도 다시 적용해 0.1초 단위 점이 초 단위로 깎였다).
+      if (!accepted && input.dataset.abSuggested && input.value.trim() === input.dataset.abSuggested) {
+        delete input.dataset.abSuggested;
+        syncAbLoopUi();
+        return;
+      }
+      delete input.dataset.abSuggested;
+      if (!accepted && input.value.trim() === String(input.dataset.abOriginal ?? "").trim()) return;
+      const which = input.dataset.abInput;
+      const value = input.value.trim();
       if (!value) {
         if (abLoop[which] != null) {
           abLoop[which] = null;
