@@ -19902,6 +19902,8 @@
   const CHAT_MIN_WIDTH = 220;
   const CHAT_WIDTH_KEY = "cheeseChatWidth";
   const CHAT_RESIZER_CLASS = "cheese-chat-width-resizer";
+  // 조절한 폭이 있을 때만 <html> 에 붙는다. 다시보기 채팅창 폭 규칙은 이 클래스가 있을 때만 건다.
+  const CHAT_WIDTH_CUSTOM_CLASS = "cheese-chat-width-custom";
   const CHAT_PEEK_CLASS = "cheese-chat-peek";
   const CHAT_PEEK_ZONE_PX = 8;
   // 채팅 폰트 크기 배율(배지 모아 챗과 동일: 0.8~2, 기본 1). settings 셀렉트로 조절.
@@ -20491,6 +20493,7 @@
     // (배지 모아 챗 syncChatResizeCssVars 동일: 다이얼로그=너비-20, 팝오버=너비-16).
     // vod-aside 너비도 이 변수로 적용된다(위 <style> 규칙).
     root.style.setProperty("--cheese-chat-resized-width", `${w}px`);
+    root.classList.add(CHAT_WIDTH_CUSTOM_CLASS);
     syncChatPopupWidthVars(w);
     // 라이브 미니플레이어가 채팅 너비에 맞게 줄어들도록 높이(16:9 비율) 변수 설정.
     // (배지 모아 챗 동일: width*206/353. vod 채팅엔 미니플레이어가 없어 라이브만.)
@@ -20626,6 +20629,7 @@
     // 프로필 다이얼로그/팝오버 너비 + 미니플레이어 높이 변수 원복(전역).
     const root = document.documentElement;
     root.style.removeProperty("--cheese-chat-resized-width");
+    root.classList.remove(CHAT_WIDTH_CUSTOM_CLASS);
     if (!preservePopupWidth) clearChatPopupWidthVars();
     root.style.removeProperty("--cheese-live-miniplayer-height");
   }
@@ -20674,6 +20678,7 @@
       document.documentElement.style.removeProperty(
         "--cheese-chat-resized-width",
       );
+      document.documentElement.classList.remove(CHAT_WIDTH_CUSTOM_CLASS);
       applied = Math.round(aside.getBoundingClientRect().width);
       // ⚠ 너비를 강제하지 않더라도 팝오버 폭 변수는 지금 채팅 폭으로 맞춰 둔다.
       //   이 변수가 없으면 [role="alertdialog"] 규칙이 기본값 208px 로 떨어져,
@@ -27210,9 +27215,10 @@
     }
     /* 다시보기(vod-aside)는 치지직이 우리 인라인 style.width를 즉시 제거해 너비가
        무한 깜빡인다. 그래서 vod-aside 너비는 인라인이 아니라 이 <style> 규칙 +
-       --cheese-chat-resized-width 변수로 강제한다(치지직이 못 지움). 변수가 없으면
-       (조절 전) 규칙이 무효라 기본 너비 유지. */
-    html.cheese-chat-width-resize-enabled aside#vod-aside {
+       --cheese-chat-resized-width 변수로 강제한다(치지직이 못 지움).
+       ⚠ 조절한 폭이 있을 때(cheese-chat-width-custom)만 건다. 변수만 없애면 이 !important 규칙이 무효값인 채로
+       이겨 폭이 auto(최소 220px)가 됐다 — 조절 전에도, 더블클릭으로 되돌려도 치지직 원래 폭이 아니었다. */
+    html.cheese-chat-width-resize-enabled.${CHAT_WIDTH_CUSTOM_CLASS} aside#vod-aside {
       width: var(--cheese-chat-resized-width) !important;
       flex-basis: var(--cheese-chat-resized-width) !important;
       min-width: ${CHAT_MIN_WIDTH}px !important;
