@@ -349,6 +349,23 @@ html.settings-tab-view .settings-resizer {
   font-weight: 800;
 }
 
+.settings-version {
+  margin-left: 4px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--popup-soft-bg);
+  color: var(--popup-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  vertical-align: 2px;
+  font-variant-numeric: tabular-nums;
+  user-select: text;
+}
+
+.settings-version[hidden] {
+  display: none;
+}
+
 .settings-subtitle {
   margin: 4px 0 0;
   font-size: 0.75rem;

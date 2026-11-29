@@ -1162,6 +1162,17 @@
     });
   }
 
+  // 제목 옆에 지금 확장 버전을 보인다.
+  {
+    const versionEl = document.getElementById("settingsVersion");
+    const version = chrome.runtime?.getManifest?.().version || "";
+    if (versionEl && version) {
+      versionEl.textContent = `v${version}`;
+      versionEl.title = `치즈 플래터 ${version}`;
+      versionEl.hidden = false;
+    }
+  }
+
   // 채팅 리캡을 새 탭으로 연다.
   document.getElementById("openChatRecap")?.addEventListener("click", () => {
     const url = chrome.runtime.getURL("chatRecap.html");
