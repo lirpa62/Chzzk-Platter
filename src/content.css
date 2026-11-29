@@ -9640,6 +9640,20 @@ html.cheese-chat-donation-hide-buttons
   text-align: left;
 }
 
+/* 표시만 모드(보유량 표시 끔 + 자동 획득): 숫자·툴팁 보유량을 숨기고, 보일 것이 없으면 배지째 숨긴다. */
+#cheese-logpower-badge[hidden] {
+  display: none !important;
+}
+#cheese-logpower-badge.is-indicators-only .cheese-logpower-text,
+#cheese-logpower-badge.is-indicators-only .cheese-logpower-tooltip-value {
+  display: none;
+}
+#cheese-logpower-badge.is-indicators-only .cheese-logpower-timer,
+#cheese-logpower-badge.is-indicators-only .cheese-logpower-progress {
+  margin-left: 0;
+  border-left: 0;
+}
+
 /* '적립 중 색 변경' 옵션 ON + 적립 중이면 배지 텍스트(보유량 숫자)와 통나무파워
    아이콘 SVG를 적립 색으로. 아이콘 svg는 currentColor라 배지 직속 svg의 color만
    바꾸면 함께 물든다(progress/timer 시계 svg는 이미 적립 색이라 무관). */

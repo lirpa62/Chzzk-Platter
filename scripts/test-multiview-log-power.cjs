@@ -49,6 +49,7 @@ const between = (source, start, end) => {
     getCurrentLiveChannelId: () => "a".repeat(32),
   };
   ctx.window = { parent: { postMessage: (message, origin) => sent.push({ message, origin }) } };
+  ctx.logPowerBadgeWanted = () => ctx.featureFlags.chatLogPower === true;
   vm.runInNewContext(
     `${between(content, "  let multiviewLogPowerSent", "  function updateLogPowerIndicators()")}
      this.report = reportMultiviewLogPower;`,

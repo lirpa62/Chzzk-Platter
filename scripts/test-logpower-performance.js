@@ -303,6 +303,7 @@ test("disabled badge does not reappear after an outstanding balance request", as
     fetchLogPowerBalanceCached: () => gate.promise,
     renderLogPowerBadge: () => renders++, updateLogPowerIndicators: () => renders++,
   });
+  context.logPowerBadgeWanted = () => context.featureFlags.chatLogPower === true;
   vm.runInContext(part("  async function refreshLogPowerBadge()", "  // 채팅 입력 영역(후원 도구 줄"), context);
   const request = context.refreshLogPowerBadge();
   context.featureFlags.chatLogPower = false;
@@ -320,15 +321,20 @@ test("unchanged indicators do not rewrite hidden/class attributes on every timer
     });
   }
   let earning = false;
+  const classes = new Set();
+  let badgeHidden = false;
   const badge = { querySelector: (key) => elements.get(key), classList: {
-    contains: () => earning, toggle: (key, value) => { writes++; earning = value; },
-  } };
+    contains: (key) => key === "is-earning" ? earning : classes.has(key),
+    toggle: (key, value) => { writes++; if (key === "is-earning") earning = value; else if (value) classes.add(key); else classes.delete(key); },
+  },
+  get hidden() { return badgeHidden; }, set hidden(value) { writes++; badgeHidden = value; } };
   const context = vm.createContext({ CheeseVerifiedMark,
     document: { getElementById: () => badge }, LOGPOWER_BADGE_ID: "badge",
     getCurrentLiveChannelId: () => "A", logPowerHourChannelId: "A", logPowerHourEndsAt: Date.now() + 60000,
     logPowerWatchActiveUntil: 0, logPowerWatchActive: true, logPowerWatchActiveChannelId: "A",
     logPowerTimerMode: "badge", logPowerProgressMode: "badge", logPowerEarningColor: true,
     reportMultiviewLogPower: () => {}, // 멀티뷰 칸 보고(test-multiview-log-power 가 따로 본다)
+    logPowerIndicatorsOnly: () => false, // 보유량 표시 켬(표시만 모드는 test-logpower-indicators-only 가 본다)
   });
   vm.runInContext(part("  function updateLogPowerIndicators()", "  // ── 1시간 보상 획득 토스트"), context);
   context.updateLogPowerIndicators();

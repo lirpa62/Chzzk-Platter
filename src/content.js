@@ -7729,6 +7729,16 @@
   function normalizeLogPowerIndicatorMode(v) {
     return v === "off" || v === "tooltip" ? v : "badge";
   }
+  // 보유량 표시를 꺼도 자동 획득 중이면 숫자 없는 작은 배지로 '적립 중'·1시간 타이머만 보인다.
+  // ⚠ 예전에는 두 표시가 보유량 배지 안에만 있어, 보유량 표시를 끄면 적립 판정·타이머까지 멈춰 보이지 않았다.
+  function logPowerIndicatorsOnly() {
+    return !featureFlags.chatLogPower && featureFlags.chatLogPowerAuto === true &&
+      (logPowerProgressMode !== "off" || logPowerTimerMode !== "off");
+  }
+  // 통나무파워 배지(보유량이나 표시만)를 그릴지.
+  function logPowerBadgeWanted() {
+    return featureFlags.chatLogPower === true || logPowerIndicatorsOnly();
+  }
   const LOGPOWER_PAGE_URL = "https://game.naver.com/profile#channel_power";
   function normalizeLogPowerClickAction(v) {
     return v === "navigate" || v === "none" || v === "stats" ? v : "popup";
@@ -8492,7 +8502,7 @@
   // fetch가 느리거나 실패해도 배지/값이 깜빡이지 않는다.
   async function refreshLogPowerBadge() {
     const channelId = getCurrentLiveChannelId();
-    if (!channelId || !featureFlags.chatLogPower) {
+    if (!channelId || !logPowerBadgeWanted()) {
       removeLogPowerBadge();
       return;
     }
@@ -8500,7 +8510,7 @@
     ensureLogPowerBadge();
     // 2) 캐시 기반 값(실패해도 직전 캐시 유지).
     const amount = await fetchLogPowerBalanceCached(channelId);
-    if (!featureFlags.chatLogPower || channelId !== getCurrentLiveChannelId())
+    if (!logPowerBadgeWanted() || channelId !== getCurrentLiveChannelId())
       return;
     // 3) 값이 있을 때만 텍스트 갱신(con-chzzk: amt != null).
     if (amount != null) {
@@ -8532,7 +8542,7 @@
   // 치지직이 배지를 또 제거할 때 핑퐁이 심해 깜빡임이 났다. 400ms로 합쳐 안정화하고,
   // 재부착 시 값도 캐시 기반으로 갱신(con-chzzk render: upsertBadge + 값).
   const debouncedLogPowerReattach = debounce(() => {
-    if (!featureFlags.chatLogPower || !getCurrentLiveChannelId()) return;
+    if (!logPowerBadgeWanted() || !getCurrentLiveChannelId()) return;
     refreshLogPowerBadge(); // 내부에서 ensureLogPowerBadge + 캐시 값 갱신
   }, 400);
 
@@ -8599,7 +8609,7 @@
           // 배지 표시가 켜졌을 때만 배지 DOM을 만든다(자동 획득만 켠 경우엔 옵저버만
           // 필요하고 배지는 만들지 않는다). 영역 등장 즉시 보상 버튼이 있으면 handle이
           // 처리하도록 한 번 확인한다.
-          if (featureFlags.chatLogPower) {
+          if (logPowerBadgeWanted()) {
             if (!document.getElementById(LOGPOWER_BADGE_ID)) {
               refreshLogPowerBadge();
             } else {
@@ -8734,7 +8744,7 @@
   // 토글/페이지 전환에 따라 표시·타이머 보장. init에서 호출.
   function applyLogPowerBadge() {
     const channelId = getCurrentLiveChannelId();
-    const on = featureFlags.chatLogPower && !!channelId;
+    const on = logPowerBadgeWanted() && !!channelId;
     if (!on) {
       stopLogPowerTimer();
       stopWatchHourTimer(true);
@@ -9124,7 +9134,7 @@
       }
     }
     // 획득이 있었으면 표시 배지도 즉시 갱신.
-    if (gained > 0 && featureFlags.chatLogPower) refreshLogPowerBadge();
+    if (gained > 0 && logPowerBadgeWanted()) refreshLogPowerBadge();
   }
 
   // 토글/페이지 전환에 따라 자동 획득 폴링을 보장. init에서 호출.
@@ -9444,7 +9454,7 @@
     } catch {}
     // 표시 토글이 꺼져 있으면 카운트다운 인터벌은 돌리지 않는다(저장만). 표시를 켜면
     // restoreWatchHourTimer가 인터벌을 시작한다.
-    if (!featureFlags.chatLogPower) return;
+    if (!logPowerBadgeWanted()) return;
     logPowerHourChannelId = channelId;
     logPowerHourEndsAt = endsAt;
     // '획득' 라벨 5초 표시.
@@ -9639,15 +9649,15 @@
   function reportMultiviewLogPower() {
     if (!IS_MULTIVIEW_FRAME || window.parent === window || !multiviewLiveChannelId) return;
     const channelId = getCurrentLiveChannelId();
-    const on = !!channelId && featureFlags.chatLogPower && !logPowerRadioPaused;
+    const on = !!channelId && logPowerBadgeWanted() && !logPowerRadioPaused;
     const active = on &&
       logPowerWatchActive &&
       logPowerWatchActiveChannelId === channelId &&
       (logPowerWatchActiveUntil === 0 || logPowerWatchActiveUntil > Date.now());
     const hourEndsAt = on && logPowerHourChannelId === channelId &&
       logPowerHourEndsAt > Date.now() ? logPowerHourEndsAt : 0;
-    const amount = on && logPowerCachedAmount != null && logPowerCacheHref === location.href
-      ? logPowerCachedAmount : null;
+    const amount = on && featureFlags.chatLogPower && logPowerCachedAmount != null &&
+      logPowerCacheHref === location.href ? logPowerCachedAmount : null;
     const logPower = {
       active,
       activeUntil: active ? logPowerWatchActiveUntil : 0,
@@ -9705,6 +9715,16 @@
     if (badge.classList.contains("is-earning") !== earning) {
       badge.classList.toggle("is-earning", earning);
     }
+    // 표시만 모드: 숫자를 숨기고, 보일 것('적립 중'·타이머)이 있을 때만 배지를 드러낸다.
+    const indicatorsOnly = logPowerIndicatorsOnly();
+    if (badge.classList.contains("is-indicators-only") !== indicatorsOnly) {
+      badge.classList.toggle("is-indicators-only", indicatorsOnly);
+    }
+    const showSomething =
+      (progressOn && logPowerProgressMode !== "off") ||
+      (timerOn && logPowerTimerMode !== "off");
+    const hideBadge = indicatorsOnly && !showSomething;
+    if (badge.hidden !== hideBadge) badge.hidden = hideBadge;
   }
 
   // ── 1시간 보상 획득 토스트 ──────────────────────────────────────────────────
@@ -60116,6 +60136,8 @@ html.cheese-sidebar-resizing div#layout-body {
           logPowerEarningColor =
             changes[LOGPOWER_EARNING_COLOR_KEY].newValue === true;
         }
+        // 표시 위치가 모두 '끔'이 되거나 풀리면 표시만 배지가 생기거나 사라진다.
+        applyLogPowerBadge();
         updateLogPowerIndicators(); // 배지 표시/색 즉시 반영
       }
       if (changes[CHANNEL_LIVE_BUTTON_KEY]) {
