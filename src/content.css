@@ -18614,13 +18614,57 @@ aside[class*="_is_folded_"] .cheese-chat-history-panel {
   padding: 7px 14px;
 }
 
+/* 좌우 여백은 치지직 채팅 상자(_wrapper_, padding 0 12px)에서 옮겨 온 값(content.js
+   syncChatHistoryPanelNativeLook). 0 이면 복사한 채팅 줄이 왼쪽 끝에 붙었다. */
 .cheese-chat-history-panel-list {
   flex: 1;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 6px 0 12px;
+  padding: 6px var(--cheese-chat-history-pad-right, 12px) 6px
+    var(--cheese-chat-history-pad-left, 12px);
+}
+
+/* 손잡이로 정한 높이. 채팅창이 좁아지면 패널이 먼저 줄고(목록은 flex-basis 0),
+   머리줄·입력창·채팅 몇 줄 자리는 남긴다. */
+.cheese-chat-history-panel.has-user-height {
+  flex: 0 1 var(--cheese-chat-history-height);
+  height: var(--cheese-chat-history-height);
+  max-height: max(160px, calc(100% - 260px));
+}
+
+/* 아래 가장자리 손잡이(배지 채팅 패널 손잡이와 같은 모양). */
+.cheese-chat-history-resize {
+  align-items: center;
+  cursor: ns-resize;
+  display: flex;
+  flex: none;
+  height: 10px;
+  justify-content: center;
+  margin-top: -1px;
+  outline: none;
+  touch-action: none;
+}
+
+.cheese-chat-history-resize::after {
+  background: var(--cheese-platter-border-neutral-base, #c0c1c2);
+  border-radius: 2px;
+  content: "";
+  height: 3px;
+  transition: background-color 0.12s ease, width 0.12s ease;
+  width: 32px;
+}
+
+.cheese-chat-history-resize:hover::after,
+.cheese-chat-history-resize:focus-visible::after,
+.cheese-chat-history-panel.is-resizing .cheese-chat-history-resize::after {
+  background: var(--cheese-platter-border-brand-base, #32bb81);
+  width: 44px;
+}
+
+.cheese-chat-history-panel.is-resizing {
+  user-select: none;
 }
 
 .cheese-chat-history-panel-row {

@@ -2074,8 +2074,15 @@
   const CHAT_HISTORY_OS_MARK = "data-cheese-history-os";
   const CHAT_HISTORY_ID_MARK = "data-cheese-history-id";
   const CHAT_HISTORY_PREVIOUS_ID_MARK = "data-cheese-history-prev-id";
+  // '이전 채팅' 패널 높이(손잡이로 끌어 정함, px). 저장값이 없으면 CSS 기본(채팅창의 46%, 최대 420px).
+  // 범위는 settings.js normalizeImportedSettingValue 와 같다. 채팅 목록은 늘 이만큼 남긴다.
+  const CHAT_HISTORY_PANEL_HEIGHT_KEY = "cheeseChatHistoryPanelHeight";
+  const CHAT_HISTORY_PANEL_MIN_PX = 160;
+  const CHAT_HISTORY_PANEL_MAX_PX = 1200;
+  const CHAT_HISTORY_PANEL_KEEP_CHAT_PX = 120;
   let chatHistoryOn = false;
   let chatHistoryLimit = CHAT_HISTORY_LIMIT_DEFAULT;
+  let chatHistoryPanelHeight = 0; // 0 = 저장값 없음
 
   const CHAT_WORD_FILTER_KEY = "cheeseChatWordFilters";
   // 단어 필터로 숨긴 항목 표시값(차단 닉네임과 구분해 복원 판정에 쓴다).
@@ -49155,11 +49162,15 @@ html.cheese-sidebar-resizing div#layout-body {
         FOLLOWER_EXACT_KEY,
         CHAT_HISTORY_ENABLED_KEY,
         CHAT_HISTORY_LIMIT_KEY,
+        CHAT_HISTORY_PANEL_HEIGHT_KEY,
         CHAT_RECAP_ENABLED_KEY,
         CHAT_RECAP_RETENTION_KEY,
         CHAT_RECAP_PLAYER_BUTTON_HIDDEN_KEY,
         WATCH_TIME_ENABLED_KEY,
       ]);
+      chatHistoryPanelHeight = normalizeChatHistoryPanelHeight(
+        data?.[CHAT_HISTORY_PANEL_HEIGHT_KEY],
+      );
       followerExactOn = data?.[FOLLOWER_EXACT_KEY] === true; // 기본 OFF
       watchTimeOn = data?.[WATCH_TIME_ENABLED_KEY] === true; // 기본 OFF
       applyWatchTime();
@@ -51316,6 +51327,9 @@ html.cheese-sidebar-resizing div#layout-body {
       const row = createChatHistoryPanelRow(item);
       if (row) fragment.appendChild(row);
     });
+    if (chatHistoryScaledSignature !== null) {
+      applyChatHistoryScaledClasses(fragment);
+    }
     if (!prepend) {
       chatHistoryPanelList.appendChild(fragment);
       return;
@@ -51360,9 +51374,206 @@ html.cheese-sidebar-resizing div#layout-body {
     if (focus) chatHistoryLauncher?.focus();
   }
 
+  function normalizeChatHistoryPanelHeight(value) {
+    const height = Number(value);
+    if (!Number.isFinite(height) || height <= 0) return 0;
+    return Math.round(
+      Math.min(
+        CHAT_HISTORY_PANEL_MAX_PX,
+        Math.max(CHAT_HISTORY_PANEL_MIN_PX, height),
+      ),
+    );
+  }
+
+  // 패널이 차지할 수 있는 최대 높이: 지금 패널 + 치지직 채팅 목록에서 채팅을 조금(120px) 남긴 만큼.
+  function chatHistoryPanelMaxHeight() {
+    const panelHeight =
+      chatHistoryPanel?.getBoundingClientRect().height || 0;
+    const listHeight =
+      chatHistoryInlineNativeList?.getBoundingClientRect().height || 0;
+    if (!listHeight) return CHAT_HISTORY_PANEL_MAX_PX;
+    return Math.max(
+      CHAT_HISTORY_PANEL_MIN_PX,
+      Math.floor(panelHeight + listHeight - CHAT_HISTORY_PANEL_KEEP_CHAT_PX),
+    );
+  }
+
+  function applyChatHistoryPanelHeight(height = chatHistoryPanelHeight) {
+    if (!chatHistoryPanel) return;
+    if (!height) {
+      chatHistoryPanel.style.removeProperty("--cheese-chat-history-height");
+      chatHistoryPanel.classList.remove("has-user-height");
+      return;
+    }
+    chatHistoryPanel.style.setProperty(
+      "--cheese-chat-history-height",
+      `${Math.round(height)}px`,
+    );
+    chatHistoryPanel.classList.add("has-user-height");
+  }
+
+  // 패널 줄은 치지직 채팅 줄을 복사한 것이라 치지직 목록 상자(_wrapper_)가 주는 값을 받지 못한다.
+  // - --chat-scale(치지직 채팅 크기): 없으면 치지직 크기 규칙이 무효가 되어 배지가 원래 그림 크기로
+  //   커지고 줄 정렬이 어긋났다. 채팅 상자 값을 그대로 옮긴다.
+  // - 좌우 여백: 치지직 상자는 padding 0 12px 이고 우리 목록은 0 이라 줄이 왼쪽 끝에 붙었다.
+  function syncChatHistoryPanelNativeLook() {
+    if (!chatHistoryPanelList) return;
+    const rowParent = chatHistoryObservedRowParent?.isConnected
+      ? chatHistoryObservedRowParent
+      : null;
+    let box = rowParent;
+    for (let i = 0; box && i < 4; i += 1, box = box.parentElement) {
+      if (box.style?.getPropertyValue("--chat-scale")) break;
+    }
+    if (rowParent) {
+      const style = getComputedStyle(rowParent);
+      chatHistoryPanelList.style.setProperty(
+        "--cheese-chat-history-pad-left",
+        style.paddingLeft,
+      );
+      chatHistoryPanelList.style.setProperty(
+        "--cheese-chat-history-pad-right",
+        style.paddingRight,
+      );
+    }
+    const source = box || rowParent;
+    const scale = source
+      ? getComputedStyle(source).getPropertyValue("--chat-scale").trim()
+      : "";
+    if (scale) chatHistoryPanelList.style.setProperty("--chat-scale", scale);
+    else chatHistoryPanelList.style.removeProperty("--chat-scale");
+    // 치지직은 크기를 바꾸면 줄 안 상자에 _is_scaled_<해시> 를 붙인다(_container_jbnq0_1 → _is_scaled_jbnq0_48).
+    // 저장해 둔 줄은 저장할 때의 클래스라, 지금 치지직 줄에 붙은 짝을 거둬 같게 맞춘다.
+    const scaledPairs = new Map();
+    if (rowParent) {
+      // 줄마다 붙는 상자 종류가 다르다(배지가 있는 줄에만 배지 상자). 줄 수만큼 훑되 너무 길게는 보지 않는다.
+      const scaledEls = rowParent.querySelectorAll('[class*="_is_scaled_"]');
+      for (let i = 0; i < scaledEls.length && i < 400; i += 1) {
+        const el = scaledEls[i];
+        const base = el.classList[0];
+        const scaled = [...el.classList].find((c) => c.startsWith("_is_scaled_"));
+        if (base && scaled && !base.startsWith("_is_")) scaledPairs.set(base, scaled);
+      }
+    }
+    // 치지직 줄에서 짝을 못 찾았는데 배율이 1 이 아니면(줄이 아직 없음) 지금 클래스를 그대로 둔다.
+    if (!scaledPairs.size && scale && Number(scale) !== 1) return;
+    // 배지 크기는 치지직이 줄을 그릴 때 인라인으로 적는다(_icon_ style width/height, img width/height).
+    // 저장할 때 크기가 남아 있으니 지금 치지직 줄의 배지 크기로 맞춘다. 배지 줄이 없으면 지난번 값을 쓴다.
+    const badgeIcon = rowParent?.querySelector(
+      '[class*="_nickname_"] [class*="_wrapper_"] > [class*="_icon_"][style*="width"]',
+    );
+    if (badgeIcon?.parentElement?.classList[0] && badgeIcon.classList[0]) {
+      chatHistoryBadgeSize = {
+        wrapper: badgeIcon.parentElement.classList[0],
+        icon: badgeIcon.classList[0],
+        size: badgeIcon.style.width,
+      };
+    }
+    const signature = `${[...scaledPairs].sort().join("|")}#${chatHistoryBadgeSize ? Object.values(chatHistoryBadgeSize).join(",") : ""}`;
+    if (signature === chatHistoryScaledSignature) return; // 바뀐 게 없으면 줄을 건드리지 않는다
+    chatHistoryScaledSignature = signature;
+    chatHistoryScaledPairs = scaledPairs;
+    applyChatHistoryScaledClasses(chatHistoryPanelList);
+  }
+
+  let chatHistoryScaledPairs = new Map();
+  let chatHistoryScaledSignature = null;
+  let chatHistoryBadgeSize = null; // { wrapper, icon, size }
+  // root: 패널 목록이나 붙이기 전 DocumentFragment.
+  function applyChatHistoryScaledClasses(root) {
+    if (!root) return;
+    for (const el of root.querySelectorAll('[class*="_is_scaled_"]')) {
+      for (const c of [...el.classList]) {
+        if (c.startsWith("_is_scaled_")) el.classList.remove(c);
+      }
+    }
+    for (const [base, scaled] of chatHistoryScaledPairs) {
+      for (const el of root.querySelectorAll(`.${CSS.escape(base)}`)) {
+        el.classList.add(scaled);
+      }
+    }
+    const badge = chatHistoryBadgeSize;
+    const px = parseFloat(badge?.size);
+    if (badge && px > 0) {
+      for (const icon of root.querySelectorAll(
+        `.${CSS.escape(badge.wrapper)} > .${CSS.escape(badge.icon)}[style*="width"]`,
+      )) {
+        icon.style.width = badge.size;
+        icon.style.height = badge.size;
+        for (const img of icon.querySelectorAll("img[width]")) {
+          img.setAttribute("width", String(px));
+          img.setAttribute("height", String(px));
+        }
+      }
+    }
+  }
+
+  function bindChatHistoryPanelResize(panel, handle) {
+    if (!panel || !handle) return;
+    let drag = null;
+    const save = () => {
+      try {
+        chrome.storage?.local
+          ?.set({ [CHAT_HISTORY_PANEL_HEIGHT_KEY]: chatHistoryPanelHeight })
+          ?.catch?.(() => {});
+      } catch {}
+    };
+    const setHeight = (height) => {
+      const next = normalizeChatHistoryPanelHeight(
+        Math.min(height, chatHistoryPanelMaxHeight()),
+      );
+      if (!next) return;
+      chatHistoryPanelHeight = next;
+      applyChatHistoryPanelHeight(next);
+      handle.setAttribute("aria-valuenow", String(next));
+    };
+    const end = () => {
+      if (!drag) return;
+      drag = null;
+      panel.classList.remove("is-resizing");
+      window.removeEventListener("pointermove", onMove, true);
+      window.removeEventListener("pointerup", end, true);
+      window.removeEventListener("pointercancel", end, true);
+      save();
+    };
+    // 이동·떼기는 창 전체에서 받는다(치지직이 채팅창을 다시 그려 손잡이가 잠깐 떨어져도 끌기가 끝나게).
+    const onMove = (event) => {
+      if (!drag) return;
+      if (!(event.buttons & 1)) {
+        end();
+        return;
+      }
+      setHeight(drag.height + event.clientY - drag.y);
+    };
+    handle.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      drag = {
+        y: event.clientY,
+        height: panel.getBoundingClientRect().height,
+      };
+      panel.classList.add("is-resizing");
+      window.addEventListener("pointermove", onMove, true);
+      window.addEventListener("pointerup", end, true);
+      window.addEventListener("pointercancel", end, true);
+    });
+    handle.addEventListener("keydown", (event) => {
+      const step = event.shiftKey ? 64 : 16;
+      let delta = 0;
+      if (event.key === "ArrowDown") delta = step;
+      else if (event.key === "ArrowUp") delta = -step;
+      else return;
+      event.preventDefault();
+      setHeight(panel.getBoundingClientRect().height + delta);
+      save();
+    });
+  }
+
   function openChatHistoryPanel() {
     if (!chatHistoryPanelItems.length) return;
     chatHistoryPanelOpen = true;
+    syncChatHistoryPanelNativeLook();
+    applyChatHistoryPanelHeight();
     chatHistoryPanel?.classList.add("is-open", "is-preparing");
     chatHistoryPanel?.setAttribute("aria-hidden", "false");
     chatHistoryLauncher?.setAttribute("aria-expanded", "true");
@@ -51415,7 +51626,12 @@ html.cheese-sidebar-resizing div#layout-body {
         </button>
       </header>
       <div class="cheese-chat-history-panel-notice">현재 방송을 보던 동안 저장된 채팅입니다. 위로 스크롤하면 더 오래된 기록을 이어서 불러옵니다.</div>
-      <div class="cheese-chat-history-panel-list" data-chat-history-list></div>`;
+      <div class="cheese-chat-history-panel-list" data-chat-history-list></div>
+      <div class="cheese-chat-history-resize" data-chat-history-resize role="separator" aria-orientation="horizontal" aria-label="이전 채팅 높이 조절" tabindex="0"></div>`;
+      bindChatHistoryPanelResize(
+        panel,
+        panel.querySelector("[data-chat-history-resize]"),
+      );
       panel
         .querySelector("[data-chat-history-close]")
         ?.addEventListener("click", () =>
@@ -51538,6 +51754,8 @@ html.cheese-sidebar-resizing div#layout-body {
     // 열린 패널의 스냅샷은 사용자가 닫을 때까지 유지한다. 폭주 채팅마다 최대 50개
     // 행을 다시 만드는 비용과 읽던 위치가 움직이는 문제를 함께 피한다.
     if (!chatHistoryPanelOpen) chatHistoryPanelItems = nextItems;
+    // 연 동안 치지직 채팅 크기(−/+)를 바꾸면 패널 줄도 따라간다.
+    else syncChatHistoryPanelNativeLook();
     updateChatHistoryLauncherVisibility();
     syncChatHistoryPanelPosition();
   }
@@ -60489,6 +60707,7 @@ html.cheese-sidebar-resizing div#layout-body {
       INBOX_COMMUNITY_REFRESH_KEY,
       CHAT_HISTORY_ENABLED_KEY,
       CHAT_HISTORY_LIMIT_KEY,
+      CHAT_HISTORY_PANEL_HEIGHT_KEY,
       CHAT_RECAP_ENABLED_KEY,
       CHAT_RECAP_RETENTION_KEY,
       CHAT_RECAP_PLAYER_BUTTON_HIDDEN_KEY,

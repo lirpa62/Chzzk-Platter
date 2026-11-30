@@ -18,6 +18,8 @@
     "cheeseChatRecapPlayerButtonHidden",
     "cheeseChatHistory",
     "cheeseChatHistoryLimit",
+    // '이전 채팅' 패널 높이(px, 손잡이로 끌어 정한다).
+    "cheeseChatHistoryPanelHeight",
     "cheeseChatRecapChannelColors",
     "cheeseChatRecapChannelColorsCustom",
     "cheeseChatRecapChannelTrendCumulative",
@@ -11939,6 +11941,11 @@
         if (out.length >= 200) break;
       }
       return out;
+    }
+    // '이전 채팅' 패널 높이(px). content.js CHAT_HISTORY_PANEL_MIN_PX~MAX_PX 와 같게.
+    if (key === "cheeseChatHistoryPanelHeight") {
+      const height = Number(value);
+      return Number.isFinite(height) ? Math.round(Math.min(1200, Math.max(160, height))) : undefined;
     }
     // 배지 채팅 패널 { docked, position: top|bottom, height(96~900), collapsed }.
     if (key === "cheeseBadgeChatPanel" || key === "cheeseMultiviewBadgeChatPanel") {
