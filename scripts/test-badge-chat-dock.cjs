@@ -422,6 +422,38 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await ev(`${live}.querySelector("._ranking_x").remove(); true`);
     await sleep(200);
 
+    // '채팅 이어보기'(content.js)의 '이전 채팅' 런처·패널도 목록 바로 앞에 붙는다(런처 → 패널 → 목록을 지킨다).
+    // 위 패널은 그 묶음 앞에 서야 한다. 예전에는 둘이 '목록 바로 앞'을 서로 뺏어 패널이 흔들렸고, check 가 런처를
+    // 어긋남으로 보고 refresh 를 끝없이 불러 페이지가 멈췄다(실제 치지직 팝업 채팅에서 재현).
+    await sleep(1600); // 바로 앞 랭킹 시험의 순서 고치기(1.5초 안 두 번이면 포기)가 겹치지 않게
+    await ev(`(() => { const aside = ${live}; const list = aside.querySelector("._container_list");
+      const launcher = document.createElement("button"); launcher.className = "_history_launcher"; launcher.dataset.cheeseChatHistoryUi = "launcher";
+      launcher.style.cssText = "flex:0 0 30px;margin:7px auto"; launcher.hidden = true;
+      const hpanel = document.createElement("section"); hpanel.className = "_history_panel"; hpanel.dataset.cheeseChatHistoryUi = "panel";
+      window.__histMoves = 0; const pop = document.querySelector(".cheese-mv-badge-chat-popover");
+      // content.js attachChatHistoryInlineElements 와 같은 규칙으로 채팅창이 바뀔 때마다 다시 붙인다.
+      const attach = () => { if (hpanel.nextElementSibling !== list) aside.insertBefore(hpanel, list);
+        if (launcher.nextElementSibling !== hpanel) aside.insertBefore(launcher, hpanel); };
+      attach();
+      window.__histObs = new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n === pop) window.__histMoves++; attach(); });
+      window.__histObs.observe(aside, { childList: true, subtree: true, attributes: true });
+      window.__histLauncher = launcher; return true; })()`);
+    await sleep(300);
+    // 런처가 보였다 숨었다 해도 위 패널 자리는 그대로다.
+    const panelTop = () => ev(`Math.round(document.querySelector(".cheese-mv-badge-chat-docked").getBoundingClientRect().top)`);
+    const topBefore = await panelTop();
+    await ev(`(window.__histLauncher.hidden = false, true)`);
+    await sleep(150);
+    const topShown = await panelTop();
+    await ev(`(() => { for (let i = 0; i < 3; i++) addRow(${list}, "매니저도토리", "이어보기 공존 " + i, "manager"); return true; })()`);
+    await sleep(300);
+    s = await state();
+    const histMoves = await ev(`window.__histMoves`);
+    ok(s.kids === "h,panel,history_launcher,history_panel,container_list,area_input" && histMoves === 0 && topShown === topBefore,
+      `'이전 채팅' 런처·패널은 목록 쪽, 위 패널은 그 앞에 서고 서로 옮기지 않는다 ${JSON.stringify({ kids: s.kids, histMoves, topBefore, topShown })}`);
+    await ev(`(() => { window.__histObs.disconnect(); ${live}.querySelectorAll("[data-cheese-chat-history-ui]").forEach((n) => n.remove()); return true; })()`);
+    await sleep(200);
+
     // 치지직이 목록 바로 앞에 요소를 계속 다시 끼우는 채팅창(실기기 기록: 0.27초마다 패널이 세 번 빠졌다 붙음).
     // 서로 자리를 뺏지 않고(패널을 거의 옮기지 않는다), 그동안 손잡이를 진짜 마우스로 끌어도 높이가 바뀌고 저장된다.
     await ev(`(() => { const aside = ${live}; const list = aside.querySelector("._container_list");

@@ -1096,13 +1096,27 @@
       orderFix.at = now;
       return true;
     }
+    // 위 패널 자리: 목록 바로 앞. 단 '채팅 이어보기'(content.js)의 '이전 채팅' 런처·패널([data-cheese-chat-history-ui])도
+    // 목록 바로 앞에 끼므로, 그 묶음은 목록 쪽에 두고 그 앞에 선다. 그러지 않으면 둘이 '목록 바로 앞'을 서로 뺏어
+    // 패널이 흔들리고, 런처가 패널 위(채팅과 떨어진 곳)에 나타났다.
+    const isHistoryUi = (node) => node?.nodeType === 1 && node !== popover && node.hasAttribute("data-cheese-chat-history-ui");
+    function topAnchor(list) {
+      let anchor = list;
+      while (isHistoryUi(anchor.previousElementSibling)) anchor = anchor.previousElementSibling;
+      return anchor;
+    }
+    function topSpotOk(list) {
+      let next = popover.nextElementSibling;
+      while (isHistoryUi(next)) next = next.nextElementSibling;
+      return next === list;
+    }
     function place(found) {
       if (!home) home = { parent: popover.parentNode, next: popover.nextSibling };
-      const want = state.position === "bottom" ? found.list.nextSibling : found.list;
+      const want = state.position === "bottom" ? found.list.nextSibling : topAnchor(found.list);
       const parentOk = popover.parentNode === found.host;
       const spotOk = parentOk && (state.position === "bottom"
         ? popover.previousSibling === found.list
-        : popover.nextSibling === found.list);
+        : topSpotOk(found.list));
       if (!parentOk || (!spotOk && orderFixAllowed(found.host))) found.host.insertBefore(popover, want);
       placed = found;
       popover.hidden = false;
@@ -1247,9 +1261,11 @@
       check() {
         if (disposed || !loaded || !state.docked) return;
         if (placed && popover.parentNode === placed.host && placed.list.isConnected) {
+          // ⚠ place() 와 같은 기준이어야 한다. 다르면 '이전 채팅' 런처가 사이에 있을 때 여기서는 어긋났다고 보고
+          // refresh → 패널 스타일 쓰기 → 채팅창 감시 → check 가 끝없이 돌아 페이지가 멈췄다.
           const spotOk = state.position === "bottom"
             ? popover.previousSibling === placed.list
-            : popover.nextSibling === placed.list;
+            : topSpotOk(placed.list);
           if (spotOk || drag || (orderFix.host === placed.host && orderFix.gaveUp)) return;
         }
         refresh();

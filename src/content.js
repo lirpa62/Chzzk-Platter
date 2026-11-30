@@ -50076,9 +50076,20 @@ html.cheese-sidebar-resizing div#layout-body {
     // 스크롤 중 모든 행을 수집하고 getBoundingClientRect()를 읽으면 치지직의 가상
     // 목록 갱신과 강제 레이아웃이 맞물린다. 연결할 때 캐시한 목록 방향과 스크롤 값만
     // 사용해 상단 도달 여부를 판정한다.
+    // 런처는 목록 위 같은 세로 줄에 끼어 있어, 보이면 스크롤 칸이 그만큼(44px) 줄어 maxScroll 이 커진다.
+    // 그대로 재면 상단 근처에서 보임 → 칸 줄어 상단 아님 → 숨김 → 칸 늘어 상단 → 보임이 0.2초마다 되풀이돼
+    // 런처와 그 아래(배지 채팅 패널 등)가 위아래로 깜빡였다(실측: maxScroll 18 ↔ 62). 런처가 없을 때의 값으로 잰다.
+    let launcherSpace = 0;
+    if (chatHistoryLauncher && !chatHistoryLauncher.hidden && chatHistoryLauncher.isConnected) {
+      const style = getComputedStyle(chatHistoryLauncher);
+      launcherSpace =
+        chatHistoryLauncher.offsetHeight +
+        (parseFloat(style.marginTop) || 0) +
+        (parseFloat(style.marginBottom) || 0);
+    }
     const maxScroll = Math.max(
       0,
-      scroller.scrollHeight - scroller.clientHeight,
+      scroller.scrollHeight - scroller.clientHeight - launcherSpace,
     );
     if (maxScroll <= 3) return true;
     const current = Number(scroller.scrollTop) || 0;
@@ -51475,14 +51486,19 @@ html.cheese-sidebar-resizing div#layout-body {
 
     // 치지직 React가 채팅 목록을 다시 그리면 형제 노드가 떨어질 수 있다. 같은 노드를
     // 다시 삽입해 이벤트와 읽던 위치를 유지하고, 네이티브 목록 내부는 건드리지 않는다.
-    if (chatHistoryLauncher.parentElement !== parent) {
-      parent.insertBefore(chatHistoryLauncher, list);
-    }
+    // 순서는 런처 → 패널 → 목록으로 붙여 둔다. 런처를 부모만 보고 두면, 치지직이 랭킹을 목록 앞에 다시 끼울 때
+    // 런처가 랭킹·배지 채팅 패널 위로 밀려나, 런처가 보이고 숨을 때마다 그 아래가 통째로 44px 씩 움직였다.
     if (
       chatHistoryPanel.parentElement !== parent ||
       chatHistoryPanel.nextElementSibling !== list
     ) {
       parent.insertBefore(chatHistoryPanel, list);
+    }
+    if (
+      chatHistoryLauncher.parentElement !== parent ||
+      chatHistoryLauncher.nextElementSibling !== chatHistoryPanel
+    ) {
+      parent.insertBefore(chatHistoryLauncher, chatHistoryPanel);
     }
     return true;
   }
