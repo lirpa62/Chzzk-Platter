@@ -692,7 +692,7 @@
     vodBadgeChatTrigger?.setAttribute("aria-expanded", String(docked ? vodBadgeChatDock.isExpanded() : vodBadgeChatOpen));
     if (vodBadgeChatCloseButton) {
       vodBadgeChatCloseButton.disabled = vodBadgeChatSettings.keepPopupOpen && !docked;
-      vodBadgeChatCloseButton.setAttribute("aria-label", docked ? "패널 닫기(팝업으로 되돌리기)" : "배지 채팅 팝오버 닫기");
+      vodBadgeChatCloseButton.setAttribute("aria-label", docked ? "팝업으로 보기(패널 고정 풀기)" : "배지 채팅 팝오버 닫기");
     }
     if (docked && vodBadgeChatDock.isExpanded()) {
       vodBadgeChatPill?.clearAttention();

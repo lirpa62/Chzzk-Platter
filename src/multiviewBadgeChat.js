@@ -3867,9 +3867,9 @@
       }
       updatePopoverCount(); // 알림 버튼: 펼침 '배지 채팅 N ▴' / 접힘 새 채팅 ▾ / 팝업
       if (popoverClose) {
-        const label = dock.isDocked() ? "패널 닫기(팝업으로 되돌리기)" : "배지 채팅 팝오버 닫기";
+        const label = dock.isDocked() ? "팝업으로 보기(패널 고정 풀기)" : "배지 채팅 팝오버 닫기";
         popoverClose.setAttribute("aria-label", label);
-        popoverClose.title = dock.isDocked() ? "패널 닫기" : "";
+        popoverClose.title = dock.isDocked() ? "팝업으로 보기" : ""; // ×가 패널을 닫는 게 아니라 팝업으로 되돌린다는 것을 말풍선에 드러낸다
       }
       updatePopoverSettings();
       dockTools?.sync();
