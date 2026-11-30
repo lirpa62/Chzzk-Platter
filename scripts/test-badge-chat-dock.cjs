@@ -354,7 +354,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       f = await fab();
       ok(f.scroll > 0 && f.scroll >= f.max - 2 && !f.top.shown && !f.bottom.shown,
         `새 채팅으로 목록이 저절로 내려가면 버튼을 띄우지 않는다 ${JSON.stringify(f)}`);
-      // 맨 위로 자리 근처에 마우스 → 보인다(자리는 목록 위 오른쪽).
+      // 맨 위로 자리 근처에 마우스 → 보인다(자리는 '최신 채팅으로' 자리 바로 위).
       await move(f.top.x - 30, f.top.y + 20);
       await sleep(250);
       f = await fab();
@@ -368,6 +368,9 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       await sleep(350);
       f = await fab();
       ok(f.bottom.shown && f.bottom.inside, `직접 스크롤하면 '최신 채팅으로'가 보인다 ${JSON.stringify(f)}`);
+      // 두 버튼은 아래 오른쪽에 모인다: '맨 위로'가 '최신 채팅으로' 바로 위(28px + 간격 6px).
+      ok(f.top.shown && f.top.x === f.bottom.x && f.bottom.y - f.top.y === 34,
+        `'맨 위로'는 '최신 채팅으로' 바로 위에 있다 ${JSON.stringify(f)}`);
       await sleep(1900);
       f = await fab();
       ok(!f.bottom.shown && !f.top.shown, `스크롤을 멈추고 잠시 뒤 사라진다 ${JSON.stringify(f)}`);

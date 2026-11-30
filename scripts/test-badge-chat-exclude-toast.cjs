@@ -298,6 +298,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       saved: window.__store.cheeseBadgeChatExcludedUsers, undo: document.querySelector(".cheese-mv-badge-chat-undo")?.textContent || "" })`);
     ok(st.names === "매니저여섯|가린매니저" && JSON.stringify(st.saved) === '["매니저다섯"]' && /매니저다섯 님을 모아보기에서 뺐습니다/.test(st.undo),
       `빼면 그 사람 채팅을 모두 지우고 저장하며 되돌리기를 띄운다 ${JSON.stringify(st)}`);
+
     await ev(`addRow(${list}, "매니저다섯", "같은 이름", "manager"); true`);
     await sleep(300);
     ok(await names() === "매니저여섯|가린매니저", "뺀 사람의 새 채팅도 모으지 않는다");
@@ -326,6 +327,34 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         bot: f.excludes({ nickname: "나디아 봇" }) }; })()`);
     ok(exactName.hits === "true,true,false,false,false" && exactName.list === "Abc|abc|A bc",
       `뺄 사람은 공백·대소문자까지 같아야 같은 사람이다(앞뒤 공백만 무시) ${JSON.stringify(exactName)}`);
+
+    // 3-1) 아래쪽 카드의 '이 사람 빼기'가 목록 이동 버튼('최신 채팅으로')과 겹치면 그 카드만 버튼 왼쪽으로 비켜 선다.
+    {
+      await ev(`(() => { for (let i = 0; i < 24; i++) addRow(${list}, "매니저일곱", "겹침 시험 공지 " + i, "manager"); return true; })()`);
+      await sleep(400);
+      const listAt = await center(`document.querySelector(".cheese-mv-badge-chat-list")`);
+      await mouse("mouseWheel", listAt.x, listAt.y, { deltaX: 0, deltaY: -240 });
+      await sleep(350);
+      const target = await ev(`(() => { const fab = document.querySelector(".cheese-mv-badge-chat-to-bottom").getBoundingClientRect();
+        const it = [...document.querySelectorAll(".cheese-mv-badge-chat-item")].find((i) => { const r = i.getBoundingClientRect(); return r.top + 4 < fab.bottom && r.top + 26 > fab.top; });
+        if (!it) return null; it.id = "fab-overlap-item"; const r = it.getBoundingClientRect(); return { x: Math.round(r.right - 60), y: Math.round(r.top + 12) }; })()`);
+      ok(Boolean(target), "'최신 채팅으로' 버튼 줄에 걸친 카드가 있다");
+      if (target) {
+        await mouse("mouseMoved", target.x, target.y);
+        await sleep(300);
+        const res = await ev(`(() => { const fabEl = document.querySelector(".cheese-mv-badge-chat-to-bottom"); const fab = fabEl.getBoundingClientRect();
+          const ex = document.querySelector("#fab-overlap-item .cheese-mv-badge-chat-item-exclude"); const e = ex.getBoundingClientRect();
+          const hit = document.elementFromPoint(e.left + e.width / 2, e.top + e.height / 2);
+          return { fabShown: fabEl.classList.contains("is-visible"), exOpacity: getComputedStyle(ex).opacity,
+            overlap: e.left < fab.right && e.right > fab.left && e.top < fab.bottom && e.bottom > fab.top, hitExclude: Boolean(hit?.closest(".cheese-mv-badge-chat-item-exclude")) }; })()`);
+        ok(res.fabShown && res.exOpacity === "1" && !res.overlap && res.hitExclude,
+          `이동 버튼이 떠 있어도 '이 사람 빼기'는 겹치지 않고 누를 수 있다 ${JSON.stringify(res)}`);
+        await mouse("mouseMoved", 5, 5);
+        await sleep(250);
+        const cleared = await ev(`document.querySelector("#fab-overlap-item").style.getPropertyValue("--cheese-mv-badge-chat-exclude-right")`);
+        ok(cleared === "", `카드에서 벗어나면 원래 자리로 ${JSON.stringify(cleared)}`);
+      }
+    }
 
     // 6) 챌린저·공식 인증 마크, 이모티콘, 후원 카드
     await load("theme_dark", { cheeseBadgeChatToast: true });

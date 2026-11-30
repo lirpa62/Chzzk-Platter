@@ -1572,7 +1572,7 @@
     });
   }
 
-  // 모아보기 목록 이동 버튼(팝업·패널·멀티뷰 다시보기 공용): 위 오른쪽 '맨 위로', 아래 오른쪽 '최신 채팅으로'.
+  // 모아보기 목록 이동 버튼(팝업·패널·멀티뷰 다시보기 공용): 아래 오른쪽에 '최신 채팅으로', 그 바로 위에 '맨 위로'.
   // 목록은 과거 → 최신(위 → 아래)이라 오래 모으면 맨 위('지난 방송' 묶음·첫 채팅)까지 한참 올려야 했다.
   // - 버튼이 채팅을 가리지 않게, 직접 스크롤하는 동안과 그 뒤 잠깐만 보이고 사라진다. 사라진 뒤에는 버튼 자리
   //   근처로 마우스를 가져가면 다시 보인다. 새 채팅이 붙어 목록이 저절로 내려갈 때(스크롤 이벤트)는 띄우지 않는다
@@ -1581,6 +1581,8 @@
   //   (머리줄·손잡이·패널 위치에 따라 다름)는 보일 때만 잰다.
   const LIST_FAB_SHOW_MS = 1500; // 스크롤을 멈춘 뒤 보이는 시간
   const LIST_FAB_NEAR_PX = 44; // 버튼 자리에서 이 거리 안이면 다시 보인다
+  const LIST_FAB_SIZE_PX = 28; // 버튼 크기(CSS .-jump 와 같게)
+  const LIST_FAB_GAP_PX = 6; // '맨 위로'와 '최신 채팅으로' 사이
   function createListJumpFabs({ win, doc, list, host, classPrefix: p }) {
     if (!win || !doc || !list || !host) return { update() {}, dispose() {} };
     const svgNs = "http://www.w3.org/2000/svg";
@@ -1624,23 +1626,24 @@
       const fromBottom = list.scrollHeight - list.scrollTop - list.clientHeight;
       return fromBottom > Math.max(60, list.clientHeight * 0.3);
     }
+    // 두 버튼은 아래 오른쪽에 모은다: '최신 채팅으로' 자리 바로 위에 '맨 위로'. 한 곳에 마우스를 가져가면 둘 다 보이고,
+    // 목록 위쪽(올려 읽는 지난 채팅)을 가리지 않는다. '최신 채팅으로'가 숨어도 '맨 위로'는 내려앉지 않는다
+    // (누르려는 순간 자리가 바뀌면 잘못 누른다).
     function place(fab) {
       const hostRect = host.getBoundingClientRect();
       const listRect = list.getBoundingClientRect();
-      if (fab.dir === "top") {
-        const top = `${Math.max(0, Math.round(listRect.top - hostRect.top)) + 8}px`;
-        if (fab.button.style.top !== top) fab.button.style.top = top;
-      } else {
-        const bottom = `${Math.max(0, Math.round(hostRect.bottom - listRect.bottom)) + 8}px`;
-        if (fab.button.style.bottom !== bottom) fab.button.style.bottom = bottom;
-      }
+      const base = Math.max(0, Math.round(hostRect.bottom - listRect.bottom)) + 8;
+      const bottom = `${fab.dir === "top" ? base + LIST_FAB_SIZE_PX + LIST_FAB_GAP_PX : base}px`;
+      if (fab.button.style.bottom !== bottom) fab.button.style.bottom = bottom;
     }
     function apply() {
       frame = 0;
       const active = now() < activeUntil;
       for (const fab of fabs) {
-        const visible = eligible(fab.dir) && (active || near.has(fab.dir) || fab.button.matches(":focus-visible"));
-        if (visible) place(fab);
+        const can = eligible(fab.dir);
+        const visible = can && (active || near.has(fab.dir) || fab.button.matches(":focus-visible"));
+        // 숨어 있어도 자리는 맞춰 둔다(근처 판정·처음 보일 때 엉뚱한 자리에서 미끄러져 오지 않게).
+        if (can) place(fab);
         if (visible === fab.shown) continue;
         fab.shown = visible;
         fab.button.classList.toggle("is-visible", visible);
@@ -1648,6 +1651,7 @@
         // 끝까지 내려가 버튼이 사라지면 pointer-events 가 꺼져 pointerout 이 늦게 온다 → 말풍선도 같이 닫는다.
         if (!visible) fab.tooltip.hide();
       }
+      updateExcludeShift(); // 이동 버튼이 나타나거나 사라지면 빼기 버튼 자리도 다시 본다
     }
     function update() {
       if (!frame) frame = win.requestAnimationFrame(apply);
@@ -1675,8 +1679,39 @@
       pointerDown = false;
       markIntent();
     }
+    // 카드의 '이 사람 빼기' 버튼(카드 오른쪽 위 4px, 22px)이 보이는 이동 버튼과 겹치면 그 카드만 버튼 왼쪽으로 비켜 세운다.
+    // 아래쪽 카드에 마우스를 올리면 근처라 이동 버튼도 함께 떠서, 빼기 버튼을 덮어 누를 수 없었다.
+    let hoverItem = null;
+    let shiftedItem = null;
+    const EXCLUDE_VAR = `--${p}-exclude-right`;
+    function updateExcludeShift() {
+      let right = null;
+      if (hoverItem?.isConnected && hoverItem.querySelector(`:scope > .${p}-item-exclude`)) {
+        const r = hoverItem.getBoundingClientRect();
+        const ex = { left: r.right - 26, right: r.right - 4, top: r.top + 4, bottom: r.top + 26 };
+        for (const fab of fabs) {
+          if (!fab.shown) continue;
+          const f = fab.button.getBoundingClientRect();
+          if (ex.left < f.right + 4 && ex.right > f.left - 4 && ex.top < f.bottom + 4 && ex.bottom > f.top - 4) {
+            right = Math.ceil(r.right - f.left + 6);
+            break;
+          }
+        }
+      }
+      if (shiftedItem && (shiftedItem !== hoverItem || right === null)) {
+        shiftedItem.style.removeProperty(EXCLUDE_VAR);
+        shiftedItem = null;
+      }
+      if (right !== null) {
+        hoverItem.style.setProperty(EXCLUDE_VAR, `${right}px`);
+        shiftedItem = hoverItem;
+      }
+    }
     // 버튼 자리 근처(보이지 않아도 자리는 그대로라 잴 수 있다)에 마우스가 오면 다시 보인다.
     function onPointerMove(event) {
+      const item = event.target?.closest?.(`.${p}-item`);
+      hoverItem = item && list.contains(item) ? item : null;
+      updateExcludeShift();
       const next = new Set();
       for (const fab of fabs) {
         if (!eligible(fab.dir)) continue;
@@ -1690,6 +1725,8 @@
       update();
     }
     function onPointerLeave() {
+      hoverItem = null;
+      updateExcludeShift();
       if (!near.size) return;
       near = new Set();
       update();
@@ -1725,6 +1762,7 @@
     win.addEventListener("pointerup", onPointerUp, true);
     host.addEventListener("pointermove", onPointerMove, { passive: true });
     host.addEventListener("pointerleave", onPointerLeave);
+    host.addEventListener("mouseleave", onPointerLeave); // pointerleave 가 오지 않는 입력(헤드리스 실측)에도 벗어남을 놓치지 않게
     const resizeObserver = win.ResizeObserver ? new win.ResizeObserver(update) : null;
     resizeObserver?.observe(list);
     update();
@@ -1743,6 +1781,7 @@
         win.removeEventListener("pointerup", onPointerUp, true);
         host.removeEventListener("pointermove", onPointerMove);
         host.removeEventListener("pointerleave", onPointerLeave);
+        host.removeEventListener("mouseleave", onPointerLeave);
         resizeObserver?.disconnect();
         for (const [fab, handler] of clickers) {
           fab.button.removeEventListener("click", handler);
@@ -2094,7 +2133,8 @@
       `.${p}-item:has(> .${p}-item-exclude) { position:relative;}` +
       `.${p}-item-exclude { align-items:center; background:rgba(20,21,23,.86); border:1px solid rgba(255,255,255,.14);` +
       `border-radius:6px; color:#c9ced6; cursor:pointer; display:inline-flex; height:22px; justify-content:center; opacity:0;` +
-      `padding:0; pointer-events:none; position:absolute; right:4px; top:4px; transition:opacity .12s ease; width:22px;}` +
+      // 오른쪽 자리는 이동 버튼과 겹치면 그 왼쪽으로 비켜 선다(createListJumpFabs 가 --<p>-exclude-right 를 단다).
+      `padding:0; pointer-events:none; position:absolute; right:var(--${p}-exclude-right,4px); top:4px; transition:opacity .12s ease; width:22px;}` +
       `.${p}-item:hover > .${p}-item-exclude, .${p}-item:focus-within > .${p}-item-exclude { opacity:1; pointer-events:auto;}` +
       `.${p}-item-exclude:hover { background:#2a2f3a; color:#fff;}` +
       `${L} .${p}-item-exclude { background:rgba(255,255,255,.94); border-color:rgba(0,0,0,.12); color:#5b5f66;}` +
@@ -2456,7 +2496,7 @@
       `.${p}-tip.is-below { animation-name:${p}-tip-in-below;}` +
       `@keyframes ${p}-tip-in-below { from { opacity:0; transform:translateY(-2px);} to { opacity:1; transform:none;}}` +
       `@media (prefers-reduced-motion:reduce) { .${p}-tip { animation:none;}}` +
-      // 목록 이동 버튼(createListJumpFabs): 위 오른쪽 '맨 위로'·아래 오른쪽 '최신 채팅으로'. 채팅을 가리지 않게
+      // 목록 이동 버튼(createListJumpFabs): 아래 오른쪽 '최신 채팅으로'와 그 위 '맨 위로'. 채팅을 가리지 않게
       // 반투명하고 작게, 마우스를 올리면 또렷하게.
       `.${p}-jump { align-items:center; backdrop-filter:blur(4px); background:rgba(28,29,32,.5);` +
       `border:1px solid rgba(255,255,255,.08); border-radius:999px; box-sizing:border-box; color:rgba(232,234,237,.55);` +
