@@ -306,11 +306,14 @@ const cleanup = () => {
     await ev(`document.querySelector('[data-card="don.VIDEO"]').click()`);
     const modal = await ev(`({ open: !document.getElementById('ssModal').hidden, title: document.getElementById('ssModalTitle').textContent, names: [...document.querySelectorAll('#ssModalList .ss-ch-name-text')].map((n) => n.textContent), subs: [...document.querySelectorAll('#ssModalList .ss-rank-text small')].map((n) => n.textContent) })`);
     ok(modal.open && modal.title === "영상 후원 채널" && modal.names.join(",") === "가짜채널하나" && modal.subs[0] === "2회", `영상 후원 카드 → 영상 후원한 채널만(${modal.names.join(",")}, ${modal.subs.join(",")})`);
-    ok(await ev(`(() => { const b = document.getElementById('ssRevealAllModal'); return !!b.closest('.ss-modal-head') && b.textContent.trim() === document.getElementById('ssRevealAll').textContent.trim(); })()`), "목록 창 머리에도 모두 보기/가리기(같은 상태)");
+    // 목록 창의 모두 보기/가리기는 그 창에만 적용한다(열 때는 페이지 상태로 시작).
+    const m0 = await ev(`({ modal: document.getElementById('ssRevealAllModal').textContent.trim(), head: document.getElementById('ssRevealAll').textContent.trim(), inHead: !!document.getElementById('ssRevealAllModal').closest('.ss-modal-head') })`);
+    ok(m0.inHead && m0.modal === m0.head, `목록 창 머리에 모두 보기/가리기, 열 때는 페이지 상태(${m0.modal})`);
     await ev(`document.getElementById('ssRevealAllModal').click()`);
-    const afterModalToggle = await ev(`({ modal: document.getElementById('ssRevealAllModal').textContent.trim(), head: document.getElementById('ssRevealAll').textContent.trim(), rowShown: document.querySelector('#ssModalList .ss-secret').classList.contains('is-shown') })`);
+    const m1 = await ev(`({ modal: document.getElementById('ssRevealAllModal').textContent.trim(), head: document.getElementById('ssRevealAll').textContent.trim(), rows: [...document.querySelectorAll('#ssModalList .ss-secret')].map((b) => b.classList.contains('is-shown')), page: [...document.querySelectorAll('#ssBody .ss-secret')].filter((b) => b.classList.contains('is-shown')).length })`);
+    ok(m1.modal !== m0.modal && m1.head === m0.head && m1.rows.every((v) => v === (m1.modal === "모두 가리기")), `창 버튼은 창 목록만 바꾼다(창 ${m1.modal}, 페이지 머리 ${m1.head})`);
+    ok(m0.head === "모두 가리기" ? m1.page > 0 : m1.page === 0, "페이지의 값은 그대로");
     await ev(`document.getElementById('ssRevealAllModal').click()`);
-    ok(afterModalToggle.modal === afterModalToggle.head && afterModalToggle.rowShown === (afterModalToggle.modal === "모두 가리기"), `창 안 버튼으로 바꾸면 창 목록·머리 버튼이 같이 바뀐다(${afterModalToggle.modal})`);
     await ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
     ok(await ev(`document.getElementById('ssModal').hidden`), "Esc 로 닫는다");
     await ev(`document.querySelector('[data-card="spend"]').click()`);

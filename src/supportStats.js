@@ -56,6 +56,8 @@
     period: "all",
     view: "cards",
     revealAll: false,
+    // 목록 창의 '모두 보기'는 그 창 안에만 적용한다. 창을 열 때 페이지 상태로 시작한다.
+    modalRevealAll: false,
     revealed: new Set(),
     expanded: new Set(),
     showMore: new Set(),
@@ -478,8 +480,10 @@
     return button;
   }
 
+  const isModalSecret = (button) => Boolean(button.closest("#ssModal"));
   function applySecret(button) {
-    const on = state.revealAll || state.revealed.has(button.dataset.sid);
+    const all = isModalSecret(button) ? state.modalRevealAll : state.revealAll;
+    const on = all || state.revealed.has(button.dataset.sid);
     const value = fmt(button.dataset.value);
     const word = button.dataset.kind === "cheese" ? "치즈" : "금액";
     button.classList.toggle("is-shown", on);
@@ -491,8 +495,9 @@
   function applyAllSecrets() {
     for (const button of document.querySelectorAll(".ss-secret")) applySecret(button);
     for (const reveal of document.querySelectorAll("#ssRevealAll, #ssRevealAllBar, #ssRevealAllModal")) {
-      reveal.setAttribute("aria-pressed", String(state.revealAll));
-      reveal.querySelector("span").textContent = state.revealAll ? "모두 가리기" : "모두 보기";
+      const all = reveal.id === "ssRevealAllModal" ? state.modalRevealAll : state.revealAll;
+      reveal.setAttribute("aria-pressed", String(all));
+      reveal.querySelector("span").textContent = all ? "모두 가리기" : "모두 보기";
     }
   }
 
@@ -1090,6 +1095,10 @@
     };
   }
 
+  function clearModalReveals() {
+    for (const key of [...state.revealed]) if (key.startsWith("modal|")) state.revealed.delete(key);
+  }
+
   let modalReturnFocus = null;
   function openChannelModal(card, opener, fromKeyboard = false) {
     if (!state.agg) return;
@@ -1119,7 +1128,10 @@
         }),
       );
     }
+    state.modalRevealAll = state.revealAll;
+    clearModalReveals();
     $("ssModal").hidden = false;
+    applyAllSecrets();
     document.body.classList.add("ss-modal-open");
     // 마우스로 열었으면 닫기 버튼에 포커스 테두리를 띄우지 않는다(키보드로 열면 띄운다).
     $("ssModalClose").focus({ focusVisible: fromKeyboard });
@@ -1128,6 +1140,8 @@
   function closeChannelModal() {
     if ($("ssModal").hidden) return;
     $("ssModal").hidden = true;
+    state.modalRevealAll = false;
+    clearModalReveals();
     document.body.classList.remove("ss-modal-open");
     modalReturnFocus?.focus?.();
     modalReturnFocus = null;
@@ -1357,13 +1371,19 @@
     const secretButton = target.closest?.(".ss-secret");
     if (secretButton) {
       const sid = secretButton.dataset.sid;
-      if (state.revealed.has(sid)) state.revealed.delete(sid);
-      else state.revealed.add(sid);
       // '모두 보기' 중에 하나를 누르면 그것만 가리는 게 아니라 전체 보기를 끈다(하나만 다시 보이게 되면 헷갈린다).
-      if (state.revealAll) {
+      //   창 안 값은 창의 '모두 보기'만, 페이지 값은 페이지의 '모두 보기'만 끈다.
+      if (isModalSecret(secretButton)) {
+        if (state.modalRevealAll) {
+          state.modalRevealAll = false;
+          clearModalReveals();
+        } else if (state.revealed.has(sid)) state.revealed.delete(sid);
+        else state.revealed.add(sid);
+      } else if (state.revealAll) {
         state.revealAll = false;
-        state.revealed.clear();
-      }
+        for (const key of [...state.revealed]) if (!key.startsWith("modal|")) state.revealed.delete(key);
+      } else if (state.revealed.has(sid)) state.revealed.delete(sid);
+      else state.revealed.add(sid);
       applyAllSecrets();
       return;
     }
@@ -1426,9 +1446,15 @@
       openChannelModal(card.dataset.card, card);
       return;
     }
-    if (target.closest?.("#ssRevealAll, #ssRevealAllBar, #ssRevealAllModal")) {
+    if (target.closest?.("#ssRevealAllModal")) {
+      state.modalRevealAll = !state.modalRevealAll;
+      clearModalReveals();
+      applyAllSecrets();
+      return;
+    }
+    if (target.closest?.("#ssRevealAll, #ssRevealAllBar")) {
       state.revealAll = !state.revealAll;
-      state.revealed.clear();
+      for (const key of [...state.revealed]) if (!key.startsWith("modal|")) state.revealed.delete(key);
       applyAllSecrets();
       return;
     }
@@ -1469,6 +1495,7 @@
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) return;
     state.revealAll = false;
+    state.modalRevealAll = false;
     state.revealed.clear();
     applyAllSecrets();
   });
