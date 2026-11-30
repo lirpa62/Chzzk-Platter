@@ -1224,6 +1224,16 @@
     window.open(url, "_blank", "noopener");
   });
 
+  // 후원·구독 통계를 새 탭으로 연다.
+  document.getElementById("openSupportStats")?.addEventListener("click", () => {
+    const url = chrome.runtime.getURL("supportStats.html");
+    if (chrome.tabs?.create) {
+      chrome.tabs.create({ url });
+      return;
+    }
+    window.open(url, "_blank", "noopener");
+  });
+
   // 나만의 재생목록: 접은 패널을 재생바 모양으로 보이기(기본 켬).
   const PLAYLIST_MINI_PLAYER_KEY = "cheesePlaylistMiniPlayer";
   const playlistMiniToggle = document.querySelector("[data-playlist-mini-player]");

@@ -1,0 +1,1050 @@
+/* 치즈 플래터 - 후원·구독 통계
+   뼈대(.lps-shell / .lps-header)는 logPowerStats.css, 카드(.crc-stat)는 chatRecap.css 를 그대로 쓰고
+   여기서는 이 화면 전용 블록만 둔다. 색은 popup.css 의 토큰을 따른다. */
+
+/* logPowerStats.css 는 body 를 720px 바닥으로 둔다. 이 화면은 폰 폭까지 접히므로 낮춘다. */
+body {
+  background: var(--popup-bg);
+  color: var(--popup-text);
+  min-width: 320px;
+}
+
+/* chatRecap.css 는 리캡 화면을 1020px 바닥으로 고정한다. 이 화면은 좁아져도 접히게 만들었으므로 푼다. */
+.lps-shell.ss-shell {
+  box-sizing: border-box;
+  max-width: 1100px;
+  min-width: 0;
+}
+
+.ss-header-actions {
+  flex: none;
+}
+
+/* 버튼 묶음이 줄을 바꿔 새로고침만 아랫줄로 떨어지지 않게, 좁으면 제목 아래로 통째로 내린다. */
+@media (max-width: 900px) {
+  .lps-header {
+    flex-direction: column;
+  }
+
+  .ss-header-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}
+
+.ss-view-switch {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ss-button {
+  align-items: center;
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: var(--popup-text);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.ss-button:hover {
+  background: var(--popup-soft-bg);
+}
+
+.ss-button:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: 2px;
+}
+
+.ss-button[aria-pressed="true"] {
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+}
+
+.ss-icon-only {
+  justify-content: center;
+  padding: 0;
+  width: 32px;
+}
+
+.ss-notice {
+  align-items: center;
+  background: var(--popup-yellow-bg);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 10px;
+  justify-content: space-between;
+  line-height: 1.6;
+  margin: 0 0 18px;
+  padding: 10px 12px;
+}
+
+.ss-notice[hidden] {
+  display: none;
+}
+
+.ss-notice span {
+  flex: 1 1 320px;
+}
+
+/* ── 기간 칩 ─────────────────────────────────────────────────────────────── */
+/* 기간 막대는 스크롤해도 위에 붙어 있어 언제든 기간을 바꿀 수 있다. */
+.ss-toolbar {
+  align-items: center;
+  background: var(--popup-bg);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 -20px 18px;
+  padding: 8px 20px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+
+.ss-toolbar.is-stuck {
+  border-bottom: 1px solid var(--popup-border);
+  box-shadow: 0 6px 12px -8px rgba(0, 0, 0, 0.25);
+}
+
+.ss-sticky-sentinel {
+  height: 1px;
+  margin-bottom: -1px;
+}
+
+.ss-bar-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ss-bar-button {
+  height: 28px;
+}
+
+.ss-bar-expand:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* 고정 막대에 가리지 않게 바로가기로 갈 때 막대 높이만큼 띄운다. */
+.ss-group {
+  scroll-margin-top: 64px;
+}
+
+.ss-toolbar[hidden] {
+  display: none;
+}
+
+.ss-chips {
+  background: var(--popup-soft-bg);
+  border-radius: 999px;
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+}
+
+.ss-chips button {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 12px;
+}
+
+.ss-chips button[aria-pressed="true"] {
+  background: var(--popup-surface);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  color: var(--popup-text);
+}
+
+.ss-chips button:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: 1px;
+}
+
+.ss-range {
+  color: var(--popup-muted);
+  font-size: 12px;
+}
+
+/* ── 묶음·카드 ───────────────────────────────────────────────────────────── */
+.ss-group {
+  margin-bottom: 32px;
+}
+
+/* 누르면 채널 목록이 뜨는 카드 */
+.crc-stat[data-card] {
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+
+.crc-stat[data-card]:hover {
+  border-color: var(--popup-brand);
+}
+
+.crc-stat[data-card]:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: 2px;
+}
+
+.ss-group-title {
+  align-items: baseline;
+  display: flex;
+  font-size: 15px;
+  font-weight: 800;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+
+.ss-group-title small {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ss-grid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(min(160px, 100%), 1fr));
+  margin-bottom: 10px;
+}
+
+.ss-grid > [hidden] {
+  display: none;
+}
+
+.ss-hero {
+  grid-column: 1 / -1;
+}
+
+.ss-hero .crc-stat-value {
+  font-size: 28px;
+}
+
+.crc-stat.is-muted .crc-stat-value {
+  color: var(--popup-muted);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.ss-unit {
+  color: var(--popup-muted);
+  font-size: 0.62em;
+  font-weight: 700;
+  margin-left: 1px;
+}
+
+.crc-stat-sub .ss-unit,
+.ss-sub .ss-unit,
+.ss-kv .ss-unit,
+.ss-rank-head .ss-unit,
+.ss-detail .ss-unit,
+.ss-table .ss-unit,
+.ss-modal-row .ss-unit {
+  font-size: 1em;
+}
+
+.ss-type-dot {
+  border-radius: 50%;
+  display: inline-block;
+  height: 8px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  width: 8px;
+}
+
+.ss-type-dot.is-chat {
+  background: #00c73c;
+}
+
+.ss-type-dot.is-video {
+  background: #3c8cff;
+}
+
+.ss-type-dot.is-mission {
+  background: #f0962b;
+}
+
+.ss-type-dot.is-party {
+  background: #9a6bff;
+}
+
+.ss-type-dot.is-other {
+  background: #8a8f96;
+}
+
+.ss-info {
+  background: var(--popup-soft-bg);
+  border-radius: 10px;
+  color: var(--popup-muted);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0 0 14px;
+  padding: 9px 12px;
+}
+
+.ss-info b {
+  color: var(--popup-text);
+}
+
+.ss-info[hidden] {
+  display: none;
+}
+
+.ss-pending {
+  color: var(--popup-text-violet);
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+:root[data-theme="dark"] .ss-pending {
+  color: #b3a9ff;
+}
+
+/* ── 가린 값 ─────────────────────────────────────────────────────────────── */
+/* 가린 동안에는 진짜 값이 없다(자리표시 글자만). 흐림은 '눌러서 보는 값'임을 알리는 모양이다. */
+.ss-secret {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  gap: 4px;
+  padding: 0 2px;
+  vertical-align: baseline;
+}
+
+.ss-secret:hover {
+  background: var(--popup-soft-bg);
+}
+
+.ss-secret:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: 1px;
+}
+
+.ss-secret .ss-num {
+  transition: filter 0.15s;
+}
+
+.ss-secret:not(.is-shown) .ss-num {
+  filter: blur(5px);
+  user-select: none;
+}
+
+.ss-secret:not(.is-shown):hover .ss-num {
+  filter: blur(3px);
+}
+
+.ss-cheese {
+  flex: none;
+  height: 1em;
+  width: 1em;
+}
+
+.ss-hero .ss-cheese {
+  height: 26px;
+  width: 26px;
+}
+
+.ss-na {
+  color: var(--popup-muted);
+}
+
+/* ── 채널 순위 ───────────────────────────────────────────────────────────── */
+.ss-rank-title {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+  margin: 4px 0 8px;
+}
+
+.ss-rank-title h3 {
+  font-size: 13px;
+  font-weight: 800;
+  margin: 0;
+}
+
+.ss-rank-title small {
+  color: var(--popup-muted);
+  font-size: 11px;
+}
+
+.ss-rank-toggle {
+  background: transparent;
+  border: 0;
+  color: var(--popup-brand-strong);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  margin-left: auto;
+  padding: 2px 4px;
+}
+
+.ss-rank-toggle:hover {
+  text-decoration: underline;
+}
+
+/* 목록 창에서 골라 온 줄·카드를 잠깐 강조한다. */
+.is-flash {
+  animation: ss-flash 1.6s ease;
+}
+
+@keyframes ss-flash {
+  0%,
+  40% {
+    box-shadow: inset 0 0 0 2px var(--popup-brand);
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px transparent;
+  }
+}
+
+.ss-rank-empty {
+  color: var(--popup-muted);
+  font-size: 12px;
+  margin: 0;
+}
+
+.ss-rank-list {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 12px;
+  list-style: none;
+  margin: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+.ss-rank-row + .ss-rank-row {
+  border-top: 1px solid var(--popup-border-soft);
+}
+
+.ss-rank-head {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  gap: 10px;
+  min-height: 48px;
+  padding: 8px 12px;
+}
+
+.ss-rank-head:hover {
+  background: var(--popup-soft-bg);
+}
+
+.ss-rank-head:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: -2px;
+}
+
+.ss-rank-no {
+  color: var(--popup-muted);
+  flex: none;
+  font-size: 12px;
+  font-weight: 800;
+  text-align: center;
+  width: 20px;
+}
+
+.ss-rank-no.is-top1,
+.ss-rank-no.is-top2,
+.ss-rank-no.is-top3 {
+  color: var(--popup-brand-strong);
+}
+
+.ss-rank-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.ss-rank-text small {
+  color: var(--popup-muted);
+  font-size: 11px;
+}
+
+.ss-rank-head > .ss-secret {
+  font-size: 14px;
+  font-weight: 800;
+}
+
+.ss-chevron {
+  color: var(--popup-muted);
+  flex: none;
+  transition: transform 0.15s;
+}
+
+.ss-rank-row.is-open .ss-chevron {
+  transform: rotate(180deg);
+}
+
+.ss-more {
+  background: transparent;
+  border: 0;
+  color: var(--popup-brand-strong);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  margin-top: 6px;
+  padding: 4px 2px;
+}
+
+.ss-avatar {
+  background: var(--popup-soft-bg);
+  border-radius: 50%;
+  flex: none;
+  overflow: hidden;
+}
+
+.ss-avatar img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  width: 100%;
+}
+
+.ss-ch-name {
+  align-items: center;
+  display: inline-flex;
+  font-weight: 800;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ss-ch-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 공용 규칙(chatRecap.css :not(img)[data-cheese-mark])은 그림만 정한다 → 크기·자리를 여기서 준다.
+   ⚠ 이것이 없으면 큰 그림의 왼쪽 위만 14px 로 잘려 마크가 안 보였다. */
+.ss-mark {
+  background-position: 50% 50%;
+  background-repeat: no-repeat;
+  background-size: contain;
+  display: inline-block;
+  flex: none;
+  height: 14px;
+  margin-left: 2px;
+  width: 14px;
+}
+
+/* 세부 목록 */
+.ss-detail {
+  background: var(--popup-soft-bg);
+  border-top: 1px solid var(--popup-border-soft);
+  list-style: none;
+  margin: 0;
+  max-height: 420px;
+  overflow-y: auto;
+  padding: 4px 12px 4px 42px;
+}
+
+.ss-detail-row {
+  display: flex;
+  font-size: 12px;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.ss-detail-row + .ss-detail-row {
+  border-top: 1px dashed var(--popup-border);
+}
+
+.ss-detail-time {
+  color: var(--popup-muted);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  width: 118px;
+}
+
+.ss-detail-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ss-detail-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ss-detail-amount {
+  font-weight: 800;
+  margin-left: auto;
+}
+
+.ss-badge {
+  border-radius: 5px;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  padding: 0 6px;
+}
+
+/* 금액대 색은 쓰지 않는다(가린 금액이 색으로 드러난다) → 종류 색. */
+.ss-badge.is-chat {
+  background: #23815a;
+}
+
+.ss-badge.is-video {
+  background: #2f6fd0;
+}
+
+.ss-badge.is-mission {
+  background: #b86d16;
+}
+
+.ss-badge.is-party {
+  background: #6a4fd0;
+}
+
+.ss-badge.is-other {
+  background: #6b7078;
+}
+
+.ss-badge.is-gift {
+  background: #3e34af;
+}
+
+.ss-tag {
+  color: var(--popup-muted);
+  font-size: 11px;
+}
+
+.ss-detail-message {
+  line-height: 1.5;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ss-emoji {
+  height: 20px;
+  vertical-align: -5px;
+  width: 20px;
+}
+
+.ss-emoji-text {
+  color: var(--popup-muted);
+}
+
+/* 영상 후원: 썸네일 + 종류·제목 */
+.ss-video {
+  align-items: center;
+  align-self: flex-start;
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: inherit;
+  display: inline-flex;
+  gap: 10px;
+  max-width: 100%;
+  padding: 6px 10px 6px 6px;
+  text-decoration: none;
+}
+
+.ss-video:hover {
+  border-color: var(--popup-brand);
+}
+
+.ss-video-thumb {
+  aspect-ratio: 16 / 9;
+  background: var(--popup-soft-bg)
+    url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="%23999" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="m10 9 5 3-5 3z" fill="%23999"/></svg>')
+    50% / 22px no-repeat;
+  border-radius: 5px;
+  flex: none;
+  overflow: hidden;
+  position: relative;
+  width: 128px;
+}
+
+.ss-video-thumb img {
+  display: block;
+  height: 100%;
+  object-fit: cover;
+  position: relative;
+  width: 100%;
+}
+
+.ss-video-thumb.is-adult::after {
+  color: var(--popup-muted);
+  content: "연령 제한";
+  font-size: 11px;
+  font-weight: 700;
+  inset: auto 0 6px;
+  position: absolute;
+  text-align: center;
+}
+
+.ss-video-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ss-video-text strong {
+  color: var(--popup-brand-strong);
+  font-size: 12px;
+}
+
+.ss-video-text small {
+  color: var(--popup-muted);
+  display: -webkit-box;
+  font-size: 11px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.ss-detail-note {
+  color: var(--popup-muted);
+  font-size: 11px;
+}
+
+/* ── 기간 표 ─────────────────────────────────────────────────────────────── */
+.ss-table-wrap {
+  margin-bottom: 12px;
+  overflow-x: auto;
+}
+
+.ss-table {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-collapse: separate;
+  border-radius: 12px;
+  border-spacing: 0;
+  font-size: 13px;
+  min-width: 560px;
+  overflow: hidden;
+  width: 100%;
+}
+
+.ss-table th,
+.ss-table td {
+  border-bottom: 1px solid var(--popup-border-soft);
+  padding: 10px 12px;
+  text-align: right;
+  vertical-align: top;
+  white-space: nowrap;
+}
+
+.ss-table th:first-child,
+.ss-table td:first-child {
+  text-align: left;
+}
+
+.ss-table thead th {
+  background: var(--popup-soft-bg);
+  color: var(--popup-muted);
+  font-size: 12px;
+}
+
+.ss-table thead th:first-child {
+  color: var(--popup-text);
+  font-size: 13px;
+}
+
+.ss-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.ss-table .ss-row-total td {
+  background: var(--popup-help-bg);
+  font-weight: 800;
+}
+
+.ss-sub {
+  color: var(--popup-muted);
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* ── 채널별 구독 ─────────────────────────────────────────────────────────── */
+.ss-ch-list {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
+  margin-bottom: 12px;
+}
+
+.ss-ch {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 12px;
+  display: grid;
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.ss-ch-head {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.ss-ch-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  font-size: 14px;
+  min-width: 0;
+}
+
+.ss-ch-text small {
+  color: var(--popup-muted);
+  font-size: 11px;
+}
+
+.ss-status {
+  border-radius: 999px;
+  flex: none;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+
+.ss-status.is-active {
+  background: var(--popup-help-bg);
+  color: var(--popup-brand-strong);
+}
+
+.ss-status.is-cancel {
+  background: var(--popup-alert-bg);
+  color: var(--popup-alert-text);
+}
+
+.ss-status.is-gift {
+  background: var(--popup-violet-bg);
+  color: var(--popup-text-violet);
+}
+
+:root[data-theme="dark"] .ss-status.is-gift {
+  color: #b3a9ff;
+}
+
+:root[data-theme="dark"] .ss-status.is-cancel {
+  color: #fff;
+}
+
+.ss-status.is-expired {
+  background: var(--popup-soft-bg);
+  color: var(--popup-muted);
+}
+
+.ss-kv {
+  display: grid;
+  font-size: 13px;
+  gap: 4px 12px;
+  grid-template-columns: 1fr auto;
+  margin: 0;
+}
+
+.ss-kv dt {
+  color: var(--popup-muted);
+}
+
+.ss-kv dd {
+  font-weight: 700;
+  margin: 0;
+  text-align: right;
+}
+
+.ss-formula {
+  border-top: 1px dashed var(--popup-border);
+  color: var(--popup-muted);
+  font-size: 11px;
+  margin: 0;
+  padding-top: 8px;
+}
+
+.ss-formula-warn {
+  background: var(--popup-yellow-bg);
+  border-radius: 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 0;
+  padding: 6px 8px;
+}
+
+/* ── 카드 → 채널 목록 창 ─────────────────────────────────────────────────── */
+.ss-modal {
+  align-items: center;
+  background: rgb(0 0 0 / 45%);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 16px;
+  position: fixed;
+  z-index: 60;
+}
+
+.ss-modal[hidden] {
+  display: none;
+}
+
+.ss-modal-panel {
+  background: var(--popup-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 14px;
+  box-shadow: var(--popup-shadow);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  max-height: min(640px, calc(100vh - 32px));
+  max-width: 480px;
+  width: 100%;
+}
+
+.ss-modal-head {
+  align-items: flex-start;
+  border-bottom: 1px solid var(--popup-border-soft);
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 14px 16px 12px;
+}
+
+.ss-modal-actions {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.ss-modal-head strong {
+  display: block;
+  font-size: 15px;
+}
+
+.ss-modal-head small {
+  color: var(--popup-muted);
+  font-size: 12px;
+}
+
+.ss-modal-list {
+  list-style: none;
+  margin: 0;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+.ss-modal-row {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  gap: 10px;
+  padding: 8px 16px;
+}
+
+.ss-modal-row:hover {
+  background: var(--popup-soft-bg);
+}
+
+.ss-modal-row:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: -2px;
+}
+
+.ss-modal-row > .ss-secret {
+  font-weight: 800;
+}
+
+.ss-modal-empty {
+  color: var(--popup-muted);
+  font-size: 13px;
+  padding: 20px 16px;
+  text-align: center;
+}
+
+body.ss-modal-open {
+  overflow: hidden;
+}
+
+/* 가져오기 창(채팅 리캡의 가져오기 모달) */
+.ss-embed {
+  background: transparent;
+  border: 0;
+  height: 100%;
+  inset: 0;
+  position: fixed;
+  width: 100%;
+  z-index: 100;
+}
+
+@media (max-width: 640px) {
+  .ss-detail {
+    padding-left: 12px;
+  }
+
+  .ss-detail-row {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .ss-detail-time {
+    width: auto;
+  }
+
+  .ss-bar-actions {
+    margin-left: 0;
+  }
+}
+
+/* 섹션 바로가기: 채팅 리캡은 본문 1020px 기준이라 이 화면(1100px)에서는 본문 끝에 딱 붙었다.
+   본문 오른쪽 끝(50% + 530px)에서 띄운다. 이름은 짧게 해서 1320px 에서도 화면 안에 들어오게 한다. */
+@media (min-width: 1060px) {
+  #ssSectionNav {
+    right: 10px;
+  }
+}
+
+/* 막대만 보이는 폭에서는 본문이 창 끝까지 차서 막대가 본문에 붙는다 → 오른쪽 여백을 넓힌다. */
+@media (min-width: 1060px) and (max-width: 1319px) {
+  .lps-shell.ss-shell {
+    padding-right: 44px;
+  }
+}
+
+@media (min-width: 1320px) {
+  #ssSectionNav {
+    left: calc(50% + 550px);
+    right: auto;
+  }
+}

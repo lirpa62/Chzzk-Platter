@@ -4737,3 +4737,30 @@ html.crc-embed body > :not(#crcModal):not(#crcDonModal) {
     content: attr(data-tip);
   }
 }
+
+/* 후원·구독 구역 제목 옆 '금액 통계'(supportStats.html 을 새 탭으로) */
+.crc-don-stats-open {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--popup-border);
+  border-radius: 999px;
+  color: var(--popup-brand-strong);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  gap: 4px;
+  height: 24px;
+  margin-left: 8px;
+  padding: 0 9px;
+}
+
+.crc-don-stats-open:hover {
+  background: var(--popup-soft-bg);
+}
+
+.crc-don-stats-open:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: 1px;
+}

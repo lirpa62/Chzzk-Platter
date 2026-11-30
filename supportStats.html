@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>치즈 플래터 - 후원·구독 통계</title>
+    <script src="src/themeInit.js"></script>
+    <script src="src/verifiedMark.js"></script>
+    <script src="src/chatRecapStore.js"></script>
+    <link rel="stylesheet" href="src/popup.css" />
+    <link rel="stylesheet" href="src/logPowerStats.css" />
+    <link rel="stylesheet" href="src/chatRecap.css" />
+    <link rel="stylesheet" href="src/supportStats.css" />
+  </head>
+  <body>
+    <main class="lps-shell ss-shell">
+      <header class="lps-header">
+        <div>
+          <div class="lps-title-row"><h1>후원·구독 통계</h1></div>
+          <p class="lps-subtitle">
+            채팅 리캡이 모은 후원·구독 기록을 기간별로 봅니다. 치즈와 금액은 누를 때만 보이며,
+            기록은 이 브라우저에만 있고 외부로 전송되지 않습니다.
+          </p>
+        </div>
+        <div class="lps-header-actions ss-header-actions">
+          <div class="lps-view-switch ss-view-switch" role="group" aria-label="보기 방식">
+            <button type="button" data-ss-view="cards" aria-pressed="true">카드</button>
+            <button type="button" data-ss-view="table" aria-pressed="false">기간 표</button>
+          </div>
+          <button type="button" class="ss-button" id="ssRevealAll" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+            <span>모두 보기</span>
+          </button>
+          <button type="button" class="ss-button" id="ssImport" title="채팅 리캡의 '후원·구독 내역 가져오기'와 같습니다">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12" /><path d="m7 10 5 5 5-5" /><path d="M5 21h14" /></svg>
+            <span>내역 가져오기</span>
+          </button>
+          <button type="button" class="ss-button ss-icon-only" id="ssRefresh" aria-label="새로고침" title="새로고침">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
+          </button>
+          <button type="button" class="ss-button ss-icon-only" id="ssTheme" aria-label="라이트/다크 모드 전환" title="라이트/다크 모드 전환"></button>
+        </div>
+      </header>
+
+      <!-- 섹션 바로가기(넓은 화면에서 본문 오른쪽). 채팅 리캡과 같은 모양 -->
+      <nav class="crc-section-nav" id="ssSectionNav" aria-label="섹션 바로가기" hidden></nav>
+
+      <p class="crc-empty" id="ssState">기록을 불러오는 중입니다.</p>
+
+      <div id="ssBody" hidden>
+        <div class="ss-notice" id="ssImportNotice" hidden>
+          <span>
+            후원·구독 내역을 아직 가져오지 않았습니다. 지금은 라이브 채팅에 남은 후원만 보이고,
+            <b>익명 후원과 구독권 선물은 빠집니다.</b> 선물받은 구독권을 모르면 정기 구독 개월도 실제보다 많게 나옵니다.
+          </span>
+          <button type="button" class="ss-button" data-ss-import>내역 가져오기</button>
+        </div>
+
+        <div class="ss-sticky-sentinel" id="ssStickySentinel" aria-hidden="true"></div>
+        <div class="ss-toolbar" id="ssPeriodBar">
+          <div class="ss-chips" role="group" aria-label="기간">
+            <button type="button" data-period="week" aria-pressed="false">이번 주</button>
+            <button type="button" data-period="month" aria-pressed="false">이번 달</button>
+            <button type="button" data-period="year" aria-pressed="false">올해</button>
+            <button type="button" data-period="all" aria-pressed="true">누적</button>
+          </div>
+          <span class="ss-range" id="ssRange"></span>
+          <span class="ss-bar-actions">
+          <button type="button" class="ss-button ss-bar-button" id="ssRevealAllBar" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+            <span>모두 보기</span>
+          </button>
+          <button type="button" class="ss-button ss-bar-button ss-bar-expand" id="ssExpandAll" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 15 5 5 5-5" /><path d="m7 9 5-5 5 5" /></svg>
+            <span>순위 모두 펼치기</span>
+          </button>
+          </span>
+        </div>
+
+        <!-- 카드 보기 -->
+        <div id="ssCards">
+          <section class="ss-group" id="ssSecDon" aria-labelledby="ssDonTitle">
+            <h2 class="ss-group-title" id="ssDonTitle">후원 <small data-period-label></small></h2>
+            <div class="ss-grid">
+              <div class="crc-stat ss-hero" data-card="don.total">
+                <span class="crc-stat-label">후원한 치즈</span>
+                <strong class="crc-stat-value" data-slot="don.total"></strong>
+                <span class="crc-stat-sub" data-slot="don.sub"></span>
+              </div>
+              <div class="crc-stat" data-type-card="CHAT" data-card="don.CHAT">
+                <span class="crc-stat-label"><i class="ss-type-dot is-chat"></i>채팅 후원</span>
+                <strong class="crc-stat-value" data-slot="don.CHAT.n"></strong>
+                <span class="crc-stat-sub" data-slot="don.CHAT.c"></span>
+              </div>
+              <div class="crc-stat" data-type-card="VIDEO" data-card="don.VIDEO">
+                <span class="crc-stat-label"><i class="ss-type-dot is-video"></i>영상 후원</span>
+                <strong class="crc-stat-value" data-slot="don.VIDEO.n"></strong>
+                <span class="crc-stat-sub" data-slot="don.VIDEO.c"></span>
+              </div>
+              <div class="crc-stat" data-type-card="MISSION" data-card="don.MISSION">
+                <span class="crc-stat-label"><i class="ss-type-dot is-mission"></i>미션 후원</span>
+                <strong class="crc-stat-value" data-slot="don.MISSION.n"></strong>
+                <span class="crc-stat-sub" data-slot="don.MISSION.c"></span>
+              </div>
+              <div class="crc-stat" data-type-card="PARTY" data-card="don.PARTY">
+                <span class="crc-stat-label"><i class="ss-type-dot is-party"></i>파티 후원</span>
+                <strong class="crc-stat-value" data-slot="don.PARTY.n"></strong>
+                <span class="crc-stat-sub" data-slot="don.PARTY.c"></span>
+              </div>
+              <div class="crc-stat" data-type-card="OTHER" data-card="don.OTHER" hidden>
+                <span class="crc-stat-label"><i class="ss-type-dot is-other"></i>기타 후원</span>
+                <strong class="crc-stat-value" data-slot="don.OTHER.n"></strong>
+                <span class="crc-stat-sub" data-slot="don.OTHER.c"></span>
+              </div>
+            </div>
+            <p class="ss-info">
+              실패·거절된 미션 후원은 환불되어 내역에 없습니다. 호스트가 아직 확정하지 않은 파티 후원은
+              <b>대기</b>로 표시하고 합계에 넣습니다.
+            </p>
+            <div class="ss-rank" data-rank="don"></div>
+          </section>
+
+          <section class="ss-group" id="ssSecSpend" aria-labelledby="ssSpendTitle">
+            <h2 class="ss-group-title" id="ssSpendTitle">구독에 쓴 비용 <small data-period-label></small></h2>
+            <div class="ss-grid">
+              <div class="crc-stat ss-hero" data-card="spend">
+                <span class="crc-stat-label">구독에 쓴 비용</span>
+                <strong class="crc-stat-value" data-slot="spend.total"></strong>
+                <span class="crc-stat-sub" data-slot="spend.sub"></span>
+              </div>
+              <div class="crc-stat" data-regular-card data-card="regular">
+                <span class="crc-stat-label">정기 구독</span>
+                <strong class="crc-stat-value" data-slot="reg.months"></strong>
+                <span class="crc-stat-sub" data-slot="reg.cost"></span>
+              </div>
+              <div class="crc-stat" data-card="giftSent">
+                <span class="crc-stat-label">선물한 구독권</span>
+                <strong class="crc-stat-value" data-slot="gs.n"></strong>
+                <span class="crc-stat-sub" data-slot="gs.c"></span>
+              </div>
+              <div class="crc-stat" data-other-card data-card="other" hidden>
+                <span class="crc-stat-label" title="다른 플랫폼에서 옮겨 온 구독 개월">다른 플랫폼 개월</span>
+                <strong class="crc-stat-value" data-slot="other.months"></strong>
+                <span class="crc-stat-sub" data-slot="other.sub"></span>
+              </div>
+            </div>
+            <p class="ss-info">
+              <b>정기 구독</b> 금액은 지금(또는 마지막으로) 구독한 티어의 PC 가격(1티어 4,900원, 2티어 14,900원)으로
+              계산합니다. 지난 결제의 티어 내역은 확인할 수 없어 <b>실제 결제 금액과 다를 수 있습니다.</b>
+              정기 구독 개월은 총 구독 개월에서 선물받은 구독권과 다른 플랫폼 개월을 뺀 값이며, 결제 날짜가 없어
+              <b>누적으로만</b> 보여 줍니다.<br />
+              <b>선물한 구독권</b>은 티어별 금액이 정확합니다.
+            </p>
+            <div class="ss-rank" data-rank="giftSent"></div>
+          </section>
+
+          <section class="ss-group" id="ssSecRecv" aria-labelledby="ssRecvTitle">
+            <h2 class="ss-group-title" id="ssRecvTitle">구독권으로 받은 금액 <small data-period-label></small></h2>
+            <div class="ss-grid">
+              <div class="crc-stat" data-card="giftRecv">
+                <span class="crc-stat-label">선물받은 구독권</span>
+                <strong class="crc-stat-value" data-slot="gr.n"></strong>
+                <span class="crc-stat-sub" data-slot="gr.tiers"></span>
+              </div>
+              <div class="crc-stat" data-card="giftRecv">
+                <span class="crc-stat-label">구독권으로 받은 금액</span>
+                <strong class="crc-stat-value" data-slot="gr.c"></strong>
+                <span class="crc-stat-sub">티어별 PC 가격 기준</span>
+              </div>
+            </div>
+            <div class="ss-rank" data-rank="giftRecv"></div>
+          </section>
+        </div>
+
+        <!-- 기간 표 보기 -->
+        <div id="ssTables" class="ss-group" hidden>
+          <h2 class="ss-group-title">기간 표</h2>
+          <div class="ss-table-wrap"><table class="ss-table" data-table="don"></table></div>
+          <div class="ss-table-wrap"><table class="ss-table" data-table="spend"></table></div>
+          <div class="ss-table-wrap"><table class="ss-table" data-table="recv"></table></div>
+          <p class="ss-info">
+            <b>정기 구독</b>은 지금(또는 마지막으로) 구독한 티어의 PC 가격으로 계산해 <b>실제 결제 금액과 다를 수 있고</b>,
+            결제 날짜가 없어 누적 칸에만 넣습니다. <b>구독권 선물</b>은 티어별 금액이 정확합니다.
+            확정 전 파티 후원은 <span class="ss-pending">대기</span>로 표시합니다.
+          </p>
+        </div>
+
+        <section class="ss-group" id="ssSecSubs" aria-labelledby="ssSubTitle">
+          <h2 class="ss-group-title" id="ssSubTitle">채널별 구독 <small>누적</small></h2>
+          <p class="ss-info" id="ssSubError" hidden>구독 정보를 불러오지 못했습니다. 치지직에 로그인되어 있는지 확인한 뒤 새로고침해 주세요.</p>
+          <div class="ss-ch-list" id="ssSubChannels"></div>
+          <p class="crc-empty" id="ssSubEmpty" hidden>구독했던 채널이 없습니다.</p>
+        </section>
+      </div>
+    </main>
+
+    <div class="lps-fabs" aria-label="페이지 이동">
+      <button type="button" class="lps-fab lps-fab-top" id="ssFabTop" aria-label="맨 위로" title="맨 위로" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
+      </button>
+    </div>
+
+    <!-- 카드를 누르면 그 값에 든 채널 목록 -->
+    <div class="ss-modal" id="ssModal" hidden>
+      <div class="ss-modal-panel" role="dialog" aria-modal="true" aria-labelledby="ssModalTitle">
+        <div class="ss-modal-head">
+          <div>
+            <strong id="ssModalTitle"></strong>
+            <small id="ssModalSub"></small>
+          </div>
+          <div class="ss-modal-actions">
+          <button type="button" class="ss-button ss-bar-button" id="ssRevealAllModal" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></svg>
+            <span>모두 보기</span>
+          </button>
+          <button type="button" class="ss-button ss-icon-only" id="ssModalClose" aria-label="닫기" title="닫기">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+          </div>
+        </div>
+        <ol class="ss-modal-list" id="ssModalList"></ol>
+      </div>
+    </div>
+    <script src="src/supportStats.js"></script>
+  </body>
+</html>

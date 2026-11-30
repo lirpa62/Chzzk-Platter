@@ -13438,6 +13438,10 @@
   $("crcArchive")?.addEventListener("click", () => {
     window.open(chrome.runtime.getURL("chatArchive.html"), "_blank", "noopener");
   });
+  // 후원·구독 통계(금액을 가려 보여 주는 별도 화면)를 새 탭으로 연다.
+  $("crcOpenSupportStats")?.addEventListener("click", () => {
+    window.open(chrome.runtime.getURL("supportStats.html"), "_blank", "noopener");
+  });
   $("crcRefresh")?.addEventListener("click", (e) => {
     // 이름 조회 실패는 캐시하지 않으므로(resolveChannelInfo) 따로 비울 것이 없다.
     // 이모티콘 팩 조회는 다시 시도한다(한 번 실패하면 그대로 남는다).
