@@ -671,6 +671,17 @@
     // '새 채팅 없음'에 머물렀다 → '배지 채팅 N ▴'(모은 개수·접기)로 보인다. 접힌 동안은 지금처럼 새 채팅 + ▾.
     let panel = "";
     let total = 0;
+    // 패널로 붙어 있으면 브라우저 기본 툴팁(title) 대신 커스텀 말풍선(data-cheese-tip, createHeadTooltip)으로.
+    // 팝업일 때는 지금처럼 title.
+    function setTip(text) {
+      if (panel) {
+        trigger.removeAttribute?.("title");
+        trigger.setAttribute("data-cheese-tip", text);
+      } else {
+        trigger.removeAttribute?.("data-cheese-tip");
+        trigger.title = text;
+      }
+    }
     let chevron = null; // 패널로 붙을 때 처음 만든다
     let chevronPath = null;
     function ensureChevron() {
@@ -736,7 +747,7 @@
         count.hidden = total <= 0;
         const text = `배지 채팅 ${total}개 · 패널 접기`;
         trigger.setAttribute("aria-label", text);
-        trigger.title = text;
+        setTip(text);
         onPaint?.();
         return;
       }
@@ -772,7 +783,7 @@
       let text = "새 채팅 없음";
       if (compact) {
         shown = unseen;
-        if (unseen) text = `읽지 않은 배지 채팅 ${unseen}개, 모아보기 열기`;
+        if (unseen) text = panel ? `읽지 않은 배지 채팅 ${unseen}개` : `읽지 않은 배지 채팅 ${unseen}개, 모아보기 열기`;
       } else if (actor) {
         shown = actor.count;
         ROLE_ORDER.filter(
@@ -800,7 +811,7 @@
       count.hidden = shown <= 0;
       if (panel === "closed") text += " · 패널 펼치기";
       trigger.setAttribute("aria-label", text);
-      trigger.title = text;
+      setTip(text);
       onPaint?.();
     }
 
@@ -1601,14 +1612,17 @@
   // 머리줄 아이콘 말풍선. 브라우저 기본 title 말풍선은 늦게 뜨고 모양도 달라서, 치지직 버튼 말풍선
   // (어두운 바탕·12px·반지름 6px)과 같은 모양으로 아이콘 위에 띄운다. 위에 자리가 없으면 아래로.
   // title 은 data-cheese-tip 으로 옮겨 기본 말풍선이 겹치지 않게 한다(버튼 이름은 aria-label 이 맡는다).
-  function createHeadTooltip({ win, doc, head, classPrefix: p, delay = 120 }) {
+  // 옵션(알림 버튼처럼 머리줄이 아닌 곳에 쓸 때):
+  // - attrOnly: data-cheese-tip 이 있는 것만(title·aria-label 로는 띄우지 않고 title 을 옮기지도 않는다)
+  // - showExpanded: 펼쳐진(aria-expanded=true) 버튼에도 띄운다(패널 알림 버튼의 '패널 접기')
+  function createHeadTooltip({ win, doc, head, classPrefix: p, delay = 120, attrOnly = false, showExpanded = false }) {
     if (!win || !doc || !head) return { hide() {}, dispose() {} };
     const TEXT_ATTR = "data-cheese-tip";
     let tip = null;
     let current = null;
     let timer = 0;
     const moveTitle = (el) => {
-      if (!el?.hasAttribute?.("title")) return;
+      if (attrOnly || !el?.hasAttribute?.("title")) return;
       el.setAttribute(TEXT_ATTR, el.getAttribute("title"));
       el.removeAttribute("title");
     };
@@ -1626,7 +1640,7 @@
       })
       : null;
     titleObserver?.observe(head, { subtree: true, childList: true, attributes: true, attributeFilter: ["title"] });
-    const textOf = (el) => (el.getAttribute(TEXT_ATTR) || el.getAttribute("aria-label") || "").trim();
+    const textOf = (el) => (el.getAttribute(TEXT_ATTR) || (attrOnly ? "" : el.getAttribute("aria-label")) || "").trim();
     const targetOf = (node) => {
       const el = node?.closest?.("button");
       if (!el || !head.contains(el) || el.closest(`.${p}-dock-menu`)) return null;
@@ -1656,7 +1670,7 @@
     const show = (el) => {
       timer = 0;
       const text = textOf(el);
-      if (!text || el.getAttribute("aria-expanded") === "true") return hide();
+      if (!text || (!showExpanded && el.getAttribute("aria-expanded") === "true")) return hide();
       current = el;
       if (!tip) {
         tip = doc.createElement("div");
@@ -2232,8 +2246,9 @@
       // 머리줄 아이콘 말풍선(createHeadTooltip): 치지직 버튼 말풍선과 같은 바탕·크기.
       `.${p}-tip { animation:${p}-tip-in .12s ease-out; background:#2e3033; border-radius:6px;` +
       `box-shadow:0 2px 8px rgba(0,0,0,.24); box-sizing:border-box; color:#fff; font-size:12px; font-weight:500;` +
-      `left:0; letter-spacing:0; line-height:16px; max-width:min(260px,calc(100vw - 8px)); overflow:hidden; padding:5px 8px;` +
-      `pointer-events:none; position:fixed; text-overflow:ellipsis; top:0; white-space:nowrap; z-index:2147483000;}` +
+      // 길면 말줄임 대신 줄을 바꾼다(다시보기 알림 버튼 '읽지 않은 배지 채팅 N개 · 패널 펼치기'가 잘렸다).
+      `left:0; letter-spacing:0; line-height:16px; max-width:min(260px,calc(100vw - 8px)); overflow-wrap:anywhere; padding:5px 8px;` +
+      `pointer-events:none; position:fixed; text-wrap:balance; top:0; white-space:normal; width:max-content; z-index:2147483000;}` +
       `@keyframes ${p}-tip-in { from { opacity:0; transform:translateY(2px);} to { opacity:1; transform:none;}}` +
       `.${p}-tip.is-below { animation-name:${p}-tip-in-below;}` +
       `@keyframes ${p}-tip-in-below { from { opacity:0; transform:translateY(-2px);} to { opacity:1; transform:none;}}` +
@@ -2522,6 +2537,7 @@
     let dockTools = null;
     let headFitter = null;
     let headTooltip = null;
+    let pillTooltip = null;
     let viewModeToggle = null;
     let detachButton = null;
     let toast = null;
@@ -3615,6 +3631,8 @@
       headFitter?.dispose();
       headFitter = null;
       headTooltip?.dispose();
+      pillTooltip?.dispose();
+      pillTooltip = null;
       headTooltip = null;
       dock?.dispose();
       dock = null;
@@ -3947,6 +3965,10 @@
         count: popoverCount,
         classPrefix: "cheese-mv-badge-chat",
         onPaint: () => fitPillToHeading(),
+      });
+      // 패널로 붙어 있을 때 알림 버튼 말풍선(패널 머리줄 아이콘과 같은 모양). 팝업일 때는 기본 툴팁 그대로.
+      pillTooltip = createHeadTooltip({
+        win, doc: document, head: popoverAnchor, classPrefix: "cheese-mv-badge-chat", attrOnly: true, showExpanded: true,
       });
       popoverMotion = createPopoverMotion(popover);
       popoverTrigger.addEventListener("click", (event) => {

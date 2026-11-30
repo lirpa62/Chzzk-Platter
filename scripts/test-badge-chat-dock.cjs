@@ -309,6 +309,17 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     let pillNow = await pillState();
     ok(pillNow.name === "배지 채팅" && pillNow.count === "5" && pillNow.chevron === "up" && pillNow.open && /패널 접기/.test(pillNow.label),
       `펼친 패널: 알림 버튼은 '배지 채팅 5 ▴' ${JSON.stringify(pillNow)}`);
+    // 패널일 때 알림 버튼 툴팁은 커스텀 말풍선(브라우저 title 아님). 마우스를 올리면 뜬다.
+    {
+      const at = await ev(`(() => { const r = document.querySelector(".cheese-mv-badge-chat-trigger").getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; })()`);
+      await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: at.x, y: at.y }, sessionId);
+      await sleep(350);
+      const tipNow = await ev(`(() => { const t = document.querySelector(".cheese-mv-badge-chat-trigger"); const tip = document.querySelector(".cheese-mv-badge-chat-tip");
+        return { title: t.getAttribute("title"), attr: t.getAttribute("data-cheese-tip"), tip: tip?.isConnected ? tip.textContent : null }; })()`);
+      ok(tipNow.title === null && tipNow.tip === "배지 채팅 5개 · 패널 접기", `패널: 알림 버튼에 커스텀 말풍선 ${JSON.stringify(tipNow)}`);
+      await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 5, y: 880 }, sessionId);
+      await sleep(200);
+    }
     await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
     await sleep(400);
     pillNow = await pillState();
@@ -400,6 +411,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     saved = await ev(`window.__store.cheeseBadgeChatPanel`);
     ok(!s.docked && s.hidden && s.kids === "h,container_list,area_input" && saved.docked === false && saved.position === "bottom",
       `패널 닫기는 팝업으로 되돌리고 위치는 기억한다 ${JSON.stringify(saved)}`);
+    ok(await ev(`(() => { const t = document.querySelector(".cheese-mv-badge-chat-trigger"); return Boolean(t.getAttribute("title")) && !t.hasAttribute("data-cheese-tip"); })()`),
+      "팝업일 때는 알림 버튼 툴팁이 지금처럼 기본(title)");
 
     // 다른 탭에서 보기 위치(팝업·위·아래)를 바꾸면 이 탭도 따라간다(높이·접힘은 탭마다 따로).
     await ev(`window.__otherTab({ cheeseBadgeChatPanel: { docked: true, position: "top", height: 300, collapsed: false } }); true`);

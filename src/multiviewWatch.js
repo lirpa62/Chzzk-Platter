@@ -569,6 +569,11 @@
       classPrefix: "mv-badge-chat",
     })
     : null;
+  // 패널로 붙어 있을 때 알림 버튼 말풍선(커스텀, 본 페이지 모아보기와 같다).
+  globalThis.CheeseMultiviewBadgeChat?.createHeadTooltip?.({
+    win: window, doc: document, head: vodBadgeChatTrigger?.parentElement, classPrefix: "mv-badge-chat",
+    attrOnly: true, showExpanded: true,
+  });
   const vodBadgeChatMotion = vodBadgeChatPopover && globalThis.CheeseMultiviewBadgeChat
     ? globalThis.CheeseMultiviewBadgeChat.createPopoverMotion(vodBadgeChatPopover)
     : null;
