@@ -3691,9 +3691,42 @@
     }
     // 닉네임은 이만큼(약 세 글자) 보이는 동안은 말줄임(…)으로 버티고, 그보다 좁아지면 간단히 표시로 바꾼다.
     const PILL_NAME_MIN_PX = 30;
+    // 다시보기: 알림 버튼 자리가 모자라면(기본 폭 353px 에서 109px — 제목 '라이브 채팅 다시보기' 131px) 먼저 치지직 제목을
+    // '채팅 다시보기'로 줄여 자리를 만든다. 그래도 모자라면 닉네임 말줄임 → 간단히 표시. 넉넉해지면 원래 제목으로.
+    // ⚠ 예전에는 기본 폭에서도 새 채팅이 오면 곧장 간단히 표시가 됐다.
+    const VOD_TITLE_FULL = "라이브 채팅 다시보기";
+    const VOD_TITLE_SHORT = "채팅 다시보기";
+    let vodTitleSaved = 0; // 줄여서 얻은 폭(px)
+    function vodTitleNode() {
+      if (!IS_VOD || !popoverHeading) return null;
+      for (const node of popoverHeading.childNodes) {
+        if (node.nodeType === 3 && /채팅 다시보기/.test(node.nodeValue)) return node;
+      }
+      return null;
+    }
+    function setVodTitleShort(short) {
+      const node = vodTitleNode();
+      if (!node) return false;
+      const now = node.nodeValue.trim();
+      if (short && now === VOD_TITLE_FULL) {
+        const before = popoverHeading.getBoundingClientRect().width;
+        node.nodeValue = VOD_TITLE_SHORT;
+        vodTitleSaved = Math.max(0, before - popoverHeading.getBoundingClientRect().width);
+        popoverHeading.setAttribute("title", VOD_TITLE_FULL);
+        return true;
+      }
+      if (!short && now === VOD_TITLE_SHORT) {
+        node.nodeValue = VOD_TITLE_FULL;
+        vodTitleSaved = 0;
+        popoverHeading.removeAttribute("title");
+        return true;
+      }
+      return false;
+    }
     function fitPillToHeading() {
       if (!popoverTrigger || !popoverHeading || !popoverAnchor || fittingPill) return;
       fittingPill = true;
+      let again = false;
       try {
         const room = Math.floor(pillRoom());
         if (!Number.isFinite(room)) return;
@@ -3702,6 +3735,8 @@
           if (room >= pillNeedWidth) {
             pillCompactForced = false;
             updatePopoverCount();
+          } else if (!badgeSettings.compactPill && setVodTitleShort(true)) {
+            again = true; // 제목을 줄여 넓어진 자리로 다시 잰다
           }
           return;
         }
@@ -3712,6 +3747,16 @@
         const empty = popoverTrigger.classList.contains("is-empty");
         const nameKeep = name ? (empty ? name.scrollWidth : Math.min(name.scrollWidth, PILL_NAME_MIN_PX)) : 0;
         const squeezed = name ? name.clientWidth + 1 < nameKeep : cut(label);
+        // 다시보기: 닉네임이 조금이라도 잘리면 먼저 제목을 줄인다. 넉넉하면 원래 제목으로.
+        if (!badgeSettings.compactPill && (room < 56 || squeezed || cut(name)) && setVodTitleShort(true)) {
+          again = true;
+          return;
+        }
+        if (vodTitleSaved && !cut(name) && room - vodTitleSaved >= popoverTrigger.getBoundingClientRect().width + 2 &&
+            setVodTitleShort(false)) {
+          again = true;
+          return;
+        }
         if (!badgeSettings.compactPill && (room < 56 || squeezed)) {
           const labelNeed = name ? label.clientWidth - name.clientWidth + nameKeep : label.scrollWidth;
           pillNeedWidth = Math.ceil(popoverTrigger.getBoundingClientRect().width - label.clientWidth + labelNeed + 2);
@@ -3722,6 +3767,8 @@
         // 버튼이 막 떨어진 순간 등은 다음 그리기 때 맞춘다.
       } finally {
         fittingPill = false;
+        // 제목을 줄이거나 되돌렸으면 바뀐 자리로 한 번 더 잰다(방향마다 한 번뿐이라 끝난다).
+        if (again) fitPillToHeading();
       }
     }
     win.addEventListener("resize", fitPillToHeading);

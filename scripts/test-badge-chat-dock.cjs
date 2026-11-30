@@ -591,6 +591,22 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     ahead = await aheadState();
     ok(JSON.stringify(ahead.items) === JSON.stringify(["100초 공지", "200초 공지"]) && ahead.divider === "",
       `다시 지나가면 또렷해지고 '지금 위치' 선이 사라진다 ${JSON.stringify(ahead)}`);
+    // 다시보기 머리줄: 알림 버튼 자리가 모자라 닉네임이 잘리면 먼저 치지직 제목을 '채팅 다시보기'로 줄이고, 넓어지면 되돌린다.
+    await ev(`(() => { addRow(${vodList}, "지어낸매니저닉", "제목 줄이기 시험", "manager"); ${vodList}.firstChild.nextSibling.setAttribute("data-cheese-chat-play-ms", "206000"); return true; })()`);
+    await setTime(207);
+    await sleep(300);
+    const vodHead = () => ev(`(() => { const t = document.querySelector(".cheese-mv-badge-chat-trigger"); return { title: document.querySelector("#vod-aside h2").textContent,
+      compact: t.classList.contains("is-compact"), name: t.querySelector(".cheese-mv-badge-chat-name")?.textContent || "" }; })()`);
+    await ev(`document.querySelector("#vod-aside").style.width = "250px"; true`);
+    await sleep(400);
+    let vh = await vodHead();
+    ok(vh.title === "채팅 다시보기" && !vh.compact && vh.name === "지어낸매니저닉", `좁으면 제목을 줄여 알림 버튼 자리를 만든다 ${JSON.stringify(vh)}`);
+    await ev(`document.querySelector("#vod-aside").style.width = "520px"; true`);
+    await sleep(400);
+    vh = await vodHead();
+    ok(vh.title === "라이브 채팅 다시보기" && !vh.compact, `넓어지면 원래 제목으로 ${JSON.stringify(vh)}`);
+    await ev(`document.querySelector("#vod-aside").style.width = ""; true`);
+    await sleep(200);
     // 다시보기 채팅 시간(실제 시각)과 재생 시점 표식은 어느 쪽이 먼저 붙을지 모른다. 어느 순서든 채팅창 시간을 쓴다.
     const vodMsg = (text) => `[...${vodList}.querySelectorAll("._chatting_message_x")].find((m) => m.textContent.includes("${text}"))`;
     const stampTime = (text, clock) => ev(`(() => { const t = document.createElement("span"); t.className = "cheese-chat-time"; t.textContent = "${clock}"; ${vodMsg(text)}.prepend(t); return true; })()`);
