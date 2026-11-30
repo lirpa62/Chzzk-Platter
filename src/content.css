@@ -8921,6 +8921,46 @@ html.theme_dark #cheese-follow-preview .cheese-follow-preview-meta.is-placeholde
   height: 16px;
 }
 
+/* 파티 아이콘(목록 .cheese-cf-party-icon 과 같은 초록 원 위 흰 아이콘, 기념일 자리). */
+#cheese-follow-preview .cheese-follow-preview-meta-party {
+  background-color: var(
+    --sem-color-content-brand-weaker,
+    var(--cheese-platter-content-brand-weaker, #32bb81)
+  );
+  border-radius: 50%;
+  bottom: -1px;
+  box-shadow: rgba(0, 0, 0, 0.2) 0 0 5px;
+  box-sizing: content-box;
+  color: #fff;
+  height: 12px;
+  padding: 2px;
+  position: absolute;
+  right: -3px;
+  width: 12px;
+  z-index: 1;
+}
+
+/* 파티 참여자 '+N'(목록 .cheese-cf-participant 와 같은 옅은 상자 위 초록 글자). */
+#cheese-follow-preview .cheese-follow-preview-meta-participant {
+  background-color: var(
+    --sem-color-surface-neutral-alpha-weaker,
+    rgba(128, 128, 128, 0.14)
+  );
+  border-radius: 4px;
+  color: var(
+    --sem-color-content-brand-base,
+    var(--cheese-platter-content-brand-base, #168f5c)
+  );
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 14px;
+  margin-left: 4px;
+  padding: 0 3px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
 #cheese-follow-preview .cheese-follow-preview-meta-profile img {
   width: 100%;
   height: 100%;

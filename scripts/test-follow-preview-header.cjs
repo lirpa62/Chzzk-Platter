@@ -109,6 +109,7 @@ async function headerChecks() {
       var CheeseVerifiedMark = { kind: (m) => m.verified ? "partner" : "" };
       function startFollowPreviewElapsedTimer() {}
       function followPreviewAnniversaryHtml() { return ""; }
+      function followPreviewPartyHtml() { return { icon: "", count: "" }; }
       ${code}
       const el = document.getElementById('cheese-follow-preview');
       const head = () => Math.round(el.querySelector('.cheese-follow-preview-header').getBoundingClientRect().height * 10) / 10;
@@ -136,6 +137,77 @@ async function headerChecks() {
         ok(r.cleared && r.lastMetaReal, `${label}: 정보가 오면 자리 표시를 거두고 실제 정보만 기억한다`);
       }
     }
+
+    // 파티: 목록 프로필에 파티 아이콘·'+N'이 있으면 미리보기에도(예전에는 기념일만 옮겨 와 빠졌다).
+    const partyCode = [code, fnSrc("customFollowPartyIcon"), fnSrc("followPreviewParty"), fnSrc("followPreviewPartyHtml")].join("\n");
+    const party = (card, source) => evaluate(`(() => {
+      document.documentElement.className = "theme_dark";
+      document.body.innerHTML = '<div id="cheese-follow-preview" class="${card ? "cheese-fp-card-layout" : ""}" style="position:fixed;left:20px;top:20px;width:595px">' +
+        '<div class="cheese-follow-preview-header"><div class="cheese-follow-preview-meta"></div><button class="cheese-follow-preview-pin"></button></div>' +
+        '<div class="cheese-follow-preview-body"><div class="cheese-follow-preview-live-badge"><i></i><b></b></div></div></div>' +
+        '<ul><li id="native-row"><a href="/live/ch2"><div><svg class="_icon_party_x"></svg></div><span>이름</span></a><a href="/party-lives/202"><span class="blind">파티 참여자</span>+3</a></li></ul>';
+      var followPreviewCardLayout = ${card}; var followPreviewAlwaysViewers = false; var followPreviewAlwaysElapsed = false;
+      var CheeseVerifiedMark = { kind: () => "" };
+      var customFollowPartySeq = 0;
+      var customFollowItems = [{ channelId: "ch1", party: { partyNo: 101, others: 2 } }];
+      var headerFollowLiveItems = [];
+      var followPreviewState = ${JSON.stringify(source)};
+      followPreviewState.anchor = followPreviewState.anchorId ? document.getElementById(followPreviewState.anchorId) : null;
+      function startFollowPreviewElapsedTimer() {}
+      function followPreviewAnniversaryHtml() { return '<svg class="cheese-follow-preview-meta-anniversary"></svg>'; }
+      function customFollowAnniversaryIcon() { return ""; }
+      ${partyCode}
+      const el = document.getElementById('cheese-follow-preview');
+      renderFollowPreviewMeta(el, { title: '파티 방송', channelName: '파티채널', category: '토크', viewers: '10', openAt: Date.now() - 60e3,
+        channelImageUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' });
+      const profile = el.querySelector('.cheese-follow-preview-meta-profile');
+      const icon = profile.querySelector('.cheese-follow-preview-meta-party');
+      const p = profile.getBoundingClientRect(); const i = icon?.getBoundingClientRect();
+      const count = el.querySelector('.cheese-follow-preview-meta-participant');
+      return { icon: Boolean(icon), anniversary: Boolean(profile.querySelector('.cheese-follow-preview-meta-anniversary')),
+        corner: i ? Math.round(i.right - p.right) + "," + Math.round(i.bottom - p.bottom) : null, size: i ? Math.round(i.width) : 0,
+        bg: icon ? getComputedStyle(icon).backgroundColor : "", count: count?.textContent.replace(/파티 참여자|파티 방송 전체보기로 이동/g, "") || "",
+        href: count?.getAttribute('href') || "", afterName: count?.previousElementSibling?.className || "" };
+    })()`);
+    for (const card of [false, true]) {
+      const layout = card ? "카드식" : "기본";
+      const fromList = await party(card, { currentChannelId: "ch1" });
+      ok(fromList.icon && !fromList.anniversary && fromList.corner === "3,1" && fromList.size === 16 && fromList.bg !== "" && fromList.bg !== "rgba(0, 0, 0, 0)" &&
+        fromList.count === "+2" && fromList.href === "/party-lives/101" && /meta-name/.test(fromList.afterName),
+        `${layout}: 전용 팔로잉 파티 → 프로필 오른쪽 아래 파티 아이콘(기념일보다 먼저), 이름 옆 '+2' ${JSON.stringify(fromList)}`);
+      const fromNative = await party(card, { currentChannelId: "ch2", anchorId: "native-row" });
+      ok(fromNative.icon && fromNative.count === "+3" && fromNative.href === "/party-lives/202",
+        `${layout}: 치지직 사이드바 줄의 파티 아이콘·'+3' 링크로도 ${JSON.stringify(fromNative)}`);
+      const none = await party(card, { currentChannelId: "ch9" });
+      ok(!none.icon && none.anniversary && !none.count, `${layout}: 파티가 아니면 지금처럼 기념일 아이콘 ${JSON.stringify(none)}`);
+    }
+
+    // '+N' 을 진짜 마우스로 누르면 링크가 클릭을 받는다. 헤더 끌기(이동)가 preventDefault·포인터 캡처로 가져가
+    // 파티 방송 목록으로 가지 않았다. 헤더 빈 곳을 끌면 지금처럼 창이 움직인다.
+    const at = await evaluate(`(() => {
+      var followPreviewState = { movedPos: null, resizing: false }; function clearFollowPreviewCloseTimer() {}
+      ${fnSrc("bindFollowPreviewMove")}
+      document.body.innerHTML = '<div id="cheese-follow-preview" style="position:fixed;left:20px;top:20px;width:400px;height:200px">' +
+        '<div class="cheese-follow-preview-header" style="height:60px;display:flex;align-items:center;gap:8px">' +
+        '<span class="cheese-follow-preview-meta-name">파티채널</span><a class="cheese-follow-preview-meta-participant" href="/party-lives/101" style="display:inline-block;padding:4px">+2</a></div></div>';
+      const el = document.getElementById('cheese-follow-preview');
+      bindFollowPreviewMove(el);
+      window.__linkClicks = 0;
+      el.querySelector('a').addEventListener('click', (e) => { e.preventDefault(); window.__linkClicks += 1; });
+      const a = el.querySelector('a').getBoundingClientRect();
+      return { x: Math.round(a.left + a.width / 2), y: Math.round(a.top + a.height / 2) };
+    })()`);
+    const press = async (x, y, toX = x, toY = y) => {
+      await call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
+      await call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 }, sessionId);
+      if (toX !== x || toY !== y) await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: toX, y: toY, button: "left", buttons: 1 }, sessionId);
+      await call("Input.dispatchMouseEvent", { type: "mouseReleased", x: toX, y: toY, button: "left", clickCount: 1 }, sessionId);
+    };
+    await press(at.x, at.y);
+    const linkClicks = await evaluate("window.__linkClicks");
+    await press(350, 50, 390, 90);
+    const moved = await evaluate("document.getElementById('cheese-follow-preview').style.left");
+    ok(linkClicks === 1 && moved === "60px", `미리보기 '+N' 을 누르면 링크가 클릭을 받고, 헤더 빈 곳을 끌면 창이 움직인다 ${JSON.stringify({ linkClicks, moved })}`);
   } finally {
     const closed = new Promise((r) => browser.once("close", r));
     browser.kill();

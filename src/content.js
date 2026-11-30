@@ -44168,8 +44168,9 @@ html.cheese-sidebar-resizing div#layout-body {
       header.removeEventListener("pointercancel", onUp);
     };
     header.addEventListener("pointerdown", (e) => {
-      // 핀 버튼 클릭은 이동이 아님.
-      if (e.target?.closest?.(".cheese-follow-preview-pin")) return;
+      // 핀 버튼·링크(파티 '+N' → 파티 방송 목록) 클릭은 이동이 아님. 링크까지 이동으로 잡으면 preventDefault 와
+      // 포인터 캡처 때문에 클릭이 헤더로 가서 '+N' 을 눌러도 이동하지 않았다.
+      if (e.target?.closest?.(".cheese-follow-preview-pin, a[href]")) return;
       if (e.button !== undefined && e.button !== 0) return;
       e.preventDefault();
       moving = true;
@@ -44676,6 +44677,35 @@ html.cheese-sidebar-resizing div#layout-body {
     return customFollowAnniversaryIcon("cheese-follow-preview-meta-anniversary") + `<span class="blind">기념일</span>`;
   }
 
+  // 미리보기 파티 정보 { partyNo, others } 또는 null. live-detail 응답에는 파티가 없어서, 목록 줄과 같은 근거를 쓴다:
+  // 우리가 받아 둔 팔로잉 라이브 목록(item.party), 없으면 호버한 치지직 줄의 파티 아이콘·'+N' 참여자 링크.
+  // 예전에는 기념일만 옮겨 와서, 목록 프로필에 파티 아이콘·'+N'이 있어도 미리보기에는 없었다.
+  function followPreviewParty(channelId, anchor) {
+    const item = channelId
+      ? customFollowItems.find((x) => x.channelId === channelId) ||
+        headerFollowLiveItems.find((x) => x.channelId === channelId)
+      : null;
+    if (item?.party?.partyNo) return item.party;
+    const row = anchor?.closest?.("li") || anchor;
+    if (!row?.querySelector?.('svg[class*="_icon_party_"], .cheese-cf-party-icon')) return null;
+    const link = row.querySelector('a[href*="/party-lives/"]');
+    const partyNo = Number(link?.getAttribute("href")?.match(/\/party-lives\/(\d+)/)?.[1]) || 0;
+    const others = Number(link?.textContent?.match(/\+\s*(\d+)/)?.[1]) || 0;
+    return { partyNo, others };
+  }
+  function followPreviewPartyHtml(placeholder) {
+    if (placeholder) return { icon: "", count: "" };
+    const party = followPreviewParty(followPreviewState.currentChannelId, followPreviewState.anchor);
+    if (!party) return { icon: "", count: "" };
+    const icon = customFollowPartyIcon("cheese-follow-preview-meta-party") + `<span class="blind">파티 진행중</span>`;
+    if (!(party.others > 0)) return { icon, count: "" };
+    const label = `<span class="blind">파티 참여자</span>+${party.others}`;
+    const count = party.partyNo
+      ? `<a class="cheese-follow-preview-meta-participant" href="/party-lives/${encodeURIComponent(party.partyNo)}">${label}<span class="blind">파티 방송 전체보기로 이동</span></a>`
+      : `<span class="cheese-follow-preview-meta-participant">${label}</span>`;
+    return { icon, count };
+  }
+
   function renderFollowPreviewMeta(el, meta, { placeholder = false } = {}) {
     const bar = el.querySelector(".cheese-follow-preview-meta");
     if (!bar || !meta) return;
@@ -44684,7 +44714,12 @@ html.cheese-sidebar-resizing div#layout-body {
     // 옵션 변경 시 즉시 재렌더용 보관(자리 막대는 보관하지 않는다).
     if (!placeholder) followPreviewState.lastMeta = meta;
     const elapsed = formatLiveElapsed(meta.openAt);
-    const anniversaryHtml = followPreviewAnniversaryHtml(placeholder);
+    // 파티 아이콘과 기념일 아이콘은 같은 자리(프로필 오른쪽 아래)라 목록처럼 파티를 먼저 보인다.
+    const partyHtml = followPreviewPartyHtml(placeholder);
+    const anniversaryHtml = partyHtml.icon || followPreviewAnniversaryHtml(placeholder);
+    const verifiedHtml = CheeseVerifiedMark.kind(meta)
+      ? `<i class="cheese-follow-preview-meta-verified" data-cheese-mark="${CheeseVerifiedMark.kind(meta)}" aria-hidden="true"></i>`
+      : "";
     const imageUrl = meta.channelImageUrl
       ? `${meta.channelImageUrl}${meta.channelImageUrl.includes("?") ? "&" : "?"}type=f120_120_na`
       : "";
@@ -44711,9 +44746,8 @@ html.cheese-sidebar-resizing div#layout-body {
         anniversaryHtml +
         `</span>` +
         `<span class="cheese-follow-preview-meta-name">${escapeHtml(meta.channelName)}</span>` +
-        (CheeseVerifiedMark.kind(meta)
-          ? `<i class="cheese-follow-preview-meta-verified" data-cheese-mark="${CheeseVerifiedMark.kind(meta)}" aria-hidden="true"></i>`
-          : "") +
+        verifiedHtml +
+        partyHtml.count +
         `<span class="cheese-follow-preview-meta-row-side">` +
         (elapsed
           ? `<span class="cheese-follow-preview-meta-elapsed" data-open-at="${meta.openAt}"><b>${escapeHtml(elapsed)}</b></span>`
@@ -44741,9 +44775,8 @@ html.cheese-sidebar-resizing div#layout-body {
         : "") +
       `<span class="cheese-follow-preview-meta-sub">` +
       `<span class="cheese-follow-preview-meta-name">${escapeHtml(meta.channelName)}</span>` +
-      (CheeseVerifiedMark.kind(meta)
-        ? `<i class="cheese-follow-preview-meta-verified" data-cheese-mark="${CheeseVerifiedMark.kind(meta)}" aria-hidden="true"></i>`
-        : "") +
+      verifiedHtml +
+      partyHtml.count +
       (meta.category
         ? `<span class="cheese-follow-preview-meta-category">${escapeHtml(meta.category)}</span>`
         : "") +
