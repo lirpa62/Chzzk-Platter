@@ -39006,7 +39006,7 @@ html.cheese-sidebar-resizing div#layout-body {
       // 적용하지 못하면, 투명 링크가 플레이어 컨트롤 클릭까지 가로챌 수 있다.
       `<a class="cheese-cf-link ${c(h?.link, "")}" draggable="false" href="${escapeAttribute(href)}" aria-label="${escapeAttribute(item.name)}"></a>` +
       (featureFlags.sbFollowFavEnabled
-        ? `<button type="button" class="cheese-follow-fav${fav ? " is-fav" : ""}" data-fav-id="${escapeAttribute(item.channelId)}" aria-pressed="${fav}" aria-label="${fav ? "즐겨찾기 해제" : "즐겨찾기"}" title="${fav ? "즐겨찾기 해제" : "즐겨찾기"}">${LUCIDE_STAR_ICON}</button>`
+        ? `<button type="button" class="cheese-follow-fav${fav ? " is-fav" : ""}" data-fav-id="${escapeAttribute(item.channelId)}" aria-pressed="${fav}" aria-label="${fav ? "즐겨찾기 해제" : "즐겨찾기"}" data-cf-tip="${fav ? "즐겨찾기 해제" : "즐겨찾기"}">${LUCIDE_STAR_ICON}</button>`
         : "") +
       `</div>` +
       `</li>`
@@ -39292,7 +39292,7 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!customFollowSectionSorting) return "";
     return (
       `<span class="cheese-cf-section-drag" draggable="true" data-cf-section-drag="${escapeAttribute(key)}"` +
-      ` aria-label="${escapeAttribute(label)} 순서 이동" title="드래그하여 목록 순서 변경">` +
+      ` aria-label="${escapeAttribute(label)} 순서 이동" data-cf-tip="드래그하여 목록 순서 변경">` +
       customFollowLucideIcon("grip-vertical", 15) +
       `</span>`
     );
@@ -39323,7 +39323,7 @@ html.cheese-sidebar-resizing div#layout-body {
           )
           .join("");
         const orderKey = String(group.key || "");
-        const dragHandle = `<span class="cheese-cf-group-drag-handle" draggable="true" data-cf-sidebar-group-drag="${escapeAttribute(orderKey)}" aria-label="${escapeAttribute(group.name)} 그룹 순서 이동" title="드래그하여 그룹 순서 변경">${customFollowLucideIcon("grip-vertical", 15)}</span>`;
+        const dragHandle = `<span class="cheese-cf-group-drag-handle" draggable="true" data-cf-sidebar-group-drag="${escapeAttribute(orderKey)}" aria-label="${escapeAttribute(group.name)} 그룹 순서 이동" data-cf-tip="드래그하여 그룹 순서 변경">${customFollowLucideIcon("grip-vertical", 15)}</span>`;
         const editLabel = group.automatic
           ? "커스텀 그룹으로 저장"
           : "그룹 수정";
@@ -39333,7 +39333,7 @@ html.cheese-sidebar-resizing div#layout-body {
           : "오프라인 채널 숨기기";
         const offlineAction = group.offlineOnly
           ? ""
-          : `<button type="button" data-cf-group-offline="${escapeAttribute(group.key)}" aria-pressed="${String(group.offlineHidden)}" aria-label="${offlineLabel}" title="${offlineLabel}">${customFollowLucideIcon(group.offlineHidden ? "eye-off" : "eye", 15)}</button>`;
+          : `<button type="button" data-cf-group-offline="${escapeAttribute(group.key)}" aria-pressed="${String(group.offlineHidden)}" aria-label="${offlineLabel}" data-cf-tip="${offlineLabel}">${customFollowLucideIcon(group.offlineHidden ? "eye-off" : "eye", 15)}</button>`;
         // 채널 순서 편집(커스텀 그룹만). 자동 그룹은 구성원이 그때그때 바뀌어
         // 직접 정한 순서를 유지할 수 없다.
         const sortingNow = customFollowGroupSortKey === group.key;
@@ -39344,7 +39344,7 @@ html.cheese-sidebar-resizing div#layout-body {
             : "채널 순서 편집";
         const sortAction = group.automatic
           ? ""
-          : `<button type="button" data-cf-group-sort="${escapeAttribute(group.key)}" aria-pressed="${String(sortingNow)}" aria-label="${sortLabel}" title="${sortLabel}">${customFollowLucideIcon(sortingNow ? "check" : "arrow-up-down", 15)}</button>`;
+          : `<button type="button" data-cf-group-sort="${escapeAttribute(group.key)}" aria-pressed="${String(sortingNow)}" aria-label="${sortLabel}" data-cf-tip="${sortLabel}">${customFollowLucideIcon(sortingNow ? "check" : "arrow-up-down", 15)}</button>`;
         const compactSortAction = group.automatic
           ? ""
           : `<button type="button" role="menuitem" data-cf-group-sort="${escapeAttribute(group.key)}" aria-pressed="${String(sortingNow)}">${customFollowLucideIcon(sortingNow ? "check" : "arrow-up-down", 15)}<span>${sortLabel}</span></button>`;
@@ -39352,7 +39352,7 @@ html.cheese-sidebar-resizing div#layout-body {
         const resetLabel = "채널 순서 초기화";
         const canResetOrder = !group.automatic && group.manualOrder;
         const resetAction = canResetOrder
-          ? `<button type="button" data-cf-group-order-reset="${escapeAttribute(group.key)}" aria-haspopup="dialog" aria-expanded="false" aria-label="${resetLabel}" title="${resetLabel}">${customFollowLucideIcon("rotate-ccw", 14)}</button>`
+          ? `<button type="button" data-cf-group-order-reset="${escapeAttribute(group.key)}" aria-haspopup="dialog" aria-expanded="false" aria-label="${resetLabel}" data-cf-tip="${resetLabel}">${customFollowLucideIcon("rotate-ccw", 14)}</button>`
           : "";
         const compactResetAction = canResetOrder
           ? `<button type="button" role="menuitem" data-cf-group-order-reset="${escapeAttribute(group.key)}" aria-haspopup="dialog" aria-expanded="false">${customFollowLucideIcon("rotate-ccw", 14)}<span>${resetLabel}</span></button>`
@@ -39378,14 +39378,14 @@ html.cheese-sidebar-resizing div#layout-body {
               offlineAction +
               sortAction +
               resetAction +
-              `<button type="button" data-cf-group-edit="${escapeAttribute(group.key)}" aria-label="${editLabel}" title="${editLabel}">${customFollowLucideIcon("pencil", 14)}</button>` +
-              `<button type="button" data-cf-group-delete="${escapeAttribute(group.key)}" aria-haspopup="dialog" aria-expanded="false" aria-label="${deleteLabel}" title="${deleteLabel}">${customFollowLucideIcon("trash-2", 14)}</button>` +
+              `<button type="button" data-cf-group-edit="${escapeAttribute(group.key)}" aria-label="${editLabel}" data-cf-tip="${editLabel}">${customFollowLucideIcon("pencil", 14)}</button>` +
+              `<button type="button" data-cf-group-delete="${escapeAttribute(group.key)}" aria-haspopup="dialog" aria-expanded="false" aria-label="${deleteLabel}" data-cf-tip="${deleteLabel}">${customFollowLucideIcon("trash-2", 14)}</button>` +
               `</div>`;
         return (
           `<section class="cheese-cf-group${collapsed ? " is-collapsed" : ""}${compactHeader ? " is-compact-header" : ""}${sortingNow ? " is-sorting" : ""}" data-cf-group-key="${escapeAttribute(group.key)}" data-cf-group-order-key="${escapeAttribute(orderKey)}" style="--cheese-cf-group-color:${escapeAttribute(color)}">` +
           `<div class="cheese-cf-group-header">` +
           dragHandle +
-          `<button type="button" class="cheese-cf-group-toggle" data-cf-group-toggle="${escapeAttribute(group.key)}" aria-expanded="${String(!collapsed)}" title="${escapeAttribute(group.name)}">` +
+          `<button type="button" class="cheese-cf-group-toggle" data-cf-group-toggle="${escapeAttribute(group.key)}" aria-expanded="${String(!collapsed)}" data-cf-tip="${escapeAttribute(group.name)}">` +
           `<span class="cheese-cf-group-symbol" aria-hidden="true">${customFollowLucideIcon(group.icon, 16)}</span>` +
           `<span class="cheese-cf-group-name">${escapeHtml(group.name)}</span>` +
           `<span class="cheese-cf-group-count">${group.items.length}</span>` +
@@ -39427,7 +39427,7 @@ html.cheese-sidebar-resizing div#layout-body {
       customFollowLucideIcon("chevron-down", 17, "cheese-cf-groups-chevron") +
       `<span>그룹</span><small>${shownCount}/${groups.length}</small>` +
       `</button>` +
-      `<button type="button" data-cf-group-manage aria-label="그룹 관리" title="그룹 관리">${customFollowLucideIcon("settings-2", 16)}</button>` +
+      `<button type="button" data-cf-group-manage aria-label="그룹 관리" data-cf-tip="그룹 관리">${customFollowLucideIcon("settings-2", 16)}</button>` +
       `</div>` +
       customFollowMoreBars(moreHtml).top +
       `<div class="cheese-cf-group-body">${sectionsHtml}</div>` +
@@ -39813,7 +39813,7 @@ html.cheese-sidebar-resizing div#layout-body {
           `<span class="cheese-cf-group-modal-picked-num">${index + 1}</span>` +
           `<span class="cheese-cf-group-modal-profile${item.live ? " is-live" : ""}">${image}</span>` +
           customFollowGroupModalNameHtml(item, "cheese-cf-group-modal-picked-name") +
-          `<button type="button" data-cf-modal-picked-remove="${escapeAttribute(item.channelId)}" aria-label="${escapeAttribute(item.name)} 빼기" title="빼기">${customFollowLucideIcon("x", 13)}</button>` +
+          `<button type="button" data-cf-modal-picked-remove="${escapeAttribute(item.channelId)}" aria-label="${escapeAttribute(item.name)} 빼기" data-cf-tip="빼기">${customFollowLucideIcon("x", 13)}</button>` +
           `</li>`
         );
       })
@@ -39906,7 +39906,7 @@ html.cheese-sidebar-resizing div#layout-body {
         return (
           `<span class="cheese-cf-group-modal-custom-icon">` +
           `<button type="button" class="cheese-cf-group-modal-custom-icon-select${active ? " is-active" : ""}" data-cf-modal-icon="${escapeAttribute(icon)}" aria-pressed="${String(active)}" aria-label="사용자 아이콘 ${index + 1} 선택">${customFollowLucideIcon(icon, 18)}</button>` +
-          `<button type="button" class="cheese-cf-group-modal-custom-icon-delete" data-cf-modal-icon-delete="${escapeAttribute(item.id)}" aria-label="사용자 아이콘 ${index + 1} 삭제" title="아이콘 삭제">${customFollowLucideIcon("x", 12)}</button>` +
+          `<button type="button" class="cheese-cf-group-modal-custom-icon-delete" data-cf-modal-icon-delete="${escapeAttribute(item.id)}" aria-label="사용자 아이콘 ${index + 1} 삭제" data-cf-tip="아이콘 삭제">${customFollowLucideIcon("x", 12)}</button>` +
           `</span>`
         );
       })
@@ -39925,7 +39925,7 @@ html.cheese-sidebar-resizing div#layout-body {
       <div class="cheese-cf-group-modal-custom-icon-add">
         <textarea data-cf-modal-svg-input rows="2" maxlength="12000" placeholder="<svg viewBox=&quot;0 0 24 24&quot;>...</svg>" aria-label="추가할 SVG 코드"${atLimit ? " disabled" : ""}>${escapeHtml(state.svgDraft || "")}</textarea>
         <button type="button" data-cf-modal-svg-add${atLimit ? " disabled" : ""}>추가</button>
-        <button type="button" class="cheese-cf-group-modal-image-button" data-cf-modal-image-add${atLimit ? " disabled" : ""} aria-label="이미지로 아이콘 추가" title="이미지로 아이콘 추가 (PNG·JPG·WebP)">${customFollowLucideIcon("image", 16)}</button>
+        <button type="button" class="cheese-cf-group-modal-image-button" data-cf-modal-image-add${atLimit ? " disabled" : ""} aria-label="이미지로 아이콘 추가" data-cf-tip="이미지로 아이콘 추가 (PNG·JPG·WebP)">${customFollowLucideIcon("image", 16)}</button>
         <input type="file" data-cf-modal-image-input accept="image/png,image/jpeg,image/webp" hidden>
       </div>
       <p class="cheese-cf-group-modal-custom-icon-help${state.iconMessageType === "error" ? " is-error" : ""}" data-cf-modal-svg-message>${escapeHtml(
@@ -39983,7 +39983,7 @@ html.cheese-sidebar-resizing div#layout-body {
               (icon) =>
                 `<button type="button" data-cf-modal-icon="${icon}" class="${state.icon === icon ? "is-active" : ""}" aria-pressed="${String(state.icon === icon)}" aria-label="${escapeAttribute(
                   CUSTOM_FOLLOW_GROUP_ICON_LABELS[icon] || icon,
-                )}" title="${escapeAttribute(CUSTOM_FOLLOW_GROUP_ICON_LABELS[icon] || icon)}">${customFollowLucideIcon(icon, 18)}</button>`,
+                )}" data-cf-tip="${escapeAttribute(CUSTOM_FOLLOW_GROUP_ICON_LABELS[icon] || icon)}">${customFollowLucideIcon(icon, 18)}</button>`,
             )
             .join("")}
         </fieldset>
@@ -40103,7 +40103,7 @@ html.cheese-sidebar-resizing div#layout-body {
       <header class="cheese-cf-group-modal-head">
         <strong id="cheese-cf-group-modal-title">${title}</strong>
         ${headActions}
-        <button type="button" data-cf-modal-close aria-label="닫기" title="닫기">${customFollowLucideIcon("x", 20)}</button>
+        <button type="button" data-cf-modal-close aria-label="닫기" data-cf-tip="닫기">${customFollowLucideIcon("x", 20)}</button>
       </header>
       <div class="cheese-cf-group-modal-body">${content}</div>
     </div>`;
@@ -40387,13 +40387,13 @@ html.cheese-sidebar-resizing div#layout-body {
           return (
             `<span class="cheese-cf-square-chip">` +
             `<button type="button" class="cheese-cf-square-chip-main" data-cf-square-jump="${escapeAttribute(item.channelId)}" ` +
-            `title="${escapeAttribute(item.name)} 위치로 이동" aria-label="${escapeAttribute(item.name)} 위치로 이동">` +
+            `data-cf-tip="${escapeAttribute(item.name)} 위치로 이동" aria-label="${escapeAttribute(item.name)} 위치로 이동">` +
             `<span class="cheese-cf-square-chip-profile">${image}</span>` +
             `<span class="cheese-cf-square-chip-name">${escapeHtml(item.name)}</span>` +
             `<small class="cheese-cf-square-chip-scopes">${escapeHtml(scopeLabels)}</small>` +
             `</button>` +
             `<button type="button" class="cheese-cf-square-chip-remove" data-cf-square-remove="${escapeAttribute(item.channelId)}" ` +
-            `title="${escapeAttribute(item.name)} 빼기" aria-label="${escapeAttribute(item.name)} 빼기">` +
+            `data-cf-tip="${escapeAttribute(item.name)} 빼기" aria-label="${escapeAttribute(item.name)} 빼기">` +
             `${customFollowLucideIcon("x", 13)}</button>` +
             `</span>`
           );
@@ -40483,7 +40483,7 @@ html.cheese-sidebar-resizing div#layout-body {
       <div class="cheese-cf-group-modal-dialog is-editor" role="dialog" aria-modal="true" aria-label="프로필 모양 설정">
         <header class="cheese-cf-group-modal-head">
           <strong>캐릭터 선택창</strong>
-          <button type="button" data-cf-square-close aria-label="닫기" title="닫기">${customFollowLucideIcon("x", 20)}</button>
+          <button type="button" data-cf-square-close aria-label="닫기" data-cf-tip="닫기">${customFollowLucideIcon("x", 20)}</button>
         </header>
         <div class="cheese-cf-group-modal-body cheese-cf-square-body">
           <div class="cheese-cf-group-modal-list-head">
@@ -41183,11 +41183,115 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   // 우리 목록 nav 를 원본 팔로우 nav 뒤에 주입/갱신. 게이트/멱등/자가발화 방지 포함.
+  // 전용 팔로잉 말풍선: 목록·조작 막대·그룹 창 버튼의 설명을 브라우저 기본 툴팁(title) 대신 치지직 말풍선
+  //   모양으로 띄운다. 줄과 버튼은 갱신마다 innerHTML 로 다시 그려지므로 버튼마다 붙이지 않고, 문서에서
+  //   data-cf-tip 을 가진 요소를 한 곳에서 받아 고정 위치 말풍선 하나를 옮겨 쓴다.
+  // ⚠ 호버 중에 목록이 다시 그려지면 그 버튼이 사라진다 → 떠 있는 동안만 0.3초마다 버튼이 남아 있는지 본다.
+  const CF_TIP_ID = "cheese-cf-tip";
+  let cfTipBound = false;
+  let cfTipTarget = null;
+  let cfTipShowTimer = 0;
+  let cfTipWatchTimer = 0;
+  function hideCustomFollowTip() {
+    clearTimeout(cfTipShowTimer);
+    clearInterval(cfTipWatchTimer);
+    cfTipShowTimer = 0;
+    cfTipWatchTimer = 0;
+    cfTipTarget = null;
+    document.getElementById(CF_TIP_ID)?.remove();
+  }
+  function showCustomFollowTip(target) {
+    const text = target.getAttribute("data-cf-tip") || "";
+    if (!text || !target.isConnected) return hideCustomFollowTip();
+    let tip = document.getElementById(CF_TIP_ID);
+    if (!tip) {
+      tip = document.createElement("div");
+      tip.id = CF_TIP_ID;
+      tip.className = "cheese-cf-tip";
+      tip.setAttribute("role", "tooltip");
+      tip.setAttribute("aria-hidden", "true");
+      document.body.appendChild(tip);
+    }
+    if (tip.textContent !== text) tip.textContent = text;
+    // 위 가운데가 기본. 위가 모자라면 아래, 화면 양끝을 넘지 않게 당긴다.
+    // 접힌 사이드바(좁은 레일)에서는 버튼 오른쪽에 띄운다(치지직 접힌 사이드바 말풍선과 같은 자리).
+    const r = target.getBoundingClientRect();
+    const w = tip.offsetWidth;
+    const h = tip.offsetHeight;
+    const vw = document.documentElement.clientWidth;
+    const GAP = 6;
+    const rail = !!target.closest("#sidebar") &&
+      !document.querySelector('#sidebar[class*="_is_expanded_"]');
+    let left;
+    let top;
+    tip.classList.toggle("is-right", rail);
+    if (rail) {
+      left = r.right + GAP;
+      top = r.top + r.height / 2 - h / 2;
+    } else {
+      left = r.left + r.width / 2 - w / 2;
+      top = r.top - h - GAP;
+      const below = top < 4;
+      tip.classList.toggle("is-below", below);
+      if (below) top = r.bottom + GAP;
+    }
+    left = Math.max(4, Math.min(left, vw - w - 4));
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(Math.max(4, top))}px`;
+    clearInterval(cfTipWatchTimer);
+    cfTipWatchTimer = setInterval(() => {
+      if (!cfTipTarget?.isConnected || !cfTipTarget.matches(":hover, :focus-visible")) hideCustomFollowTip();
+    }, 300);
+  }
+  function bindCustomFollowTips() {
+    if (cfTipBound) return;
+    cfTipBound = true;
+    const enter = (event, delay) => {
+      const target = event.target?.closest?.("[data-cf-tip]");
+      if (!target || target === cfTipTarget) return;
+      hideCustomFollowTip();
+      cfTipTarget = target;
+      cfTipShowTimer = setTimeout(() => {
+        cfTipShowTimer = 0;
+        if (cfTipTarget === target) showCustomFollowTip(target);
+      }, delay);
+    };
+    document.addEventListener("pointerover", (event) => enter(event, 120), true);
+    document.addEventListener("pointerout", (event) => {
+      if (!cfTipTarget) return;
+      const to = event.relatedTarget;
+      if (to && cfTipTarget.contains(to)) return;
+      if (event.target === cfTipTarget || cfTipTarget.contains(event.target)) hideCustomFollowTip();
+    }, true);
+    // 키보드로 옮겨 올 때도 보인다(마우스로 누른 포커스는 제외).
+    document.addEventListener("focusin", (event) => {
+      if (event.target?.matches?.(":focus-visible")) enter(event, 0);
+    }, true);
+    document.addEventListener("focusout", (event) => {
+      if (cfTipTarget && event.target === cfTipTarget) hideCustomFollowTip();
+    }, true);
+    for (const type of ["pointerdown", "wheel"]) {
+      document.addEventListener(type, () => {
+        if (cfTipTarget) hideCustomFollowTip();
+      }, { capture: true, passive: true });
+    }
+    // 버튼이 든 칸이 스크롤될 때만 숨긴다(라이브 채팅 목록은 계속 스크롤된다).
+    document.addEventListener("scroll", (event) => {
+      if (!cfTipTarget) return;
+      const scroller = event.target;
+      if (scroller === document || scroller?.contains?.(cfTipTarget)) hideCustomFollowTip();
+    }, { capture: true, passive: true });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && cfTipTarget) hideCustomFollowTip();
+    }, true);
+  }
+
   function ensureCustomFollowList() {
     const sidebar = document.getElementById("sidebar");
     // 게이트: 전용 목록 마스터 ON + 사이드바 전체 숨김 아님. (sbFollow 섹션 숨김과는
     // 무관 — 전용 목록 사용 시 applySidebarSections 가 팔로우 nav 를 숨기지 않는다.)
     const gateOn = featureFlags.sbFollowCustom && !featureFlags.sidebar;
+    if (gateOn) bindCustomFollowTips();
     const origNav = findSidebarFollowNav();
     // 게이트 OFF: 우리 목록 제거 + 원본 목록/더보기 복원.
     if (!gateOn || !sidebar) {
@@ -41323,7 +41427,7 @@ html.cheese-sidebar-resizing div#layout-body {
       fab.type = "button";
       fab.className = "cheese-cf-fab";
       fab.setAttribute("aria-label", "목록 맨 위로");
-      fab.title = "목록 맨 위로";
+      fab.setAttribute("data-cf-tip", "목록 맨 위로");
       fab.innerHTML = CF_SVG_ARROW_UP;
       fab.addEventListener("click", (e) => {
         e.preventDefault();
@@ -41534,7 +41638,7 @@ html.cheese-sidebar-resizing div#layout-body {
       favSortable && customFollowGroupSortKey === CUSTOM_FOLLOW_FAV_SORT_TARGET;
     const favSortLabel = favSorting ? "순서 편집 완료" : "즐겨찾기 순서 편집";
     const favSortAction = favSortable
-      ? `<button type="button" class="cheese-cf-section-sort" data-cf-section-sort="${CUSTOM_FOLLOW_FAV_SORT_TARGET}" aria-pressed="${String(favSorting)}" aria-label="${favSortLabel}" title="${favSortLabel}">${customFollowLucideIcon(favSorting ? "check" : "arrow-up-down", 15)}</button>`
+      ? `<button type="button" class="cheese-cf-section-sort" data-cf-section-sort="${CUSTOM_FOLLOW_FAV_SORT_TARGET}" aria-pressed="${String(favSorting)}" aria-label="${favSortLabel}" data-cf-tip="${favSortLabel}">${customFollowLucideIcon(favSorting ? "check" : "arrow-up-down", 15)}</button>`
       : "";
     return (
       `<section class="cheese-cf-channel-section${collapsed ? " is-collapsed" : ""}${featureFlags.sbFollowFavBar ? " has-divider" : ""}${favSorting ? " is-sorting" : ""}${customFollowSectionSorting ? " is-section-sorting" : ""}" data-cf-section="${key}" data-cf-section-order="${key}" data-cf-star="${escapeAttribute(customFollowStarMode[key] || "hover")}">` +
@@ -43813,11 +43917,11 @@ html.cheese-sidebar-resizing div#layout-body {
     // ⚠ 세팅 버튼은 펼침 상태에만 둔다. 접힘 헤더는 아이콘 하나 폭이라 두 개가
     //   들어가면 넘친다(새로고침만 남긴다).
     bar.innerHTML =
-      `<button type="button" class="cheese-cf-ctrl-btn" data-cf-ctrl="refresh" title="팔로잉 새로고침" aria-label="팔로잉 새로고침">${CF_SVG_REFRESH}</button>` +
+      `<button type="button" class="cheese-cf-ctrl-btn" data-cf-ctrl="refresh" data-cf-tip="팔로잉 새로고침" aria-label="팔로잉 새로고침">${CF_SVG_REFRESH}</button>` +
       (collapsed
         ? ""
-        : `<button type="button" class="cheese-cf-ctrl-btn" data-cf-ctrl="section-sort" aria-pressed="${String(customFollowSectionSorting)}" title="${customFollowSectionSorting ? "목록 순서 편집 완료" : "목록 순서 편집"}" aria-label="${customFollowSectionSorting ? "목록 순서 편집 완료" : "목록 순서 편집"}">${customFollowLucideIcon(customFollowSectionSorting ? "check" : "arrow-up-down", 15)}</button>` +
-          `<button type="button" class="cheese-cf-ctrl-btn" data-cf-ctrl="square" title="캐릭터 선택창 설정" aria-label="캐릭터 선택창 설정">${customFollowLucideIcon("square-user-round", 15)}</button>`);
+        : `<button type="button" class="cheese-cf-ctrl-btn" data-cf-ctrl="section-sort" aria-pressed="${String(customFollowSectionSorting)}" data-cf-tip="${customFollowSectionSorting ? "목록 순서 편집 완료" : "목록 순서 편집"}" aria-label="${customFollowSectionSorting ? "목록 순서 편집 완료" : "목록 순서 편집"}">${customFollowLucideIcon(customFollowSectionSorting ? "check" : "arrow-up-down", 15)}</button>` +
+          `<button type="button" class="cheese-cf-ctrl-btn" data-cf-ctrl="square" data-cf-tip="캐릭터 선택창 설정" aria-label="캐릭터 선택창 설정">${customFollowLucideIcon("square-user-round", 15)}</button>`);
     // 상태 바뀌면 재배치. nav 직속일 때는 '헤더 다음, 우리 목록 앞'(위쪽)에 둔다.
     // 헤더가 없는 접힘 DOM 이면 nav 의 맨 앞이 곧 목록 위다.
     if (bar.parentElement !== parent) {

@@ -7777,6 +7777,53 @@ html.cheese-cf-favstyle #cheese-custom-follow .cheese-cf-fav + .cheese-cf-fav {
     var(--cheese-platter-background-neutral-strongest, #303136)
   );
 }
+/* 전용 팔로잉 말풍선(data-cf-tip). 치지직 버튼 말풍선과 같은 바탕·크기. */
+.cheese-cf-tip {
+  animation: cheese-cf-tip-in 0.12s ease-out;
+  background: #2e3033;
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
+  box-sizing: border-box;
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  left: 0;
+  letter-spacing: 0;
+  line-height: 16px;
+  max-width: min(260px, calc(100vw - 8px));
+  overflow-wrap: anywhere;
+  padding: 5px 8px;
+  pointer-events: none;
+  position: fixed;
+  text-wrap: balance;
+  top: 0;
+  white-space: normal;
+  width: max-content;
+  z-index: 2147483647;
+}
+.cheese-cf-tip.is-below {
+  animation-name: cheese-cf-tip-in-below;
+}
+.cheese-cf-tip.is-right {
+  animation-name: cheese-cf-tip-in-right;
+}
+@keyframes cheese-cf-tip-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cheese-cf-tip-in-below {
+  from { opacity: 0; transform: translateY(-2px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes cheese-cf-tip-in-right {
+  from { opacity: 0; transform: translateX(-2px); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cheese-cf-tip { animation: none; }
+}
+
 /* 접힘 상태(아이콘만): FAB 는 폭이 좁아 방해되므로 숨긴다. */
 #sidebar:not([class*="_is_expanded_"]) #cheese-custom-follow .cheese-cf-fab {
   display: none !important;
