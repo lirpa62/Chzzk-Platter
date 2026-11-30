@@ -51292,10 +51292,33 @@ html.cheese-sidebar-resizing div#layout-body {
     );
   }
 
+  // 지금 치지직 채팅창에 그려진 줄 중 가장 오래된 전송 시각(ms). 모르면 0.
+  function currentChatHistoryNativeOldestTime() {
+    const parent = chatHistoryObservedRowParent;
+    if (!parent?.isConnected) return 0;
+    let oldest = 0;
+    for (const row of chatHistoryRows(parent)) {
+      if (row.hasAttribute(CHAT_HISTORY_MARK)) continue;
+      const time = Number(
+        row.getAttribute(CHAT_HISTORY_EPOCH_MARK) ||
+          row.getAttribute("data-cheese-chat-msg-ms") ||
+          row.querySelector(".cheese-chat-time")?.getAttribute("data-chat-epoch-ms") ||
+          0,
+      );
+      if (time > 0 && (!oldest || time < oldest)) oldest = time;
+    }
+    return oldest;
+  }
+
+  // '이전 채팅'은 채팅창 맨 위 채팅보다 오래된 것만 보인다. 예전에는 '지금 채팅창에 없는 ID'만 뺐는데, 위로 올리면
+  // 치지직이 남겨 둔 줄(약 150개)을 새로 그리며 일부 줄은 아직 ID 가 없어(실측 142 중 2) 그 저장분이 패널에 섞였다.
+  // 패널은 최신이 맨 아래라, 채팅창 맨 위(21:15)보다 새 채팅(21:20)이 패널 끝에 보였다.
   function getChatHistoryPanelItems() {
     const nativeIds = currentChatHistoryNativeIds();
+    const oldestNative = currentChatHistoryNativeOldestTime();
     return normalizeChatHistoryItems(chatHistoryBuffer)
       .filter((item) => !nativeIds.has(item.id))
+      .filter((item) => !oldestNative || !item.time || item.time <= oldestNative)
       .filter((item) => !isStoredChatMissionHtml(item.html));
   }
 
