@@ -84,14 +84,14 @@ check(/keepMultiviewInServices = f\.sbMultiview !== true && data\[MV_POSITION_KE
       return r.result.value;
     };
     await ev(`(() => {
-      window.chrome = { runtime: { getURL: (p) => "chrome-extension://x/" + p, sendMessage: () => Promise.resolve() }, extension: {} };
+      window.chrome = { runtime: { id: "x", getURL: (p) => "chrome-extension://x/" + p, sendMessage: () => Promise.resolve() }, extension: {} };
       window.featureFlags = { sidebar: false, sbMultiview: false };
       window.sidebarMultiviewPosition = "services";
       const SIDEBAR_MULTIVIEW_ID = "cheese-sidebar-multiview";
       const MULTIVIEW_ICON_SVG = '<svg width="20" height="20"></svg>';
       ${sliceConst(content, "SIDEBAR_TOP_MENU_IDS")}
       ${sliceConst(content, "normalizeSidebarTopMenuOrder", "  ", "\n  };\n")}
-      ${["getSidebarNavLabel", "findSidebarServicesNav", "ensureSidebarMultiview", "findSidebarMultiviewPlace", "sidebarTopMenuOrderRules"].map((n) => sliceFn(content, n)).join("\n")}
+      ${["isExtensionContextAlive", "getSidebarNavLabel", "findSidebarServicesNav", "ensureSidebarMultiview", "findSidebarMultiviewPlace", "sidebarTopMenuOrderRules"].map((n) => sliceFn(content, n)).join("\n")}
       const earlyRules = (() => {
         ${sliceConst(early, "TOP_MENU_IDS")}
         ${sliceFn(early, "topMenuOrderRules")}
@@ -124,6 +124,18 @@ check(/keepMultiviewInServices = f\.sbMultiview !== true && data\[MV_POSITION_KE
         li: item.className, a: item.querySelector("a").className, svg: item.querySelector("svg").getAttribute("width"),
         shape: (() => { const a = item.querySelector("a").cloneNode(true); a.querySelectorAll("svg").forEach((svg) => { svg.textContent = "…"; }); return a.innerHTML; })() };
     })()`);
+
+    // 확장을 다시 불러와 연결이 끊긴 탭: runtime.id 가 비면 getURL 이 'Extension context invalidated' 를 던졌다 → 만들지 않고 넘어간다.
+    const orphan = await ev(`(() => {
+      document.body.innerHTML = '<aside id="sidebar">' + ${JSON.stringify(TOP)} + ${JSON.stringify(SERVICES)} + '</aside>';
+      const keep = window.chrome.runtime;
+      window.chrome.runtime = { get id() { return undefined; }, getURL() { throw new Error("Extension context invalidated."); } };
+      let error = "";
+      try { api.ensureSidebarMultiview(); } catch (e) { error = e.message; }
+      window.chrome.runtime = keep;
+      return { error, made: Boolean(document.getElementById("cheese-sidebar-multiview")) };
+    })()`);
+    check(!orphan.error && !orphan.made, "확장 연결이 끊긴 탭에서는 멀티뷰 항목을 만들지 않고 오류도 내지 않는다 " + JSON.stringify(orphan));
 
     const base = await run("services", null);
     check(base.inServices && base.rules === 0 && base.display === "block" && base.visual === "lives,clips,category,schedule,following,cheezefarm,newthing",

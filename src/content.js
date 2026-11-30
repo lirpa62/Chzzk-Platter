@@ -29178,7 +29178,19 @@ html.cheese-sidebar-resizing div#layout-body {
     return null;
   }
 
+  // 확장을 다시 불러오거나 업데이트하면 이미 열린 탭의 콘텐츠 스크립트는 연결이 끊긴 채 남는다. 그때
+  // chrome.runtime.getURL 등을 부르면 'Extension context invalidated' 를 던졌다(사이드바 멀티뷰 항목, /lives).
+  // runtime.id 가 비거나 읽기가 throw 하면 끊긴 것이다.
+  function isExtensionContextAlive() {
+    try {
+      return Boolean(chrome.runtime?.id);
+    } catch {
+      return false;
+    }
+  }
+
   function ensureSidebarMultiview() {
+    if (!isExtensionContextAlive()) return; // 아래 getURL 이 던진다
     const existing = document.getElementById(SIDEBAR_MULTIVIEW_ID);
     // 사이드바 전체 숨김이거나 멀티뷰 바로가기 숨김이면 뺀다. '서비스 바로가기' 숨김과는 별개다
     // (그때는 치지직 항목만 숨기고 이 항목은 남긴다 — applySidebarSections).
@@ -31852,6 +31864,11 @@ html.cheese-sidebar-resizing div#layout-body {
       if (sidebarObserverTimer) return;
       sidebarObserverTimer = window.setTimeout(() => {
         sidebarObserverTimer = 0;
+        // 확장 연결이 끊긴 탭(다시 불러오기·업데이트 뒤)에서는 사이드바 보정을 멈춘다. 새로고침하면 새 코드가 붙는다.
+        if (!isExtensionContextAlive()) {
+          sidebarObserver?.disconnect();
+          return;
+        }
         // 디바운스 사이 사이드바가 교체됐을 수 있으니 현재 것을 다시 잡는다.
         const cur = document.getElementById("sidebar");
         if (!cur) return;
