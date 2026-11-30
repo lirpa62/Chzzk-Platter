@@ -930,6 +930,17 @@
   const BADGE_DOCK_DEFAULT_PX = 220;
   const BADGE_DOCK_POSITIONS = ["top", "bottom"];
 
+  // 확장을 다시 불러오거나 업데이트하면 이미 열린 탭의 콘텐츠 스크립트는 주인 없이 남는다. 그때 chrome.storage·runtime 을
+  // 건드리면 'Extension context invalidated' 오류가 났다(패널 정리·위치 바꾸기 등). 끊겼는지 보고 조용히 멈춘다.
+  // 끊기면 chrome.runtime 은 남고 id 가 비거나 읽기가 throw 한다. runtime 자체가 없으면(시험용 가짜 문서) 살아 있다고 본다.
+  function extensionAlive() {
+    try {
+      const runtime = globalThis.chrome?.runtime;
+      return !runtime || Boolean(runtime.id);
+    } catch {
+      return false;
+    }
+  }
   function normalizeBadgeDockState(value) {
     const raw = value && typeof value === "object" ? value : {};
     const height = Number(raw.height);
@@ -986,6 +997,7 @@
       view.clearTimeout(saveTimer);
       saveTimer = view.setTimeout(() => {
         saveTimer = 0;
+        if (!extensionAlive()) return;
         try {
           storage?.set?.({ [storageKey]: { ...state } })?.catch?.(() => {});
         } catch {}
@@ -1011,7 +1023,9 @@
       else restoreHome();
       onStateChange(api);
     }
-    storage?.onChanged?.addListener?.(onStorageChanged);
+    try {
+      storage?.onChanged?.addListener?.(onStorageChanged);
+    } catch {}
 
     function layout() {
       try {
@@ -1252,7 +1266,9 @@
         if (drag) endDrag();
         hostObserver?.disconnect();
         view.clearTimeout(saveTimer);
-        storage?.onChanged?.removeListener?.(onStorageChanged);
+        try {
+          storage?.onChanged?.removeListener?.(onStorageChanged);
+        } catch {}
         restoreHome();
         resizeHandle?.removeEventListener("pointerdown", onPointerDown, true);
         resizeHandle?.removeEventListener("pointermove", onPointerMove, true);
@@ -1986,6 +2002,7 @@
     if (badgePastAreaPromise) return badgePastAreaPromise;
     const storage = globalThis.chrome?.storage;
     badgePastAreaPromise = (async () => {
+      if (!extensionAlive()) return null;
       try {
         if (storage?.session?.get) {
           await storage.session.get("cheeseBadgeChatPastProbe");
@@ -2770,7 +2787,9 @@
       onChanged.addListener(pastStoreListener);
     }
     function unwatchPastStore() {
-      if (pastStoreListener) globalThis.chrome?.storage?.onChanged?.removeListener(pastStoreListener);
+      try {
+        if (pastStoreListener) globalThis.chrome?.storage?.onChanged?.removeListener(pastStoreListener);
+      } catch {}
       pastStoreListener = null;
       pastWatchKey = "";
     }
@@ -4581,7 +4600,8 @@
     if (options.commands === true) win.addEventListener(BADGE_CHAT_COMMAND_EVENT, handleCommand);
 
     function dispose() {
-      saveSessionCache();
+      if (disposed) return; // 확장 연결이 끊겨 스스로 멈춘 뒤 페이지 쪽에서 또 부를 수 있다
+      if (extensionAlive()) saveSessionCache();
       disposed = true;
       win.clearInterval(detachedCheckTimer);
       win.removeEventListener(BADGE_CHAT_COMMAND_EVENT, handleCommand);
@@ -4597,8 +4617,9 @@
       document.removeEventListener("seeking", handleVodSeek, true);
       document.removeEventListener("timeupdate", trackVodTime, true);
       removePopover();
-      if (storageChangeListener)
-        storage?.onChanged?.removeListener(storageChangeListener);
+      try {
+        if (storageChangeListener) storage?.onChanged?.removeListener(storageChangeListener);
+      } catch {}
       style.remove();
       win.removeEventListener("pagehide", dispose);
     }
@@ -4611,6 +4632,11 @@
     attachAside();
     // 조상째 떨어진 채팅창은 감시 콜백이 오지 않을 수도 있다(그 안에서 변경이 없으면). 1초마다 보고 새 채팅창을 찾는다.
     const detachedCheckTimer = win.setInterval(() => {
+      // 확장 연결이 끊겼으면(다시 불러오기·업데이트) 이 모아보기는 멈춘다. 새 탭·새로고침에서 새 코드가 다시 붙는다.
+      if (!extensionAlive()) {
+        dispose();
+        return;
+      }
       if (aside && !aside.isConnected) attachAside();
     }, 1000);
     storage?.local
@@ -4748,6 +4774,11 @@
       current = null;
     };
     const tick = () => {
+      if (!extensionAlive()) {
+        win.clearInterval(timer);
+        stop();
+        return;
+      }
       if (!loaded) return;
       const kind = pageKind();
       const want = kind && (kind === "window" || enabled[kind]) && !badgeMoaPresent() ? kind : "";
