@@ -1572,6 +1572,187 @@
     });
   }
 
+  // 모아보기 목록 이동 버튼(팝업·패널·멀티뷰 다시보기 공용): 위 오른쪽 '맨 위로', 아래 오른쪽 '최신 채팅으로'.
+  // 목록은 과거 → 최신(위 → 아래)이라 오래 모으면 맨 위('지난 방송' 묶음·첫 채팅)까지 한참 올려야 했다.
+  // - 버튼이 채팅을 가리지 않게, 직접 스크롤하는 동안과 그 뒤 잠깐만 보이고 사라진다. 사라진 뒤에는 버튼 자리
+  //   근처로 마우스를 가져가면 다시 보인다. 새 채팅이 붙어 목록이 저절로 내려갈 때(스크롤 이벤트)는 띄우지 않는다
+  //   → 휠·터치·키·스크롤 막대 누르기처럼 사람이 움직인 직후의 스크롤만 센다.
+  // - 버튼은 목록 밖(팝업·패널 상자)에 두어 목록 다시 그리기에 휩쓸리지 않는다. 목록 위·아래 끝까지의 거리
+  //   (머리줄·손잡이·패널 위치에 따라 다름)는 보일 때만 잰다.
+  const LIST_FAB_SHOW_MS = 1500; // 스크롤을 멈춘 뒤 보이는 시간
+  const LIST_FAB_NEAR_PX = 44; // 버튼 자리에서 이 거리 안이면 다시 보인다
+  function createListJumpFabs({ win, doc, list, host, classPrefix: p }) {
+    if (!win || !doc || !list || !host) return { update() {}, dispose() {} };
+    const svgNs = "http://www.w3.org/2000/svg";
+    const make = (dir, label, d) => {
+      const button = doc.createElement("button");
+      button.type = "button";
+      button.className = `${p}-jump ${p}-to-${dir}`;
+      button.setAttribute("aria-label", label);
+      // 브라우저 기본 title 대신 머리줄과 같은 커스텀 말풍선(createHeadTooltip).
+      button.setAttribute("data-cheese-tip", label);
+      button.tabIndex = -1;
+      if (doc.createElementNS) {
+        const svg = doc.createElementNS(svgNs, "svg");
+        for (const [k, v] of [["viewBox", "0 0 24 24"], ["width", "15"], ["height", "15"], ["fill", "none"],
+          ["stroke", "currentColor"], ["stroke-width", "2.2"], ["stroke-linecap", "round"], ["stroke-linejoin", "round"],
+          ["aria-hidden", "true"]]) svg.setAttribute(k, v);
+        const path = doc.createElementNS(svgNs, "path");
+        path.setAttribute("d", d);
+        svg.append(path);
+        button.append(svg);
+      }
+      host.append(button);
+      // 버튼마다 따로 붙인다(host 전체에 붙이면 머리줄 말풍선과 겹친다).
+      const tooltip = createHeadTooltip({ win, doc, head: button, classPrefix: p, attrOnly: true });
+      return { dir, button, tooltip, shown: false };
+    };
+    const fabs = [
+      make("top", "맨 위로", "M12 19V5M5 12l7-7 7 7"),
+      make("bottom", "최신 채팅으로", "M12 5v14M19 12l-7 7-7-7"),
+    ];
+    let frame = 0;
+    let activeUntil = 0; // 직접 스크롤한 뒤 이 시각까지 보인다
+    let intentUntil = 0; // 사람이 움직인 직후(이 안의 스크롤만 센다)
+    let pointerDown = false; // 스크롤 막대를 끄는 중
+    let near = new Set(); // 마우스가 가까운 버튼
+    let hideTimer = 0;
+    const now = () => Date.now();
+    function eligible(dir) {
+      if (list.hidden || list.clientHeight <= 0) return false;
+      if (dir === "top") return list.scrollTop > Math.max(120, list.clientHeight * 0.8);
+      const fromBottom = list.scrollHeight - list.scrollTop - list.clientHeight;
+      return fromBottom > Math.max(60, list.clientHeight * 0.3);
+    }
+    function place(fab) {
+      const hostRect = host.getBoundingClientRect();
+      const listRect = list.getBoundingClientRect();
+      if (fab.dir === "top") {
+        const top = `${Math.max(0, Math.round(listRect.top - hostRect.top)) + 8}px`;
+        if (fab.button.style.top !== top) fab.button.style.top = top;
+      } else {
+        const bottom = `${Math.max(0, Math.round(hostRect.bottom - listRect.bottom)) + 8}px`;
+        if (fab.button.style.bottom !== bottom) fab.button.style.bottom = bottom;
+      }
+    }
+    function apply() {
+      frame = 0;
+      const active = now() < activeUntil;
+      for (const fab of fabs) {
+        const visible = eligible(fab.dir) && (active || near.has(fab.dir) || fab.button.matches(":focus-visible"));
+        if (visible) place(fab);
+        if (visible === fab.shown) continue;
+        fab.shown = visible;
+        fab.button.classList.toggle("is-visible", visible);
+        fab.button.tabIndex = visible ? 0 : -1;
+        // 끝까지 내려가 버튼이 사라지면 pointer-events 가 꺼져 pointerout 이 늦게 온다 → 말풍선도 같이 닫는다.
+        if (!visible) fab.tooltip.hide();
+      }
+    }
+    function update() {
+      if (!frame) frame = win.requestAnimationFrame(apply);
+    }
+    function markIntent() {
+      intentUntil = now() + 400;
+    }
+    function onScroll() {
+      if (pointerDown || now() < intentUntil) {
+        activeUntil = now() + LIST_FAB_SHOW_MS;
+        win.clearTimeout(hideTimer);
+        hideTimer = win.setTimeout(update, LIST_FAB_SHOW_MS + 20);
+      }
+      update();
+    }
+    function onKeyDown(event) {
+      if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) markIntent();
+    }
+    function onPointerDown() {
+      pointerDown = true;
+      markIntent();
+    }
+    function onPointerUp() {
+      if (!pointerDown) return;
+      pointerDown = false;
+      markIntent();
+    }
+    // 버튼 자리 근처(보이지 않아도 자리는 그대로라 잴 수 있다)에 마우스가 오면 다시 보인다.
+    function onPointerMove(event) {
+      const next = new Set();
+      for (const fab of fabs) {
+        if (!eligible(fab.dir)) continue;
+        if (!fab.shown) place(fab);
+        const r = fab.button.getBoundingClientRect();
+        if (event.clientX >= r.left - LIST_FAB_NEAR_PX && event.clientX <= r.right + LIST_FAB_NEAR_PX &&
+          event.clientY >= r.top - LIST_FAB_NEAR_PX && event.clientY <= r.bottom + LIST_FAB_NEAR_PX) next.add(fab.dir);
+      }
+      if (next.size === near.size && [...next].every((dir) => near.has(dir))) return;
+      near = next;
+      update();
+    }
+    function onPointerLeave() {
+      if (!near.size) return;
+      near = new Set();
+      update();
+    }
+    function jump(fab, event) {
+      event.stopPropagation();
+      const top = fab.dir === "top" ? 0 : list.scrollHeight;
+      // 누른 뒤에는 둘 다 숨긴다(스크롤이 끝난 자리에서 다시 마우스를 가져가면 보인다).
+      activeUntil = 0;
+      near = new Set();
+      intentUntil = 0;
+      const reduce = win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      if (list.scrollTo) list.scrollTo({ top, behavior: reduce ? "auto" : "smooth" });
+      else list.scrollTop = top;
+      // 부드럽게 움직이는 중에 새 채팅이 붙으며 목록이 제자리를 잡으면 멈출 수 있다 → 끝에 한 번 맞춘다.
+      win.setTimeout(() => {
+        const want = fab.dir === "top" ? 0 : list.scrollHeight - list.clientHeight;
+        if (Math.abs(list.scrollTop - want) > 2) list.scrollTop = fab.dir === "top" ? 0 : list.scrollHeight;
+        update();
+      }, reduce ? 0 : 700);
+      update();
+    }
+    const clickers = fabs.map((fab) => {
+      const handler = (event) => jump(fab, event);
+      fab.button.addEventListener("click", handler);
+      return [fab, handler];
+    });
+    list.addEventListener("scroll", onScroll, { passive: true });
+    list.addEventListener("wheel", markIntent, { passive: true });
+    list.addEventListener("touchmove", markIntent, { passive: true });
+    list.addEventListener("keydown", onKeyDown);
+    list.addEventListener("pointerdown", onPointerDown);
+    win.addEventListener("pointerup", onPointerUp, true);
+    host.addEventListener("pointermove", onPointerMove, { passive: true });
+    host.addEventListener("pointerleave", onPointerLeave);
+    const resizeObserver = win.ResizeObserver ? new win.ResizeObserver(update) : null;
+    resizeObserver?.observe(list);
+    update();
+    return {
+      elements: fabs.map((fab) => fab.button),
+      update,
+      dispose() {
+        if (frame) win.cancelAnimationFrame?.(frame);
+        frame = 0;
+        win.clearTimeout(hideTimer);
+        list.removeEventListener("scroll", onScroll);
+        list.removeEventListener("wheel", markIntent);
+        list.removeEventListener("touchmove", markIntent);
+        list.removeEventListener("keydown", onKeyDown);
+        list.removeEventListener("pointerdown", onPointerDown);
+        win.removeEventListener("pointerup", onPointerUp, true);
+        host.removeEventListener("pointermove", onPointerMove);
+        host.removeEventListener("pointerleave", onPointerLeave);
+        resizeObserver?.disconnect();
+        for (const [fab, handler] of clickers) {
+          fab.button.removeEventListener("click", handler);
+          fab.tooltip.dispose();
+          fab.button.remove();
+        }
+      },
+    };
+  }
+
   // 팝업·패널 머리줄을 실제 폭에 맞춘다. 정해 둔 폭 기준으로 줄이면 패널(위/아래·접기)과
   // 팝업(고정 버튼 하나)의 너비 차이 때문에 넓은 쪽에 맞춰 너무 일찍 줄어든다.
   // 단계마다 is-fit-1…N 을 겹쳐 붙이고, 남은 칸들의 폭+간격이 머리줄 안쪽 폭에 들어가는 첫 단계에서 멈춘다.
@@ -1716,12 +1897,17 @@
       const el = targetOf(event.target);
       if (el?.matches?.(":focus-visible")) show(el);
     };
+    // 버튼이 든 칸이 스크롤될 때만 닫는다. 라이브 채팅처럼 다른 칸은 계속 스크롤되어 말풍선이 바로 사라졌다.
+    const onScroll = (event) => {
+      const scroller = event.target;
+      if (scroller === doc || scroller === win || scroller === doc.documentElement || scroller?.contains?.(head)) hide();
+    };
     head.addEventListener("pointerover", onOver);
     head.addEventListener("pointerout", onOut);
     head.addEventListener("focusin", onFocus);
     head.addEventListener("focusout", hide);
     head.addEventListener("pointerdown", hide, true);
-    win.addEventListener("scroll", hide, true);
+    win.addEventListener("scroll", onScroll, true);
     win.addEventListener("blur", hide);
     return {
       hide,
@@ -1734,7 +1920,7 @@
         head.removeEventListener("focusin", onFocus);
         head.removeEventListener("focusout", hide);
         head.removeEventListener("pointerdown", hide, true);
-        win.removeEventListener("scroll", hide, true);
+        win.removeEventListener("scroll", onScroll, true);
         win.removeEventListener("blur", hide);
       },
     };
@@ -2270,6 +2456,18 @@
       `.${p}-tip.is-below { animation-name:${p}-tip-in-below;}` +
       `@keyframes ${p}-tip-in-below { from { opacity:0; transform:translateY(-2px);} to { opacity:1; transform:none;}}` +
       `@media (prefers-reduced-motion:reduce) { .${p}-tip { animation:none;}}` +
+      // 목록 이동 버튼(createListJumpFabs): 위 오른쪽 '맨 위로'·아래 오른쪽 '최신 채팅으로'. 채팅을 가리지 않게
+      // 반투명하고 작게, 마우스를 올리면 또렷하게.
+      `.${p}-jump { align-items:center; backdrop-filter:blur(4px); background:rgba(28,29,32,.5);` +
+      `border:1px solid rgba(255,255,255,.08); border-radius:999px; box-sizing:border-box; color:rgba(232,234,237,.55);` +
+      `cursor:pointer; display:inline-flex; height:28px; justify-content:center; opacity:0; padding:0; pointer-events:none;` +
+      `position:absolute; right:14px; transform:scale(.9); transition:opacity .2s ease,transform .2s ease,` +
+      `background-color .12s ease,color .12s ease; width:28px; z-index:3;}` +
+      `.${p}-jump.is-visible { opacity:1; pointer-events:auto; transform:none;}` +
+      `.${p}-jump:hover { background:rgba(46,48,51,.9); color:#fff;}` +
+      `.${p}-jump:focus-visible { outline:2px solid #8b6ce8; outline-offset:2px;}` +
+      `.${p}-popover.${p}-docked.is-collapsed .${p}-jump { display:none;}` +
+      `@media (prefers-reduced-motion:reduce) { .${p}-jump { transition:none;}}` +
       `.${p}-dock-tools { align-items:center; display:inline-flex; flex:none; gap:4px; position:relative;}` +
       `.${p}-dock-tools [hidden] { display:none !important;}` +
       `.${p}-dock-button { align-items:center; background:transparent; border:0; border-radius:5px; color:#9aa1a9;` +
@@ -2555,6 +2753,7 @@
     let headFitter = null;
     let headTooltip = null;
     let pillTooltip = null;
+    let listTopFab = null;
     let viewModeToggle = null;
     let detachButton = null;
     let toast = null;
@@ -3652,6 +3851,8 @@
       headTooltip?.dispose();
       pillTooltip?.dispose();
       pillTooltip = null;
+      listTopFab?.dispose();
+      listTopFab = null;
       headTooltip = null;
       dock?.dispose();
       dock = null;
@@ -3997,6 +4198,7 @@
       popoverResize.tabIndex = 0;
       popover.append(header, popoverEmpty, popoverList, popoverResize);
       document.body.append(popover);
+      listTopFab = createListJumpFabs({ win, doc: document, list: popoverList, host: popover, classPrefix: "cheese-mv-badge-chat" });
       dock = WINDOW_MODE ? null : createBadgeDock({
         popover,
         resizeHandle: popoverResize,
@@ -4722,6 +4924,7 @@
     createViewModeToggle,
     createHeadFitter,
     createHeadTooltip,
+    createListJumpFabs,
     BADGE_CHAT_COMMAND_EVENT,
     badgeItemCss,
     formatClockTime,

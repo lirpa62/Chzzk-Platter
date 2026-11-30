@@ -332,6 +332,84 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
     await sleep(400);
 
+    // 목록 이동 버튼('맨 위로'·'최신 채팅으로'): 직접 스크롤할 때만 잠깐 보이고 사라지며, 자리 근처에 마우스를 가져가면
+    // 다시 보인다. 새 채팅이 붙어 목록이 저절로 내려갈 때는 띄우지 않는다.
+    {
+      const fab = () => ev(`(() => { const pop = document.querySelector(".cheese-mv-badge-chat-docked"); const list = pop.querySelector(".cheese-mv-badge-chat-list");
+        const l = list.getBoundingClientRect(); const out = { scroll: Math.round(list.scrollTop), max: Math.round(list.scrollHeight - list.clientHeight),
+          list: { x: Math.round(l.left + l.width / 2), y: Math.round(l.top + l.height / 2) } };
+        for (const dir of ["top", "bottom"]) { const b = pop.querySelector(".cheese-mv-badge-chat-to-" + dir); const r = b.getBoundingClientRect();
+          out[dir] = { shown: b.classList.contains("is-visible"), inside: r.top >= l.top && r.bottom <= l.bottom && r.right <= l.right,
+            x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) }; }
+        return out; })()`);
+      const move = (x, y) => call("Input.dispatchMouseEvent", { type: "mouseMoved", x, y }, sessionId);
+      const click = async (x, y) => {
+        await call("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, sessionId);
+        await call("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, sessionId);
+      };
+      let f = await fab();
+      ok(!f.top.shown && !f.bottom.shown, `처음에는 이동 버튼을 숨긴다 ${JSON.stringify(f)}`);
+      await ev(`(() => { for (let i = 0; i < 24; i++) addRow(${list}, "매니저도토리", "스크롤용 공지 " + i, "manager"); return true; })()`);
+      await sleep(500);
+      f = await fab();
+      ok(f.scroll > 0 && f.scroll >= f.max - 2 && !f.top.shown && !f.bottom.shown,
+        `새 채팅으로 목록이 저절로 내려가면 버튼을 띄우지 않는다 ${JSON.stringify(f)}`);
+      // 맨 위로 자리 근처에 마우스 → 보인다(자리는 목록 위 오른쪽).
+      await move(f.top.x - 30, f.top.y + 20);
+      await sleep(250);
+      f = await fab();
+      ok(f.top.shown && f.top.inside && !f.bottom.shown, `'맨 위로' 자리 근처에 마우스를 가져가면 보인다 ${JSON.stringify(f)}`);
+      await move(f.list.x - 120, f.list.y);
+      await sleep(250);
+      f = await fab();
+      ok(!f.top.shown, `멀어지면 다시 숨는다 ${JSON.stringify(f)}`);
+      // 휠로 조금 올리면 '최신 채팅으로'가 잠깐 보였다가 사라진다.
+      await call("Input.dispatchMouseEvent", { type: "mouseWheel", x: f.list.x - 120, y: f.list.y, deltaX: 0, deltaY: -400 }, sessionId);
+      await sleep(350);
+      f = await fab();
+      ok(f.bottom.shown && f.bottom.inside, `직접 스크롤하면 '최신 채팅으로'가 보인다 ${JSON.stringify(f)}`);
+      await sleep(1900);
+      f = await fab();
+      ok(!f.bottom.shown && !f.top.shown, `스크롤을 멈추고 잠시 뒤 사라진다 ${JSON.stringify(f)}`);
+      // 근처로 가서 누르면 최신(맨 아래)으로.
+      await move(f.bottom.x - 20, f.bottom.y - 20);
+      await sleep(250);
+      f = await fab();
+      ok(f.bottom.shown, `'최신 채팅으로' 자리 근처에서 다시 보인다 ${JSON.stringify(f)}`);
+      // 버튼 위에 올리면 기본 title 대신 우리 말풍선. 다른 칸(라이브 채팅 등)이 스크롤돼도 닫히지 않는다.
+      await move(f.bottom.x, f.bottom.y);
+      await sleep(300);
+      const fabTip = () => ev(`(() => { const b = document.querySelector(".cheese-mv-badge-chat-to-bottom"); const r = b.getBoundingClientRect();
+        const tips = [...document.querySelectorAll(".cheese-mv-badge-chat-tip")].filter((t) => t.isConnected);
+        const t = tips[0]?.getBoundingClientRect();
+        return { count: tips.length, text: tips[0]?.textContent || null, title: b.hasAttribute("title"),
+          above: t ? t.bottom <= r.top : null, inView: t ? t.left >= 0 && t.right <= innerWidth : null }; })()`);
+      let ft = await fabTip();
+      ok(ft.count === 1 && ft.text === "최신 채팅으로" && !ft.title && ft.above && ft.inView,
+        `이동 버튼에 올리면 커스텀 말풍선을 띄운다 ${JSON.stringify(ft)}`);
+      await ev(`(() => { const s = document.createElement("div"); s.id = "fab-tip-other-scroller";
+        s.style.cssText = "position:fixed;left:0;top:0;width:40px;height:40px;overflow:auto"; s.innerHTML = '<div style="height:400px"></div>';
+        document.body.append(s); s.scrollTop = 100; return true; })()`);
+      await sleep(150);
+      ft = await fabTip();
+      ok(ft.count === 1, `다른 칸이 스크롤돼도 말풍선을 닫지 않는다 ${JSON.stringify(ft)}`);
+      await ev(`document.getElementById("fab-tip-other-scroller").remove()`);
+      await click(f.bottom.x, f.bottom.y);
+      await sleep(900);
+      f = await fab();
+      ok(f.scroll >= f.max - 2 && !f.bottom.shown, `누르면 최신 채팅(맨 아래)으로 간다 ${JSON.stringify(f)}`);
+      ft = await fabTip();
+      ok(ft.count === 0, `누르면 말풍선을 닫는다 ${JSON.stringify(ft)}`);
+      await move(f.top.x - 20, f.top.y + 20);
+      await sleep(250);
+      f = await fab();
+      await click(f.top.x, f.top.y);
+      await sleep(900);
+      f = await fab();
+      ok(f.scroll === 0 && !f.top.shown, `'맨 위로'를 누르면 맨 위로 간다 ${JSON.stringify(f)}`);
+      await move(5, 880);
+    }
+
     // 채팅 팝업을 닫으면 치지직이 랭킹을 목록 앞에 다시 끼워 넣는다 → 위 패널은 랭킹 아래(목록 바로 앞)로 돌아간다.
     await ev(`(() => { const aside = ${live}; const r = document.createElement("div"); r.className = "_ranking_x"; r.style.height = "60px";
       aside.insertBefore(r, aside.querySelector("._container_list")); return true; })()`);

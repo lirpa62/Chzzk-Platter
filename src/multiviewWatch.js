@@ -646,6 +646,10 @@
   BADGE_CHAT_API?.createHeadFitter?.({ win: window, head: vodBadgeChatHeader });
   // 머리줄 아이콘 말풍선(브라우저 기본 title 대신).
   BADGE_CHAT_API?.createHeadTooltip?.({ win: window, doc: document, head: vodBadgeChatHeader, classPrefix: "mv-badge-chat" });
+  // 목록 이동 버튼 '맨 위로'·'최신 채팅으로'(라이브·다시보기 모아보기와 같은 모양).
+  BADGE_CHAT_API?.createListJumpFabs?.({
+    win: window, doc: document, list: vodBadgeChatList, host: vodBadgeChatPopover, classPrefix: "mv-badge-chat",
+  });
   const vodBadgeChatToast = BADGE_CHAT_API?.createBadgeToast
     ? BADGE_CHAT_API.createBadgeToast({
       doc: document,
