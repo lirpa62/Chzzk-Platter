@@ -297,18 +297,22 @@
       if (revision !== state.loadRevision) return null;
       let count = 0;
       let last = 0;
+      const channelRows = [];
       for (const key of keys) {
         for (const item of values.get(key) || []) {
           const t = Number(item?.t) || 0;
           const m = String(item?.m || "");
           const d = item?.d && typeof item.d === "object" ? item.d : null;
           if (!t || (!m && !d)) continue;
-          const row = { t, m, c: channelId, ...(d ? { d } : {}) };
-          row.key = rowKey(row);
-          rows.push(row);
-          count += 1;
-          if (t > last) last = t;
+          channelRows.push({ t, m, c: channelId, ...(d ? { d } : {}) });
         }
+      }
+      // 같은 선물받은 구독권이 여러 줄로 남은 경우 한 줄만 보인다(채팅 리캡과 같은 규칙, chatRecapStore 설명 참고).
+      for (const row of STORE_API.collapseRepeatedGiftReceived(channelRows, () => channelId)) {
+        row.key = rowKey(row);
+        rows.push(row);
+        count += 1;
+        if (row.t > last) last = row.t;
       }
       if (count) channels.set(channelId, { count, last });
       done += 1;

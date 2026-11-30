@@ -229,33 +229,8 @@
     return deduped;
   }
 
-  // 같은 선물받은 구독권이 저장소에 여러 줄로 남은 경우가 있다(실측: 치지직 내역 8개, 저장 13개 —
-  //   한 선물이 내역 시각 :04 한 줄 + 2초 이른 :02 다섯 줄). 치지직은 구독 중(정기·선물)에는 선물을
-  //   받을 수 없으므로 한 채널에서 같은 티어 선물을 10초 안에 두 번 받을 수 없다 → 한 번만 센다.
-  //   결제 내역(src:"history")과 시각이 같은 줄을 남긴다. rows 는 최신순이다.
-  const GIFT_RECEIVED_REPEAT_MS = 10 * 1000;
-  function dropRepeatedGiftReceived(rows) {
-    const kept = [];
-    const groups = new Map(); // `${채널}|${티어}` → 남긴 선물 줄들
-    for (const row of rows) {
-      if (row.d.kind !== "GIFT_RECEIVED") {
-        kept.push(row);
-        continue;
-      }
-      const key = `${row.c}|${Number(row.d.tier) || 0}`;
-      const list = groups.get(key) || [];
-      const near = list.find((other) => Math.abs(other.t - row.t) <= GIFT_RECEIVED_REPEAT_MS);
-      if (!near) {
-        list.push(row);
-        groups.set(key, list);
-        kept.push(row);
-        continue;
-      }
-      // 초가 정확한 쪽(늦은 시각=결제 내역 시각에 가까운 쪽)이 이미 남아 있다. 정보만 보탠다.
-      if (!near.d.who && row.d.who) near.d = { ...near.d, who: row.d.who };
-    }
-    return kept;
-  }
+  // 같은 선물받은 구독권이 여러 줄로 남은 경우 한 번만 센다(채팅 리캡·보관함과 같은 규칙, chatRecapStore 설명 참고).
+  const dropRepeatedGiftReceived = (rows) => STORE_API.collapseRepeatedGiftReceived(rows, (row) => row.c);
 
   async function loadEmojiMaps(accountId) {
     try {

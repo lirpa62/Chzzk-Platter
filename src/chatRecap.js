@@ -500,6 +500,11 @@
     }
     out.items.sort((a, b) => a.t - b.t);
     out.donations.sort((a, b) => a.t - b.t);
+    // 같은 선물받은 구독권이 여러 줄로 남은 경우 한 번만 센다(chatRecapStore 설명 참고).
+    out.donations = STORE_API.collapseRepeatedGiftReceived(
+      out.donations,
+      (row) => row.channelId,
+    );
     out.vodCoverage = await loadVodChatCoverage(
       accountId,
       out.byChannel.keys(),

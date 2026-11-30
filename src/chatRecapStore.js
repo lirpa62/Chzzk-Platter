@@ -889,8 +889,67 @@
     await storage.set(writes);
   }
 
+  // 선물받은 구독권 한 번이 여러 줄로 남은 경우를 한 번으로 본다(보기·집계용, 저장은 바꾸지 않는다).
+  // 실측: 치지직 선물 내역 8개인데 저장 13개 — 한 선물이 결제 내역 줄(:04.000) 하나와, 그 선물 뒤 채팅에 뜬
+  //   내 구독 알림 줄(같은 채팅 시각 …:02.924)이 선물 줄로 바뀐 것 5개(라이브 4 + 다시보기 1)로 남았다.
+  // 치지직은 구독 중(정기·선물)에는 선물을 받을 수 없으므로 한 채널에서 같은 티어 선물을 10초 안에 두 번 받을 수 없다.
+  // 남기는 줄: 결제 내역 시각(src:"history", 밀리초 0) → 다시보기 위치(n)가 있는 줄 → 늦은 줄. 보낸 사람은 빈 쪽을 채운다.
+  const GIFT_RECEIVED_REPEAT_MS = 10 * 1000;
+  function giftKeeperRank(row) {
+    const t = Number(row?.t) || 0;
+    return (row?.d?.src === "history" && t % 1000 === 0 ? 4 : 0) + (row?.n ? 2 : 0);
+  }
+  function collapseRepeatedGiftReceived(rows, channelOf = (row) => row?.c || row?.channelId || "") {
+    const list = Array.isArray(rows) ? rows : [];
+    const groups = new Map();
+    list.forEach((row, index) => {
+      if (row?.d?.kind !== "GIFT_RECEIVED") return;
+      const key = `${channelOf(row)}|${Number(row.d.tier) || 0}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(index);
+    });
+    const drop = new Set();
+    const replace = new Map();
+    for (const indexes of groups.values()) {
+      if (indexes.length < 2) continue;
+      indexes.sort((a, b) => (Number(list[a].t) || 0) - (Number(list[b].t) || 0));
+      let cluster = [indexes[0]];
+      const flush = () => {
+        if (cluster.length > 1) {
+          const keepIndex = cluster.reduce((best, index) => {
+            const diff = giftKeeperRank(list[index]) - giftKeeperRank(list[best]);
+            return diff > 0 || (diff === 0 && (Number(list[index].t) || 0) >= (Number(list[best].t) || 0)) ? index : best;
+          }, cluster[0]);
+          const keeper = list[keepIndex];
+          const who = cluster.map((index) => list[index]?.d?.who).find(Boolean);
+          if (who && !keeper.d.who) replace.set(keepIndex, { ...keeper, d: { ...keeper.d, who } });
+          for (const index of cluster) if (index !== keepIndex) drop.add(index);
+        }
+      };
+      for (let i = 1; i < indexes.length; i += 1) {
+        const previous = list[cluster[cluster.length - 1]];
+        const current = list[indexes[i]];
+        if ((Number(current.t) || 0) - (Number(previous.t) || 0) <= GIFT_RECEIVED_REPEAT_MS) {
+          cluster.push(indexes[i]);
+        } else {
+          flush();
+          cluster = [indexes[i]];
+        }
+      }
+      flush();
+    }
+    if (!drop.size && !replace.size) return list;
+    const out = [];
+    list.forEach((row, index) => {
+      if (drop.has(index)) return;
+      out.push(replace.get(index) || row);
+    });
+    return out;
+  }
+
   globalThis.CheeseChatRecapStore = Object.freeze({
     DEFAULT_CHUNK_MAX,
+    collapseRepeatedGiftReceived,
     loadMonth,
     loadMonths,
     monthItemsFromValues,
