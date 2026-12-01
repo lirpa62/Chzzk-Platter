@@ -442,6 +442,21 @@ body {
   border-top: 1px solid var(--popup-border-soft);
 }
 
+/* 목록 상자는 둥근 모서리 + overflow hidden 이라, 맨 위·맨 아래 줄의 강조 테두리(is-flash)와 포커스 선이
+   모서리에서 잘렸다 → 그 줄(과 머리)에도 상자 안쪽 둥글기(12px − 테두리 1px)를 준다. */
+.ss-rank-row:first-child,
+.ss-rank-row:first-child > .ss-rank-head {
+  border-top-left-radius: 11px;
+  border-top-right-radius: 11px;
+}
+
+.ss-rank-row:last-child,
+.ss-rank-row:last-child:not(.is-open) > .ss-rank-head,
+.ss-rank-row:last-child > .ss-detail {
+  border-bottom-left-radius: 11px;
+  border-bottom-right-radius: 11px;
+}
+
 .ss-rank-head {
   align-items: center;
   cursor: pointer;
