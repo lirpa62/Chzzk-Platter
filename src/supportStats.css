@@ -1063,3 +1063,86 @@ body.ss-modal-open {
     right: auto;
   }
 }
+
+/* 채널 순위 후원 종류 칩·채널별 구독 칩 */
+.ss-filter-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 10px;
+}
+
+.ss-filter-chips[hidden] {
+  display: none;
+}
+
+.ss-filter-chips button {
+  align-items: center;
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 999px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 5px;
+  height: 28px;
+  padding: 0 11px;
+}
+
+.ss-filter-chips button:hover {
+  color: var(--popup-text);
+}
+
+.ss-filter-chips button[aria-pressed="true"] {
+  background: var(--popup-help-bg);
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+}
+
+.ss-filter-chips button:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: 1px;
+}
+
+.ss-filter-chips .ss-type-dot {
+  margin-right: 0;
+}
+
+.ss-chip-count {
+  color: var(--popup-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* 한 채널만 보기(?channel=) */
+.ss-channel-bar {
+  align-items: center;
+  background: var(--popup-soft-bg);
+  border-radius: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+}
+
+.ss-channel-bar[hidden] {
+  display: none;
+}
+
+.ss-channel-bar-text {
+  align-items: center;
+  display: inline-flex;
+  flex: 1;
+  font-size: 13px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ss-channel-bar-text > span:last-child {
+  color: var(--popup-muted);
+  white-space: nowrap;
+}

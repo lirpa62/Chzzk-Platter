@@ -275,6 +275,31 @@ const cleanup = () => {
     ok(tierSubs.recv.join("|") === "2개 (2티어 2)|1개 (2티어 1)|2개 (1티어 2)" && tierSubs.sent.join("|") === "3개 (2티어 3)", `선물 개수에 티어별 개수 병기(${tierSubs.recv.join(" | ")} / ${tierSubs.sent.join(" | ")})`);
     ok(tierSubs.card.includes("2개 (1티어 2)") && tierSubs.card.includes("0개"), `채널별 구독 카드의 선물받은 구독권에도 병기(${tierSubs.card.join(" | ")})`);
 
+    // 채널 순위 후원 종류 칩
+    const chips0 = await ev(`[...document.querySelectorAll('[data-rank="don"] [data-don-type]')].map((b) => b.dataset.donType + ':' + b.querySelector('.ss-chip-count').textContent)`);
+    ok(chips0.join(",") === "all:6,CHAT:2,VIDEO:2,MISSION:1,PARTY:1", `후원 종류 칩(횟수): ${chips0.join(", ")}`);
+    await ev(`document.querySelector('[data-don-type="VIDEO"]').click()`);
+    const videoRank = await ev(`({ names: [...document.querySelectorAll('[data-rank="don"] .ss-rank-row .ss-ch-name-text')].map((n) => n.textContent), sub: document.querySelector('[data-rank="don"] .ss-rank-text small').textContent, amount: document.querySelector('[data-rank="don"] .ss-rank-head > .ss-secret').dataset.value, pressed: document.querySelector('[data-don-type="VIDEO"]').getAttribute('aria-pressed') })`);
+    ok(videoRank.names.join(",") === "가짜채널하나" && videoRank.sub === "2회" && videoRank.amount === "12000" && videoRank.pressed === "true", `영상 칩: 영상 후원한 채널만, 횟수·치즈도 영상 것만(${JSON.stringify(videoRank)})`);
+    await ev(`document.querySelector('[data-expand="don|${C1}"]').click()`);
+    ok(await ev(`[...document.querySelectorAll('[data-rank="don"] .ss-detail-row .ss-badge')].every((b) => b.textContent === '영상 후원')`), "펼친 목록도 고른 종류만");
+    await ev(`document.querySelector('[data-expand="don|${C1}"]').click()`);
+    await ev(`document.querySelector('[data-don-type="MISSION"]').click()`);
+    ok(await ev(`[...document.querySelectorAll('[data-rank="don"] .ss-rank-row .ss-ch-name-text')].map((n) => n.textContent).join(',') === '가짜채널둘'`), "미션 칩: 미션 후원한 채널만");
+    await ev(`document.querySelector('[data-don-type="all"]').click()`);
+
+    // 채널별 구독 칩
+    const subChip = async (key) => {
+      await ev(`document.querySelector('[data-sub-filter="${key}"]').click()`);
+      return ev(`[...document.querySelectorAll('#ssSubChannels .ss-ch-name-text')].map((n) => n.textContent).sort().join(',')`);
+    };
+    const subChips = await ev(`[...document.querySelectorAll('#ssSubFilter [data-sub-filter]')].map((b) => b.dataset.subFilter + ':' + b.querySelector('.ss-chip-count').textContent)`);
+    ok(subChips.join(",") === "all:4,regular:3,gift:3,other:1", `채널별 구독 칩(채널 수): ${subChips.join(", ")}`);
+    ok((await subChip("regular")) === "가짜채널둘,가짜채널셋,가짜채널하나", "정기 구독 칩: 정기 구독 개월이 있는 채널");
+    ok((await subChip("gift")) === "가짜채널넷,가짜채널셋,가짜채널하나", "선물받은 구독 칩: 선물받은 구독권이 있는 채널");
+    ok((await subChip("other")) === "가짜채널둘", "다른 플랫폼 칩");
+    await subChip("all");
+
     // 채널을 펼치면 후원 목록(메시지·이모티콘·영상 링크)
     await ev(`document.querySelector('[data-expand="don|${C1}"]').click()`);
     const det = await ev(`(() => {
@@ -319,6 +344,12 @@ const cleanup = () => {
     await ev(`document.querySelector('[data-card="spend"]').click()`);
     const spendModal = await ev(`[...document.querySelectorAll('#ssModalList .ss-modal-row')].map((r) => r.querySelector('.ss-ch-name-text').textContent + ':' + r.querySelector('small').textContent)`);
     ok(spendModal.length === 3 && spendModal[0].startsWith("가짜채널둘:정기 3개월(추정) · 선물 3개"), `구독에 쓴 비용 → 정기·선물 채널(${spendModal.join(" | ")})`);
+    // 종류 카드 목록에서 고르면 그 종류 칩으로 바뀐다.
+    await ev(`document.querySelector('[data-card="don.VIDEO"]').click()`);
+    await ev(`document.querySelector('#ssModalList [data-goto^="rank:don:VIDEO|"]').click()`);
+    ok(await ev(`document.querySelector('[data-don-type="VIDEO"]').getAttribute('aria-pressed') === 'true' && document.querySelector('[data-expand="don|${C1}"]').getAttribute('aria-expanded') === 'true'`), "영상 후원 카드 목록에서 고르면 영상 칩으로 그 채널을 펼친다");
+    await ev(`document.querySelector('[data-expand="don|${C1}"]').click()`);
+    await ev(`document.querySelector('[data-don-type="all"]').click()`);
     await ev(`document.querySelector('[data-card="giftRecv"]').click()`);
     await ev(`document.querySelector('#ssModalList [data-goto="rank:giftRecv|${C4}"]').click()`);
     ok(await ev(`document.getElementById('ssModal').hidden && document.querySelector('[data-expand="giftRecv|${C4}"]').getAttribute('aria-expanded') === 'true'`), "목록에서 채널을 고르면 창을 닫고 그 순위 줄을 펼친다");

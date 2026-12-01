@@ -58,6 +58,13 @@
     revealAll: false,
     // 목록 창의 '모두 보기'는 그 창 안에만 적용한다. 창을 열 때 페이지 상태로 시작한다.
     modalRevealAll: false,
+    // ?channel=<id>: 한 채널만 본다(채팅 프로필 팝업 '이 채널 후원·구독'에서 연다).
+    channel: (() => {
+      const id = String(new URLSearchParams(location.search).get("channel") || "").toLowerCase();
+      return /^[0-9a-f]{32}$/.test(id) ? id : "";
+    })(),
+    donType: "all", // 채널 순위의 후원 종류 칩
+    subFilter: "all", // 채널별 구독 칩: all | regular | gift | other
     revealed: new Set(),
     expanded: new Set(),
     showMore: new Set(),
@@ -697,12 +704,17 @@
     if (!box || !state.agg) return;
     const conf = RANKS[rankKey];
     const agg = state.agg[state.period][conf.section];
-    const entries = [...agg.channels.values()].sort((a, b) => b.amount - a.amount || b.n - a.n);
+    const entries = rankEntries(rankKey).sort((a, b) => b.amount - a.amount || b.n - a.n);
     const head = el("div", "ss-rank-title");
     head.append(el("h3", "", conf.title), el("small", "", `${PERIOD_LABEL[state.period]} · ${conf.sort}`));
     const nodes = [head];
+    if (rankKey === "don" && agg.n) nodes.push(donTypeChips());
     if (!entries.length) {
-      nodes.push(el("p", "ss-rank-empty", conf.empty));
+      const empty =
+        rankKey === "don" && state.donType !== "all" && agg.n
+          ? `이 기간에 ${TYPE_LABEL[state.donType]} 기록이 없습니다.`
+          : conf.empty;
+      nodes.push(el("p", "ss-rank-empty", empty));
       box.replaceChildren(...nodes);
       syncExpandAllButton();
       return;
@@ -758,9 +770,45 @@
     syncExpandAllButton();
   }
 
+  // 순위 줄. 후원 순위는 종류 칩으로 고른 종류의 후원만 모아 다시 센다(횟수·치즈·펼친 목록 모두).
   function rankEntries(rankKey) {
     const agg = state.agg?.[state.period]?.[RANKS[rankKey].section];
-    return agg ? [...agg.channels.values()] : [];
+    if (!agg) return [];
+    const entries = [...agg.channels.values()];
+    if (rankKey !== "don" || state.donType === "all") return entries;
+    const out = [];
+    for (const entry of entries) {
+      const rows = entry.rows.filter((row) => donationType(row.d) === state.donType);
+      if (!rows.length) continue;
+      const amount = rows.reduce((sum, row) => sum + Math.max(0, Number(row.d.amount) || 0), 0);
+      out.push({ id: entry.id, n: rows.length, amount, rows });
+    }
+    return out;
+  }
+
+  function donTypeChips() {
+    const types = state.agg[state.period].don.types;
+    const total = state.agg[state.period].don.n;
+    const box = el("div", "ss-filter-chips");
+    box.setAttribute("role", "group");
+    box.setAttribute("aria-label", "후원 종류");
+    const chip = (value, label, n) => {
+      const button = el("button", "", "");
+      button.type = "button";
+      button.dataset.donType = value;
+      button.setAttribute("aria-pressed", String(state.donType === value));
+      if (value !== "all") button.append(el("i", `ss-type-dot is-${value.toLowerCase()}`));
+      button.append(label, el("span", "ss-chip-count", fmt(n)));
+      return button;
+    };
+    box.append(chip("all", "전체", total));
+    for (const type of TYPES) {
+      const n = types[type].n;
+      // 기타는 있을 때만. 고른 종류는 이 기간에 0이어도 남겨 둔다(칩이 사라지면 어디를 골랐는지 모른다).
+      if (type === "OTHER" && !n && state.donType !== "OTHER") continue;
+      box.append(chip(type, TYPE_LABEL[type].replace(" 후원", ""), n));
+    }
+    return box;
   }
 
   // '모두 펼침' = 채널을 전부 보이고(10개 넘어도) 모든 채널의 목록을 연 상태.
@@ -958,8 +1006,30 @@
   function renderSubscriptions() {
     const box = $("ssSubChannels");
     $("ssSubError").hidden = state.subsOk;
-    const subs = [...state.subs].sort((a, b) => Number(a.expired) - Number(b.expired) || b.total - a.total);
+    const all = [...state.subs].sort((a, b) => Number(a.expired) - Number(b.expired) || b.total - a.total);
+    const FILTERS = [
+      ["all", "전체", () => true],
+      ["regular", "정기 구독", (sub) => sub.regular > 0],
+      ["gift", "선물받은 구독", (sub) => sub.gift > 0],
+      ["other", "다른 플랫폼", (sub) => sub.other > 0],
+    ];
+    if (!FILTERS.some(([key]) => key === state.subFilter)) state.subFilter = "all";
+    const chips = $("ssSubFilter");
+    chips.replaceChildren(
+      ...FILTERS.filter(([key, , test]) => key !== "other" || all.some(test) || state.subFilter === "other").map(([key, label, test]) => {
+        const button = el("button", "", label);
+        button.type = "button";
+        button.dataset.subFilter = key;
+        button.setAttribute("aria-pressed", String(state.subFilter === key));
+        button.append(el("span", "ss-chip-count", fmt(all.filter(test).length)));
+        return button;
+      }),
+    );
+    chips.hidden = !state.subsOk || !all.length;
+    const test = FILTERS.find(([key]) => key === state.subFilter)[2];
+    const subs = all.filter(test);
     $("ssSubEmpty").hidden = !state.subsOk || subs.length > 0;
+    $("ssSubEmpty").textContent = all.length ? "해당하는 채널이 없습니다." : "구독했던 채널이 없습니다.";
     box.replaceChildren(
       ...subs.map((sub) => {
         const status = subscriptionStatus(sub);
@@ -1016,7 +1086,7 @@
         const rows = entry.rows.filter((r) => donationType(r.d) === type);
         if (!rows.length) continue;
         const amount = rows.reduce((sum, r) => sum + Math.max(0, Number(r.d.amount) || 0), 0);
-        items.push({ id: entry.id, n: rows.length, sub: `${fmt(rows.length)}회`, amount, goto: "rank:don" });
+        items.push({ id: entry.id, n: rows.length, sub: `${fmt(rows.length)}회`, amount, goto: `rank:don:${type}` });
       }
       return { title: `${TYPE_LABEL[type]} 채널`, sub: `${label} · 치즈 많은 순`, kind: "cheese", items: items.sort(byAmount) };
     }
@@ -1133,12 +1203,18 @@
   // 목록 창에서 채널을 고르면 그 순위 줄을 펼치거나 채널별 구독 카드로 간다.
   function goToChannel(target) {
     const [where, id] = target.split("|");
+    const [, rankName, typeHint] = where.split(":");
     modalReturnFocus = null;
     closeChannelModal();
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (where.startsWith("rank:")) {
-      const rankKey = where.slice(5);
+      const rankKey = rankName;
       if (state.view !== "cards") setView("cards");
+      // 종류 카드에서 고른 채널이면 그 종류 칩으로, 아니면 지금 칩에 그 채널이 없을 때 전체로 돌린다.
+      if (rankKey === "don") {
+        if (typeHint) state.donType = typeHint;
+        else if (!rankEntries("don").some((entry) => entry.id === id)) state.donType = "all";
+      }
       const entries = rankEntries(rankKey).sort((a, b) => b.amount - a.amount || b.n - a.n);
       if (entries.findIndex((e) => e.id === id) >= RANK_PREVIEW) state.showMore.add(rankKey);
       state.expanded.add(`${rankKey}|${id}`);
@@ -1149,6 +1225,11 @@
       flash(row?.closest(".ss-rank-row"));
       row?.focus({ preventScroll: true });
       return;
+    }
+    if (!document.querySelector(`[data-sub-channel="${CSS.escape(id)}"]`) && state.subFilter !== "all") {
+      state.subFilter = "all";
+      renderSubscriptions();
+      applyAllSecrets();
     }
     const card = document.querySelector(`[data-sub-channel="${CSS.escape(id)}"]`);
     card?.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "center" });
@@ -1387,6 +1468,20 @@
     const viewButton = target.closest?.("[data-ss-view]");
     if (viewButton) {
       setView(viewButton.dataset.ssView);
+      return;
+    }
+    const donTypeButton = target.closest?.("[data-don-type]");
+    if (donTypeButton) {
+      state.donType = donTypeButton.dataset.donType;
+      renderRank("don");
+      applyAllSecrets();
+      return;
+    }
+    const subFilterButton = target.closest?.("[data-sub-filter]");
+    if (subFilterButton) {
+      state.subFilter = subFilterButton.dataset.subFilter;
+      renderSubscriptions();
+      applyAllSecrets();
       return;
     }
     const rankAll = target.closest?.("[data-rank-all]");
