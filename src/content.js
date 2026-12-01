@@ -2187,6 +2187,8 @@
   let chatPopupPipWindow = null;
   let chatPopupPipOpening = false;
   const featureFlags = {
+    // 채팅 투표(chatPoll.js, 내 방송 전용). 채팅 더보기 메뉴의 '채팅 투표' 줄이 이 값을 켜고 끈다.
+    chatPoll: false,
     audioMixer: false,
     videoFilter: false,
     liveSync: false,
@@ -23465,6 +23467,7 @@
         hlRow?.remove();
       }
       placeBadgeChatMenuRows(popup, row);
+      placeChatPollMenuRow(popup, row);
       placeChatLayoutMenuRow(popup, row);
       fitChatMenuPopup(popup);
       // 메뉴 폭·좁은 모양이 정해진 뒤에 이름 길이를 고른다.
@@ -23512,6 +23515,7 @@
         hlRow?.remove();
       }
       placeBadgeChatMenuRows(popup, template);
+      placeChatPollMenuRow(popup, template);
       fitChatMenuPopup(popup);
       const ours = popup.querySelector(`[${CHAT_SCALE_ROW_ATTR}]`);
       if (ours) fitChatScaleRowLabel(ours);
@@ -24002,6 +24006,65 @@
     const ours = [...popup.querySelectorAll(`[${CHAT_SCALE_ROW_ATTR}], [${CHAT_LAYOUT_ROW_ATTR}], [${CHAT_HL_ROW_ATTR}]`)];
     const anchor = ours.at(-1) || template;
     anchor.after(createBadgeChatMenuRow(template));
+  }
+
+  // ── 채팅 더보기 메뉴의 '채팅 투표' 줄: 내 방송에서만, 설정 화면 스위치(cheeseFeatureHidden.chatPoll)를 켜고 끈다 ──
+  // 내 방송인지는 chatPoll.js 가 html 의 data-cheese-chat-poll-eligible 로 알려 준다(판단을 한 곳에만 둔다).
+  const CHAT_POLL_ROW_ATTR = "data-cheese-chat-poll-row";
+  // lucide chart-no-axes-column
+  const CHAT_POLL_ROW_ICON =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>';
+  function canAddChatPollMenuRow() {
+    return IS_TOP_FRAME && document.documentElement.hasAttribute("data-cheese-chat-poll-eligible");
+  }
+  function renderChatPollMenuRow(row) {
+    const on = featureFlags.chatPoll === true;
+    const strong = row.querySelector('[class*="_value_"] > strong');
+    if (strong && strong.textContent !== (on ? "켜짐" : "꺼짐")) strong.textContent = on ? "켜짐" : "꺼짐";
+    row.querySelector('[role="switch"]')?.setAttribute("aria-checked", String(on));
+  }
+  function createChatPollMenuRow(nativeRow) {
+    const row = nativeRow.cloneNode(true);
+    row.setAttribute(CHAT_POLL_ROW_ATTR, "");
+    for (const attr of [CHAT_SCALE_ROW_ATTR, CHAT_HL_ROW_ATTR, BADGE_CHAT_ROW_ATTR, CHAT_LAYOUT_ROW_ATTR, CHAT_FLYOUT_ROW_ATTR]) {
+      row.removeAttribute(attr);
+    }
+    const item = row.querySelector('[class*="_is_static_"]') || row.firstElementChild;
+    if (item) {
+      [...item.classList].filter((c) => c.includes("_is_static_")).forEach((c) => item.classList.remove(c));
+      item.setAttribute("role", "switch");
+      item.tabIndex = 0;
+      const toggle = (event) => {
+        event.preventDefault();
+        void setChatFeatureFromMenu("chatPoll", featureFlags.chatPoll !== true);
+        renderChatPollMenuRow(row);
+      };
+      item.addEventListener("click", toggle);
+      item.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") toggle(event);
+      });
+    }
+    const icon = row.querySelector('[class*="_contents_"] > svg');
+    if (icon) icon.outerHTML = CHAT_POLL_ROW_ICON;
+    const label = row.querySelector('[class*="_contents_"] > span');
+    if (label) label.textContent = "채팅 투표";
+    row.querySelector('[class*="_value_"]')?.replaceChildren(document.createElement("strong"));
+    renderChatPollMenuRow(row);
+    return row;
+  }
+  // 우리 줄 맨 뒤(배지 채팅 줄 뒤)에 붙인다.
+  function placeChatPollMenuRow(popup, template) {
+    const existing = popup.querySelector(`[${CHAT_POLL_ROW_ATTR}]`);
+    if (!canAddChatPollMenuRow()) {
+      existing?.remove();
+      return;
+    }
+    if (existing) {
+      renderChatPollMenuRow(existing);
+      return;
+    }
+    const ours = [...popup.querySelectorAll(`[${CHAT_SCALE_ROW_ATTR}], [${CHAT_LAYOUT_ROW_ATTR}], [${CHAT_HL_ROW_ATTR}], [${BADGE_CHAT_ROW_ATTR}]`)];
+    (ours.at(-1) || template).after(createChatPollMenuRow(template));
   }
 
   // ── 채팅 더보기 메뉴의 '채팅창 설정' 줄: 채팅 시간 표시·채팅창 왼쪽 배치·채팅창 너비 조절 ──────────

@@ -1,0 +1,1237 @@
+/* 치즈 플래터 - 채팅 투표 창(chatPoll.html). 조작 창은 popup.css 토큰(라이트·다크), OBS 창은 방송용 고정 색. */
+body {
+  background: var(--popup-bg);
+  color: var(--popup-text);
+  margin: 0;
+  min-width: 320px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.cp-shell {
+  display: grid;
+  gap: 16px;
+  margin: 0 auto;
+  max-width: 1080px;
+  padding: 16px;
+}
+
+/* 넓으면 두 열(왼쪽: 투표·항목별 투표자 / 오른쪽: 보기 설정·OBS 결과 창), 좁으면 한 줄로 쌓는다. */
+.cp-columns {
+  align-items: start;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cp-col {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+
+@media (min-width: 760px) {
+  .cp-columns {
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  }
+
+  /* 오른쪽 열은 스크롤해도 따라온다(보기 설정·OBS 를 늘 손 닿는 곳에). */
+  .cp-col:last-child {
+    position: sticky;
+    top: 16px;
+  }
+}
+
+.cp-voters {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 12px;
+  padding: 14px;
+}
+
+.cp-start-obs {
+  justify-self: start;
+}
+
+.cp-header {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+}
+
+.cp-header h1 {
+  font-size: 17px;
+  margin: 0;
+}
+
+.cp-link {
+  background: var(--popup-soft-bg);
+  border-radius: 999px;
+  color: var(--popup-muted);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 9px;
+}
+
+.cp-link.is-ok {
+  background: var(--popup-help-bg);
+  color: var(--popup-brand-strong);
+}
+
+.cp-notice {
+  background: var(--popup-yellow-bg);
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 0;
+  padding: 10px 12px;
+}
+
+.cp-form,
+.cp-result,
+.cp-obs-settings {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 12px;
+  display: grid;
+  gap: 14px;
+  padding: 14px;
+}
+
+.cp-field {
+  display: grid;
+  gap: 6px;
+}
+
+.cp-field > span {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cp-field small {
+  font-weight: 600;
+}
+
+.cp-shell input[type="text"],
+.cp-shell input[type="number"] {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  box-sizing: border-box;
+  color: var(--popup-text);
+  font: inherit;
+  font-size: 13px;
+  min-width: 0;
+  padding: 8px 10px;
+  width: 100%;
+}
+
+.cp-shell input:focus-visible {
+  border-color: var(--popup-brand);
+  outline: 2px solid var(--popup-focus-ring);
+}
+
+.cp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cp-chips button,
+.cp-button,
+.cp-text-button {
+  font: inherit;
+}
+
+.cp-chips button {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 999px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 11px;
+}
+
+.cp-chips button[aria-pressed="true"] {
+  background: var(--popup-help-bg);
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+}
+
+.cp-help {
+  color: var(--popup-muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+  margin: 0;
+}
+
+/* 설명 안 핵심어 */
+.cp-help strong {
+  color: var(--popup-text);
+  font-weight: 700;
+}
+
+/* '직접' 시간 조절판: 재생목록 시작 시간 조절판(.pl-clock-panel)과 같은 모양. 떠 있지 않고 폼 안에 둔다. */
+.cp-clock {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
+  display: grid;
+  gap: 6px;
+  justify-self: start;
+  padding: 8px 10px;
+  user-select: none;
+}
+
+.cp-clock-cols {
+  align-items: center;
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+}
+
+.cp-clock-sep {
+  color: var(--popup-muted);
+  font-size: 16px;
+  font-weight: 700;
+  padding-bottom: 12px;
+}
+
+.cp-clock-col {
+  align-items: center;
+  display: grid;
+  justify-items: center;
+  width: 46px;
+}
+
+.cp-clock-col output {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.2;
+  min-width: 34px;
+  padding: 0 4px;
+  text-align: center;
+}
+
+.cp-clock-col output {
+  border-radius: 6px;
+  cursor: text;
+}
+
+.cp-clock-col output:hover {
+  background: var(--popup-soft-bg);
+}
+
+.cp-clock-col output:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: 1px;
+}
+
+.cp-shell .cp-clock-input {
+  border: 0;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1px var(--popup-brand);
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  padding: 0 2px;
+  text-align: center;
+  width: 38px;
+}
+
+.cp-clock-foot button {
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: var(--popup-brand-strong);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  padding: 2px 6px;
+}
+
+.cp-clock-foot button:hover {
+  background: var(--popup-soft-bg);
+}
+
+.cp-clock-col small {
+  color: var(--popup-muted);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.cp-clock-col button {
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  display: grid;
+  height: 22px;
+  place-items: center;
+  touch-action: none;
+  width: 40px;
+}
+
+.cp-clock-col button:hover:not(:disabled) {
+  background: var(--popup-soft-bg);
+}
+
+.cp-clock-col button:active:not(:disabled) {
+  color: var(--popup-brand);
+}
+
+.cp-clock-col button:disabled {
+  cursor: default;
+  opacity: 0.3;
+}
+
+.cp-clock-col button:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: -2px;
+}
+
+.cp-clock-foot {
+  align-items: center;
+  border-top: 1px solid var(--popup-border-soft, var(--popup-border));
+  color: var(--popup-muted);
+  display: flex;
+  font-size: 11px;
+  gap: 10px;
+  justify-content: space-between;
+  padding-top: 6px;
+}
+
+.cp-voters-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  justify-content: space-between;
+}
+
+.cp-voters-head h3 {
+  margin: 0;
+}
+
+.cp-check {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+}
+
+.cp-check input {
+  accent-color: var(--popup-brand);
+  margin: 0;
+}
+
+.cp-voters > .cp-help {
+  margin: 4px 0 6px;
+}
+
+.cp-tnick-tag {
+  background: var(--popup-violet-bg);
+  border-radius: 4px;
+  color: var(--popup-text-violet);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+  margin-left: 4px;
+  padding: 0 4px;
+}
+
+:root[data-theme="dark"] .cp-tnick-tag {
+  color: #b3a9ff;
+}
+
+.cp-options {
+  counter-reset: none;
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cp-option {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.cp-option-no {
+  color: var(--popup-brand-strong);
+  flex: none;
+  font-weight: 800;
+  text-align: center;
+  width: 22px;
+}
+
+.cp-shell .cp-option-keyword {
+  flex: 0 0 110px;
+  width: 110px;
+}
+
+.cp-option-remove {
+  background: transparent;
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  flex: none;
+  font-size: 16px;
+  height: 34px;
+  width: 34px;
+}
+
+.cp-option-remove:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.cp-text-button {
+  background: transparent;
+  border: 0;
+  color: var(--popup-brand-strong);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  justify-self: start;
+  padding: 2px 0;
+}
+
+.cp-text-button:disabled {
+  color: var(--popup-muted);
+  cursor: default;
+}
+
+.cp-error {
+  color: var(--popup-error);
+  font-size: 12px;
+  margin: 0;
+}
+
+.cp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.cp-button {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: var(--popup-text);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 9px 14px;
+}
+
+.cp-button:hover {
+  border-color: var(--popup-brand);
+}
+
+.cp-button.is-primary {
+  background: var(--popup-brand);
+  border-color: var(--popup-brand);
+  color: #fff;
+  flex: 1;
+}
+
+.cp-button.is-danger {
+  border-color: rgba(224, 72, 72, 0.5);
+  color: var(--popup-alert-text);
+  flex: 1;
+}
+
+/* 진행·결과 */
+.cp-result-head {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.cp-result-head h2 {
+  flex: 1;
+  font-size: 16px;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cp-dot {
+  background: var(--popup-muted);
+  border-radius: 50%;
+  flex: none;
+  height: 9px;
+  width: 9px;
+}
+
+.cp-dot.is-live {
+  background: #ff4d4d;
+  box-shadow: 0 0 0 3px rgba(255, 77, 77, 0.22);
+}
+
+.cp-time {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-meta {
+  color: var(--popup-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 4px 12px;
+  justify-content: space-between;
+}
+
+.cp-bars {
+  display: grid;
+  gap: 10px;
+}
+
+.cp-bar {
+  align-items: center;
+  display: grid;
+  gap: 4px 8px;
+  grid-template-columns: auto 1fr auto;
+}
+
+.cp-bar-key {
+  color: var(--poll-color, var(--popup-brand-strong));
+  font-weight: 800;
+}
+
+.cp-bar-label {
+  font-size: 14px;
+  font-weight: 700;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cp-bar-num {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-bar-track {
+  background: var(--popup-soft-bg);
+  border-radius: 5px;
+  grid-column: 1 / -1;
+  height: 10px;
+  overflow: hidden;
+}
+
+.cp-bar-fill {
+  background: var(--poll-color, var(--popup-brand));
+  border-radius: 5px;
+  display: block;
+  height: 100%;
+}
+
+.cp-voters h3,
+.cp-obs-settings h3 {
+  font-size: 13px;
+  margin: 0 0 6px;
+}
+
+.cp-voters h3 small {
+  color: var(--popup-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cp-voter-group {
+  border-top: 1px solid var(--popup-border-soft);
+  padding: 6px 0;
+}
+
+.cp-voter-group summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cp-voter-group ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  list-style: none;
+  margin: 6px 0 0;
+  max-height: 160px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.cp-voter-group li {
+  background: var(--popup-soft-bg);
+  border-radius: 6px;
+  font-size: 12px;
+  padding: 2px 8px;
+}
+
+.cp-voter-group li.is-transparent {
+  font-style: italic;
+}
+
+.cp-voter-group li.is-more {
+  background: transparent;
+  color: var(--popup-muted);
+}
+
+/* ── OBS 창 ─────────────────────────────────────────────────────────────── */
+html.cp-obs-html {
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+
+body.cp-obs-body {
+  background: #0e0f10;
+  color: #fff;
+  min-width: 0;
+  overflow: hidden;
+}
+
+body.cp-obs-body[data-obs-bg="chroma"] {
+  background: #00b140;
+}
+
+.cp-obs {
+  box-sizing: border-box;
+  min-height: 100vh;
+  padding: 16px;
+}
+
+.cp-obs-card {
+  background: rgba(20, 21, 23, 0.92);
+  border-radius: 18px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  padding: 18px 22px;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-card {
+  background: transparent;
+  box-shadow: none;
+  padding: 4px 6px;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-card :is(.cp-obs-title, .cp-obs-sub, .cp-obs-row-head, .cp-obs-time) {
+  text-shadow:
+    0 2px 0 #000,
+    0 0 6px #000;
+}
+
+.cp-obs-title {
+  font-size: clamp(18px, 6vw, 30px);
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+
+.cp-obs-sub {
+  color: #d5d8dc;
+  display: flex;
+  font-size: clamp(12px, 3.4vw, 17px);
+  gap: 12px;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-sub {
+  color: #fff;
+}
+
+.cp-obs-row {
+  margin-bottom: 12px;
+}
+
+.cp-obs-row-head {
+  display: flex;
+  font-size: clamp(14px, 4.4vw, 22px);
+  font-weight: 800;
+  gap: 10px;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+
+.cp-obs-row-head em {
+  color: var(--poll-color, #00ffa3);
+  font-style: normal;
+  margin-right: 8px;
+}
+
+.cp-obs-track {
+  background: rgba(255, 255, 255, 0.16);
+  border-radius: 9px;
+  height: clamp(10px, 3vw, 18px);
+  overflow: hidden;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-track {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.cp-obs-fill {
+  background: var(--poll-color, #00c73c);
+  border-radius: 9px;
+  height: 100%;
+}
+
+.cp-obs-row.is-lead .cp-obs-row-head {
+  color: #ffe066;
+}
+
+.cp-obs-idle {
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 14px;
+  margin: 0;
+  text-align: center;
+}
+
+/* 띠형: 항목 이름만, 비율은 띠 아래, 칸 경계는 움직이는 물결(앞 칸의 물결이 다음 칸 위로 겹친다). */
+body[data-obs-layout="strip"] .cp-obs-card {
+  align-items: center;
+  display: flex;
+  gap: 14px;
+  padding: 12px 16px;
+}
+
+body[data-obs-layout="strip"] .cp-obs-title {
+  font-size: clamp(14px, 3.4vw, 20px);
+  margin: 0;
+  white-space: nowrap;
+}
+
+.cp-obs-strip-wrap {
+  display: grid;
+  flex: 1;
+  gap: 4px;
+  min-width: 0;
+}
+
+.cp-obs-strip {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  display: flex;
+  height: clamp(26px, 6vw, 38px);
+  overflow: hidden;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-strip {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.cp-obs-seg {
+  align-items: center;
+  background: var(--poll-color);
+  color: #0b0c0e;
+  display: flex;
+  flex-grow: 0;
+  flex-shrink: 1;
+  font-size: clamp(11px, 2.6vw, 15px);
+  font-weight: 800;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 10px;
+  position: relative;
+  transition: flex-basis 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  white-space: nowrap;
+}
+
+.cp-obs-seg.is-empty {
+  padding: 0;
+}
+
+.cp-obs-seg-label {
+  overflow: hidden;
+  position: relative;
+  text-overflow: ellipsis;
+  z-index: 1;
+}
+
+/* 물결 경계: 칸 오른쪽 끝에 그 칸 색의 물결 조각을 덧대고, 물결을 위아래로 흘린다. */
+.cp-obs-seg:not(.is-last):not(.is-empty)::after {
+  animation: cp-obs-wave 1.4s linear infinite;
+  background: var(--poll-color);
+  bottom: 0;
+  content: "";
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='20' viewBox='0 0 16 20'%3E%3Cpath d='M0 0H8C14 5 14 5 8 10C2 15 2 15 8 20H0Z'/%3E%3C/svg%3E") 0 0 / 16px 20px repeat-y;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='20' viewBox='0 0 16 20'%3E%3Cpath d='M0 0H8C14 5 14 5 8 10C2 15 2 15 8 20H0Z'/%3E%3C/svg%3E") 0 0 / 16px 20px repeat-y;
+  position: absolute;
+  right: -8px;
+  top: 0;
+  width: 16px;
+}
+
+@keyframes cp-obs-wave {
+  to {
+    -webkit-mask-position: 0 20px;
+    mask-position: 0 20px;
+  }
+}
+
+.cp-obs-pcts {
+  display: flex;
+}
+
+.cp-obs-pct {
+  color: var(--poll-color);
+  flex-grow: 0;
+  flex-shrink: 1;
+  font-size: clamp(11px, 2.6vw, 15px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  min-width: 0;
+  overflow: hidden;
+  text-align: center;
+  transition: flex-basis 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  white-space: nowrap;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-pct {
+  text-shadow:
+    0 2px 0 #000,
+    0 0 6px #000;
+}
+
+.cp-obs-strip-side {
+  align-items: flex-end;
+  display: grid;
+  gap: 2px;
+  justify-items: end;
+}
+
+.cp-obs-strip-side .cp-obs-count {
+  color: #d5d8dc;
+  font-size: clamp(11px, 2.6vw, 14px);
+  font-weight: 700;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-strip-side .cp-obs-count {
+  color: #fff;
+  text-shadow: 0 2px 0 #000, 0 0 6px #000;
+}
+
+.cp-obs-time {
+  font-size: clamp(14px, 3.4vw, 20px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+/* ── 공통: 항목 색, 남은 시간 색 단계와 흔들림 ─────────────────────────────── */
+.cp-bar-fill,
+.cp-obs-fill {
+  transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+[data-tone] {
+  display: inline-block;
+}
+
+#cpTime[data-tone="ok"] { color: #0ca44d; }
+#cpTime[data-tone="warn"] { color: #e8590c; }
+#cpTime[data-tone="danger"] { color: #e03131; }
+:root[data-theme="dark"] #cpTime[data-tone="ok"] { color: #38d97a; }
+:root[data-theme="dark"] #cpTime[data-tone="warn"] { color: #ffa94d; }
+:root[data-theme="dark"] #cpTime[data-tone="danger"] { color: #ff6b6b; }
+#cpTime[data-tone="free"],
+#cpTime[data-tone="ended"] { color: var(--popup-muted); }
+
+/* OBS 는 배경이 늘 어둡거나 초록이라 밝은 색을 쓴다(크로마키에서 초록 계열은 지워지므로 ok 는 하늘색). */
+.cp-obs-time[data-tone="ok"] { color: #69db7c; }
+.cp-obs-time[data-tone="warn"] { color: #ffa94d; }
+.cp-obs-time[data-tone="danger"] { color: #ff6b6b; }
+.cp-obs-time[data-tone="free"],
+.cp-obs-time[data-tone="ended"] { color: #e9ecef; }
+body[data-obs-bg="chroma"] .cp-obs-time[data-tone="ok"] { color: #74c0fc; }
+
+.is-shake {
+  animation: cp-ring 0.9s ease-in-out infinite;
+  transform-origin: 50% 60%;
+}
+
+@keyframes cp-ring {
+  0%, 50%, 100% { transform: rotate(0); }
+  8% { transform: rotate(-12deg); }
+  16% { transform: rotate(10deg); }
+  24% { transform: rotate(-8deg); }
+  32% { transform: rotate(6deg); }
+  40% { transform: rotate(-3deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-bar-fill,
+  .cp-obs-fill,
+  .cp-obs-seg,
+  .cp-obs-pct {
+    transition: none;
+  }
+
+  .is-shake,
+  .cp-obs-seg::after {
+    animation: none !important;
+  }
+}
+
+/* ── 머리: 테마 버튼(자동 = 치지직 따라가기) ───────────────────────────── */
+.cp-header-side {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+}
+
+.cp-theme {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: var(--popup-text);
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.cp-theme svg {
+  display: none;
+}
+
+.cp-theme[data-theme-mode="auto"] .cp-theme-auto,
+.cp-theme[data-theme-mode="light"] .cp-theme-light,
+.cp-theme[data-theme-mode="dark"] .cp-theme-dark {
+  display: block;
+}
+
+/* ── 투표자: 항목 색 점, 배지 ─────────────────────────────────────────── */
+.cp-voter-group summary::before {
+  background: var(--poll-color);
+  border-radius: 50%;
+  content: "";
+  display: inline-block;
+  height: 8px;
+  margin-right: 6px;
+  vertical-align: 1px;
+  width: 8px;
+}
+
+.cp-voter-group li,
+.cp-obs-voters > span {
+  align-items: center;
+  display: inline-flex;
+  gap: 3px;
+}
+
+.cp-badge {
+  flex: none;
+  height: 16px;
+  object-fit: contain;
+  width: 16px;
+}
+
+/* OBS 투표자 */
+.cp-obs-voters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 6px;
+}
+
+.cp-obs-voters[hidden] {
+  display: none;
+}
+
+.cp-obs-voters > span {
+  color: #e9ecef;
+  font-size: clamp(11px, 2.6vw, 14px);
+  font-weight: 700;
+}
+
+.cp-obs-voters > span.is-transparent,
+.cp-obs-voters > span.is-more {
+  color: #adb5bd;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-voters > span {
+  color: #fff;
+  text-shadow: 0 2px 0 #000, 0 0 6px #000;
+}
+
+.cp-obs-sub .cp-obs-time {
+  font-size: inherit;
+}
+
+/* ── 직접 그린 말풍선(기본 title 말풍선 대신) ─────────────────────────────── */
+[data-tip] {
+  position: relative;
+}
+
+[data-tip]:hover::after,
+[data-tip]:focus-visible::after {
+  background: rgb(0 0 0 / 88%);
+  border-radius: 6px;
+  color: #fff;
+  content: attr(data-tip);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  padding: 5px 8px;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  white-space: nowrap;
+  z-index: 60;
+}
+
+/* ── OBS 막대형 머리: 제목 · 참여자 수(제목 옆) · 남은 시간(오른쪽) ───────────── */
+.cp-obs-top {
+  align-items: baseline;
+  display: flex;
+  gap: 10px;
+  margin-bottom: 2px;
+}
+
+.cp-obs-top .cp-obs-title {
+  margin: 0;
+  min-width: 0;
+}
+
+.cp-obs-top .cp-obs-count {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  flex: none;
+  font-size: clamp(12px, 3vw, 16px);
+  font-weight: 800;
+  padding: 2px 10px;
+}
+
+.cp-obs-top .cp-obs-time {
+  flex: none;
+  font-size: clamp(16px, 4.4vw, 24px);
+  margin-left: auto;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-top .cp-obs-count {
+  background: rgba(0, 0, 0, 0.45);
+  text-shadow: none;
+}
+
+/* ── OBS 밝은 카드 ─────────────────────────────────────────────────────── */
+body.cp-obs-body[data-obs-bg="light"] {
+  background: #e9ecef;
+  color: #141517;
+}
+
+body[data-obs-bg="light"] .cp-obs-card {
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+}
+
+body[data-obs-bg="light"] .cp-obs-sub,
+body[data-obs-bg="light"] .cp-obs-strip-side .cp-obs-count {
+  color: #495057;
+}
+
+body[data-obs-bg="light"] .cp-obs-top .cp-obs-count {
+  background: #f1f3f5;
+}
+
+body[data-obs-bg="light"] .cp-obs-track,
+body[data-obs-bg="light"] .cp-obs-strip {
+  background: #e9ecef;
+}
+
+body[data-obs-bg="light"] .cp-obs-voters > span {
+  color: #343a40;
+}
+
+body[data-obs-bg="light"] .cp-obs-voters > span.is-transparent,
+body[data-obs-bg="light"] .cp-obs-voters > span.is-more {
+  color: #868e96;
+}
+
+body[data-obs-bg="light"] .cp-obs-row.is-lead .cp-obs-row-head {
+  color: #d9480f;
+}
+
+body[data-obs-bg="light"] .cp-obs-pct {
+  filter: brightness(0.8);
+}
+
+body[data-obs-bg="light"] .cp-obs-time[data-tone="ok"] { color: #2b8a3e; }
+body[data-obs-bg="light"] .cp-obs-time[data-tone="warn"] { color: #e8590c; }
+body[data-obs-bg="light"] .cp-obs-time[data-tone="danger"] { color: #e03131; }
+body[data-obs-bg="light"] .cp-obs-time[data-tone="free"],
+body[data-obs-bg="light"] .cp-obs-time[data-tone="ended"] { color: #495057; }
+
+body[data-obs-bg="light"] .cp-obs-idle {
+  color: rgba(0, 0, 0, 0.35);
+}
+
+/* ── OBS 결과 가리기: 항목 이름과 전체 참여자 수만 ─────────────────────────── */
+/* 가리면 막대 틀은 남기고(채움 0, 수치 ?) 투표자만 숨긴다. 줄어드는 동안의 색 조각도 보이지 않게 채움을 투명하게,
+   다시 보이면 0에서 비율까지 차오른다(결과 발표). */
+body[data-obs-hide="1"] .cp-obs-voters {
+  display: none !important;
+}
+
+body[data-obs-hide="1"] .cp-obs-fill,
+#cpBars.is-hidden-results .cp-bar-fill {
+  opacity: 0;
+}
+
+.cp-view-settings {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 12px;
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+
+.cp-view-settings h3 {
+  font-size: 13px;
+  margin: 0;
+}
+
+.cp-voters[hidden] {
+  display: none;
+}
+
+.cp-close-window {
+  background: transparent;
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: var(--popup-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  height: 28px;
+  padding: 0 10px;
+}
+
+.cp-close-window:hover {
+  border-color: var(--popup-alert-text);
+  color: var(--popup-alert-text);
+}
+
+/* 창 안 팝업 */
+.cp-modal {
+  align-items: center;
+  background: rgb(0 0 0 / 45%);
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 16px;
+  position: fixed;
+  z-index: 90;
+}
+
+.cp-modal[hidden] {
+  display: none;
+}
+
+.cp-modal-panel {
+  background: var(--popup-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 14px;
+  box-shadow: var(--popup-shadow);
+  display: grid;
+  gap: 10px;
+  max-width: 440px;
+  padding: 18px;
+  width: 100%;
+}
+
+.cp-modal-panel strong {
+  font-size: 15px;
+}
+
+.cp-modal-panel p {
+  color: var(--popup-muted);
+  font-size: 13px;
+  margin: 0;
+}
+
+.cp-modal-panel .cp-button.is-primary {
+  flex: 0 0 auto;
+}
+
+.cp-modal-panel > .cp-text-button {
+  justify-self: end;
+}
+
+.cp-voters-head .cp-text-button {
+  margin-left: auto;
+}
+
+/* ── 설명 '?' 단추: 긴 설명은 늘 펼쳐 두지 않고 마우스를 올리거나 포커스하면 말풍선으로 보인다 ─────── */
+.cp-field > span,
+.cp-voters-head h3 {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.cp-info {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--popup-border);
+  border-radius: 50%;
+  color: var(--popup-muted);
+  cursor: help;
+  display: inline-flex;
+  flex: none;
+  font-size: 10px;
+  font-weight: 800;
+  height: 16px;
+  justify-content: center;
+  line-height: 1;
+  padding: 0;
+  width: 16px;
+}
+
+.cp-info:hover,
+.cp-info:focus-visible,
+.cp-info[aria-expanded="true"] {
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+  outline: none;
+}
+
+.cp-tooltip {
+  background: rgb(0 0 0 / 90%);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 22%);
+  color: #fff;
+  font-size: 11.5px;
+  font-weight: 500;
+  left: 0;
+  line-height: 1.55;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 7px 10px;
+  pointer-events: none;
+  position: fixed;
+  top: 0;
+  z-index: 80;
+}
+
+.cp-tooltip[hidden] {
+  display: none;
+}

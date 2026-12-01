@@ -80,6 +80,67 @@
   // 채팅 메시지 필터용 차단 집합(전체; native 포함 — 채팅에선 무조건 안 보이게).
   let chatBlockedHashes = new Set();
 
+  // ── 채팅 투표(chatPoll.js)로 실시간 채팅 넘기기 ─────────────────────────────
+  // 화면에 그려진 줄이 아니라 소켓 메시지(cmd 93101)를 넘겨, 채팅창을 위로 올려 두거나 빨리 흘러가도
+  // 놓치지 않는다. 투표가 진행 중일 때만(chatPoll.js 가 켬) 일반 채팅만 넘긴다.
+  // 투명 닉네임(치지직 2티어 구독 스텔스 모드)은 이름과 함께 '투명' 표시를 넘긴다. 치지직도 닉네임을 누르면
+  //   누구에게나 실제 이름을 보여 주므로, 스트리머 조작 창의 투표자 목록에서만 쓴다(OBS 창·채팅창 카드에는 안 그림).
+  let pollFeedOn = false;
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || e.data?.source !== "cheese-chat-poll" || e.data.type !== "feed") return;
+    pollFeedOn = e.data.on === true;
+  });
+  function pollProfile(raw) {
+    if (raw && typeof raw === "object") return raw;
+    try {
+      return originalJSONParse(String(raw || ""));
+    } catch {
+      return null;
+    }
+  }
+  // 닉네임 앞 배지(역할·구독·시청자 배지: 후원·치트키 등) 주소. 치지직 이미지 주소만, 4개까지.
+  const POLL_BADGE_HOST = /^https:\/\/(?:[a-z0-9-]+\.)*(?:pstatic\.net|naver\.net|navercdn\.com)\//i;
+  function pollBadges(profile) {
+    const urls = [];
+    const add = (badge) => {
+      const data = badge?.badge && typeof badge.badge === "object" ? badge.badge : badge;
+      const url = String(data?.imageUrl || data?.badgeImageUrl || "");
+      if (POLL_BADGE_HOST.test(url) && !urls.includes(url) && urls.length < 4) urls.push(url);
+    };
+    add(profile?.badge);
+    add(profile?.streamingProperty?.subscription?.badge);
+    for (const badge of Array.isArray(profile?.viewerBadges) ? profile.viewerBadges : []) add(badge);
+    return urls;
+  }
+  function forwardPollChats(data) {
+    if (!data || data.cmd !== 93101 || !Array.isArray(data.bdy)) return;
+    const items = [];
+    for (const m of data.bdy) {
+      if (Number(m?.msgTypeCode ?? m?.messageTypeCode ?? 1) !== 1) continue;
+      const uid = String(m?.uid || m?.userId || "");
+      const msg = String(m?.msg ?? m?.content ?? "");
+      if (!uid || !msg) continue;
+      const profile = pollProfile(m?.profile);
+      const code = profile?.streamingProperty?.nicknameColor?.colorCode;
+      const transparent = globalThis.CheeseTransparentNick
+        ? globalThis.CheeseTransparentNick.isTransparent({ profile })
+        : String(code || "").toUpperCase() === "SS001";
+      items.push({
+        uid,
+        msg: msg.slice(0, 300),
+        time: Number(m?.msgTime ?? m?.messageTime) || Date.now(),
+        role: String(profile?.userRoleCode || ""),
+        subscribed: Boolean(profile?.streamingProperty?.subscription),
+        transparent,
+        nick: String(profile?.nickname || "").slice(0, 40),
+        badges: pollBadges(profile),
+      });
+    }
+    if (items.length) {
+      window.postMessage({ source: "cheese-chat-poll-main", type: "chats", items }, location.origin);
+    }
+  }
+
   window.addEventListener("message", (e) => {
     if (e.source !== window) return;
     const d = e.data;
@@ -121,6 +182,11 @@
   // 실측 방식). VOD 채팅은 /videos/{no}/chats HTTP 응답이라 fetch/XHR 훅에서 처리.
   JSON.parse = function (text, reviver) {
     const data = originalJSONParse(text, reviver);
+    if (pollFeedOn) {
+      try {
+        forwardPollChats(data);
+      } catch {}
+    }
     if (!chatBlockedHashes.size) return data;
     try {
       if (data && typeof data === "object") {

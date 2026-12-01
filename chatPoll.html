@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>치즈 플래터 - 채팅 투표</title>
+    <script src="src/themeInit.js"></script>
+    <script src="src/chatPollEngine.js"></script>
+    <link rel="stylesheet" href="src/popup.css" />
+    <link rel="stylesheet" href="src/chatPollPage.css" />
+  </head>
+  <body>
+    <!-- 조작 창 -->
+    <main class="cp-shell" id="cpControl" hidden>
+      <header class="cp-header">
+        <h1>채팅 투표</h1>
+        <span class="cp-header-side">
+          <span class="cp-link" id="cpLink">연결 확인 중</span>
+          <button type="button" class="cp-close-window" id="cpCloseWindow">창 닫기</button>
+          <button type="button" class="cp-theme" id="cpTheme" aria-label="테마">
+            <svg class="cp-theme-auto" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16Z" fill="currentColor"/></svg>
+            <svg class="cp-theme-light" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/></svg>
+            <svg class="cp-theme-dark" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+        </span>
+      </header>
+
+      <p class="cp-notice" id="cpNotice" hidden></p>
+
+      <!-- 넓으면 두 열(왼쪽: 투표·항목별 투표자 / 오른쪽: 보기 설정·OBS), 좁으면 한 줄로 쌓는다 -->
+      <div class="cp-columns">
+        <div class="cp-col">
+          <!-- 만들기 -->
+          <section class="cp-form" id="cpForm" hidden>
+            <label class="cp-field">
+              <span>제목</span>
+              <input type="text" id="cpTitle" maxlength="60" placeholder="예: 오늘 저녁 메뉴" />
+            </label>
+            <div class="cp-field">
+              <span>투표 방식</span>
+              <div class="cp-chips" role="group" aria-label="투표 방식">
+                <button type="button" data-mode="number" aria-pressed="true">명령어 + 번호</button>
+                <button type="button" data-mode="keyword" aria-pressed="false">항목마다 명령어</button>
+              </div>
+              <p class="cp-help" id="cpModeHelp"></p>
+            </div>
+            <div class="cp-field">
+              <span>일치 방식</span>
+              <div class="cp-chips" role="group" aria-label="일치 방식">
+                <button type="button" data-match="exact" aria-pressed="true">정확히 일치</button>
+                <button type="button" data-match="contains" aria-pressed="false">포함되면</button>
+              </div>
+              <p class="cp-help" id="cpMatchHelp"></p>
+            </div>
+            <label class="cp-field" id="cpCommandField">
+              <span>명령어</span>
+              <input type="text" id="cpCommand" maxlength="20" placeholder="!투표" />
+            </label>
+            <div class="cp-field">
+              <span>항목 <small id="cpOptionCount"></small></span>
+              <ol class="cp-options" id="cpOptions"></ol>
+              <button type="button" class="cp-text-button" id="cpAddOption">+ 항목 추가</button>
+            </div>
+            <div class="cp-field">
+              <span>시간</span>
+              <div class="cp-chips" role="group" aria-label="시간">
+                <button type="button" data-duration="30" aria-pressed="false">30초</button>
+                <button type="button" data-duration="60" aria-pressed="true">1분</button>
+                <button type="button" data-duration="180" aria-pressed="false">3분</button>
+                <button type="button" data-duration="custom" aria-pressed="false">직접</button>
+                <button type="button" data-duration="0" aria-pressed="false">제한 없음</button>
+              </div>
+              <!-- '직접': 재생목록 시작 시간 조절판(plClockPanel)과 같은 모양의 분·초 조절판 -->
+              <div class="cp-clock" id="cpCustomDuration" role="group" aria-label="투표 시간 직접 정하기" hidden>
+                <div class="cp-clock-cols">
+                  <div class="cp-clock-col" data-clock-unit="60">
+                    <button type="button" data-clock-step="1" aria-label="분 올리기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+                    <output data-clock-part="60" tabindex="0" role="button" title="눌러서 분 바로 적기">2</output><small>분</small>
+                    <button type="button" data-clock-step="-1" aria-label="분 내리기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                  </div>
+                  <span class="cp-clock-sep" aria-hidden="true">:</span>
+                  <div class="cp-clock-col" data-clock-unit="5">
+                    <button type="button" data-clock-step="1" aria-label="초 올리기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg></button>
+                    <output data-clock-part="1" tabindex="0" role="button" title="눌러서 초 바로 적기">00</output><small>초</small>
+                    <button type="button" data-clock-step="-1" aria-label="초 내리기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                  </div>
+                </div>
+                <div class="cp-clock-foot"><button type="button" data-clock-reset title="기본 2분으로">초기화</button><span id="cpClockRange" title="▲▼ 누르고 있으면 계속 · 휠 · Shift 10배 · 숫자를 누르면 바로 적기">5초 ~ 60분</span></div>
+              </div>
+            </div>
+            <p class="cp-error" id="cpError" role="alert" hidden></p>
+            <label class="cp-check cp-start-obs">
+              <input type="checkbox" id="cpOpenObsOnStart" />
+              <span>투표 시작할 때 OBS 결과 창도 열기</span>
+            </label>
+            <div class="cp-actions">
+              <button type="button" class="cp-button is-primary" id="cpStart">투표 시작</button>
+            </div>
+          </section>
+
+          <!-- 진행·결과 -->
+          <section class="cp-result" id="cpResult" hidden>
+            <div class="cp-result-head">
+              <span class="cp-dot" id="cpDot"></span>
+              <h2 id="cpResultTitle"></h2>
+              <strong class="cp-time" id="cpTime"></strong>
+            </div>
+            <div class="cp-meta">
+              <span id="cpTotal"></span>
+              <span id="cpHow"></span>
+            </div>
+            <div class="cp-bars" id="cpBars"></div>
+            <div class="cp-actions" id="cpRunningActions">
+              <button type="button" class="cp-button" data-extend="10">+10초</button>
+              <button type="button" class="cp-button" data-extend="30">+30초</button>
+              <button type="button" class="cp-button" data-extend="60">+1분</button>
+              <button type="button" class="cp-button is-danger" id="cpStop">지금 종료</button>
+            </div>
+            <div class="cp-actions" id="cpEndedActions" hidden>
+              <button type="button" class="cp-button is-primary" id="cpAgain">같은 투표 다시</button>
+              <button type="button" class="cp-button" id="cpNew">새 투표</button>
+            </div>
+          </section>
+          <section class="cp-voters" id="cpVotersSection" aria-label="항목별 투표자">
+            <div class="cp-voters-head">
+              <h3>항목별 투표자 <small>최근 표부터</small> <button type="button" class="cp-info" data-help="투명 닉네임은 치지직에서도 닉네임을 누르면 보이는 이름입니다. 이 창에서는 '투명' 표시와 함께 보입니다. OBS 결과 창에는 그쪽 '투명 닉네임 보기'를 켰을 때만 보이고, 채팅창 카드에는 나오지 않습니다. 끄면 사람별 번호로 보입니다." aria-label="설명 보기">?</button></h3>
+              <button type="button" class="cp-text-button" id="cpVotersToggleAll" aria-pressed="false">모두 펼치기</button>
+              <label class="cp-check">
+                <input type="checkbox" id="cpShowTransparent" checked />
+                <span>투명 닉네임 보기</span>
+              </label>
+            </div>
+            <div id="cpVoters"></div>
+          </section>
+        </div>
+        <div class="cp-col">
+          <!-- 보기 설정: 투표 전에도 진행 중에도 바꾼다 -->
+          <section class="cp-view-settings" aria-label="보기 설정">
+            <h3>보기 설정</h3>
+            <div class="cp-field">
+              <span>결과 가리기 <button type="button" class="cp-info" data-help="고른 곳에서 항목별 투표율·표 수·막대 채움·투표자를 가리고(막대 틀은 남김) 항목 이름과 전체 참여자 수만 보입니다. 결과를 발표할 때 다시 누르세요." aria-label="설명 보기">?</button></span>
+              <div class="cp-chips" role="group" aria-label="결과 가리기">
+                <button type="button" data-hide-target="control" aria-pressed="false">조작 창</button>
+                <button type="button" data-hide-target="card" aria-pressed="false">채팅창 카드</button>
+                <button type="button" data-hide-target="obs" aria-pressed="false">OBS</button>
+              </div>
+            </div>
+            <div class="cp-field">
+              <span>채팅창 카드 <button type="button" class="cp-info" data-help="치지직 채팅창 위에 뜨는 작은 진행 상황 창입니다. 제목·남은 시간·항목별 막대·참여 수와 접기·조작·OBS·종료 버튼이 있습니다. 방송 화면에 채팅창을 띄우면 시청자에게도 보일 수 있습니다." aria-label="설명 보기">?</button></span>
+              <div class="cp-chips" role="group" aria-label="채팅창 카드">
+                <button type="button" data-card-show="on" aria-pressed="true">보이기</button>
+                <button type="button" data-card-show="off" aria-pressed="false">숨기기</button>
+              </div>
+            </div>
+            <div class="cp-field">
+              <span>조작 창을 닫을 때 <button type="button" class="cp-info" data-help="투표가 끝났거나 없을 때 조작 창을 닫으면 OBS 결과 창과 채팅창 카드를 함께 닫을지 묻습니다. '창 닫기' 버튼으로 닫으면 이 창에서, 창의 X 로 닫으면 채팅창 위에서 묻습니다. 투표가 진행 중이면 닫지 않습니다." aria-label="설명 보기">?</button></span>
+              <div class="cp-chips" role="group" aria-label="조작 창을 닫을 때">
+                <button type="button" data-close-mode="ask" aria-pressed="true">항상 물어보기</button>
+                <button type="button" data-close-mode="close" aria-pressed="false">묻지 않고 모두 닫기</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- OBS -->
+          <section class="cp-obs-settings" aria-label="OBS 결과 창">
+            <h3>OBS 결과 창</h3>
+            <p class="cp-help">OBS 의 <strong>'창 캡처'</strong>로 이 창을 잡으세요. 창 캡처는 투명 배경을 못 잡아, 크로마키를 고르면 <strong>OBS 필터(크로마 키)로 초록을 빼면</strong> 됩니다.</p>
+            <div class="cp-field">
+              <span>모양</span>
+              <div class="cp-chips" role="group" aria-label="OBS 모양">
+                <button type="button" data-obs-layout="bars" aria-pressed="true">막대</button>
+                <button type="button" data-obs-layout="strip" aria-pressed="false">띠</button>
+              </div>
+            </div>
+            <div class="cp-field">
+              <span>배경</span>
+              <div class="cp-chips" role="group" aria-label="OBS 배경">
+                <button type="button" data-obs-bg="dark" aria-pressed="true">어두운 카드</button>
+                <button type="button" data-obs-bg="light" aria-pressed="false">밝은 카드</button>
+                <button type="button" data-obs-bg="chroma" aria-pressed="false">크로마키(초록)</button>
+              </div>
+            </div>
+            <div class="cp-field">
+              <span>항목별 투표자 <button type="button" class="cp-info" data-help="막대 모양에서 항목 아래에 투표자(배지·닉네임)를 최근 표부터 보입니다. '모두'는 항목마다 300명까지 보이고 나머지는 '외 N명'으로 줄입니다." aria-label="설명 보기">?</button></span>
+              <div class="cp-chips" role="group" aria-label="OBS 항목별 투표자">
+                <button type="button" data-obs-voters="off" aria-pressed="true">숨기기</button>
+                <button type="button" data-obs-voters="recent" aria-pressed="false">최근 6명</button>
+                <button type="button" data-obs-voters="all" aria-pressed="false">모두</button>
+              </div>
+            </div>
+            <div class="cp-field">
+              <span>투명 닉네임 보기 <button type="button" class="cp-info" data-help="OBS 항목별 투표자에서 투명 닉네임을 '투명 닉네임 N' 대신 실제 이름으로 보입니다. 방송에 그대로 나가므로 이름을 숨긴 시청자를 생각해 신중히 고르세요." aria-label="설명 보기">?</button></span>
+              <div class="cp-chips" role="group" aria-label="OBS 투명 닉네임 보기">
+                <button type="button" data-obs-transparent="off" aria-pressed="true">번호로</button>
+                <button type="button" data-obs-transparent="on" aria-pressed="false">실제 이름</button>
+              </div>
+            </div>
+            <button type="button" class="cp-button" id="cpOpenObs">OBS 창 열기</button>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <!-- OBS 창 -->
+    <main class="cp-obs" id="cpObs" hidden>
+      <div class="cp-obs-card" id="cpObsCard"></div>
+    </main>
+
+    <!-- '창 닫기' 버튼으로 닫을 때 창 안에서 묻는 팝업(직접 그린 것) -->
+    <div class="cp-modal" id="cpCloseModal" role="dialog" aria-modal="true" aria-labelledby="cpCloseModalTitle" hidden>
+      <div class="cp-modal-panel">
+        <strong id="cpCloseModalTitle">조작 창을 닫습니다</strong>
+        <p id="cpCloseModalText"></p>
+        <div class="cp-actions">
+          <button type="button" class="cp-button is-primary" data-close-window-choice="all">모두 닫기</button>
+          <button type="button" class="cp-button" data-close-window-choice="keep">그대로 두기</button>
+          <button type="button" class="cp-button" data-close-window-choice="always">다음부터 묻지 않고 모두 닫기</button>
+        </div>
+        <button type="button" class="cp-text-button" data-close-window-choice="cancel">닫지 않기</button>
+      </div>
+    </div>
+    <script src="src/chatPollPage.js"></script>
+  </body>
+</html>

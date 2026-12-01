@@ -12948,6 +12948,48 @@
 
           <section
             class="settings-group"
+            data-panel="chat"
+            aria-label="채팅 투표"
+          >
+            <h2 class="settings-group-title" data-new-feature="chat-poll">채팅 투표(내 방송)</h2>
+            <ul class="settings-list">
+              <li
+                class="settings-item"
+                data-new-feature="chat-poll"
+                data-settings-search-aliases="채팅 투표 스트리머 내 방송 명령어 !투표 성공 실패 OBS 창 캡처 크로마키 실시간 투표율 참여자"
+              >
+                <label>
+                  <span class="settings-item-name">채팅 투표</span>
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="내 방송에서 채팅 명령어로 투표를 받고 실시간 결과를 보여 줍니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >로그인한 계정의 방송(<b>내 방송</b>)에서만 동작합니다. 채팅 제목 옆
+                        <b>투표</b> 버튼으로 조작 창을 엽니다. 채팅 더보기(⋮) 메뉴에서도 켜고 끌 수
+                        있습니다.</span
+                      ><span
+                        ><b>!투표 1</b>처럼 명령어와 번호로, 또는 <b>!성공</b>·<b>!실패</b>처럼 항목마다
+                        명령어로 받습니다. 한 사람이 여러 번 치면 <b>마지막 표</b>로 바뀝니다.</span
+                      ><span
+                        >시간 제한·연장·중간 종료, 항목별 투표자 목록을 볼 수 있습니다. 투명 닉네임은
+                        <b>조작 창</b>에서 실제 이름과 '투명' 표시로 보이고(끌 수 있음), OBS 창은
+                        '투명 닉네임 보기'를 켤 때만 보입니다.</span
+                      ><span
+                        ><b>OBS 결과 창</b>을 따로 열어 '창 캡처'로 방송 화면에 얹습니다(막대·띠,
+                        어두운·밝은 카드·크로마키).</span
+                      ><span>시청자 닉네임과 채팅은 저장하지 않고, 창을 닫으면 사라집니다.</span></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-feature="chatPoll" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+            </ul>
+          </section>
+          <section
+            class="settings-group"
             data-panel="badgeChat"
             aria-label="배지 채팅 모아보기"
           >

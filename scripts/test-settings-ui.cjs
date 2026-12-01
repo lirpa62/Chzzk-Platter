@@ -111,6 +111,16 @@ for (const key of [
   'cheeseVodAbListEnd',
   'cheeseMaxQualityTarget',
   'cheeseChatHistoryPanelHeight',
+  'cheeseChatPollObsLayout',
+  'cheeseChatPollObsBg',
+  'cheeseChatPollShowTransparentNames',
+  'cheeseChatPollObsVoters',
+  'cheeseChatPollObsHide',
+  'cheeseChatPollHideControl',
+  'cheeseChatPollHideCard',
+  'cheeseChatPollCard',
+  'cheeseChatPollCloseMode',
+  'cheeseChatPollObsShowTransparent',
   'audioMixer:shareAcrossChannels',
 ]) {
   assert.match(settingsSource, new RegExp(`SETTINGS_STORAGE_KEYS[\\s\\S]*?"${key}"`));

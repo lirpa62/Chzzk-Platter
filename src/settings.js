@@ -43,6 +43,16 @@
     "cheeseSettingsNewFeatureBaselinePending",
     "cheeseSettingsNewFeatureUpdatePending",
     "cheeseFeatureHidden", // 모든 data-feature 토글 통합
+    "cheeseChatPollObsLayout", // 채팅 투표 OBS 결과 창 모양(bars|strip)
+    "cheeseChatPollObsBg", // 채팅 투표 OBS 결과 창 배경(dark|light|chroma)
+    "cheeseChatPollShowTransparentNames", // 채팅 투표 조작 창에서 투명 닉네임 실제 이름 보기
+    "cheeseChatPollObsVoters", // 채팅 투표 OBS 창 항목별 투표자(off|recent|all)
+    "cheeseChatPollObsHide", // 채팅 투표 OBS 창에서 항목별 결과 가리기
+    "cheeseChatPollHideControl", // 채팅 투표 조작 창에서 항목별 결과 가리기
+    "cheeseChatPollHideCard", // 채팅 투표 채팅창 카드에서 항목별 결과 가리기
+    "cheeseChatPollCard", // 채팅 투표 채팅창 카드 보이기
+    "cheeseChatPollCloseMode", // 채팅 투표 조작 창을 닫을 때 OBS 창·채팅창 카드(ask|close)
+    "cheeseChatPollObsShowTransparent", // 채팅 투표 OBS 투표자에서 투명 닉네임 실제 이름
     // 사용자가 직접 바꾼 기능 스위치({ 키: true }). save() 는 모든 스위치를 함께 저장해 저장값만으로는
     // '직접 끈 것'과 '기본값이 같이 저장된 것'을 가릴 수 없다. 기본값을 바꿀 때 이 기록을 보고 존중한다.
     "cheeseFeatureUserSet",
@@ -11899,6 +11909,26 @@
   }
 
   function normalizeImportedSettingValue(key, value) {
+    if (key === "cheeseChatPollObsLayout") {
+      return value === "bars" || value === "strip" ? value : undefined;
+    }
+    if (key === "cheeseChatPollObsBg") {
+      return value === "dark" || value === "chroma" || value === "light" ? value : undefined;
+    }
+    if (key === "cheeseChatPollCloseMode") {
+      return value === "ask" || value === "close" ? value : undefined;
+    }
+    if (key === "cheeseChatPollObsVoters") {
+      // off | recent | all. 예전 저장값 true(켬)는 recent.
+      if (value === true) return "recent";
+      if (value === false) return "off";
+      return value === "off" || value === "recent" || value === "all" ? value : undefined;
+    }
+    if (key === "cheeseChatPollShowTransparentNames" || key === "cheeseChatPollObsHide" ||
+        key === "cheeseChatPollHideControl" || key === "cheeseChatPollHideCard" || key === "cheeseChatPollCard" ||
+        key === "cheeseChatPollObsShowTransparent") {
+      return typeof value === "boolean" ? value : undefined;
+    }
     if (key === "cheeseFollowingGroupFilterSelected") {
       return typeof value === "string" &&
         (value === "" || value === "fav" || /^custom:[a-zA-Z0-9_-]{1,80}$/.test(value))

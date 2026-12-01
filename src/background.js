@@ -7067,6 +7067,27 @@ async function focusMultiviewHost(tabId) {
 }
 
 // 확장 페이지를 일반 창에 연다(없으면 새 일반 창). 시크릿 탭에서 확장 페이지로 가면 ERR_BLOCKED_BY_CLIENT.
+// 채팅 투표 창(chatPoll.html). 탭·창 종류마다 하나. 서비스 워커가 잠들면 기록이 사라지므로
+// 창 목록에서 주소로 다시 찾는다.
+async function openChatPollWindow(tabId, view) {
+  const path = `chatPoll.html?tab=${tabId}${view === "obs" ? "&view=obs" : ""}`;
+  const url = chrome.runtime.getURL(path);
+  const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
+  const open = tabs.find((tab) => tab.url === url);
+  if (open) {
+    await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
+    return;
+  }
+  await chrome.windows.create({
+    url,
+    type: "popup",
+    focused: true,
+    // 조작 창은 두 열(투표·투표자 | 보기 설정·OBS)이 보이는 너비로 연다. 줄이면 한 줄로 쌓인다.
+    width: view === "obs" ? 600 : 920,
+    height: view === "obs" ? 380 : 760,
+  });
+}
+
 async function openExtensionPageInNormalWindow(url) {
   const windows = await chrome.windows.getAll({ windowTypes: ["normal"] }).catch(() => []);
   const normal = windows.filter((win) => !win.incognito)
@@ -7405,6 +7426,31 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       reason: "incognito",
       error: INCOGNITO_BLOCKED_ERROR,
     });
+    return false;
+  }
+
+  // 채팅 투표: 치지직 탭(chatPoll.js)이 조작 창·OBS 창을 열어 달라고 한다. 창은 그 탭 번호를 들고
+  // 상태를 받고 명령을 보낸다. 같은 탭·같은 창이 열려 있으면 새로 열지 않고 앞으로 가져온다.
+  // 조작 창을 닫은 뒤 치지직 탭이 묻는다: 이 탭의 OBS 결과 창이 열려 있는지 / 닫아 달라.
+  if (message.type === "chatPoll:obsOpen" || message.type === "chatPoll:closeObs") {
+    if (!/^https:\/\/chzzk\.naver\.com\//.test(String(sender?.url || "")) || !sender?.tab?.id) return false;
+    const url = chrome.runtime.getURL(`chatPoll.html?tab=${sender.tab.id}&view=obs`);
+    void chrome.tabs
+      .query({ url: chrome.runtime.getURL("chatPoll.html*") })
+      .catch(() => [])
+      .then(async (tabs) => {
+        const open = tabs.filter((tab) => tab.url === url);
+        if (message.type === "chatPoll:closeObs") {
+          await Promise.all(open.map((tab) => chrome.tabs.remove(tab.id).catch(() => {})));
+        }
+        sendResponse({ open: open.length > 0 });
+      });
+    return true;
+  }
+
+  if (message.type === "chatPoll:open") {
+    if (!/^https:\/\/chzzk\.naver\.com\//.test(String(sender?.url || "")) || !sender?.tab?.id) return false;
+    void openChatPollWindow(sender.tab.id, message.view === "obs" ? "obs" : "control");
     return false;
   }
 

@@ -1,0 +1,334 @@
+/* 치즈 플래터 - 채팅 투표: 채팅 제목 옆 '투표' 버튼과 채팅창 위에 떠 있는 상태 카드.
+   카드는 채팅 목록 흐름에 끼우지 않고 aside 위에 띄운다(배지 채팅·이전 채팅 패널과 자리를 다투지 않게). */
+.cheese-chat-poll-button {
+  position: absolute;
+  z-index: 31;
+  white-space: nowrap;
+  align-items: center;
+  background: transparent;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 999px;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  background-color: rgba(255, 255, 255, 0.92);
+}
+
+html.theme_dark .cheese-chat-poll-button {
+  background-color: rgba(29, 31, 34, 0.92);
+}
+
+.cheese-chat-poll-button:hover {
+  border-color: #00c73c;
+  color: #00a832;
+}
+
+html.theme_dark .cheese-chat-poll-button {
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+html.theme_dark .cheese-chat-poll-button:hover {
+  border-color: #00ffa3;
+  color: #00ffa3;
+}
+
+aside#aside-chatting.cheese-chat-poll-host {
+  position: relative;
+}
+
+.cheese-chat-poll-card {
+  background: rgba(255, 255, 255, 0.97);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 10px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.18);
+  color: #141517;
+  font-size: 12px;
+  left: 8px;
+  position: absolute;
+  right: 8px;
+  z-index: 30;
+}
+
+html.theme_dark .cheese-chat-poll-card {
+  background: rgba(29, 31, 34, 0.97);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: #e9ebee;
+}
+
+.cheese-chat-poll-card-head {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  padding: 7px 8px 7px 10px;
+}
+
+.cheese-chat-poll-card:not(.is-collapsed) .cheese-chat-poll-card-head {
+  border-bottom: 1px solid rgba(127, 127, 127, 0.22);
+}
+
+.cheese-chat-poll-card-head strong {
+  flex: 1;
+  font-size: 12.5px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cheese-chat-poll-dot {
+  background: #9aa0a6;
+  border-radius: 50%;
+  flex: none;
+  height: 8px;
+  width: 8px;
+}
+
+.cheese-chat-poll-dot.is-live {
+  background: #ff4d4d;
+  box-shadow: 0 0 0 3px rgba(255, 77, 77, 0.22);
+}
+
+.cheese-chat-poll-time {
+  color: inherit;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+/* 남은 비율: 초록(반 넘게) → 주황 → 빨강(5분의 1 아래). 10초 이하면 자명종처럼 흔든다. */
+.cheese-chat-poll-time[data-tone="ok"] { color: #0ca44d; }
+.cheese-chat-poll-time[data-tone="warn"] { color: #e8590c; }
+.cheese-chat-poll-time[data-tone="danger"] { color: #e03131; }
+html.theme_dark .cheese-chat-poll-time[data-tone="ok"] { color: #38d97a; }
+html.theme_dark .cheese-chat-poll-time[data-tone="warn"] { color: #ffa94d; }
+html.theme_dark .cheese-chat-poll-time[data-tone="danger"] { color: #ff6b6b; }
+
+.cheese-chat-poll-time.is-shake {
+  animation: cheese-chat-poll-ring 0.9s ease-in-out infinite;
+  transform-origin: 50% 60%;
+}
+
+@keyframes cheese-chat-poll-ring {
+  0%, 50%, 100% { transform: rotate(0); }
+  8% { transform: rotate(-12deg); }
+  16% { transform: rotate(10deg); }
+  24% { transform: rotate(-8deg); }
+  32% { transform: rotate(6deg); }
+  40% { transform: rotate(-3deg); }
+}
+
+.cheese-chat-poll-mini {
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid rgba(127, 127, 127, 0.25);
+  border-radius: 6px;
+  color: inherit;
+  cursor: pointer;
+  flex: none;
+  font: inherit;
+  font-size: 11px;
+  padding: 2px 6px;
+}
+
+.cheese-chat-poll-mini:hover {
+  border-color: #00c73c;
+}
+
+.cheese-chat-poll-mini.is-stop {
+  border-color: rgba(255, 77, 77, 0.45);
+  color: #e04848;
+}
+
+html.theme_dark .cheese-chat-poll-mini.is-stop {
+  color: #ff8a8a;
+}
+
+.cheese-chat-poll-card-body[hidden] {
+  display: none;
+}
+
+.cheese-chat-poll-card-body {
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px 9px;
+}
+
+.cheese-chat-poll-opt {
+  align-items: center;
+  display: grid;
+  gap: 3px 8px;
+  grid-template-columns: auto 1fr auto;
+}
+
+.cheese-chat-poll-key {
+  color: var(--poll-color, #00a832);
+  font-weight: 800;
+  max-width: 90px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+html.theme_dark .cheese-chat-poll-key {
+  color: var(--poll-color, #00ffa3);
+}
+
+.cheese-chat-poll-label {
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cheese-chat-poll-num {
+  color: #6b7078;
+  font-variant-numeric: tabular-nums;
+}
+
+html.theme_dark .cheese-chat-poll-num {
+  color: #9aa0a6;
+}
+
+.cheese-chat-poll-track {
+  background: rgba(127, 127, 127, 0.18);
+  border-radius: 3px;
+  grid-column: 1 / -1;
+  height: 6px;
+  overflow: hidden;
+}
+
+/* 비율이 바뀌면 막대가 부드럽게 늘고 준다(요소를 다시 만들지 않고 폭만 바꾼다). */
+.cheese-chat-poll-fill {
+  background: var(--poll-color, #00c73c);
+  border-radius: 3px;
+  display: block;
+  height: 100%;
+  transition: width 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cheese-chat-poll-fill {
+    transition: none;
+  }
+
+  .cheese-chat-poll-time.is-shake {
+    animation: none;
+  }
+}
+
+/* 참여 수 · 투표 방법을 위아래로 둔다(옆으로 두면 항목이 많을 때 투표 방법이 길어져 참여 수가 줄바꿈된다). */
+.cheese-chat-poll-meta {
+  color: #6b7078;
+  display: flex;
+  flex-direction: column;
+  font-size: 11px;
+  gap: 1px;
+  line-height: 1.4;
+}
+
+.cheese-chat-poll-meta > span:first-child {
+  font-weight: 700;
+}
+
+html.theme_dark .cheese-chat-poll-meta {
+  color: #9aa0a6;
+}
+
+.cheese-chat-poll-card.is-ended .cheese-chat-poll-opt.is-lead .cheese-chat-poll-label::after {
+  content: " 1위";
+  color: #00a832;
+  font-size: 11px;
+}
+
+/* 결과 가리기: 막대 틀만 남기고 채움은 투명하게(다시 보이면 0에서 차오른다). */
+.cheese-chat-poll-card.is-hidden-results .cheese-chat-poll-fill {
+  opacity: 0;
+}
+
+/* 채팅창이 좁아 글자 버튼이 제목 옆에 안 들어가면 아이콘만 있는 작은 버튼. */
+.cheese-chat-poll-button.is-compact {
+  justify-content: center;
+  padding: 0;
+  width: 22px;
+}
+
+.cheese-chat-poll-button.is-compact span {
+  display: none;
+}
+
+/* 조작 창을 닫았을 때 OBS 창·채팅창 카드를 함께 닫을지 묻는 상자(진행 카드와 같은 자리). */
+.cheese-chat-poll-prompt {
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 10px;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.2);
+  color: #141517;
+  display: grid;
+  font-size: 12px;
+  gap: 6px;
+  left: 8px;
+  padding: 10px 12px;
+  position: absolute;
+  right: 8px;
+  z-index: 32;
+}
+
+html.theme_dark .cheese-chat-poll-prompt {
+  background: rgba(29, 31, 34, 0.98);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #e9ebee;
+}
+
+.cheese-chat-poll-prompt strong {
+  font-size: 12.5px;
+}
+
+.cheese-chat-poll-prompt p {
+  margin: 0;
+}
+
+.cheese-chat-poll-prompt-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cheese-chat-poll-mini.is-primary {
+  background: #00c73c;
+  border-color: #00c73c;
+  color: #fff;
+  font-weight: 700;
+}
+
+/* '투표' 버튼 말풍선(직접 그린 것): 버튼 아래 가운데. */
+.cheese-chat-poll-button[data-cheese-tip]:hover::after,
+.cheese-chat-poll-button[data-cheese-tip]:focus-visible::after {
+  background: rgba(20, 21, 23, 0.92);
+  border-radius: 6px;
+  color: #fff;
+  content: attr(data-cheese-tip);
+  font-size: 11px;
+  font-weight: 600;
+  left: 50%;
+  line-height: 1.4;
+  padding: 5px 8px;
+  pointer-events: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  transform: translateX(-50%);
+  white-space: nowrap;
+  z-index: 40;
+}
+
+html.theme_dark .cheese-chat-poll-button[data-cheese-tip]:hover::after,
+html.theme_dark .cheese-chat-poll-button[data-cheese-tip]:focus-visible::after {
+  background: rgba(240, 242, 245, 0.95);
+  color: #141517;
+}
