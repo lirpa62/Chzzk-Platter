@@ -431,6 +431,65 @@ const cleanup = () => {
     await wait(200);
     const wide = await ev(`[...document.querySelectorAll('body *')].filter((n) => n.getBoundingClientRect().right > 391 && !n.closest('.ss-table-wrap')).slice(0, 4).map((n) => n.tagName + '.' + n.className + ':' + Math.round(n.getBoundingClientRect().right)).join(' | ')`);
     ok(await ev(`document.documentElement.scrollWidth <= 390`), `폰 폭에서 가로 넘침 없음(${await ev("document.documentElement.scrollWidth")}px)${wide ? ` ${wide}` : ""}`);
+    await call("Emulation.clearDeviceMetricsOverride", {}, s);
+
+    subsFail = false;
+    // 한 채널만 보기(?channel=): 채팅 프로필 팝업에서 연다.
+    await call("Page.navigate", { url: `chrome-extension://${extId}/supportStats.html?channel=${C2}` }, s);
+    ok(await until(`!document.getElementById('ssBody').hidden && !document.getElementById('ssChannelBar').hidden && /가짜채널둘/.test(document.getElementById('ssChannelBar').textContent)`), "?channel= 이면 그 채널만 보는 중이라고 머리 아래에 알린다");
+    const one = await ev(`({ don: document.querySelector('[data-slot="don.total"] .ss-secret').dataset.value, subs: [...document.querySelectorAll('#ssSubChannels .ss-ch-name-text')].map((n) => n.textContent), ranks: [...document.querySelectorAll('.ss-rank-row .ss-ch-name-text')].map((n) => n.textContent), title: document.title })`);
+    const c2Don = counted.filter((r) => r.c === C2 && r.d.kind === "DONATION").reduce((a, r) => a + r.d.amount, 0);
+    ok(one.don === String(c2Don) && one.subs.join(",") === "가짜채널둘" && one.ranks.every((n) => n === "가짜채널둘") && /가짜채널둘/.test(one.title), `그 채널 후원·구독만(${JSON.stringify(one)})`);
+    await ev(`document.querySelector('[data-clear-channel]').click()`);
+    ok(await until(`document.getElementById('ssChannelBar').hidden && location.search === '' && document.querySelectorAll('#ssSubChannels .ss-ch').length === 4`), "'전체 채널 보기'로 주소의 채널을 지우고 전체를 다시 그린다");
+
+    // 채팅 프로필 팝업: '이 채널에서 내가 친 채팅' 바로 아래 '이 채널에서 내 후원·구독'(content.js)
+    const contentSrc = read("src/content.js");
+    const sliceFn = (name) => {
+      const at = contentSrc.search(new RegExp(`\n  (?:async )?function ${name}\\(`));
+      return contentSrc.slice(at, contentSrc.indexOf("\n  }\n", at) + 4);
+    };
+    const manifest = JSON.parse(read("manifest.json"));
+    const war = manifest.web_accessible_resources.flatMap((w) => w.resources);
+    ok(["supportStats.html", "src/supportStats.js", "src/supportStats.css"].every((f) => war.includes(f)), "치지직 페이지에서 열 수 있게 web_accessible_resources 에 넣는다");
+    const storeSrc = read("src/chatRecapStore.js");
+    const monthItems = {};
+    for (const [key, value] of Object.entries(seed)) if (key.startsWith(`chatRecap:${ACC}:${C2}:`)) monthItems[key] = value;
+    await call("Page.navigate", { url: "about:blank" }, s);
+    await wait(300);
+    const pop = await ev(`(async () => {
+      ${storeSrc}
+      document.body.innerHTML = '<div role="alertdialog"><div class="_title_x">사용 중인 프로필</div><div id="popup_contents">' +
+        '<div class="_box_x"><div class="_row_x">구독</div><div class="_row_x">팔로우</div><div class="_power_wrapper_x">파워</div></div></div></div>';
+      window.__opened = '';
+      window.open = (url) => { window.__opened = url; };
+      const chrome = { runtime: { getURL: (p) => 'chrome-extension://test/' + p } };
+      const CHAT_RECAP_STORE_API = globalThis.CheeseChatRecapStore;
+      const data = ${JSON.stringify(monthItems)};
+      const chatHistoryStore = () => ({ get: async (keys) => Object.fromEntries([].concat(keys).filter((k) => k in data).map((k) => [k, data[k]])) });
+      const chatRecapMonthKeysForChannel = () => Object.keys(data);
+      const chatRecapOn = true;
+      const RECAP_DIALOG_ROW_CLASS = "cheese-recap-profile-row";
+      const SUPPORT_PROFILE_ROW_CLASS = "cheese-support-profile-row";
+      const currentClipVaultAccountId = () => '${ACC}';
+      const currentLiveChannelId = () => '${C2}';
+      const countLiveRecapForChannel = async () => 7;
+      const showRecapInDialog = async () => {};
+      ${sliceFn("findProfileDialog")}
+      ${sliceFn("openSupportStatsPage")}
+      ${sliceFn("countSupportRecapForChannel")}
+      ${sliceFn("ensureRecapProfileRow")}
+      await ensureRecapProfileRow();
+      await new Promise((r) => setTimeout(r, 50));
+      const rows = [...document.querySelectorAll('._box_x > *')].map((n) => n.className.includes('support') ? 'support' : n.className.includes('recap') ? 'recap' : n.textContent);
+      const support = document.querySelector('.cheese-support-profile-row');
+      const text = support.textContent.replace(/\\s+/g, ' ').trim();
+      support.querySelector('[data-support-more]').click();
+      return { rows, text, sameClass: support.classList.contains('_row_x'), opened: window.__opened };
+    })()`);
+    const c2Count = counted.filter((r) => r.c === C2 && r.d.kind !== "SUBSCRIPTION").reduce((a, r) => a + (r.d.kind === "GIFT_SENT" ? r.d.quantity : 1), 0);
+    ok(pop.rows.join(",") === "구독,팔로우,recap,support,파워" && pop.sameClass, `프로필 팝업: 내 채팅 줄 바로 아래 치지직 줄 모양으로(${pop.rows.join(",")})`);
+    ok(pop.text === `이 채널에서 내 후원·구독 ${c2Count}건 보기` && pop.opened === `chrome-extension://test/supportStats.html?channel=${C2}`, `개수와 '보기'는 이 채널만 보이게 통계를 연다(${pop.text} → ${pop.opened})`);
     ok(errors.length === 0, `페이지 오류 없음${errors.length ? `: ${errors.join(" | ")}` : ""}`);
   } catch (error) {
     console.log("  FAIL 예외", error.message);

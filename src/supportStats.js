@@ -1336,8 +1336,23 @@
     applyView();
   }
 
+  // 한 채널만 보는 중이면 머리 아래에 그 채널과 '전체 채널 보기'를 둔다.
+  function renderChannelBar() {
+    const bar = $("ssChannelBar");
+    bar.hidden = !state.channel;
+    if (!state.channel) return;
+    const text = el("span", "ss-channel-bar-text");
+    text.append(nameEl(state.channel), el("span", "", " 채널만 보는 중"));
+    const clear = el("button", "ss-button", "전체 채널 보기");
+    clear.type = "button";
+    clear.dataset.clearChannel = "";
+    bar.replaceChildren(avatarEl(state.channel, 28), text, clear);
+    document.title = `치즈 플래터 - 후원·구독 통계 · ${channelName(state.channel)}`;
+  }
+
   function renderAll() {
     if (!state.agg) return;
+    renderChannelBar();
     $("ssImportNotice").hidden = state.imported;
     applyView();
     renderCards();
@@ -1376,12 +1391,16 @@
       return;
     }
     if (revision !== state.loadRevision) return;
+    // src:"history" 는 내역 가져오기로만 생긴다(라이브 채팅은 src:"chat"). 가져왔는지는 채널과 상관없이 본다.
+    state.imported = rows.some((row) => row.d.src === "history");
+    if (state.channel) {
+      rows = rows.filter((row) => row.c === state.channel);
+      subs = { ...subs, rows: subs.rows.filter((sub) => sub.channelId === state.channel) };
+    }
     state.rows = rows;
     state.subs = subs.rows;
     state.subsOk = subs.ok;
     state.subscribedNow = new Set(subs.rows.filter((s) => !s.expired).map((s) => s.channelId));
-    // src:"history" 는 내역 가져오기로만 생긴다(라이브 채팅은 src:"chat").
-    state.imported = rows.some((row) => row.d.src === "history");
     for (const sub of subs.rows) {
       if (sub.name) state.meta.set(sub.channelId, { name: sub.name, imageUrl: sub.imageUrl, ...sub.mark });
     }
@@ -1389,7 +1408,7 @@
     computeRegular();
     setState("");
     renderAll();
-    const ids = [...new Set(rows.map((row) => row.c))];
+    const ids = [...new Set([...rows.map((row) => row.c), ...(state.channel ? [state.channel] : [])])];
     await fillChannelMeta(ids, revision);
     if (revision === state.loadRevision) renderAll();
   }
@@ -1526,6 +1545,15 @@
       state.revealAll = !state.revealAll;
       for (const key of [...state.revealed]) if (!key.startsWith("modal|")) state.revealed.delete(key);
       applyAllSecrets();
+      return;
+    }
+    if (target.closest?.("[data-clear-channel]")) {
+      state.channel = "";
+      try {
+        history.replaceState(null, "", location.pathname);
+      } catch {}
+      document.title = "치즈 플래터 - 후원·구독 통계";
+      void load();
       return;
     }
     if (target.closest?.("#ssImport, [data-ss-import]")) {

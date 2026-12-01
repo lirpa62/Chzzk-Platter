@@ -16966,6 +16966,50 @@
     window.open(url, "_blank", "noopener");
   }
 
+  // 후원·구독 통계(확장 페이지)를 새 탭으로 연다. 채널을 알면 그 채널만 보이게 연다.
+  function openSupportStatsPage(channelId = "") {
+    const id = String(channelId || "").toLowerCase();
+    const url = chrome.runtime.getURL(
+      /^[0-9a-f]{32}$/.test(id) ? `supportStats.html?channel=${id}` : "supportStats.html",
+    );
+    window.open(url, "_blank", "noopener");
+  }
+
+  // 이 채널에서 내가 한 후원·구독 기록 수(후원 횟수 + 선물한 구독권 개수 + 선물받은 구독권).
+  // 같은 선물받은 구독권이 여러 줄로 남은 경우는 통계 화면과 같은 규칙으로 한 번만 센다.
+  async function countSupportRecapForChannel(accountId, channelId) {
+    const store = chatHistoryStore();
+    if (!store || !accountId || !channelId) return 0;
+    try {
+      const keys = chatRecapMonthKeysForChannel(accountId, channelId);
+      const rows = [];
+      const vodSeen = new Set(); // 다시보기에서 두 번 모인 같은 줄은 한 번만(통계 화면·리캡과 같은 규칙)
+      for (let i = 0; i < keys.length; i += 6) {
+        const batch = keys.slice(i, i + 6);
+        const values = await CHAT_RECAP_STORE_API.loadMonths(store, batch, 6);
+        for (const key of batch) {
+          for (const it of values.get(key) || []) {
+            const kind = it?.d?.kind;
+            if (!Number(it?.t) || (kind !== "DONATION" && kind !== "GIFT_SENT" && kind !== "GIFT_RECEIVED")) continue;
+            const vodKey = CHAT_RECAP_STORE_API.vodIdentityKey(it) || CHAT_RECAP_STORE_API.vodFallbackKey(it);
+            if (vodKey) {
+              if (vodSeen.has(vodKey)) continue;
+              vodSeen.add(vodKey);
+            }
+            rows.push(it);
+          }
+        }
+      }
+      let count = 0;
+      for (const it of CHAT_RECAP_STORE_API.collapseRepeatedGiftReceived(rows, () => channelId)) {
+        count += it.d.kind === "GIFT_SENT" ? Math.max(1, Number(it.d.quantity) || 1) : 1;
+      }
+      return count;
+    } catch {
+      return 0;
+    }
+  }
+
   async function openRecapSearchWindow(preferredChannelId = "") {
     closeRecapSearchWindow();
     let accountId = currentClipVaultAccountId();
@@ -17488,6 +17532,7 @@
   // ⚠ 클래스 해시(_row_xwsra_83 등)는 빌드마다 바뀐다 → 부분 일치로 찾고,
   //   실제 형제 요소의 클래스를 그대로 복사해 생김새를 맞춘다(하드코딩 금지).
   const RECAP_DIALOG_ROW_CLASS = "cheese-recap-profile-row";
+  const SUPPORT_PROFILE_ROW_CLASS = "cheese-support-profile-row";
 
   function findProfileDialog() {
     for (const dlg of document.querySelectorAll('[role="alertdialog"]')) {
@@ -17731,6 +17776,29 @@
 
     const accountId = currentClipVaultAccountId();
     const channelId = currentLiveChannelId();
+    // 바로 아래에 이 채널 후원·구독 줄. '보기'는 후원·구독 통계를 이 채널만 보이게 연다.
+    const supportRow = document.createElement("div");
+    supportRow.className = `${sample.className} ${RECAP_DIALOG_ROW_CLASS} ${SUPPORT_PROFILE_ROW_CLASS}`;
+    supportRow.innerHTML = `
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true" style="flex:none">
+        <path d="M12 20.5s-7.5-4.6-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.5-7.5 10.1-7.5 10.1Z" fill="currentColor"/>
+      </svg>
+      <span data-recap-count>이 채널에서 내 후원·구독 <span data-recap-count-value>…</span></span>
+      <button type="button" data-support-more class="${RECAP_DIALOG_ROW_CLASS}-more" hidden>보기</button>`;
+    row.after(supportRow);
+    supportRow.querySelector("[data-support-more]")?.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openSupportStatsPage(channelId);
+    });
+    void countSupportRecapForChannel(accountId, channelId).then((supportCount) => {
+      if (!supportRow.isConnected) return;
+      const value = supportRow.querySelector("[data-recap-count-value]");
+      if (value) value.textContent = supportCount ? `${supportCount.toLocaleString()}건` : "없음";
+      const more = supportRow.querySelector("[data-support-more]");
+      if (more) more.hidden = !supportCount;
+    });
+
     const recapCount = await countLiveRecapForChannel(accountId, channelId);
     if (!row.isConnected) return;
     row.dataset.recapCount = String(recapCount);
@@ -17837,7 +17905,10 @@
       <span data-recap-count>이 채널 시청 시간 <span data-recap-count-value>…</span></span>
       <button type="button" data-watch-time-more class="${RECAP_DIALOG_ROW_CLASS}-more" hidden>보기</button>`;
     // 내 채팅 줄 다음, 없으면 통나무파워 박스 앞, 그것도 없으면 묶음 끝.
-    const recapRow = wrapper.querySelector(`.${RECAP_DIALOG_ROW_CLASS}:not(.${WATCH_TIME_ROW_CLASS})`);
+    // 내 채팅 → 후원·구독 → 시청 시간 순서. 후원·구독 줄이 있으면 그 다음에 붙인다.
+    const recapRow =
+      wrapper.querySelector(`.${SUPPORT_PROFILE_ROW_CLASS}`) ||
+      wrapper.querySelector(`.${RECAP_DIALOG_ROW_CLASS}:not(.${WATCH_TIME_ROW_CLASS})`);
     const power = wrapper.querySelector("[class*='_power_wrapper_']");
     if (recapRow) recapRow.after(row);
     else if (power) wrapper.insertBefore(row, power);

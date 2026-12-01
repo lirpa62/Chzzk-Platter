@@ -343,6 +343,7 @@ const STORAGE = {
       const WATCH_TIME_STORE = globalThis.CheeseWatchTimeStore;
       let watchTimeOn = true;
       const RECAP_DIALOG_ROW_CLASS = "cheese-recap-profile-row";
+      const SUPPORT_PROFILE_ROW_CLASS = "cheese-support-profile-row";
       const RECAP_VIEW_CLASS = "cheese-recap-dialog-view";
       const currentLiveChannelId = () => '${A}';
       ${sliceFn("escapeHtml")}
