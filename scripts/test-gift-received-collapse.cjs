@@ -43,6 +43,13 @@ const c1Tier1 = out.filter((r) => r.c === C1 && r.d?.kind === "GIFT_RECEIVED" &&
 ok(c1Tier1.length === 2, `한 선물의 여섯 줄은 한 줄로(같은 채널·티어 선물 ${c1Tier1.length}줄 = 그날 1 + 다른 날 1)`);
 const kept = c1Tier1.find((r) => Math.abs(r.t - PAY_T) < 10000);
 ok(kept && kept.t === PAY_T && kept.v === 10615, "남기는 줄은 결제 내역 시각(초 단위) 줄");
+ok(kept && kept.m === "가짜알림문", "남기는 줄에 본문이 없으면 내 구독 알림 문구를 채운다(보관함에서 문구가 사라지지 않게)");
+ok(burst[5].m === "", "원본 줄은 바꾸지 않는다");
+const noVod = collapse([
+  { t: CHAT_T, m: "가짜알림문", n: "900002", v: 77, i: "fake-id", d: gift(), c: C1 },
+  { t: PAY_T, m: "", d: gift(), c: C1 },
+]);
+ok(noVod.length === 1 && noVod[0].t === PAY_T && noVod[0].n === "900002" && noVod[0].v === 77 && noVod[0].i === "fake-id" && noVod[0].m === "가짜알림문", "다시보기 위치가 없는 결제 내역 줄에는 다른 줄의 위치·ID 를 채운다");
 ok(out.some((r) => r.c === C2 && r.d?.kind === "GIFT_RECEIVED"), "다른 채널 선물은 남긴다");
 ok(out.some((r) => r.c === C1 && r.d?.tier === 2), "같은 채널이라도 다른 티어는 남긴다");
 ok(out.filter((r) => r.d?.kind === "GIFT_SENT").length === 2, "선물한 구독권은 건드리지 않는다");
@@ -62,10 +69,39 @@ const plain = [{ t: 1, m: "a", c: C1 }];
 ok(collapse(plain) === plain, "중복이 없으면 같은 배열");
 ok(collapse([]).length === 0 && collapse(null).length === 0, "빈 값도 처리");
 
-// 연결: 채팅 리캡(lastData.donations 의 출처)·보관함·통계가 같은 함수를 쓴다.
+// ── 저장할 때 정리(writeMerged): 새 중복을 막고, 쌓인 중복은 그 달 기록이 다음에 저장될 때 정리된다 ──
+(async () => {
+  const api = sandbox.CheeseChatRecapStore;
+  const data = {};
+  const storage = {
+    async get(keys) {
+      const list = Array.isArray(keys) ? keys : [keys];
+      return Object.fromEntries(list.filter((k) => k in data).map((k) => [k, data[k]]));
+    },
+    async set(obj) { Object.assign(data, JSON.parse(JSON.stringify(obj))); },
+    async remove(keys) { for (const k of [].concat(keys)) delete data[k]; },
+  };
+  const KEY = `chatRecap:${"ab".repeat(16)}:${C1}:2026-08`;
+  // 이미 쌓인 모양: 진단과 같은 여섯 줄 + 칸 순서만 다른 같은 채팅 두 줄 + 보통 채팅.
+  const plainA = { t: CHAT_T - 60000, m: "같은 채팅", d: { kind: "DONATION", type: "CHAT", amount: 1000, src: "history" } };
+  const plainB = { d: { src: "history", amount: 1000, type: "CHAT", kind: "DONATION" }, m: "같은 채팅", t: CHAT_T - 60000 };
+  data[KEY] = { v: 2, at: 1, parts: 0, items: [...burst.map(({ c, ...row }) => row), plainA, plainB, { t: CHAT_T - 120000, m: "보통 채팅" }] };
+  const state = await api.readForMerge(storage, KEY, [{ t: CHAT_T + 300000, m: "새 채팅" }]);
+  await api.writeMerged(storage, state, [...state.items, { t: CHAT_T + 300000, m: "새 채팅" }], 5000);
+  const saved = data[KEY].items;
+  const gifts = saved.filter((r) => r.d?.kind === "GIFT_RECEIVED");
+  ok(gifts.length === 1 && gifts[0].t === PAY_T && gifts[0].m === "가짜알림문" && gifts[0].v === 10615, `다음 저장 때 쌓인 같은 선물 여섯 줄이 한 줄로(본문·위치 보존)`);
+  ok(saved.filter((r) => r.m === "같은 채팅").length === 1, "칸 순서만 다른 같은 줄도 한 줄로");
+  ok(saved.some((r) => r.m === "보통 채팅") && saved.some((r) => r.m === "새 채팅") && saved.length === 4, `다른 기록은 그대로(저장 ${saved.length}줄)`);
+  ok(saved.every((r, i) => !i || saved[i - 1].t <= r.t), "시간순 유지");
+  const src = read("src/chatRecapStore.js");
+  ok(/const items = sortItems\(normalizeStoredRecapRows\(sourceItems\)\)/.test(src), "모든 저장이 거치는 writeMerged 안에서 정리한다");
+
+  // 연결: 채팅 리캡(lastData.donations 의 출처)·보관함·통계가 같은 함수를 쓴다.
 ok(/out\.donations = STORE_API\.collapseRepeatedGiftReceived\(/.test(read("src/chatRecap.js")), "채팅 리캡 loadRecap 이 접는다(모든 선물 집계의 출처)");
 ok(/STORE_API\.collapseRepeatedGiftReceived\(channelRows/.test(read("src/chatArchive.js")), "보관함이 채널별로 접는다(채널 개수도 맞음)");
 ok(/STORE_API\.collapseRepeatedGiftReceived\(rows/.test(read("src/supportStats.js")), "후원·구독 통계도 같은 함수를 쓴다");
 
-console.log(failed ? `\n${failed} FAIL` : "\nALL PASS");
-process.exit(failed ? 1 : 0);
+  console.log(failed ? `\n${failed} FAIL` : "\nALL PASS");
+  process.exit(failed ? 1 : 0);
+})();

@@ -836,7 +836,7 @@
       Math.floor(Number(chunkMax) || DEFAULT_CHUNK_MAX),
     );
     const baseKey = state.baseKey;
-    const items = sortItems(sourceItems.slice());
+    const items = sortItems(normalizeStoredRecapRows(sourceItems));
     const now = Date.now();
     const writes = {};
     let nextParts = state.parts;
@@ -893,7 +893,8 @@
   // 실측: 치지직 선물 내역 8개인데 저장 13개 — 한 선물이 결제 내역 줄(:04.000) 하나와, 그 선물 뒤 채팅에 뜬
   //   내 구독 알림 줄(같은 채팅 시각 …:02.924)이 선물 줄로 바뀐 것 5개(라이브 4 + 다시보기 1)로 남았다.
   // 치지직은 구독 중(정기·선물)에는 선물을 받을 수 없으므로 한 채널에서 같은 티어 선물을 10초 안에 두 번 받을 수 없다.
-  // 남기는 줄: 결제 내역 시각(src:"history", 밀리초 0) → 다시보기 위치(n)가 있는 줄 → 늦은 줄. 보낸 사람은 빈 쪽을 채운다.
+  // 남기는 줄: 결제 내역 시각(src:"history", 밀리초 0) → 다시보기 위치(n)가 있는 줄 → 늦은 줄.
+  //   남기는 줄에 없는 본문(내 구독 알림 문구)·다시보기 위치·보낸 사람은 다른 줄에서 채운다(보관함에서 문구가 사라지지 않게).
   const GIFT_RECEIVED_REPEAT_MS = 10 * 1000;
   function giftKeeperRank(row) {
     const t = Number(row?.t) || 0;
@@ -921,8 +922,27 @@
             return diff > 0 || (diff === 0 && (Number(list[index].t) || 0) >= (Number(list[best].t) || 0)) ? index : best;
           }, cluster[0]);
           const keeper = list[keepIndex];
-          const who = cluster.map((index) => list[index]?.d?.who).find(Boolean);
-          if (who && !keeper.d.who) replace.set(keepIndex, { ...keeper, d: { ...keeper.d, who } });
+          const others = cluster.filter((index) => index !== keepIndex).map((index) => list[index]);
+          const filled = { ...keeper };
+          let fill = false;
+          const m = others.map((row) => row?.m).find(Boolean);
+          if (!keeper.m && m) {
+            filled.m = m;
+            fill = true;
+          }
+          const vod = others.find((row) => row?.n && row?.v !== undefined);
+          if (!keeper.n && vod) {
+            filled.n = vod.n;
+            filled.v = vod.v;
+            if (vod.i && !keeper.i) filled.i = vod.i;
+            fill = true;
+          }
+          const who = others.map((row) => row?.d?.who).find(Boolean);
+          if (who && !keeper.d.who) {
+            filled.d = { ...keeper.d, who };
+            fill = true;
+          }
+          if (fill) replace.set(keepIndex, filled);
           for (const index of cluster) if (index !== keepIndex) drop.add(index);
         }
       };
@@ -947,8 +967,48 @@
     return out;
   }
 
+  // 저장 직전 한 달치(한 채널) 기록 정리. 어느 경로로 들어온 중복이든 저장될 때 막히고,
+  //   이미 쌓인 중복도 그 달 기록이 다음에 저장될 때(내역 가져오기·라이브 기록 등) 정리된다.
+  // 1) 모든 칸이 같은 줄은 하나로(잃는 정보 없음). 같은 줄이 여럿 있으면 다시보기 맞추기
+  //    (reconcileCompleteVodRows: 시각 차이가 같은 후보 둘 → 애매 → 새 줄 추가)와 결제 내역 맞추기
+  //    (findCrossSourceHistoryMatch: 1초 안 후보 둘 → 포기)가 짝을 못 지어 줄이 더 늘어났다.
+  // 2) 같은 선물받은 구독권이 여러 줄이면 하나로(collapseRepeatedGiftReceived, 본문·위치·보낸 사람은 옮긴다).
+  //    실측: 한 선물이 결제 내역 줄 + 선물 줄로 바뀐 내 구독 알림 줄 5개(같은 모양 4 + 다시보기 1)로 남아 있었다.
+  // 칸 순서가 달라도 같은 줄이면 같은 키. 기록 줄은 얕다(t·m·n·v·i·d, d 안은 값·작은 배열) → 두 단계만 정렬한다.
+  function stableRowKey(item) {
+    if (!item || typeof item !== "object") return JSON.stringify(item) ?? "null";
+    const keys = Object.keys(item).sort();
+    let out = "";
+    for (const key of keys) {
+      const value = item[key];
+      out += `${key}=`;
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        for (const inner of Object.keys(value).sort()) {
+          out += `${inner}:${JSON.stringify(value[inner])};`;
+        }
+      } else {
+        out += JSON.stringify(value);
+      }
+      out += "|";
+    }
+    return out;
+  }
+  function normalizeStoredRecapRows(sourceItems) {
+    const seen = new Set();
+    const unique = [];
+    for (const item of sourceItems || []) {
+      const key = stableRowKey(item);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(item);
+    }
+    // 한 저장 단위(키)는 한 채널이라 채널은 묻지 않는다.
+    return collapseRepeatedGiftReceived(unique, () => "").slice();
+  }
+
   globalThis.CheeseChatRecapStore = Object.freeze({
     DEFAULT_CHUNK_MAX,
+    normalizeStoredRecapRows,
     collapseRepeatedGiftReceived,
     loadMonth,
     loadMonths,
