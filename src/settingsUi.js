@@ -530,6 +530,7 @@
     ["multiview", "#openMultiviewButton"],
     ["chat", "#openChatRecap"],
     ["chat", "#openChatArchive"],
+    ["chat", "#openSupportStats"],
     ["logpower", "#openLogStats"],
     ["player", "#openWatchTime"],
     ["playlist", "#openPlaylist"],

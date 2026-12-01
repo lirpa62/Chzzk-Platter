@@ -394,6 +394,19 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       action.click();head.removeEventListener('click',count);
       check(clicked===1,'shortcut did not press the multiview button');
     `);
+    await test('chat tab outline has a shortcut that opens support stats',`
+      // 왼쪽 메뉴 채팅 탭 목차의 바로 실행: 채팅 리캡 → 내 채팅 보관함 → 후원·구독 통계(설정의 열기 버튼을 대신 누른다)
+      const outline=document.querySelector('[data-tab="chat"]').nextElementSibling;
+      check(outline?.classList.contains('settings-tab-outline'),'chat tab has no outline');
+      const actions=[...outline.querySelectorAll('.is-action')].map((a)=>a.dataset.settingsActionLink);
+      check(actions.join(',')==='#openChatRecap,#openChatArchive,#openSupportStats','chat shortcuts: '+actions.join(','));
+      const action=outline.querySelector('[data-settings-action-link="#openSupportStats"]');
+      check(action.textContent==='후원·구독 통계 열기','support shortcut unnamed: '+action.textContent);
+      let clicked=0;const source=document.getElementById('openSupportStats');const count=()=>clicked++;source.addEventListener('click',count,true);
+      const origCreate=chrome.tabs?.create;if(chrome.tabs)chrome.tabs.create=()=>{};
+      action.click();source.removeEventListener('click',count,true);if(chrome.tabs)chrome.tabs.create=origCreate;
+      check(clicked===1,'shortcut did not press the support stats button');
+    `);
     await test('new badges survive a previously consumed update flag',`
       const tab=document.querySelector('[data-tab="multiview"]');
       const title=document.querySelector('[data-new-feature="multiview-player-controls"]');
