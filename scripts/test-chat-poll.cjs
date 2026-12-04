@@ -1416,6 +1416,19 @@ const cleanup = () => {
     await obs.ev(`document.querySelector('[data-obs-ctl="filter:subscribersOnly"]').click(); 1`);
     ok(await ext.until(`document.querySelector('[data-raffle-filters="result"] [data-filter="subscribersOnly"]').getAttribute('aria-pressed') === 'true'`) && (await obs.until(`document.querySelector('[data-obs-ctl="filter:subscribersOnly"]').getAttribute('aria-pressed') === 'true'`)), "OBS 조작 줄 '구독자만'이 이 추첨에 바로 적용된다");
     // 구독 개월은 '구독자만' 옆 ▾ 팝오버에서(줄 모양이 바뀌지 않는다). 상관없음이면 개월 칸 없음, '이상' → 개월 칸, 휠로 한 달.
+    // 조작 줄 색은 OBS 배경을 따른다(어두운·밝은 카드·크로마키), 뽑을 인원은 칩으로 강조.
+    const barTheme = `(() => { const bar = document.getElementById('cpObsControls'); const btn = getComputedStyle(bar.querySelector('[data-obs-ctl="remote"]')); const n = getComputedStyle(bar.querySelector('.cp-obs-ctl-count b')); const draw = getComputedStyle(bar.querySelector('[data-obs-ctl="draw"]')); return { bg: document.body.dataset.obsBg, bar: getComputedStyle(bar).backgroundColor, btn: btn.backgroundColor, text: btn.color, chip: n.borderTopColor + '/' + n.backgroundColor + '/' + n.borderTopLeftRadius + '/' + n.height, draw: draw.backgroundColor }; })()`;
+    const bgBefore = await obs.ev(`chrome.storage.local.get('cheeseChatRaffleObsBg').then((d) => d.cheeseChatRaffleObsBg || '')`);
+    const themes = {};
+    for (const bg of ["dark", "light", "chroma"]) {
+      await obs.ev(`chrome.storage.local.set({ cheeseChatRaffleObsBg: '${bg}' }).then(() => 1)`);
+      await obs.until(`document.body.dataset.obsBg === '${bg}'`, 3000);
+      themes[bg] = await obs.ev(barTheme);
+    }
+    if (bgBefore) await obs.ev(`chrome.storage.local.set({ cheeseChatRaffleObsBg: '${bgBefore}' }).then(() => 1)`);
+    else await obs.ev(`chrome.storage.local.remove('cheeseChatRaffleObsBg').then(() => 1)`);
+    ok(themes.dark.bar === "rgb(22, 23, 26)" && themes.light.bar === "rgb(248, 249, 250)" && themes.light.btn === "rgb(255, 255, 255)" && themes.light.text === "rgb(33, 37, 41)" && themes.chroma.bar === "rgb(0, 177, 64)" && themes.chroma.btn === "rgb(30, 31, 35)" && themes.chroma.draw === "rgb(24, 25, 28)", `OBS 조작 줄 색이 어두운·밝은 카드·크로마키(초록 바탕, 불투명 단추, 잠긴 뽑기도 반투명 대신 불투명)를 따른다(${JSON.stringify(themes)})`);
+    ok(themes.dark.chip.startsWith("rgba(56, 217, 122, 0.7)/rgba(0, 168, 79, 0.16)/8px/34px") && themes.chroma.chip.startsWith("rgb(77, 171, 247)/rgb(21, 40, 59)"), `뽑을 인원은 테두리·바탕이 있는 칩으로 강조(크로마키는 불투명 파랑)(${themes.dark.chip} | ${themes.chroma.chip})`);
     const barBefore = await obs.ev(`Math.round(document.getElementById('cpObsControls').getBoundingClientRect().height)`);
     await obs.ev(`document.querySelector('[data-obs-menu="sub"]').click(); 1`);
     ok(await obs.until(`(() => { const pop = document.querySelector('#cpObsControls .cp-obs-ctl-pop'); const t = document.querySelector('[data-obs-menu="sub"]'); return !!pop && pop.getBoundingClientRect().bottom <= t.getBoundingClientRect().top + 1 && [...pop.querySelectorAll('[data-obs-ctl^="subMode:"]')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join() === '상관없음*,이상,이하,정확히' && !pop.querySelector('[data-obs-count="subMonths"]') && Math.round(document.getElementById('cpObsControls').getBoundingClientRect().height) === ${barBefore}; })()`), "OBS 조작 줄: '구독자만' ▾ 를 누르면 위로 구독 개월 팝오버(줄 높이는 그대로)");

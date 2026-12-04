@@ -5673,11 +5673,11 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 }
 
 .cp-obs-controls {
-  background: #16171a;
-  border-top: 1px solid #2c2e33;
+  background: var(--ctl-bg);
+  border-top: 1px solid var(--ctl-line);
   bottom: 0;
   box-sizing: border-box;
-  color: #f1f3f5;
+  color: var(--ctl-text);
   display: grid;
   font-size: 13px;
   gap: 6px;
@@ -5691,6 +5691,118 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 
 .cp-obs-controls[hidden] {
   display: none;
+}
+
+/* 조작 줄 색: OBS 창 배경(어두운 카드·밝은 카드·크로마키)을 따른다. 어두운 카드가 기본값. */
+.cp-obs-controls {
+  --ctl-bg: #16171a;
+  --ctl-line: #2c2e33;
+  --ctl-text: #f1f3f5;
+  --ctl-muted: #adb5bd;
+  --ctl-soft: #ced4da;
+  --ctl-faint: #868e96;
+  --ctl-btn: #2a2c31;
+  --ctl-btn-line: #3a3d44;
+  --ctl-btn-hover: #34373d;
+  --ctl-box-bg: rgb(255 255 255 / 3%);
+  --ctl-box-line: #30333a;
+  --ctl-pop-bg: #202226;
+  --ctl-pop-shadow: 0 10px 28px rgb(0 0 0 / 50%);
+  --ctl-list-hover: #2f3237;
+  --ctl-primary: #00a84f;
+  --ctl-primary-hover: #00c25b;
+  --ctl-accent-bg: rgb(255 106 19 / 18%);
+  --ctl-accent-text: #ffb27a;
+  --ctl-warn-bg: rgb(250 176 5 / 15%);
+  --ctl-warn-text: #ffd43b;
+  --ctl-danger-bg: rgb(224 49 49 / 16%);
+  --ctl-danger-text: #ff8787;
+  --ctl-on-bg: rgb(0 199 60 / 18%);
+  --ctl-on-line: #38d97a;
+  --ctl-on-text: #8ce99a;
+  --ctl-count-bg: rgb(0 168 79 / 16%);
+  --ctl-count-line: rgb(56 217 122 / 70%);
+  --ctl-count-text: #d3f9d8;
+}
+
+/* 밝은 카드: 창 바탕(#e9ecef)보다 조금 밝은 줄, 흰 단추 */
+body[data-obs-bg="light"] .cp-obs-controls {
+  --ctl-bg: #f8f9fa;
+  --ctl-line: #d5dade;
+  --ctl-text: #212529;
+  --ctl-muted: #495057;
+  --ctl-soft: #343a40;
+  --ctl-faint: #7a828a;
+  --ctl-btn: #ffffff;
+  --ctl-btn-line: #ced4da;
+  --ctl-btn-hover: #f1f3f5;
+  --ctl-box-bg: rgb(0 0 0 / 2%);
+  --ctl-box-line: #d5dade;
+  --ctl-pop-bg: #ffffff;
+  --ctl-pop-shadow: 0 10px 28px rgb(0 0 0 / 16%);
+  --ctl-list-hover: #f1f3f5;
+  --ctl-primary: #00a84f;
+  --ctl-primary-hover: #00933f;
+  --ctl-accent-bg: #fff4e6;
+  --ctl-accent-text: #d9480f;
+  --ctl-warn-bg: #fff9db;
+  --ctl-warn-text: #946200;
+  --ctl-danger-bg: #fff5f5;
+  --ctl-danger-text: #e03131;
+  --ctl-on-bg: #ebfbee;
+  --ctl-on-line: #2fb35f;
+  --ctl-on-text: #2b8a3e;
+  --ctl-count-bg: #ebfbee;
+  --ctl-count-line: #2fb35f;
+  --ctl-count-text: #1b6e30;
+}
+
+/* 크로마키: 줄 바탕은 창과 같은 초록(키로 지워짐), 단추·목록은 불투명하고 초록 계열을 쓰지 않는다
+   (반투명이면 초록이 비쳐 키에 일부 지워진다). 켜진 단추·뽑기는 파랑. */
+body[data-obs-bg="chroma"] .cp-obs-controls {
+  --ctl-bg: #00b140;
+  --ctl-line: #00b140;
+  --ctl-text: #f1f3f5;
+  --ctl-muted: #f1f3f5;
+  --ctl-soft: #f1f3f5;
+  --ctl-faint: #e9ecef;
+  --ctl-btn: #1e1f23;
+  --ctl-btn-line: #3a3d44;
+  --ctl-btn-hover: #2c2e33;
+  --ctl-box-bg: transparent;
+  --ctl-box-line: #1e1f23;
+  --ctl-pop-bg: #1e1f23;
+  --ctl-pop-shadow: none;
+  --ctl-list-hover: #2f3237;
+  --ctl-primary: #1c7ed6;
+  --ctl-primary-hover: #228be6;
+  --ctl-accent-bg: #3a2414;
+  --ctl-accent-text: #ffb27a;
+  --ctl-warn-bg: #3a3112;
+  --ctl-warn-text: #ffd43b;
+  --ctl-danger-bg: #3d1b1b;
+  --ctl-danger-text: #ff8787;
+  --ctl-on-bg: #15283b;
+  --ctl-on-line: #4dabf7;
+  --ctl-on-text: #a5d8ff;
+  --ctl-count-bg: #15283b;
+  --ctl-count-line: #4dabf7;
+  --ctl-count-text: #e7f5ff;
+}
+
+/* 크로마키 바탕 위 글자(단추 밖 이름·남은 시간)는 테두리 그림자로 읽히게 */
+body[data-obs-bg="chroma"] .cp-obs-controls :is(.cp-obs-ctl-label, .cp-obs-ctl-name, .cp-obs-ctl-menu-label, .cp-obs-ctl-wait, .cp-obs-ctl-pop-note) {
+  text-shadow:
+    0 1px 0 #000,
+    0 0 4px #000;
+}
+
+/* 크로마키에서 잠긴 단추를 반투명으로 흐리면 초록이 비친다 → 불투명하게 어둡게만 */
+body[data-obs-bg="chroma"] .cp-obs-controls :is(.cp-obs-ctl:disabled, .cp-obs-ctl-menu-button:disabled) {
+  background: #18191c;
+  border-color: #2c2e33;
+  color: #6c727a;
+  opacity: 1;
 }
 
 .cp-obs-controls-row {
@@ -5708,7 +5820,7 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 }
 
 .cp-obs-ctl-label {
-  color: #adb5bd;
+  color: var(--ctl-muted);
   font-weight: 800;
 }
 
@@ -5716,8 +5828,8 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 .cp-obs-ctl-count button,
 .cp-obs-ctl-seg button,
 .cp-obs-ctl-menu-button {
-  background: #2a2c31;
-  border: 1px solid #3a3d44;
+  background: var(--ctl-btn);
+  border: 1px solid var(--ctl-btn-line);
   border-radius: 8px;
   color: inherit;
   cursor: pointer;
@@ -5733,7 +5845,7 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 .cp-obs-ctl-count button:hover,
 .cp-obs-ctl-seg button:hover,
 .cp-obs-ctl-menu-button:hover:not(:disabled) {
-  background: #34373d;
+  background: var(--ctl-btn-hover);
 }
 
 .cp-obs-ctl:disabled,
@@ -5743,20 +5855,21 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 }
 
 .cp-obs-ctl.is-primary {
-  background: #00a84f;
-  border-color: #00a84f;
+  background: var(--ctl-primary);
+  border-color: var(--ctl-primary);
   color: #fff;
 }
 
 .cp-obs-ctl.is-primary:hover:not(:disabled) {
-  background: #00c25b;
+  background: var(--ctl-primary-hover);
+  border-color: var(--ctl-primary-hover);
 }
 
 /* 룰렛 돌리기·다시 돌리기: 돌림판 단추처럼 주황 */
 .cp-obs-ctl.is-accent {
-  background: rgb(255 106 19 / 18%);
+  background: var(--ctl-accent-bg);
   border-color: #ff7a2b;
-  color: #ffb27a;
+  color: var(--ctl-accent-text);
 }
 
 .cp-obs-ctl.is-accent:hover:not(:disabled) {
@@ -5767,9 +5880,9 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 
 /* 다시 뽑기 대기 타이머(멈추기·이어서·지우기): 노란 */
 .cp-obs-ctl.is-warn {
-  background: rgb(250 176 5 / 15%);
+  background: var(--ctl-warn-bg);
   border-color: #fab005;
-  color: #ffd43b;
+  color: var(--ctl-warn-text);
 }
 
 .cp-obs-ctl.is-warn:hover:not(:disabled) {
@@ -5780,9 +5893,9 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 
 /* 투표 마감·모집 마감: 평소에도 붉은 테두리·글자, 올리면 붉은 바탕 */
 .cp-obs-ctl.is-danger {
-  background: rgb(224 49 49 / 16%);
+  background: var(--ctl-danger-bg);
   border-color: #f03e3e;
-  color: #ff8787;
+  color: var(--ctl-danger-text);
 }
 
 .cp-obs-ctl.is-danger:hover:not(:disabled) {
@@ -5794,9 +5907,9 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 /* 켜고 끄는 단추·고른 칸: 민트 테두리 */
 .cp-obs-ctl[aria-pressed="true"],
 .cp-obs-ctl-seg button[aria-pressed="true"] {
-  background: rgb(0 199 60 / 18%);
-  border-color: #38d97a;
-  color: #8ce99a;
+  background: var(--ctl-on-bg);
+  border-color: var(--ctl-on-line);
+  color: var(--ctl-on-text);
 }
 
 /* 하나만 고르는 묶음(그래프 모양·구독 개월 조건): 붙인 단추 */
@@ -5843,6 +5956,26 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
   text-align: center;
 }
 
+/* 뽑을 인원(N명): 옆 '뽑기'와 한 덩어리로 읽히게 칩으로 강조한다. 구독 개월(팝오버 안)은 그대로. */
+.cp-obs-ctl-count[data-obs-count="count"] {
+  gap: 4px;
+}
+
+.cp-obs-ctl-count[data-obs-count="count"] b {
+  align-items: center;
+  background: var(--ctl-count-bg);
+  border: 1px solid var(--ctl-count-line);
+  border-radius: 8px;
+  box-sizing: border-box;
+  color: var(--ctl-count-text);
+  display: inline-flex;
+  font-size: 15px;
+  font-weight: 900;
+  height: 34px;
+  justify-content: center;
+  padding: 0 10px;
+}
+
 /* 함께 줄을 넘기는 묶음(둘째 줄: 다시 뽑기·한 명씩·연출 | 구독 개월). 폭이 모자라면 묶음째 다음 줄로. */
 .cp-obs-ctl-group {
   align-items: center;
@@ -5855,16 +5988,16 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 
 /* 이름 있는 묶음(모집·대상·뽑기·설정 등): 옅은 상자 + 위 테두리에 걸친 작은 이름 */
 .cp-obs-ctl-group.is-boxed {
-  background: rgb(255 255 255 / 3%);
-  border: 1px solid #30333a;
+  background: var(--ctl-box-bg);
+  border: 1px solid var(--ctl-box-line);
   border-radius: 10px;
   padding: 8px 8px 6px;
   position: relative;
 }
 
 .cp-obs-ctl-name {
-  background: #16171a;
-  color: #8f959e;
+  background: var(--ctl-bg);
+  color: var(--ctl-faint);
   font-size: 10.5px;
   font-weight: 800;
   left: 8px;
@@ -5883,7 +6016,7 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 }
 
 .cp-obs-ctl-wait b {
-  color: #ffd43b;
+  color: var(--ctl-warn-text);
   max-width: 10em;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -5891,17 +6024,17 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 }
 
 .cp-obs-ctl-wait-time {
-  color: #ced4da;
+  color: var(--ctl-soft);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
 }
 
 .cp-obs-ctl-wait-time.is-paused {
-  color: #868e96;
+  color: var(--ctl-faint);
 }
 
 .cp-obs-ctl-wait small {
-  color: #868e96;
+  color: var(--ctl-faint);
   font-weight: 700;
 }
 
@@ -5916,7 +6049,7 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 }
 
 .cp-obs-ctl-menu-label {
-  color: #adb5bd;
+  color: var(--ctl-muted);
   font-weight: 700;
 }
 
@@ -5928,13 +6061,13 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 }
 
 .cp-obs-ctl-menu-button svg {
-  color: #adb5bd;
+  color: var(--ctl-muted);
   transform: rotate(180deg);
   transition: transform 0.15s;
 }
 
 .cp-obs-ctl-menu-button[aria-expanded="true"] {
-  border-color: #38d97a;
+  border-color: var(--ctl-on-line);
 }
 
 .cp-obs-ctl-menu-button[aria-expanded="true"] svg {
@@ -5942,11 +6075,11 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 }
 
 .cp-obs-ctl-list {
-  background: #202226;
-  border: 1px solid #3a3d44;
+  background: var(--ctl-pop-bg);
+  border: 1px solid var(--ctl-btn-line);
   border-radius: 10px;
   bottom: calc(100% + 6px);
-  box-shadow: 0 10px 28px rgb(0 0 0 / 50%);
+  box-shadow: var(--ctl-pop-shadow);
   display: grid;
   gap: 2px;
   min-width: 100%;
@@ -5975,11 +6108,11 @@ body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
 }
 
 .cp-obs-ctl-list button:hover {
-  background: #2f3237;
+  background: var(--ctl-list-hover);
 }
 
 .cp-obs-ctl-list button[aria-selected="true"] {
-  color: #8ce99a;
+  color: var(--ctl-on-text);
 }
 
 .cp-obs-ctl-list button[aria-selected="true"]::after {
@@ -6613,11 +6746,11 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 
 .cp-obs-ctl-pop {
   align-items: center;
-  background: #202226;
-  border: 1px solid #3a3d44;
+  background: var(--ctl-pop-bg);
+  border: 1px solid var(--ctl-btn-line);
   border-radius: 10px;
   bottom: calc(100% + 8px);
-  box-shadow: 0 10px 28px rgb(0 0 0 / 50%);
+  box-shadow: var(--ctl-pop-shadow);
   display: grid;
   gap: 8px;
   justify-items: start;
@@ -6628,6 +6761,6 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .cp-obs-ctl-pop-note {
-  color: #868e96;
+  color: var(--ctl-faint);
   font-weight: 700;
 }
