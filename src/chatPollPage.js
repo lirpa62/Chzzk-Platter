@@ -869,6 +869,7 @@
   // 다른 답에 마우스를 올리거나 포커스하면 그 값의 움직임을 처음부터 다시 튼다.
   function stepPreviewValue(field) {
     if (field === "raffleReveal") return state.raffleReveal === "instant" ? "instant" : "slot";
+    if (field === "raffleSeq") return ["auto", "manual"].includes(state.raffleDraft.sequential) ? state.raffleDraft.sequential : "off";
     if (field === "obsVoters") return readObsVoters(state.obsVoters);
     if (field === "cardChats") return state.obsCardChats ? "on" : "off";
     if (field === "winnerChats") return readClosedCards(state.obsWinnerChats);
@@ -4462,6 +4463,8 @@
     raffleReveal: { slot: "슬롯이 돌다 한 명씩 멈춰요", instant: "슬롯 없이 당첨자 카드가 한 번에 떠요" },
     winnerChats: { hide: "카드를 닫으면 창에서 사라져요", card: "닫은 카드는 참여자 명단 위에 닉네임만 남아요", chats: "닫은 카드도 명단 위에 채팅과 함께 남아요" },
     cardChats: { on: "당첨 카드 아래에 당첨자 채팅이 올라와요", off: "당첨 카드에 닉네임만 보여요" },
+    // 만들기 '한 명씩' 질문에만 쓴다(리모컨 OBS 설정에는 없다).
+    raffleSeq: { off: "정한 인원을 한 번에 뽑아요", auto: "당첨자가 채팅해 확정되면 3초 뒤 다음 한 명을 뽑아요", manual: "확정되면 '다음 한 명 뽑기'를 눌러 다음 사람을 뽑아요" },
   };
 
   function opvNode(tag, cls, children = []) {
@@ -4529,6 +4532,14 @@
       const stage = opvNode("div", "opv-stage", value === "hide" ? [] : [opvNode("div", "opv-closed", [el("i", "opv-win-name"), ...(value === "chats" ? [el("i", "opv-line"), el("i", "opv-line is-short")] : [])])]);
       const pop = opvNode("div", "opv-bigwin", [el("i", "opv-win-name"), el("i", "opv-line"), el("i", "opv-line is-short")]);
       screen.append(opvCard([stage, opvNode("div", "opv-names", opvChips(8))]), pop);
+    }
+    if (field === "raffleSeq") {
+      // 당첨 카드 셋: 한 번에는 함께 뜨고, 한 명씩은 채팅(초록 줄)으로 확정된 뒤 다음 카드가 뜬다.
+      const cards = [0, 1, 2].map(() => opvNode("div", "opv-win", [el("i", "opv-win-name"), el("i", "opv-line")]));
+      const parts = [opvNode("div", "opv-seq", cards)];
+      if (value === "auto") parts.push(opvNode("div", "opv-seq-timer", [el("i")]));
+      if (value === "manual") parts.push(el("i", "opv-seq-next"));
+      screen.append(opvCard(parts));
     }
     if (field === "cardChats") {
       const card = opvNode("div", "opv-bigwin is-stay", [el("i", "opv-win-name")]);

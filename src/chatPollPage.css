@@ -6341,9 +6341,51 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
   text-align: center;
 }
 
+/* 미리보기 그림 색: 리모컨 테마를 따른다(라이트 = 밝은 카드 OBS 처럼, 다크 = 어두운 카드 OBS 처럼). */
+.opv-screen {
+  --opv-bg: #e9ecef;
+  --opv-card: #ffffff;
+  --opv-card-shadow: 0 1px 4px rgb(0 0 0 / 10%);
+  --opv-title: #343a40;
+  --opv-track: #dee2e6;
+  --opv-chip: #b4bac1;
+  --opv-bar-bg: #f8f9fa;
+  --opv-bar-line: #d5dade;
+  --opv-btn: #ffffff;
+  --opv-btn-line: #ced4da;
+  --opv-tab: #dee2e6;
+  --opv-win-bg: #fff9db;
+  --opv-win-line: #f59f00;
+  --opv-win-name: #f08c00;
+  --opv-pop-shadow: 0 6px 16px rgb(0 0 0 / 16%);
+  --opv-line: #868e96;
+  --opv-ok: #2b8a3e;
+}
+
+:root[data-theme="dark"] .opv-screen {
+  --opv-bg: #0f1012;
+  --opv-card: #1b1c1f;
+  --opv-card-shadow: none;
+  --opv-title: #e9ecef;
+  --opv-track: #34363b;
+  --opv-chip: #4a4d54;
+  --opv-bar-bg: #16171a;
+  --opv-bar-line: #2c2e33;
+  --opv-btn: #2a2c31;
+  --opv-btn-line: #3a3d44;
+  --opv-tab: #2a2c31;
+  --opv-win-bg: #2b2410;
+  --opv-win-line: #fab005;
+  --opv-win-name: #ffd43b;
+  --opv-pop-shadow: 0 6px 16px rgb(0 0 0 / 50%);
+  --opv-line: #ced4da;
+  --opv-ok: #8ce99a;
+}
+
 .opv-screen {
   --opv-t: 3.2s;
-  background: #0f1012;
+  background: var(--opv-bg);
+  color: var(--opv-title);
   border-radius: 8px;
   height: 140px;
   overflow: hidden;
@@ -6351,7 +6393,8 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .opv-card {
-  background: #1b1c1f;
+  background: var(--opv-card);
+  box-shadow: var(--opv-card-shadow);
   border-radius: 8px;
   display: grid;
   gap: 6px;
@@ -6363,7 +6406,7 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .opv-title {
-  background: #e9ecef;
+  background: var(--opv-title);
   border-radius: 3px;
   height: 7px;
   width: 46%;
@@ -6375,7 +6418,7 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .opv-track {
-  background: #34363b;
+  background: var(--opv-track);
   border-radius: 99px;
   height: 7px;
   overflow: hidden;
@@ -6402,7 +6445,7 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .opv-chip {
-  background: #4a4d54;
+  background: var(--opv-chip);
   border-radius: 99px;
   display: block;
   height: 7px;
@@ -6435,7 +6478,7 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 
 /* 진행 바 동물 */
 .opv-progress {
-  background: #34363b;
+  background: var(--opv-track);
   border-radius: 99px;
   height: 7px;
   margin-top: 16px;
@@ -6458,7 +6501,7 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 .opv-runner {
   --run-speed: 0.1s;
   bottom: calc(100% - 1px);
-  color: #fff;
+  color: var(--opv-title);
   height: 15px;
   position: absolute;
   right: -10px;
@@ -6527,8 +6570,8 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 /* OBS 창 조작 줄 */
 .opv-bar {
   animation: opv-bar var(--opv-t) ease-out infinite;
-  background: #16171a;
-  border-top: 1px solid #2c2e33;
+  background: var(--opv-bar-bg);
+  border-top: 1px solid var(--opv-bar-line);
   bottom: 0;
   display: flex;
   gap: 4px;
@@ -6539,8 +6582,8 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .opv-bar .opv-chip {
-  background: #2a2c31;
-  border: 1px solid #3a3d44;
+  background: var(--opv-btn);
+  border: 1px solid var(--opv-btn-line);
   border-radius: 4px;
   height: 12px;
   width: 30px;
@@ -6565,7 +6608,7 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .opv-tab {
-  background: #2a2c31;
+  background: var(--opv-tab);
   border-radius: 99px;
   display: block;
   height: 10px;
@@ -6604,8 +6647,8 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .opv-slot {
-  background: #2b2410;
-  border: 1px solid #fab005;
+  background: var(--opv-win-bg);
+  border: 1px solid var(--opv-win-line);
   border-radius: 6px;
   height: 16px;
   overflow: hidden;
@@ -6619,7 +6662,7 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .opv-reel .opv-chip {
-  background: #ffd43b;
+  background: var(--opv-win-name);
   height: 7px;
   width: 54px;
 }
@@ -6660,8 +6703,8 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 
 .opv-win {
   animation: opv-win var(--opv-t) cubic-bezier(0.2, 1.4, 0.4, 1) infinite;
-  background: #2b2410;
-  border: 1px solid #fab005;
+  background: var(--opv-win-bg);
+  border: 1px solid var(--opv-win-line);
   border-radius: 6px;
   display: grid;
   height: 34px;
@@ -6675,7 +6718,7 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .opv-win-name {
-  background: #ffd43b;
+  background: var(--opv-win-name);
   border-radius: 3px;
   display: block;
   height: 7px;
@@ -6709,10 +6752,10 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 /* 당첨 카드(크게): 닫은 카드·카드에 채팅 */
 .opv-bigwin {
   animation: opv-bigwin var(--opv-t) ease-in-out infinite;
-  background: #2b2410;
-  border: 1px solid #fab005;
+  background: var(--opv-win-bg);
+  border: 1px solid var(--opv-win-line);
   border-radius: 8px;
-  box-shadow: 0 6px 16px rgb(0 0 0 / 50%);
+  box-shadow: var(--opv-pop-shadow);
   display: grid;
   gap: 5px;
   left: 40px;
@@ -6739,7 +6782,7 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 }
 
 .opv-line {
-  background: #ced4da;
+  background: var(--opv-line);
   border-radius: 3px;
   display: block;
   height: 5px;
@@ -6769,8 +6812,8 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 
 .opv-closed {
   animation: opv-closed var(--opv-t) ease-out infinite;
-  background: #2b2410;
-  border: 1px solid #fab005;
+  background: var(--opv-win-bg);
+  border: 1px solid var(--opv-win-line);
   border-radius: 6px;
   display: grid;
   gap: 4px;
@@ -6793,6 +6836,140 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
+}
+
+
+/* 한 명씩 확인하며 뽑기: 한 번에(셋이 함께) | 자동(채팅으로 확정 → 3초 막대 → 다음) | 직접(확정 → '다음' 단추 누름 → 다음) */
+.opv-screen[class*="is-raffleSeq-"] {
+  --opv-t: 5.4s;
+}
+
+.opv-seq {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.opv-seq .opv-win {
+  align-content: center;
+  animation-fill-mode: both;
+  gap: 5px;
+  height: 40px;
+}
+
+.opv-seq .opv-win-name {
+  width: 40px;
+}
+
+.opv-seq .opv-line {
+  background: var(--opv-ok);
+  opacity: 0;
+  width: 30px;
+}
+
+.is-raffleSeq-auto .opv-seq .opv-win:nth-child(1),
+.is-raffleSeq-manual .opv-seq .opv-win:nth-child(1) { animation-name: opv-seq-1; }
+.is-raffleSeq-auto .opv-seq .opv-win:nth-child(2),
+.is-raffleSeq-manual .opv-seq .opv-win:nth-child(2) { animation-name: opv-seq-2; }
+.is-raffleSeq-auto .opv-seq .opv-win:nth-child(3),
+.is-raffleSeq-manual .opv-seq .opv-win:nth-child(3) { animation-name: opv-seq-3; }
+
+.is-raffleSeq-auto .opv-seq .opv-win:nth-child(1) .opv-line,
+.is-raffleSeq-manual .opv-seq .opv-win:nth-child(1) .opv-line { animation: opv-seq-chat-1 var(--opv-t) ease-out infinite; }
+.is-raffleSeq-auto .opv-seq .opv-win:nth-child(2) .opv-line,
+.is-raffleSeq-manual .opv-seq .opv-win:nth-child(2) .opv-line { animation: opv-seq-chat-2 var(--opv-t) ease-out infinite; }
+.is-raffleSeq-auto .opv-seq .opv-win:nth-child(3) .opv-line,
+.is-raffleSeq-manual .opv-seq .opv-win:nth-child(3) .opv-line { animation: opv-seq-chat-3 var(--opv-t) ease-out infinite; }
+
+@keyframes opv-seq-1 {
+  0%, 3% { opacity: 0; transform: scale(0.5); }
+  9%, 94% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+@keyframes opv-seq-2 {
+  0%, 38% { opacity: 0; transform: scale(0.5); }
+  44%, 94% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+@keyframes opv-seq-3 {
+  0%, 70% { opacity: 0; transform: scale(0.5); }
+  76%, 94% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+@keyframes opv-seq-chat-1 {
+  0%, 20% { opacity: 0; transform: translateY(4px); }
+  24%, 94% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+@keyframes opv-seq-chat-2 {
+  0%, 54% { opacity: 0; transform: translateY(4px); }
+  58%, 94% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+@keyframes opv-seq-chat-3 {
+  0%, 84% { opacity: 0; transform: translateY(4px); }
+  88%, 94% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+/* 자동: 확정 뒤 다음 한 명까지 3초 막대 */
+.opv-seq-timer {
+  background: var(--opv-track);
+  border-radius: 99px;
+  height: 5px;
+  overflow: hidden;
+}
+
+.opv-seq-timer i {
+  animation: opv-seq-timer var(--opv-t) linear infinite;
+  background: var(--opv-win-line);
+  display: block;
+  height: 100%;
+  width: 0;
+}
+
+@keyframes opv-seq-timer {
+  0%, 24% { width: 0; }
+  38% { width: 100%; }
+  38.01%, 58% { width: 0; }
+  70% { width: 100%; }
+  70.01%, 100% { width: 0; }
+}
+
+/* 직접: 확정되면 '다음 한 명 뽑기' 단추가 켜지고 눌린다 */
+.opv-seq-next {
+  animation: opv-seq-next var(--opv-t) ease-out infinite;
+  background: var(--opv-btn);
+  border: 1px solid var(--opv-btn-line);
+  border-radius: 5px;
+  display: grid;
+  height: 16px;
+  justify-self: center;
+  place-items: center;
+  width: 92px;
+}
+
+.opv-seq-next::before {
+  background: var(--opv-title);
+  border-radius: 3px;
+  content: "";
+  height: 5px;
+  width: 54px;
+}
+
+@keyframes opv-seq-next {
+  0%, 23% { opacity: 0.35; transform: none; }
+  25%, 34% { opacity: 1; transform: none; border-color: var(--opv-win-line); }
+  36% { opacity: 1; transform: scale(0.9); border-color: var(--opv-win-line); }
+  39%, 57% { opacity: 0.35; transform: none; }
+  59%, 66% { opacity: 1; transform: none; border-color: var(--opv-win-line); }
+  68% { opacity: 1; transform: scale(0.9); border-color: var(--opv-win-line); }
+  71%, 100% { opacity: 0.35; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
