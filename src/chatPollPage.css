@@ -6101,6 +6101,28 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
   margin: 0;
 }
 
+/* 만들기 옵션 질문 안의 미리보기: 같은 그림을 질문 폭에 맞춰 조금 크게, 설명은 그림 아래 가운데 */
+.cp-step-opv {
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.cp-step-opv:empty {
+  display: none;
+}
+
+.cp-step-opv .opv-screen {
+  border: 1px solid var(--popup-border-soft);
+  width: min(100%, 340px);
+}
+
+.cp-step-opv .cp-opv-cap {
+  color: var(--popup-muted);
+  text-align: center;
+}
+
 .opv-screen {
   --opv-t: 3.2s;
   background: #0f1012;

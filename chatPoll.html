@@ -211,11 +211,26 @@
               <button type="button" class="cp-step-sum" data-step-goto="obsVoters"><span class="cp-step-sum-label">OBS 투표자</span><b class="cp-step-sum-value"></b><span class="cp-step-sum-edit">고치기</span></button>
               <div class="cp-step-body">
                 <h3 class="cp-step-q">OBS 결과 창에 누가 투표했는지도 보일까요?</h3>
-                <div class="cp-choices" role="group" aria-label="OBS 항목별 투표자" data-auto-next>
+                <div class="cp-step-opv" data-step-opv="obsVoters" aria-hidden="true"></div>
+                <div class="cp-choices" role="group" aria-label="OBS 항목별 투표자" data-auto-next data-opv-choices>
                   <button type="button" data-obs-voters="off" aria-pressed="true"><b>숨기기</b><small>항목별 투표율·표 수만 보여요</small></button>
                   <button type="button" data-obs-voters="recent" aria-pressed="false"><b>최근 6명</b><small>항목마다 최근에 투표한 6명의 닉네임</small></button>
                   <button type="button" data-obs-voters="all" aria-pressed="false"><b>모두</b><small>항목마다 300명까지, 나머지는 '외 N명'으로 줄여요</small></button>
                 </div>
+                <p class="cp-step-error" role="alert" hidden></p>
+                <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
+              </div>
+            </div>
+            <div class="cp-step" data-step="obsList">
+              <button type="button" class="cp-step-sum" data-step-goto="obsList"><span class="cp-step-sum-label">참여자가 많을 때</span><b class="cp-step-sum-value"></b><span class="cp-step-sum-edit">고치기</span></button>
+              <div class="cp-step-body">
+                <h3 class="cp-step-q">투표자가 많아지면 OBS 창은 어떻게 할까요?</h3>
+                <div class="cp-step-opv" data-step-opv="obsList" aria-hidden="true"></div>
+                <div class="cp-choices" role="group" aria-label="참여자가 많을 때" data-auto-next data-opv-choices>
+                  <button type="button" data-obs-list="shrink" aria-pressed="true"><b>작게 줄이기</b><small>창에 다 들어가게 내용 전체를 줄여요(많을수록 작아져요)</small></button>
+                  <button type="button" data-obs-list="scroll" aria-pressed="false"><b>스크롤로 보기</b><small>크기는 그대로, 항목마다 투표자 목록 안에서 넘겨 봐요</small></button>
+                </div>
+                <p class="cp-step-hint">투표자를 '모두' 보일 때만 쓰여요. 추첨 참여자 목록에도 같은 설정이 쓰여요.</p>
                 <p class="cp-step-error" role="alert" hidden></p>
                 <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
               </div>
@@ -464,11 +479,56 @@
               <button type="button" class="cp-step-sum" data-step-goto="reveal"><span class="cp-step-sum-label">OBS 연출</span><b class="cp-step-sum-value"></b><span class="cp-step-sum-edit">고치기</span></button>
               <div class="cp-step-body">
                 <h3 class="cp-step-q">여러 명을 뽑을 때 OBS에서 어떻게 발표할까요?</h3>
-                <div class="cp-choices" role="group" aria-label="추첨 연출" data-auto-next>
+                <!-- 고른(마우스를 올린) 값이면 OBS 창이 어떻게 움직이는지 예시 그림으로 되풀이해 보인다 -->
+                <div class="cp-step-opv" data-step-opv="raffleReveal" aria-hidden="true"></div>
+                <div class="cp-choices" role="group" aria-label="추첨 연출" data-auto-next data-opv-choices>
                   <button type="button" data-raffle-reveal="slot" aria-pressed="true"><b>한 명씩 슬롯</b><small>슬롯을 돌려 한 명씩 발표해요(50명까지)</small></button>
                   <button type="button" data-raffle-reveal="instant" aria-pressed="false"><b>바로 발표</b><small>슬롯 없이 당첨자를 한꺼번에 보여요</small></button>
                 </div>
-                <p class="cp-step-hint">한 명을 뽑을 때는 늘 슬롯을 돌려요.</p>
+                <p class="cp-step-hint">마우스를 올리면 OBS 창에서 어떻게 보이는지 미리 보여 줘요. 한 명을 뽑을 때는 늘 슬롯을 돌려요.</p>
+                <p class="cp-step-error" role="alert" hidden></p>
+                <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
+              </div>
+            </div>
+            <div class="cp-step" data-step="cardChats">
+              <button type="button" class="cp-step-sum" data-step-goto="cardChats"><span class="cp-step-sum-label">당첨 카드 채팅</span><b class="cp-step-sum-value"></b><span class="cp-step-sum-edit">고치기</span></button>
+              <div class="cp-step-body">
+                <h3 class="cp-step-q">당첨 순간 OBS 카드에 그 사람 채팅도 보일까요?</h3>
+                <div class="cp-step-opv" data-step-opv="cardChats" aria-hidden="true"></div>
+                <div class="cp-choices" role="group" aria-label="당첨 시 카드에 채팅" data-auto-next data-opv-choices>
+                  <button type="button" data-card-chats="on" aria-pressed="true"><b>채팅도 보이기</b><small>당첨 카드 아래에 당첨자 채팅이 올라와요</small></button>
+                  <button type="button" data-card-chats="off" aria-pressed="false"><b>카드만</b><small>닉네임만 보여요(OBS 창에서 카드를 눌러 크게 보면 채팅이 보여요)</small></button>
+                </div>
+                <p class="cp-step-hint">시작한 뒤에도 오른쪽 'OBS 결과 창'의 '당첨 시 카드에 채팅'에서 바꿀 수 있어요.</p>
+                <p class="cp-step-error" role="alert" hidden></p>
+                <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
+              </div>
+            </div>
+            <div class="cp-step" data-step="closedCards">
+              <button type="button" class="cp-step-sum" data-step-goto="closedCards"><span class="cp-step-sum-label">닫은 당첨자 카드</span><b class="cp-step-sum-value"></b><span class="cp-step-sum-edit">고치기</span></button>
+              <div class="cp-step-body">
+                <h3 class="cp-step-q">당첨자 카드를 닫으면 OBS 창에 어떻게 남길까요?</h3>
+                <div class="cp-step-opv" data-step-opv="winnerChats" aria-hidden="true"></div>
+                <div class="cp-choices" role="group" aria-label="닫은 당첨자 카드" data-auto-next data-opv-choices>
+                  <button type="button" data-winner-chats="hide" aria-pressed="true"><b>카드 숨김</b><small>창에서 내려가요(참여자 명단의 노란 테두리만 남아요)</small></button>
+                  <button type="button" data-winner-chats="card" aria-pressed="false"><b>카드 보이기</b><small>참여자 명단 위에 닉네임만 남아요</small></button>
+                  <button type="button" data-winner-chats="chats" aria-pressed="false"><b>채팅도 같이 보이기</b><small>참여자 명단 위에 채팅과 함께 남아요</small></button>
+                </div>
+                <p class="cp-step-hint">카드는 리모컨의 'OBS 카드 닫기'나 OBS 창 카드의 닫기 단추로 내려요.</p>
+                <p class="cp-step-error" role="alert" hidden></p>
+                <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
+              </div>
+            </div>
+            <div class="cp-step" data-step="obsList">
+              <button type="button" class="cp-step-sum" data-step-goto="obsList"><span class="cp-step-sum-label">참여자가 많을 때</span><b class="cp-step-sum-value"></b><span class="cp-step-sum-edit">고치기</span></button>
+              <div class="cp-step-body">
+                <h3 class="cp-step-q">참여자가 많아지면 OBS 창은 어떻게 할까요?</h3>
+                <div class="cp-step-opv" data-step-opv="obsList" aria-hidden="true"></div>
+                <div class="cp-choices" role="group" aria-label="참여자가 많을 때" data-auto-next data-opv-choices>
+                  <button type="button" data-obs-list="shrink" aria-pressed="true"><b>작게 줄이기</b><small>창에 다 들어가게 내용 전체를 줄여요(많을수록 작아져요)</small></button>
+                  <button type="button" data-obs-list="scroll" aria-pressed="false"><b>스크롤로 보기</b><small>크기는 그대로, 목록 안에서 새로 들어온 사람 쪽으로 넘어가요</small></button>
+                </div>
+                <p class="cp-step-hint">투표의 '항목별 투표자: 모두'에도 같은 설정이 쓰여요.</p>
                 <p class="cp-step-error" role="alert" hidden></p>
                 <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
               </div>

@@ -551,8 +551,8 @@
   // step·reached 는 질문 이름이다(추첨 '한 명씩'처럼 조건에 따라 빠지는 질문이 있어 번호로 두지 않는다).
   const WIZARDS = {
     // load: 지난 설정이 있을 때만 묻는 첫 질문(새로 만들기 | 만들던 것 이어서 | 지난 설정 불러오기). loaded 는 고른 것.
-    poll: { base: ["load", "title", "how", "options", "time"], more: ["anon", "match", "hide", "card", "obsLayout", "obsVoters", "obsSize", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
-    raffle: { base: ["load", "title", "entry", "count", "time"], more: ["filters", "redraw", "seq", "reveal", "obsSize", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
+    poll: { base: ["load", "title", "how", "options", "time"], more: ["anon", "match", "hide", "card", "obsLayout", "obsVoters", "obsList", "obsSize", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
+    raffle: { base: ["load", "title", "entry", "count", "time"], more: ["filters", "redraw", "seq", "reveal", "cardChats", "closedCards", "obsList", "obsSize", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
   };
 
   function resetWizard(kind) {
@@ -576,6 +576,8 @@
     if (!w.moreOn) return false;
     if (kind === "raffle" && key === "seq") return Number(state.raffleDraft.autoRedraw) > 0;
     if (kind === "poll" && key === "obsVoters") return !state.draft.anonymous;
+    // 투표의 '참여자가 많을 때'는 투표자를 모두 보일 때만 쓰인다.
+    if (kind === "poll" && key === "obsList") return !state.draft.anonymous && state.obsVoters === "all";
     return true;
   }
 
@@ -633,6 +635,7 @@
       if (key === "card") return state.cardShow ? "보이기" : "숨기기";
       if (key === "obsLayout") return OBS_LAYOUT_TEXT[state.obsLayout] || "막대";
       if (key === "obsVoters") return { recent: "최근 6명", all: "모두" }[state.obsVoters] || "숨기기";
+      if (key === "obsList") return state.obsListMode === "scroll" ? "스크롤로 보기" : "작게 줄이기";
     }
     if (kind === "raffle") {
       const draft = state.raffleDraft;
@@ -644,6 +647,9 @@
       if (key === "redraw") return Number(draft.autoRedraw) > 0 ? `채팅 없으면 ${secondsText(Number(draft.autoRedraw))} 뒤` : "다시 뽑지 않기";
       if (key === "seq") return { auto: "자동으로 다음", manual: "직접 누르기" }[draft.sequential] || "한 번에 뽑기";
       if (key === "reveal") return state.raffleReveal === "instant" ? "바로 발표" : "한 명씩 슬롯";
+      if (key === "cardChats") return state.obsCardChats ? "채팅도 보이기" : "카드만";
+      if (key === "closedCards") return { card: "카드 보이기", chats: "채팅도 같이 보이기" }[state.obsWinnerChats] || "카드 숨김";
+      if (key === "obsList") return state.obsListMode === "scroll" ? "스크롤로 보기" : "작게 줄이기";
     }
     return "";
   }
@@ -855,6 +861,50 @@
     focusStep(kind);
     scheduleControlFit();
     if (kind === "poll" && WIZARDS.poll.step === "obsLayout") setLayoutPreview(state.obsLayout, true);
+    setStepPreview(document.querySelector(`[data-wizard="${kind}"] .cp-step.is-current [data-step-opv]`));
+  }
+
+  // ── 옵션 질문 미리보기(투표: 투표자·참여자가 많을 때 / 추첨: 연출·당첨 카드 채팅·닫은 당첨자 카드·참여자가 많을 때) ──
+  // 리모컨 'OBS 결과 창' 고르기 단추 미리보기(optionPreview)와 같은 그림을 질문 안에 크게 둔다. 지금 고른 값을 보이고,
+  // 다른 답에 마우스를 올리거나 포커스하면 그 값의 움직임을 처음부터 다시 튼다.
+  function stepPreviewValue(field) {
+    if (field === "raffleReveal") return state.raffleReveal === "instant" ? "instant" : "slot";
+    if (field === "obsVoters") return readObsVoters(state.obsVoters);
+    if (field === "cardChats") return state.obsCardChats ? "on" : "off";
+    if (field === "winnerChats") return readClosedCards(state.obsWinnerChats);
+    if (field === "obsList") return state.obsListMode === "scroll" ? "scroll" : "shrink";
+    return "";
+  }
+
+  function setStepPreview(box, value = "") {
+    if (!box) return;
+    const field = box.dataset.stepOpv;
+    const shown = value || stepPreviewValue(field);
+    if (!OPV_CAPTIONS[field]?.[shown] || box.dataset.value === shown) return;
+    box.dataset.value = shown;
+    box.replaceChildren(optionPreview(field, shown), el("p", "cp-opv-cap", OPV_CAPTIONS[field][shown]));
+  }
+
+  if (VIEW !== "obs") {
+    const peekStep = (event) => {
+      const group = event.target.closest?.(".cp-step.is-current [data-opv-choices]");
+      if (!group) return;
+      const button = event.target.closest("button");
+      const box = group.closest(".cp-step-body")?.querySelector("[data-step-opv]");
+      const value = button && box ? button.dataset[box.dataset.stepOpv] : "";
+      if (value) setStepPreview(box, value);
+    };
+    const restStep = (group) => setStepPreview(group.closest(".cp-step-body")?.querySelector("[data-step-opv]"));
+    document.addEventListener("mouseover", peekStep);
+    document.addEventListener("focusin", peekStep);
+    document.addEventListener("mouseout", (event) => {
+      const group = event.target.closest?.("[data-opv-choices]");
+      if (group && !group.contains(event.relatedTarget)) restStep(group);
+    });
+    document.addEventListener("focusout", (event) => {
+      const group = event.target.closest?.("[data-opv-choices]");
+      if (group && !group.contains(event.relatedTarget)) restStep(group);
+    });
   }
 
   // ── OBS 그래프 모양 미리보기(옵션 질문) ─────────────────────────────────

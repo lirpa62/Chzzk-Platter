@@ -636,8 +636,24 @@ const cleanup = () => {
     await ext.ev(`document.querySelector('[data-step="obsLayout"] .cp-step-next').click(); 1`);
     const vq = await ext.ev(`(() => { const box = document.querySelector('[data-wizard="poll"]'); const cur = box.querySelector('.cp-step.is-current'); return { step: box.dataset.current, q: cur.querySelector('.cp-step-q').textContent, choices: [...cur.querySelectorAll('[data-obs-voters]')].map((b) => b.querySelector('b').textContent) }; })()`);
     ok(vq.step === "obsVoters" && vq.q === "OBS 결과 창에 누가 투표했는지도 보일까요?" && vq.choices.join() === "숨기기,최근 6명,모두", `OBS 그래프 다음은 항목별 투표자 질문(${JSON.stringify(vq)})`);
-    await ext.ev(`document.querySelector('[data-step="obsVoters"] [data-obs-voters][aria-pressed="true"]').click(); 1`);
-    ok(await ext.until(`document.querySelector('[data-wizard="poll"]').dataset.current === 'obsSize'`), "투표자를 고르면 바로 다음(OBS 창 크기)");
+    // 투표자 질문 안 미리보기, '모두'를 고르면 '참여자가 많을 때' 질문(미리보기)이 이어진다.
+    const pw = (expr) => ext.ev(`(() => { const box = document.querySelector('[data-wizard="poll"]'); ${expr} })()`);
+    const votersBefore = await ext.ev(`window.__cheeseChatPollPage.state.obsVoters`);
+    const pv0 = await pw(`const p = box.querySelector('[data-step="obsVoters"] [data-step-opv]'); const s = p.querySelector('.opv-screen'); return { v: p.dataset.value, screen: s?.className || '', anim: s ? [...s.querySelectorAll('*')].some((n) => getComputedStyle(n).animationName !== 'none') : false };`);
+    const pvOther = votersBefore === "all" ? "recent" : "all";
+    const pv1 = await pw(`const b = box.querySelector('[data-step="obsVoters"] [data-obs-voters="${pvOther}"]'); b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const p = box.querySelector('[data-step="obsVoters"] [data-step-opv]'); const shown = p.dataset.value; b.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); return { shown, back: p.dataset.value };`);
+    ok(pv0.v === votersBefore && pv0.screen.includes(`is-obsVoters-${votersBefore}`) && (votersBefore === "off" || pv0.anim) && pv1.shown === pvOther && pv1.back === votersBefore, `투표자 질문: 지금 값 미리보기, 다른 답에 올리면 그 미리보기(${JSON.stringify({ pv0, pv1 })})`);
+    ok(await pw(`return box.querySelector('[data-step="obsList"]').hidden === ${votersBefore !== "all"};`), "투표자가 '모두'가 아니면 '참여자가 많을 때' 질문은 숨어 있다");
+    await ext.ev(`document.querySelector('[data-step="obsVoters"] [data-obs-voters="all"]').click(); 1`);
+    ok(await ext.until(`document.querySelector('[data-wizard="poll"]').dataset.current === 'obsList'`), "투표자 '모두'를 고르면 '참여자가 많을 때' 질문");
+    const pl0 = await pw(`const p = box.querySelector('[data-step="obsList"] [data-step-opv]'); const s = p.querySelector('.opv-screen'); return { q: box.querySelector('[data-step="obsList"] .cp-step-q').textContent, v: p.dataset.value, anim: s ? [...s.querySelectorAll('*')].some((n) => getComputedStyle(n).animationName !== 'none') : false };`);
+    ok(pl0.v === (await ext.ev(`window.__cheeseChatPollPage.state.obsListMode`)) && pl0.anim && /투표자가 많아지면/.test(pl0.q), `투표 '참여자가 많을 때' 질문 미리보기(${JSON.stringify(pl0)})`);
+    await pw(`box.querySelector('[data-step="obsList"] [data-obs-list][aria-pressed="true"]').click(); return 1;`);
+    ok(await ext.until(`document.querySelector('[data-wizard="poll"]').dataset.current === 'obsSize' && document.querySelector('[data-wizard="poll"] [data-step="obsList"] .cp-step-sum-value').textContent.length > 0`), "고르면 바로 다음(OBS 창 크기), 요약 줄로 남는다");
+    if (votersBefore !== "all") {
+      await ext.ev(`chrome.storage.local.set({ cheeseChatPollObsVoters: '${votersBefore}' }).then(() => 1)`);
+      await ext.until(`window.__cheeseChatPollPage.state.obsVoters === '${votersBefore}'`);
+    }
     await ext.ev(`document.querySelector('[data-step="obsSize"] .cp-step-skip').click(); 1`);
     const more1 = await ext.ev(`(() => { const box = document.querySelector('[data-wizard="poll"]'); return { step: box.dataset.current, sums: [...box.querySelectorAll('.cp-step-sum')].filter((b) => !b.hidden && !b.closest('.cp-step').hidden).map((b) => b.querySelector('.cp-step-sum-label').textContent), more: box.querySelector('[data-wizard-more]').hidden }; })()`);
     ok(more1.step === "finish" && ["익명", "일치 방식", "결과 가리기", "채팅창 카드", "OBS 모양", "OBS 투표자", "OBS 창 크기", "OBS 배경"].every((k) => more1.sums.includes(k)) && more1.more, `'나머지는 그대로 두기'는 마지막 질문으로(남은 옵션은 요약 줄로 고칠 수 있고, '옵션 더 정하기'는 숨김): ${JSON.stringify(more1)}`);
@@ -1348,8 +1364,37 @@ const cleanup = () => {
     await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'redraw'`);
     await ext.ev(`document.querySelector('[data-auto-redraw-group="form"] [data-auto-redraw="0"]').click(); 1`);
     ok(await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'reveal' && document.querySelector('[data-wizard="raffle"] [data-step="seq"]').hidden`), "다시 뽑기를 끄면 '한 명씩' 질문은 건너뛴다");
-    await ext.ev(`document.querySelector('[data-wizard="raffle"] [data-step="reveal"] .cp-step-skip').click(); 1`);
+    // 옵션 질문 안 미리보기: 지금 값의 움직이는 그림, 다른 답에 마우스를 올리면 그 값, 벗어나면 지금 값으로.
+    const stepPv = (step) => rw(`const p = box.querySelector('[data-step="${step}"] [data-step-opv]'); const s = p?.querySelector('.opv-screen'); return { v: p?.dataset.value || '', screen: s?.className || '', cap: p?.querySelector('.cp-opv-cap')?.textContent || '', anim: s ? [...s.querySelectorAll('*')].some((n) => getComputedStyle(n).animationName !== 'none') : false, w: s ? Math.round(s.getBoundingClientRect().width) : 0 };`);
+    const hoverPv = (step, attr, value) => rw(`const b = box.querySelector('[data-step="${step}"] [${attr}="${value}"]'); b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const p = box.querySelector('[data-step="${step}"] [data-step-opv]'); const shown = p.dataset.value; b.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); return { shown, back: p.dataset.value, screen: p.querySelector('.opv-screen').className };`);
+    const revealNow = await ext.ev(`window.__cheeseChatPollPage.state.raffleReveal`);
+    const rv0 = await stepPv("reveal");
+    ok(rv0.v === revealNow && rv0.screen.includes(`is-raffleReveal-${revealNow}`) && rv0.anim && rv0.w >= 240 && rv0.cap.length > 5, `연출 질문: 지금 값의 움직이는 미리보기와 설명(${JSON.stringify(rv0)})`);
+    const revealOther = revealNow === "slot" ? "instant" : "slot";
+    const rv1 = await hoverPv("reveal", "data-raffle-reveal", revealOther);
+    ok(rv1.shown === revealOther && rv1.back === revealNow, `연출 질문: 다른 답에 올리면 그 미리보기, 벗어나면 지금 값으로(${JSON.stringify(rv1)})`);
+    await ext.ev(`document.querySelector('[data-wizard="raffle"] [data-step="reveal"] .cp-step-next').click(); 1`);
+    ok(await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'cardChats'`), "연출 → 당첨 카드 채팅 질문");
+    const cc0 = await stepPv("cardChats");
+    const ccNow = (await ext.ev(`window.__cheeseChatPollPage.state.obsCardChats`)) ? "on" : "off";
+    const cc1 = await hoverPv("cardChats", "data-card-chats", ccNow === "on" ? "off" : "on");
+    ok(cc0.v === ccNow && cc0.anim && cc1.shown !== ccNow && cc1.back === ccNow, `당첨 카드 채팅 질문 미리보기(${JSON.stringify({ cc0, cc1 })})`);
+    await ext.ev(`document.querySelector('[data-wizard="raffle"] [data-step="cardChats"] [data-card-chats][aria-pressed="true"]').click(); 1`);
+    ok(await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'closedCards'`), "고르면 바로 닫은 당첨자 카드 질문");
+    const wcNow = await ext.ev(`window.__cheeseChatPollPage.state.obsWinnerChats`);
+    const wc0 = await stepPv("closedCards");
+    const wc1 = await hoverPv("closedCards", "data-winner-chats", wcNow === "chats" ? "card" : "chats");
+    ok(wc0.v === wcNow && wc0.screen.includes(`is-winnerChats-${wcNow}`) && wc1.shown !== wcNow && wc1.back === wcNow, `닫은 당첨자 카드 질문 미리보기(${JSON.stringify({ wc0, wc1 })})`);
+    await ext.ev(`document.querySelector('[data-wizard="raffle"] [data-step="closedCards"] [data-winner-chats][aria-pressed="true"]').click(); 1`);
+    ok(await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'obsList'`), "고르면 바로 참여자가 많을 때 질문");
+    const olNow = await ext.ev(`window.__cheeseChatPollPage.state.obsListMode`);
+    const ol0 = await stepPv("obsList");
+    const ol1 = await hoverPv("obsList", "data-obs-list", olNow === "scroll" ? "shrink" : "scroll");
+    ok(ol0.v === olNow && ol0.anim && ol1.shown !== olNow && ol1.back === olNow, `참여자가 많을 때 질문 미리보기(${JSON.stringify({ ol0, ol1 })})`);
+    await ext.ev(`document.querySelector('[data-wizard="raffle"] [data-step="obsList"] .cp-step-skip').click(); 1`);
     ok(await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'finish' && document.querySelector('[data-wizard="raffle"] [data-wizard-more]').hidden`), "'나머지는 그대로 두기'로 마지막 질문");
+    const rsums = await rw(`return Object.fromEntries([...box.querySelectorAll('.cp-step-sum')].filter((s) => !s.closest('.cp-step').hidden && s.getBoundingClientRect().height > 0).map((s) => [s.querySelector('.cp-step-sum-label').textContent, s.querySelector('.cp-step-sum-value').textContent]));`);
+    ok(rsums["당첨 카드 채팅"] === (ccNow === "on" ? "채팅도 보이기" : "카드만") && rsums["닫은 당첨자 카드"] === ({ hide: "카드 숨김", card: "카드 보이기", chats: "채팅도 같이 보이기" })[wcNow] && rsums["참여자가 많을 때"] === (olNow === "scroll" ? "스크롤로 보기" : "작게 줄이기") && "OBS 창 크기" in rsums, `새 옵션 질문 세 개가 요약 줄로 남는다(${JSON.stringify(rsums)})`);
     await ext.ev(`(() => {
       const t = document.getElementById('crTitle'); t.value = '가짜 선물 추첨'; t.dispatchEvent(new Event('input', { bubbles: true }));
       document.querySelector('[data-count-for="crCount"] [data-count-step="1"]').click();
