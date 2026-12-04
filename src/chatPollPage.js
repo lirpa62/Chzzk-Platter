@@ -2866,11 +2866,13 @@
     // 참여 방법 줄: [참여 방법] [조건 칩…] [추첨 대상 N명] [당첨 N명] [다시 뽑기로 제외 N명]…
     // '·'·괄호 대신 칩으로 나눈다. 칠 명령어(또는 '아무 채팅이나')는 노란 강조 칩.
     const how = snap.entry === "chat" ? ["", ["아무 채팅이나"], " 치면 참여"] : ["채팅에 ", [snap.command], " 치면 참여"];
+    // 당첨 수는 당첨자 표시와 같은 노란 칩으로 강조하고, 바로 옆 남은 뽑기는 그보다 옅은 노란 테두리,
+    // 나머지(제외)는 옅게.
     const drawnParts = [];
-    if (snap.winners.length) drawnParts.push(`당첨 ${snap.winners.length}명`);
-    if (snap.excluded?.removed) drawnParts.push(`다시 뽑기로 제외 ${snap.excluded.removed}명`);
-    if (snap.seq?.active && snap.seq.remaining > 0) drawnParts.push(`남은 뽑기 ${snap.seq.remaining}명`);
-    if (snap.excluded?.previous) drawnParts.push(`이전 추첨 당첨 제외 ${snap.excluded.previous}명`);
+    if (snap.winners.length) drawnParts.push(["is-won", `당첨 ${snap.winners.length}명`]);
+    if (snap.seq?.active && snap.seq.remaining > 0) drawnParts.push(["is-left", `남은 뽑기 ${snap.seq.remaining}명`]);
+    if (snap.excluded?.removed) drawnParts.push(["is-drawn", `다시 뽑기로 제외 ${snap.excluded.removed}명`]);
+    if (snap.excluded?.previous) drawnParts.push(["is-drawn", `이전 추첨 당첨 제외 ${snap.excluded.previous}명`]);
     // 조건 안내: 구독자만·이전 추첨 당첨자 제외면 모집 중에도 함께 보인다.
     const notes = [snap.filters?.subscribersOnly ? subMonthText(snap.filters) : "", snap.filters?.excludePrevious ? "이전 추첨 당첨자 제외" : ""].filter(Boolean);
     const howBox = card.querySelector(".cp-obs-how");
@@ -2888,7 +2890,7 @@
     // 대상 수는 마감 뒤, 조건 칩이 있을 때, 뽑은 뒤(모집 중에도 뽑을 수 있다)에 보인다. 숫자는 굴린다.
     const showTarget = !timer.running || notes.length > 0 || snap.winners.length > 0;
     const chips = showTarget
-      ? [...notes.map((text) => ["is-note", text]), ["is-target", `추첨 대상 ${snap.eligible}명`], ...drawnParts.map((text) => ["is-drawn", text])]
+      ? [...notes.map((text) => ["is-note", text]), ["is-target", `추첨 대상 ${snap.eligible}명`], ...drawnParts]
       : [];
     const chipsBox = howBox.querySelector(".cr-obs-chips");
     while (chipsBox.children.length > chips.length) chipsBox.lastElementChild.remove();

@@ -1714,6 +1714,8 @@ const cleanup = () => {
     ok(await obs.ev(`getComputedStyle(document.querySelector('.cr-obs-pop .cr-obs-winner')).cursor === 'zoom-in' && [...document.querySelectorAll('.cr-obs-pop .cr-obs-close.is-small')].every((b) => !b.dataset.help && getComputedStyle(b).cursor === 'pointer')`), "작은 당첨자 카드는 돋보기+, 닫기 단추는 손가락(말풍선 없음)");
     const drawnChips = await obs.ev(`[...document.querySelectorAll('.cp-obs-how .cr-obs-chip')].map((c) => c.textContent)`);
     ok(drawnChips.some((t) => /^추첨 대상 \d+명$/.test(t)) && drawnChips.some((t) => /^당첨 \d+명$/.test(t)) && !/[()·]/.test(drawnChips.join("")), `추첨 OBS: '·'·괄호 대신 칩 [추첨 대상 N명] [당첨 N명] [다시 뽑기로 제외 N명] [이전 추첨 당첨 제외 N명]: ${JSON.stringify(drawnChips)}`);
+    const wonChip = await obs.ev(`(() => { const c = [...document.querySelectorAll('.cp-obs-how .cr-obs-chip')].find((x) => /^당첨 /.test(x.textContent)); const cs = getComputedStyle(c); const other = [...document.querySelectorAll('.cp-obs-how .cr-obs-chip.is-drawn')][0]; return { cls: c.className, border: cs.borderTopColor, color: cs.color, weight: cs.fontWeight, otherWon: other ? other.classList.contains('is-won') : false }; })()`);
+    ok(wonChip.cls.includes("is-won") && wonChip.border === "rgb(252, 196, 25)" && wonChip.color === "rgb(255, 212, 59)" && wonChip.weight === "900" && !wonChip.otherWon, `OBS 머리 '당첨 N명' 칩은 노란 테두리·글자로 강조(제외·남은 뽑기 칩은 옅게)(${JSON.stringify(wonChip)})`);
     // 카드 하나를 닫아도 남은 카드는 다시 만들지 않는다(배지·이모티콘 그림이 다시 읽혀 깜빡이지 않게).
     await obs.ev(`(() => { window.__keepCards = [...document.querySelectorAll('.cr-obs-pop .cr-obs-winner')].slice(1); return 1; })()`);
     await obs.ev(`document.querySelector('.cr-obs-pop .cr-obs-winner [data-close-card]').click(); 1`);
