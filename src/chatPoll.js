@@ -638,6 +638,14 @@
           broadcast();
         }
       }
+      else if (message.cmd === "historyDelete" || message.cmd === "historyClear") {
+        // 지난 투표·추첨 지우기(하나 또는 그 종류 모두). OBS 에 띄워 둔 것을 지우면 OBS 는 지금 것으로 돌아간다.
+        const kind = message.kind === "raffle" ? "raffle" : "poll";
+        const before = state.history[kind].length;
+        state.history[kind] = message.cmd === "historyClear" ? [] : state.history[kind].filter((item) => item.id !== String(message.id));
+        if (state.obsShow[kind] && !state.history[kind].some((item) => item.id === state.obsShow[kind])) state.obsShow[kind] = "";
+        if (state.history[kind].length !== before) broadcast();
+      }
       else if (message.cmd === "raffleSeqCancel") {
         if (state.raffle && RAFFLE.cancelSequence(state.raffle)) afterRaffleChange();
       } else if (message.cmd === "raffleSequential") {

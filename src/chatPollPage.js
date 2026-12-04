@@ -497,6 +497,40 @@
     saveRecent(kind);
   }
 
+  function forgetAllRecent(kind) {
+    if (!recentCache[kind].length) return;
+    recentCache[kind] = [];
+    const w = WIZARDS[kind];
+    if (w.loaded.startsWith("r:")) w.loaded = "";
+    saveRecent(kind);
+  }
+
+  // 두 번 눌러 지우는 단추: 처음 누르면 확인 모양(is-confirm, data-confirm-text 가 있으면 그 글자)으로 바꾸고 false,
+  // 3초 안에 한 번 더 누르면 true. 3초가 지나면 원래대로.
+  function confirmFirst(button) {
+    if (button.classList.contains("is-confirm")) {
+      confirmReset(button);
+      return true;
+    }
+    button.classList.add("is-confirm");
+    if (button.dataset.confirmText) {
+      button.dataset.plainText = button.textContent;
+      button.textContent = button.dataset.confirmText;
+    }
+    clearTimeout(button._resetTimer);
+    button._resetTimer = setTimeout(() => confirmReset(button), 3000);
+    return false;
+  }
+
+  function confirmReset(button) {
+    clearTimeout(button._resetTimer);
+    button.classList.remove("is-confirm");
+    if (button.dataset.plainText) {
+      button.textContent = button.dataset.plainText;
+      delete button.dataset.plainText;
+    }
+  }
+
   function agoText(at) {
     const min = Math.floor((Date.now() - at) / 60000);
     if (min < 1) return "방금";
@@ -700,7 +734,14 @@
       const draft = kind === "poll" ? state.draft : state.raffleDraft;
       const nodes = [choiceButton("new", "새로 만들기", "빈 칸에서 처음부터 정해요")];
       if (progress) nodes.push(choiceButton("continue", "만들던 것 이어서", `${draft.title.trim() || "(제목 없음)"} — 적어 둔 그대로 이어서 정해요`));
-      nodes.push(el("p", "cp-load-sub", kind === "poll" ? "지난 투표" : "지난 추첨"));
+      // 지난 설정 머리: 이름 + '모두 지우기'(두 번 눌러 지움)
+      const subRow = el("div", "cp-load-subrow");
+      const clear = el("button", "cp-load-clear", "모두 지우기");
+      clear.type = "button";
+      clear.dataset.loadClear = kind;
+      clear.dataset.confirmText = "한 번 더 누르면 모두 지워요";
+      subRow.append(el("p", "cp-load-sub", kind === "poll" ? "지난 투표" : "지난 추첨"), clear);
+      nodes.push(subRow);
       for (const item of recent) {
         const row = el("div", "cp-load-row");
         const button = choiceButton(`r:${item.at}`, item.title || (kind === "poll" ? "채팅 투표" : "채팅 추첨"), `${recentSummary(kind, item)} · ${agoText(item.at)}`);
@@ -1020,6 +1061,14 @@
       const later = (run, ms) => setTimeout(() => {
         if (WIZARDS[kind].step === from) run();
       }, ms);
+      const clearAll = event.target.closest(".cp-step.is-current [data-load-clear]");
+      if (clearAll) {
+        if (!confirmFirst(clearAll)) return;
+        forgetAllRecent(kind);
+        render();
+        showStep(kind);
+        return;
+      }
       const del = event.target.closest(".cp-step.is-current [data-load-del]");
       if (del) {
         if (!del.classList.contains("is-confirm")) {
@@ -4270,6 +4319,11 @@
     section.hidden = !items.length;
     if (!items.length) return;
     setText($("cpHistoryTitle"), kind === "raffle" ? "지난 추첨" : "지난 투표");
+    const clearAll = document.querySelector("[data-history-clear]");
+    if (clearAll.dataset.kind !== kind) {
+      clearAll.dataset.kind = kind;
+      confirmReset(clearAll);
+    }
     const shownId = state.obsShow[kind]?.id || "";
     const list = $("cpHistoryList");
     const sig = `${kind}#${shownId}#${items.map((item) => `${item.id}:${item.summary}`).join("|")}`;
@@ -4285,7 +4339,14 @@
         button.type = "button";
         button.dataset.historyShow = item.id;
         button.setAttribute("aria-pressed", String(item.id === shownId));
-        li.append(text, button);
+        // 지우기: 두 번 눌러 지운다(만들기 첫 질문의 지난 설정 지우기와 같다).
+        const del = el("button", "cp-history-del");
+        del.type = "button";
+        del.dataset.historyDel = item.id;
+        del.setAttribute("aria-label", `지난 기록 지우기: ${item.title || "제목 없음"}`);
+        del.innerHTML = X_ICON;
+        del.append(el("span", "cp-history-del-text", "지우기"));
+        li.append(text, button, del);
         return li;
       }),
     );
@@ -5490,6 +5551,16 @@
     const obsTabs = target.closest?.("[data-obs-tabs]");
     if (obsTabs) {
       setObsOpt("tabs", obsTabs.dataset.obsTabs === "on");
+      render();
+      return;
+    }
+    // 지난 투표·추첨 지우기(하나 | 이 탭 종류 모두): 한 번 누르면 확인 모양, 3초 안에 한 번 더 누르면 지운다.
+    const historyDel = target.closest?.("[data-history-del], [data-history-clear]");
+    if (historyDel) {
+      if (!confirmFirst(historyDel)) return;
+      const kind = state.tab === "raffle" ? "raffle" : "poll";
+      const all = historyDel.hasAttribute("data-history-clear");
+      accept(await send({ type: "chatPoll:cmd", cmd: all ? "historyClear" : "historyDelete", kind, id: historyDel.dataset.historyDel }));
       render();
       return;
     }

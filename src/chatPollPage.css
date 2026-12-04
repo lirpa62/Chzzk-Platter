@@ -3663,6 +3663,59 @@ body[data-obs-bg="chroma"] .cp-obs-top .cp-obs-count .cp-roll {
   color: var(--popup-brand-strong);
 }
 
+/* 지난 기록 지우기(하나): 평소엔 X 아이콘, 한 번 누르면 붉은 '지우기' 확인 */
+.cp-history-del,
+.cp-history-clear {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 3px;
+  height: 30px;
+  justify-content: center;
+  min-width: 30px;
+  padding: 0 6px;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.cp-history-clear {
+  padding: 0 8px;
+}
+
+.cp-history-del:hover,
+.cp-history-del:focus-visible,
+.cp-history-clear:hover,
+.cp-history-clear:focus-visible,
+.cp-history-del.is-confirm,
+.cp-history-clear.is-confirm {
+  background: var(--popup-alert-bg);
+  color: var(--popup-alert-text);
+}
+
+.cp-history-del.is-confirm,
+.cp-history-clear.is-confirm {
+  border-color: var(--popup-alert-text);
+}
+
+.cp-history-del-text {
+  display: none;
+}
+
+.cp-history-del.is-confirm svg {
+  display: none;
+}
+
+.cp-history-del.is-confirm .cp-history-del-text {
+  display: inline;
+}
+
 /* ── OBS '지난 것 탭' ───────────────────────────────────────────────────── */
 .cp-obs-tabs {
   display: flex;
@@ -4539,6 +4592,48 @@ body[data-obs-layout="raffle"] .cp-obs-top {
   font-size: 12px;
   font-weight: 700;
   margin: 6px 2px 0;
+}
+
+/* 지난 설정 머리: 이름 + 오른쪽 '모두 지우기'(두 번 눌러 지움) */
+.cp-load-subrow {
+  align-items: flex-end;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+/* ⚠ '.cp-choices button'(고르기 카드)이 이 단추에도 붙는다 → 같은 묶음 선택자로 이기고 동그라미(::after)를 끈다. */
+.cp-choices .cp-load-clear {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  height: 26px;
+  align-items: center;
+  margin: 0;
+  min-height: 0;
+  padding: 0 8px;
+  width: auto;
+}
+
+.cp-choices .cp-load-clear::after {
+  content: none;
+}
+
+/* ⚠ '.cp-choices button:hover:not(:disabled)'(0,3,1)의 초록 테두리를 이기려고 :is() 로 특이도를 올린다. */
+.cp-load-list.cp-choices .cp-load-clear:is(:hover, :focus-visible, .is-confirm) {
+  background: var(--popup-alert-bg);
+  border-color: transparent;
+  color: var(--popup-alert-text);
+}
+
+.cp-load-list.cp-choices .cp-load-clear.is-confirm {
+  border-color: var(--popup-alert-text);
 }
 
 .cp-load-list button small {

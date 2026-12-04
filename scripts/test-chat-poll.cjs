@@ -1646,6 +1646,7 @@ const cleanup = () => {
     const rload = await ext.ev(`(() => { const box = document.querySelector('[data-wizard="raffle"]'); const cur = box.querySelector('.cp-step.is-current'); return { step: box.dataset.current, q: cur.querySelector('.cp-step-q').textContent, recent: [...cur.querySelectorAll('.cp-load-recent')].map((b) => b.querySelector('b').textContent + '/' + b.querySelector('small').textContent) }; })()`);
     ok(rload.step === "load" && rload.q === "새로 만들까요, 지난 추첨 설정을 불러올까요?" && rload.recent.some((t) => /^가짜 선물 추첨\//.test(t) && /\d+명/.test(t)), `새 추첨도 첫 질문에서 지난 추첨을 불러올 수 있다(${JSON.stringify(rload)})`);
     const delBefore = await ext.ev(`chrome.storage.local.get('cheeseChatRaffleRecent').then((d) => (d.cheeseChatRaffleRecent || []).length)`);
+    const recentSeed = await ext.ev(`chrome.storage.local.get('cheeseChatRaffleRecent').then((d) => (d.cheeseChatRaffleRecent || [])[0] || null)`);
     const delStyle = await ext.ev(`(() => { const d = document.querySelector('[data-wizard="raffle"] .cp-step.is-current [data-load-del]'); const cs = getComputedStyle(d); return { after: getComputedStyle(d, '::after').content, display: cs.display, radius: cs.borderTopLeftRadius, border: cs.borderTopColor, w: Math.round(d.getBoundingClientRect().width) }; })()`);
     ok(delStyle.after === "none" && delStyle.display === "flex" && delStyle.radius === "8px" && delStyle.border === "rgba(0, 0, 0, 0)" && delStyle.w <= 40, `지우기 버튼에 고르기 카드 모양(테두리·동그라미)이 붙지 않는다(${JSON.stringify(delStyle)})`);
     await ext.ev(`document.querySelector('[data-wizard="raffle"] .cp-step.is-current [data-load-del]').click(); 1`);
@@ -1653,6 +1654,21 @@ const cleanup = () => {
     ok(del1.confirm && del1.text === "지우기" && del1.rows === delBefore && del1.clear >= 4 && del1.roomLeft >= 0 && del1.pad <= 20, `지난 설정 지우기는 한 번 누르면 '지우기' 확인, 체크 동그라미(오른쪽 끝)·글자와 겹치지 않는다(${JSON.stringify(del1)})`);
     await ext.ev(`document.querySelector('[data-wizard="raffle"] .cp-step.is-current [data-load-del]').click(); 1`);
     ok(await ext.until(`chrome.storage.local.get('cheeseChatRaffleRecent').then((d) => (d.cheeseChatRaffleRecent || []).length === ${delBefore - 1} && document.querySelectorAll('[data-wizard="raffle"] .cp-load-recent').length === ${delBefore - 1})`), `두 번 누르면 지운다(저장소에서도, ${delBefore}→${delBefore - 1})`);
+    // '모두 지우기'를 보려고 지난 설정 두 개를 다시 넣는다(지어낸 제목).
+    if (recentSeed) {
+      const seeds = [{ ...recentSeed, at: Date.now() - 60000, title: "가짜 지난 추첨 하나" }, { ...recentSeed, at: Date.now() - 120000, title: "가짜 지난 추첨 둘" }];
+      await ext.ev(`chrome.storage.local.set({ cheeseChatRaffleRecent: ${JSON.stringify(seeds)} }).then(() => 1)`);
+      await ext.until(`document.querySelectorAll('[data-wizard="raffle"] .cp-load-recent').length === 2`);
+      await ext.ev(`document.querySelector('[data-wizard="raffle"] [data-wizard-home]').click(); 1`);
+      await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'load'`);
+    }
+    if (recentSeed) {
+      await ext.ev(`document.querySelector('[data-wizard="raffle"] .cp-step.is-current [data-load-clear]').click(); 1`);
+      const clear1 = await ext.ev(`(() => { const b = document.querySelector('[data-wizard="raffle"] .cp-step.is-current [data-load-clear]'); const cs = getComputedStyle(b); return { text: b.textContent, confirm: b.classList.contains('is-confirm'), rows: document.querySelectorAll('[data-wizard="raffle"] .cp-load-recent').length, after: getComputedStyle(b, '::after').content, radius: cs.borderTopLeftRadius }; })()`);
+      ok(clear1.confirm && clear1.text === "한 번 더 누르면 모두 지워요" && clear1.rows === 2 && clear1.after === "none" && clear1.radius === "8px", `지난 설정 '모두 지우기': 한 번 누르면 확인 글자로만 바뀐다(${JSON.stringify(clear1)})`);
+      await ext.ev(`document.querySelector('[data-wizard="raffle"] .cp-step.is-current [data-load-clear]').click(); 1`);
+      ok(await ext.until(`chrome.storage.local.get('cheeseChatRaffleRecent').then((d) => (d.cheeseChatRaffleRecent || []).length === 0 && document.querySelectorAll('[data-wizard="raffle"] .cp-load-recent').length === 0)`), "두 번 누르면 지난 추첨 설정을 모두 지운다(저장소에서도)");
+    }
     ok(/"cheeseChatPollRecent",\n    "cheeseChatRaffleRecent",\n  \]\);/.test(read("src/settings.js")) && /key === "cheeseChatPollRecent" \|\| key === "cheeseChatRaffleRecent"/.test(read("src/settings.js")), "지난 투표·추첨 설정은 설정 백업(전체 데이터)에 들어간다");
     await ext.ev(`(() => { document.querySelector('[data-raffle-filters="form"] [data-filter="excludePrevious"]').click(); return 1; })()`);
     ok(await ext.until(`document.querySelector('[data-raffle-filters="form"] [data-filter="excludePrevious"]').getAttribute('aria-pressed') === 'true'`), "칩을 누르면 켜진다(이전 추첨 당첨자 제외)");
@@ -1670,6 +1686,18 @@ const cleanup = () => {
     ok(await obs.ev(`document.querySelector('.cr-obs-entrant-list') === window.__keepList && window.__keepList.isConnected`), "지난 탭과 지금 탭을 오가도 지금 추첨 화면은 새로 만들지 않는다(버벅임·깜빡임 없게)");
     await ext.ev(`document.querySelector('[data-obs-tabs="off"]').click(); 1`);
     ok(await obs.until(`document.getElementById('cpObsTabs').hidden`), "'지난 것 탭'을 숨기면 탭 줄이 없다");
+    // 지난 기록 지우기: 하나(줄 끝 지우기)·모두 지우기, 두 번 눌러 지운다. OBS 에 띄워 둔 것을 지우면 OBS 는 지금 것으로.
+    await ext.ev(`document.querySelector('#cpHistoryList [data-history-show]').click(); 1`);
+    await obs.until(`document.querySelector('.cp-obs-title')?.textContent === '가짜 선물 추첨'`);
+    await ext.ev(`document.querySelector('[data-history-clear]').click(); 1`);
+    const hc1 = await ext.ev(`(() => { const b = document.querySelector('[data-history-clear]'); return { text: b.textContent, confirm: b.classList.contains('is-confirm'), items: document.querySelectorAll('#cpHistoryList .cp-history-item').length }; })()`);
+    ok(hc1.confirm && hc1.text === "한 번 더 누르면 모두 지워요" && hc1.items === 1, `지난 기록 '모두 지우기'는 한 번 누르면 확인 글자로(${JSON.stringify(hc1)})`);
+    await ext.ev(`document.querySelector('#cpHistoryList [data-history-del]').click(); 1`);
+    const hd1 = await ext.ev(`(() => { const b = document.querySelector('#cpHistoryList [data-history-del]'); return { confirm: b.classList.contains('is-confirm'), text: getComputedStyle(b.querySelector('.cp-history-del-text')).display, svg: getComputedStyle(b.querySelector('svg')).display, items: document.querySelectorAll('#cpHistoryList .cp-history-item').length }; })()`);
+    ok(hd1.confirm && hd1.text !== "none" && hd1.svg === "none" && hd1.items === 1, `줄 끝 지우기는 한 번 누르면 '지우기' 확인으로(${JSON.stringify(hd1)})`);
+    await ext.ev(`document.querySelector('#cpHistoryList [data-history-del]').click(); 1`);
+    ok(await ext.until(`document.getElementById('cpHistorySection').hidden && window.__cheeseChatPollPage.state.history.raffle.length === 0`) && (await obs.until(`document.querySelector('.cp-obs-title')?.textContent === '가짜 둘째 추첨'`)), "두 번 누르면 그 기록을 지우고, OBS 에 띄워 둔 것이었으면 지금 추첨으로 돌아간다");
+    ok(await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'historyClear', kind: 'raffle' }).then((r) => r && r.ok !== false)`), "historyClear 명령(모두 지우기)을 받는다");
     ok(await obs.until(`(() => { const chips = [...document.querySelectorAll('.cp-obs-how .cr-obs-chip')].map((c) => c.textContent); return chips[0] === '이전 추첨 당첨자 제외' && /^추첨 대상 \\d+명$/.test(chips[1]) && document.querySelector('.cp-obs-how .cr-obs-chip').classList.contains('is-note') && /치면 참여/.test(document.querySelector('.cp-obs-how .cr-obs-entry').textContent); })()`), "모집 중 '이전 추첨 당첨자 제외'면 OBS 에 [이전 추첨 당첨자 제외] [추첨 대상 N명] 칩 안내");
     const liveTag = await obs.ev(`(() => { const t = document.querySelector('.cp-obs-time'); const cs = getComputedStyle(t); return { text: t.textContent, tone: t.dataset.tone, border: cs.borderTopWidth, dot: getComputedStyle(t, '::before').animationName, gap: getComputedStyle(document.querySelector('.cr-obs-entrant-list')).rowGap }; })()`);
     ok(liveTag.text === "모집 중" && liveTag.tone === "free" && liveTag.border === "2px" && liveTag.dot === "cr-live-dot" && liveTag.gap === "9px", `직접 마감 '모집 중'은 깜빡이는 점·테두리로 강조, 참여자 명단 줄 간격 9px: ${JSON.stringify(liveTag)}`);
