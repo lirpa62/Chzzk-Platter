@@ -75,16 +75,17 @@
   }
   // OBS 당첨자 카드 아래 채팅: true(기본) = 보이기, false = 카드만(크게 보기에서는 보인다).
   const RAFFLE_CARD_CHATS_KEY = "cheeseChatRaffleObsCardChats";
-  // 추첨 OBS 창 목록: all(당첨자 카드 + 참여자 명단) | winners(당첨자만) | entrants(참여자만).
+  // 추첨 OBS 창 목록: all(당첨자 카드 + 참여자 명단) | winners(당첨자만) | entrants(참여자만) | split(두 창으로 따로).
   // 주소에 &list=winners|entrants 를 붙여 연 창은 저장값과 상관없이 그 목록만 보인다(OBS 창 두 개로 따로 띄우기).
+  // split 이면 'OBS 창 열기'·시작할 때 열기가 당첨자 창과 참여자 창을 연다(목록을 정하지 않은 창은 모두 보인다).
   const RAFFLE_LIST_KEY = "cheeseChatRaffleObsList";
-  const RAFFLE_LIST_TEXT = { all: "모두", winners: "당첨자만", entrants: "참여자만" };
+  const RAFFLE_LIST_TEXT = { all: "모두", winners: "당첨자만", entrants: "참여자만", split: "두 창으로 따로" };
   function readRaffleList(value) {
-    return value === "winners" || value === "entrants" ? value : "all";
+    return value === "winners" || value === "entrants" || value === "split" ? value : "all";
   }
   const OBS_LIST_FIXED = params.get("view") === "obs" && ["winners", "entrants"].includes(params.get("list")) ? params.get("list") : "";
   function raffleListNow() {
-    return OBS_LIST_FIXED || state.raffleList;
+    return OBS_LIST_FIXED || (state.raffleList === "split" ? "all" : state.raffleList);
   }
   // 당첨자 복사 양식(표시: number | dash | dot | custom, custom 글자). 이 브라우저 편의값이라 백업에 넣지 않는다.
   const COPY_KEY = "cheeseChatRaffleCopy";
@@ -598,7 +599,7 @@
   const WIZARDS = {
     // load: 지난 설정이 있을 때만 묻는 첫 질문(새로 만들기 | 만들던 것 이어서 | 지난 설정 불러오기). loaded 는 고른 것.
     poll: { base: ["load", "title", "how", "options", "time"], more: ["anon", "match", "hide", "card", "obsLayout", "obsVoters", "obsList", "obsSize", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
-    raffle: { base: ["load", "title", "entry", "count", "time"], more: ["filters", "redraw", "seq", "reveal", "cardChats", "closedCards", "obsList", "obsSize", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
+    raffle: { base: ["load", "title", "entry", "count", "time"], more: ["filters", "redraw", "seq", "reveal", "obsShow", "cardChats", "closedCards", "obsList", "obsSize", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
   };
 
   function resetWizard(kind) {
@@ -621,6 +622,8 @@
     if (!w.more.includes(key)) return true;
     if (!w.moreOn) return false;
     if (kind === "raffle" && key === "seq") return Number(state.raffleDraft.autoRedraw) > 0;
+    // 추첨 '참여자가 많을 때'는 참여자 명단이 보일 때만 쓰인다(목록 '당첨자만'이면 명단이 없다).
+    if (kind === "raffle" && key === "obsList") return state.raffleList !== "winners";
     if (kind === "poll" && key === "obsVoters") return !state.draft.anonymous;
     // 투표의 '참여자가 많을 때'는 투표자를 모두 보일 때만 쓰인다.
     if (kind === "poll" && key === "obsList") return !state.draft.anonymous && state.obsVoters === "all";
@@ -693,6 +696,7 @@
       if (key === "redraw") return Number(draft.autoRedraw) > 0 ? `채팅 없으면 ${secondsText(Number(draft.autoRedraw))} 뒤` : "다시 뽑지 않기";
       if (key === "seq") return { auto: "자동으로 다음", manual: "직접 누르기" }[draft.sequential] || "한 번에 뽑기";
       if (key === "reveal") return state.raffleReveal === "instant" ? "바로 발표" : "한 명씩 슬롯";
+      if (key === "obsShow") return RAFFLE_LIST_TEXT[state.raffleList];
       if (key === "cardChats") return state.obsCardChats ? "채팅도 보이기" : "카드만";
       if (key === "closedCards") return { card: "카드 보이기", chats: "채팅도 같이 보이기" }[state.obsWinnerChats] || "카드 숨김";
       if (key === "obsList") return state.obsListMode === "scroll" ? "스크롤로 보기" : "작게 줄이기";
@@ -922,6 +926,7 @@
   // 다른 답에 마우스를 올리거나 포커스하면 그 값의 움직임을 처음부터 다시 튼다.
   function stepPreviewValue(field) {
     if (field === "raffleReveal") return state.raffleReveal === "instant" ? "instant" : "slot";
+    if (field === "raffleList") return readRaffleList(state.raffleList);
     if (field === "raffleSeq") return ["auto", "manual"].includes(state.raffleDraft.sequential) ? state.raffleDraft.sequential : "off";
     if (field === "obsVoters") return readObsVoters(state.obsVoters);
     if (field === "cardChats") return state.obsCardChats ? "on" : "off";
@@ -3427,7 +3432,7 @@
     group("is-view", "보기", [
       OBS_LIST_FIXED
         ? { type: "label", text: `이 창: ${RAFFLE_LIST_TEXT[OBS_LIST_FIXED]}` }
-        : { type: "seg", action: "raffleShow", value: state.raffleList, options: [["all", "모두"], ["winners", "당첨자"], ["entrants", "참여자"]] },
+        : { type: "seg", action: "raffleShow", value: raffleListNow(), options: [["all", "모두"], ["winners", "당첨자"], ["entrants", "참여자"]] },
       { type: "menu", action: "obsList", label: "참여자 많을 때", value: state.obsListMode, options: [["shrink", "작게 줄이기"], ["scroll", "스크롤"]] },
       { type: "menu", action: "winnerChats", label: "닫은 카드", value: state.obsWinnerChats, options: [["hide", "숨김"], ["card", "닉네임만"], ["chats", "채팅도"]] },
       { type: "menu", action: "cardChats", label: "카드 채팅", value: state.obsCardChats ? "on" : "off", options: [["on", "보이기"], ["off", "카드만"]] },
@@ -4387,7 +4392,8 @@
     for (const button of document.querySelectorAll("[data-raffle-list]")) {
       button.setAttribute("aria-pressed", String(button.dataset.raffleList === state.raffleList));
     }
-    setText($("cpOpenObs"), state.tab === "raffle" ? "추첨 OBS 창 열기" : "투표 OBS 창 열기");
+    $("cpObsSplit")?.classList.toggle("is-on", state.raffleList === "split");
+    setText($("cpOpenObs"), state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
     // 그 탭에서만 쓰는 설정(투표: 결과 가리기·OBS 모양·항목별 투표자 / 추첨: 추첨 연출).
     for (const field of document.querySelectorAll("[data-kind-only]")) field.hidden = field.dataset.kindOnly !== state.tab;
     setText($("cpObsScaleValue"), `${state.obsScale}%`);
@@ -4597,7 +4603,7 @@
   // 작은 화면(예시 그림, 3초쯤 되풀이하는 움직임)과 한 줄 설명을 단추 곁에 띄운다. 그림은 이름 없는 예시 칩만 쓴다.
   const OPV_SELECTOR = [
     "[data-obs-voters]", "[data-obs-runner]", "[data-obs-list]", "[data-obs-controls]",
-    "[data-obs-tabs]", "[data-raffle-reveal]", "[data-winner-chats]", "[data-card-chats]",
+    "[data-obs-tabs]", "[data-raffle-reveal]", "[data-winner-chats]", "[data-card-chats]", "[data-raffle-list]",
   ].map((sel) => `.cp-obs-settings ${sel}`).join(", ");
 
   const OPV_CAPTIONS = {
@@ -4610,6 +4616,12 @@
     winnerChats: { hide: "카드를 닫으면 창에서 사라져요", card: "닫은 카드는 참여자 명단 위에 닉네임만 남아요", chats: "닫은 카드도 명단 위에 채팅과 함께 남아요" },
     cardChats: { on: "당첨 카드 아래에 당첨자 채팅이 올라와요", off: "당첨 카드에 닉네임만 보여요" },
     // 만들기 '한 명씩' 질문에만 쓴다(리모컨 OBS 설정에는 없다).
+    raffleList: {
+      all: "창 안에 당첨자 카드와 참여자 명단을 함께 보여요",
+      winners: "참여자 명단 없이 당첨자만 카드로 남겨요",
+      entrants: "참여자 명단만, 당첨자는 노란 테두리로 보여요",
+      split: "당첨자 창과 참여자 창을 따로 열어 OBS에 두 소스로 놓아요",
+    },
     raffleSeq: { off: "정한 인원을 한 번에 뽑아요", auto: "당첨자가 채팅해 확정되면 3초 뒤 다음 한 명을 뽑아요", manual: "확정되면 '다음 한 명 뽑기'를 눌러 다음 사람을 뽑아요" },
   };
 
@@ -4678,6 +4690,26 @@
       const stage = opvNode("div", "opv-stage", value === "hide" ? [] : [opvNode("div", "opv-closed", [el("i", "opv-win-name"), ...(value === "chats" ? [el("i", "opv-line"), el("i", "opv-line is-short")] : [])])]);
       const pop = opvNode("div", "opv-bigwin", [el("i", "opv-win-name"), el("i", "opv-line"), el("i", "opv-line is-short")]);
       screen.append(opvCard([stage, opvNode("div", "opv-names", opvChips(8))]), pop);
+    }
+    if (field === "raffleList") {
+      // 창 안 당첨자 카드(노란 상자)와 참여자 명단(칩, 당첨자는 노란 테두리). 두 창이면 창 두 개를 나란히.
+      const keep = (n) => opvNode("div", "opv-keep", Array.from({ length: n }, (_, i) => {
+        const card = opvNode("div", "opv-closed", [el("i", "opv-win-name")]);
+        card.style.setProperty("--i", String(i));
+        return card;
+      }));
+      const names = (n) => opvNode("div", "opv-names", opvChips(n).map((chip, i) => {
+        if (i === 2 || i === 7) chip.classList.add("is-won");
+        return chip;
+      }));
+      if (value === "split") {
+        screen.append(opvNode("div", "opv-split", [opvCard([keep(2)], "is-half"), opvCard([names(10)], "is-half")]));
+      } else {
+        const parts = [];
+        if (value !== "entrants") parts.push(keep(value === "winners" ? 3 : 2));
+        if (value !== "winners") parts.push(names(value === "entrants" ? 16 : 10));
+        screen.append(opvCard(parts));
+      }
     }
     if (field === "raffleSeq") {
       // 당첨 카드 셋: 한 번에는 함께 뜨고, 한 명씩은 채팅(초록 줄)으로 확정된 뒤 다음 카드가 뜬다.
@@ -5496,6 +5528,11 @@
   // kind: poll | raffle — 그 종류만 보이는 OBS 창(이미 있으면 앞으로).
   // list: winners | entrants — 추첨의 당첨자만·참여자만 보이는 창을 따로(OBS 장면에 두 소스로 놓을 때).
   async function openObs(kind, list = "") {
+    if (kind === "raffle" && !list && state.raffleList === "split") {
+      await openObs("raffle", "winners");
+      await openObs("raffle", "entrants");
+      return;
+    }
     const fixed = kind === "raffle" && (list === "winners" || list === "entrants") ? `&list=${list}` : "";
     const url = `${obsBaseUrl()}&kind=${kind === "raffle" ? "raffle" : "poll"}${fixed}`;
     const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);

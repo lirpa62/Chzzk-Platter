@@ -51,7 +51,7 @@
     "cheeseChatPollObsControls", // 채팅 투표·추첨 OBS 창 맨 아래 조작 줄 보이기(boolean)
     "cheeseChatPollObsListMode", // 채팅 투표·추첨 OBS 창 참여자가 많을 때(shrink|scroll)
     "cheeseChatRaffleEntrantsHeight", // 채팅 추첨 리모컨 참여자 목록 높이(px, 80~1600)
-    "cheeseChatRaffleObsList", // 채팅 추첨 OBS 창 목록(all|winners|entrants)
+    "cheeseChatRaffleObsList", // 채팅 추첨 OBS 창 목록(all|winners|entrants|split)
     "cheeseChatPollObsHide", // 채팅 투표 OBS 창에서 항목별 결과 가리기
     "cheeseChatPollHideControl", // 채팅 투표 조작 창에서 항목별 결과 가리기
     "cheeseChatPollHideCard", // 채팅 투표 채팅창 카드에서 항목별 결과 가리기
@@ -11967,7 +11967,7 @@
     }
     // 채팅 추첨 리모컨 참여자 목록 높이(px). chatPollPage.js ENTRANTS_HEIGHT 와 같게.
     if (key === "cheeseChatRaffleObsList") {
-      return value === "all" || value === "winners" || value === "entrants" ? value : undefined;
+      return value === "all" || value === "winners" || value === "entrants" || value === "split" ? value : undefined;
     }
     if (key === "cheeseChatRaffleEntrantsHeight") {
       const height = Number(value);

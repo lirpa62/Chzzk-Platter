@@ -7170,17 +7170,98 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
   font-weight: 700;
 }
 
-/* 추첨 'OBS 창 목록' 아래 따로 띄우기: 당첨자 창·참여자 창을 OBS 소스로 따로 */
+/* 추첨 'OBS 창 목록' 아래 따로 띄우기: 당첨자 창·참여자 창을 OBS 소스로 따로.
+   옅은 상자(전체 테두리) + 이름·설명 + 'OBS 창 열기'와 같은 단추 둘. '두 창으로 따로'를 고르면 상자 테두리를 강조. */
 .cp-obs-split {
-  align-items: center;
-  color: var(--popup-muted);
-  display: flex;
-  flex-wrap: wrap;
-  font-size: 12px;
-  gap: 4px 10px;
-  margin-top: 6px;
+  background: var(--popup-soft-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 10px;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 
-.cp-obs-split .cp-text-button {
+.cp-obs-split.is-on {
+  border-color: var(--popup-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--popup-brand) 18%, transparent);
+}
+
+.cp-obs-split-head {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+}
+
+.cp-obs-split-head b {
+  font-size: 13px;
+}
+
+.cp-obs-split-head small {
+  color: var(--popup-muted);
   font-size: 12px;
+}
+
+.cp-obs-split-buttons {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+.cp-obs-split-buttons .cp-button {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  justify-content: center;
+}
+
+.cp-obs-split-buttons svg {
+  flex: none;
+}
+
+/* OBS 창 목록 미리보기: 창 안 당첨자 카드(노란 상자) · 참여자 명단(칩, 당첨자는 노란 테두리) · 두 창 */
+.opv-keep {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.opv-keep .opv-closed {
+  animation: opv-keep var(--opv-t) ease-out infinite;
+  animation-delay: calc(var(--i) * 0.25s);
+  width: 46px;
+}
+
+.opv-keep .opv-closed .opv-win-name {
+  width: 28px;
+}
+
+@keyframes opv-keep {
+  0% { opacity: 0; transform: scale(0.7); }
+  15%, 92% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+.opv-chip.is-won {
+  background: var(--opv-win-bg);
+  box-shadow: inset 0 0 0 1.5px var(--opv-win-line);
+}
+
+.opv-split {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+  inset: 8px;
+  position: absolute;
+}
+
+.opv-split .opv-card.is-half {
+  align-content: start;
+  inset: auto;
+  position: relative;
+}
+
+.opv-split .opv-card.is-half .opv-title {
+  width: 64%;
 }
