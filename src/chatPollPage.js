@@ -3224,7 +3224,7 @@
   //   (헤드리스 실측: 카드 139px·창 813px·넘침 없음인데 배율 0.89 에 멈춤).
   function obsFitMeasureKey() {
     const rect = $("cpObsCard").getBoundingClientRect();
-    return `${state.obsScale}|${window.innerWidth}x${window.innerHeight}|${Math.round(rect.width)}x${Math.round(rect.height)}|${document.documentElement.scrollWidth}|${obsControlsHeight()}`;
+    return `${state.obsScale}|${window.innerWidth}x${window.innerHeight}|${Math.round(rect.width)}x${Math.round(rect.height)}|${document.documentElement.scrollWidth}|${obsControlsHeight()}|${state.obsListMode}`;
   }
 
   // 같은 투표 다시: 끝난 투표와 같은 항목·방법·시간으로 새로.
@@ -3670,6 +3670,28 @@
     return rect.bottom + 16 * zoom <= obsViewHeight() + 1 && document.documentElement.scrollWidth <= window.innerWidth + 1;
   }
 
+  // '참여자가 많을 때 스크롤로 보기'의 추첨 참여자 목록 높이: 창(조작 줄 위)에 남는 만큼 목록을 늘린다.
+  // 가장 작게 두고 카드 아래 남는 높이를 재어 그만큼 더한다(고른 내용 크기 기준). 남는 곳이 없으면 가장 작은 높이로 두고
+  // 그래도 넘치면 자동 축소가 맡는다. 창 크기·카드 크기가 바뀔 때(fitObsContent 를 다시 잴 때)만 다시 정한다.
+  // ⚠ 예전에는 다섯 줄쯤(176px)으로 고정해, 큰 창에서는 목록 아래가 많이 비었다.
+  const ENTRANT_LIST_MIN = 88;
+  function sizeObsEntrantList(main) {
+    const list = $("cpObsCard")?.querySelector(".cr-obs-entrant-list");
+    if (!list) return;
+    if (state.obsListMode !== "scroll" || !list.getClientRects().length) {
+      list.style.removeProperty("--cr-list-max");
+      return;
+    }
+    const base = state.obsScale / 100;
+    main.style.zoom = String(base);
+    list.style.setProperty("--cr-list-max", `${ENTRANT_LIST_MIN}px`);
+    const spare = obsViewHeight() - ($("cpObsCard").getBoundingClientRect().bottom + 16 * base);
+    const max = ENTRANT_LIST_MIN + Math.max(0, Math.floor(spare / base));
+    list.style.setProperty("--cr-list-max", `${max}px`);
+    if (list.dataset.stick !== "0") list.scrollTop = list.scrollHeight;
+    list.classList.toggle("is-scrolled", list.scrollTop > 2);
+  }
+
   function fitObsContent() {
     const main = $("cpObs");
     if (!main || main.hidden || !window.innerHeight) return;
@@ -3679,6 +3701,7 @@
     // (오가며 흔들리지 않게). 그래도 넘치면 줄이기는 한다.
     // ⚠ 예전에는 세 번 넘으면 그 자리를 '맞음'으로 적고 멈춰, 넘친 채 남았다(헤드리스 실측: 당첨자 카드 3장 + 참여자,
     //   600x500 에서 카드 아래 411px · 조작 줄 위 343px). 조작 줄이 생긴 뒤로 줄 높이 변화도 다시 재게 해 더 잘 걸렸다.
+    sizeObsEntrantList(main);
     const now = Date.now();
     if (now - obsFitBurst.at > 1000) {
       obsFitBurst.at = now;

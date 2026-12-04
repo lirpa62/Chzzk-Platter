@@ -1462,7 +1462,17 @@ const cleanup = () => {
     await ext.until(`window.__cheeseChatPollPage.state.raffle.autoRedrawSec === 0`);
     // 참여자가 많을 때 '스크롤로 보기': 목록 높이를 정해 두고 그 안에서 스크롤. OBS 창을 눌러도 설정이 바뀌지 않는다.
     await ext.ev(`document.querySelector('.cp-field [data-obs-list="scroll"]').click(); 1`);
-    ok(await obs.until(`document.body.dataset.obsListScroll === '1' && getComputedStyle(document.querySelector('.cr-obs-entrant-list')).overflowY === 'auto' && getComputedStyle(document.querySelector('.cr-obs-entrant-list')).maxHeight === '176px'`), "'스크롤로 보기'면 참여자 목록은 정한 높이 안에서 스크롤");
+    ok(await obs.until(`document.body.dataset.obsListScroll === '1' && getComputedStyle(document.querySelector('.cr-obs-entrant-list')).overflowY === 'auto' && /^\\d+px$/.test(getComputedStyle(document.querySelector('.cr-obs-entrant-list')).maxHeight)`), "'스크롤로 보기'면 참여자 목록은 정한 높이 안에서 스크롤");
+    // 목록 높이는 창 높이를 따른다: 카드 아래 남는 만큼 늘고(줄 위 16px 여백까지), 창을 줄이면 같이 준다.
+    const listAt = async (height) => {
+      await call("Emulation.setDeviceMetricsOverride", { width: 900, height, deviceScaleFactor: 1, mobile: false }, obs.s);
+      await wait(600);
+      return obs.ev(`(() => { const l = document.querySelector('.cr-obs-entrant-list'); const zoom = Number(getComputedStyle(document.getElementById('cpObs')).zoom) || 1; const bar = document.getElementById('cpObsControls'); const view = innerHeight - (bar && !bar.hidden ? bar.getBoundingClientRect().height : 0); return { max: parseFloat(getComputedStyle(l).maxHeight), gap: Math.round(view - document.getElementById('cpObsCard').getBoundingClientRect().bottom - 16 * zoom), zoom }; })()`);
+    };
+    const tall = await listAt(1000);
+    const short = await listAt(640);
+    ok(tall.max - short.max >= 300 && tall.max > 176 && short.gap >= -1 && tall.gap >= -1 && tall.zoom === short.zoom, `'스크롤로 보기' 참여자 목록 높이가 창 높이를 따른다(${JSON.stringify({ tall, short })})`);
+    await call("Emulation.clearDeviceMetricsOverride", {}, obs.s);
     await obs.ev(`document.querySelector('.cp-obs-card').click(); 1`);
     await wait(300);
     ok(await ext.ev(`chrome.storage.local.get('cheeseChatPollObsListMode').then((d) => d.cheeseChatPollObsListMode === 'scroll')`), "OBS 창을 눌러도 '참여자가 많을 때' 설정은 그대로");

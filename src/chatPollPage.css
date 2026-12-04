@@ -6308,7 +6308,8 @@ body[data-obs-bg="chroma"] .cp-obs-ctl.is-next.is-ready {
 }
 
 /* 참여자가 많을 때 '스크롤로 보기': 목록 높이를 정해 두고 그 안에서 스크롤(내용 전체를 줄이지 않는다).
-   추첨 참여자는 다섯 줄쯤, 항목별 투표자는 항목마다 세 줄쯤. */
+   추첨 참여자는 창에 남는 높이만큼(sizeObsEntrantList 가 --cr-list-max 로, 재기 전에는 다섯 줄쯤),
+   항목별 투표자는 항목마다 세 줄쯤. */
 body[data-obs-list-scroll="1"] .cr-obs-entrant-list,
 body[data-obs-list-scroll="1"] .cp-obs-voters {
   overflow-y: auto;
@@ -6319,7 +6320,7 @@ body[data-obs-list-scroll="1"] .cp-obs-voters {
 }
 
 body[data-obs-list-scroll="1"] .cr-obs-entrant-list {
-  max-height: 176px;
+  max-height: var(--cr-list-max, 176px);
 }
 
 body[data-obs-list-scroll="1"] .cp-obs-voters {
