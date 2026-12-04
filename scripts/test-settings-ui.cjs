@@ -118,6 +118,7 @@ for (const key of [
   'cheeseChatPollObsRunner',
   'cheeseChatPollObsControls',
   'cheeseChatPollObsListMode',
+  'cheeseChatRaffleEntrantsHeight',
   'cheeseChatPollObsHide',
   'cheeseChatPollHideControl',
   'cheeseChatPollHideCard',

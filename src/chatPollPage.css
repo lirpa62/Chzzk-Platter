@@ -1629,9 +1629,49 @@ body[data-obs-hide="1"] .cp-obs-fill,
   gap: 5px;
   list-style: none;
   margin: 8px 0 0;
-  max-height: 220px;
+  max-height: var(--cr-entrants-h, 220px);
   overflow-y: auto;
   padding: 0;
+}
+
+/* 참여자 목록 높이 손잡이: 목록 아래 가운데 짧은 막대, 끌면 위아래로 */
+.cr-entrants-grip {
+  align-items: center;
+  border-radius: 6px;
+  cursor: ns-resize;
+  display: flex;
+  height: 14px;
+  justify-content: center;
+  margin: 4px -4px -8px;
+  touch-action: none;
+}
+
+.cr-entrants-grip::before {
+  background: var(--popup-border);
+  border-radius: 999px;
+  content: "";
+  height: 4px;
+  transition: background-color 0.15s, width 0.15s;
+  width: 36px;
+}
+
+.cr-entrants-grip:is(:hover, :focus-visible)::before,
+body.is-resizing-entrants .cr-entrants-grip::before {
+  background: var(--popup-brand);
+  width: 52px;
+}
+
+.cr-entrants-grip:focus-visible {
+  outline: none;
+}
+
+body.is-resizing-entrants {
+  cursor: ns-resize;
+  user-select: none;
+}
+
+body.is-resizing-entrants #cpTooltip {
+  display: none;
 }
 
 .cr-entrants li {

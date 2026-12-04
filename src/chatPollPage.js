@@ -6173,6 +6173,71 @@
     if (tickWaits() && VIEW === "control") void send({ type: "chatPoll:cmd", cmd: "raffleTick" });
   }, 1000);
 
+  // 리모컨 추첨 참여자 목록 높이: 아래 손잡이를 끌어 정한다(최대 높이 — 사람이 적으면 그만큼만). 두 번 누르면 기본(220px),
+  // 손잡이에 초점을 두고 ↑↓ 로 20px 씩. 백업에 들어가는 저장값(cheeseChatRaffleEntrantsHeight)으로 다른 리모컨 창과도 맞춘다.
+  // ⚠ 예전에는 220px 고정이라, 넓은 창 세 열에서 당첨 전 참여자 목록이 가운데 열 위에 있으면 아래가 비어도 목록 안에서
+  //   스크롤해야 했다.
+  const ENTRANTS_HEIGHT_KEY = "cheeseChatRaffleEntrantsHeight";
+  const ENTRANTS_HEIGHT = { min: 80, max: 1600, step: 20 };
+  function initEntrantsResize() {
+    const list = $("crEntrants");
+    const grip = $("crEntrantsGrip");
+    if (!list || !grip) return;
+    const clamp = (value) => Math.round(Math.min(ENTRANTS_HEIGHT.max, Math.max(ENTRANTS_HEIGHT.min, value)));
+    const apply = (value) => {
+      const n = Number(value);
+      if (Number.isFinite(n) && n > 0) list.style.setProperty("--cr-entrants-h", `${clamp(n)}px`);
+      else list.style.removeProperty("--cr-entrants-h");
+      grip.setAttribute("aria-valuenow", String(Math.round(maxHeight())));
+    };
+    const save = (value) => {
+      if (value == null) void chrome.storage.local.remove(ENTRANTS_HEIGHT_KEY);
+      else void chrome.storage.local.set({ [ENTRANTS_HEIGHT_KEY]: clamp(value) });
+    };
+    const maxHeight = () => parseFloat(getComputedStyle(list).maxHeight) || 220;
+    // 끌기는 보이는 높이에서 시작하고, 끄는 동안에는 그 높이로 채워 보인다(사람이 적어 목록이 짧아도 손잡이가 따라오게).
+    // 놓으면 최대 높이로만 남는다.
+    let drag = null;
+    grip.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      grip.setPointerCapture(event.pointerId);
+      drag = { y: event.clientY, h: Math.max(ENTRANTS_HEIGHT.min, list.getBoundingClientRect().height), id: event.pointerId };
+      document.body.classList.add("is-resizing-entrants");
+    });
+    grip.addEventListener("pointermove", (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      const next = clamp(drag.h + event.clientY - drag.y);
+      apply(next);
+      list.style.minHeight = `${next}px`;
+    });
+    const end = (event) => {
+      if (!drag || event.pointerId !== drag.id) return;
+      drag = null;
+      list.style.minHeight = "";
+      document.body.classList.remove("is-resizing-entrants");
+      save(parseFloat(list.style.getPropertyValue("--cr-entrants-h")) || null);
+    };
+    grip.addEventListener("pointerup", end);
+    grip.addEventListener("pointercancel", end);
+    grip.addEventListener("dblclick", () => {
+      apply(null);
+      save(null);
+    });
+    grip.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      const next = clamp(maxHeight() + (event.key === "ArrowDown" ? ENTRANTS_HEIGHT.step : -ENTRANTS_HEIGHT.step));
+      apply(next);
+      save(next);
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && changes[ENTRANTS_HEIGHT_KEY] && !drag) apply(changes[ENTRANTS_HEIGHT_KEY].newValue);
+    });
+    void chrome.storage.local.get(ENTRANTS_HEIGHT_KEY).then((data) => apply(data?.[ENTRANTS_HEIGHT_KEY]), () => {});
+  }
+  if (VIEW === "control") initEntrantsResize();
+
   window.__cheeseChatPollPage = {
     state,
     accept(response) {

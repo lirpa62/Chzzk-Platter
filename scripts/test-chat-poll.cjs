@@ -1510,6 +1510,24 @@ const cleanup = () => {
     ok(await obs.until(`document.querySelectorAll('.cr-obs-entrant-list > span').length === 4 && [...document.querySelectorAll('.cr-obs-entrant-list > span')].filter((n) => n.dataset.out).map((n) => n.textContent).join() === '가짜방장'`), "OBS: 참여자 전체(참여 순), 추첨 대상에서 빠진 사람(스트리머)은 흐리게");
     await ext.ev(`document.getElementById('crEntrantsBox').open = true; 1`);
     ok(await ext.until(`document.querySelectorAll('#crEntrants li').length === 4 && [...document.querySelectorAll('#crEntrants li')].some((li) => li.dataset.outLabel === '빠짐: 스트리머' && getComputedStyle(li).opacity === '0.5')`), "참여자 목록(펼치면, 참여 순): 빠진 사람은 흐리게 + 이유");
+    // 참여자 목록 높이 손잡이: 끌면 최대 높이가 바뀌고(끄는 동안은 그 높이로 채움) 저장, 두 번 누르면 기본, ↑↓ 20px.
+    const gripAt = await ext.ev(`(() => { const g = document.getElementById('crEntrantsGrip'); g.scrollIntoView({ block: 'center' }); const r = g.getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), cursor: getComputedStyle(g).cursor, w: Math.round(r.width), max: getComputedStyle(document.getElementById('crEntrants')).maxHeight, h: document.getElementById('crEntrants').getBoundingClientRect().height }; })()`);
+    ok(gripAt.cursor === "ns-resize" && gripAt.max === "220px" && gripAt.w > 100, `참여자 목록 아래 높이 손잡이(기본 최대 220px)(${JSON.stringify(gripAt)})`);
+    await call("Input.dispatchMouseEvent", { type: "mousePressed", x: gripAt.x, y: gripAt.y, button: "left", buttons: 1, clickCount: 1 }, ext.s);
+    await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: gripAt.x, y: gripAt.y + 150, button: "left", buttons: 1 }, ext.s);
+    const gripMid = await ext.ev(`({ h: Math.round(document.getElementById('crEntrants').getBoundingClientRect().height), resizing: document.body.classList.contains('is-resizing-entrants') })`);
+    await call("Input.dispatchMouseEvent", { type: "mouseReleased", x: gripAt.x, y: gripAt.y + 150, button: "left", buttons: 0, clickCount: 1 }, ext.s);
+    const want = Math.round(Math.max(80, gripAt.h) + 150);
+    ok(Math.abs(gripMid.h - want) <= 1 && gripMid.resizing, `끄는 동안 목록이 손잡이를 따라 늘어난다(${JSON.stringify({ gripMid, want })})`);
+    ok(await ext.until(`(async () => { const v = (await chrome.storage.local.get('cheeseChatRaffleEntrantsHeight')).cheeseChatRaffleEntrantsHeight; const l = document.getElementById('crEntrants'); return Math.abs(v - ${want}) <= 1 && getComputedStyle(l).maxHeight === v + 'px' && !l.style.minHeight && !document.body.classList.contains('is-resizing-entrants'); })()`), "놓으면 그 높이가 최대 높이로 남고 저장된다(사람이 적으면 목록은 내용만큼)");
+    await ext.ev(`(() => { const g = document.getElementById('crEntrantsGrip'); g.focus(); g.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })); return 1; })()`);
+    ok(await ext.until(`chrome.storage.local.get('cheeseChatRaffleEntrantsHeight').then((d) => Math.abs(d.cheeseChatRaffleEntrantsHeight - ${want + 20}) <= 1)`), "손잡이에서 ↓ 는 20px 더");
+    await ext.ev(`document.getElementById('crEntrantsGrip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); 1`);
+    ok(await ext.until(`(async () => !('cheeseChatRaffleEntrantsHeight' in (await chrome.storage.local.get('cheeseChatRaffleEntrantsHeight'))) && getComputedStyle(document.getElementById('crEntrants')).maxHeight === '220px')()`), "두 번 누르면 원래 높이(220px), 저장값도 지운다");
+    await ext.ev(`chrome.storage.local.set({ cheeseChatRaffleEntrantsHeight: 400 }).then(() => 1)`);
+    ok(await ext.until(`getComputedStyle(document.getElementById('crEntrants')).maxHeight === '400px'`), "저장값이 바뀌면(다른 리모컨 창·설정 불러오기) 바로 따른다");
+    await ext.ev(`chrome.storage.local.remove('cheeseChatRaffleEntrantsHeight').then(() => 1)`);
+    await ext.until(`getComputedStyle(document.getElementById('crEntrants')).maxHeight === '220px'`);
     // 채팅 줄 표시 시험용: 보낸 사람 해시를 React props 에 단 가짜 채팅 줄.
     await live.ev(`(() => {
       const list = document.querySelector('._list_x');
