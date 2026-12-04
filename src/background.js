@@ -7069,8 +7069,20 @@ async function focusMultiviewHost(tabId) {
 // 확장 페이지를 일반 창에 연다(없으면 새 일반 창). 시크릿 탭에서 확장 페이지로 가면 ERR_BLOCKED_BY_CLIENT.
 // 채팅 투표 창(chatPoll.html). 탭·창 종류마다 하나. 서비스 워커가 잠들면 기록이 사라지므로
 // 창 목록에서 주소로 다시 찾는다.
-async function openChatPollWindow(tabId, view) {
-  const path = `chatPoll.html?tab=${tabId}${view === "obs" ? "&view=obs" : ""}`;
+// OBS 창은 종류별로 따로 띄울 수 있다(&kind=poll|raffle, 없으면 마지막에 시작한 쪽을 따라감).
+function chatPollObsBase(tabId) {
+  return chrome.runtime.getURL(`chatPoll.html?tab=${tabId}&view=obs`);
+}
+
+function isChatPollObsUrl(url, tabId) {
+  const base = chatPollObsBase(tabId);
+  return url === base || String(url || "").startsWith(`${base}&kind=`);
+}
+
+// newKind: 리모컨을 새로 열 때 그 만들기 화면부터(OBS 조작 줄 '새 투표·새 추첨'). 리모컨은 열자마자 주소에서 지운다.
+async function openChatPollWindow(tabId, view, kind = "", newKind = "") {
+  const obsKind = kind === "poll" || kind === "raffle" ? `&kind=${kind}` : "";
+  const path = `chatPoll.html?tab=${tabId}${view === "obs" ? `&view=obs${obsKind}` : ""}`;
   const url = chrome.runtime.getURL(path);
   const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
   const open = tabs.find((tab) => tab.url === url);
@@ -7078,13 +7090,29 @@ async function openChatPollWindow(tabId, view) {
     await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
     return;
   }
+  const newParam = view !== "obs" && (newKind === "poll" || newKind === "raffle") ? `&new=${newKind}` : "";
+  // OBS 창은 조작 창에서 고른 'OBS 창 크기'(작게·보통·크게·직접) 너비로 연다(높이는 창이 처음 그릴 때 내용에 맞추고,
+  // '직접'은 창이 테두리만큼 더해 방송에 잡히는 크기를 맞춘다). 투표·추첨이 따로 기억한다(추첨 값이 없으면 투표 값).
+  // chatPollPage.js OBS_SIZES 와 같은 값.
+  let obsSize = { width: 600, height: 380 };
+  if (view === "obs") {
+    const prefix = kind === "raffle" ? "cheeseChatRaffle" : "cheeseChatPoll";
+    const stored = await chrome.storage.local.get([`${prefix}ObsSize`, `${prefix}ObsCustomSize`, "cheeseChatPollObsSize", "cheeseChatPollObsCustomSize"]).catch(() => ({}));
+    const size = stored?.[`${prefix}ObsSize`] ?? stored?.cheeseChatPollObsSize;
+    const custom = stored?.[`${prefix}ObsCustomSize`] ?? stored?.cheeseChatPollObsCustomSize;
+    if (size === "custom" && Number(custom?.width) > 0 && Number(custom?.height) > 0) {
+      obsSize = { width: Math.min(3840, Math.max(240, Math.round(custom.width))), height: Math.min(2160, Math.max(160, Math.round(custom.height))) };
+    } else {
+      obsSize = { small: { width: 480, height: 320 }, large: { width: 900, height: 560 } }[size] || obsSize;
+    }
+  }
   await chrome.windows.create({
-    url,
+    url: newParam ? `${url}${newParam}` : url,
     type: "popup",
     focused: true,
     // 조작 창은 두 열(투표·투표자 | 보기 설정·OBS)이 보이는 너비로 연다. 줄이면 한 줄로 쌓인다.
-    width: view === "obs" ? 600 : 920,
-    height: view === "obs" ? 380 : 760,
+    width: view === "obs" ? obsSize.width : 920,
+    height: view === "obs" ? obsSize.height : 760,
   });
 }
 
@@ -7434,12 +7462,15 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // 조작 창을 닫은 뒤 치지직 탭이 묻는다: 이 탭의 OBS 결과 창이 열려 있는지 / 닫아 달라.
   if (message.type === "chatPoll:obsOpen" || message.type === "chatPoll:closeObs") {
     if (!/^https:\/\/chzzk\.naver\.com\//.test(String(sender?.url || "")) || !sender?.tab?.id) return false;
-    const url = chrome.runtime.getURL(`chatPoll.html?tab=${sender.tab.id}&view=obs`);
+    const tabId = sender.tab.id;
     void chrome.tabs
       .query({ url: chrome.runtime.getURL("chatPoll.html*") })
       .catch(() => [])
       .then(async (tabs) => {
-        const open = tabs.filter((tab) => tab.url === url);
+        // 투표용·추첨용 OBS 창을 모두 센다(닫을 때도 모두). kind 를 주면 그 종류 창만(끝난 쪽만 닫기).
+        const kind = message.kind === "poll" || message.kind === "raffle" ? message.kind : "";
+        const open = tabs.filter((tab) =>
+          kind ? String(tab.url || "") === `${chatPollObsBase(tabId)}&kind=${kind}` : isChatPollObsUrl(tab.url, tabId));
         if (message.type === "chatPoll:closeObs") {
           await Promise.all(open.map((tab) => chrome.tabs.remove(tab.id).catch(() => {})));
         }
@@ -7448,9 +7479,17 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  // OBS 창 조작 줄 '새 투표·새 추첨'·'리모컨'인데 리모컨이 없을 때: 그 치지직 탭의 리모컨을 만들기 화면으로 연다(확장 페이지만).
+  if (message.type === "chatPoll:openControl") {
+    if (!String(sender?.url || "").startsWith(chrome.runtime.getURL("chatPoll.html")) || !Number.isInteger(message.tab)) return false;
+    // form: 새 투표·새 추첨이면 그 만들기 화면부터, 아니면('리모컨' 단추) 그냥 연다.
+    void openChatPollWindow(message.tab, "control", "", message.form === false ? "" : message.kind === "raffle" ? "raffle" : "poll");
+    return false;
+  }
+
   if (message.type === "chatPoll:open") {
     if (!/^https:\/\/chzzk\.naver\.com\//.test(String(sender?.url || "")) || !sender?.tab?.id) return false;
-    void openChatPollWindow(sender.tab.id, message.view === "obs" ? "obs" : "control");
+    void openChatPollWindow(sender.tab.id, message.view === "obs" ? "obs" : "control", message.kind);
     return false;
   }
 

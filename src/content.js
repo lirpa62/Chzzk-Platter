@@ -2189,6 +2189,7 @@
   const featureFlags = {
     // 채팅 투표(chatPoll.js, 내 방송 전용). 채팅 더보기 메뉴의 '채팅 투표' 줄이 이 값을 켜고 끈다.
     chatPoll: false,
+    chatPollButton: false, // 채팅창 '투표·추첨' 버튼 숨김(설정 스위치와 반대 의미). 메뉴 옆 패널에서도 바꾼다.
     audioMixer: false,
     videoFilter: false,
     liveSync: false,
@@ -24008,12 +24009,13 @@
     anchor.after(createBadgeChatMenuRow(template));
   }
 
-  // ── 채팅 더보기 메뉴의 '채팅 투표' 줄: 내 방송에서만, 설정 화면 스위치(cheeseFeatureHidden.chatPoll)를 켜고 끈다 ──
+  // ── 채팅 더보기 메뉴의 '채팅 투표' 줄('채팅 투표·추첨'): 내 방송에서만, 설정 화면 스위치(cheeseFeatureHidden.chatPoll)를 켜고 끈다 ──
   // 내 방송인지는 chatPoll.js 가 html 의 data-cheese-chat-poll-eligible 로 알려 준다(판단을 한 곳에만 둔다).
   const CHAT_POLL_ROW_ATTR = "data-cheese-chat-poll-row";
   // lucide chart-no-axes-column
+  // lucide vote(투표함) — 채팅창 '투표·추첨' 버튼의 투표 아이콘과 같다.
   const CHAT_POLL_ROW_ICON =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 20V10"/><path d="M12 20V4"/><path d="M6 20v-6"/></svg>';
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 12 2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7Z"/><path d="M22 19H2"/></svg>';
   function canAddChatPollMenuRow() {
     return IS_TOP_FRAME && document.documentElement.hasAttribute("data-cheese-chat-poll-eligible");
   }
@@ -24047,10 +24049,32 @@
     const icon = row.querySelector('[class*="_contents_"] > svg');
     if (icon) icon.outerHTML = CHAT_POLL_ROW_ICON;
     const label = row.querySelector('[class*="_contents_"] > span');
-    if (label) label.textContent = "채팅 투표";
+    if (label) label.textContent = "채팅 투표·추첨";
     row.querySelector('[class*="_value_"]')?.replaceChildren(document.createElement("strong"));
     renderChatPollMenuRow(row);
+    // 옆 패널: 채팅창 버튼 보이기·조작 창 열기.
+    bindChatFlyoutRow(row, "poll");
     return row;
+  }
+  function buildChatPollFlyout(el, renders) {
+    const off = () => featureFlags.chatPoll !== true;
+    flyoutNote(el, renders, "채팅 투표·추첨을 켜면 바꿀 수 있습니다", off);
+    flyoutSwitch(el, renders, {
+      label: "채팅창에 '투표·추첨' 버튼",
+      get: () => featureFlags.chatPollButton !== true,
+      set: (value) => void setChatFeatureFromMenu("chatPollButton", !value),
+      disabled: off,
+    });
+    flyoutAction(el, renders, {
+      label: "리모컨 열기",
+      run: () => {
+        try {
+          chrome.runtime.sendMessage({ type: "chatPoll:open", view: "control" }).catch(() => {});
+        } catch {}
+        closeChatFlyout();
+      },
+      disabled: off,
+    });
   }
   // 우리 줄 맨 뒤(배지 채팅 줄 뒤)에 붙인다.
   function placeChatPollMenuRow(popup, template) {
@@ -24173,6 +24197,7 @@
   function chatFlyoutTitle(kind) {
     if (kind === "badge") return "배지 채팅 모아보기";
     if (kind === "layout") return "채팅창 설정";
+    if (kind === "poll") return "채팅 투표·추첨";
     return "채팅 하이라이트";
   }
   // 줄의 누르는 칸: 켜고 끄는 줄은 switch, 패널만 여는 줄('채팅창 설정')은 button.
@@ -24360,6 +24385,7 @@
       power.addEventListener("click", (event) => {
         event.preventDefault();
         if (kind === "badge") toggleBadgeChatFromMenu();
+        else if (kind === "poll") void setChatFeatureFromMenu("chatPoll", featureFlags.chatPoll !== true);
         else toggleChatHighlightFromMenu();
       });
       const head = document.createElement("div");
@@ -24369,11 +24395,11 @@
       else head.append(back, power);
       el.append(head);
       if (kind !== "layout")
-        coverRender = () => power.setAttribute("aria-checked", String(kind === "badge" ? badgeChatOn() : chatHighlightOn()));
+        coverRender = () => power.setAttribute("aria-checked", String(kind === "badge" ? badgeChatOn() : kind === "poll" ? featureFlags.chatPoll === true : chatHighlightOn()));
     }
     const renders = [];
     if (coverRender) renders.push(coverRender);
-    ({ badge: buildBadgeChatFlyout, layout: buildChatLayoutFlyout }[kind] || buildChatHighlightFlyout)(el, renders);
+    ({ badge: buildBadgeChatFlyout, layout: buildChatLayoutFlyout, poll: buildChatPollFlyout }[kind] || buildChatHighlightFlyout)(el, renders);
     // 치지직 메뉴의 '바깥 누르면 닫기'가 패널 안 누르기를 보지 않게 한다(코치마크와 같은 방식).
     ["pointerdown", "mousedown", "mouseup", "click", "touchstart"].forEach((type) =>
       el.addEventListener(type, (event) => event.stopPropagation()));

@@ -90,6 +90,72 @@
     if (e.source !== window || e.data?.source !== "cheese-chat-poll" || e.data.type !== "feed") return;
     pollFeedOn = e.data.on === true;
   });
+  // ── 채팅 추첨 당첨자 줄 표시 ─────────────────────────────────────────────
+  // chatPoll.js 가 당첨자 해시를 넘기면, 채팅 줄의 React props(chatMessage)에서 보낸 사람 해시를 읽어 같은 줄에
+  // data-cheese-raffle-winner 를 단다(모양은 chatPoll.css). 이름을 읽지 않으므로 투명 닉네임도 이름을 드러내지 않고
+  // 표시된다. 당첨자가 있을 때만, 0.5초마다 채팅창에 그려진 줄(가상 목록이라 수십 줄)만 본다. 같은 줄이 같은
+  // 메시지를 들고 있으면 다시 판단하지 않는다(치지직이 줄을 다른 메시지에 다시 쓰면 다시 본다).
+  const RAFFLE_WINNER_ATTR = "data-cheese-raffle-winner";
+  let raffleWinners = new Set();
+  let raffleMarkTimer = 0;
+  let raffleSeen = new WeakMap(); // 줄 → 마지막으로 본 chatMessage
+  function reactKey(node, prefix) {
+    for (const key in node) if (key.startsWith(prefix)) return key;
+    return "";
+  }
+  function rowChatMessage(row) {
+    const propsKey = reactKey(row, "__reactProps$");
+    const direct = propsKey ? row[propsKey]?.children?.props?.chatMessage : null;
+    if (direct && typeof direct === "object") return direct;
+    const fiberKey = reactKey(row, "__reactFiber$");
+    let fiber = fiberKey ? row[fiberKey] : null;
+    for (let guard = 0; fiber && guard < 40; guard += 1) {
+      const mp = fiber.memoizedProps;
+      if (mp?.chatMessage && typeof mp.chatMessage === "object") return mp.chatMessage;
+      if (mp?.children?.props?.chatMessage && typeof mp.children.props.chatMessage === "object") return mp.children.props.chatMessage;
+      fiber = fiber.child;
+    }
+    return null;
+  }
+  function chatSenderHash(message) {
+    const profile = message?.profile;
+    if (profile) {
+      try {
+        const p = typeof profile === "string" ? originalJSONParse(profile) : profile;
+        if (p?.userIdHash) return String(p.userIdHash).toLowerCase();
+      } catch {}
+    }
+    return String(message?.userIdHash || message?.uid || message?.userId || "").toLowerCase();
+  }
+  function markRaffleWinners() {
+    const rows = document.querySelectorAll("[class*='live_chatting_list_item'], #aside-chatting [class*='_item_']");
+    for (const row of rows) {
+      const message = rowChatMessage(row);
+      if (!message || raffleSeen.get(row) === message) continue;
+      raffleSeen.set(row, message);
+      const winner = raffleWinners.has(chatSenderHash(message));
+      if (winner !== row.hasAttribute(RAFFLE_WINNER_ATTR)) row.toggleAttribute(RAFFLE_WINNER_ATTR, winner);
+    }
+  }
+  function setRaffleWinners(uids) {
+    raffleWinners = new Set((Array.isArray(uids) ? uids : []).map((uid) => String(uid).toLowerCase()).filter(Boolean));
+    raffleSeen = new WeakMap(); // 당첨자가 바뀌면 다시 판단한다
+    clearInterval(raffleMarkTimer);
+    raffleMarkTimer = 0;
+    if (!raffleWinners.size) {
+      for (const row of document.querySelectorAll(`[${RAFFLE_WINNER_ATTR}]`)) row.removeAttribute(RAFFLE_WINNER_ATTR);
+      return;
+    }
+    markRaffleWinners();
+    raffleMarkTimer = setInterval(markRaffleWinners, 500);
+  }
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || e.data?.source !== "cheese-chat-poll" || e.data.type !== "winners") return;
+    try {
+      setRaffleWinners(e.data.uids);
+    } catch {}
+  });
+
   function pollProfile(raw) {
     if (raw && typeof raw === "object") return raw;
     try {
@@ -112,6 +178,28 @@
     for (const badge of Array.isArray(profile?.viewerBadges) ? profile.viewerBadges : []) add(badge);
     return urls;
   }
+  // 본문의 {:이름:} 이모티콘 주소(extras.emojis). 치지직 이미지 주소만, 본문에 이모티콘 표시가 있을 때만 넘긴다
+  // (당첨자 채팅 모아보기에서 그림으로 그린다).
+  function pollEmojis(m, msg) {
+    if (!msg.includes("{:")) return null;
+    try {
+      const extras = typeof m?.extras === "string" ? originalJSONParse(m.extras) : m?.extras;
+      const map = extras?.emojis;
+      if (!map || typeof map !== "object") return null;
+      const out = {};
+      let count = 0;
+      for (const [key, url] of Object.entries(map)) {
+        if (count >= 20) break;
+        if (typeof url === "string" && POLL_BADGE_HOST.test(url) && msg.includes(`{:${key}:}`)) {
+          out[String(key).slice(0, 40)] = url;
+          count += 1;
+        }
+      }
+      return count ? out : null;
+    } catch {
+      return null;
+    }
+  }
   function forwardPollChats(data) {
     if (!data || data.cmd !== 93101 || !Array.isArray(data.bdy)) return;
     const items = [];
@@ -131,9 +219,11 @@
         time: Number(m?.msgTime ?? m?.messageTime) || Date.now(),
         role: String(profile?.userRoleCode || ""),
         subscribed: Boolean(profile?.streamingProperty?.subscription),
+        subMonths: Number(profile?.streamingProperty?.subscription?.accumulativeMonth) || 0,
         transparent,
         nick: String(profile?.nickname || "").slice(0, 40),
         badges: pollBadges(profile),
+        emojis: pollEmojis(m, msg),
       });
     }
     if (items.length) {

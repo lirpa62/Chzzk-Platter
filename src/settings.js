@@ -43,16 +43,32 @@
     "cheeseSettingsNewFeatureBaselinePending",
     "cheeseSettingsNewFeatureUpdatePending",
     "cheeseFeatureHidden", // 모든 data-feature 토글 통합
-    "cheeseChatPollObsLayout", // 채팅 투표 OBS 결과 창 모양(bars|strip)
+    "cheeseChatPollObsLayout", // 채팅 투표 OBS 결과 창 모양(bars|strip|pie)
     "cheeseChatPollObsBg", // 채팅 투표 OBS 결과 창 배경(dark|light|chroma)
     "cheeseChatPollShowTransparentNames", // 채팅 투표 조작 창에서 투명 닉네임 실제 이름 보기
     "cheeseChatPollObsVoters", // 채팅 투표 OBS 창 항목별 투표자(off|recent|all)
+    "cheeseChatPollObsRunner", // 채팅 투표 OBS 창 남은 시간 진행 바 동물(cat|dog|off)
+    "cheeseChatPollObsControls", // 채팅 투표·추첨 OBS 창 맨 아래 조작 줄 보이기(boolean)
+    "cheeseChatPollObsListMode", // 채팅 투표·추첨 OBS 창 참여자가 많을 때(shrink|scroll)
     "cheeseChatPollObsHide", // 채팅 투표 OBS 창에서 항목별 결과 가리기
     "cheeseChatPollHideControl", // 채팅 투표 조작 창에서 항목별 결과 가리기
     "cheeseChatPollHideCard", // 채팅 투표 채팅창 카드에서 항목별 결과 가리기
     "cheeseChatPollCard", // 채팅 투표 채팅창 카드 보이기
     "cheeseChatPollCloseMode", // 채팅 투표 조작 창을 닫을 때 OBS 창·채팅창 카드(ask|close)
     "cheeseChatPollObsShowTransparent", // 채팅 투표 OBS 투표자에서 투명 닉네임 실제 이름
+    "cheeseChatRaffleReveal", // 채팅 추첨 OBS 연출(두 명 이상): slot(한 명씩 슬롯) | instant(바로 발표)
+    "cheeseChatPollObsScale", // 채팅 투표·추첨 OBS 창 내용 크기(%, 50~200)
+    "cheeseChatPollObsSize", // 채팅 투표 OBS 창 크기 단계: small | normal | large | custom
+    "cheeseChatPollObsCustomSize", // 채팅 투표 OBS 창 '직접' 크기 { width, height }(방송에 잡히는 크기, px)
+    "cheeseChatRaffleObsBg", // 채팅 추첨 OBS 결과 창 배경(dark|light|chroma) — 투표와 따로
+    "cheeseChatRaffleObsScale", // 채팅 추첨 OBS 창 내용 크기(%, 50~200)
+    "cheeseChatRaffleObsSize", // 채팅 추첨 OBS 창 크기 단계: small | normal | large | custom
+    "cheeseChatRaffleObsCustomSize", // 채팅 추첨 OBS 창 '직접' 크기 { width, height }
+    "cheeseChatRaffleObsShowTransparent", // 채팅 추첨 OBS 에서 투명 닉네임 실제 이름
+    "cheeseChatPollObsTabs", // 채팅 투표 OBS 창 위쪽 '지난 것 탭' 보이기
+    "cheeseChatRaffleObsTabs", // 채팅 추첨 OBS 창 위쪽 '지난 것 탭' 보이기
+    "cheeseChatRaffleObsWinnerChats", // 채팅 추첨 OBS 닫은 당첨자 카드: hide | card | chats(예전 true=chats, false=hide)
+    "cheeseChatRaffleObsCardChats", // 채팅 추첨 OBS 당첨자 카드 아래 채팅 보이기(true) | 카드만(false)
     // 사용자가 직접 바꾼 기능 스위치({ 키: true }). save() 는 모든 스위치를 함께 저장해 저장값만으로는
     // '직접 끈 것'과 '기본값이 같이 저장된 것'을 가릴 수 없다. 기본값을 바꿀 때 이 기록을 보고 존중한다.
     "cheeseFeatureUserSet",
@@ -11770,6 +11786,9 @@
     // 방송 중 방제·카테고리 변경 기록(수신함 방송 변경 탭). 비교 기준(cheeseLiveChangeState)과
     // 마지막 확인(cheeseLiveChangeCheck)은 보는 동안의 상태라 넣지 않는다.
     "cheeseLiveChangeLog",
+    // 채팅 투표·추첨 '지난 설정'(최근 5개, 만들기 첫 질문에서 불러옴). 만들던 입력(chrome.storage.session)은 넣지 않는다.
+    "cheeseChatPollRecent",
+    "cheeseChatRaffleRecent",
   ]);
   const CHAT_RECAP_FULL_DATA_KEY_PATTERN =
     /^(?:chatRecap:[0-9a-f]{32}:[0-9a-f]{32}:\d{4}-\d{2}(?::part:\d+)?|chatRecapCatalog:[0-9a-f]{32}|chatRecapVodChatStatsV1:[0-9a-f]{32}:[0-9a-f]{32}|cheeseVodTitleChangesV1:\d+|cheeseWatchTime:\d{4}-\d{2}-\d{2})$/i;
@@ -11910,13 +11929,42 @@
 
   function normalizeImportedSettingValue(key, value) {
     if (key === "cheeseChatPollObsLayout") {
-      return value === "bars" || value === "strip" ? value : undefined;
+      return value === "bars" || value === "strip" || value === "pie" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsBg") {
+    if (key === "cheeseChatPollObsBg" || key === "cheeseChatRaffleObsBg") {
       return value === "dark" || value === "chroma" || value === "light" ? value : undefined;
+    }
+    if (key === "cheeseChatRaffleObsCardChats") {
+      return typeof value === "boolean" ? value : undefined;
+    }
+    if (key === "cheeseChatRaffleObsWinnerChats") {
+      if (value === true) return "chats";
+      if (value === false) return "hide";
+      return value === "hide" || value === "card" || value === "chats" ? value : undefined;
+    }
+    if (key === "cheeseChatPollObsScale" || key === "cheeseChatRaffleObsScale") {
+      const n = Number(value);
+      return Number.isFinite(n) && n >= 50 && n <= 200 && n % 10 === 0 ? n : undefined;
+    }
+    if (key === "cheeseChatPollObsSize" || key === "cheeseChatRaffleObsSize") {
+      return value === "small" || value === "normal" || value === "large" || value === "custom" ? value : undefined;
+    }
+    if (key === "cheeseChatPollObsCustomSize" || key === "cheeseChatRaffleObsCustomSize") {
+      const width = Math.round(Number(value?.width));
+      const height = Math.round(Number(value?.height));
+      return width >= 240 && width <= 3840 && height >= 160 && height <= 2160 ? { width, height } : undefined;
+    }
+    if (key === "cheeseChatRaffleReveal") {
+      return value === "slot" || value === "instant" ? value : undefined;
     }
     if (key === "cheeseChatPollCloseMode") {
       return value === "ask" || value === "close" ? value : undefined;
+    }
+    if (key === "cheeseChatPollObsListMode") {
+      return value === "shrink" || value === "scroll" ? value : undefined;
+    }
+    if (key === "cheeseChatPollObsRunner") {
+      return value === "cat" || value === "dog" || value === "off" ? value : undefined;
     }
     if (key === "cheeseChatPollObsVoters") {
       // off | recent | all. 예전 저장값 true(켬)는 recent.
@@ -11924,9 +11972,10 @@
       if (value === false) return "off";
       return value === "off" || value === "recent" || value === "all" ? value : undefined;
     }
-    if (key === "cheeseChatPollShowTransparentNames" || key === "cheeseChatPollObsHide" ||
+    if (key === "cheeseChatPollShowTransparentNames" || key === "cheeseChatPollObsHide" || key === "cheeseChatPollObsControls" ||
         key === "cheeseChatPollHideControl" || key === "cheeseChatPollHideCard" || key === "cheeseChatPollCard" ||
-        key === "cheeseChatPollObsShowTransparent") {
+        key === "cheeseChatPollObsShowTransparent" || key === "cheeseChatRaffleObsShowTransparent" ||
+        key === "cheeseChatPollObsTabs" || key === "cheeseChatRaffleObsTabs") {
       return typeof value === "boolean" ? value : undefined;
     }
     if (key === "cheeseFollowingGroupFilterSelected") {
@@ -12301,6 +12350,15 @@
       if (!Array.isArray(value) || !globalThis.CheeseTimelineMemo) return undefined;
       const trash = globalThis.CheeseTimelineMemo.normalizeTrash(value);
       return trash.length ? trash : undefined;
+    }
+    // 채팅 투표·추첨 지난 설정: 객체 목록(최근 5개). 칸마다의 검사는 리모컨(chatPollPage.js normalizeRecent)이 읽을 때 한다.
+    if (key === "cheeseChatPollRecent" || key === "cheeseChatRaffleRecent") {
+      if (!Array.isArray(value)) return undefined;
+      const list = value
+        .filter((item) => item && typeof item === "object" && !Array.isArray(item) && Number.isFinite(item.at))
+        .slice(0, 5)
+        .map((item) => cloneSafeTransferValue(item));
+      return list.length ? list : undefined;
     }
     if (key === "cheeseLiveChangeLog") {
       if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;

@@ -44,6 +44,85 @@ body {
   }
 }
 
+/* 더 넓으면 진행·결과 화면에서 세 열: 결과(추첨: 그 아래 참여자) | 항목별 투표자(추첨: 당첨자) | 보기 설정·OBS.
+   왼쪽 열 상자를 풀어(display: contents) 칸마다 직접 놓는다. 만들기 화면은 두 열 그대로(.is-result 는 JS 가 붙인다).
+   추첨은 당첨자가 나오기 전에도 세 열을 유지한다(첫 당첨 때 결과 폭이 갑자기 바뀌지 않게).
+   가운데·오른쪽 열은 마지막 줄(1fr)까지 걸쳐 놓아, 그쪽이 길어도 결과와 참여자 사이가 벌어지지 않는다. */
+@media (min-width: 1180px) {
+  .cp-shell:has(.cp-columns.is-result) {
+    max-width: 1640px;
+  }
+
+  .cp-columns.is-result {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0.9fr);
+    grid-template-rows: auto auto auto 1fr;
+  }
+
+  .cp-columns.is-result > .cp-col:first-child {
+    display: contents;
+  }
+
+  .cp-columns.is-result #cpResult {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  /* 지난 기록: 결과(추첨은 참여자) 아래 */
+  .cp-columns.is-result #cpHistorySection {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .cp-columns.is-result:has(#crResult:not([hidden])) #cpHistorySection {
+    grid-row: 3;
+  }
+
+  .cp-columns.is-result #crResult {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  /* 조작 창 결과를 가려 투표자 칸이 없으면 결과가 두 칸을 쓴다. */
+  .cp-columns.is-result:has(#cpVotersSection[hidden]) #cpResult {
+    grid-column: 1 / span 2;
+  }
+
+  .cp-columns.is-result #cpVotersSection {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+
+  /* 룰렛을 돌리면 돌림판은 가운데 열 맨 위, 항목별 투표자는 그 아래. */
+  .cp-columns.is-result #cpRouletteBox {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .cp-columns.is-result:has(#cpRouletteBox:not([hidden])) #cpVotersSection {
+    grid-row: 2 / -1;
+  }
+
+  /* 익명 투표처럼 투표자 칸이 없으면 결과는 한 칸, 돌림판이 가운데 열 */
+  .cp-columns.is-result:has(#cpVotersSection[hidden]):has(#cpRouletteBox:not([hidden])) #cpResult {
+    grid-column: 1;
+  }
+
+  .cp-columns.is-result #crWinnersSection {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+
+  .cp-columns.is-result #crEntrantsSection {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .cp-columns.is-result > .cp-col:last-child {
+    grid-column: 3;
+    grid-row: 1 / -1;
+  }
+}
+
 .cp-voters {
   background: var(--popup-surface);
   border: 1px solid var(--popup-border);
@@ -438,8 +517,14 @@ body {
   padding: 9px 14px;
 }
 
-.cp-button:hover {
+.cp-button:hover:not(:disabled) {
   border-color: var(--popup-brand);
+}
+
+/* 잠긴 단추(룰렛이 도는 동안 '다시 돌리기'·'룰렛 닫기' 등)는 OBS 조작 줄처럼 흐리게. */
+.cp-button:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .cp-button.is-primary {
@@ -449,8 +534,10 @@ body {
   flex: 1;
 }
 
+/* '지금 종료'·'모집 마감': 평소에도 붉은 테두리·글자가 눈에 띄게(올리면 붉은 바탕) */
 .cp-button.is-danger {
-  border-color: rgba(224, 72, 72, 0.5);
+  background: color-mix(in srgb, var(--popup-alert-text) 9%, var(--popup-control-bg));
+  border-color: var(--popup-alert-text);
   color: var(--popup-alert-text);
   flex: 1;
 }
@@ -674,8 +761,8 @@ body[data-obs-bg="chroma"] .cp-obs-sub {
 
 .cp-obs-track {
   background: rgba(255, 255, 255, 0.16);
-  border-radius: 9px;
-  height: clamp(10px, 3vw, 18px);
+  border-radius: 11px;
+  height: clamp(12px, 3.5vw, 22px);
   overflow: hidden;
 }
 
@@ -704,6 +791,7 @@ body[data-obs-bg="chroma"] .cp-obs-track {
 body[data-obs-layout="strip"] .cp-obs-card {
   align-items: center;
   display: flex;
+  flex-wrap: wrap;
   gap: 14px;
   padding: 12px 16px;
 }
@@ -711,14 +799,18 @@ body[data-obs-layout="strip"] .cp-obs-card {
 body[data-obs-layout="strip"] .cp-obs-title {
   font-size: clamp(14px, 3.4vw, 20px);
   margin: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+/* 좁은 창이면 띠가 제목 아래 줄로 내려간다(너무 좁아지지 않게) */
 .cp-obs-strip-wrap {
   display: grid;
-  flex: 1;
+  flex: 1 1 220px;
   gap: 4px;
-  min-width: 0;
+  min-width: min(220px, 100%);
 }
 
 .cp-obs-strip {
@@ -761,32 +853,52 @@ body[data-obs-bg="chroma"] .cp-obs-strip {
   z-index: 1;
 }
 
-/* 물결 경계: 칸 오른쪽 끝에 그 칸 색의 물결 조각을 덧대고, 물결을 위아래로 흘린다. */
+/* 물결 경계: 칸 오른쪽 끝 8px 는 비워 두고(다음 칸이 ::before 로 그 자리를 자기 색으로 채운다), 그 위에 이 칸 색의
+   물결 조각(경계 좌우 8px)을 덧대 물결을 위아래로 흘린다. 튀어나온 곳과 들어간 곳이 같은 곡선이 된다.
+   ⚠ 예전에는 칸 끝까지 칠한 채 물결만 덧대, 튀어나온 곳만 둥글고 들어간 곳은 곧은 선이었다. */
+/* 칠한 끝을 물결 조각 안쪽으로 2px 겹친다(딱 맞추면 경계에 가는 흰 선이 보였다). 물결의 오목한 곳은 x=4 라 가리지 않는다. */
+.cp-obs-seg:not(.is-last):not(.is-empty) {
+  background: linear-gradient(to right, var(--poll-color) calc(100% - 6px), transparent calc(100% - 6px));
+}
+
+.cp-obs-seg:not(.is-first):not(.is-empty)::before {
+  background: var(--poll-color);
+  bottom: 0;
+  content: "";
+  left: -8px;
+  position: absolute;
+  top: 0;
+  width: 8px;
+}
+
 .cp-obs-seg:not(.is-last):not(.is-empty)::after {
   animation: cp-obs-wave 1.4s linear infinite;
   background: var(--poll-color);
   bottom: 0;
   content: "";
-  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='20' viewBox='0 0 16 20'%3E%3Cpath d='M0 0H8C14 5 14 5 8 10C2 15 2 15 8 20H0Z'/%3E%3C/svg%3E") 0 0 / 16px 20px repeat-y;
-  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='20' viewBox='0 0 16 20'%3E%3Cpath d='M0 0H8C14 5 14 5 8 10C2 15 2 15 8 20H0Z'/%3E%3C/svg%3E") 0 0 / 16px 20px repeat-y;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24' viewBox='0 0 16 24'%3E%3Cpath d='M0 0H8C10.2 2 12 4 12 6C12 8 10.2 10 8 12C5.8 14 4 16 4 18C4 20 5.8 22 8 24H0Z'/%3E%3C/svg%3E") 0 0 / 16px 24px repeat-y;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24' viewBox='0 0 16 24'%3E%3Cpath d='M0 0H8C10.2 2 12 4 12 6C12 8 10.2 10 8 12C5.8 14 4 16 4 18C4 20 5.8 22 8 24H0Z'/%3E%3C/svg%3E") 0 0 / 16px 24px repeat-y;
   position: absolute;
   right: -8px;
   top: 0;
   width: 16px;
 }
 
+/* 물결 한 주기: 경계선(x=8)을 사이에 두고 오른쪽 4px 볼록 · 왼쪽 4px 오목이 같은 사인 곡선(꼭짓점은 둥글게).
+   ⚠ 예전 곡선(제어점이 꼭짓점에 몰림)은 뾰족한 '>' 처럼 보였다. */
 @keyframes cp-obs-wave {
   to {
-    -webkit-mask-position: 0 20px;
-    mask-position: 0 20px;
+    -webkit-mask-position: 0 24px;
+    mask-position: 0 24px;
   }
 }
 
-.cp-obs-pcts {
+/* 띠 칸 위 칠 말: 칸 폭에 맞춰 같은 너비로 움직인다 */
+.cp-obs-cmds {
   display: flex;
 }
 
-.cp-obs-pct {
+.cp-obs-cmd-cell {
   color: var(--poll-color);
   flex-grow: 0;
   flex-shrink: 1;
@@ -800,7 +912,7 @@ body[data-obs-bg="chroma"] .cp-obs-strip {
   white-space: nowrap;
 }
 
-body[data-obs-bg="chroma"] .cp-obs-pct {
+body[data-obs-bg="chroma"] .cp-obs-cmd-cell {
   text-shadow:
     0 2px 0 #000,
     0 0 6px #000;
@@ -815,7 +927,7 @@ body[data-obs-bg="chroma"] .cp-obs-pct {
 
 .cp-obs-strip-side .cp-obs-count {
   color: #d5d8dc;
-  font-size: clamp(11px, 2.6vw, 14px);
+  font-size: clamp(12px, 3vw, 17px);
   font-weight: 700;
 }
 
@@ -841,14 +953,14 @@ body[data-obs-bg="chroma"] .cp-obs-strip-side .cp-obs-count {
   display: inline-block;
 }
 
-#cpTime[data-tone="ok"] { color: #0ca44d; }
-#cpTime[data-tone="warn"] { color: #e8590c; }
-#cpTime[data-tone="danger"] { color: #e03131; }
-:root[data-theme="dark"] #cpTime[data-tone="ok"] { color: #38d97a; }
-:root[data-theme="dark"] #cpTime[data-tone="warn"] { color: #ffa94d; }
-:root[data-theme="dark"] #cpTime[data-tone="danger"] { color: #ff6b6b; }
-#cpTime[data-tone="free"],
-#cpTime[data-tone="ended"] { color: var(--popup-muted); }
+.cp-time[data-tone="ok"] { color: #0ca44d; }
+.cp-time[data-tone="warn"] { color: #e8590c; }
+.cp-time[data-tone="danger"] { color: #e03131; }
+:root[data-theme="dark"] .cp-time[data-tone="ok"] { color: #38d97a; }
+:root[data-theme="dark"] .cp-time[data-tone="warn"] { color: #ffa94d; }
+:root[data-theme="dark"] .cp-time[data-tone="danger"] { color: #ff6b6b; }
+.cp-time[data-tone="free"],
+.cp-time[data-tone="ended"] { color: var(--popup-muted); }
 
 /* OBS 는 배경이 늘 어둡거나 초록이라 밝은 색을 쓴다(크로마키에서 초록 계열은 지워지므로 ok 는 하늘색). */
 .cp-obs-time[data-tone="ok"] { color: #69db7c; }
@@ -876,7 +988,8 @@ body[data-obs-bg="chroma"] .cp-obs-time[data-tone="ok"] { color: #74c0fc; }
   .cp-bar-fill,
   .cp-obs-fill,
   .cp-obs-seg,
-  .cp-obs-pct {
+  .cp-obs-cmd-cell,
+  .cp-obs-pie-slice {
     transition: none;
   }
 
@@ -946,7 +1059,7 @@ body[data-obs-bg="chroma"] .cp-obs-time[data-tone="ok"] { color: #74c0fc; }
 .cp-obs-voters {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 8px 10px; /* 줄 사이를 조금 넓게 */
   margin-top: 6px;
 }
 
@@ -1014,7 +1127,7 @@ body[data-obs-bg="chroma"] .cp-obs-voters > span {
   background: rgba(255, 255, 255, 0.14);
   border-radius: 999px;
   flex: none;
-  font-size: clamp(12px, 3vw, 16px);
+  font-size: clamp(14px, 3.6vw, 20px);
   font-weight: 800;
   padding: 2px 10px;
 }
@@ -1068,7 +1181,7 @@ body[data-obs-bg="light"] .cp-obs-row.is-lead .cp-obs-row-head {
   color: #d9480f;
 }
 
-body[data-obs-bg="light"] .cp-obs-pct {
+body[data-obs-bg="light"] .cp-obs-cmd-cell {
   filter: brightness(0.8);
 }
 
@@ -1216,6 +1329,9 @@ body[data-obs-hide="1"] .cp-obs-fill,
 }
 
 .cp-tooltip {
+  white-space: pre-line; /* 설명 안 줄바꿈(&#10;)을 살린다 */
+  word-break: keep-all; /* 닉네임·낱말 중간에서 줄을 바꾸지 않는다 */
+  overflow-wrap: anywhere;
   background: rgb(0 0 0 / 90%);
   border-radius: 8px;
   box-shadow: 0 6px 18px rgb(0 0 0 / 22%);
@@ -1234,4 +1350,5262 @@ body[data-obs-hide="1"] .cp-obs-fill,
 
 .cp-tooltip[hidden] {
   display: none;
+}
+
+/* ── 투표 | 추첨 탭 ───────────────────────────────────────────────────────── */
+.cp-kind-tabs {
+  background: var(--popup-soft-bg);
+  border-radius: 999px;
+  display: inline-flex;
+  gap: 2px;
+  margin-right: auto;
+  padding: 3px;
+}
+
+.cp-kind-tabs button {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+  padding: 5px 14px;
+  position: relative;
+}
+
+.cp-kind-tabs button[aria-selected="true"] {
+  background: var(--popup-surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 14%);
+  color: var(--popup-brand-strong);
+}
+
+/* 다른 탭에서 진행 중(투표 진행·추첨 모집)이면 빨간 점 */
+.cp-kind-tabs button.is-live::after {
+  background: #ff4d4f;
+  border-radius: 50%;
+  content: "";
+  height: 6px;
+  position: absolute;
+  right: 5px;
+  top: 5px;
+  width: 6px;
+}
+
+/* ── 추첨: 만들기·결과 ───────────────────────────────────────────────────── */
+/* 조절 묶음(뽑을 인원·OBS 크기): 채팅 보관함 '채팅 글자 크기'와 같은 [−][값][+] 모양 */
+.cp-stepper {
+  align-items: stretch;
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  display: inline-flex;
+  height: 30px;
+  justify-self: start;
+  overflow: hidden;
+}
+
+.cp-stepper > button {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  justify-content: center;
+  min-width: 30px;
+  padding: 0 6px;
+}
+
+.cp-stepper > * + * {
+  border-left: 1px solid var(--popup-border);
+}
+
+.cp-stepper > button:hover:not(:disabled) {
+  background: var(--popup-soft-bg);
+}
+
+.cp-stepper > button:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.cp-stepper [data-obs-scale="reset"] {
+  font-variant-numeric: tabular-nums;
+  min-width: 52px;
+}
+
+.cp-stepper-value {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+  padding: 0 8px 0 4px;
+}
+
+.cp-shell .cp-stepper-value input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  height: 100%;
+  padding: 0;
+  text-align: right;
+  width: 34px;
+}
+
+.cp-stepper-value input::-webkit-inner-spin-button,
+.cp-stepper-value input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.cp-stepper-value span {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* 추첨 대상 칩: 첫 줄 역할, 둘째 줄 구독·당첨 이력 */
+.cr-filters {
+  display: grid;
+  gap: 6px;
+}
+
+/* '구독자만' 아래 구독 개월 줄: 이름 · 조건 칩 · 개월 수(상관없음이면 숨김). 전체 테두리 상자로 묶는다. */
+.cr-submonth {
+  align-items: center;
+  border: 1px dashed var(--popup-border);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 6px 10px;
+}
+
+.cr-submonth[hidden],
+.cr-sub-stepper[hidden] {
+  display: none;
+}
+
+/* 만들기 질문 안에서는 옆 칩 높이에 맞춘다 */
+.cp-wizard .cr-sub-stepper {
+  height: 40px;
+}
+
+.cr-submonth-label {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.cr-winner-meta .cr-winner-sub {
+  color: var(--popup-brand-strong);
+  font-weight: 700;
+}
+
+.cr-excluded {
+  color: var(--popup-muted);
+  font-size: 11.5px;
+  margin: 0;
+}
+
+.cr-draw-row {
+  align-items: center;
+}
+
+.cr-draw-row .cp-button.is-primary {
+  flex: 1;
+}
+
+.cr-end-row {
+  align-items: center;
+}
+
+.cr-end-row[hidden] {
+  display: none;
+}
+
+/* 당첨자 + 채팅 모아보기 */
+.cr-winners #crWinners {
+  display: grid;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.cr-winner {
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.cr-winner.is-fresh {
+  border-color: #fab005;
+  box-shadow: 0 0 0 2px rgb(250 176 5 / 22%);
+}
+
+.cr-winner-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.cr-winner-no {
+  background: #fab005;
+  border-radius: 999px;
+  color: #111;
+  font-size: 11px;
+  font-weight: 800;
+  min-width: 20px;
+  padding: 1px 6px;
+  text-align: center;
+}
+
+.cr-winner-name {
+  align-items: center;
+  display: inline-flex;
+  font-size: 14px;
+  font-weight: 800;
+  gap: 4px;
+}
+
+.cr-winner-head small {
+  color: var(--popup-muted);
+  font-size: 11px;
+}
+
+.cr-winner-head .cp-text-button {
+  margin-left: auto;
+}
+
+.cr-winner-chats {
+  display: grid;
+  gap: 3px;
+  list-style: none;
+  margin: 6px 0 0;
+  max-height: 150px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.cr-winner-chats li {
+  display: flex;
+  font-size: 12.5px;
+  gap: 8px;
+  line-height: 1.45;
+}
+
+.cr-winner-chats time {
+  color: var(--popup-muted);
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cr-winner-chats span {
+  overflow-wrap: anywhere;
+}
+
+.cr-winner-chats li.is-empty {
+  color: var(--popup-muted);
+}
+
+/* 참여자 목록 */
+.cr-entrants summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cr-entrants ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  list-style: none;
+  margin: 8px 0 0;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.cr-entrants li {
+  align-items: center;
+  background: var(--popup-soft-bg);
+  border-radius: 6px;
+  display: inline-flex;
+  font-size: 12px;
+  gap: 4px;
+  padding: 2px 8px;
+}
+
+.cr-entrants li.is-out {
+  opacity: 0.55;
+}
+
+.cr-entrants li.is-more {
+  background: transparent;
+  color: var(--popup-muted);
+}
+
+.cr-tag,
+.cr-out {
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 4px;
+}
+
+.cr-tag {
+  background: var(--popup-help-bg);
+  color: var(--popup-brand-strong);
+}
+
+.cr-tag.is-won {
+  background: rgb(250 176 5 / 22%);
+  color: #e67700;
+}
+
+.cr-out {
+  color: var(--popup-muted);
+}
+
+/* ── OBS: 추첨 ───────────────────────────────────────────────────────────── */
+.cr-obs-stage {
+  margin-top: 4px;
+}
+
+.cr-obs-empty {
+  color: rgba(255, 255, 255, 0.45);
+  font-size: clamp(13px, 3.6vw, 18px);
+  margin: 6px 0;
+}
+
+
+
+
+/* 슬롯: 세 칸 창, 가운데 칸에 당첨자가 멈춘다 */
+.cr-slot {
+  --slot-h: clamp(40px, 11vw, 60px);
+  border-radius: 14px;
+  height: calc(var(--slot-h) * 3);
+  mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent);
+  overflow: hidden;
+  position: relative;
+}
+
+.cr-slot::before {
+  border-block: 2px solid #fab005;
+  content: "";
+  height: var(--slot-h);
+  inset: var(--slot-h) 0 auto;
+  pointer-events: none;
+  position: absolute;
+}
+
+.cr-slot-item {
+  align-items: center;
+  display: flex;
+  font-size: clamp(20px, 6.4vw, 34px);
+  font-weight: 900;
+  height: var(--slot-h);
+  justify-content: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cr-slot.is-stopped .cr-slot-item.is-target {
+  animation: cr-pop 0.5s ease-out;
+  color: #ffd43b;
+}
+
+@keyframes cr-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+/* 당첨자 */
+/* 칸 수 = 당첨자 수(셋까지 한 줄), 배경과 상관없이 같은 폭 */
+.cr-obs-winners {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+}
+
+.cr-obs-winner {
+  background: rgba(250, 176, 5, 0.14);
+  border: 2px solid rgba(250, 176, 5, 0.65);
+  border-radius: 14px;
+  padding: 10px 14px;
+}
+
+.cr-obs-winner.is-fresh {
+  animation: cr-rise 0.5s ease-out;
+}
+
+@keyframes cr-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.cr-obs-winner > em {
+  color: #ffd43b;
+  font-size: clamp(11px, 3vw, 14px);
+  font-style: normal;
+  font-weight: 800;
+}
+
+.cr-obs-winner-name {
+  align-items: center;
+  display: flex;
+  font-size: clamp(20px, 6.4vw, 34px);
+  font-weight: 900;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.cr-obs-winners[style*="--cols: 3"] .cr-obs-winner-name {
+  font-size: clamp(15px, 4.2vw, 22px);
+}
+
+.cr-obs-winner-name .cp-badge {
+  height: 1em;
+  width: 1em;
+}
+
+.cr-obs-chats {
+  display: grid;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.cr-obs-chats p {
+  background: rgba(0, 0, 0, 0.28);
+  border-radius: 8px;
+  font-size: clamp(13px, 3.6vw, 18px);
+  margin: 0;
+  overflow-wrap: anywhere;
+  padding: 4px 10px;
+}
+
+/* 밝은 카드 */
+body[data-obs-bg="light"] .cr-obs-empty {
+  color: #868e96;
+}
+
+
+body[data-obs-bg="light"] .cr-slot-item {
+  color: #111;
+}
+
+body[data-obs-bg="light"] .cr-slot.is-stopped .cr-slot-item.is-target,
+body[data-obs-bg="light"] .cr-obs-winner > em {
+  color: #e67700;
+}
+
+body[data-obs-bg="light"] .cr-obs-chats p {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* 크로마키: 글자 테두리로 읽히게, 바탕은 비운다 */
+body[data-obs-bg="chroma"] :is(.cr-slot-item, .cr-obs-winner, .cr-obs-empty) {
+  text-shadow:
+    0 2px 0 #000,
+    0 0 6px #000;
+}
+
+body[data-obs-bg="chroma"] .cr-obs-chats p {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+body[data-obs-bg="chroma"] .cr-obs-winner {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-slot.is-stopped .cr-slot-item.is-target,
+  .cr-obs-winner.is-fresh {
+    animation: none;
+  }
+}
+
+/* ── 스위치(체크 상자 대신) ─────────────────────────────────────────────── */
+.cp-switch-row {
+  align-items: center;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: 8px;
+}
+
+.cp-switch {
+  appearance: none;
+  background: var(--popup-border);
+  border-radius: 999px;
+  cursor: pointer;
+  flex: none;
+  height: 20px;
+  margin: 0;
+  position: relative;
+  transition: background-color 0.15s ease;
+  width: 36px;
+}
+
+.cp-switch::after {
+  background: #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+  content: "";
+  height: 16px;
+  left: 2px;
+  position: absolute;
+  top: 2px;
+  transition: transform 0.15s ease;
+  width: 16px;
+}
+
+.cp-switch:checked {
+  background: var(--popup-brand);
+}
+
+.cp-switch:checked::after {
+  transform: translateX(16px);
+}
+
+.cp-switch:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: 2px;
+}
+
+/* ── OBS: 여러 명 슬롯에서 앞서 나온 당첨자 ─────────────────────────────────── */
+.cr-obs-revealed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  justify-content: center;
+  margin-top: 8px;
+}
+
+.cr-obs-revealed:empty {
+  display: none;
+}
+
+.cr-obs-revealed > span {
+  align-items: center;
+  animation: cr-rise 0.4s ease-out;
+  background: rgba(250, 176, 5, 0.18);
+  border: 1px solid rgba(250, 176, 5, 0.6);
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: clamp(13px, 3.6vw, 18px);
+  font-weight: 800;
+  gap: 4px;
+  padding: 3px 12px;
+}
+
+body[data-obs-bg="chroma"] .cr-obs-revealed > span {
+  background: rgba(0, 0, 0, 0.45);
+  text-shadow: 0 2px 0 #000;
+}
+
+/* 꽃가루 */
+.cr-confetti {
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: fixed;
+  z-index: 90;
+}
+
+.cr-confetti i {
+  animation-fill-mode: both;
+  animation-name: cr-confetti-fall;
+  animation-timing-function: cubic-bezier(0.25, 0.6, 0.45, 1);
+  border-radius: 2px;
+  height: 12px;
+  position: absolute;
+  top: -16px;
+  width: 7px;
+}
+
+.cr-confetti i.is-round {
+  border-radius: 50%;
+  height: 8px;
+  width: 8px;
+}
+
+@keyframes cr-confetti-fall {
+  0% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(0);
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--dx, 0), 105vh) rotate(var(--rot, 360deg));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-obs-revealed > span {
+    animation: none;
+  }
+}
+
+/* 당첨자 닉네임: 띄어쓰기에서 먼저 줄을 바꾸고(낱글자로 쪼개지 않게), 그래도 길면 그때 자른다 */
+.cr-obs-winner-name > span:not(.cp-tnick-tag),
+.cr-winner-name > span:not(.cp-tnick-tag) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
+.cr-obs-winner-name .cp-badge {
+  flex: none;
+}
+
+/* 당첨자 채팅: 시간과 메시지를 세로 가운데로, 이모티콘은 그림 */
+.cr-winner-chats li {
+  align-items: center;
+}
+
+.cr-emoji {
+  height: 1.7em;
+  margin: 0 1px;
+  object-fit: contain;
+  vertical-align: middle;
+  width: auto;
+}
+
+.cr-winner-chats li > span {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0 2px;
+}
+
+.cr-obs-chats p {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 3px;
+}
+
+.cr-obs-chats .cr-emoji {
+  height: 1.8em;
+}
+
+.cr-winner-fold {
+  background: var(--popup-soft-bg);
+  border: 0;
+  border-radius: 999px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: auto;
+  padding: 2px 8px;
+}
+
+
+.cr-winner-head .cr-winner-fold + .cp-text-button {
+  margin-left: 0;
+}
+
+.cr-entrants-more {
+  color: var(--popup-muted);
+  font-size: 11.5px;
+  margin: 6px 0 0;
+}
+
+/* 조작 창 참여자: 빠진 사람은 흐리게 + 이유, 당첨자는 노란 표시 */
+.cr-entrants li[data-out] {
+  opacity: 0.5;
+}
+
+.cr-entrants li[data-out-label]:not([data-out-label=""])::after {
+  color: var(--popup-muted);
+  content: attr(data-out-label);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.cr-entrants li[data-won] {
+  box-shadow: inset 0 0 0 1px #fab005;
+}
+
+.cr-entrants li[data-won]::before {
+  color: #e67700;
+  content: "당첨";
+  font-size: 10px;
+  font-weight: 800;
+}
+
+/* OBS 참여자 전체: 추첨 대상에서 빠진 사람은 흐리게, 당첨자는 노란 테두리 */
+.cr-obs-entrants {
+  margin-top: 12px;
+}
+
+.cr-obs-entrants .cr-obs-empty[hidden] {
+  display: none;
+}
+
+.cr-obs-entrant-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px 6px; /* 줄 사이를 조금 넓게 */
+}
+
+.cr-obs-entrant-list > span {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  font-size: clamp(12px, 3.2vw, 16px);
+  font-weight: 700;
+  padding: 2px 10px;
+  transition: opacity 0.3s ease;
+}
+
+.cr-obs-entrant-list > span[data-out] {
+  opacity: 0.32;
+}
+
+.cr-obs-entrant-list > span[data-won] {
+  box-shadow: inset 0 0 0 2px #fab005;
+  color: #ffd43b;
+}
+
+body[data-obs-bg="light"] .cr-obs-entrant-list > span {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+body[data-obs-bg="light"] .cr-obs-entrant-list > span[data-won] {
+  color: #e67700;
+}
+
+body[data-obs-bg="chroma"] .cr-obs-entrant-list > span {
+  background: rgba(0, 0, 0, 0.45);
+  text-shadow: 0 2px 0 #000;
+}
+
+/* 크로마키: 반투명으로 흐리게 하면 초록이 비쳐 OBS 크로마 키가 글자까지 지운다 → 불투명한 회색 글자로 */
+body[data-obs-bg="chroma"] .cr-obs-entrant-list > span[data-out] {
+  background: rgba(0, 0, 0, 0.7);
+  color: #868e96;
+  opacity: 1;
+  text-shadow: none;
+}
+
+/* ── OBS 당첨자 카드(팝오버): 당첨 순간 창 위에 띄운다 ─────────────────────── */
+.cr-obs-pop {
+  align-items: center;
+  animation: cr-rise 0.35s ease-out;
+  background: rgba(0, 0, 0, 0.55);
+  box-sizing: border-box;
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 16px;
+  position: fixed;
+  z-index: 70;
+}
+
+.cr-obs-pop .cr-obs-winners {
+  max-height: 100%;
+  overflow: hidden;
+  width: 100%;
+}
+
+.cr-obs-pop .cr-obs-winner {
+  background: #2b2410;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+}
+
+body[data-obs-bg="light"] .cr-obs-pop {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+body[data-obs-bg="light"] .cr-obs-pop .cr-obs-winner {
+  background: #fff8e1;
+  color: #111;
+}
+
+/* 크로마키: 반투명 막은 초록이 비쳐 키에 지워진다 → 막 없이 불투명한 카드만 */
+body[data-obs-bg="chroma"] .cr-obs-pop {
+  background: transparent;
+}
+
+body[data-obs-bg="chroma"] .cr-obs-pop .cr-obs-winner {
+  background: #1d1a10;
+}
+
+/* 조작 창: OBS 카드 닫기·띄우기 */
+.cr-winner-card {
+  background: transparent;
+  border: 1px solid var(--popup-border);
+  border-radius: 999px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+}
+
+.cr-winner-card[data-open="1"] {
+  border-color: #fab005;
+  color: #e67700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-obs-pop {
+    animation: none;
+  }
+}
+
+/* OBS 닉네임 앞 배지: 치지직 채팅창처럼 배지끼리·배지와 닉네임 사이를 띄운다(⚠ 예전에는 붙어 보였다).
+   배지는 글자 높이에 맞춘다. */
+.cr-obs-entrant-list > span,
+.cp-obs-voters > span {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+}
+
+.cr-obs-entrant-list > span .cp-badge,
+.cp-obs-voters > span .cp-badge {
+  height: 1.25em;
+  width: 1.25em;
+}
+
+.cr-obs-entrant-list > span > .cp-badge + span:not(.cp-badge),
+.cp-obs-voters > span > .cp-badge + span:not(.cp-badge) {
+  margin-left: 2px;
+}
+
+.cr-obs-winner-name {
+  gap: 10px;
+}
+
+.cr-obs-winner-name > .cp-badge + span {
+  margin-left: 2px;
+}
+
+/* 당첨자 카드 그림자가 잘려 각져 보이지 않게: 카드 묶음을 자르지 않고 여백을 둔다 */
+.cr-obs-pop .cr-obs-winners {
+  overflow: visible;
+}
+
+.cr-obs-pop {
+  padding: 24px;
+}
+
+.cr-obs-pop .cr-obs-winner {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+}
+
+body[data-obs-bg="light"] .cr-obs-pop .cr-obs-winner {
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+}
+
+/* 자동 다시 뽑기를 기다리는 당첨자 */
+.cr-winner-wait {
+  background: rgb(250 176 5 / 16%);
+  border-radius: 999px;
+  color: #e67700;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  padding: 1px 8px;
+}
+
+.cr-winner-wait.is-stopped {
+  background: var(--popup-soft-bg);
+  color: var(--popup-muted);
+}
+
+/* 추첨 조작 창 요약: 조금 크게, 수는 굵게 */
+#crTotal {
+  color: var(--popup-text);
+  font-size: 13px;
+}
+
+#crTotal strong,
+#crExcluded strong {
+  font-weight: 800;
+}
+
+.cr-excluded {
+  font-size: 12.5px;
+}
+
+/* 당첨자 머리: 'OBS 카드 모두 닫기'·'채팅 모두 접기'를 한 묶음으로 붙인다 */
+.cr-winners-actions {
+  align-items: center;
+  display: inline-flex;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.cr-winners .cp-voters-head {
+  justify-content: flex-start;
+}
+
+/* 조작 창 당첨자: 닉네임 아래 줄(당첨 시각 · 채팅 기다리는 시간) */
+.cr-winner-meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 3px 0 0 28px;
+}
+
+.cr-winner-meta small {
+  color: var(--popup-muted);
+  font-size: 11px;
+}
+
+/* OBS 당첨자 카드: 닉네임 아래 채팅 기다리는 시간 */
+.cr-obs-wait {
+  background: rgba(250, 176, 5, 0.18);
+  border-radius: 999px;
+  color: #ffd43b;
+  display: inline-block;
+  font-size: clamp(12px, 3vw, 15px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  margin-top: 4px;
+  padding: 2px 10px;
+}
+
+.cr-obs-wait.is-stopped {
+  color: #adb5bd;
+}
+
+body[data-obs-bg="light"] .cr-obs-wait {
+  color: #e67700;
+}
+
+/* OBS 크게 보기: 누른 카드 하나만, 창 높이만큼 채팅을 모두(넘치면 스크롤) */
+.cr-obs-pop.is-focus {
+  align-items: stretch;
+}
+
+.cr-obs-pop.is-focus .cr-obs-winners {
+  --cols: 1 !important;
+  height: 100%;
+}
+
+.cr-obs-winner.is-focus {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+
+.cr-obs-winner.is-focus .cr-obs-winner-name {
+  font-size: clamp(24px, 7vw, 44px);
+  padding-right: 40px;
+}
+
+.cr-obs-winner.is-focus .cr-obs-chats {
+  align-content: start; /* 몇 줄뿐이면 위에서부터 쌓는다(가운데로 퍼지지 않게) */
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.cr-obs-winner.is-focus .cr-obs-chats p {
+  font-size: clamp(14px, 4vw, 22px);
+}
+
+.cr-obs-close {
+  align-items: center;
+  background: rgba(0, 0, 0, 0.35);
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 20px;
+  height: 32px;
+  justify-content: center;
+  line-height: 1;
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  width: 32px;
+}
+
+body[data-obs-bg="light"] .cr-obs-close {
+  background: rgba(0, 0, 0, 0.08);
+  color: #111;
+}
+
+/* ── 투표 OBS 닉네임 칩(추첨 참여자 칩과 같은 모양) ─────────────────────────── */
+.cp-obs-voters > span {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  cursor: default;
+  padding: 2px 10px;
+}
+
+.cp-obs-voters > span.is-more {
+  background: transparent;
+  padding: 2px 4px;
+}
+
+.cp-obs-voters > span.is-spot {
+  box-shadow: inset 0 0 0 2px var(--poll-color, #ffd43b);
+}
+
+body[data-obs-bg="light"] .cp-obs-voters > span:not(.is-more) {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+body[data-obs-bg="chroma"] .cp-obs-voters > span:not(.is-more) {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+/* OBS 투표자 채팅 카드: 항목 색 테두리 */
+.cr-obs-pop .cp-obs-spot {
+  border-color: var(--poll-color, #fab005);
+}
+
+/* ── 조작 창: 투표자 채팅 보기 ──────────────────────────────────────────── */
+.cp-spot-tools {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 6px 8px;
+  margin: 8px 0;
+}
+
+.cp-spot-tools > span {
+  color: var(--popup-muted);
+  font-weight: 700;
+}
+
+.cp-spot-tools .cp-button {
+  padding: 5px 12px;
+}
+
+.cp-spotlight {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.cp-spotlight:empty {
+  display: none;
+}
+
+.cp-spot-card {
+  border-color: var(--poll-color, var(--popup-border));
+}
+
+.cp-spot-option {
+  background: color-mix(in srgb, var(--poll-color, #adb5bd) 22%, transparent);
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 1px 8px;
+}
+
+.cp-spot-remove {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  justify-content: center;
+  padding: 3px;
+}
+
+.cp-spot-remove {
+  margin-left: auto;
+}
+
+.cp-spot-remove:hover {
+  background: var(--popup-soft-bg);
+  color: var(--popup-text);
+}
+
+.cp-voter-group li[data-vid] {
+  cursor: pointer;
+}
+
+.cp-voter-group li[data-vid]:hover {
+  box-shadow: inset 0 0 0 1px var(--poll-color, var(--popup-border));
+}
+
+.cp-voter-group li.is-spot {
+  box-shadow: inset 0 0 0 2px var(--poll-color, #fab005);
+  font-weight: 700;
+}
+
+/* ── 조작 창: 당첨자 복사 ───────────────────────────────────────────────── */
+.cr-copy {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 6px 8px;
+  margin: 6px 0 8px;
+}
+
+.cr-copy > span:first-child {
+  color: var(--popup-muted);
+  font-weight: 700;
+}
+
+.cp-shell .cr-copy input[type="text"] {
+  padding: 4px 8px;
+  width: 52px;
+}
+
+.cr-copy .cp-button {
+  padding: 5px 12px;
+}
+
+.cr-copy-done {
+  color: var(--popup-brand-strong);
+  font-weight: 700;
+}
+
+/* lucide x 닫기 단추(OBS 크게 보기) */
+.cr-obs-close svg {
+  height: 18px;
+  width: 18px;
+}
+
+/* 항목 지우기 단추 안 lucide x 를 가운데로 */
+.cp-option-remove {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+}
+
+
+/* OBS 크게 보기: 창 가득이 아니라 알맞은 크기로 가운데 */
+.cr-obs-pop.is-focus {
+  align-items: center;
+}
+
+.cr-obs-pop.is-focus .cr-obs-winners {
+  height: min(560px, 100%);
+  width: min(720px, 100%);
+}
+
+/* 카드가 한 장뿐이면(크게 보기 전) 창 너비 가득이 아니라 크게 보기와 같은 폭으로 가운데 */
+.cr-obs-pop:not(.is-focus) .cr-obs-winners.is-single {
+  width: min(720px, 100%);
+}
+
+/* 채팅은 말풍선처럼: 줄 사이를 조금 띄우고, 글 길이만큼만 */
+.cr-obs-chats {
+  gap: 7px;
+  justify-items: start;
+}
+
+.cr-obs-chats p {
+  max-width: 100%;
+  width: fit-content;
+}
+
+/* 여러 장일 때 카드마다 작은 닫기 단추 */
+.cr-obs-winner {
+  position: relative;
+}
+
+.cr-obs-close.is-small {
+  height: 24px;
+  right: 6px;
+  top: 6px;
+  width: 24px;
+}
+
+.cr-obs-close.is-small svg {
+  height: 14px;
+  width: 14px;
+}
+
+.cr-obs-winner:has(.cr-obs-close.is-small) .cr-obs-winner-name {
+  padding-right: 24px;
+}
+
+/* 참여자 목록의 당첨자 칩·창 안에 남긴 당첨자 카드도 누르면 크게 본다 */
+.cr-obs-entrant-list > span[data-won],
+.cr-obs-stage .cr-obs-winner[data-index] {
+  cursor: default;
+}
+
+/* ── 채팅 말풍선(OBS 카드) ───────────────────────────────────────────────
+   꼬리 없이 둥근 모서리(왼쪽 위만 덜 둥글게)로 채팅 느낌을 낸다. 안쪽 여백을 넉넉히, 글 길이만큼만(위 fit-content).
+   ⚠ 꼬리(::before)를 붙였더니 반투명이면 맞닿은 곳 경계가, 불투명이면 크로마키에서 꼬리만 색이 달라 보여 없앴다. */
+.cr-obs-chats p {
+  background: rgba(255, 255, 255, 0.13);
+  border-radius: 4px 16px 16px 16px;
+  line-height: 1.45;
+  padding: 7px 14px;
+}
+
+body[data-obs-bg="light"] .cr-obs-chats p {
+  background: rgba(0, 0, 0, 0.07);
+}
+
+/* 크로마키: 반투명이면 초록이 비쳐 키에 지워질 수 있어 불투명하게 */
+body[data-obs-bg="chroma"] .cr-obs-chats p {
+  background: #2a2a2c;
+}
+
+.cr-obs-winner.is-focus .cr-obs-chats p {
+  padding: 8px 16px;
+}
+
+/* ── 조작 창 당첨자·투표자 채팅도 말풍선 ─────────────────────────────── */
+.cr-winner-chats li > span {
+  background: var(--popup-soft-bg);
+  border-radius: 4px 14px 14px 14px;
+  line-height: 1.45;
+  padding: 5px 11px;
+}
+
+.cr-winner-chats li.is-empty {
+  padding: 2px 0;
+}
+
+.cr-winner-chats {
+  gap: 6px;
+}
+
+/* ── 직접 그린 펼침 메뉴(무작위로 고를 항목) ─────────────────────────────── */
+.cp-select {
+  position: relative;
+}
+
+.cp-select-button {
+  align-items: center;
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: var(--popup-text);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 6px;
+  height: 30px;
+  max-width: 180px;
+  padding: 0 8px 0 10px;
+}
+
+.cp-select-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-select-button svg {
+  color: var(--popup-muted);
+  flex: none;
+  transition: transform 0.15s ease;
+}
+
+.cp-select.is-open .cp-select-button {
+  border-color: var(--popup-brand);
+}
+
+.cp-select.is-open .cp-select-button svg {
+  transform: rotate(180deg);
+}
+
+.cp-select-list {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+  left: 0;
+  list-style: none;
+  margin: 4px 0 0;
+  max-height: 240px;
+  min-width: 100%;
+  overflow-y: auto;
+  padding: 4px;
+  position: absolute;
+  top: 100%;
+  z-index: 40;
+}
+
+.cp-select-list[hidden] {
+  display: none;
+}
+
+.cp-select-item {
+  align-items: center;
+  border-radius: 7px;
+  cursor: pointer;
+  display: flex;
+  font-size: 12px;
+  gap: 6px;
+  padding: 6px 10px;
+  white-space: nowrap;
+}
+
+.cp-select-item:hover {
+  background: var(--popup-soft-bg);
+}
+
+.cp-select-item[aria-selected="true"] {
+  background: var(--popup-help-bg);
+  color: var(--popup-brand-strong);
+  font-weight: 700;
+}
+
+.cp-select-item b {
+  color: var(--poll-color, inherit);
+}
+
+/* 채팅 카드의 항목 칩: 번호(항목 색)와 이름을 가운데 정렬한 둥근 칩 */
+.cp-spot-option {
+  align-items: center;
+  border-radius: 999px;
+  display: inline-flex;
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  gap: 5px;
+  height: 22px;
+  justify-content: center;
+  line-height: 1;
+  max-width: 160px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+
+.cp-spot-option b {
+  color: var(--poll-color);
+  font-weight: 800;
+}
+
+.cp-spot-option span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 자동 다시 뽑기 기다리는 중: 타이머 멈추기·지우기·당첨자 제외(아이콘 단추, 말풍선으로 설명) */
+.cr-wait-tools {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.cr-wait-tool {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--popup-border);
+  border-radius: 6px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 22px;
+  justify-content: center;
+  padding: 0;
+  width: 24px;
+}
+
+.cr-wait-tool:hover {
+  background: var(--popup-soft-bg);
+  color: var(--popup-text);
+}
+
+.cr-wait-tool[data-remove-winner]:hover {
+  border-color: #fa5252;
+  color: #e03131;
+}
+
+.cr-winner-wait.is-paused {
+  background: var(--popup-soft-bg);
+  color: var(--popup-muted);
+}
+
+.cr-obs-wait.is-paused {
+  color: #adb5bd;
+}
+
+/* OBS 당첨자 카드 두 장 이상: 모두 닫기(오른쪽 위) */
+.cr-obs-pop-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 100%;
+  width: 100%;
+}
+
+.cr-obs-close-all {
+  align-items: center;
+  align-self: flex-end;
+  /* 불투명하게: 반투명이면 뒤의 OBS 제목 글자가 비쳐 보였다 */
+  background: #2c2d30;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font-size: 13px;
+  font-weight: 800;
+  gap: 4px;
+  padding: 6px 12px 6px 9px;
+}
+
+.cr-obs-close-all svg {
+  height: 14px;
+  width: 14px;
+}
+
+body[data-obs-bg="light"] .cr-obs-close-all {
+  background: #e9ecef;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  color: #111;
+}
+
+/* 크게 보기 채팅 목록 스크롤바: 얇고 둥근 막대(배경 없이).
+   ⚠ Chrome 121+ 은 scrollbar-width·scrollbar-color 가 있으면 ::-webkit-scrollbar 를 무시한다 → 두 속성은
+   ::-webkit-scrollbar 를 모르는 브라우저(Firefox)에만 준다. */
+@supports not selector(::-webkit-scrollbar) {
+  .cr-obs-winner.is-focus .cr-obs-chats {
+    scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+    scrollbar-width: thin;
+  }
+
+  body[data-obs-bg="light"] .cr-obs-winner.is-focus .cr-obs-chats {
+    scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+  }
+}
+
+.cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollbar {
+  width: 10px;
+}
+
+.cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.28);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+
+.cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.42);
+}
+
+body[data-obs-bg="light"] .cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollbar-thumb {
+  background-color: rgba(0, 0, 0, 0.25);
+}
+
+/* OBS 카드 마우스 모양: 작은 카드는 돋보기+(누르면 크게), 크게 본 카드·바깥 막은 돋보기−(누르면 원래 크기),
+   닫기 단추는 손가락. 말풍선 대신 모양으로 알린다(⚠ 닫기 단추마다 긴 말풍선을 띄웠더니 방송 화면이 어수선했다). */
+.cr-obs-pop .cr-obs-winner,
+.cr-obs-stage .cr-obs-winner[data-index],
+.cr-obs-entrant-list > span[data-won] {
+  cursor: zoom-in;
+}
+
+.cr-obs-pop.is-focus,
+.cr-obs-pop .cr-obs-winner.is-focus {
+  cursor: zoom-out;
+}
+
+.cr-obs-close,
+.cr-obs-close-all,
+.cp-obs-voters > span[data-vid] {
+  cursor: pointer;
+}
+
+/* 투표 채팅 카드가 한 장뿐이면 바깥을 눌러 닫는다 */
+.cr-obs-pop.is-poll:not(.is-focus):has(.cr-obs-winners.is-single) {
+  cursor: pointer;
+}
+
+/* 크게 보기가 아닐 때는 카드 묶음 높이를 자르지 않는다: 잘리면 넘친 카드가 묶음 밖으로 삐져나와 높이를 재지 못해
+   줄여 맞추기(fitObsPop)가 넘친 것을 몰랐다. */
+.cr-obs-pop:not(.is-focus) .cr-obs-winners,
+.cr-obs-pop:not(.is-focus) .cr-obs-pop-group {
+  max-height: none;
+}
+
+/* 무작위 항목 메뉴: 여러 개 고르기(체크 칸), 투표한 사람이 없는 항목은 흐리게·못 고름 */
+.cp-select[data-multiple] .cp-select-item[data-value]:not([data-value="-1"])::before {
+  border: 1.5px solid var(--popup-border);
+  border-radius: 4px;
+  box-sizing: border-box;
+  content: "";
+  flex: none;
+  height: 14px;
+  width: 14px;
+}
+
+.cp-select[data-multiple] .cp-select-item[aria-selected="true"]:not([data-value="-1"])::before {
+  background: var(--popup-brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center / 11px no-repeat;
+  border-color: var(--popup-brand);
+}
+
+.cp-select-item[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.cp-select-item[aria-disabled="true"]:hover {
+  background: transparent;
+}
+
+/* ── 접기·펼치기 아이콘: lucide chevron(오른쪽 = 접힘, 아래 = 펼침) ─────────────────
+   브라우저 기본 펼침 삼각형(details)과 글자 ▾▸ 대신 같은 모양으로 맞춘다. 색은 글자색(mask). */
+.cp-shell {
+  --cp-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+}
+
+.cp-voter-group summary,
+.cr-entrants summary {
+  align-items: center;
+  display: flex;
+  gap: 0;
+  list-style: none;
+}
+
+.cp-voter-group summary::-webkit-details-marker,
+.cr-entrants summary::-webkit-details-marker {
+  display: none;
+}
+
+.cp-voter-group summary::after,
+.cr-entrants summary::before,
+.cr-winner-fold::after {
+  background: currentColor;
+  content: "";
+  flex: none;
+  height: 14px;
+  mask: var(--cp-chevron) center / contain no-repeat;
+  transition: transform 0.15s ease;
+  width: 14px;
+}
+
+/* 항목별 투표자: 꺾쇠 → 항목 색 점 → 이름(점은 ::before 라 꺾쇠를 앞으로 당긴다) */
+.cp-voter-group summary::after {
+  margin-right: 5px;
+  order: -1;
+}
+
+.cr-entrants summary::before {
+  margin-right: 5px;
+}
+
+.cp-voter-group[open] > summary::after,
+.cr-entrants[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.cr-winner-fold {
+  align-items: center;
+  display: inline-flex;
+  gap: 2px;
+}
+
+.cr-winner-fold::after {
+  height: 12px;
+  transform: rotate(90deg);
+  width: 12px;
+}
+
+.cr-winner-fold[aria-expanded="false"]::after {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-voter-group summary::after,
+  .cr-entrants summary::before,
+  .cr-winner-fold::after {
+    transition: none;
+  }
+}
+
+/* OBS 결과 창: 지금 다루는 종류(투표용·추첨용) — 설정을 따로 기억한다 */
+.cp-obs-kind {
+  background: var(--popup-soft-bg);
+  border-radius: 999px;
+  color: var(--popup-muted);
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: 4px;
+  padding: 1px 8px;
+  vertical-align: 1px;
+}
+
+/* OBS 창 크기 '직접': 너비·높이 칸(통나무파워 '직접 추가'의 획득량 칸과 같은 모양 — 숫자 칸 + 오른쪽 ▲▼) */
+.cp-obs-custom {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 140px));
+  margin-top: 8px;
+}
+
+/* 칸 이름(⚠ .cp-spin 도 span 이라 '> span' 으로만 고르면 상자까지 block 이 되어 ▲▼ 가 칸 아래로 떨어졌다) */
+.cp-spin-field > span:not(.cp-spin) {
+  color: var(--popup-muted);
+  display: block;
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.cp-spin {
+  align-items: stretch;
+  background: var(--popup-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  box-sizing: border-box;
+  display: flex;
+  height: 34px;
+}
+
+/* 포커스 링은 잘리지 않게 바깥 상자에 그린다(안쪽 칸 링은 끈다) */
+.cp-spin:focus-within {
+  border-color: var(--popup-brand);
+  box-shadow: 0 0 0 3px var(--popup-focus-ring);
+}
+
+.cp-shell .cp-spin input[type="text"] {
+  background: transparent;
+  border: 0;
+  border-radius: 7px 0 0 7px;
+  flex: 1 1 auto;
+  font-variant-numeric: tabular-nums;
+  height: auto;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+.cp-shell .cp-spin input:focus,
+.cp-shell .cp-spin input:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+
+.cp-spin-btns {
+  border-left: 1px solid var(--popup-border);
+  border-radius: 0 7px 7px 0;
+  display: grid;
+  flex: 0 0 auto;
+  grid-template-rows: 1fr 1fr;
+  overflow: hidden;
+  width: 28px;
+}
+
+.cp-spin-btns button {
+  background: transparent;
+  border: 0;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: grid;
+  min-height: 0;
+  padding: 0;
+  place-items: center;
+  transition: background 0.15s, color 0.15s;
+}
+
+.cp-spin-btns button:first-child {
+  border-bottom: 1px solid var(--popup-border);
+}
+
+.cp-spin-btns button:hover:not(:disabled) {
+  background: var(--popup-soft-bg);
+  color: var(--popup-brand-strong);
+}
+
+.cp-spin-btns button:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+.cp-spin-btns svg {
+  height: 14px;
+  width: 14px;
+}
+
+/* 위 단추는 같은 chevron 을 뒤집어 쓴다 */
+.cp-spin-btns svg.is-up {
+  transform: rotate(180deg);
+}
+
+/* ── OBS 칠 말 칩: 항목 색 테두리로 이름과 나눈다(막대·띠 아래·파이 범례) ───────────── */
+.cp-obs-name {
+  align-items: center;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.cp-obs-name .cp-obs-cmd {
+  border: 2px solid var(--poll-color, #00ffa3);
+  border-radius: 999px;
+  color: var(--poll-color, #00ffa3);
+  flex: none;
+  font-size: 0.74em;
+  font-style: normal;
+  font-weight: 800;
+  line-height: 1.25;
+  margin-right: 8px;
+  padding: 1px 0.6em;
+  white-space: nowrap;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-name .cp-obs-cmd {
+  background: rgba(0, 0, 0, 0.55);
+  text-shadow: none;
+}
+
+body[data-obs-bg="light"] .cp-obs-name .cp-obs-cmd {
+  filter: brightness(0.85);
+}
+
+/* ── 띠 아래 항목별 정보 · 파이 범례(공용 한 칸) ─────────────────────────────── */
+/* 칸 최소 폭은 창보다 넓어지지 않게 min(…, 100%)(⚠ 좁은 창에서 수치가 카드 밖으로 나갔다) */
+.cp-obs-strip-details {
+  display: grid;
+  flex-basis: 100%;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 100%), 1fr));
+  min-width: 0;
+}
+
+/* 범례 한 칸: 항목 색 테두리 + 그 색의 옅은 빛 번짐으로 항목끼리 나눈다(⚠ 글자만 늘어서 있어 항목이 눈에 잘 안 들어왔다).
+   왼쪽 띠 모양(border-left·막대 그림자)은 쓰지 않는다. */
+.cp-obs-legend-item {
+  background: color-mix(in srgb, var(--poll-color) 7%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--poll-color) 75%, transparent);
+  border-radius: 10px;
+  box-shadow: 0 0 14px color-mix(in srgb, var(--poll-color) 30%, transparent);
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 8px 12px 9px;
+}
+
+body[data-obs-bg="light"] .cp-obs-legend-item {
+  background: color-mix(in srgb, var(--poll-color) 6%, #fff);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--poll-color) 28%, transparent);
+}
+
+/* 크로마키: 반투명 빛 번짐은 초록과 섞여 키에 얼룩지므로 빼고, 불투명에 가까운 바탕 + 선명한 테두리만 */
+body[data-obs-bg="chroma"] .cp-obs-legend-item {
+  background: rgba(0, 0, 0, 0.5);
+  border-color: var(--poll-color);
+  box-shadow: none;
+}
+
+.cp-obs-legend-item.is-lead {
+  border-color: var(--poll-color);
+  box-shadow: 0 0 20px color-mix(in srgb, var(--poll-color) 55%, transparent);
+}
+
+body[data-obs-bg="chroma"] .cp-obs-legend-item.is-lead {
+  box-shadow: none;
+}
+
+.cp-obs-legend-bar {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  height: 5px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+
+.cp-obs-legend-bar > i {
+  background: var(--poll-color);
+  border-radius: 999px;
+  display: block;
+  height: 100%;
+  transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  width: 0;
+}
+
+body[data-obs-bg="light"] .cp-obs-legend-bar {
+  background: #e9ecef;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-legend-bar {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* 칸이 좁으면 수치는 다음 줄로(이름은 중간에서 끊지 않는다 — ⚠ '떡볶\n이'처럼 잘렸다) */
+.cp-obs-legend-head {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: clamp(13px, 3.4vw, 18px);
+  font-weight: 800;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.cp-obs-legend-head .cp-obs-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-obs-legend-head .cp-obs-num {
+  flex: none;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-obs-legend-item .cp-obs-voters {
+  margin-top: 4px;
+}
+
+.cp-obs-legend-item.is-lead .cp-obs-legend-head {
+  color: #ffe066;
+}
+
+body[data-obs-bg="light"] .cp-obs-legend-item.is-lead .cp-obs-legend-head {
+  color: #d9480f;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-card :is(.cp-obs-legend-head, .cp-obs-pie-center, .cp-obs-pie-group-name) {
+  text-shadow:
+    0 2px 0 #000,
+    0 0 6px #000;
+}
+
+/* ── 파이(도넛): 가운데 참여자 수, 옆 범례. 항목이 많으면 도넛을 키우고 범례는 아래로 ─────────── */
+.cp-obs-pie-body {
+  align-items: center;
+  display: grid;
+  gap: 16px 22px;
+  grid-template-columns: minmax(120px, 38%) minmax(0, 1fr);
+}
+
+.cp-obs-pie-body.is-many {
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+}
+
+.cp-obs-pie {
+  aspect-ratio: 1;
+  max-width: 260px;
+  position: relative;
+  width: 100%;
+}
+
+.cp-obs-pie-body.is-many .cp-obs-pie {
+  max-width: 340px;
+  width: min(340px, 70%);
+}
+
+.cp-obs-pie svg {
+  display: block;
+  height: 100%;
+  overflow: visible;
+  transform: rotate(-90deg); /* 12시 방향부터 */
+  width: 100%;
+}
+
+.cp-obs-pie-track,
+.cp-obs-pie-slice {
+  fill: none;
+  stroke-width: 18;
+}
+
+.cp-obs-pie-track {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+
+.cp-obs-pie-slice {
+  stroke: var(--poll-color);
+  stroke-dasharray: 0 100;
+  transition:
+    stroke-dasharray 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1),
+    stroke-width 0.3s ease;
+}
+
+.cp-obs-pie-slice.is-hidden-result {
+  stroke: rgba(255, 255, 255, 0.28);
+}
+
+.cp-obs-pie-slice.is-lead {
+  stroke-width: 23;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-pie-track {
+  stroke: rgba(0, 0, 0, 0.45);
+}
+
+body[data-obs-bg="chroma"] .cp-obs-pie-slice.is-hidden-result {
+  stroke: #6c6f75;
+}
+
+body[data-obs-bg="light"] .cp-obs-pie-track {
+  stroke: #e9ecef;
+}
+
+body[data-obs-bg="light"] .cp-obs-pie-slice.is-hidden-result {
+  stroke: #ced4da;
+}
+
+/* 가운데 글자는 마우스를 받지 않는다(⚠ 도넛 전체를 덮어 조각 호버·말풍선이 안 나왔다) */
+.cp-obs-pie-center {
+  display: grid;
+  inset: 0;
+  pointer-events: none;
+  place-content: center;
+  position: absolute;
+  text-align: center;
+}
+
+/* 가운데: 참여자 수는 크고 노랗게, '명'·'참여'는 그보다 작게(⚠ 예전에는 수도 글자도 너무 작았다) */
+.cp-obs-pie-total {
+  align-items: baseline;
+  display: flex;
+  font-variant-numeric: tabular-nums;
+  gap: 2px;
+  justify-content: center;
+  line-height: 1.1;
+}
+
+.cp-obs-pie-num {
+  color: #ffd43b;
+  font-size: clamp(28px, 8.5vw, 56px);
+  font-weight: 900;
+}
+
+.cp-obs-pie-total small {
+  font-size: clamp(14px, 3.8vw, 22px);
+  font-weight: 800;
+}
+
+.cp-obs-pie-center > span {
+  color: #ced4da;
+  font-size: clamp(13px, 3.4vw, 18px);
+  font-weight: 800;
+}
+
+body[data-obs-bg="light"] .cp-obs-pie-num {
+  color: #e67700;
+}
+
+body[data-obs-bg="light"] .cp-obs-pie-center > span {
+  color: #495057;
+}
+
+.cp-obs-legend {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  width: 100%;
+}
+
+.cp-obs-pie-body.is-many .cp-obs-legend {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+
+/* 조각이 있으면 바탕 고리는 숨겨 조각 사이 틈으로 배경이 보이게(틈에 바탕 고리 색 선이 보였다) */
+.cp-obs-pie svg.has-slices .cp-obs-pie-track {
+  stroke: transparent;
+}
+
+/* 좁은 창: 범례는 도넛 아래 */
+@media (max-width: 420px) {
+  .cp-obs-pie-body {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .cp-obs-pie {
+    width: min(240px, 70%);
+  }
+}
+
+/* 항목별 투표자 '모두'(범례에 투표자가 없어 낮다): 창이 넓으면 도넛을 키우고, 항목이 많아도 범례는 오른쪽 한 줄씩. */
+@media (min-width: 520px) {
+  .cp-obs-pie-body.is-all,
+  .cp-obs-pie-body.is-all.is-many {
+    grid-template-columns: minmax(160px, 44%) minmax(0, 1fr);
+    justify-items: stretch;
+  }
+
+  .cp-obs-pie-body.is-all .cp-obs-pie,
+  .cp-obs-pie-body.is-all.is-many .cp-obs-pie {
+    justify-self: center;
+    max-width: 340px;
+    width: 100%;
+  }
+
+  .cp-obs-pie-body.is-all.is-many .cp-obs-legend {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 항목별 투표자 '모두': 도넛 아래 항목마다 따로 */
+.cp-obs-pie-voters {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+
+/* 항목별 투표자(모두): 항목마다 항목 색 테두리 상자로 나눈다(⚠ 점 표시만으로는 항목끼리 구분이 잘 안 됐다) */
+.cp-obs-pie-group {
+  background: color-mix(in srgb, var(--poll-color) 7%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--poll-color) 65%, transparent);
+  border-radius: 10px;
+  padding: 8px 12px 10px;
+}
+
+body[data-obs-bg="light"] .cp-obs-pie-group {
+  background: color-mix(in srgb, var(--poll-color) 6%, #fff);
+}
+
+body[data-obs-bg="chroma"] .cp-obs-pie-group {
+  background: rgba(0, 0, 0, 0.5);
+  border-color: var(--poll-color);
+}
+
+.cp-obs-pie-group-name {
+  align-items: center;
+  display: flex;
+  font-size: clamp(12px, 3vw, 16px);
+  font-weight: 800;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.cp-obs-pie-group-name i {
+  background: var(--poll-color);
+  border-radius: 50%;
+  flex: none;
+  height: 10px;
+  width: 10px;
+}
+
+/* 파이 조각: 마우스를 올리면 조금 굵게, 마우스 옆에 범례 말풍선 */
+.cp-obs-pie-slice:hover {
+  stroke-width: 22;
+}
+
+.cp-obs-pie-tip {
+  align-items: center;
+  background: rgba(20, 21, 23, 0.94);
+  border-radius: 8px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  color: #fff;
+  display: flex;
+  font-size: 13px;
+  font-weight: 800;
+  gap: 10px;
+  padding: 6px 10px;
+  pointer-events: none;
+  position: fixed;
+  white-space: nowrap;
+  z-index: 90;
+}
+
+.cp-obs-pie-tip[hidden] {
+  display: none;
+}
+
+.cp-obs-pie-tip strong {
+  font-variant-numeric: tabular-nums;
+}
+
+body[data-obs-bg="light"] .cp-obs-pie-tip {
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.16);
+  color: #141517;
+}
+
+/* '항목 추가': 'OBS 창 열기'와 같은 단추 모양, 항목 목록 폭 가득 */
+.cp-add-option {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  justify-content: center;
+  width: 100%;
+}
+
+.cp-add-option:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.cp-add-option:disabled:hover {
+  border-color: var(--popup-border);
+}
+
+/* 항목 지우기: 마우스를 올리면 '창 닫기'처럼 붉게 */
+.cp-option-remove:hover:not(:disabled) {
+  border-color: var(--popup-alert-text);
+  color: var(--popup-alert-text);
+}
+
+/* 증감 묶음(뽑을 인원 등)에 숫자를 바로 적을 때 안쪽 칸 링은 끄고, 묶음 테두리에 링을 그린다(아래 :has) */
+.cp-shell .cp-stepper-value input:focus,
+.cp-shell .cp-stepper-value input:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+
+/* '모집 마감'·'지금 종료': 마우스를 올리면 붉은 바탕에 흰 글자 */
+.cp-button.is-danger:hover:not(:disabled) {
+  background: #e03131;
+  border-color: #e03131;
+  color: #fff;
+}
+
+/* 증감 묶음에 숫자를 바로 적는 중이면 묶음 테두리에 포커스 링(안쪽 칸 링 대신, OBS '직접' 크기 칸과 같이) */
+.cp-stepper:has(input:focus) {
+  border-color: var(--popup-brand);
+  box-shadow: 0 0 0 3px var(--popup-focus-ring);
+  overflow: visible;
+}
+
+/* 크게 본 당첨자 카드: '채팅 기다리는 중'도 크게 */
+.cr-obs-winner.is-focus .cr-obs-wait {
+  font-size: clamp(15px, 4vw, 22px);
+  margin-top: 8px;
+  padding: 4px 14px;
+}
+
+/* 조작 창 결과: 끝나면 가장 많이 받은 항목을 항목 색 테두리로 따로 표시(같으면 모두) */
+#cpBars.is-ended .cp-bar.is-lead {
+  background: color-mix(in srgb, var(--poll-color) 10%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--poll-color) 70%, transparent);
+  border-radius: 10px;
+  margin: -6px -8px;
+  padding: 6px 8px 8px;
+}
+
+#cpBars.is-ended .cp-bar.is-lead .cp-bar-num {
+  color: var(--popup-text);
+  font-weight: 800;
+}
+
+/* ── 숫자 굴리기(OBS): 숫자 자리마다 0~9 띠(::before)를 위아래로 굴린다. 제 글자는 투명하게 자리만 잡는다 ──── */
+.cp-roll {
+  clip-path: inset(0);
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+  text-shadow: none;
+  -webkit-text-fill-color: transparent;
+}
+
+.cp-roll::before {
+  content: "0\A 1\A 2\A 3\A 4\A 5\A 6\A 7\A 8\A 9";
+  left: 0;
+  position: absolute;
+  right: 0;
+  text-align: center;
+  text-shadow: var(--roll-shadow, none);
+  top: 0;
+  transform: translateY(calc(var(--d, 0) * -1lh));
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+  white-space: pre;
+  -webkit-text-fill-color: currentColor;
+}
+
+/* 크로마키: 글자 그림자를 띠에도(바탕 칩이 있는 참여자 수는 그림자 없이) */
+body[data-obs-bg="chroma"] .cp-obs-card .cp-roll {
+  --roll-shadow: 0 2px 0 #000, 0 0 6px #000;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-top .cp-obs-count .cp-roll {
+  --roll-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-roll::before {
+    transition: none;
+  }
+}
+
+/* 한 명씩 확인하며 뽑기: 진행 상태 줄 */
+.cr-seq-status {
+  align-items: center;
+  background: var(--popup-soft-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.cr-seq-text {
+  flex: 1 1 100%;
+}
+
+.cr-seq-text strong {
+  font-weight: 800;
+}
+
+.cr-seq-status .cp-button {
+  padding: 6px 12px;
+}
+
+.cr-seq-note {
+  font-size: 11.5px;
+  margin: 4px 0 0;
+}
+
+.cr-redraw-early {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.cr-redraw-early[hidden] {
+  display: none;
+}
+
+.cr-redraw-early-label {
+  align-items: center;
+  color: var(--popup-muted);
+  display: flex;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 4px;
+}
+
+.cr-redraw-early-count {
+  font-size: 11.5px;
+  margin: 0;
+}
+
+[data-raffle-seq-group] button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+/* ── 지난 투표·추첨(조작 창) ─────────────────────────────────────────── */
+.cp-history-list {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.cp-history-item {
+  align-items: center;
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+}
+
+.cp-history-item.is-shown {
+  border-color: var(--popup-brand);
+  box-shadow: 0 0 0 3px var(--popup-focus-ring);
+}
+
+.cp-history-text {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cp-history-text strong {
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-history-text small {
+  color: var(--popup-muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-history-show {
+  flex: none;
+  font-size: 12px;
+  padding: 6px 10px;
+}
+
+.cp-history-show.is-on {
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+}
+
+/* ── OBS '지난 것 탭' ───────────────────────────────────────────────────── */
+.cp-obs-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+  overflow: hidden;
+}
+
+.cp-obs-tabs[hidden] {
+  display: none;
+}
+
+.cp-obs-tab {
+  align-items: center;
+  background: rgba(20, 21, 23, 0.85);
+  border: 0;
+  border-radius: 999px;
+  color: #ced4da;
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 1 auto;
+  font: inherit;
+  font-size: clamp(11px, 2.8vw, 14px);
+  font-weight: 800;
+  gap: 6px;
+  min-width: 0;
+  padding: 5px 12px;
+}
+
+.cp-obs-tab span {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-obs-tab em {
+  color: #69db7c;
+  font-style: normal;
+  font-size: 0.85em;
+}
+
+.cp-obs-tab[aria-selected="true"] {
+  background: #fff;
+  color: #141517;
+}
+
+.cp-obs-tab[aria-selected="true"] em {
+  color: #2b8a3e;
+}
+
+body[data-obs-bg="light"] .cp-obs-tab {
+  background: #fff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  color: #495057;
+}
+
+body[data-obs-bg="light"] .cp-obs-tab[aria-selected="true"] {
+  background: #141517;
+  color: #fff;
+}
+
+body[data-obs-bg="light"] .cp-obs-tab[aria-selected="true"] em {
+  color: #69db7c;
+}
+
+/* 지난 탭에서 돌아와 다시 붙인 당첨자 카드 묶음은 떠오르는 효과 없이 */
+.cr-obs-pop.no-rise {
+  animation: none;
+}
+
+/* 한 번에 아주 많이 뽑으면(50명 넘게) 당첨자 카드를 촘촘한 이름 칩으로 */
+.cr-obs-winners.is-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+.cr-obs-winners.is-compact .cr-obs-winner {
+  border-width: 1.5px;
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+.cr-obs-winners.is-compact .cr-obs-winner > em,
+.cr-obs-winners.is-compact .cr-obs-close,
+.cr-obs-winners.is-compact .cr-obs-wait {
+  display: none;
+}
+
+.cr-obs-winners.is-compact .cr-obs-winner-name {
+  font-size: clamp(15px, 3.6vw, 22px);
+  padding: 0;
+}
+
+/* 추가 모집 시간 고르기 */
+.cr-reopen-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 6px 8px;
+}
+
+.cr-reopen-row > span {
+  color: var(--popup-muted);
+  font-weight: 700;
+}
+
+/* 추첨 OBS 참여 방법: 칠 명령어(또는 '아무 채팅이나')를 노란 칩으로 강조 */
+.cp-obs-how .cr-obs-cmd {
+  background: rgba(255, 212, 59, 0.16);
+  border: 1.5px solid rgba(255, 212, 59, 0.75);
+  border-radius: 999px;
+  color: #ffd43b;
+  font-weight: 900;
+  margin: 0 2px;
+  padding: 1px 10px;
+}
+
+body[data-obs-bg="light"] .cp-obs-how .cr-obs-cmd {
+  background: #fff4e6;
+  border-color: #f59f00;
+  color: #d9480f;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-how .cr-obs-cmd {
+  background: rgba(0, 0, 0, 0.6);
+  border-color: #ffd43b;
+  text-shadow: none;
+}
+
+.cp-obs-how [hidden] {
+  display: none;
+}
+
+/* ── 슬롯 연출: 당첨자 카드와 같은 자리(화면 앞 가운데, 어두운 막 위) ─────────────── */
+.cr-obs-slot-pop {
+  align-items: center;
+  animation: cr-rise 0.35s ease-out;
+  background: rgba(0, 0, 0, 0.55);
+  box-sizing: border-box;
+  display: flex;
+  inset: 0;
+  justify-content: center;
+  padding: 24px;
+  position: fixed;
+  z-index: 72;
+}
+
+.cr-obs-slot-pop[hidden] {
+  display: none;
+}
+
+body[data-obs-bg="light"] .cr-obs-slot-pop {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+/* 크로마키: 반투명 막은 초록이 비쳐 키에 지워진다 → 막 없이 불투명한 상자만 */
+body[data-obs-bg="chroma"] .cr-obs-slot-pop {
+  background: transparent;
+}
+
+.cr-obs-slot-card {
+  background: #2b2410;
+  border: 2px solid rgba(250, 176, 5, 0.65);
+  border-radius: 18px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  box-sizing: border-box;
+  padding: 14px 22px 18px;
+  text-align: center;
+  width: min(560px, 100%);
+}
+
+.cr-obs-slot-card > em {
+  color: #ffd43b;
+  display: block;
+  font-size: clamp(13px, 3.4vw, 17px);
+  font-style: normal;
+  font-weight: 900;
+  margin-bottom: 4px;
+}
+
+body[data-obs-bg="light"] .cr-obs-slot-card {
+  background: #fff8e1;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.18);
+  color: #111;
+}
+
+body[data-obs-bg="light"] .cr-obs-slot-card > em {
+  color: #e67700;
+}
+
+body[data-obs-bg="chroma"] .cr-obs-slot-card {
+  background: #1d1a10;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cr-obs-slot-pop {
+    animation: none;
+  }
+}
+
+/* ── 추첨 OBS 참여 방법 줄: '·'·괄호 대신 칩으로 나눈다 ───────────────────── */
+body[data-obs-layout="raffle"] .cp-obs-how {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.cr-obs-chips {
+  display: contents;
+}
+
+/* 투표 방법 줄 끝의 조건 칩(익명 투표) */
+.cp-obs-how-chip {
+  display: inline-block;
+  font-size: 0.85em;
+  margin-left: 8px;
+  vertical-align: 0.05em;
+}
+
+.cr-obs-chip {
+  background: rgba(255, 255, 255, 0.1);
+  border: 1.5px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  font-weight: 800;
+  padding: 1px 10px;
+  white-space: nowrap;
+}
+
+/* 조건(구독자만·이전 추첨 당첨자 제외): 하늘색 테두리 */
+.cr-obs-chip.is-note {
+  border-color: rgba(116, 192, 252, 0.8);
+  color: #a5d8ff;
+}
+
+/* 추첨 대상 수: 가장 굵게 */
+.cr-obs-chip.is-target {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #fff;
+  font-weight: 900;
+}
+
+/* 당첨·다시 뽑기로 제외 등: 옅게 */
+.cr-obs-chip.is-drawn {
+  color: #ced4da;
+  font-weight: 700;
+}
+
+body[data-obs-bg="light"] .cr-obs-chip {
+  background: #f1f3f5;
+  border-color: #dee2e6;
+}
+
+body[data-obs-bg="light"] .cr-obs-chip.is-note {
+  border-color: #74c0fc;
+  color: #1971c2;
+}
+
+body[data-obs-bg="light"] .cr-obs-chip.is-target {
+  background: #e9ecef;
+  border-color: #adb5bd;
+  color: #141517;
+}
+
+body[data-obs-bg="light"] .cr-obs-chip.is-drawn {
+  color: #495057;
+}
+
+/* 크로마키: 반투명 바탕은 초록이 비쳐 키에 지워진다 → 어두운 바탕 */
+body[data-obs-bg="chroma"] .cr-obs-chip {
+  background: rgba(0, 0, 0, 0.6);
+  text-shadow: none;
+}
+
+/* ── 직접 마감 추첨의 '모집 중': 깜빡이는 점과 테두리로 강조 ──────────────────── */
+.cp-obs-time[data-tone="free"] {
+  align-items: center;
+  background: rgba(105, 219, 124, 0.16);
+  border: 2px solid #69db7c;
+  border-radius: 999px;
+  color: #69db7c;
+  display: inline-flex;
+  gap: 7px;
+  padding: 2px 14px 2px 11px;
+}
+
+.cp-obs-time[data-tone="free"]::before {
+  animation: cr-live-dot 1.4s ease-in-out infinite;
+  background: currentColor;
+  border-radius: 50%;
+  content: "";
+  height: 0.5em;
+  width: 0.5em;
+}
+
+@keyframes cr-live-dot {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+
+body[data-obs-bg="light"] .cp-obs-time[data-tone="free"] {
+  background: #ebfbee;
+  border-color: #2b8a3e;
+  color: #2b8a3e;
+}
+
+/* 크로마키에서는 초록이 키에 지워진다 → 하늘색 */
+body[data-obs-bg="chroma"] .cp-obs-time[data-tone="free"] {
+  background: rgba(0, 0, 0, 0.6);
+  border-color: #74c0fc;
+  color: #74c0fc;
+  text-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-obs-time[data-tone="free"]::before {
+    animation: none;
+  }
+}
+
+/* 투표·추첨 OBS: 아래 방법 줄이 제목 줄('모집 중' 칩)과 붙지 않게 */
+.cp-obs-top {
+  margin-bottom: 8px;
+}
+
+body[data-obs-layout="raffle"] .cp-obs-top {
+  align-items: center;
+}
+
+/* 띠 칸: 마우스를 올리면 범례 말풍선 */
+.cp-obs-seg:not(.is-empty) {
+  cursor: default;
+}
+
+@media (min-width: 1180px) {
+  /* 추첨 결과 세 열: 당첨자가 아직 없으면 가운데 열에 참여자 목록(뽑으면 결과 아래로 돌아간다) */
+  .cp-columns.is-result:has(#crWinnersSection[hidden]) #crEntrantsSection {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+
+  .cp-columns.is-result:has(#crWinnersSection[hidden]) #cpHistorySection {
+    grid-row: 2;
+  }
+}
+
+/* 이전 추첨 당첨자 기억 지우기 */
+/* '모집 마감'과 같은 붉은 테두리 단추 */
+.cr-prev-clear {
+  font-size: 12px;
+  justify-self: start;
+  margin-top: 6px;
+  padding: 6px 12px;
+}
+
+.cr-prev-clear[data-armed] {
+  color: var(--popup-alert-text);
+}
+
+/* ── 접기 묶음: 자세한 설정·추첨 옵션·보기 설정·OBS 모양 설정 ─────────────────── */
+.cp-fold {
+  display: grid;
+  gap: 10px;
+}
+
+.cp-fold-toggle {
+  align-items: center;
+  background: var(--popup-soft-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  color: var(--popup-text);
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  gap: 6px 8px;
+  padding: 8px 10px;
+  text-align: left;
+  width: 100%;
+}
+
+.cp-fold-toggle::before {
+  background: currentColor;
+  content: "";
+  flex: none;
+  height: 14px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+  transition: transform 0.15s ease;
+  width: 14px;
+}
+
+.cp-fold.is-open > .cp-fold-toggle::before {
+  transform: rotate(90deg);
+}
+
+.cp-fold-toggle:hover {
+  border-color: var(--popup-brand);
+}
+
+.cp-fold-summary {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+/* 펼치면 요약은 숨긴다(아래에 칸이 다 보인다) */
+.cp-fold.is-open .cp-fold-summary {
+  display: none;
+}
+
+.cp-fold-chip {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 999px;
+  color: var(--popup-muted);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 8px;
+}
+
+.cp-fold-body {
+  display: grid;
+  gap: 14px;
+}
+
+.cp-fold-body[hidden] {
+  display: none;
+}
+
+/* '보기 설정' 묶음은 상자 제목처럼 */
+.cp-fold.is-section > .cp-fold-toggle {
+  background: transparent;
+  border: 0;
+  font-size: 13px;
+  padding: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-fold-toggle::before {
+    transition: none;
+  }
+}
+
+/* ── 머리줄 '결과 가리기'(투표 탭) ──────────────────────────────────────── */
+.cp-header-hide {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 6px;
+}
+
+.cp-header-hide > span {
+  align-items: center;
+  color: var(--popup-muted);
+  display: inline-flex;
+  font-weight: 700;
+  gap: 4px;
+}
+
+.cp-header-hide .cp-chips button {
+  font-size: 11.5px;
+  padding: 4px 9px;
+}
+
+/* ── 조작 창 '모집 중'(직접 마감·제한 없음): 깜빡이는 점과 초록 테두리 칩 ───────────── */
+.cp-time[data-tone="free"] {
+  align-items: center;
+  background: rgb(12 164 77 / 10%);
+  border: 2px solid #0ca44d;
+  border-radius: 999px;
+  color: #0ca44d;
+  display: inline-flex;
+  font-size: 0.8em;
+  gap: 6px;
+  padding: 2px 12px 2px 9px;
+}
+
+.cp-time[data-tone="free"]::before {
+  animation: cr-live-dot 1.4s ease-in-out infinite;
+  background: currentColor;
+  border-radius: 50%;
+  content: "";
+  height: 0.5em;
+  width: 0.5em;
+}
+
+:root[data-theme="dark"] .cp-time[data-tone="free"] {
+  background: rgb(56 217 122 / 12%);
+  border-color: #38d97a;
+  color: #38d97a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-time[data-tone="free"]::before {
+    animation: none;
+  }
+}
+
+/* ── 단계식 만들기(한 화면에 한 가지 질문, 답한 것은 아래 요약 줄 — 새 질문이 위) ────────── */
+.cp-steps {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+}
+
+.cp-step[hidden],
+.cp-step-body[hidden],
+.cp-step-sum[hidden] {
+  display: none;
+}
+
+.cp-step-body {
+  animation: cp-step-in 0.22s ease-out;
+  display: grid;
+  gap: 12px;
+  padding-bottom: 6px;
+}
+
+@keyframes cp-step-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+.cp-step-q {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  margin: 4px 0 0;
+}
+
+.cp-shell .cp-step-input {
+  border-radius: 12px;
+  font-size: 16px;
+  height: 46px;
+  padding: 0 14px;
+}
+
+.cp-step-hint {
+  color: var(--popup-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+}
+
+.cp-step-error {
+  color: var(--popup-alert-text);
+  font-size: 12.5px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.cp-step-error[hidden] {
+  display: none;
+}
+
+.cp-step-actions .cp-step-next {
+  font-size: 14px;
+  padding: 12px;
+  width: 100%;
+}
+
+/* 답한 질문: 누르면 다시 고치는 요약 줄 */
+.cp-step-sum {
+  align-items: center;
+  background: var(--popup-soft-bg);
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--popup-text);
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  gap: 10px;
+  padding: 10px 14px;
+  text-align: left;
+  width: 100%;
+}
+
+.cp-step-sum:hover {
+  border-color: var(--popup-brand);
+}
+
+.cp-step-sum-label {
+  color: var(--popup-muted);
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  min-width: 64px;
+}
+
+.cp-step-sum-value {
+  flex: 1;
+  font-size: 13.5px;
+  font-weight: 800;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-step-sum-edit {
+  color: var(--popup-brand-strong);
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+/* 마지막 질문: '시작'(주)과 '옵션 더 정하기'(보조)만 크게 */
+.cp-finish-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.cp-finish-actions .cp-button {
+  font-size: 15px;
+  padding: 13px;
+  width: 100%;
+}
+
+.cp-step-actions {
+  display: grid;
+  gap: 4px;
+}
+
+.cp-step-skip {
+  justify-self: center;
+}
+
+/* ── 만들기 화면: 만들기만 가운데(머리줄 결과 가리기·보기 설정·OBS 결과 창·지난 기록은 숨김) ── */
+.cp-shell.is-create .cp-header-hide,
+.cp-shell.is-create .cp-columns > .cp-col:last-child,
+.cp-shell.is-create #cpHistorySection {
+  display: none;
+}
+
+.cp-shell.is-create .cp-columns {
+  grid-template-columns: minmax(0, 580px);
+  justify-content: center;
+  margin-top: clamp(0px, 3vh, 28px);
+}
+
+.cp-shell.is-create .cp-wizard {
+  padding: 20px 22px;
+}
+
+/* ── 고르는 질문: 큰 선택 버튼(제목 + 설명, 오른쪽 둥근 체크) ───────────────── */
+.cp-choices {
+  display: grid;
+  gap: 8px;
+}
+
+.cp-choices button {
+  align-items: center;
+  background: var(--popup-control-bg);
+  border: 1.5px solid var(--popup-border);
+  border-radius: 14px;
+  color: var(--popup-text);
+  column-gap: 12px;
+  cursor: pointer;
+  display: grid;
+  font: inherit;
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 12px 16px;
+  row-gap: 2px;
+  text-align: left;
+  transition: border-color 0.15s, background-color 0.15s, transform 0.1s;
+}
+
+.cp-choices button b {
+  font-size: 15px;
+  font-weight: 800;
+  grid-column: 1;
+}
+
+.cp-choices button small {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-weight: 600;
+  grid-column: 1;
+  line-height: 1.45;
+}
+
+.cp-choices button::after {
+  background: center / 14px no-repeat;
+  border: 1.5px solid var(--popup-border);
+  border-radius: 50%;
+  box-sizing: border-box;
+  content: "";
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  height: 22px;
+  width: 22px;
+}
+
+.cp-choices button:hover:not(:disabled) {
+  border-color: var(--popup-brand);
+}
+
+.cp-choices button:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.cp-choices button[aria-pressed="true"] {
+  background: var(--popup-help-bg);
+  border-color: var(--popup-brand);
+}
+
+.cp-choices button[aria-pressed="true"]::after {
+  background-color: var(--popup-brand);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+  border-color: var(--popup-brand);
+}
+
+.cp-choices button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.cp-choices button:focus-visible {
+  outline: 2px solid var(--popup-focus-ring);
+  outline-offset: 2px;
+}
+
+/* 단계 안 칩은 조금 크게(시간·다시 뽑기·추첨 대상) */
+.cp-wizard .cp-step-body > .cp-chips button,
+.cp-wizard .cr-filters .cp-chips button {
+  font-size: 13.5px;
+  padding: 9px 16px;
+}
+
+/* 단계 안 뽑을 인원 묶음도 크게 */
+.cp-wizard .cp-step-stepper {
+  border-radius: 12px;
+  height: 46px;
+}
+
+.cp-wizard .cp-step-stepper > button {
+  min-width: 46px;
+}
+
+.cp-shell .cp-wizard .cp-step-stepper input[type="number"] {
+  font-size: 18px;
+  width: 64px;
+}
+
+.cp-wizard .cp-step-stepper .cp-stepper-value span {
+  font-size: 14px;
+}
+
+.cp-step-q .cp-info {
+  vertical-align: middle;
+}
+
+/* ── '직접' 시간 조절판: 단계 안에서는 가운데에 크게 ──────────────────────── */
+.cp-wizard .cp-clock {
+  border-radius: 16px;
+  gap: 8px;
+  justify-self: center;
+  padding: 12px 22px 8px;
+}
+
+.cp-wizard .cp-clock-col {
+  width: 66px;
+}
+
+.cp-wizard .cp-clock-col output {
+  font-size: 30px;
+  min-width: 52px;
+}
+
+.cp-shell .cp-wizard .cp-clock-input {
+  font-size: 30px;
+  width: 56px;
+}
+
+.cp-wizard .cp-clock-sep {
+  font-size: 26px;
+  padding-bottom: 16px;
+}
+
+.cp-wizard .cp-clock-col small {
+  font-size: 11px;
+}
+
+.cp-wizard .cp-clock-col button {
+  height: 26px;
+  width: 54px;
+}
+
+/* 조절판 안내(숫자 말풍선 대신): 눌러서 바로 적기 · 휠로 조절 */
+.cp-clock-guide {
+  color: var(--popup-muted);
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  font-weight: 600;
+  gap: 2px 12px;
+  justify-content: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cp-clock-guide li {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.cp-clock-guide svg {
+  color: var(--popup-brand-strong);
+  flex: none;
+}
+
+/* '직접'을 고른 순간 분·초 숫자를 휠처럼 굴린다(자리마다 조금씩 늦게 멈춤) */
+.cp-clock-roll::before {
+  transition-delay: var(--roll-delay, 0ms);
+  transition-duration: 1s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-step-body {
+    animation: none;
+  }
+}
+
+/* ── 만들기 첫 질문: 새로 만들기 | 만들던 것 이어서 | 지난 설정 ─────────────── */
+.cp-load-sub {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-weight: 700;
+  margin: 6px 2px 0;
+}
+
+.cp-load-list button small {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* ── OBS 그래프 모양 미리보기(예시 값, 고르거나 마우스를 올리면 다시 채워진다) ── */
+.cp-layout-preview {
+  display: grid;
+  justify-items: center;
+}
+
+/* 리모컨 테마(밝게·어둡게)를 따른다. */
+.cp-lp-card {
+  background: var(--popup-thumb-bg);
+  border: 1px solid var(--popup-border-soft);
+  border-radius: 14px;
+  box-sizing: border-box;
+  color: var(--popup-text);
+  display: grid;
+  gap: 8px;
+  grid-template-rows: auto 1fr;
+  min-height: 150px;
+  padding: 12px 16px 14px;
+  width: min(100%, 340px);
+}
+
+.cp-lp-title {
+  font-size: 13px;
+  font-weight: 800;
+  margin: 0;
+}
+
+.cp-lp-title small {
+  color: var(--popup-muted);
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.cp-lp-bars,
+.cp-lp-strip,
+.cp-lp-pie {
+  display: none;
+}
+
+.cp-layout-preview[data-layout-preview="bars"] .cp-lp-bars,
+.cp-layout-preview[data-layout-preview="strip"] .cp-lp-strip {
+  align-content: center;
+  display: grid;
+  gap: 7px;
+}
+
+.cp-layout-preview[data-layout-preview="strip"] .cp-lp-strip {
+  gap: 12px;
+}
+
+.cp-layout-preview[data-layout-preview="pie"] .cp-lp-pie {
+  align-items: center;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: auto minmax(0, 1fr);
+  justify-content: center;
+}
+
+.cp-lp-row {
+  column-gap: 8px;
+  display: grid;
+  font-size: 12px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  row-gap: 3px;
+}
+
+.cp-lp-row span {
+  font-weight: 700;
+}
+
+.cp-lp-row em,
+.cp-lp-legend em {
+  color: var(--popup-muted);
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.cp-lp-row i {
+  background: var(--popup-soft-bg);
+  border-radius: 99px;
+  display: block;
+  grid-column: 1 / -1;
+  height: 8px;
+  overflow: hidden;
+}
+
+.cp-lp-row i b {
+  background: var(--c);
+  border-radius: inherit;
+  display: block;
+  height: 100%;
+  width: calc(var(--v) * 1%);
+}
+
+.cp-lp-strip-bar {
+  background: var(--popup-soft-bg);
+  border-radius: 99px;
+  display: flex;
+  gap: 2px;
+  height: 22px;
+  overflow: hidden;
+}
+
+.cp-lp-strip-bar b {
+  background: var(--c);
+  display: block;
+  width: calc(var(--v) * 1%);
+}
+
+.cp-lp-legend {
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12px;
+  gap: 4px 12px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cp-lp-pie .cp-lp-legend {
+  display: grid;
+  gap: 5px;
+}
+
+.cp-lp-legend li {
+  align-items: center;
+  display: inline-flex;
+  font-weight: 700;
+  gap: 5px;
+}
+
+.cp-lp-legend li i {
+  background: var(--c);
+  border-radius: 50%;
+  display: inline-block;
+  height: 8px;
+  width: 8px;
+}
+
+.cp-lp-pie svg {
+  display: block;
+  transform: rotate(-90deg);
+}
+
+.cp-lp-track,
+.cp-lp-arc {
+  fill: none;
+  stroke-width: 6;
+}
+
+.cp-lp-track {
+  stroke: var(--popup-soft-bg);
+}
+
+.cp-lp-arc {
+  stroke: var(--c);
+  stroke-dasharray: var(--v) calc(100 - var(--v));
+  stroke-dashoffset: calc(var(--o) * -1);
+}
+
+/* 채워지는 움직임: 막대는 차례로 늘고, 띠는 왼쪽부터 이어 붙고, 도넛은 조각마다 돌아 그린다. 숫자는 뒤따라 나타난다. */
+.cp-layout-preview.is-play .cp-lp-row i b {
+  animation: cp-lp-grow 0.9s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: calc(var(--i) * 140ms);
+}
+
+.cp-layout-preview.is-play .cp-lp-strip-bar b {
+  animation: cp-lp-grow 0.45s linear both;
+}
+
+/* 조각 길이에 비례한 시간으로 이어 붙여, 띠 전체가 한 번에 왼쪽에서 오른쪽으로 차오르는 것처럼 보인다. */
+.cp-layout-preview.is-play .cp-lp-strip-bar b:nth-child(1) {
+  animation-delay: 0s;
+  animation-duration: 0.43s;
+}
+
+.cp-layout-preview.is-play .cp-lp-strip-bar b:nth-child(2) {
+  animation-delay: 0.43s;
+  animation-duration: 0.29s;
+}
+
+.cp-layout-preview.is-play .cp-lp-strip-bar b:nth-child(3) {
+  animation-delay: 0.72s;
+  animation-duration: 0.18s;
+}
+
+.cp-layout-preview.is-play .cp-lp-arc {
+  animation: cp-lp-arc 0.5s ease-out both;
+  animation-delay: calc(var(--o) * 9ms);
+}
+
+.cp-layout-preview.is-play .cp-lp-row em,
+.cp-layout-preview.is-play .cp-lp-legend li {
+  animation: cp-lp-fade 0.35s ease-out both;
+  animation-delay: calc(0.45s + var(--i) * 140ms);
+}
+
+@keyframes cp-lp-grow {
+  from {
+    width: 0;
+  }
+}
+
+@keyframes cp-lp-arc {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+
+@keyframes cp-lp-fade {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-layout-preview.is-play * {
+    animation: none !important;
+  }
+}
+
+/* ── 리모컨 머리줄: 창을 좁혀도 줄이 바뀌지 않게(창 너비는 JS 가 CONTROL_MIN_WIDTH 아래로 못 줄이게 한다) ── */
+.cp-header > *,
+.cp-header-hide > span,
+.cp-header-side > * {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.cp-header-hide {
+  flex-wrap: nowrap;
+}
+
+/* ── 추첨 대상 예시: '추첨 대상' | '빠짐' 두 칸, 칩을 켜고 끄면 사람이 옮겨 간다 ───────── */
+.cr-filter-preview {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+}
+
+.cr-fp-box {
+  align-content: start;
+  border: 1.5px solid var(--popup-border);
+  border-radius: 12px;
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.cr-fp-box.is-in {
+  background: var(--popup-help-bg);
+  border-color: rgb(0 199 60 / 45%);
+}
+
+.cr-fp-box.is-out {
+  background: var(--popup-soft-bg);
+  border-style: dashed;
+}
+
+.cr-fp-head {
+  font-size: 12px;
+  font-weight: 700;
+  margin: 0;
+}
+
+.cr-fp-head b {
+  font-variant-numeric: tabular-nums;
+}
+
+.cr-fp-head small {
+  color: var(--popup-muted);
+  font-size: 11px;
+  font-weight: 600;
+  margin-left: 2px;
+}
+
+.cr-fp-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.cr-fp-people:empty::after {
+  align-self: center;
+  color: var(--popup-muted);
+  content: "없음";
+  font-size: 12px;
+}
+
+.cr-fp-person {
+  align-items: center;
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 99px;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px 0 6px;
+  position: relative;
+  white-space: nowrap;
+}
+
+.cr-fp-person[data-fp-badge="none"] {
+  padding-left: 10px;
+}
+
+.cr-fp-badge {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  height: 16px;
+  justify-content: center;
+  width: 16px;
+}
+
+.cr-fp-badge img {
+  display: block;
+  height: 16px;
+  width: 16px;
+}
+
+.cr-fp-badge svg {
+  color: var(--popup-muted);
+  height: 14px;
+  width: 14px;
+}
+
+.cr-fp-person[data-fp-badge="won"] .cr-fp-badge svg,
+.cr-fp-person[data-fp-badge="previous"] .cr-fp-badge svg {
+  color: #e0a100;
+}
+
+.is-out .cr-fp-person {
+  color: var(--popup-muted);
+}
+
+.is-out .cr-fp-person > span {
+  text-decoration: line-through;
+}
+
+.is-out .cr-fp-badge {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+
+@media (max-width: 520px) {
+  .cr-filter-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* ── 만들기 위쪽 이동 줄: 이전 질문 | 처음으로(· 불러오기) ─────────────────── */
+.cp-wizard-nav {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  margin: -6px 0 2px;
+}
+
+.cp-wizard-nav[hidden] {
+  display: none;
+}
+
+.cp-wizard-nav .cp-text-button {
+  align-items: center;
+  border-radius: 8px;
+  color: var(--popup-muted);
+  display: inline-flex;
+  font-size: 12.5px;
+  font-weight: 700;
+  gap: 4px;
+  padding: 5px 8px;
+}
+
+.cp-wizard-nav .cp-text-button:hover {
+  background: var(--popup-soft-bg);
+  color: var(--popup-text);
+}
+
+/* ── 지난 설정 줄: 오른쪽 체크 왼쪽에 지우기(두 번 눌러 지움) ───────────────── */
+.cp-load-row {
+  position: relative;
+}
+
+/* 체크 동그라미는 다른 고르기 줄처럼 오른쪽 끝, 지우기는 그 왼쪽(글자와 동그라미 사이를 비워 둔다).
+   ⚠ 예전에는 오른쪽 여백을 넓혀 동그라미가 지우기 왼쪽으로 밀렸고, '지우기' 확인이 동그라미와 겹쳤다. */
+.cp-load-row .cp-load-recent {
+  column-gap: 82px;
+  width: 100%;
+}
+
+/* ⚠ '.cp-choices button'(고르기 카드: 테두리·격자·오른쪽 동그라미 ::after)이 이 버튼에도 붙어 알약 안에 동그라미가
+   겹쳐 보였다 → 같은 묶음 선택자로 이기고 ::after 를 끈다. */
+.cp-choices .cp-choices .cp-load-del {
+  align-items: center;
+  column-gap: 0;
+  grid-template-columns: none;
+  row-gap: 0;
+  text-align: center;
+  transition: background-color 0.15s, color 0.15s;
+}
+
+.cp-choices .cp-load-del::after {
+  content: none;
+}
+
+.cp-choices .cp-load-del:active:not(:disabled) {
+  transform: translateY(-50%) scale(0.95);
+}
+
+.cp-choices .cp-load-del {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 3px;
+  height: 30px;
+  justify-content: center;
+  min-width: 30px;
+  padding: 0 6px;
+  position: absolute;
+  right: 48px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.cp-choices .cp-load-del:hover:not(:disabled),
+.cp-choices .cp-load-del:focus-visible {
+  background: var(--popup-alert-bg);
+  border-color: transparent;
+  color: var(--popup-alert-text);
+}
+
+.cp-choices .cp-load-del-text {
+  display: none;
+}
+
+.cp-choices .cp-load-del.is-confirm,
+.cp-choices .cp-load-del.is-confirm:hover:not(:disabled) {
+  background: var(--popup-alert-bg);
+  border-color: var(--popup-alert-text);
+  color: var(--popup-alert-text);
+}
+
+.cp-choices .cp-load-del.is-confirm svg {
+  display: none;
+}
+
+.cp-choices .cp-load-del.is-confirm .cp-load-del-text {
+  display: inline;
+}
+
+/* ── OBS 남은 시간 진행 바(투표): 제목 줄 아래 카드 폭 전체, 끝은 물결, 그 위를 동물이 달린다 ─────── */
+.cp-obs-progress {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  height: clamp(10px, 2.4vw, 14px);
+  margin: clamp(28px, 7.5vw, 38px) 0 8px;
+  position: relative;
+}
+
+.cp-obs-progress[hidden] {
+  display: none;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-progress {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+body[data-obs-bg="light"] .cp-obs-progress {
+  background: #e9ecef;
+}
+
+.cp-obs-progress-fill {
+  --pb-color: #51cf66;
+  --run-speed: 0.11s;
+  /* 칠한 끝 4px 는 비우고 물결 조각(::after)이 그 자리를 채운다(띠 차트 경계와 같은 방법) */
+  background: linear-gradient(to right, var(--pb-color) calc(100% - 4px), transparent calc(100% - 4px));
+  border-radius: 999px 0 0 999px;
+  height: 100%;
+  min-width: 6px;
+  position: relative;
+  transition:
+    width 1s linear,
+    --pb-color 0.6s;
+  width: 0;
+}
+
+.cp-obs-progress-fill[data-tone="warn"] {
+  --pb-color: #ffa94d;
+  --run-speed: 0.08s;
+}
+
+.cp-obs-progress-fill[data-tone="danger"] {
+  --pb-color: #ff6b6b;
+  --run-speed: 0.055s;
+}
+
+body[data-obs-bg="light"] .cp-obs-progress-fill {
+  --pb-color: #2f9e44;
+}
+
+body[data-obs-bg="light"] .cp-obs-progress-fill[data-tone="warn"] {
+  --pb-color: #e8590c;
+}
+
+body[data-obs-bg="light"] .cp-obs-progress-fill[data-tone="danger"] {
+  --pb-color: #e03131;
+}
+
+.cp-obs-progress-fill::after {
+  animation: cp-obs-wave-progress 1s linear infinite;
+  background: var(--pb-color);
+  bottom: 0;
+  content: "";
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24' viewBox='0 0 16 24' preserveAspectRatio='none'%3E%3Cpath d='M0 0H8C10.2 2 12 4 12 6C12 8 10.2 10 8 12C5.8 14 4 16 4 18C4 20 5.8 22 8 24H0Z'/%3E%3C/svg%3E") 0 0 / 12px 100% repeat-y;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='24' viewBox='0 0 16 24' preserveAspectRatio='none'%3E%3Cpath d='M0 0H8C10.2 2 12 4 12 6C12 8 10.2 10 8 12C5.8 14 4 16 4 18C4 20 5.8 22 8 24H0Z'/%3E%3C/svg%3E") 0 0 / 12px 100% repeat-y;
+  position: absolute;
+  right: -6px;
+  top: 0;
+  width: 12px;
+}
+
+@keyframes cp-obs-wave-progress {
+  to {
+    -webkit-mask-position: 0 100%;
+    mask-position: 0 100%;
+  }
+}
+
+/* 달리는 동물: RunCat 처럼 실루엣 4장을 차례로(한 장 = --run-speed). 발은 물결 끝 위에 붙인다.
+   색은 카드 글자색(어두운·크로마키 = 흰색, 밝은 카드 = 진한 회색). */
+.cp-obs-runner {
+  bottom: calc(100% - 2px);
+  color: #fff;
+  height: clamp(22px, 5.6vw, 29px);
+  pointer-events: none;
+  position: absolute;
+  right: -18px;
+  width: clamp(36px, 9.3vw, 48px);
+}
+
+body[data-obs-bg="light"] .cp-obs-runner {
+  color: #212529;
+}
+
+.cp-obs-runner[hidden] {
+  display: none;
+}
+
+.cp-obs-runner svg {
+  display: block;
+  fill: currentColor;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 45%));
+  height: 100%;
+  overflow: visible;
+  width: 100%;
+}
+
+body[data-obs-bg="light"] .cp-obs-runner svg {
+  filter: none;
+}
+
+.cp-run-tail,
+.cp-run-leg {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+}
+
+.cp-run-tail {
+  stroke-width: 2.2;
+}
+
+.cp-run-leg {
+  stroke-width: 2.6;
+}
+
+.cp-run-f {
+  animation: cp-run-frame calc(var(--run-speed) * 4) step-end infinite;
+  visibility: hidden;
+}
+
+.cp-run-f:nth-child(2) {
+  animation-delay: calc(var(--run-speed) * -3);
+}
+
+.cp-run-f:nth-child(3) {
+  animation-delay: calc(var(--run-speed) * -2);
+}
+
+.cp-run-f:nth-child(4) {
+  animation-delay: calc(var(--run-speed) * -1);
+}
+
+@keyframes cp-run-frame {
+  0% {
+    visibility: visible;
+  }
+
+  25%,
+  100% {
+    visibility: hidden;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-obs-progress-fill,
+  .cp-obs-progress-fill::after,
+  .cp-obs-runner svg,
+  .cp-obs-runner svg * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .cp-run-f:first-child {
+    visibility: visible;
+  }
+}
+
+/* 진행 바 색 단계가 부드럽게 바뀌게(사용자 속성을 색으로 등록해야 옮겨 간다) */
+@property --pb-color {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: #51cf66;
+}
+
+/* ── 룰렛(마감한 투표): 표 수 비례 돌림판, 12시 바늘, 멈추면 결과 ───────────────────── */
+.cp-roulette {
+  display: grid;
+  gap: 12px;
+  justify-items: center;
+}
+
+/* 무대는 판보다 10% 높다(위로 나오는 받침·바늘 자리). 판(dial)은 정사각형으로 아래에 붙는다. */
+.cp-roulette-stage {
+  aspect-ratio: 1 / 1.1;
+  container-type: inline-size;
+  /* 도는 판(.cp-roulette-spinner)은 네모 상자라 45°쯤 돌면 모서리가 √2 배로 튀어나와, 리모컨에 좌우 스크롤이
+     생겼다 사라지고 세로 스크롤 길이도 늘었다 줄었다. 무대 밖은 잘라 낸다(전구 빛 번짐만 남게 조금 여유). */
+  overflow: clip;
+  overflow-clip-margin: 10px;
+  position: relative;
+  width: 100%;
+}
+
+.cp-roulette-dial {
+  aspect-ratio: 1;
+  bottom: 0;
+  left: 0;
+  position: absolute;
+  right: 0;
+}
+
+/* 테마: 기본은 밝은 모양(밝은 테마 리모컨·OBS 밝은 카드), 어두운 테마 리모컨·OBS 어두운 카드·크로마키는 어두운 모양.
+   칸·목록 색은 JS 가 둘 다(--c-light·--c-dark) 넣어 두고 여기서 고른다. */
+.cp-roulette {
+  --rl-rim: #ffffff;
+  --rl-rim-line: #dde1e6;
+  --rl-bulb: #ffc233;
+  --rl-bulb-line: #e0a000;
+  --rl-pin: #343a40;
+  --rl-pin-line: #343a40;
+  --rl-pin-dot: #ffffff;
+  --rl-label: #1f2328;
+  --rl-label-line: rgb(255 255 255 / 40%);
+  --rl-shadow: rgb(0 0 0 / 16%);
+  --rl-dim: saturate(0.3) brightness(1.06) opacity(0.75);
+  --pick: var(--pick-light, #00d26a);
+}
+
+:root[data-theme="dark"] .cp-roulette,
+body.cp-obs-body:not([data-obs-bg="light"]) .cp-roulette {
+  --rl-rim: #262626;
+  --rl-rim-line: #262626;
+  /* 전구: 흰 바늘과 구분되게 따뜻한 노란 불빛(은은하게 번짐) */
+  --rl-bulb: #ffd43b;
+  --rl-bulb-line: #fab005;
+  --rl-bulb-glow: drop-shadow(0 0 1.2px rgb(255 212 59 / 85%));
+  --rl-pin: #ffffff;
+  --rl-pin-line: #d9d9d9;
+  --rl-pin-dot: #262626;
+  --rl-label: #ffffff;
+  --rl-label-line: rgb(0 0 0 / 22%);
+  --rl-shadow: rgb(0 0 0 / 35%);
+  --rl-dim: saturate(0.4) brightness(0.62);
+  --pick: var(--pick-dark, #2f9e6e);
+}
+
+body.cp-obs-body[data-obs-bg="light"] .cp-roulette {
+  --rl-bulb-glow: none;
+  --rl-rim: #ffffff;
+  --rl-rim-line: #dde1e6;
+  --rl-bulb: #ffc233;
+  --rl-bulb-line: #e0a000;
+  --rl-pin: #343a40;
+  --rl-pin-line: #343a40;
+  --rl-pin-dot: #ffffff;
+  --rl-label: #1f2328;
+  --rl-label-line: rgb(255 255 255 / 40%);
+  --rl-shadow: rgb(0 0 0 / 16%);
+  --rl-dim: saturate(0.3) brightness(1.06) opacity(0.75);
+  --pick: var(--pick-light, #00d26a);
+}
+
+/* 받침(돌지 않음): 테두리와 같은 원 + 12시 바늘 받침, 그림자 */
+.cp-roulette-mount {
+  display: block;
+  filter: drop-shadow(0 3px 8px var(--rl-shadow));
+  height: 100%;
+  overflow: visible;
+  width: 100%;
+}
+
+/* 도는 것: 테두리(전구)와 칸 원판 */
+.cp-roulette-spinner {
+  inset: 0;
+  position: absolute;
+}
+
+.cp-roulette-frame {
+  display: block;
+  height: 100%;
+  width: 100%;
+}
+
+.cp-roulette-rim {
+  fill: var(--rl-rim);
+  stroke: var(--rl-rim-line);
+  stroke-width: 0.6;
+}
+
+.cp-roulette-frame .cp-roulette-rim {
+  stroke: none;
+}
+
+.cp-roulette-bulb {
+  fill: var(--rl-bulb);
+  filter: var(--rl-bulb-glow, none);
+  stroke: var(--rl-bulb-line);
+  stroke-width: 0.35;
+}
+
+.cp-roulette-wheel {
+  border-radius: 50%;
+  display: block;
+  height: 83%;
+  left: 8.5%;
+  position: absolute;
+  top: 8.5%;
+  width: 83%;
+}
+
+.cp-roulette-slice {
+  fill: var(--c-light);
+  stroke: #fff;
+  stroke-linejoin: round;
+  stroke-width: 0.7;
+}
+
+:root[data-theme="dark"] .cp-roulette .cp-roulette-slice,
+body.cp-obs-body:not([data-obs-bg="light"]) .cp-roulette .cp-roulette-slice {
+  fill: var(--c-dark);
+}
+
+body.cp-obs-body[data-obs-bg="light"] .cp-roulette .cp-roulette-slice {
+  fill: var(--c-light);
+}
+
+.cp-roulette-label {
+  dominant-baseline: central;
+  fill: var(--rl-label);
+  font-size: 5.6px;
+  font-weight: 800;
+  paint-order: stroke;
+  stroke: var(--rl-label-line);
+  stroke-width: 0.8px;
+  text-anchor: middle;
+}
+
+/* 바늘: 12시 받침에 매달린 핀(가운데 점). 머리는 테두리 위 받침 안, 끝은 전구 고리 안쪽까지 내려와 지나가는 전구에
+   걸린다. 머리 가운데를 축으로 밀리고 튕긴다(JS 가 transform 을 정한다).
+   ⚠ 예전에는 머리 가운데가 전구 고리와 같은 높이라 전구가 바늘 머리를 지나갔다. */
+.cp-roulette-pointer {
+  filter: drop-shadow(0 2px 2px rgb(0 0 0 / 40%));
+  height: 12%;
+  left: 50%;
+  position: absolute;
+  /* 축(머리 가운데) = 돌림판 단위 −53.6, 끝 = −46.3 — JS PIN_PIVOT·PIN_DEPTH 와 같게 */
+  top: -7.9%;
+  transform: translateX(-50%);
+  transform-origin: 50% 36%;
+  width: 8.6%;
+  z-index: 2;
+}
+
+.cp-roulette-pointer path {
+  fill: var(--rl-pin);
+  stroke: var(--rl-pin-line);
+  stroke-width: 0.8;
+}
+
+.cp-roulette-pointer circle {
+  fill: var(--rl-pin-dot);
+}
+
+/* 가운데 단추: 흰 테 두른 주황 단추. 도는 동안 '룰렛', 멈추면 고른 칸 번호 */
+.cp-roulette-hub {
+  align-items: center;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 50% 32%, #ff8f3a 0%, #ff6a13 55%, #e85600 100%);
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2.2cqw #fff,
+    0 0 0 2.8cqw #e3e3e3,
+    0 0.8cqw 3cqw 2.8cqw rgb(0 0 0 / 30%),
+    inset 0 -1.2cqw 0 rgb(0 0 0 / 14%);
+  color: #fff;
+  display: flex;
+  justify-content: center;
+  left: 50%;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 22%;
+  z-index: 1;
+}
+
+.cp-roulette-hub-text {
+  font-size: 5.4cqw;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+}
+
+.cp-roulette-hub-text[data-len="1"] {
+  font-size: 9cqw;
+}
+
+.cp-roulette-hub-text[data-len="2"] {
+  font-size: 7.5cqw;
+}
+
+.cp-roulette-hub-text[data-len="3"] {
+  font-size: 6cqw;
+}
+
+.cp-roulette.is-reveal .cp-roulette-hub {
+  animation: cp-roulette-hub-pop 0.5s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+
+@keyframes cp-roulette-hub-pop {
+  from {
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+}
+
+.cp-roulette-result {
+  --poll-color: var(--pick);
+  align-items: baseline;
+  background: color-mix(in srgb, var(--poll-color, #00c73c) 18%, transparent);
+  border: 2px solid var(--poll-color, #00c73c);
+  border-radius: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  justify-content: center;
+  margin: 0;
+  max-width: 100%;
+  padding: 8px 16px;
+  visibility: hidden;
+}
+
+.cp-roulette.is-done .cp-roulette-result {
+  visibility: visible;
+}
+
+.cp-roulette.is-reveal .cp-roulette-result {
+  animation: cp-roulette-pop 0.5s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+.cp-roulette-result small {
+  font-size: 0.8em;
+  font-weight: 700;
+  opacity: 0.75;
+  width: 100%;
+  text-align: center;
+}
+
+.cp-roulette-key {
+  border: 1.5px solid var(--poll-color, #00c73c);
+  border-radius: 999px;
+  color: var(--poll-color, #00c73c);
+  font-size: 0.85em;
+  padding: 0 8px;
+}
+
+.cp-roulette-name {
+  font-size: 1.25em;
+  font-weight: 900;
+}
+
+/* 고르지 않은 칸은 채도·밝기만 낮춘다(투명하게 하면 크로마키 초록이 비쳐 탁해졌다) */
+.cp-roulette.is-done .cp-roulette-slice:not(.is-pick) {
+  filter: var(--rl-dim);
+}
+
+.cp-roulette.is-reveal .cp-roulette-slice:not(.is-pick) {
+  transition: filter 0.4s;
+}
+
+.cp-roulette.is-reveal .cp-roulette-slice.is-pick {
+  animation: cp-roulette-blink 0.9s ease-in-out 3;
+}
+
+/* 꽃가루: 창 전체 위, 누르기는 막지 않는다 */
+.cp-confetti {
+  height: 100vh;
+  inset: 0;
+  pointer-events: none;
+  position: fixed;
+  width: 100vw;
+  z-index: 2147483000;
+}
+
+@keyframes cp-roulette-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+@keyframes cp-roulette-blink {
+  50% {
+    filter: brightness(1.35);
+  }
+}
+
+/* 리모컨: 결과 상자 아래(넓은 창은 가운데 열 맨 위) 돌림판 상자. 결과 상자를 숨기면(추첨 탭) 같이 숨는다. */
+.cp-roulette-box {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 12px;
+  display: grid;
+  gap: 10px;
+  padding: 14px;
+}
+
+.cp-roulette-box[hidden],
+#cpResult[hidden] ~ .cp-roulette-box {
+  display: none;
+}
+
+.cp-roulette-box .cp-roulette-stage {
+  width: min(320px, 86%);
+}
+
+.cp-roulette-box .cp-actions {
+  justify-content: center;
+}
+
+.cp-roulette-button svg {
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+
+/* OBS: 돌리는 동안·결과는 제목 줄 아래 본문 대신 큰 돌림판 */
+/* 남기는 것: 머리(막대·파이 .cp-obs-top, 띠는 제목·남은 시간) */
+.cp-obs-card.is-roulette > :not(.cp-obs-top):not(.cp-obs-roulette):not(.cp-obs-title):not(.cp-obs-strip-side) {
+  display: none;
+}
+
+.cp-obs-roulette {
+  flex-basis: 100%;
+  width: 100%;
+}
+
+.cp-obs-card:not(.is-roulette) > .cp-obs-roulette {
+  display: none;
+}
+
+.cp-obs-roulette .cp-roulette {
+  font-size: clamp(16px, 4.4vw, 26px);
+  width: 100%;
+  padding-top: 14px;
+}
+
+.cp-obs-roulette .cp-roulette-stage {
+  width: min(78%, 460px, 62vh);
+}
+
+body[data-obs-bg="chroma"] .cp-obs-roulette .cp-roulette-result {
+  background: rgba(0, 0, 0, 0.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-roulette.is-reveal .cp-roulette-slice.is-pick,
+  .cp-roulette.is-reveal .cp-roulette-result,
+  .cp-roulette.is-reveal .cp-roulette-hub {
+    animation: none;
+  }
+}
+
+/* 띠: 진행 바는 한 줄(제목·띠·남은 시간)을 꽉 채운 다음 줄 */
+body[data-obs-layout="strip"] .cp-obs-progress {
+  flex-basis: 100%;
+  margin-bottom: 0;
+}
+
+/* OBS 룰렛 목록: 항목별 표 수·비율(돌린 때의 표). 넓으면 돌림판 오른쪽, 좁으면 결과 아래. */
+.cp-obs-roulette {
+  container-type: inline-size;
+}
+
+.cp-roulette.has-legend {
+  grid-template-areas:
+    "stage"
+    "result"
+    "legend";
+}
+
+.cp-roulette.has-legend .cp-roulette-stage {
+  grid-area: stage;
+}
+
+.cp-roulette.has-legend .cp-roulette-result {
+  grid-area: result;
+}
+
+.cp-roulette-legend {
+  display: grid;
+  font-size: 0.68em;
+  gap: 6px;
+  grid-area: legend;
+  list-style: none;
+  margin: 0;
+  max-width: 100%;
+  padding: 0;
+  width: min(100%, 460px);
+}
+
+.cp-roulette-legend li {
+  align-items: center;
+  background: rgb(255 255 255 / 8%);
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 10px;
+}
+
+body[data-obs-bg="light"] .cp-roulette-legend li {
+  background: #f1f3f5;
+}
+
+body[data-obs-bg="chroma"] .cp-roulette-legend li {
+  background: rgb(0 0 0 / 55%);
+}
+
+.cp-roulette-legend i {
+  background: var(--c-dark);
+  border-radius: 50%;
+  flex: none;
+  height: 0.8em;
+  width: 0.8em;
+}
+
+body[data-obs-bg="light"] .cp-roulette-legend i {
+  background: var(--c-light);
+}
+
+.cp-roulette-legend-name {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.cp-roulette-legend-name em {
+  flex: none;
+  font-style: normal;
+  font-weight: 800;
+  opacity: 0.7;
+}
+
+.cp-roulette-legend-name span {
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cp-roulette-legend b {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+
+.cp-roulette-legend li.is-zero {
+  opacity: 0.5;
+}
+
+/* 고른 항목은 멈춘 뒤에만 강조(도는 동안 미리 알리지 않는다) */
+.cp-roulette.is-done .cp-roulette-legend li.is-pick {
+  background: color-mix(in srgb, var(--pick) 22%, transparent);
+  border-color: var(--pick);
+}
+
+@container (min-width: 560px) {
+  .cp-roulette.has-legend {
+    align-items: center;
+    column-gap: 5cqw;
+    grid-template-areas:
+      "stage legend"
+      "result result";
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+
+  .cp-obs-roulette .cp-roulette.has-legend .cp-roulette-stage {
+    justify-self: end;
+    width: min(100%, 460px, 62vh);
+  }
+
+  .cp-roulette.has-legend .cp-roulette-legend {
+    justify-self: start;
+  }
+}
+
+/* ── OBS 조작 줄: 창 맨 아래 고정(내용 크기와 상관없이). 넘치면 두 줄, 그 높이(--obs-bar-h, JS 가 잰다)만큼
+   내용 칸 아래를 비우고 크게 보기 카드도 그 위에 둔다. ─────────────────────────────────────────── */
+body.cp-obs-body[data-obs-bar="1"] .cp-obs {
+  min-height: calc(100vh - var(--obs-bar-h, 52px));
+}
+
+body.cp-obs-body[data-obs-bar="1"] {
+  padding-bottom: var(--obs-bar-h, 52px);
+}
+
+/* ⚠ 크게 보기 카드(.cr-obs-pop)는 창 전체(inset 0)라 아래쪽이 조작 줄에 가려 잘려 보였다 → 줄 위까지만.
+   이 상자들은 배율(zoom) 안에 있어 JS 가 제 배율로 나눈 값(--obs-bar-in)을 단다. */
+body.cp-obs-body[data-obs-bar="1"] .cr-obs-pop,
+body.cp-obs-body[data-obs-bar="1"] .cr-obs-slot-pop {
+  bottom: var(--obs-bar-in, var(--obs-bar-h, 52px));
+}
+
+.cp-obs-controls {
+  background: #16171a;
+  border-top: 1px solid #2c2e33;
+  bottom: 0;
+  box-sizing: border-box;
+  color: #f1f3f5;
+  display: grid;
+  font-size: 13px;
+  gap: 6px;
+  left: 0;
+  min-height: 52px;
+  padding: 14px 10px 8px;
+  position: fixed;
+  right: 0;
+  z-index: 2147482000;
+}
+
+.cp-obs-controls[hidden] {
+  display: none;
+}
+
+.cp-obs-controls-row {
+  align-items: stretch;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 10px; /* 줄 사이는 묶음 이름 자리만큼 */
+  min-width: 0;
+}
+
+/* 묶음 사이 틈(얇은 세로 선 대신 간격만) */
+.cp-obs-ctl-gap {
+  flex: none;
+  width: 6px;
+}
+
+.cp-obs-ctl-label {
+  color: #adb5bd;
+  font-weight: 800;
+}
+
+.cp-obs-ctl,
+.cp-obs-ctl-count button,
+.cp-obs-ctl-seg button,
+.cp-obs-ctl-menu-button {
+  background: #2a2c31;
+  border: 1px solid #3a3d44;
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  flex: none;
+  font: inherit;
+  font-weight: 700;
+  height: 34px;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.cp-obs-ctl:hover:not(:disabled),
+.cp-obs-ctl-count button:hover,
+.cp-obs-ctl-seg button:hover,
+.cp-obs-ctl-menu-button:hover:not(:disabled) {
+  background: #34373d;
+}
+
+.cp-obs-ctl:disabled,
+.cp-obs-ctl-menu-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.cp-obs-ctl.is-primary {
+  background: #00a84f;
+  border-color: #00a84f;
+  color: #fff;
+}
+
+.cp-obs-ctl.is-primary:hover:not(:disabled) {
+  background: #00c25b;
+}
+
+/* 룰렛 돌리기·다시 돌리기: 돌림판 단추처럼 주황 */
+.cp-obs-ctl.is-accent {
+  background: rgb(255 106 19 / 18%);
+  border-color: #ff7a2b;
+  color: #ffb27a;
+}
+
+.cp-obs-ctl.is-accent:hover:not(:disabled) {
+  background: #ff6a13;
+  border-color: #ff6a13;
+  color: #fff;
+}
+
+/* 다시 뽑기 대기 타이머(멈추기·이어서·지우기): 노란 */
+.cp-obs-ctl.is-warn {
+  background: rgb(250 176 5 / 15%);
+  border-color: #fab005;
+  color: #ffd43b;
+}
+
+.cp-obs-ctl.is-warn:hover:not(:disabled) {
+  background: #fab005;
+  border-color: #fab005;
+  color: #1d1a10;
+}
+
+/* 투표 마감·모집 마감: 평소에도 붉은 테두리·글자, 올리면 붉은 바탕 */
+.cp-obs-ctl.is-danger {
+  background: rgb(224 49 49 / 16%);
+  border-color: #f03e3e;
+  color: #ff8787;
+}
+
+.cp-obs-ctl.is-danger:hover:not(:disabled) {
+  background: #e03131;
+  border-color: #e03131;
+  color: #fff;
+}
+
+/* 켜고 끄는 단추·고른 칸: 민트 테두리 */
+.cp-obs-ctl[aria-pressed="true"],
+.cp-obs-ctl-seg button[aria-pressed="true"] {
+  background: rgb(0 199 60 / 18%);
+  border-color: #38d97a;
+  color: #8ce99a;
+}
+
+/* 하나만 고르는 묶음(그래프 모양·구독 개월 조건): 붙인 단추 */
+.cp-obs-ctl-seg {
+  display: flex;
+  flex: none;
+}
+
+.cp-obs-ctl-seg button {
+  border-radius: 0;
+  margin-left: -1px;
+  padding: 0 10px;
+  position: relative;
+}
+
+.cp-obs-ctl-seg button:first-child {
+  border-radius: 8px 0 0 8px;
+  margin-left: 0;
+}
+
+.cp-obs-ctl-seg button:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.cp-obs-ctl-seg button[aria-pressed="true"] {
+  z-index: 1;
+}
+
+.cp-obs-ctl-count {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.cp-obs-ctl-count button {
+  padding: 0;
+  width: 30px;
+}
+
+.cp-obs-ctl-count b {
+  font-variant-numeric: tabular-nums;
+  min-width: 3.6em;
+  text-align: center;
+}
+
+/* 함께 줄을 넘기는 묶음(둘째 줄: 다시 뽑기·한 명씩·연출 | 구독 개월). 폭이 모자라면 묶음째 다음 줄로. */
+.cp-obs-ctl-group {
+  align-items: center;
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 0;
+}
+
+/* 이름 있는 묶음(모집·대상·뽑기·설정 등): 옅은 상자 + 위 테두리에 걸친 작은 이름 */
+.cp-obs-ctl-group.is-boxed {
+  background: rgb(255 255 255 / 3%);
+  border: 1px solid #30333a;
+  border-radius: 10px;
+  padding: 8px 8px 6px;
+  position: relative;
+}
+
+.cp-obs-ctl-name {
+  background: #16171a;
+  color: #8f959e;
+  font-size: 10.5px;
+  font-weight: 800;
+  left: 8px;
+  line-height: 1;
+  padding: 0 4px;
+  position: absolute;
+  top: -6px;
+}
+
+/* 다시 뽑기를 기다리는 당첨자: 이름 · 남은 시간(멈추면 흐리게) */
+.cp-obs-ctl-wait {
+  align-items: baseline;
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.cp-obs-ctl-wait b {
+  color: #ffd43b;
+  max-width: 10em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-obs-ctl-wait-time {
+  color: #ced4da;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.cp-obs-ctl-wait-time.is-paused {
+  color: #868e96;
+}
+
+.cp-obs-ctl-wait small {
+  color: #868e96;
+  font-weight: 700;
+}
+
+
+/* 고르는 칸: 이름 + 지금 값 단추, 위로 펼쳐지는 목록(직접 그림) */
+.cp-obs-ctl-menu {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 6px;
+  position: relative;
+}
+
+.cp-obs-ctl-menu-label {
+  color: #adb5bd;
+  font-weight: 700;
+}
+
+.cp-obs-ctl-menu-button {
+  align-items: center;
+  display: inline-flex;
+  gap: 8px;
+  padding: 0 8px 0 12px;
+}
+
+.cp-obs-ctl-menu-button svg {
+  color: #adb5bd;
+  transform: rotate(180deg);
+  transition: transform 0.15s;
+}
+
+.cp-obs-ctl-menu-button[aria-expanded="true"] {
+  border-color: #38d97a;
+}
+
+.cp-obs-ctl-menu-button[aria-expanded="true"] svg {
+  transform: none;
+}
+
+.cp-obs-ctl-list {
+  background: #202226;
+  border: 1px solid #3a3d44;
+  border-radius: 10px;
+  bottom: calc(100% + 6px);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 50%);
+  display: grid;
+  gap: 2px;
+  min-width: 100%;
+  padding: 4px;
+  position: absolute;
+  right: 0;
+  z-index: 1;
+}
+
+.cp-obs-ctl-list button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  font: inherit;
+  font-weight: 700;
+  gap: 8px;
+  height: 32px;
+  padding: 0 28px 0 10px;
+  position: relative;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cp-obs-ctl-list button:hover {
+  background: #2f3237;
+}
+
+.cp-obs-ctl-list button[aria-selected="true"] {
+  color: #8ce99a;
+}
+
+.cp-obs-ctl-list button[aria-selected="true"]::after {
+  border-bottom: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  content: "";
+  height: 9px;
+  position: absolute;
+  right: 11px;
+  top: 10px;
+  transform: rotate(45deg);
+  width: 5px;
+}
+
+/* 참여자가 많을 때 '스크롤로 보기': 목록 높이를 정해 두고 그 안에서 스크롤(내용 전체를 줄이지 않는다).
+   추첨 참여자는 다섯 줄쯤, 항목별 투표자는 항목마다 세 줄쯤. */
+body[data-obs-list-scroll="1"] .cr-obs-entrant-list,
+body[data-obs-list-scroll="1"] .cp-obs-voters {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;
+  scrollbar-color: rgb(255 255 255 / 30%) transparent;
+  scrollbar-width: thin;
+}
+
+body[data-obs-list-scroll="1"] .cr-obs-entrant-list {
+  max-height: 176px;
+}
+
+body[data-obs-list-scroll="1"] .cp-obs-voters {
+  max-height: 88px;
+}
+
+body[data-obs-list-scroll="1"][data-obs-bg="light"] .cr-obs-entrant-list,
+body[data-obs-list-scroll="1"][data-obs-bg="light"] .cp-obs-voters {
+  scrollbar-color: rgb(0 0 0 / 25%) transparent;
+}
+
+/* 위로 넘친 줄은 잘린 채 보이지 않게 위쪽을 살짝 흐린다(스크롤했을 때만) */
+body[data-obs-list-scroll="1"] .cr-obs-entrant-list.is-scrolled {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px);
+}
+
+/* 띠 모양에서 룰렛: 머리줄을 막대·파이와 같게(제목 · 참여 수 알약 · 오른쪽 '투표 마감').
+   ⚠ 띠 머리줄은 제목 · 띠 · [남은 시간 위, 참여 수 아래] 라서 띠를 숨기면 시간·참여 수가 제목 옆에 위아래로 쌓여 보였다. */
+body[data-obs-layout="strip"] .cp-obs-card.is-roulette {
+  align-items: baseline;
+  gap: 10px;
+  padding: 18px 22px;
+}
+
+body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-strip-side {
+  display: contents;
+}
+
+body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-title {
+  flex: 0 1 auto;
+  font-size: clamp(18px, 6vw, 30px);
+  min-width: 0;
+  order: 0;
+}
+
+body[data-obs-layout="strip"] .cp-obs-card.is-roulette .cp-obs-count {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  color: inherit;
+  flex: none;
+  font-size: clamp(14px, 3.6vw, 20px);
+  font-weight: 800;
+  order: 1;
+  padding: 2px 10px;
+}
+
+body[data-obs-bg="light"][data-obs-layout="strip"] .cp-obs-card.is-roulette .cp-obs-count {
+  background: #f1f3f5;
+}
+
+body[data-obs-bg="chroma"][data-obs-layout="strip"] .cp-obs-card.is-roulette .cp-obs-count {
+  background: rgba(0, 0, 0, 0.45);
+  text-shadow: none;
+}
+
+body[data-obs-layout="strip"] .cp-obs-card.is-roulette .cp-obs-time {
+  flex: none;
+  font-size: clamp(16px, 4.4vw, 24px);
+  margin-left: auto;
+  order: 2;
+}
+
+body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
+  order: 3;
+}
+
+/* ── OBS 설정 고르기 단추 미리보기: 작은 OBS 화면 + 한 줄 설명(3.2초 되풀이) ───────────────── */
+.cp-opv {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 22%);
+  display: grid;
+  gap: 8px;
+  padding: 10px;
+  pointer-events: none;
+  position: fixed;
+  width: 252px;
+  z-index: 1000;
+}
+
+.cp-opv[hidden] {
+  display: none;
+}
+
+.cp-opv-cap {
+  color: var(--popup-text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.opv-screen {
+  --opv-t: 3.2s;
+  background: #0f1012;
+  border-radius: 8px;
+  height: 140px;
+  overflow: hidden;
+  position: relative;
+}
+
+.opv-card {
+  background: #1b1c1f;
+  border-radius: 8px;
+  display: grid;
+  gap: 6px;
+  left: 8px;
+  padding: 8px 10px;
+  position: absolute;
+  right: 8px;
+  top: 8px;
+}
+
+.opv-title {
+  background: #e9ecef;
+  border-radius: 3px;
+  height: 7px;
+  width: 46%;
+}
+
+.opv-row {
+  display: grid;
+  gap: 4px;
+}
+
+.opv-track {
+  background: #34363b;
+  border-radius: 99px;
+  height: 7px;
+  overflow: hidden;
+}
+
+.opv-fill {
+  animation: opv-fill var(--opv-t) ease-out infinite;
+  background: var(--c);
+  border-radius: 99px;
+  display: block;
+  height: 100%;
+  width: var(--w);
+}
+
+@keyframes opv-fill {
+  0% { width: 0; }
+  35%, 100% { width: var(--w); }
+}
+
+.opv-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+.opv-chip {
+  background: #4a4d54;
+  border-radius: 99px;
+  display: block;
+  height: 7px;
+  width: 22px;
+}
+
+/* 항목별 투표자: 최근 6명은 새 사람이 들어오고 오래된 사람이 빠진다, 모두는 쌓인다 */
+.opv-chips.is-recent .opv-chip {
+  animation: opv-recent var(--opv-t) ease-in-out infinite;
+  animation-delay: calc(var(--i) * -0.64s);
+}
+
+@keyframes opv-recent {
+  0% { opacity: 0; transform: scale(0.4); width: 0; }
+  12% { opacity: 1; transform: none; width: 22px; }
+  70% { opacity: 1; transform: none; width: 22px; }
+  85%, 100% { opacity: 0; transform: scale(0.4); width: 0; }
+}
+
+.opv-chips.is-all .opv-chip {
+  animation: opv-pop var(--opv-t) ease-out infinite;
+  animation-delay: calc(var(--i) * 0.18s);
+}
+
+@keyframes opv-pop {
+  0% { opacity: 0; transform: scale(0.4); }
+  8%, 92% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+/* 진행 바 동물 */
+.opv-progress {
+  background: #34363b;
+  border-radius: 99px;
+  height: 7px;
+  margin-top: 16px;
+  position: relative;
+}
+
+.opv-pfill {
+  animation: opv-progress var(--opv-t) linear infinite;
+  background: #51cf66;
+  border-radius: 99px;
+  height: 100%;
+  position: relative;
+}
+
+@keyframes opv-progress {
+  0% { width: 4%; }
+  100% { width: 100%; }
+}
+
+.opv-runner {
+  --run-speed: 0.1s;
+  bottom: calc(100% - 1px);
+  color: #fff;
+  height: 15px;
+  position: absolute;
+  right: -10px;
+  width: 25px;
+}
+
+.opv-runner svg {
+  display: block;
+  fill: currentColor;
+  height: 100%;
+  overflow: visible;
+  width: 100%;
+}
+
+/* 참여자가 많을 때 */
+.opv-list {
+  overflow: hidden;
+}
+
+.opv-list-inner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.opv-list .opv-chip {
+  animation: opv-pop var(--opv-t) ease-out infinite;
+  animation-delay: calc(var(--i) * 0.1s);
+}
+
+.opv-card.is-scroll .opv-list .opv-chip {
+  animation-delay: calc(var(--i) * 0.05s);
+}
+
+.opv-card.is-shrink {
+  animation: opv-shrink var(--opv-t) ease-in-out infinite;
+  transform-origin: top center;
+}
+
+@keyframes opv-shrink {
+  0%, 15% { transform: none; }
+  60%, 92% { transform: scale(0.66); }
+  100% { transform: none; }
+}
+
+.opv-card.is-shrink .opv-list {
+  overflow: visible;
+}
+
+.opv-card.is-scroll .opv-list {
+  height: 33px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 8px);
+}
+
+.opv-card.is-scroll .opv-list-inner {
+  animation: opv-scroll var(--opv-t) ease-in-out infinite;
+}
+
+@keyframes opv-scroll {
+  0%, 25% { transform: none; }
+  60%, 92% { transform: translateY(-22px); }
+  100% { transform: none; }
+}
+
+/* OBS 창 조작 줄 */
+.opv-bar {
+  animation: opv-bar var(--opv-t) ease-out infinite;
+  background: #16171a;
+  border-top: 1px solid #2c2e33;
+  bottom: 0;
+  display: flex;
+  gap: 4px;
+  left: 0;
+  padding: 6px 8px;
+  position: absolute;
+  right: 0;
+}
+
+.opv-bar .opv-chip {
+  background: #2a2c31;
+  border: 1px solid #3a3d44;
+  border-radius: 4px;
+  height: 12px;
+  width: 30px;
+}
+
+.opv-bar .opv-chip:nth-child(2) {
+  border-color: #f03e3e;
+}
+
+@keyframes opv-bar {
+  0% { transform: translateY(100%); }
+  20%, 100% { transform: none; }
+}
+
+/* 지난 것 탭 */
+.opv-tabs {
+  display: flex;
+  gap: 4px;
+  left: 8px;
+  position: absolute;
+  top: 6px;
+}
+
+.opv-tab {
+  background: #2a2c31;
+  border-radius: 99px;
+  display: block;
+  height: 10px;
+  width: 40px;
+}
+
+.opv-tab-on {
+  animation: opv-tab var(--opv-t) steps(1) infinite;
+  background: #38d97a;
+  border-radius: 99px;
+  height: 10px;
+  left: 0;
+  position: absolute;
+  top: 0;
+  width: 40px;
+}
+
+@keyframes opv-tab {
+  0% { transform: none; }
+  33% { transform: translateX(44px); }
+  66% { transform: translateX(88px); }
+}
+
+.opv-card.is-tabbed {
+  top: 22px;
+}
+
+.opv-card.is-tabbed .opv-fill {
+  animation-duration: calc(var(--opv-t) / 3);
+}
+
+/* 추첨 연출: 한 명씩 슬롯 */
+.opv-slots {
+  display: grid;
+  gap: 6px;
+}
+
+.opv-slot {
+  background: #2b2410;
+  border: 1px solid #fab005;
+  border-radius: 6px;
+  height: 16px;
+  overflow: hidden;
+}
+
+.opv-reel {
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  padding-top: 4px;
+}
+
+.opv-reel .opv-chip {
+  background: #ffd43b;
+  height: 7px;
+  width: 54px;
+}
+
+.opv-slot.is-1 .opv-reel {
+  animation: opv-reel-1 var(--opv-t) cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.opv-slot.is-2 .opv-reel {
+  animation: opv-reel-2 var(--opv-t) cubic-bezier(0.2, 0.8, 0.2, 1) infinite;
+}
+
+.opv-slot.is-2 {
+  animation: opv-slot-2 var(--opv-t) linear infinite;
+}
+
+@keyframes opv-reel-1 {
+  0% { transform: translateY(0); }
+  40%, 100% { transform: translateY(-66px); }
+}
+
+@keyframes opv-reel-2 {
+  0%, 40% { transform: translateY(0); }
+  80%, 100% { transform: translateY(-66px); }
+}
+
+@keyframes opv-slot-2 {
+  0%, 38% { opacity: 0.2; }
+  42%, 100% { opacity: 1; }
+}
+
+/* 추첨 연출: 바로 발표 */
+.opv-pops {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.opv-win {
+  animation: opv-win var(--opv-t) cubic-bezier(0.2, 1.4, 0.4, 1) infinite;
+  background: #2b2410;
+  border: 1px solid #fab005;
+  border-radius: 6px;
+  display: grid;
+  height: 34px;
+  place-items: center;
+}
+
+@keyframes opv-win {
+  0%, 10% { opacity: 0; transform: scale(0.5); }
+  22%, 92% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+.opv-win-name {
+  background: #ffd43b;
+  border-radius: 3px;
+  display: block;
+  height: 7px;
+  width: 48px;
+}
+
+.opv-confetti {
+  inset: 0;
+  position: absolute;
+}
+
+.opv-confetti .opv-chip {
+  animation: opv-dot var(--opv-t) ease-in infinite;
+  height: 5px;
+  left: calc(8% + var(--i) * 11%);
+  position: absolute;
+  top: -6px;
+  width: 4px;
+}
+
+.opv-confetti .opv-chip:nth-child(3n) { background: #ff6b6b; }
+.opv-confetti .opv-chip:nth-child(3n + 1) { background: #4dabf7; }
+.opv-confetti .opv-chip:nth-child(3n + 2) { background: #ffd43b; }
+
+@keyframes opv-dot {
+  0%, 18% { opacity: 0; transform: translateY(0); }
+  22% { opacity: 1; }
+  80%, 100% { opacity: 0; transform: translateY(110px) rotate(200deg); }
+}
+
+/* 당첨 카드(크게): 닫은 카드·카드에 채팅 */
+.opv-bigwin {
+  animation: opv-bigwin var(--opv-t) ease-in-out infinite;
+  background: #2b2410;
+  border: 1px solid #fab005;
+  border-radius: 8px;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 50%);
+  display: grid;
+  gap: 5px;
+  left: 40px;
+  padding: 10px 12px;
+  position: absolute;
+  right: 40px;
+  top: 30px;
+}
+
+@keyframes opv-bigwin {
+  0% { opacity: 0; transform: scale(0.6); }
+  12%, 45% { opacity: 1; transform: none; }
+  60%, 100% { opacity: 0; transform: translateY(-14px) scale(0.4); }
+}
+
+.opv-bigwin.is-stay {
+  animation-name: opv-bigwin-stay;
+}
+
+@keyframes opv-bigwin-stay {
+  0% { opacity: 0; transform: scale(0.6); }
+  12%, 92% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+.opv-line {
+  background: #ced4da;
+  border-radius: 3px;
+  display: block;
+  height: 5px;
+  width: 80%;
+}
+
+.opv-line.is-short {
+  width: 52%;
+}
+
+.opv-bigwin.is-stay .opv-line {
+  animation: opv-line var(--opv-t) ease-out infinite;
+}
+
+.opv-bigwin.is-stay .opv-line.is-b { animation-delay: 0.4s; }
+.opv-bigwin.is-stay .opv-line.is-c { animation-delay: 0.8s; }
+
+@keyframes opv-line {
+  0%, 20% { opacity: 0; transform: translateY(4px); }
+  30%, 92% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+.opv-stage {
+  min-height: 0;
+}
+
+.opv-closed {
+  animation: opv-closed var(--opv-t) ease-out infinite;
+  background: #2b2410;
+  border: 1px solid #fab005;
+  border-radius: 6px;
+  display: grid;
+  gap: 4px;
+  justify-self: start;
+  padding: 5px 8px;
+  width: 64px;
+}
+
+.opv-closed .opv-win-name {
+  width: 38px;
+}
+
+@keyframes opv-closed {
+  0%, 50% { opacity: 0; transform: scale(0.7); }
+  62%, 95% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+
+.opv-names {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-opv *,
+  .cp-opv *::before {
+    animation: none !important;
+  }
+}
+
+/* 구독자만 + ▾(구독 개월 팝오버) */
+.cp-obs-ctl-split {
+  display: flex;
+  flex: none;
+  position: relative;
+}
+
+.cp-obs-ctl-split > .cp-obs-ctl:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.cp-obs-ctl-split-toggle {
+  border-radius: 0 8px 8px 0;
+  margin-left: -1px;
+  padding: 0 8px;
+}
+
+.cp-obs-ctl-split-toggle svg {
+  transform: rotate(180deg);
+  transition: transform 0.15s;
+  vertical-align: middle;
+}
+
+.cp-obs-ctl-split-toggle[aria-expanded="true"] svg {
+  transform: none;
+}
+
+.cp-obs-ctl-pop {
+  align-items: center;
+  background: #202226;
+  border: 1px solid #3a3d44;
+  border-radius: 10px;
+  bottom: calc(100% + 8px);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 50%);
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  left: 0;
+  padding: 10px 12px;
+  position: absolute;
+  z-index: 2;
+}
+
+.cp-obs-ctl-pop-note {
+  color: #868e96;
+  font-weight: 700;
 }
