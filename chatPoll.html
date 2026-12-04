@@ -858,6 +858,19 @@
               </div>
             </div>
             <div class="cp-field" data-kind-only="raffle">
+              <span>OBS 창 목록 <button type="button" class="cp-info" data-help="추첨 OBS 결과 창 안에 무엇을 보일지 고릅니다.&#10;- 모두: 창 안 당첨자 카드와 참여자 명단을 함께 보입니다.&#10;- 당첨자만: 참여자 명단을 숨기고, 당첨자를 모두 창 안 카드로 남깁니다('닫은 당첨자 카드'가 '카드 숨김'이어도 닉네임 카드로 남음).&#10;- 참여자만: 창 안 당첨자 카드를 숨깁니다. 당첨자는 명단에 노란 테두리로 보이고, 당첨 순간 카드는 그대로 뜹니다.&#10;&#10;따로 띄우기: OBS 장면에 당첨자·참여자를 다른 소스로 놓으려면 아래 단추로 당첨자 창과 참여자 창을 따로 엽니다. 따로 연 창은 이 설정과 상관없이 그 목록만 보이고, 크기도 따로 둡니다(참여자 창에는 뽑기 연출이 없습니다)." aria-label="OBS 창 목록 설명">?</button></span>
+              <div class="cp-chips" role="group" aria-label="추첨 OBS 창 목록">
+                <button type="button" data-raffle-list="all" aria-pressed="true">모두</button>
+                <button type="button" data-raffle-list="winners" aria-pressed="false">당첨자만</button>
+                <button type="button" data-raffle-list="entrants" aria-pressed="false">참여자만</button>
+              </div>
+              <div class="cp-obs-split">
+                <span>따로 띄우기</span>
+                <button type="button" class="cp-text-button" data-open-obs-list="winners">당첨자 창 열기</button>
+                <button type="button" class="cp-text-button" data-open-obs-list="entrants">참여자 창 열기</button>
+              </div>
+            </div>
+            <div class="cp-field" data-kind-only="raffle">
               <span>닫은 당첨자 카드 <button type="button" class="cp-info" data-help="당첨되면 OBS 창에 당첨자 카드가 뜹니다. 리모컨의 'OBS 카드 닫기'나 카드의 닫기 단추로 내린 뒤 어떻게 할지 고릅니다.&#10;&#10;카드 숨김: 닫은 당첨자는 OBS 창에서 내려갑니다(참여자 목록의 노란 테두리만 남음).&#10;&#10;카드 보이기: 닫은 당첨자 카드를 창 안에 닉네임만 남깁니다.&#10;&#10;채팅도 같이 보이기: 닫은 당첨자 카드를 창 안에 채팅과 함께 남깁니다." aria-label="설명 보기">?</button></span>
               <div class="cp-chips" role="group" aria-label="OBS 당첨자 채팅">
                 <button type="button" data-winner-chats="hide" aria-pressed="true">카드 숨김</button>
