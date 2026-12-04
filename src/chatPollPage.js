@@ -3305,7 +3305,7 @@
     if (!raffle) return groups;
     const collecting = RAFFLE.timerState(raffle).running;
     const f = RAFFLE.normalizeFilters(raffle.filters);
-    group("is-collect", "모집", [collecting ? button("close", "모집 마감", { tone: "danger" }) : button("reopen", "다시 모집")]);
+    group("is-collect", "모집", [collecting ? button("close", "모집 마감", { tone: "danger" }) : button("reopen", "추가 모집")]);
     group("is-target", "대상", [
       { type: "subpick", on: f.subscribersOnly, label: f.subscribersOnly ? subMonthText(f) : "구독자만", mode: f.subMonthMode, months: f.subMonths },
       button("filter:excludeDrawn", "이미 뽑힌 사람 제외", { pressed: f.excludeDrawn }),
@@ -3313,6 +3313,15 @@
     const draw = [{ type: "count", value: obsDrawShown(raffle) }, button("draw", "뽑기", { tone: "primary", disabled: !raffle.eligible })];
     if (raffle.winners.length) draw.push(button("redrawLast", "마지막 당첨자 다시 뽑기"));
     group("is-draw", "뽑기", draw);
+    // 한 명씩 뽑는 중: 남은 수와 '남은 뽑기 그만'(리모컨과 같다). '직접 누르기'면 '다음 한 명 뽑기'를 늘 강조해 두고,
+    // 지금 당첨자가 확정되면 채운 단추로 바꿔 누를 때임을 알린다.
+    const seq = raffle.seq || {};
+    if (seq.active && seq.remaining > 0) {
+      const items = [{ type: "label", text: `남은 ${seq.remaining}명` }];
+      if (seq.mode === "manual") items.push(button("seqNext", "다음 한 명 뽑기", { tone: "next", ready: Boolean(seq.confirmed) }));
+      items.push(button("seqCancel", "남은 뽑기 그만"));
+      group("is-seq", "한 명씩", items);
+    }
     // 채팅 없으면 다시 뽑기를 기다리는 당첨자: 먼저 끝나는 한 명의 이름·남은 시간과 멈추기(이어서)·지우기·당첨자 제외.
     // 남은 시간 글자는 1초마다 tickWaits 가 바꾼다(줄을 매초 다시 그리지 않게 값에는 시작 시각만 넣는다).
     const waiting = raffle.winners
@@ -3470,7 +3479,7 @@
       }
       return wrap;
     }
-    const node = el("button", `cp-obs-ctl${item.tone ? ` is-${item.tone}` : ""}`, item.label);
+    const node = el("button", `cp-obs-ctl${item.tone ? ` is-${item.tone}` : ""}${item.ready ? " is-ready" : ""}`, item.label);
     node.type = "button";
     node.dataset.obsCtl = item.action;
     if (item.pressed !== undefined) node.setAttribute("aria-pressed", String(item.pressed));
@@ -3586,6 +3595,8 @@
       else if (action === "reopen") message = { cmd: "raffleReopen", seconds: 0 };
       else if (action === "draw") message = { cmd: "raffleDraw", count: obsDrawShown(raffle), close: false };
       else if (action === "redrawLast" && raffle.winners.length) message = { cmd: "raffleRedraw", index: raffle.winners.length - 1 };
+      else if (action === "seqNext") message = { cmd: "raffleSeqNext" };
+      else if (action === "seqCancel") message = { cmd: "raffleSeqCancel" };
       else if (action.startsWith("wait:")) {
         const [, how, index] = action.split(":");
         message = { cmd: "raffleWait", index: Number(index), action: how };

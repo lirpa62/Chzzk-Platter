@@ -5901,6 +5901,55 @@ body[data-obs-bg="chroma"] .cp-obs-controls :is(.cp-obs-ctl:disabled, .cp-obs-ct
   border-color: var(--ctl-primary-hover);
 }
 
+/* 다음 한 명 뽑기(직접 누르기): 평소에는 뽑기 색 테두리·글자로 눈에 띄게,
+   지금 당첨자가 확정되면(누를 때) 채운 단추와 빛 번짐으로 */
+.cp-obs-ctl.is-next {
+  background: var(--ctl-on-bg);
+  border-color: var(--ctl-on-line);
+  color: var(--ctl-on-text);
+  font-weight: 800;
+}
+
+.cp-obs-ctl.is-next:hover:not(:disabled),
+.cp-obs-ctl.is-next.is-ready {
+  background: var(--ctl-primary);
+  border-color: var(--ctl-primary);
+  color: #fff;
+}
+
+.cp-obs-ctl.is-next.is-ready {
+  animation: cp-obs-ctl-ready 1.4s ease-in-out infinite;
+}
+
+.cp-obs-ctl.is-next.is-ready:hover:not(:disabled) {
+  background: var(--ctl-primary-hover);
+  border-color: var(--ctl-primary-hover);
+}
+
+@keyframes cp-obs-ctl-ready {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+
+  50% {
+    box-shadow: 0 0 10px 2px var(--ctl-primary);
+  }
+}
+
+/* 크로마키: 번지는 빛은 초록에 섞여 키에 지워진다 → 움직이지 않는 흰 테두리 고리 */
+body[data-obs-bg="chroma"] .cp-obs-ctl.is-next.is-ready {
+  animation: none;
+  box-shadow: 0 0 0 2px #f8f9fa;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-obs-ctl.is-next.is-ready {
+    animation: none;
+    box-shadow: 0 0 6px 1px var(--ctl-primary);
+  }
+}
+
 /* 룰렛 돌리기·다시 돌리기: 돌림판 단추처럼 주황 */
 .cp-obs-ctl.is-accent {
   background: var(--ctl-accent-bg);
