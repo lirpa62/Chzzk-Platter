@@ -3373,7 +3373,7 @@
       }
       return groups;
     }
-    // 추첨: [새 추첨·리모컨] [모집] [대상: 구독자만 ▾·이미 뽑힌 사람 제외] [뽑기] [다시 뽑기 대기] [설정].
+    // 추첨: [새 추첨·리모컨] [모집] [대상: 구독자만 ▾·이미 뽑힌 사람 제외·이전 추첨 당첨자 제외] [뽑기] [한 명씩] [다시 뽑기 대기] [설정] [보기].
     // 구독 개월은 '구독자만' 옆 ▾ 팝오버에서 고른다(⚠ 예전에는 줄이 펼쳐지고 접혀, 좁은 창에서 줄이 바뀌며 깜빡였다).
     const raffle = state.raffle;
     group("is-make", "", [button("new", "새 추첨"), button("remote", "리모컨")]);
@@ -3384,6 +3384,7 @@
     group("is-target", "대상", [
       { type: "subpick", on: f.subscribersOnly, label: f.subscribersOnly ? subMonthText(f) : "구독자만", mode: f.subMonthMode, months: f.subMonths },
       button("filter:excludeDrawn", "이미 뽑힌 사람 제외", { pressed: f.excludeDrawn }),
+      button("filter:excludePrevious", "이전 추첨 당첨자 제외", { pressed: f.excludePrevious }),
     ]);
     const draw = [{ type: "count", value: obsDrawShown(raffle) }, button("draw", "뽑기", { tone: "primary", disabled: !raffle.eligible })];
     if (raffle.winners.length) draw.push(button("redrawLast", "마지막 당첨자 다시 뽑기"));
