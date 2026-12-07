@@ -94,6 +94,9 @@ function makeCtx(cfg = { enable: 3, target: 2 }) {
       isSyncBufferStarved: () => ahead < 1,
       skipWithinBuffer: () => { state.skipped += 1; return true; },
       raiseSyncAdapt: () => { state.raised += 1; },
+      // 지연이 작을 때(배속 longRate 아님)는 이어 하기를 걸지 않는다(실제 함수도 false).
+      armSyncResume: () => false, syncResumeTries: 0,
+      syncJumpGap: () => false, // 받아 둔 다음 구간이 없는 경우(빈틈 건너뛰기 없음)
       updateSyncButtonState: () => {}, keepControlsVisible: () => {}, setSyncTooltip: () => {}, jumpToLiveEdge: () => {}, diagEvent: () => {},
       document: { hidden: true, querySelector: () => null },
       window: { setTimeout: () => 1 }, Date,

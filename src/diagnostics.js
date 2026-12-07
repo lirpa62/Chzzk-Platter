@@ -244,6 +244,7 @@
       catchup: { auto: 0, manual: 0, entry: 0, other: 0 },
       jumps: 0,
       stallFixes: 0,
+      gapSkips: 0,
       netLag: 0,
     };
     const vod = {
@@ -405,6 +406,7 @@
         }
         if (r.e === "live-jump") live.jumps += 1;
         if (r.e === "stall-fix") live.stallFixes += 1;
+        if (r.e === "gap-skip") live.gapSkips += 1;
         if (r.e === "netlag-notice") live.netLag += 1;
         if (r.e === "vod-speed") vod.speed[r.source === "remember" ? "remember" : "control"] += 1;
       }
@@ -453,6 +455,7 @@
         catchup: live.catchup,
         jumps: live.jumps,
         stallFixes: live.stallFixes,
+        gapSkips: live.gapSkips,
         netLag: live.netLag,
       },
       vod: {
@@ -573,7 +576,7 @@
     lines.push(
       ` - ${rateText(live)}` +
       ` · 따라잡기 ${catchup}번(자동 ${live.catchup.auto}, 버튼 ${live.catchup.manual}, 입장 ${live.catchup.entry})` +
-      ` · 즉시 이동 ${live.jumps}번 · 멈춤 복구 ${live.stallFixes}번`,
+      ` · 즉시 이동 ${live.jumps}번 · 멈춤 복구 ${live.stallFixes}번${live.gapSkips ? ` · 빈틈 건너뛰기 ${live.gapSkips}번` : ""}`,
     );
     playLines(lines, live);
     if (live.netLag) lines.push(` - 네트워크 느림 안내 ${live.netLag}번`);

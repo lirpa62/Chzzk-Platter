@@ -24,7 +24,7 @@
   const FLUSH_MS = 4000;
   const NAV_POLL_MS = 500;
   const VIDEO_EVENTS = ["waiting", "stalled", "playing", "pause", "play", "seeking", "seeked", "ratechange", "resize", "error", "emptied", "ended"];
-  const MAIN_EVENTS = new Set(["catchup-start", "catchup-stop", "live-jump", "stall-fix", "netlag-notice", "latency", "vod-speed"]);
+  const MAIN_EVENTS = new Set(["catchup-start", "catchup-stop", "live-jump", "stall-fix", "gap-skip", "catchup-resume", "catchup-rate-restore", "netlag-notice", "latency", "vod-speed"]);
   const MAIN_FIELDS = ["source", "mode", "via", "rate", "v", "target"];
   const PILL_ID = "cheese-diag-pill";
   // 설정 '영상 화면에서만 알약 보기'(기본 꺼짐). 켜면 라이브·다시보기 화면에만 알약을 띄우고, 다른 탭은 알약 없이 기록만 한다.

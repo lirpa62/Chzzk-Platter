@@ -8968,6 +8968,83 @@
       (source === "auto" && syncLongRate === "all"));
   // 배속 중 디코딩이 못 따라가 멈춘 방송: 배속 대신 받아 둔 구간 안에서 건너뛴다(새 방송에서 되돌림).
   let syncSkipMode = false;
+  // ── 지연이 클 때 배속 따라잡기가 버퍼가 바닥나 멈추면 이어 하기 ─────────────────────
+  // 실측(2026-12-08, 60초 넘게 되감은 뒤 따라잡기): 1.5배속 55초 동안 앞쪽 버퍼가 정확히 초당 1.5초씩 줄었다
+  // (82→1초, 그동안 새로 받은 조각 없음). 버퍼가 바닥나 따라잡기가 멈췄고, 4초 뒤 빈틈 건너뛰기가 23초 앞 구간으로
+  // 옮겨 지연 46초에서 1배속으로 이어졌다 — 사용자는 '40~45초에서 멈춤, 한 번 더 눌러야 끝까지'로 본다.
+  // 멀리 뒤처진 자리에서 조각을 이어 받지 못한 까닭은 아직 모른다(치지직 플레이어 쪽).
+  // → 지연이 클 때 배속(longRate)으로 따라잡다 버퍼가 바닥나면 기준을 늦추지 않고(가까운 지연에서의 버퍼 부족과
+  //   다르다), 데이터가 다시 들어와 재생되면 같은 경로로 이어서 따라잡는다. 30초 안·3번까지.
+  const SYNC_RESUME_WINDOW_MS = 30000;
+  const SYNC_RESUME_MAX = 3;
+  const SYNC_RESUME_MIN_AHEAD_S = 2;
+  const SYNC_RESUME_MIN_LEFT_S = 3; // 목표까지 이만큼 넘게 남았을 때만 이어 한다
+  let syncResume = null; // { source, until }
+  let syncResumeTries = 0;
+  // 따라잡는 중 받아 둔 구간 끝에 닿았는데 바로 앞(SYNC_GAP_JUMP_MAX_S 안)에 받아 둔 구간이 있으면 그리로 옮기고
+  // 따라잡기를 이어 간다. 실측(2026-12-08, 89초 되감은 뒤 따라잡기): 되감은 순간 앞쪽에 91초가 받아져 있어
+  // 플레이어가 약 50초 동안 조각을 받지 않았고, 다시 받을 때는 이어질 조각 10개(20초)가 라이브 재생 목록(최근 약
+  // 30초만 싣는다)에서 이미 빠져 그다음 조각부터 받았다 → 21초 빈틈. 빈틈 자체는 플레이어 버퍼 설정을 바꾸지 않는 한
+  // 막을 수 없다(바꾸지 않는다). 예전에는 빈틈 앞에서 따라잡기가 멈추고 4.7초 굳은 뒤 빈틈 건너뛰기가 옮겼다.
+  // 라이브 쪽으로 옮기는 것이라 따라잡기의 뜻과 같다.
+  const SYNC_GAP_JUMP_MAX_S = 60;
+  const SYNC_GAP_JUMP_PER_SESSION = 3;
+  function syncNextBufferedStart(video) {
+    try {
+      const t = video.currentTime;
+      let next = NaN;
+      for (let i = 0; i < video.buffered.length; i += 1) {
+        const start = video.buffered.start(i);
+        if (start > t + 0.05 && start - t <= SYNC_GAP_JUMP_MAX_S && !(start >= next)) next = start;
+      }
+      return next;
+    } catch {
+      return NaN;
+    }
+  }
+  // 옮겼으면 true. 세션마다 SYNC_GAP_JUMP_PER_SESSION 번까지.
+  function syncJumpGap(session, video) {
+    if ((session.gapJumps || 0) >= SYNC_GAP_JUMP_PER_SESSION) return false;
+    const next = syncNextBufferedStart(video);
+    if (!Number.isFinite(next)) return false;
+    const gap = next - video.currentTime;
+    ourSeekUntil = Date.now() + 3000; // 우리가 일으킨 seek(사용자 되감기로 보지 않는다)
+    session.ownSeekUntil = Date.now() + 3000;
+    try {
+      video.currentTime = next + 0.1;
+    } catch {
+      return false;
+    }
+    session.gapJumps = (session.gapJumps || 0) + 1;
+    session.lastProgressAt = Date.now();
+    diagEvent("gap-skip", { v: Number(gap.toFixed(1)), during: "catchup" });
+    return true;
+  }
+  // 따라잡기 세션이 버퍼 부족으로 끝날 때: 이어 하기를 걸었으면 true(기준을 늦추지 않는다).
+  function armSyncResume(session, cur) {
+    if (!session?.longRate || !Number.isFinite(cur) || cur <= syncTargetS() + SYNC_RESUME_MIN_LEFT_S) return false;
+    if (syncResumeTries >= SYNC_RESUME_MAX) return false;
+    syncResume = { source: session.source, until: Date.now() + SYNC_RESUME_WINDOW_MS };
+    return true;
+  }
+  // 1초마다(updateSyncButtonState): 데이터가 다시 들어와 재생 중이면 이어서 따라잡는다. 시작했으면 true.
+  function trySyncResume(lat) {
+    if (!syncResume) return false;
+    if (Date.now() > syncResume.until || !Number.isFinite(lat) || lat < syncCfg.enable) {
+      syncResume = null;
+      return false;
+    }
+    const video = findVideo();
+    if (!video || video.paused || video.seeking || video.readyState < 3) return false;
+    const ahead = syncBufferAhead(video);
+    if (!(ahead >= SYNC_RESUME_MIN_AHEAD_S)) return false;
+    const { source } = syncResume;
+    syncResume = null;
+    syncResumeTries += 1;
+    diagEvent("catchup-resume", { source, v: lat });
+    startSyncCatchUp({ source, resume: true });
+    return true;
+  }
   const syncTargetS = () =>
     Math.min(syncCfg.target + syncAdaptBoost, syncEnableS() - 0.5);
   function resetSyncAdapt() {
@@ -10067,6 +10144,7 @@
     if (movedBack) {
       lastUserSeekAt = Date.now();
       syncUserBehind = true;
+      syncResume = null; // 사용자가 다시 과거로 옮겼으면 이어 하지 않는다
       // 되감기 버튼으로 10초 이내만 되감았으면 짧게(10초)만 멈춘다. 그 외(재생바를
       // 크게 끌어 과거를 보는 등)는 기존대로 60초 멈춘다.
       autoCatchUpPauseUntil =
@@ -10407,6 +10485,70 @@
     }
   }
 
+  // ── 받아 둔 구간 사이 빈틈에서 멈춤 → 다음 구간으로 건너뛴다(늘 켬) ─────────────
+  // 실측(2026-12-08, Mac, 지연이 클 때 배속 따라잡기 뒤): 재생 위치가 첫 구간 끝(앞쪽 0초)에 서 있고 21초 앞에
+  // 16초짜리 다음 구간이 이미 받아져 있었다. readyState 2·로딩 그림·재생 위치 2분 넘게 그대로. 그동안 요청은
+  // 재생 목록(m3u8)뿐이고 영상 조각은 받지 않았다 — 플레이어는 재생 위치가 다음 구간에 닿기를, 재생 위치는
+  // 빈틈 데이터를 기다리며 서로 멈춰 있었다. 자동 따라잡기는 readyState<3 이면 시작하지 않아 풀어 주지 못했다.
+  // 위의 '멈춤 자동 복구'(옵션)는 마지막 구간 끝을 넘은 경우만 봐서 이 경우를 잡지 못한다.
+  // → 재생 중인데 GAP_MIN_MS 동안 위치가 그대로이고, 지금 위치가 어느 구간에도 없으며 GAP_MAX_S 안쪽 앞에
+  //   받아 둔 구간이 있으면 그 시작으로 옮긴다(이미 받은 데이터 안이라 새로 받을 것이 없다).
+  //   ⚠ 빈틈이 생긴 까닭(우리 배속·건너뛰기인지 치지직 쪽인지)은 아직 모른다. 진단 기록에 gap-skip 으로 남긴다.
+  const GAP_MIN_MS = 4000;
+  const GAP_MAX_S = 60;
+  const GAP_MAX_FIX = 2; // 같은 자리에서 시도 횟수
+  let gapLastTime = -1;
+  let gapSince = 0;
+  let gapFixes = 0;
+
+  // 지금 위치가 받아 둔 구간 밖이고 앞에 구간이 있으면 그 시작(초), 아니면 NaN.
+  function bufferGapNextStart(video) {
+    try {
+      const ranges = video.buffered;
+      const t = video.currentTime;
+      let next = NaN;
+      for (let i = 0; i < ranges.length; i += 1) {
+        const start = ranges.start(i);
+        const end = ranges.end(i);
+        if (start <= t + 0.05 && end > t + 0.3) return NaN; // 구간 안(데이터 있음)
+        if (start > t + 0.05 && !(start >= next)) next = start;
+      }
+      return next;
+    } catch {
+      return NaN;
+    }
+  }
+
+  function gapTick() {
+    const video = location.pathname.startsWith("/live/") ? findVideo() : null;
+    if (!video || video.paused || video.ended || video.seeking || video.readyState >= 3 || liveLooksEnded(video)) {
+      gapLastTime = -1;
+      gapSince = 0;
+      gapFixes = 0;
+      return;
+    }
+    const ct = video.currentTime;
+    if (Math.abs(ct - gapLastTime) > 0.05) {
+      gapLastTime = ct;
+      gapSince = Date.now();
+      gapFixes = 0;
+      return;
+    }
+    if (Date.now() - gapSince < GAP_MIN_MS || gapFixes >= GAP_MAX_FIX) return;
+    const next = bufferGapNextStart(video);
+    if (!Number.isFinite(next) || next - ct > GAP_MAX_S) return;
+    ourSeekUntil = Date.now() + 3000; // 우리가 일으킨 seek(사용자 되감기로 보지 않는다)
+    try {
+      video.currentTime = next + 0.1;
+    } catch {
+      return;
+    }
+    gapFixes += 1;
+    gapSince = Date.now();
+    diagEvent("gap-skip", { v: Number((next - ct).toFixed(1)) });
+  }
+  window.setInterval(gapTick, 1000);
+
   function startStallWatch() {
     if (stallTimer || !liveStallRecoveryOn) return;
     stallTimer = window.setInterval(stallTick, STALL_CHECK_MS);
@@ -10519,6 +10661,8 @@
       syncUserBehind = false;
     }
     if (Number.isFinite(lat) && lat < syncEnableS()) syncUserBehind = false;
+    // 버퍼가 바닥나 멈춘 '지연이 클 때 배속' 따라잡기를 데이터가 다시 들어오면 이어 한다.
+    if (trySyncResume(lat)) return;
     // 발동 임계 이상이면 자동 발동 대상. 점프 임계 이상은 사용자가 직접 과거로 옮겨 보는 중이면
     // 발동하지 않는다(라이브 복귀는 수동 버튼).
     // ⚠ 예전에는 점프 임계 이상을 모두 '과거를 보는 중'으로 봤다. 회선이 느려 버퍼링이 쌓이며
@@ -10686,6 +10830,8 @@
   function armFreshLiveEntry() {
     resetSyncAdapt();
     syncSkipMode = false;
+    syncResume = null;
+    syncResumeTries = 0;
     syncUserBehind = false;
     syncFreshLiveEntry = true;
     freshEntryDeadline = Date.now() + SYNC_FRESH_ENTRY_WINDOW_MS;
@@ -12465,8 +12611,9 @@
     true,
   );
 
-  function startSyncCatchUp({ source = "entry" } = {}) {
+  function startSyncCatchUp({ source = "entry", resume = false } = {}) {
     if (syncCatchUp) return;
+    if (!resume) syncResumeTries = 0; // 새로 누른 따라잡기는 이어 하기 횟수를 새로 센다
     const core = findCorePlayer();
     const video = findVideo();
     if (!core || !video || video.paused || video.seeking || video.readyState < 3) return;
@@ -12500,6 +12647,8 @@
     const now = Date.now();
     syncCatchUp = {
       core,
+      source,
+      longRate,
       originalRate,
       startedAt: now,
       video,
@@ -12523,16 +12672,39 @@
     // 기준은 그대로 둔다. 버퍼가 바닥났으면 기준을 늦춘다.
     session.onWaiting = () => {
       if (syncCatchUp !== session) return;
-      if (isSyncBufferStarved(video)) raiseSyncAdapt();
-      else syncSkipMode = true;
+      // ⚠ 우리가 빈틈을 건너뛰며 일으킨 seek 도 waiting 을 낸다. 그때 앞쪽 버퍼는 넉넉해 '디코딩이 배속을 못 따라감'
+      //   (건너뛰기 모드)으로 잘못 볼 수 있다 → 우리 seek 중에는 보지 않는다.
+      if (video.seeking || Date.now() < (session.ownSeekUntil || 0)) return;
+      const starved = isSyncBufferStarved(video);
+      // 받아 둔 구간 끝에서 멈췄고 바로 앞에 다음 구간이 있으면 건너뛰고 이어 간다.
+      if (starved && syncJumpGap(session, video)) return;
+      const cur = getLiveLatencySeconds(session.core);
       stopSyncCatchUp();
+      if (starved) {
+        if (!armSyncResume(session, cur)) raiseSyncAdapt();
+      } else syncSkipMode = true;
     };
     video.addEventListener("waiting", session.onWaiting);
     const loop = () => {
       if (syncCatchUp !== session) return;
+      // 우리가 빈틈을 건너뛴 직후(seek·데이터 채우는 중)는 기다린다.
+      if (video.isConnected && !video.paused && Date.now() < (session.ownSeekUntil || 0) &&
+          (video.seeking || video.readyState < 3)) {
+        session.timer = window.setTimeout(loop, SYNC_CATCH_UP_CHECK_MS);
+        return;
+      }
       if (!video.isConnected || video.paused || video.seeking || video.readyState < 3) {
         stopSyncCatchUp();
         return;
+      }
+      // ⚠ 우리가 빈틈을 건너뛴 seek 도중 배속이 1로 돌아간다(실측 2026-12-08: seeking → waiting → ratechange 1 →
+      //   seeked, 우리 코드는 라이브 seek 에서 배속을 바꾸지 않는다 — 치지직 플레이어 쪽). 예전에는 아래 '사용자가
+      //   느리게 돌림' 조건에 걸려 따라잡기가 끝나고(이어 하기도 걸리지 않음) 지연 41초에서 1배속으로 남았다.
+      //   → 우리 seek 직후에 내려간 배속은 다시 올린다.
+      if (Date.now() < (session.ownSeekUntil || 0) && video.playbackRate > 0 &&
+          video.playbackRate < SYNC_RATE - 0.01) {
+        setPlaybackRate(session.core, video, SYNC_RATE);
+        diagEvent("catchup-rate-restore", { rate: SYNC_RATE });
       }
       const cur = getLiveLatencySeconds(syncCatchUp.core);
       const tnow = Date.now();
@@ -12550,8 +12722,14 @@
       // 오히려 늘어난다. 이 방송은 기준을 늦춘다.
       const ahead = syncBufferAhead(video);
       if (Number.isFinite(ahead) && ahead < SYNC_MIN_BUFFER_AHEAD_S) {
-        raiseSyncAdapt();
+        // 바로 앞에 받아 둔 구간이 있으면(받지 못한 빈틈) 건너뛰고 이어 간다.
+        if (syncJumpGap(session, video)) {
+          session.timer = window.setTimeout(loop, SYNC_CATCH_UP_CHECK_MS);
+          return;
+        }
         stopSyncCatchUp();
+        // 지연이 클 때 배속이면 데이터가 다시 들어오면 이어 한다(기준은 늦추지 않는다).
+        if (!armSyncResume(session, cur)) raiseSyncAdapt();
         return;
       }
       // 목표에 닿았으면 그 직후의 버퍼링을 지켜본다(나면 이 방송은 기준을 늦춘다).
@@ -12590,6 +12768,7 @@
   }
 
   function stopSyncCatchUp() {
+    syncResume = null; // 이어 하기는 버퍼 부족으로 멈춘 바로 그때만 다시 건다(armSyncResume)
     if (!syncCatchUp) return;
     diagEvent("catchup-stop");
     if (syncCatchUp.timer) window.clearTimeout(syncCatchUp.timer);
