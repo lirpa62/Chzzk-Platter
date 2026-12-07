@@ -44,6 +44,7 @@ const constValue = (name) => {
     function canFreshEntryCatchUp(){return true;} function canAutoCatchUp(){return true;}
     function startSyncCatchUp(){fired++;} function setSyncButtonLocked(){} function setSyncIcon(){}
     function setSyncTooltip(){} function updateSyncTooltipFromPointer(){}
+    function trySyncResume(){return false;} // 버퍼가 바닥나 멈춘 따라잡기 이어 하기(여기서는 걸려 있지 않음)
     ${fnSrc("updateSyncButtonState")}
     this.run=(latency,behind,live=false)=>{lat=latency;syncUserBehind=behind;onLive=live;fired=0;updateSyncButtonState();return {fired,behind:syncUserBehind};};`,
     ctx,
