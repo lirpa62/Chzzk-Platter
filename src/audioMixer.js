@@ -6684,17 +6684,36 @@
   // 되감기(사용자가 과거를 보는 중)일 때만 그 강제 동기화를 무력화한다. 라이브 엣지로
   // 복귀하면 원복한다. hls 내부 API 접근은 방어적으로.
   //
-  // ⚠ 버퍼 설정(backBufferLength/maxBufferLength)은 절대 건드리지 않는다. 과거
-  // backBufferLength=Infinity + maxBufferLength=600 으로 늘렸다가, 여러 방송 시청 시
-  // 재생 지난 미디어가 무한 보존돼(시간당 ~수 GB/탭) 메모리가 수십 GB 까지 치솟고
-  // SourceBuffer 비대화로 비주기적 수 초 멈춤이 생기는 심각한 문제가 있었다(실사용 재현).
-  // 우리 되감기는 서버측 DVR 윈도우(video.seekable) 안에서 seek 해 세그먼트를 서버에서
-  // 다시 받으므로 클라이언트 back buffer 보존이 필요 없다 — sync 무력화만으로 충분하다.
+  // ⚠ 지난 구간 보관(backBufferLength)은 늘리지 않는다. 과거 backBufferLength=Infinity + maxBufferLength=600
+  // 으로 늘렸다가, 여러 방송 시청 시 재생 지난 미디어가 무한 보존돼(시간당 ~수 GB/탭) 메모리가 수십 GB 까지
+  // 치솟고 SourceBuffer 비대화로 비주기적 수 초 멈춤이 생기는 심각한 문제가 있었다(실사용 재현).
+  // ⚠ 우리 되감기는 서버 DVR 이 아니라 플레이어가 메모리에 남긴 지난 구간(backBufferLength 90초) 안에서 움직인다
+  //   (실측 2026-12-08: 90초 되감은 직후 seekable [56,150] = buffered [56,149]). 그래서 되감기는 최대 약 90초다.
+  //
+  // ── 되감아 있는 동안 버퍼 한도(2026-12-08 사용자 결정, AGENTS.md 예외) ──
+  // 실측(치지직 hls 설정): maxBufferLength 30 · maxMaxBufferLength 15 · maxBufferSize 60MB · backBufferLength 90,
+  // 1080p 8.384Mbps. hls.js 앞쪽 목표 = min(max(maxBufferLength, maxBufferSize×8/비트레이트), maxMaxBufferLength) = 15초.
+  // 90초 되감으면 앞쪽이 15초로 줄 때까지 조각을 받지 않는데, 그 사이 이어질 조각이 라이브 재생 목록(약 30초)에서
+  // 빠져 빈틈이 생겼다(1.5배 따라잡기 실측 20~21초, 공식 (되감은 초 − 15)/배속 − 30 과 같다. 1.2배면 약 33초).
+  // → 우리 되감기로 라이브에서 뒤에 있는 동안만: 앞쪽 목표를 올려(라이브 끝까지 이어 받게) 빈틈을 막고, 대신 지난
+  //   구간 보관을 30초로 줄여 받아 두는 전체 양이 지금과 비슷하게 머물게 한다(크롬 영상 버퍼 한도 약 150MB 에서
+  //   hls 가 버퍼를 비우고 한도를 반으로 줄이지 않게). 앞쪽 목표는 '전체 REWIND_BUFFER_BUDGET_BYTES − 지난 구간'을
+  //   비트레이트로 나눈 초를 넘지 않는다. 라이브로 돌아오면 원래 값으로 되돌린다.
+  //   (치지직 타임머신 재생 목록을 끌어 쓰는 방식은 유료·제한 기능 우회가 될 수 있어 쓰지 않는다.)
+  const REWIND_BACK_BUFFER_S = 30;
+  const REWIND_BUFFER_BUDGET_BYTES = 140 * 1000 * 1000;
+  const REWIND_FORWARD_MAX_S = 150;
+  const REWIND_FALLBACK_BITRATE = 10 * 1000 * 1000; // 비트레이트를 모르면 넉넉히 잡는다
   let hlsSeekLocked = false;
+  let rewindBufferApplied = null; // { config, holds: [쥐고 있는 값마다 { writes, release }] }
+  // Windows 그리드(P2P)로 받는 화질(720p·1080p)은 _mediaController 가 P2P 제어 객체라 hls.js 가 그 안의
+  // _hlsController._hls 에 있다(hlsBandwidthBps 와 같다). ⚠ 예전에는 _mediaController._hls 만 봐서 그리드에서는
+  // 되감기 보호(강제 동기화 막기)가 걸리지 않았다.
   function getLiveHls(core = null) {
     try {
       const c = core || findCorePlayer();
-      const hls = c?.player?._mediaController?._hls;
+      const mc = c?.player?._mediaController;
+      const hls = mc?._hls || mc?._hlsController?._hls;
       return hls && hls.config && hls.streamController ? hls : null;
     } catch {
       return null;
@@ -6716,20 +6735,132 @@
       sc.__cheeseSyncOriginal = null;
     }
   }
-  // 되감기 락 걸기: 라이브 엣지 강제 동기화만 무력화(버퍼 설정은 위 주석대로 불변).
+  // 지금 화질 비트레이트(bps). 모르면 REWIND_FALLBACK_BITRATE.
+  function rewindBitrate(hls) {
+    try {
+      const value = Number(hls.levels?.[hls.currentLevel]?.bitrate);
+      return Number.isFinite(value) && value > 0 ? value : REWIND_FALLBACK_BITRATE;
+    } catch {
+      return REWIND_FALLBACK_BITRATE;
+    }
+  }
+  // 되감아 있는 동안의 앞쪽 목표(초): 전체 예산에서 지난 구간 몫을 뺀 만큼, REWIND_FORWARD_MAX_S 까지.
+  // 원래 앞쪽 목표보다 작아지지는 않는다.
+  function rewindForwardTarget(bitrate, originalForward) {
+    const budgetS = (REWIND_BUFFER_BUDGET_BYTES * 8) / bitrate - REWIND_BACK_BUFFER_S;
+    return Math.max(originalForward, Math.min(REWIND_FORWARD_MAX_S, Math.floor(budgetS)));
+  }
+  // 되감아 있는 동안 쥐는 버퍼 값. ⚠ 실측(2026-12-08): 걸고 나서 maxBufferLength 103·backBufferLength 30 은
+  //   남았는데 maxMaxBufferLength 만 15 로 되돌아가 있었다 — 치지직 쪽이 이 값을 다시 쓴다(hls.js 는 버퍼가 꽉 찼을
+  //   때 반으로 줄일 뿐이라 15 가 나오지 않는다). hls.js 는 min(…, maxMaxBufferLength) 를 쓰므로 이 값이 실제 한도다.
+  //   → 쥐는 동안은 값을 속성(getter/setter)으로 고정하고, 그사이 플레이어가 쓴 값은 기억해 두었다가 놓을 때 그
+  //   값으로 돌린다(플레이어가 바라던 값을 잃지 않는다). 단 hls.js 가 버퍼가 꽉 차(QuotaExceeded) 한도를 반으로
+  //   줄이는 쓰기는 받아들인다(메모리 안전).
+  const REWIND_HOLD_KEYS = ["maxBufferLength", "maxMaxBufferLength", "backBufferLength"];
+  function holdConfigValue(config, key, value) {
+    let held = value;
+    let outside = config[key]; // 쥐는 동안 플레이어가 마지막으로 쓴 값(놓을 때 이 값으로)
+    let writes = 0;
+    Object.defineProperty(config, key, {
+      configurable: true,
+      enumerable: true,
+      get: () => held,
+      set: (next) => {
+        if (key === "maxMaxBufferLength" && Number.isFinite(next) && Math.abs(next - held / 2) < 0.01) {
+          held = next; // hls.js 버퍼 꽉 참 → 반으로
+          return;
+        }
+        outside = next;
+        writes += 1;
+      },
+    });
+    return {
+      writes: () => writes,
+      release() {
+        try {
+          delete config[key];
+          config[key] = outside;
+        } catch {}
+      },
+    };
+  }
+  // 되감아 있는 동안의 버퍼 한도를 건다(플레이어가 새로 만들어졌으면 새 설정에 다시 건다).
+  function applyRewindBuffer(hls) {
+    const config = hls?.config;
+    if (!config || typeof config !== "object") return;
+    if (rewindBufferApplied?.config === config) return;
+    if (rewindBufferApplied) restoreRewindBuffer(); // 옛 플레이어 설정은 돌려 두고 새 설정에 건다
+    const original = {
+      maxBufferLength: config.maxBufferLength,
+      maxMaxBufferLength: config.maxMaxBufferLength,
+      backBufferLength: config.backBufferLength,
+    };
+    if (!REWIND_HOLD_KEYS.every((key) => Number.isFinite(original[key]))) return;
+    const forward = rewindForwardTarget(rewindBitrate(hls), Math.min(original.maxBufferLength, original.maxMaxBufferLength));
+    const want = {
+      maxBufferLength: forward,
+      maxMaxBufferLength: forward,
+      // 지난 구간은 줄이기만 한다(원래 값보다 늘리지 않는다).
+      backBufferLength: Math.min(original.backBufferLength, REWIND_BACK_BUFFER_S),
+    };
+    const holds = [];
+    try {
+      for (const key of REWIND_HOLD_KEYS) holds.push(holdConfigValue(config, key, want[key]));
+    } catch {
+      holds.forEach((hold) => hold.release());
+      return;
+    }
+    rewindBufferApplied = { config, holds };
+    diagEvent("rewind-buffer", { v: forward });
+  }
+  function restoreRewindBuffer() {
+    const applied = rewindBufferApplied;
+    rewindBufferApplied = null;
+    if (!applied) return;
+    const outsideWrites = applied.holds.reduce((sum, hold) => sum + hold.writes(), 0);
+    applied.holds.forEach((hold) => hold.release());
+    if (outsideWrites) diagEvent("rewind-buffer-held", { v: outsideWrites });
+  }
+  // 되감기 락 걸기: 라이브 엣지 강제 동기화를 무력화하고 되감아 있는 동안의 버퍼 한도를 건다.
   function lockHlsForRewind() {
     if (hlsSeekLocked) return;
     const hls = getLiveHls();
     if (!hls) return;
     patchHlsSync(hls);
+    applyRewindBuffer(hls);
     hlsSeekLocked = true;
   }
-  // 락 해제(라이브 엣지 복귀 시): 강제 동기화 원복.
+  // 락 해제(라이브 엣지 복귀 시): 강제 동기화·버퍼 한도 원복.
   function unlockHlsForRewind() {
     if (!hlsSeekLocked) return;
     unpatchHlsSync(getLiveHls());
+    restoreRewindBuffer();
     hlsSeekLocked = false;
   }
+  // 1초마다: 되감아 있는 동안 플레이어가 새로 만들어졌으면(화질 전환 등) 다시 걸고, 라이브 끝 근처로 돌아왔으면
+  // (치지직 라이브 단추·재생바로 돌아온 경우 포함) 푼다. 라이브가 아니면 푼다.
+  function keepRewindBuffer() {
+    if (!hlsSeekLocked) return;
+    const video = location.pathname.startsWith("/live/") ? findVideo() : null;
+    if (!video) {
+      unlockHlsForRewind();
+      return;
+    }
+    let behind = NaN;
+    try {
+      if (video.seekable.length) behind = video.seekable.end(video.seekable.length - 1) - video.currentTime;
+    } catch {}
+    if (Number.isFinite(behind) && behind < REWIND_LOCK_MIN_BEHIND_S) {
+      unlockHlsForRewind();
+      return;
+    }
+    const hls = getLiveHls();
+    if (hls) {
+      patchHlsSync(hls);
+      applyRewindBuffer(hls);
+    }
+  }
+  window.setInterval(keepRewindBuffer, 1000);
 
   // 코덱 문자열에서 사람이 읽기 쉬운 이름 추출(예: avc1.4d401f → H.264, mp4a.40.2 → AAC).
   function prettyCodec(codec) {
