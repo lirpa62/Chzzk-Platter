@@ -22,6 +22,8 @@ const PAGE = (theme) => `<!doctype html><html class="${theme}"><head><style>
   ._container_list { flex:1 1 auto; min-height:0; overflow:hidden; }
   ._wrapper_list { height:100%; display:flex; flex-direction:column-reverse; overflow:auto; }
   ._area_input { height:100px; flex:none; }
+  /* 치지직처럼 금액 글자색을 카드 바깥(채팅 목록)과 함께 보는 규칙으로 칠한다 — 사본에는 닿지 않는다(2026-12-09 실측 증상) */
+  ._wrapper_list ._money_d { color: rgb(1, 2, 3); }
 </style></head><body>
 <aside id="aside-chatting" style="height:800px">
   <div class="h"><h2>채팅</h2></div>
@@ -368,8 +370,13 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       addRow(${list}, "그냥후원자", "역할 없는 후원", "", { special: "donation" });
       addRow(${list}, "구독챌린저", "구독 메시지", "", { special: "subscription", stampMark: "challenger" }); true`);
     await sleep(400);
-    const toastMark = await ev(`(() => { const t = document.querySelector(".cheese-mv-badge-chat-toast"); return { cls: t?.className, kind: t?.querySelector(".cheese-mv-badge-chat-toast-kind")?.textContent }; })()`);
-    ok(/is-mark-challenger/.test(toastMark.cls) && toastMark.kind === "구독", `토스트도 인증 마크 색과 후원·구독 꼬리표를 단다 ${JSON.stringify(toastMark)}`);
+    // 후원·구독·미션 토스트는 치지직 카드 사본 그대로(패널과 같다). 인증 마크 색 테두리는 그대로 단다.
+    const toastMark = await ev(`(() => { const t = document.querySelector(".cheese-mv-badge-chat-toast"); return { cls: t?.className, name: t?.querySelector(".cheese-mv-badge-chat-original-chat ._text_n")?.textContent, money: (() => { const m = t?.querySelector(".cheese-mv-badge-chat-original-chat ._money_d"); return !!m && !m.hidden && m.textContent.startsWith("1,000") && getComputedStyle(m).display !== "none"; })(), moneyColor: (() => { const m = t?.querySelector(".cheese-mv-badge-chat-original-chat ._money_d"); const real = [...document.querySelectorAll("#aside-chatting ._money_d")].find((x) => !x.closest(".cheese-mv-badge-chat-toast-stack, .cheese-mv-badge-chat-popover")); return m && real ? getComputedStyle(m).color === getComputedStyle(real).color : false; })(), btn: t?.querySelector(".cheese-mv-badge-chat-original-chat button")?.getAttribute("aria-disabled") }; })()`);
+    ok(/is-mark-challenger/.test(toastMark.cls) && /is-original/.test(toastMark.cls) && toastMark.name === "구독챌린저" && toastMark.money && toastMark.moneyColor && toastMark.btn === "true", `특수 채팅 토스트는 치지직 카드 사본(카드 안 단추는 잠금)·인증 마크 색 ${JSON.stringify(toastMark)}`);
+    // 후원 카드에도 프로필 단추(_open_profile_button_, 안 글자는 화면 읽기용 blind 뿐)가 있다. 그래도 닉네임은 카드 머리에서 읽는다
+    // (⚠ 예전에는 비어 알림 버튼·토스트에 '알 수 없음' — 2026-12-08 실측).
+    const donationToast = await ev(`(() => ({ donation: [...document.querySelectorAll(".cheese-mv-badge-chat-toast.is-original")].some((t) => t.textContent.includes("후원매니저")), pill: document.querySelector(".cheese-mv-badge-chat-trigger")?.getAttribute("aria-label") || "" }))()`);
+    ok(donationToast.donation && donationToast.pill.startsWith("구독챌린저 배지 채팅") && !donationToast.pill.includes("알 수 없음"), `후원·구독 카드 닉네임을 알림 버튼에('알 수 없음' 아님) ${JSON.stringify(donationToast)}`);
     await click(`document.querySelector(".cheese-mv-badge-chat-trigger")`);
     await sleep(250);
     const cards = await ev(`[...document.querySelectorAll(".cheese-mv-badge-chat-item")].map((item) => ({
@@ -398,6 +405,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     ok(byName["후원매니저"]?.original && /item-original-chat/.test(byName["후원매니저"].cls) && byName["후원매니저"].cheeseAttrs === 0 &&
       byName["후원매니저"].btn === "true", `역할(MAIN 표식)이 있는 후원은 치지직 카드 사본으로 모은다(표식·onclick 빼고 버튼은 잠금) ${JSON.stringify(byName["후원매니저"])}`);
     ok(byName["구독챌린저"]?.original, "인증 마크가 있는 사람의 구독 카드도 모은다");
+    ok(cards.filter((c) => c.name === "후원매니저").length === 1 && cards.filter((c) => c.name === "구독챌린저").length === 1,
+      `토스트 안 카드 사본을 새 채팅으로 다시 모으지 않는다 ${JSON.stringify(cards.map((c) => c.name))}`);
     // 패널로 붙여도(채팅창 안) 카드 사본을 다시 모으지 않는다.
     await ev(`window.dispatchEvent(new CustomEvent(CheeseMultiviewBadgeChat.BADGE_CHAT_COMMAND_EVENT, { detail: { action: "view", view: "top" } })); true`);
     await ev(`window.__dispose?.(); window.__dispose = CheeseMultiviewBadgeChat.createRoleHighlighter(window, { rootSelector: "aside#aside-chatting", dockStorageKey: "cheeseBadgeChatPanel", commands: true }); true`);

@@ -2345,6 +2345,27 @@
       const role = message.role && ROLE_BADGES[message.role] ? message.role : "";
       card.className = `${p}-toast${role ? ` is-role-${role}` : ""}`;
       if (role === "partner" && MARK_VARIANTS.includes(message.markVariant)) card.classList.add(`is-mark-${message.markVariant}`);
+      // 후원·구독·미션: 패널처럼 치지직 카드 사본을 그대로 보인다(⚠ 예전에는 닉네임 줄 + '후원' 꼬리표 + 글 한 줄로 줄여
+      //   카드의 금액·꾸밈이 빠지고 글자가 붙어 읽기 어려웠다). 카드 안 단추는 눌리지 않고, 토스트를 누르면 모아보기를 연다.
+      const original = message.originalHtml ? sanitizeOriginalChat(doc, message.originalHtml) : null;
+      if (original) {
+        card.classList.add("is-original");
+        const wrap = doc.createElement("div");
+        wrap.className = `${p}-original-chat`;
+        wrap.dataset.kind = message.specialKind || "";
+        wrap.append(original);
+        const moreCount = doc.createElement("em");
+        moreCount.className = `${p}-toast-more`;
+        moreCount.hidden = true;
+        card.append(wrap, moreCount);
+        card.setAttribute("aria-label", `${message.nickname || ""} ${message.text || ""} — 눌러서 배지 채팅 모아보기`.trim());
+        card.addEventListener("click", (event) => {
+          event.stopPropagation();
+          remove();
+          onOpen?.();
+        });
+        return card;
+      }
       const line = doc.createElement("span");
       line.className = `${p}-toast-line`;
       if (role && role !== "partner") {
@@ -2370,6 +2391,7 @@
         text.prepend(tag);
       }
       const more = doc.createElement("em");
+      more.className = `${p}-toast-more`;
       more.hidden = true;
       line.append(name);
       card.append(line, text, more);
@@ -2427,7 +2449,9 @@
         root.scrollTop = 0;
       }
       cards.forEach((card, index) => {
-        const more = card.querySelector("em");
+        // ⚠ 카드 사본 토스트는 첫 em 이 치즈 금액(em._money_)이라 querySelector("em") 로 찾으면 금액을 숨기고 '외 N개'로
+        //   덮어썼다 → '외 N개' 꼬리표는 전용 클래스로 찾는다.
+        const more = card.querySelector(`:scope > .${p}-toast-more`);
         if (!more) return;
         const extra = index === 0 && !expanded ? cards.length - 1 : 0;
         more.hidden = extra <= 0;
@@ -2559,31 +2583,38 @@
       `left:0; margin:0; overflow:hidden; padding:7px 10px; position:absolute; right:0; text-align:left; top:0;` +
       `transform-origin:50% 0; transition:transform .22s cubic-bezier(.16,1,.3,1),opacity .22s ease,height .22s ease; width:100%;}` +
       `.${p}-toast:first-child { animation:${p}-toast-in .22s cubic-bezier(.16,1,.3,1);}` +
+      // 후원·구독·미션 카드 사본 토스트: 치지직 카드 모양 그대로(바탕은 테마에 맞춰), 카드 안은 누르지 않는다.
+      `.${p}-toast.is-original, .${p}-toast.is-original.is-block { display:block; padding:4px 6px;}` +
+      `${BADGE_LIGHT_HTML} .${p}-toast.is-original { background:#fff; border-color:rgba(0,0,0,.12); box-shadow:0 8px 20px rgba(0,0,0,.16); color:#141517;}` +
+      `.${p}-toast.is-original .${p}-original-chat { --chat-scale:1; min-width:0; pointer-events:none; width:100%;}` +
+      `.${p}-toast.is-original .${p}-original-chat > [class*="_item_"], .${p}-toast.is-original .${p}-original-chat > [class*="_container_"] {` +
+      ` box-sizing:border-box !important; margin:0 !important; max-width:100% !important; width:100% !important;}` +
+      `.${p}-toast.is-original > .${p}-toast-more { position:absolute; right:8px; top:6px;}` +
       `.${p}-toast-stack.is-scroll .${p}-toast { box-shadow:none;}` +
       `.${p}-toast.is-behind > * { opacity:0;}` +
       `.${p}-toast-line { align-items:center; display:inline-flex; flex:0 1 auto; gap:6px; max-width:45%; min-width:0;}` +
-      `.${p}-toast img { flex:none; height:16px; width:16px;}` +
-      `.${p}-toast strong { font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
+      `.${p}-toast-line img { flex:none; height:16px; width:16px;}` +
+      `.${p}-toast-line strong { font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
       `.${p}-toast-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
-      `.${p}-toast em { color:rgba(255,255,255,.55); flex:none; font-style:normal; font-size:11px;}` +
+      `.${p}-toast-more { color:rgba(255,255,255,.55); flex:none; font-style:normal; font-size:11px;}` +
       `.${p}-toast-text img.is-emote { display:inline-block; height:18px; margin:0 1px; vertical-align:-4px; width:auto;}` +
       `.${p}-toast-kind { border:1px solid currentColor; border-radius:4px; display:inline-block; font-size:10px; font-weight:700;` +
       `line-height:14px; margin-right:5px; opacity:.75; padding:0 4px; vertical-align:1px;}` +
-      `.${p}-toast em[hidden] { display:none;}` +
+      `.${p}-toast-more[hidden] { display:none;}` +
       // 블록: 닉네임 줄 아래에 채팅(접힘 두 줄, 펼침 세 줄까지).
       `.${p}-toast.is-block { align-items:start; column-gap:6px; display:grid; grid-template-columns:minmax(0,1fr) auto;` +
       `padding:8px 10px; row-gap:3px;}` +
       `.${p}-toast.is-block .${p}-toast-line { grid-column:1; grid-row:1; max-width:100%;}` +
-      `.${p}-toast.is-block em { align-self:center; grid-column:2; grid-row:1;}` +
+      `.${p}-toast.is-block .${p}-toast-more { align-self:center; grid-column:2; grid-row:1;}` +
       `.${p}-toast.is-block .${p}-toast-text { -webkit-box-orient:vertical; -webkit-line-clamp:2; display:-webkit-box;` +
       `grid-column:1 / -1; grid-row:2; white-space:normal; word-break:break-word;}` +
       `.${p}-toast-stack.is-expanded .${p}-toast.is-block .${p}-toast-text { -webkit-line-clamp:3;}` +
-      `.${p}-toast.is-role-streamer { border-color:rgba(255,166,84,.6);} .${p}-toast.is-role-streamer strong { color:#ffa654;}` +
-      `.${p}-toast.is-role-manager { border-color:rgba(110,177,255,.6);} .${p}-toast.is-role-manager strong { color:#78beff;}` +
-      `.${p}-toast.is-role-operator { border-color:rgba(0,215,168,.6);} .${p}-toast.is-role-operator strong { color:#00d7a8;}` +
-      `.${p}-toast.is-role-partner { border-color:rgba(74,222,128,.55);} .${p}-toast.is-role-partner strong { color:#4ade80;}` +
-      `.${p}-toast.is-mark-challenger { border-color:rgba(245,158,11,.6);} .${p}-toast.is-mark-challenger strong { color:#fbbf24;}` +
-      `.${p}-toast.is-mark-official { border-color:rgba(59,130,246,.6);} .${p}-toast.is-mark-official strong { color:#60a5fa;}` +
+      `.${p}-toast.is-role-streamer { border-color:rgba(255,166,84,.6);} .${p}-toast.is-role-streamer .${p}-toast-line strong { color:#ffa654;}` +
+      `.${p}-toast.is-role-manager { border-color:rgba(110,177,255,.6);} .${p}-toast.is-role-manager .${p}-toast-line strong { color:#78beff;}` +
+      `.${p}-toast.is-role-operator { border-color:rgba(0,215,168,.6);} .${p}-toast.is-role-operator .${p}-toast-line strong { color:#00d7a8;}` +
+      `.${p}-toast.is-role-partner { border-color:rgba(74,222,128,.55);} .${p}-toast.is-role-partner .${p}-toast-line strong { color:#4ade80;}` +
+      `.${p}-toast.is-mark-challenger { border-color:rgba(245,158,11,.6);} .${p}-toast.is-mark-challenger .${p}-toast-line strong { color:#fbbf24;}` +
+      `.${p}-toast.is-mark-official { border-color:rgba(59,130,246,.6);} .${p}-toast.is-mark-official .${p}-toast-line strong { color:#60a5fa;}` +
       `@keyframes ${p}-toast-in { from { opacity:0; transform:translateY(-6px); } to { opacity:1; transform:none; }}` +
       `@media (prefers-reduced-motion:reduce) { .${p}-toast, .${p}-toast-stack { animation:none; transition:none;} .${p}-popover.${p}-docked.is-dock-animating { transition:none;}}`
     );
@@ -2728,11 +2759,25 @@
           if (/^data-cheese/i.test(attribute.name)) element.removeAttribute(attribute.name);
         });
       });
-      originalHtml = clone.outerHTML;
-      if (!identity) {
-        cardNickname = String(row.querySelector('[class*="_nickname_"] [class*="_text_"]')?.textContent || "").trim();
-        cardText = String(row.querySelector('p[class*="_text_"]')?.textContent || "").trim();
+      // 카드 안 글자색 일부(치즈 금액 등)는 채팅창(카드 바깥)을 함께 보는 치지직 규칙이 칠한다. 사본을 토스트·패널에
+      // 옮기면 그 규칙이 닿지 않아 색이 달라졌다(라이트 테마 토스트에서 흰 금액이 검게). ⚠ 줄이 물려받는 색만 적었더니
+      // 라이트 테마에서는 그 색이 짙은 색이라 그대로였다 → 글자 요소마다 실제로 그려진 글자색을 사본에 적어 둔다.
+      // (사본은 위에서 속성만 지웠으므로 원본과 요소 차례가 같다.)
+      const originals = [row, ...row.querySelectorAll("*")];
+      const copies = [clone, ...clone.querySelectorAll("*")];
+      if (originals.length === copies.length) {
+        originals.forEach((node, index) => {
+          if (![...node.childNodes].some((child) => child.nodeType === 3 && child.textContent.trim()) && node !== row) return;
+          const color = win.getComputedStyle(node).color;
+          if (color) copies[index].style.setProperty("color", color);
+        });
       }
+      originalHtml = clone.outerHTML;
+      if (!identity) cardText = String(row.querySelector('p[class*="_text_"]')?.textContent || "").trim();
+      // ⚠ 후원 카드에도 프로필 단추(_open_profile_button_)가 있는데, 그 안 글자는 화면 읽기용 안내(span.blind)뿐이라
+      //   지우고 나면 닉네임이 비었다 → 알림 버튼에 '알 수 없음'(패널은 카드 사본이라 이름이 보였다). 2026-12-08 실측:
+      //   identity 글자 6자(전부 blind), 카드 머리 _nickname_ _text_ 에 닉네임. 닉네임이 비면 카드 머리에서 읽는다.
+      if (!nickname) cardNickname = String(row.querySelector('[class*="_nickname_"] [class*="_text_"]')?.textContent || "").trim();
     }
     return normalizeCapturedMessage({
       role: "partner",
@@ -2776,8 +2821,10 @@
     const messageSelector =
       '[class*="_chatting_message_"], [class*="chatting_message_container"], ' +
       '[class*="_is_donation_"], [class*="_is_subscription_"], [class*="_is_mission_"]';
-    // 모으지 않는 채팅 줄 사본: 우리 패널 안 카드, 다른 확장이 채팅창 안에 복사해 둔 줄.
-    const OTHER_COPY_SELECTOR = ".cheese-mv-badge-chat-popover, #tbc-clone__chzzkui";
+    // 모으지 않는 채팅 줄 사본: 우리 패널 안 카드, 토스트의 후원·구독 카드 사본, 다른 확장이 채팅창 안에 복사해 둔 줄.
+    // ⚠ 토스트에 치지직 카드 사본을 넣었더니 그 사본을 새 후원 줄로 다시 모아 토스트가 끝없이 새로 떴다(페이지가 바빠져
+    //   리모컨 읽어 주기 시험이 실패해서 찾음).
+    const OTHER_COPY_SELECTOR = ".cheese-mv-badge-chat-popover, .cheese-mv-badge-chat-toast-stack, #tbc-clone__chzzkui";
     let aside = null;
     let listObserver = null;
     let parentObserver = null;
