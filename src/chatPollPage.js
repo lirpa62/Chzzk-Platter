@@ -7,13 +7,14 @@
 
   const ENGINE = globalThis.CheeseChatPollEngine;
   const RAFFLE = globalThis.CheeseChatRaffleEngine;
+  const WHEEL = globalThis.CheeseChatWheelEngine;
   const params = new URLSearchParams(location.search);
   const TAB_ID = Number(params.get("tab")) || 0;
   const VIEW = params.get("view") === "obs" ? "obs" : "control";
   // OBS 창 종류: poll(투표만) | raffle(추첨만) | ""(마지막에 시작한 쪽을 따라감 — 예전 창). 투표와 추첨을 동시에
   // 방송 화면에 올리려면 종류별로 창을 따로 띄워 각각 창 캡처한다.
-  // talk(대화 1:1·1:N)는 늘 종류를 붙여 연다.
-  const OBS_KIND = ["poll", "raffle", "talk"].includes(params.get("kind")) ? params.get("kind") : "";
+  // talk(대화 1:1·1:N)·wheel(항목 룰렛)은 늘 종류를 붙여 연다.
+  const OBS_KIND = ["poll", "raffle", "talk", "wheel"].includes(params.get("kind")) ? params.get("kind") : "";
   // 결과 가리기(항목별 비율·표 수·막대 채움·투표자): OBS·조작 창·채팅창 카드 각각. 투표 전에도 진행 중에도 바꾼다.
   const OBS_HIDE_KEY = "cheeseChatPollObsHide";
   const HIDE_CONTROL_KEY = "cheeseChatPollHideControl";
@@ -135,8 +136,10 @@
     raffle: { bg: "cheeseChatRaffleObsBg", scale: "cheeseChatRaffleObsScale", size: "cheeseChatRaffleObsSize", custom: "cheeseChatRaffleObsCustomSize", transparent: "cheeseChatRaffleObsShowTransparent", tabs: "cheeseChatRaffleObsTabs" },
     // 대화 OBS 창: 배경·크기만 따로(지난 것 탭·투명 닉네임 값은 쓰지 않는다)
     talk: { bg: "cheeseChatTalkObsBg", scale: "cheeseChatTalkObsScale", size: "cheeseChatTalkObsSize", custom: "cheeseChatTalkObsCustomSize" },
+    // 항목 룰렛 OBS 창: 배경·크기만 따로
+    wheel: { bg: "cheeseChatWheelObsBg", scale: "cheeseChatWheelObsScale", size: "cheeseChatWheelObsSize", custom: "cheeseChatWheelObsCustomSize" },
   };
-  const OBS_KINDS = ["poll", "raffle", "talk"];
+  const OBS_KINDS = ["poll", "raffle", "talk", "wheel"];
   // 대화 OBS 모양: room(한 대화방 — 상대 왼쪽·스트리머 오른쪽) | cards(사람별 칸)
   const TALK_LAYOUT_KEY = "cheeseChatTalkObsLayout";
   function readTalkLayout(value) {
@@ -222,7 +225,7 @@
     tab: (() => {
       try {
         const saved = localStorage.getItem(TAB_KEY);
-        return saved === "raffle" || saved === "talk" || saved === "speak" ? saved : "poll";
+        return ["raffle", "talk", "speak", "wheel"].includes(saved) ? saved : "poll";
       } catch {
         return "poll";
       }
@@ -230,6 +233,11 @@
     showRaffleForm: false,
     // 직접 읽기: 읽는 순서(now 바로 읽기 | queue 차례대로)·목소리(""=읽어 주기와 같게)·저장한 문장.
     speak: { order: "now", voice: "", phrases: [] },
+    // 항목 룰렛: wheel = 치지직 탭이 보낸 상태(돌린 결과·뺀 항목·결과 기록), wheelEdit = 이 창에서 고치는 항목(저장값),
+    // wheelLists = 저장한 목록.
+    wheel: null,
+    wheelEdit: { items: [], list: "" },
+    wheelLists: [],
     raffleDraft: defaultRaffleDraft(),
     talk: null, // 대화(1:1·1:N) 스냅숏(치지직 탭이 보냄)
     talkSeen: "", // 리모컨에서 마지막으로 알아본 상대 고르기(pickSeq) — 새 상대 칸에 나타나는 효과를 한 번만
@@ -335,6 +343,8 @@
     state.obsShow = { poll: response.obsShow?.poll || null, raffle: response.obsShow?.raffle || null };
     state.previousCount = Number(response.previousCount) || 0;
     state.talk = response.talk || null;
+    state.wheel = response.wheel || null;
+    if (VIEW === "control") wheelSyncToTab();
     // 읽기: 리모컨이 맡는다. 리모컨이 없으면 대화 OBS 창이 대화 채팅만 읽는다(아닐 때도 '본 것'으로 적어 두어, 넘겨받는
     // 순간 지난 채팅을 몰아 읽지 않게).
     if (VIEW === "control") ttsHear(response);
@@ -352,8 +362,8 @@
   // OBS 조작 줄 '새 투표·새 추첨'(form)·'리모컨': 열린 리모컨이 그 탭으로 옮겨(새로 만들기면 만들기 화면) 앞으로 나온다.
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type !== "chatPoll:remoteNew" || VIEW !== "control" || Number(message.tab) !== TAB_ID) return;
-    const kind = message.kind === "raffle" ? "raffle" : "poll";
-    if (message.form === false) void showRemote(kind);
+    const kind = message.kind === "raffle" ? "raffle" : message.kind === "wheel" ? "wheel" : "poll";
+    if (message.form === false || kind === "wheel") void showRemote(kind);
     else void openNewForm(kind, true);
     sendResponse({ ok: true });
   });
@@ -1511,13 +1521,69 @@
     return palette[index % palette.length];
   }
 
-  function setRouletteColors(node, index, chroma) {
-    node.style.setProperty("--c-dark", rouletteColor(index, chroma));
-    node.style.setProperty("--c-light", ENGINE.optionColor(index));
+  // snap.colors(항목 룰렛): 칸마다 정한 {dark, light}. 없으면 투표 항목 색 차례.
+  function setRouletteColors(node, index, chroma, snap = null) {
+    const own = snap?.colors?.[index];
+    node.style.setProperty("--c-dark", own ? own.dark : rouletteColor(index, chroma));
+    node.style.setProperty("--c-light", own ? own.light : ENGINE.optionColor(index));
+  }
+
+  // ── 항목 룰렛 칸 색: 이웃한 칸(마지막 칸과 첫 칸도 맞닿는다)이 비슷한 색이 되지 않게 ──
+  // 색상(hue) 거리가 큰 차례로 늘어놓은 팔레트를 칸마다 돌려 쓴다. 마지막 칸이 첫 칸·앞 칸과 가까우면
+  // 둘 모두와 가장 먼 색으로 바꾼다. ⚠ 투표 색 차례를 그대로 쓰면 칸이 11개일 때 마지막 칸과 첫 칸이 같은 색이었고,
+  // 주황·노랑·빨강처럼 비슷한 색이 이웃하기도 했다.
+  // 차례는 이웃한 두 색의 색상 거리 중 가장 작은 값이 가장 크도록 미리 골랐다(돌려 쓸 때 마지막 색 다음은 첫 색 — 원형으로
+  // 따져 일반 116°·크로마키 110°).
+  const WHEEL_PALETTE = ["#2f9e6e", "#e64980", "#0c8fb0", "#e8590c", "#7048e8", "#66a80f", "#ae3ec9", "#e0a800", "#3b7ddd", "#e03131"];
+  // 크로마키(초록 배경)에는 초록·연두·청록을 쓰지 않는다.
+  const WHEEL_CHROMA_PALETTE = ["#3b7ddd", "#e03131", "#4263eb", "#d6336c", "#495057", "#e8590c", "#7048e8", "#e0a800", "#ae3ec9", "#f59f00"];
+  function hexHue(hex) {
+    const n = parseInt(hex.slice(1), 16);
+    const r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    if (!d) return -1; // 무채색
+    const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  }
+  function hueGap(a, b) {
+    const ha = hexHue(a), hb = hexHue(b);
+    if (ha < 0 || hb < 0) return ha === hb ? 0 : 90; // 무채색은 어느 색과도 적당히 다르다
+    const d = Math.abs(ha - hb) % 360;
+    return Math.min(d, 360 - d);
+  }
+  function mixWhite(hex, amount) {
+    const n = parseInt(hex.slice(1), 16);
+    const mix = (c) => Math.round(c + (255 - c) * amount).toString(16).padStart(2, "0");
+    return `#${mix(n >> 16)}${mix((n >> 8) & 255)}${mix(n & 255)}`;
+  }
+  function orderedWheelPalette(chroma) {
+    return chroma ? WHEEL_CHROMA_PALETTE : WHEEL_PALETTE;
+  }
+  function wheelColors(count, chroma) {
+    const palette = orderedWheelPalette(chroma);
+    const out = Array.from({ length: count }, (_, i) => palette[i % palette.length]);
+    if (count > 2) {
+      const last = count - 1;
+      const near = (a, b) => a === b || hueGap(a, b) < 50;
+      if (near(out[last], out[0]) || near(out[last], out[last - 1])) {
+        let best = out[last];
+        let bestScore = -1;
+        for (const color of palette) {
+          const score = Math.min(hueGap(color, out[0]), hueGap(color, out[last - 1]));
+          if (score > bestScore) {
+            best = color;
+            bestScore = score;
+          }
+        }
+        out[last] = best;
+      }
+    }
+    return out.map((dark) => ({ dark, light: mixWhite(dark, 0.3) }));
   }
 
   function rouletteKey(snap, index) {
-    const key = snap.mode === "keyword" ? snap.options[index].keyword : String(index + 1);
+    // 항목 룰렛은 명령어가 없을 수 있어 이름 앞부분을 쓴다.
+    const key = snap.wheel ? snap.options[index]?.label || "" : snap.mode === "keyword" ? snap.options[index].keyword : String(index + 1);
     return key.length > 4 ? `${key.slice(0, 3)}…` : key;
   }
 
@@ -1532,9 +1598,10 @@
     };
     const root = el("div", `cp-roulette${legend ? " has-legend" : ""}`);
     const stage = el("div", "cp-roulette-stage");
-    // 받침(돌지 않음): 테두리와 같은 원 + 12시 바늘 받침. 그림자는 여기에만(도는 쪽에 두면 그림자도 같이 돈다).
+    // 받침(돌지 않음): 테두리와 같은 원. 그림자는 여기에만(도는 쪽에 두면 그림자도 같이 돈다).
+    // 바늘 위 둥근 받침은 두지 않는다(바늘이 테두리 위에 바로 걸린다).
     const mount = svgEl("svg", { viewBox: "-50 -50 100 100", class: "cp-roulette-mount", "aria-hidden": "true" });
-    mount.append(svgEl("circle", { r: "49.5", class: "cp-roulette-rim" }), svgEl("circle", { cy: "-50", r: "9.5", class: "cp-roulette-rim" }));
+    mount.append(svgEl("circle", { r: "49.5", class: "cp-roulette-rim" }));
     const spinner = el("div", "cp-roulette-spinner");
     const rim = svgEl("svg", { viewBox: "-50 -50 100 100", class: "cp-roulette-frame", "aria-hidden": "true" });
     rim.append(svgEl("circle", { r: "49.5", class: "cp-roulette-rim" }));
@@ -1554,14 +1621,23 @@
         shape = svgEl("path", { d: `M0 0L${x0.toFixed(3)} ${y0.toFixed(3)}A50 50 0 ${slice.sweep > 180 ? 1 : 0} 1 ${x1.toFixed(3)} ${y1.toFixed(3)}Z` });
       }
       shape.setAttribute("class", `cp-roulette-slice${slice.index === spin.pick ? " is-pick" : ""}`);
-      setRouletteColors(shape, slice.index, chroma);
+      setRouletteColors(shape, slice.index, chroma, snap);
+      // 칸에 마우스를 올리면 이름과 비율(투표는 표 수도)
+      const sliceOption = snap.options[slice.index];
+      const sliceTotal = spin.counts.reduce((sum, n) => sum + n, 0) || 1;
+      const sliceN = spin.counts[slice.index] || 0;
+      shape.setAttribute("data-help-pointer", "");
+      shape.setAttribute("data-slice", String(slice.index));
+      shape.setAttribute("data-help", snap.wheel
+        ? `${sliceOption.label} · ${WHEEL.percentText(sliceN, sliceTotal)}`
+        : `${sliceOption.label} · ${sliceN}표 (${Math.round((sliceN / sliceTotal) * 100)}%)`);
       svg.append(shape);
       // 칸 이름: 가운데 단추 밖에서 테두리 쪽으로 반지름 방향. 좁은 칸은 번호만, 아주 좁으면 비운다.
       if (slice.sweep < 9) continue;
       const option = snap.options[slice.index];
       const mid = slice.start + slice.sweep / 2;
       const name = option.label.length > 6 ? `${option.label.slice(0, 5)}…` : option.label;
-      const text = svgEl("text", { class: "cp-roulette-label" });
+      const text = svgEl("text", { class: "cp-roulette-label", "data-slice": String(slice.index) });
       // 멈췄을 때 왼쪽 반(6시~12시)에 오는 글자는 뒤집어 거꾸로 읽히지 않게(멈춘 각도 = 칸 가운데 + 돌린 각도).
       const radius = slice.sweep < 20 ? 40 : 33;
       text.setAttribute("transform", (((mid + rot) % 360) + 360) % 360 > 180 ? `rotate(${(mid + 90).toFixed(2)}) translate(${-radius} 0)` : `rotate(${(mid - 90).toFixed(2)}) translate(${radius} 0)`);
@@ -1587,10 +1663,11 @@
       snap.options.forEach((option, index) => {
         const n = spin.counts[index] || 0;
         const item = el("li", `${n ? "" : "is-zero"}${index === spin.pick ? " is-pick" : ""}`.trim());
-        setRouletteColors(item, index, chroma);
+        setRouletteColors(item, index, chroma, snap);
         const name = el("span", "cp-roulette-legend-name");
         name.append(el("em", "", optionCommand(snap, option, index)), el("span", "", option.label));
-        item.append(el("i"), name, el("b", "", `${n}표 (${Math.round((n / total) * 100)}%)`));
+        // 항목 룰렛은 표 대신 넓이 비율만(1% 미만은 소수 둘째 자리까지).
+        item.append(el("i"), name, el("b", "", snap.wheel ? WHEEL.percentText(n, total) : `${n}표 (${Math.round((n / total) * 100)}%)`));
         list.append(item);
       });
       root.append(list);
@@ -1884,8 +1961,8 @@
       setText(node.querySelector(".cp-roulette-key"), snap.mode === "keyword" ? option.keyword : `${snap.command} ${spin.pick + 1}`);
       setText(node.querySelector(".cp-roulette-name"), option.label);
       if (done) setPinAngle(node.querySelector(".cp-roulette-pointer"), -pinNeed(bulbRel(rot)));
-      node.style.setProperty("--pick-dark", rouletteColor(spin.pick, chroma));
-      node.style.setProperty("--pick-light", ENGINE.optionColor(spin.pick));
+      node.style.setProperty("--pick-dark", snap.colors?.[spin.pick]?.dark || rouletteColor(spin.pick, chroma));
+      node.style.setProperty("--pick-light", snap.colors?.[spin.pick]?.light || ENGINE.optionColor(spin.pick));
     }
     const node = host.firstElementChild;
     const wheel = node.querySelector(".cp-roulette-spinner");
@@ -1896,13 +1973,17 @@
     if (done && !node.classList.contains("is-done")) {
       node.classList.add("is-done");
       const hubText = node.querySelector(".cp-roulette-hub-text");
-      setText(hubText, rouletteKey(snap, spin.pick));
-      hubText.dataset.len = String(Math.min(4, rouletteKey(snap, spin.pick).length));
+      // 항목 룰렛은 이름 전체(단추 안에 맞춰 글자를 줄이고, 그래도 넘치면 말줄임). 투표는 번호·키워드.
+      const hubLabel = snap.wheel ? snap.options[spin.pick]?.label || "" : rouletteKey(snap, spin.pick);
+      setText(hubText, hubLabel);
+      hubText.title = hubLabel;
+      hubText.dataset.len = String(Math.min(4, hubLabel.length));
+      fitHubText(hubText);
       // 이 창에서 도는 것을 봤고 방금 멈췄을 때만(늦게 연 창·숨은 탭은 결과만 조용히).
       if (node.dataset.spun === "1" && elapsed - ENGINE.ROULETTE_MS < 3000 && host.getClientRects().length) {
         node.classList.add("is-reveal");
         setTimeout(() => node.classList.remove("is-reveal"), 3000);
-        const pick = getComputedStyle(node).getPropertyValue("--pick").trim() || rouletteColor(spin.pick, chroma);
+        const pick = getComputedStyle(node).getPropertyValue("--pick").trim() || snap.colors?.[spin.pick]?.dark || rouletteColor(spin.pick, chroma);
         launchConfetti(node.querySelector(".cp-roulette-stage"), [pick, ...CONFETTI_COLORS]);
       }
     }
@@ -1914,6 +1995,35 @@
       }, ENGINE.ROULETTE_MS - elapsed + 30));
     }
     return true;
+  }
+
+  // 가운데 단추 글자: 세 줄까지 줄을 바꿔 단추 안(높이 72%)에 들어가게 글자 크기를 줄인다(돌림판 폭의 3.2% 까지).
+  // 그래도 넘치면 CSS 말줄임(세 줄). ⚠ 처음에는 한 줄에 다 넣으려고 줄여, 단추가 넉넉한데도 긴 이름은 글자가 아주 작았다.
+  // 화면에 보이지 않으면(숨은 탭) 재지 못하므로 다음에 보일 때 다시 잰다(ResizeObserver).
+  function fitHubText(text) {
+    const measure = () => {
+      const hub = text.parentElement;
+      if (!hub || !hub.clientWidth) return false;
+      text.style.fontSize = "";
+      const stage = text.closest(".cp-roulette-stage");
+      const min = (stage?.clientWidth || 300) * 0.032;
+      const roomH = hub.clientHeight * 0.72;
+      let size = parseFloat(getComputedStyle(text).fontSize) || 12;
+      // 한 낱말이 너비를 넘거나(줄바꿈으로도 안 됨) 세 줄을 넘으면 조금씩 줄인다.
+      const fits = () => text.scrollHeight <= roomH + 1 && text.scrollWidth <= text.clientWidth + 1 && text.scrollHeight <= size * 1.12 * 3 + 2;
+      for (let i = 0; i < 30 && size > min && !fits(); i += 1) {
+        size = Math.max(min, size * 0.92);
+        text.style.fontSize = `${size.toFixed(2)}px`;
+      }
+      return true;
+    };
+    if (measure()) return;
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(() => {
+      if (!text.isConnected) observer.disconnect();
+      else if (measure()) observer.disconnect();
+    });
+    observer.observe(text.parentElement);
   }
 
   // OBS 에 보이는 '칠 말': 번호 방식은 명령어 + 번호(!투표 1), 키워드 방식은 그 키워드.
@@ -3496,6 +3606,10 @@
     const button = (action, label, extra = {}) => ({ type: "button", action, label, ...extra });
     // 읽어 주기 켜고 끄기(리모컨 '읽어 주기'의 이 종류 스위치와 같은 저장값 — 읽기는 리모컨 창이 맡는다)
     const ttsButton = (source) => button("tts", "읽어 주기", { pressed: state.tts.sources[source] === true, tone: "tts" });
+    if (kind === "wheel") {
+      wheelObsControls(group, button);
+      return groups;
+    }
     // 대화: [리모컨] [대화: 무작위 1명 · 대화 끝내기]
     if (kind === "talk") {
       group("is-make", "", [button("remote", "리모컨")]);
@@ -4081,7 +4195,9 @@
       return;
     }
     let message = null;
-    if (kind === "talk") {
+    if (kind === "wheel") {
+      if (action === "wheelSpin" || action === "wheelSpinNext" || action === "wheelRestore") message = { cmd: action };
+    } else if (kind === "talk") {
       if (action === "talkPick") message = { cmd: "talkPick", count: 1 };
       else if (action === "talkEnd") message = { cmd: "talkEnd" };
     } else if (kind === "poll") {
@@ -4707,8 +4823,11 @@
       const selected = button.dataset.kindTab === tab;
       button.setAttribute("aria-selected", String(selected));
       // 다른 탭에서 진행 중인 것이 있으면 점으로 알린다.
+      // ⚠ 예전에는 투표가 아닌 탭 모두에 추첨 모집 중 점을 찍어 대화·직접 읽기 탭에도 점이 보였다.
       const kind = button.dataset.kindTab;
-      const live = kind === "poll" ? Boolean(state.snapshot && isRunning(state.snapshot)) : Boolean(state.raffle && isCollecting(state.raffle));
+      const live = kind === "poll" ? Boolean(state.snapshot && isRunning(state.snapshot))
+        : kind === "raffle" ? Boolean(state.raffle && isCollecting(state.raffle))
+          : kind === "wheel" ? Boolean(state.wheel && WHEEL.isSpinning(state.wheel)) : false;
       button.classList.toggle("is-live", live);
     }
     const pollTab = tab === "poll";
@@ -4741,6 +4860,12 @@
     document.querySelector(".cp-columns")?.classList.toggle("is-speak", speakTab);
     placeSpeakTtsFields(speakTab);
     if (speakTab) renderSpeak();
+    // 항목 룰렛: 돌림판·결과 기록은 왼쪽 열, 항목 표는 오른쪽 열 맨 위(그 아래 OBS 결과 창). 항목은 연결과 상관없이 고친다.
+    const wheelTab = tab === "wheel";
+    $("cwWheel").hidden = !wheelTab;
+    $("cwHistorySection").hidden = !wheelTab;
+    $("cwItemsSection").hidden = !wheelTab;
+    if (wheelTab) renderWheel();
     // 진행·결과 화면이면 넓은 창에서 세 열(결과 | 투표자·당첨자 | 설정).
     // 만들기 화면은 만들기만 가운데에(머리줄 결과 가리기·보기 설정·OBS 결과 창·지난 기록은 숨긴다 — 옵션 질문에서 정한다).
     document.querySelector(".cp-columns")?.classList.toggle("is-result", !$("cpResult").hidden || !$("crResult").hidden || !$("ctPick").hidden);
@@ -4759,7 +4884,7 @@
     if (document.activeElement !== $("cpObsCustomW")) $("cpObsCustomW").value = String(state.obsCustom.width);
     if (document.activeElement !== $("cpObsCustomH")) $("cpObsCustomH").value = String(state.obsCustom.height);
     for (const input of [$("cpObsCustomW"), $("cpObsCustomH")]) syncSpinButtons(input);
-    setText($("cpObsKind"), { raffle: "추첨용", talk: "대화용" }[state.tab] || "투표용");
+    setText($("cpObsKind"), { raffle: "추첨용", talk: "대화용", wheel: "룰렛용" }[state.tab] || "투표용");
     for (const button of document.querySelectorAll("[data-obs-bg]")) {
       button.setAttribute("aria-pressed", String(button.dataset.obsBg === (state.obsBgSetting || state.obsBg)));
     }
@@ -4816,13 +4941,13 @@
       button.setAttribute("aria-pressed", String(button.dataset.raffleList === state.raffleList));
     }
     $("cpObsSplit")?.classList.toggle("is-on", state.raffleList === "split");
-    setText($("cpOpenObs"), state.tab === "talk" ? "대화 OBS 창 열기" : state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
+    setText($("cpOpenObs"), state.tab === "talk" ? "대화 OBS 창 열기" : state.tab === "wheel" ? "룰렛 OBS 창 열기" : state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
     // 그 탭에서만 쓰는 설정(투표: 결과 가리기·OBS 모양·항목별 투표자 / 추첨: 추첨 연출).
     for (const field of document.querySelectorAll("[data-kind-only]")) field.hidden = field.dataset.kindOnly !== state.tab;
     // data-kind-not 은 빈칸으로 여럿을 적을 수 있다("talk speak").
     for (const field of document.querySelectorAll("[data-kind-not]")) field.hidden = field.dataset.kindNot.split(" ").includes(state.tab);
     // 머리 제목·창 제목도 탭을 따른다(대화 탭인데 '투표·추첨'으로 보였다).
-    const headTitle = state.tab === "talk" ? "채팅 대화" : state.tab === "speak" ? "직접 읽기" : "채팅 투표·추첨";
+    const headTitle = state.tab === "talk" ? "채팅 대화" : state.tab === "speak" ? "TTS 말하기" : state.tab === "wheel" ? "돌림판 룰렛" : "채팅 투표·추첨";
     setText(document.querySelector(".cp-header h1"), headTitle);
     if (VIEW !== "obs") {
       const pageTitle = `치즈 플래터 - ${headTitle} 리모컨`;
@@ -4838,7 +4963,7 @@
   // ── 지난 투표·추첨(조작 창) ─────────────────────────────────────────────
   function renderHistory() {
     // 투표·추첨 탭에서만 보인다(대화·직접 읽기와는 상관없는 기록).
-    if (state.tab === "talk" || state.tab === "speak") {
+    if (state.tab === "talk" || state.tab === "speak" || state.tab === "wheel") {
       $("cpHistorySection").hidden = true;
       return;
     }
@@ -4974,17 +5099,36 @@
   let tooltipFor = null;
   let tooltipPinned = false;
 
-  function showHelp(button) {
+  // point: 마우스 자리(돌림판 칸처럼 넓은 것은 칸 아래가 아니라 마우스 오른쪽 아래에 — data-help-pointer).
+  function showHelp(button, point = null) {
     if (tooltipFor && tooltipFor !== button) tooltipFor.removeAttribute("aria-expanded");
     tooltipFor = button;
     tooltip.textContent = button.dataset.help || "";
     tooltip.hidden = false;
     button.setAttribute("aria-describedby", "cpTooltip");
+    // 돌림판 칸이면 칸 색 점과 배경에 맞춘 말풍선 색(is-slice)
+    const slice = button.classList?.contains("cp-roulette-slice");
+    tooltip.classList.toggle("is-slice", Boolean(slice));
+    if (slice) tooltip.style.setProperty("--slice-color", getComputedStyle(button).fill);
+    if (point) {
+      placeHelpAt(point);
+      return;
+    }
     const r = button.getBoundingClientRect();
     const t = tooltip.getBoundingClientRect();
     const left = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), Math.max(8, window.innerWidth - t.width - 8));
     let top = r.bottom + 6;
     if (top + t.height > window.innerHeight - 8) top = Math.max(8, r.top - 6 - t.height);
+    tooltip.style.left = `${Math.round(left)}px`;
+    tooltip.style.top = `${Math.round(top)}px`;
+  }
+
+  function placeHelpAt(point) {
+    const t = tooltip.getBoundingClientRect();
+    let left = point.x + 14;
+    if (left + t.width > window.innerWidth - 8) left = Math.max(8, point.x - 14 - t.width);
+    let top = point.y + 18;
+    if (top + t.height > window.innerHeight - 8) top = Math.max(8, point.y - 12 - t.height);
     tooltip.style.left = `${Math.round(left)}px`;
     tooltip.style.top = `${Math.round(top)}px`;
   }
@@ -5004,8 +5148,14 @@
     const button = event.target.closest?.("[data-help]");
     if (button && button !== tooltipFor) {
       tooltipPinned = false;
-      showHelp(button);
+      showHelp(button, button.hasAttribute("data-help-pointer") ? { x: event.clientX, y: event.clientY } : null);
     }
+  });
+  // 마우스를 따라가는 말풍선(돌림판 칸)
+  document.addEventListener("mousemove", (event) => {
+    if (!tooltipFor || tooltip.hidden || !tooltipFor.hasAttribute("data-help-pointer")) return;
+    if (event.target.closest?.("[data-help]") !== tooltipFor) return;
+    placeHelpAt({ x: event.clientX, y: event.clientY });
   });
   document.addEventListener("mouseout", (event) => {
     const button = event.target.closest?.("[data-help]");
@@ -5694,6 +5844,10 @@
       renderObsTalk(card);
       return;
     }
+    if (OBS_KIND === "wheel") {
+      renderObsWheel(card);
+      return;
+    }
     // 조작 창에서 지난 투표·추첨을 OBS 에 다시 띄웠으면 그것을, 아니면 지금 것을 보인다.
     const snap = state.obsShow.poll || state.snapshot;
     const raffleNow = state.obsShow.raffle || state.raffle;
@@ -5931,7 +6085,7 @@
 
   // 지금 다루는 OBS 설정 종류: 조작 창은 보고 있는 탭, OBS 창은 그 창의 종류(종류 없는 예전 창은 보이는 쪽).
   function obsKindNow() {
-    if (VIEW !== "obs") return state.tab === "raffle" || state.tab === "talk" ? state.tab : "poll";
+    if (VIEW !== "obs") return ["raffle", "talk", "wheel"].includes(state.tab) ? state.tab : "poll";
     if (OBS_KIND) return OBS_KIND;
     return state.raffle && (state.active === "raffle" || !state.snapshot) ? "raffle" : "poll";
   }
@@ -6012,7 +6166,7 @@
       return;
     }
     const fixed = kind === "raffle" && (list === "winners" || list === "entrants") ? `&list=${list}` : "";
-    const url = `${obsBaseUrl()}&kind=${kind === "raffle" || kind === "talk" ? kind : "poll"}${fixed}`;
+    const url = `${obsBaseUrl()}&kind=${["raffle", "talk", "wheel"].includes(kind) ? kind : "poll"}${fixed}`;
     const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
     const open = tabs.find((tab) => tab.url === url);
     if (open) {
@@ -6468,7 +6622,7 @@
   async function handleRaffleClick(target) {
     const tabButton = target.closest?.("[data-kind-tab]");
     if (tabButton) {
-      state.tab = ["raffle", "talk", "speak"].includes(tabButton.dataset.kindTab) ? tabButton.dataset.kindTab : "poll";
+      state.tab = ["raffle", "talk", "speak", "wheel"].includes(tabButton.dataset.kindTab) ? tabButton.dataset.kindTab : "poll";
       try {
         localStorage.setItem(TAB_KEY, state.tab);
       } catch {}
@@ -6812,6 +6966,22 @@
       if (changes[SPEAK_KEY]) Object.assign(state.speak, readSpeak(changes[SPEAK_KEY].newValue));
       if (changes[SPEAK_PHRASES_KEY]) state.speak.phrases = readSpeakPhrases(changes[SPEAK_PHRASES_KEY].newValue);
       if (state.tab === "speak") renderSpeak();
+    }
+    // 항목 룰렛 항목·저장한 목록(다른 리모컨 창이나 설정 불러오기에서 바뀐 것). 이 창이 저장한 것은 같으니 건너뛴다.
+    if (VIEW === "control" && (changes[WHEEL_KEY] || changes[WHEEL_LISTS_KEY])) {
+      if (changes[WHEEL_LISTS_KEY]) state.wheelLists = readWheelLists(changes[WHEEL_LISTS_KEY].newValue);
+      if (changes[WHEEL_KEY]) {
+        const next = readWheelEdit(changes[WHEEL_KEY].newValue);
+        if (wheelItemsSig(next.items) !== wheelItemsSig(state.wheelEdit.items) || next.list !== state.wheelEdit.list) {
+          state.wheelEdit = next;
+          wheelEditOwned = true;
+          // 설정 불러오기처럼 리모컨이 아닌 곳에서 바꾼 항목도 치지직 탭에 보낸다(모든 창이 같은 저장값이라 서로 주고받지 않는다).
+          // ⚠ 이 줄이 없을 때 저장값만 바뀌고 치지직 탭·OBS 창은 예전 항목 그대로였다.
+          wheelAutoPushAt = 0;
+          wheelSyncToTab();
+        }
+      }
+      if (state.tab === "wheel") renderWheel();
     }
     if (changes[TTS_KEY]) {
       // OBS 조작 줄에서 켜고 끈 것도 여기로 온다(리모컨이 읽기를 맡는다). 모두 끄면 읽던 것도 멈춘다.
@@ -9148,7 +9318,8 @@
     // 직접 읽기 탭: 채팅 읽기 스위치는 숨기고(직접 읽기는 늘 읽는다) 목소리·빠르기·음량·'삐' 설정만 쓴다.
     const speakTab = state.tab === "speak";
     const section = document.querySelector(".cp-tts-settings");
-    if (section) section.hidden = speakTab || (source === "poll" && state.snapshot?.anonymous === true);
+    // 항목 룰렛은 채팅을 받지 않아 읽을 것이 없다.
+    if (section) section.hidden = speakTab || state.tab === "wheel" || (source === "poll" && state.snapshot?.anonymous === true);
     const onSwitch = $("cpTtsOn").closest(".cp-tts-switch");
     if (onSwitch) onSwitch.hidden = speakTab;
     $("cpTtsOn").checked = t.sources[source] === true;
@@ -9545,6 +9716,740 @@
     });
   }
 
+  // ── 항목 룰렛 ─────────────────────────────────────────────────────────
+  // 항목은 이 창이 고치고 저장한다(WHEEL_KEY). 고칠 때마다 치지직 탭에 보내고(wheelItems), 돌리기는 치지직 탭이 고른다
+  // (리모컨·OBS 창이 같은 자리에 멈추게 — 투표 룰렛과 같은 그림·움직임을 쓴다). 돌린 때의 항목은 결과(spin)에 따로 있어
+  // 돌린 뒤 항목을 고치면 돌림판은 새 항목으로 다시 그린다.
+  const WHEEL_KEY = "cheeseChatWheel"; // { items, list } — 지금 고치는 항목과 불러온 목록 이름
+  const WHEEL_LISTS_KEY = "cheeseChatWheelLists"; // [{ name, items }] 저장한 목록(20개까지)
+  const WHEEL_LIST_MAX = 20;
+  const WHEEL_LIST_NAME_MAX = 20;
+
+  function wheelBlankItems() {
+    return [
+      { id: WHEEL.newId(), label: "", command: "", weight: 1 },
+      { id: WHEEL.newId(), label: "", command: "", weight: 1 },
+    ];
+  }
+
+  function readWheelEdit(value) {
+    const items = WHEEL.normalizeItems(value?.items);
+    return { items: items.length ? items : wheelBlankItems(), list: String(value?.list || "").slice(0, WHEEL_LIST_NAME_MAX) };
+  }
+
+  function readWheelLists(value) {
+    const out = [];
+    const seen = new Set();
+    for (const raw of Array.isArray(value) ? value : []) {
+      if (out.length >= WHEEL_LIST_MAX) break;
+      const name = String(raw?.name || "").replace(/\s+/g, " ").trim().slice(0, WHEEL_LIST_NAME_MAX);
+      if (!name || seen.has(name)) continue;
+      const items = WHEEL.normalizeItems(raw?.items).filter((item) => item.label);
+      if (!items.length) continue;
+      seen.add(name);
+      out.push({ name, items });
+    }
+    return out;
+  }
+
+  function saveWheelEdit() {
+    wheelEditOwned = true;
+    void chrome.storage.local.set({ [WHEEL_KEY]: { items: state.wheelEdit.items, list: state.wheelEdit.list } }).catch(() => {});
+  }
+
+  // 치지직 탭에 보낼 항목 모양(이름이 빈 줄도 보낸다 — 줄 id 를 맞춰 두려고. 돌릴 때는 이름 있는 줄만 쓴다).
+  function wheelItemsSig(items) {
+    return JSON.stringify(WHEEL.normalizeItems(items).map((item) => [item.id, item.label, item.command, item.weight]));
+  }
+
+  let wheelPushTimer = 0;
+  let wheelPushing = null;
+  // 고친 항목을 치지직 탭에 보낸다(입력 중에는 0.25초 묶음). 도는 중에도 보낸다(돌린 결과는 그대로다).
+  function scheduleWheelPush(delay = 250) {
+    clearTimeout(wheelPushTimer);
+    wheelPushTimer = setTimeout(() => {
+      wheelPushTimer = 0;
+      void pushWheelItems();
+    }, delay);
+  }
+  async function pushWheelItems() {
+    clearTimeout(wheelPushTimer);
+    wheelPushTimer = 0;
+    if (!state.connected || !state.allowed) return null;
+    const items = WHEEL.normalizeItems(state.wheelEdit.items);
+    wheelPushing = send({ type: "chatPoll:cmd", cmd: "wheelItems", items });
+    const response = await wheelPushing;
+    wheelPushing = null;
+    if (response) {
+      accept(response);
+      render();
+    }
+    return response;
+  }
+  // 연결되었거나 치지직 탭을 새로 고쳐 항목이 비었으면 이 창의 항목을 다시 보낸다.
+  // ⚠ 저장값이 없을 때 창마다 만든 빈 줄(id 가 창마다 다름)은 보내지 않는다. 보내면 리모컨이 둘 열려 있을 때 서로 자기 빈 줄을
+  //   보내며 끝없이 주고받아 창이 쉬지 않고 다시 그려졌다(창 높이 맞추기 타이머가 돌지 못해 '다음' 단추가 창 밖에 남음).
+  //   저장값(모든 창이 같다)이나 이 창에서 고친 항목만 보내고, 저절로 다시 보내기는 1.5초에 한 번까지.
+  let wheelAutoPushAt = 0;
+  function wheelSyncToTab() {
+    if (!state.connected || !state.allowed || !state.wheel || wheelPushTimer || wheelPushing || !wheelEditLoaded || !wheelEditOwned) return;
+    if (wheelItemsSig(state.wheel.items) === wheelItemsSig(state.wheelEdit.items)) return;
+    if (Date.now() - wheelAutoPushAt < 1500) return;
+    wheelAutoPushAt = Date.now();
+    scheduleWheelPush(0);
+  }
+
+  // 돌림판에 오르는 항목(이름 있고 뺀 것 아님). 이 창에서 고치는 항목 + 치지직 탭의 '뺀 항목'.
+  function wheelActiveLocal() {
+    return WHEEL.activeItems({ items: WHEEL.normalizeItems(state.wheelEdit.items), removed: state.wheel?.removed || [] });
+  }
+
+  function wheelRouletteSnap(items, chroma = false) {
+    return {
+      id: "wheel",
+      wheel: true,
+      mode: "keyword",
+      command: "",
+      options: items.map((item) => ({ label: item.label, keyword: item.command || "" })),
+      colors: wheelColors(items.length, chroma),
+    };
+  }
+
+  // 돌림판에 지금 보이는 항목: 도는 중이거나 돌린 때와 항목이 같으면 돌린 때의 항목, 아니면 지금 항목(미리보기).
+  function wheelShownItems(wheelState, items) {
+    const spin = wheelState?.spin;
+    const removed = wheelState?.removed || [];
+    const spinning = Boolean(spin && Date.now() - spin.at < WHEEL.SPIN_MS);
+    if (spin && (spinning || WHEEL.spinMatchesItems({ items: WHEEL.normalizeItems(items), removed, spin }))) return { spin, items: spin.items };
+    return { spin: null, items: WHEEL.activeItems({ items: WHEEL.normalizeItems(items), removed }) };
+  }
+
+  // 돌림판 그리기(리모컨·OBS 공용). 도는 중이거나 돌린 때와 항목이 같으면 결과(renderRoulette), 아니면 지금 항목으로
+  // 그린 멈춘 돌림판(미리보기). 그릴 것이 있으면 true.
+  function renderWheelStage(host, wheelState, items, chroma, legend) {
+    const shown = wheelShownItems(wheelState, items);
+    const spin = shown.spin;
+    if (spin) {
+      const snap = wheelRouletteSnap(spin.items, chroma);
+      snap.id = `wheel:${spin.id}`;
+      snap.roulette = spin; // renderRoulette 는 결과를 snap.roulette 에서 읽는다
+      return renderRoulette(host, snap, chroma, legend);
+    }
+    const active = shown.items;
+    if (!active.length) {
+      if (host.childElementCount) host.replaceChildren();
+      host.dataset.rid = "";
+      return false;
+    }
+    const counts = active.map((item) => item.weight);
+    const rid = `preview:${chroma ? 1 : 0}:${legend ? 1 : 0}:${JSON.stringify(active.map((item) => [item.label, item.command, item.weight]))}`;
+    if (host.dataset.rid !== rid) {
+      host.dataset.rid = rid;
+      const node = rouletteNode(wheelRouletteSnap(active, chroma), { pick: -1, counts }, chroma, 0, legend);
+      node.classList.add("is-preview");
+      host.replaceChildren(node);
+    }
+    return true;
+  }
+
+  // ── 리모컨 ──
+  function renderWheel() {
+    const usable = state.connected && state.allowed;
+    const wheelState = state.wheel;
+    const spin = wheelState?.spin;
+    const spinning = Boolean(wheelState && WHEEL.isSpinning(wheelState));
+    const active = wheelActiveLocal();
+    renderWheelStage($("cwStage"), wheelState, state.wheelEdit.items, false, false);
+    $("cwStage").classList.toggle("is-empty", !$("cwStage").childElementCount);
+    if (!$("cwStage").childElementCount) $("cwStage").replaceChildren(el("p", "cw-stage-empty", "항목 이름을 적으면 여기에 돌림판이 보입니다."));
+    const spinButton = $("cwSpin");
+    spinButton.disabled = !usable || spinning || active.length < 2;
+    setText($("cwSpinLabel"), spin ? "다시 돌리기" : "룰렛 돌리기");
+    // 빼고 다시: 멈춘 결과가 있고 그 항목이 아직 있으며, 빼고도 두 개 이상 남을 때
+    const picked = spin?.items[spin.pick];
+    const pickedActive = Boolean(picked && active.some((item) => item.id === picked.id));
+    const nextButton = $("cwSpinNext");
+    nextButton.hidden = !spin || !pickedActive;
+    nextButton.disabled = !usable || spinning || active.length - 1 < 2;
+    const removedCount = wheelState?.removed?.length || 0;
+    const restore = $("cwRestore");
+    restore.hidden = !removedCount;
+    restore.disabled = !usable || spinning;
+    setText(restore, `뺀 항목 되돌리기 (${removedCount})`);
+    let status = "";
+    if (!usable) status = "내 방송 라이브 화면에 연결되면 돌릴 수 있습니다(항목은 지금 적어 둘 수 있습니다).";
+    else if (active.length < 2) status = "이름을 적은 항목이 두 개 이상이어야 돌릴 수 있습니다.";
+    if (wheelStatusUntil > Date.now()) status = wheelStatusText;
+    setText($("cwStatus"), status);
+    renderWheelItems(spinning);
+    renderWheelHistory();
+    renderWheelLists();
+  }
+
+  let wheelStatusText = "";
+  let wheelStatusUntil = 0;
+  function wheelStatus(text) {
+    wheelStatusText = text;
+    wheelStatusUntil = Date.now() + 5000;
+    setText($("cwStatus"), text);
+    setTimeout(() => {
+      if (Date.now() >= wheelStatusUntil) render();
+    }, 5100);
+  }
+
+  // 항목 표: 줄을 늘리거나 지우거나 뺀 항목이 바뀔 때만 다시 만든다(적는 중인 칸의 포커스를 지키려고).
+  // 글자·넓이를 고치면 비율 칸만 다시 쓴다(updateWheelPercents).
+  function renderWheelItems(spinning) {
+    const list = $("cwItems");
+    const items = state.wheelEdit.items;
+    const removed = new Set(state.wheel?.removed || []);
+    const sig = JSON.stringify([items.map((item) => item.id), [...removed]]);
+    if (list.dataset.sig !== sig) {
+      list.dataset.sig = sig;
+      list.replaceChildren(...items.map((item, index) => wheelItemRow(item, index, removed.has(item.id))));
+    }
+    $("cwAdd").disabled = items.length >= WHEEL.ITEM_MAX;
+    list.classList.toggle("is-spinning", Boolean(spinning));
+    updateWheelPercents();
+  }
+
+  function wheelItemRow(item, index, isRemoved) {
+    const row = el("li", `cw-item${isRemoved ? " is-removed" : ""}`);
+    row.dataset.id = item.id;
+    const dot = el("i", "cw-dot");
+    const label = el("input", "cp-step-input cw-label");
+    label.type = "text";
+    label.maxLength = WHEEL.LABEL_MAX;
+    label.placeholder = index === 0 ? "예: 점심 메뉴" : `항목 ${index + 1}`;
+    label.value = item.label;
+    label.dataset.wheelField = "label";
+    label.setAttribute("aria-label", `항목 ${index + 1} 이름`);
+    const command = el("input", "cp-step-input cw-command");
+    command.type = "text";
+    command.maxLength = WHEEL.COMMAND_MAX;
+    command.placeholder = "!명령어";
+    command.value = item.command;
+    command.dataset.wheelField = "command";
+    command.setAttribute("aria-label", `항목 ${index + 1} 명령어`);
+    const weight = el("input", "cp-step-input cw-weight");
+    weight.type = "text";
+    weight.inputMode = "decimal";
+    weight.autocomplete = "off";
+    weight.value = String(item.weight);
+    weight.dataset.wheelField = "weight";
+    weight.setAttribute("aria-label", `항목 ${index + 1} 넓이`);
+    weight.dataset.help = "넓이(숫자 비율). 휠로 1씩(1보다 작으면 0.1씩), Shift 를 누르고 돌리면 10배씩";
+    const pct = el("span", "cw-pct");
+    const remove = el("button", "cw-remove");
+    remove.type = "button";
+    remove.dataset.wheelRemove = item.id;
+    remove.setAttribute("aria-label", `항목 ${index + 1} 지우기`);
+    remove.dataset.help = "이 항목 지우기";
+    remove.innerHTML = X_ICON;
+    row.append(dot, label, command, weight, pct, remove);
+    return row;
+  }
+
+  // 비율 칸·색 점·항목 수 글자를 지금 값으로. 색은 돌림판 칸과 같은 차례(돌림판에 오르는 항목 순서).
+  function updateWheelPercents() {
+    const active = wheelActiveLocal();
+    const total = active.reduce((sum, item) => sum + item.weight, 0);
+    const order = new Map(active.map((item, index) => [item.id, index]));
+    const colors = wheelColors(active.length, false);
+    const items = WHEEL.normalizeItems(state.wheelEdit.items);
+    for (const row of $("cwItems").children) {
+      const item = items.find((one) => one.id === row.dataset.id);
+      if (!item) continue;
+      const at = order.get(item.id);
+      const dot = row.querySelector(".cw-dot");
+      if (at === undefined) delete row.dataset.slice;
+      else row.dataset.slice = String(at);
+      if (at === undefined) {
+        dot.classList.add("is-off");
+        setText(row.querySelector(".cw-pct"), row.classList.contains("is-removed") ? "빠짐" : "—");
+      } else {
+        dot.classList.remove("is-off");
+        dot.style.setProperty("--c-dark", colors[at].dark);
+        dot.style.setProperty("--c-light", colors[at].light);
+        setText(row.querySelector(".cw-pct"), WHEEL.percentText(item.weight, total));
+      }
+    }
+    const named = items.filter((item) => item.label).length;
+    setText($("cwItemCount"), `${named}개${active.length !== named ? ` · 돌림판 ${active.length}개` : ""}`);
+  }
+
+  // 결과 기록: 다 돈 것만(도는 중인 결과는 멈춘 뒤에 보인다).
+  function renderWheelHistory() {
+    const now = Date.now();
+    const entries = (state.wheel?.history || []).filter((entry) => now - entry.at >= WHEEL.SPIN_MS);
+    const list = $("cwHistory");
+    const sig = JSON.stringify(entries.map((entry) => entry.id));
+    if (list.dataset.sig !== sig) {
+      list.dataset.sig = sig;
+      list.replaceChildren(...entries.map((entry, index) => {
+        const li = el("li", "cw-history-item");
+        li.append(el("b", "cw-history-no", String(entries.length - index)), el("strong", "", entry.label));
+        if (entry.command) li.append(el("em", "", entry.command));
+        li.append(el("time", "", clockText(entry.at)));
+        return li;
+      }));
+    }
+    $("cwHistoryEmpty").hidden = entries.length > 0;
+    $("cwHistoryClear").hidden = !entries.length;
+  }
+
+  function renderWheelLists() {
+    const select = $("cwListSelect");
+    const lists = state.wheelLists;
+    const sig = JSON.stringify(lists.map((list) => list.name));
+    if (select.dataset.sig !== sig) {
+      select.dataset.sig = sig;
+      const ul = select.querySelector(".cp-select-list");
+      if (!lists.length) {
+        const empty = el("li", "cp-select-item", "저장한 목록이 없습니다");
+        empty.setAttribute("role", "option");
+        empty.setAttribute("aria-disabled", "true");
+        empty.dataset.value = "";
+        ul.replaceChildren(empty);
+      } else {
+        ul.replaceChildren(...lists.map((list) => {
+          const node = el("li", "cp-select-item");
+          node.setAttribute("role", "option");
+          node.dataset.value = list.name;
+          node.append(el("span", "", list.name), el("small", "", `${list.items.length}개`));
+          return node;
+        }));
+      }
+    }
+    const current = lists.some((list) => list.name === state.wheelEdit.list) ? state.wheelEdit.list : "";
+    select.dataset.value = current;
+    syncSelect(select);
+    if (!current) setText(select.querySelector(".cp-select-label"), lists.length ? "목록 고르기" : "저장한 목록 없음");
+    $("cwListDelete").disabled = !current;
+    const name = $("cwListName");
+    if (document.activeElement !== name && !name.dataset.touched) name.value = state.wheelEdit.list;
+  }
+
+  let wheelUndo = null; // 목록을 불러오기 전 항목(되돌리기)
+  function wheelListStatus(text, undo = false, where = "cwListStatus") {
+    for (const id of ["cwListStatus", "cwItemsStatus"]) if (id !== where) $(id).replaceChildren();
+    const node = $(where);
+    node.replaceChildren(document.createTextNode(text));
+    if (undo) {
+      const button = el("button", "cp-text-button", "되돌리기");
+      button.type = "button";
+      button.dataset.wheelUndo = "1";
+      node.append(" ", button);
+    }
+    clearTimeout(node._timer);
+    node._timer = setTimeout(() => {
+      node.replaceChildren();
+      wheelUndo = null;
+    }, undo ? 10000 : 4000);
+  }
+
+  function setWheelItems(items, list = state.wheelEdit.list) {
+    state.wheelEdit = { items: WHEEL.normalizeItems(items), list };
+    if (!state.wheelEdit.items.length) state.wheelEdit.items = wheelBlankItems();
+    saveWheelEdit();
+    scheduleWheelPush(0);
+    render();
+  }
+
+  function saveWheelLists() {
+    void chrome.storage.local.set({ [WHEEL_LISTS_KEY]: state.wheelLists }).catch(() => {});
+  }
+
+  async function wheelCommand(cmd) {
+    // 고친 항목을 먼저 보내고 돌린다(보내기 전 항목으로 돌지 않게).
+    if (wheelPushTimer || wheelPushing) await (wheelPushing || pushWheelItems());
+    if (wheelItemsSig(state.wheel?.items || []) !== wheelItemsSig(state.wheelEdit.items)) await pushWheelItems();
+    const response = await send({ type: "chatPoll:cmd", cmd });
+    if (response?.ok === false && response.error) wheelStatus(response.error);
+    accept(response);
+    render();
+  }
+
+  // 넓이 칸 휠: 1씩(1보다 작으면 0.1씩), Shift 면 10배.
+  function stepWheelWeight(input, delta, big) {
+    const item = state.wheelEdit.items.find((one) => one.id === input.closest(".cw-item")?.dataset.id);
+    if (!item) return;
+    const unit = (item.weight < 1 || (item.weight === 1 && delta < 0) ? 0.1 : 1) * (big ? 10 : 1);
+    item.weight = WHEEL.normalizeWeight(Math.round((item.weight + delta * unit) * 100) / 100);
+    input.value = String(item.weight);
+    input.classList.remove("is-invalid");
+    saveWheelEdit();
+    scheduleWheelPush();
+    renderWheel();
+  }
+
+  let wheelEditLoaded = false;
+  let wheelEditOwned = false; // 저장값에서 읽었거나 이 창에서 고친 항목인가(빈 기본 줄이면 치지직 탭에 보내지 않는다)
+  async function loadWheel() {
+    try {
+      const data = await chrome.storage.local.get([WHEEL_KEY, WHEEL_LISTS_KEY]);
+      state.wheelEdit = readWheelEdit(data?.[WHEEL_KEY]);
+      wheelEditOwned = Boolean(data?.[WHEEL_KEY]);
+      state.wheelLists = readWheelLists(data?.[WHEEL_LISTS_KEY]);
+    } catch {
+      state.wheelEdit = readWheelEdit(null);
+    }
+    wheelEditLoaded = true;
+    wheelSyncToTab();
+    render();
+  }
+
+  function wireWheel() {
+    const box = $("cwItemsSection");
+    if (!box) return;
+    void loadWheel();
+    // 이름·명령어·넓이 적기: 값만 고치고 비율 칸만 다시 쓴다(줄은 다시 만들지 않는다).
+    box.addEventListener("input", (event) => {
+      const input = event.target.closest?.("[data-wheel-field]");
+      if (input) {
+        const item = state.wheelEdit.items.find((one) => one.id === input.closest(".cw-item")?.dataset.id);
+        if (!item) return;
+        const field = input.dataset.wheelField;
+        if (field === "weight") {
+          const n = Number(input.value.replace(/,/g, "").trim());
+          const ok = input.value.trim() !== "" && Number.isFinite(n) && n > 0;
+          input.classList.toggle("is-invalid", !ok);
+          if (!ok) return;
+          item.weight = WHEEL.normalizeWeight(n);
+        } else item[field] = input.value.slice(0, field === "label" ? WHEEL.LABEL_MAX : WHEEL.COMMAND_MAX);
+        saveWheelEdit();
+        scheduleWheelPush();
+        updateWheelPercents();
+        renderWheelStage($("cwStage"), state.wheel, state.wheelEdit.items, false, false);
+        const stage = $("cwStage");
+        if (!stage.childElementCount) stage.replaceChildren(el("p", "cw-stage-empty", "항목 이름을 적으면 여기에 돌림판이 보입니다."));
+        stage.classList.toggle("is-empty", Boolean(stage.querySelector(".cw-stage-empty")));
+        const active = wheelActiveLocal();
+        $("cwSpin").disabled = !(state.connected && state.allowed) || Boolean(state.wheel && WHEEL.isSpinning(state.wheel)) || active.length < 2;
+        return;
+      }
+      if (event.target.id === "cwListName") event.target.dataset.touched = "1";
+    });
+    // 칸을 떠나면 넓이 글자를 다듬은 값으로, 이름·명령어는 앞뒤 빈칸을 뺀다.
+    box.addEventListener("focusout", (event) => {
+      const input = event.target.closest?.("[data-wheel-field]");
+      if (!input) return;
+      const item = state.wheelEdit.items.find((one) => one.id === input.closest(".cw-item")?.dataset.id);
+      if (!item) return;
+      const field = input.dataset.wheelField;
+      if (field === "weight") {
+        input.value = String(item.weight);
+        input.classList.remove("is-invalid");
+      } else {
+        item[field] = item[field].replace(/\s+/g, " ").trim();
+        input.value = item[field];
+        saveWheelEdit();
+        scheduleWheelPush();
+      }
+    });
+    box.addEventListener("keydown", (event) => {
+      const input = event.target.closest?.("[data-wheel-field]");
+      if (event.target.id === "cwListName" && event.key === "Enter" && !event.isComposing) {
+        event.preventDefault();
+        $("cwListSave").click();
+        return;
+      }
+      if (!input || event.isComposing) return;
+      // Enter: 다음 줄 같은 칸으로(마지막 줄 이름 칸이면 새 줄)
+      if (event.key === "Enter") {
+        event.preventDefault();
+        const row = input.closest(".cw-item");
+        const next = row.nextElementSibling;
+        if (next) next.querySelector(`[data-wheel-field="${input.dataset.wheelField}"]`)?.focus();
+        else if (input.dataset.wheelField === "label" && state.wheelEdit.items.length < WHEEL.ITEM_MAX) $("cwAdd").click();
+        return;
+      }
+      if (input.dataset.wheelField === "weight" && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
+        event.preventDefault();
+        stepWheelWeight(input, event.key === "ArrowUp" ? 1 : -1, event.shiftKey);
+      }
+    });
+    box.addEventListener(
+      "wheel",
+      (event) => {
+        const input = event.target.closest?.('[data-wheel-field="weight"]');
+        // ⚠ macOS 는 Shift 를 누른 채 휠을 돌리면 세로 움직임을 가로(deltaX)로 바꿔 보낸다 → deltaY 만 보면 Shift+휠(10배)이
+        //   먹지 않았다.
+        const delta = event.deltaY || event.deltaX;
+        if (!input || !delta) return;
+        event.preventDefault();
+        stepWheelWeight(input, delta < 0 ? 1 : -1, event.shiftKey);
+      },
+      { passive: false },
+    );
+    box.addEventListener("click", (event) => {
+      const removeButton = event.target.closest?.("[data-wheel-remove]");
+      if (removeButton) {
+        const items = state.wheelEdit.items.filter((item) => item.id !== removeButton.dataset.wheelRemove);
+        setWheelItems(items.length ? items : wheelBlankItems().slice(0, 1));
+        return;
+      }
+      if (event.target.closest?.("[data-wheel-undo]") && wheelUndo) {
+        const undo = wheelUndo;
+        wheelUndo = null;
+        $("cwListStatus").replaceChildren();
+        $("cwItemsStatus").replaceChildren();
+        setWheelItems(undo.items, undo.list);
+        return;
+      }
+      const id = event.target.closest?.("button")?.id;
+      if (id === "cwOpenObs") {
+        void openObs("wheel");
+        return;
+      }
+      if (id === "cwAdd") {
+        if (state.wheelEdit.items.length >= WHEEL.ITEM_MAX) return;
+        const item = { id: WHEEL.newId(new Set(state.wheelEdit.items.map((one) => one.id))), label: "", command: "", weight: 1 };
+        setWheelItems([...state.wheelEdit.items, item]);
+        $("cwItems").querySelector(`.cw-item[data-id="${item.id}"] .cw-label`)?.focus();
+      } else if (id === "cwListSave") {
+        const name = $("cwListName").value.replace(/\s+/g, " ").trim().slice(0, WHEEL_LIST_NAME_MAX);
+        const items = WHEEL.normalizeItems(state.wheelEdit.items).filter((item) => item.label);
+        if (!name) {
+          wheelListStatus("목록 이름을 적어 주세요.");
+          $("cwListName").focus();
+          return;
+        }
+        if (!items.length) {
+          wheelListStatus("이름을 적은 항목이 있어야 저장합니다.");
+          return;
+        }
+        const at = state.wheelLists.findIndex((list) => list.name === name);
+        if (at < 0 && state.wheelLists.length >= WHEEL_LIST_MAX) {
+          wheelListStatus(`목록은 ${WHEEL_LIST_MAX}개까지 저장합니다. 안 쓰는 목록을 지운 뒤 저장해 주세요.`);
+          return;
+        }
+        if (at >= 0) state.wheelLists[at] = { name, items };
+        else state.wheelLists.push({ name, items });
+        saveWheelLists();
+        delete $("cwListName").dataset.touched;
+        state.wheelEdit.list = name;
+        saveWheelEdit();
+        wheelListStatus(at >= 0 ? `'${name}' 목록에 덮어썼습니다.` : `'${name}' 목록을 저장했습니다.`);
+        render();
+      } else if (id === "cwListNew") {
+        wheelUndo = { items: state.wheelEdit.items, list: state.wheelEdit.list };
+        delete $("cwListName").dataset.touched;
+        $("cwListName").value = "";
+        setWheelItems(wheelBlankItems(), "");
+        wheelListStatus("항목을 모두 지웠습니다.", true, "cwItemsStatus");
+        $("cwItems").querySelector(".cw-label")?.focus();
+      } else if (id === "cwListDelete") {
+        const name = state.wheelEdit.list;
+        if (!name || !state.wheelLists.some((list) => list.name === name)) return;
+        if (!confirmFirst(event.target.closest("button"))) return;
+        state.wheelLists = state.wheelLists.filter((list) => list.name !== name);
+        saveWheelLists();
+        state.wheelEdit.list = "";
+        saveWheelEdit();
+        wheelListStatus(`'${name}' 목록을 지웠습니다(지금 항목은 그대로입니다).`);
+        render();
+      }
+    });
+    $("cwListDelete").dataset.confirmText = "한 번 더 누르면 지워요";
+    $("cwListSelect").addEventListener("cp-select-change", (event) => {
+      const name = event.currentTarget.dataset.value;
+      const list = state.wheelLists.find((one) => one.name === name);
+      if (!list) return;
+      // 되돌리기는 처음 불러오기 전 항목으로(방향키로 목록을 훑어 여러 번 불러와도).
+      if (!wheelUndo) wheelUndo = { items: state.wheelEdit.items, list: state.wheelEdit.list };
+      delete $("cwListName").dataset.touched;
+      $("cwListName").value = name;
+      // 불러온 항목은 새 줄 id 로(같은 목록을 두 번 불러도 결과 기록·뺀 항목과 섞이지 않게)
+      const used = new Set();
+      const items = list.items.map((item) => {
+        const id = WHEEL.newId(used);
+        used.add(id);
+        return { ...item, id };
+      });
+      setWheelItems(items, name);
+      wheelListStatus(`'${name}' 목록을 불러왔습니다.`, true);
+    });
+    $("cwWheel").addEventListener("click", (event) => {
+      const id = event.target.closest?.("button")?.id;
+      if (id === "cwSpin") void wheelCommand("wheelSpin");
+      else if (id === "cwSpinNext") void wheelCommand("wheelSpinNext");
+      else if (id === "cwRestore") void wheelCommand("wheelRestore");
+    });
+    $("cwHistoryClear").dataset.confirmText = "한 번 더 누르면 모두 지워요";
+    $("cwHistoryClear").addEventListener("click", (event) => {
+      if (!confirmFirst(event.currentTarget)) return;
+      void wheelCommand("wheelHistoryClear");
+    });
+  }
+
+  // ── OBS 창 ──
+  // 돌림판 | 옆 칸(최근 결과 3개 + 지난 결과 팝오버, 항목별 넓이 비율). 창이 좁으면 옆 칸은 돌림판 아래로 가고 항목은 2열 그리드.
+  // ⚠ 예전에는 투표 룰렛의 목록(legend)을 돌림판 옆에 붙여 써서, 항목이 많으면 목록 줄 높이 가운데에 돌림판이 놓여 작은 창에서는
+  //   창 아래로 밀려 보이지 않았다(창 높이를 늘려야 보임). 처음 창 높이도 상태를 받기 전(빈 카드)에 재어 작게 맞춰졌다.
+  const WHEEL_OBS_RECENT = 3;
+  function renderObsWheel(card) {
+    document.body.dataset.obsKind = "wheel";
+    const wheelState = state.wheel;
+    const chroma = state.obsBg === "chroma";
+    if (card.dataset.key !== "wheel") {
+      card.dataset.key = "wheel";
+      const wrap = el("div", "cw-obs");
+      const host = el("div", "cp-obs-roulette cw-obs-roulette");
+      const side = el("div", "cw-obs-side");
+      // 넓을 때 옆 칸은 돌림판 칸 높이에 맞춘다(안쪽 상자를 그 높이에 붙이고 항목은 그 안에서 스크롤).
+      const inner = el("div", "cw-obs-side-inner");
+      inner.append(el("div", "cw-obs-recent"), el("ol", "cw-obs-items"));
+      side.append(inner);
+      wrap.append(host, side);
+      card.replaceChildren(el("p", "cp-obs-idle"), wrap);
+    }
+    const wrap = card.querySelector(".cw-obs");
+    const host = wrap.querySelector(".cw-obs-roulette");
+    const drawn = wheelState ? renderWheelStage(host, wheelState, wheelState.items, chroma, false) : false;
+    card.classList.toggle("is-wheel", drawn);
+    wrap.hidden = !drawn;
+    const idle = card.querySelector(":scope > .cp-obs-idle");
+    idle.hidden = drawn;
+    setText(idle, chroma ? "" : "리모컨 '룰렛' 탭에 항목을 적으면 여기에 보입니다");
+    if (drawn) {
+      renderObsWheelItems(wrap.querySelector(".cw-obs-items"), wheelState, chroma);
+      renderObsWheelRecent(wrap.querySelector(".cw-obs-recent"), wheelState);
+    }
+    // 처음 창 높이는 돌림판을 그린 뒤에 맞춘다(빈 카드로 재면 창이 작게 맞춰졌다).
+    if (drawn && !state.obsSized && state.obsOptsLoaded) {
+      state.obsSized = true;
+      requestAnimationFrame(sizeObsWindowOnce);
+    }
+  }
+
+  // 돌림판 칸·항목 호버: 같은 번호(data-slice)의 칸을 키우고 항목을 강조한다(OBS 창은 그 창 안, 리모컨은 룰렛 탭 안).
+  document.addEventListener("mouseover", (event) => {
+    const hot = event.target.closest?.("[data-slice]");
+    const key = hot ? hot.dataset.slice : "";
+    for (const node of document.querySelectorAll("[data-slice].is-hot")) {
+      if (node.dataset.slice !== key) node.classList.remove("is-hot");
+    }
+    if (!hot) return;
+    const root = hot.closest(".cw-obs, .cp-obs-roulette, #cwWheel, #cwItemsSection");
+    if (!root) return;
+    const scope = root.matches("#cwWheel, #cwItemsSection") ? [$("cwStage"), $("cwItems")] : [root.closest(".cw-obs") || root];
+    for (const box of scope) for (const node of box?.querySelectorAll(`[data-slice="${CSS.escape(key)}"]`) || []) node.classList.add("is-hot");
+  });
+
+  // 항목별 넓이 비율. 돌림판에 오른 항목은 칸 색·비율, 뺀 항목은 흐리게 '빠짐'(돌림판에서는 빠져 뽑히지 않는다).
+  function renderObsWheelItems(list, wheelState, chroma) {
+    const shown = wheelShownItems(wheelState, wheelState.items);
+    const total = shown.items.reduce((sum, item) => sum + item.weight, 0);
+    const colors = wheelColors(shown.items.length, chroma);
+    const at = new Map(shown.items.map((item, index) => [item.id, index]));
+    const removed = new Set(wheelState.removed || []);
+    const done = Boolean(shown.spin && Date.now() - shown.spin.at >= WHEEL.SPIN_MS);
+    const pickId = done ? shown.spin.items[shown.spin.pick]?.id : "";
+    // 돌린 때 항목 + 지금 항목 중 빼 둔 것(이름 있는 것만, 지금 항목 차례)
+    const rows = WHEEL.normalizeItems(wheelState.items).filter((item) => item.label && (at.has(item.id) || removed.has(item.id)));
+    for (const item of shown.items) if (!rows.some((row) => row.id === item.id)) rows.push(item);
+    const sig = JSON.stringify([rows.map((item) => [item.id, item.label, item.command, at.get(item.id) ?? -1, removed.has(item.id)]), total, pickId, chroma]);
+    if (list.dataset.sig === sig) return;
+    list.dataset.sig = sig;
+    list.replaceChildren(...rows.map((item) => {
+      const index = at.get(item.id);
+      const li = el("li", `cw-obs-item${index === undefined ? " is-removed" : ""}${item.id === pickId ? " is-pick" : ""}`);
+      if (index !== undefined) {
+        li.style.setProperty("--c-dark", colors[index].dark);
+        li.style.setProperty("--c-light", colors[index].light);
+        li.dataset.slice = String(index);
+      }
+      const name = el("span", "cw-obs-item-name");
+      if (item.command) name.append(el("em", "", item.command));
+      name.append(el("span", "", item.label));
+      li.append(el("i"), name, el("b", "", index === undefined ? "빠짐" : WHEEL.percentText(item.weight, total)));
+      return li;
+    }));
+    // 항목이 많아 목록이 스크롤되면 당첨 항목이 보이게 목록 안에서만 옮긴다(페이지는 움직이지 않는다).
+    const picked = list.querySelector(".is-pick");
+    if (picked && list.scrollHeight > list.clientHeight) {
+      const top = picked.offsetTop - list.offsetTop;
+      if (top < list.scrollTop || top + picked.offsetHeight > list.scrollTop + list.clientHeight) {
+        list.scrollTop = Math.max(0, top - (list.clientHeight - picked.offsetHeight) / 2);
+      }
+    }
+  }
+
+  // 최근 결과 3개(다 돈 것만, 최근 것부터) + 그보다 많으면 '+N개' → 팝오버에 전체 기록.
+  function renderObsWheelRecent(box, wheelState) {
+    const now = Date.now();
+    const entries = (wheelState.history || []).filter((entry) => now - entry.at >= WHEEL.SPIN_MS);
+    const sig = JSON.stringify(entries.map((entry) => entry.id));
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.hidden = !entries.length;
+    const head = el("div", "cw-obs-recent-head");
+    head.append(el("b", "", "최근 결과"));
+    const list = el("ol", "cw-obs-recent-list");
+    entries.slice(0, WHEEL_OBS_RECENT).forEach((entry, index) => {
+      const li = el("li", index === 0 ? "is-latest" : "");
+      li.append(el("small", "", `${entries.length - index}`), el("span", "", entry.label));
+      list.append(li);
+    });
+    const parts = [head, list];
+    const more = entries.length - WHEEL_OBS_RECENT;
+    if (more > 0) {
+      // 상자 아래쪽 오른편(⚠ 머리 오른쪽에 두었더니 창 오른쪽 위 배경·닫기 단추와 붙어 잘못 누르기 쉬웠다)
+      const button = el("button", "cw-obs-more", `+${more}개`);
+      button.type = "button";
+      button.dataset.wheelHistoryPop = "1";
+      button.dataset.help = "지난 결과 모두 보기";
+      button.setAttribute("aria-expanded", "false");
+      const row = el("div", "cw-obs-more-row");
+      row.append(button);
+      parts.push(row);
+      const pop = el("div", "cw-obs-history-pop");
+      pop.hidden = true;
+      const all = el("ol", "");
+      entries.forEach((entry, index) => {
+        const li = el("li", "");
+        li.append(el("small", "", `${entries.length - index}`), el("span", "", entry.label), el("time", "", clockText(entry.at)));
+        all.append(li);
+      });
+      pop.append(el("b", "", `결과 기록 ${entries.length}개`), all);
+      parts.push(pop);
+    }
+    box.replaceChildren(...parts);
+  }
+
+  if (VIEW === "obs") {
+    // 지난 결과 팝오버: '+N개'로 열고 닫는다(밖을 누르면 닫힌다).
+    document.addEventListener("click", (event) => {
+      const button = event.target.closest?.("[data-wheel-history-pop]");
+      for (const pop of document.querySelectorAll(".cw-obs-history-pop")) {
+        if (button && pop.parentElement === button.closest(".cw-obs-recent")) {
+          pop.hidden = !pop.hidden;
+          button.setAttribute("aria-expanded", String(!pop.hidden));
+        } else if (!pop.contains(event.target)) {
+          pop.hidden = true;
+          pop.parentElement.querySelector("[data-wheel-history-pop]")?.setAttribute("aria-expanded", "false");
+        }
+      }
+    });
+  }
+
+  // OBS 조작 줄: [리모컨] [룰렛: 돌리기 · 당첨 빼고 다시 · 뺀 항목 되돌리기]
+  function wheelObsControls(group, button) {
+    group("is-make", "", [button("remote", "리모컨")]);
+    const wheelState = state.wheel;
+    const spinning = Boolean(wheelState && WHEEL.isSpinning(wheelState));
+    const active = wheelState ? WHEEL.activeItems(wheelState) : [];
+    const spin = wheelState?.spin;
+    const items = [button("wheelSpin", spin ? "다시 돌리기" : "룰렛 돌리기", { tone: "accent", disabled: spinning || active.length < 2 })];
+    const picked = spin?.items[spin.pick];
+    if (picked && active.some((item) => item.id === picked.id)) {
+      items.push(button("wheelSpinNext", "당첨 빼고 다시", { disabled: spinning || active.length - 1 < 2 }));
+    }
+    if (wheelState?.removed?.length) items.push(button("wheelRestore", `뺀 항목 되돌리기(${wheelState.removed.length})`, { disabled: spinning }));
+    group("is-act", "룰렛", items);
+  }
+
   if (VIEW === "control") {
     $("cpTtsOn")?.addEventListener("change", (event) => {
       // 켠 순간부터 새로 들어온 채팅만 읽는다(지난 채팅은 이미 '본 것').
@@ -9556,6 +10461,7 @@
     });
     wireTtsModal();
     wireSpeak();
+    wireWheel();
     $("cpTtsVoice")?.addEventListener("cp-select-change", (event) => {
       state.tts.voice = event.currentTarget.dataset.value || "";
       saveTts();
@@ -9733,7 +10639,9 @@
     state.obsOptsLoaded = true;
     // OBS 의 '창 캡처'에서 고를 때 구분되게 종류를 제목에 넣는다.
     document.title = VIEW === "obs"
-      ? `치즈 플래터 - 채팅 ${OBS_KIND === "poll" ? "투표" : OBS_KIND === "raffle" ? "추첨" : OBS_KIND === "talk" ? "대화" : "투표·추첨"} OBS${OBS_LIST_FIXED ? ` (${RAFFLE_LIST_TEXT[OBS_LIST_FIXED]})` : ""}`
+      ? OBS_KIND === "wheel"
+        ? "치즈 플래터 - 돌림판 룰렛 OBS"
+        : `치즈 플래터 - 채팅 ${OBS_KIND === "poll" ? "투표" : OBS_KIND === "raffle" ? "추첨" : OBS_KIND === "talk" ? "대화" : "투표·추첨"} OBS${OBS_LIST_FIXED ? ` (${RAFFLE_LIST_TEXT[OBS_LIST_FIXED]})` : ""}`
       : `치즈 플래터 - ${state.tab === "talk" ? "채팅 대화" : "채팅 투표·추첨"} 리모컨`;
     render();
     await refresh();

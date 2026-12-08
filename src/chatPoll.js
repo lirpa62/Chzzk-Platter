@@ -12,6 +12,7 @@
   const ENGINE = globalThis.CheeseChatPollEngine;
   const RAFFLE = globalThis.CheeseChatRaffleEngine;
   const TALK = globalThis.CheeseChatTalkEngine;
+  const WHEEL = globalThis.CheeseChatWheelEngine;
   if (!ENGINE || !RAFFLE) return;
   const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
   const FEATURE = "chatPoll";
@@ -57,6 +58,8 @@
     // 대화(1:1·1:N): 최근 채팅한 사람과 대화 상대. 리모컨이 열려 있거나 상대가 있을 때만 채팅을 받는다.
     talk: TALK.createTalk(),
     talkBroadcastTimer: 0,
+    // 항목 룰렛: 리모컨이 적은 항목(리모컨이 저장한다)과 돌린 결과·결과 기록. 채팅은 받지 않는다.
+    wheel: WHEEL.createWheel(),
     // 이전 추첨 당첨자(uid). '이전 추첨 당첨자 제외'에 쓴다. 이 탭의 sessionStorage 에만 둔다(새로고침은 넘기고,
     // 탭을 닫거나 브라우저를 끄면 사라진다). 사람 해시만 둔다.
     previous: loadPrevious(),
@@ -433,6 +436,7 @@
       snapshot: ENGINE.snapshot(state.poll),
       raffle: RAFFLE.snapshot(state.raffle, state.previous),
       talk: TALK.snapshot(state.talk),
+      wheel: WHEEL.snapshot(state.wheel),
       active: state.active,
       bots: botNames(),
       history: { poll: historyMeta("poll"), raffle: historyMeta("raffle") },
@@ -898,6 +902,7 @@
         }
       }
       else if (String(message.cmd || "").startsWith("talk")) result = runTalkCommand(message);
+      else if (String(message.cmd || "").startsWith("wheel")) result = runWheelCommand(message);
       else if (message.cmd === "closeAll") closeAll();
       else if (message.cmd === "closeFinished") {
         if (message.kind === "poll" || message.kind === "raffle") closeFinished(message.kind);
@@ -905,6 +910,27 @@
       else if (message.cmd === "skipClosePrompt") skipClosePromptUntil = Date.now() + 5000;
       respond({ ...result, ...payload() });
     });
+  }
+
+  // ── 항목 룰렛 ─────────────────────────────────────────────────────────
+  // 리모컨이 항목을 보내고(wheelItems), 돌리기는 이 탭이 고른다(리모컨·OBS 창이 같은 자리에 멈추게).
+  function runWheelCommand(message) {
+    const wheel = state.wheel;
+    let changed = false;
+    if (message.cmd === "wheelItems") changed = WHEEL.setItems(wheel, message.items);
+    else if (message.cmd === "wheelSpin" || message.cmd === "wheelSpinNext") {
+      if (WHEEL.isSpinning(wheel)) return { ok: false, error: "룰렛이 도는 중입니다." };
+      changed = message.cmd === "wheelSpinNext" ? WHEEL.spinWithoutPick(wheel) : WHEEL.spinWheel(wheel);
+      if (!changed) {
+        return {
+          ok: false,
+          error: message.cmd === "wheelSpinNext" ? "당첨 항목을 빼면 두 개보다 적어 돌릴 수 없습니다." : "이름을 적은 항목이 두 개 이상이어야 돌릴 수 있습니다.",
+        };
+      }
+    } else if (message.cmd === "wheelRestore") changed = WHEEL.restoreRemoved(wheel);
+    else if (message.cmd === "wheelHistoryClear") changed = WHEEL.clearHistory(wheel);
+    if (changed) broadcast();
+    return { ok: true };
   }
 
   // ── 채팅창 버튼·상태 카드 ───────────────────────────────────────────────

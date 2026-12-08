@@ -436,7 +436,7 @@ const TK = sandbox.CheeseChatTalkEngine;
 // ── 정적 ──
 const manifest = JSON.parse(read("manifest.json"));
 const entry = manifest.content_scripts.find((c) => (c.js || []).includes("src/chatPoll.js"));
-ok(entry && entry.js.join() === "src/chatPollEngine.js,src/chatRaffleEngine.js,src/chatTalkEngine.js,src/chatPoll.js" && !entry.all_frames && entry.matches.join() === "https://chzzk.naver.com/*", "치지직 최상위 페이지에만 싣는다(엔진 먼저)");
+ok(entry && entry.js.join() === "src/chatPollEngine.js,src/chatRaffleEngine.js,src/chatTalkEngine.js,src/chatWheelEngine.js,src/chatPoll.js" && !entry.all_frames && entry.matches.join() === "https://chzzk.naver.com/*", "치지직 최상위 페이지에만 싣는다(엔진 먼저)");
 ok(["scripts/build-chrome-package.sh", "scripts/build-firefox-package.sh"].every((p) => read(p).includes('copy_path "chatPoll.html"')), "두 패키지 빌드에 창 페이지를 넣는다");
 const block = read("src/commentBlock.js");
 ok(/if \(pollFeedOn\) \{[\s\S]{0,80}forwardPollChats\(data\)[\s\S]{0,80}if \(!chatBlockedHashes\.size\) return data;/.test(block), "차단 목록이 비어도 투표 중이면 채팅을 넘긴다");
@@ -529,7 +529,7 @@ const cleanup = () => {
     const previews = await ext.ev(`(() => { const out = []; const sels = ['data-obs-voters', 'data-obs-runner', 'data-obs-list', 'data-obs-tabs', 'data-raffle-reveal', 'data-winner-chats', 'data-card-chats']; for (const attr of sels) { for (const b of document.querySelectorAll('.cp-obs-settings [' + attr + ']')) { b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const tip = document.getElementById('cpOptionPreview'); const screen = tip.querySelector('.opv-screen'); out.push({ attr, v: b.getAttribute(attr), shown: !tip.hidden, screen: screen?.className || '', cap: tip.querySelector('.cp-opv-cap')?.textContent || '', anim: screen ? [...screen.querySelectorAll('*')].some((n) => getComputedStyle(n).animationName !== 'none') : false }); b.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); out[out.length - 1].hidden = tip.hidden; } } return out; })()`);
     ok(previews.length === 17 && previews.every((p) => p.shown && p.hidden && p.cap && p.anim && p.screen.includes('is-')) && new Set(previews.map((p) => p.screen)).size === 17, `OBS 설정 고르기 단추 미리보기(움직이는 그림 + 설명, 17개 — 조작 줄 보이기는 OBS 창에서 접기로 옮김): ${JSON.stringify(previews.filter((p) => !(p.shown && p.hidden && p.cap && p.anim)))}`);
     const infos = await ext.ev(`[...document.querySelectorAll('.cp-info')].map((b) => b.closest('.cp-field')?.querySelector(':scope > span')?.firstChild?.textContent.trim() || b.closest('h3')?.firstChild?.textContent.trim() || b.getAttribute('aria-label'))`);
-    ok(infos.length === 35 && ["결과 가리기 설명", "채팅창 카드 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "채팅 없으면 다시 뽑기", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "직접 읽기 설명", "읽는 순서", "목소리", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "OBS 결과 창", "창 크기", "내용 크기", "항목별 투표자", "진행 바 동물", "참여자가 많을 때", "지난 투표 탭", "추첨 연출(2명 이상)", "OBS 창 목록", "닫은 당첨자 카드", "당첨 시 카드에 채팅", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
+    ok(infos.length === 37 && ["결과 가리기 설명", "채팅창 카드 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "채팅 없으면 다시 뽑기", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "저장한 목록 설명", "OBS 결과 창", "창 크기", "내용 크기", "항목별 투표자", "진행 바 동물", "참여자가 많을 때", "지난 투표 탭", "추첨 연출(2명 이상)", "OBS 창 목록", "닫은 당첨자 카드", "당첨 시 카드에 채팅", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
     ok(await ext.ev(`(() => { const p = document.querySelector('.cp-obs-settings p.cp-help'); return !!p && [...p.querySelectorAll('strong')].map((x) => x.textContent).join('|') === "'창 캡처'|?" && /화면 캡처/.test(document.querySelector('.cp-obs-settings h3 .cp-info').dataset.help); })()`), "OBS 결과 창 설명은 펼친 채로, 핵심어는 굵게");
     ok(await ext.ev(`/치지직 채팅창 위에 뜨는/.test(document.querySelector('.cp-header-card .cp-info').dataset.help)`), "채팅창 카드 설명");
     // 말풍선은 창 안에 들어오게 띄운다(오른쪽 열 끝 단추도).
@@ -1753,7 +1753,7 @@ const cleanup = () => {
     await ext.ev(`(() => { const r = document.getElementById('cpTtsRateRange'); r.value = '1.1'; r.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
     // 직접 읽기 탭: 스트리머가 적은 글을 읽어 주기 목소리로 읽는다(대화 탭과 따로).
     await ext.ev(`document.querySelector('[data-kind-tab="speak"]').click(); 1`);
-    ok(await ext.until(`!document.getElementById('csSpeak').hidden && !document.getElementById('csPhrasesSection').hidden && document.getElementById('ctPick').hidden && document.querySelector('.cp-tts-settings').hidden && document.querySelector('.cp-header h1').textContent === '직접 읽기'`), "직접 읽기 탭: 따로 된 칸, 읽어 주기 칸은 숨김");
+    ok(await ext.until(`!document.getElementById('csSpeak').hidden && !document.getElementById('csPhrasesSection').hidden && document.getElementById('ctPick').hidden && document.querySelector('.cp-tts-settings').hidden && document.querySelector('.cp-header h1').textContent === 'TTS 말하기'`), "직접 읽기 탭: 따로 된 칸, 읽어 주기 칸은 숨김");
     ok(await ext.ev(`(() => { const left = document.getElementById('csSettingsLeft'), right = document.getElementById('csTts'); return !!left.querySelector('#csVoice') && !!left.querySelector('.cp-tts-builtin') && ['.cp-tts-beep', '.cp-tts-rate-field', '.cp-tts-volume-field'].every((sel) => right.querySelector(sel)) && !!document.getElementById('cpTtsRateRange').closest('#csSpeak') && document.getElementById('cpTtsBeepInput').placeholder === "'삐'로 바꿀 말 (예: 바보)"; })()`), "AI 목소리는 왼쪽 열(목소리 아래), 욕설·빠르기·음량은 오른쪽 열로 옮긴다(욕설 안내 글은 짧게)");
     ok(await ext.ev(`document.getElementById('csRead').disabled && document.getElementById('csCount').textContent === '0/1000' && !document.querySelector('#csSpeak select') && !!document.querySelector('#csVoice.cp-select')`), "빈 글이면 읽기 잠김, 목소리는 직접 그린 펼침 메뉴");
     ok(await ext.ev(`(() => { const st = document.getElementById('csStatus'); return !!document.getElementById('csCount').closest('#csSpeak > .cp-result-head') && st.textContent === '' && st.offsetHeight === 0; })()`), "글자 수는 제목 줄 오른쪽, 빈 안내 줄은 자리를 차지하지 않는다");
@@ -1818,6 +1818,134 @@ const cleanup = () => {
     ok(await ext.until(`chrome.storage.local.get('cheeseChatSpeak').then((d) => d.cheeseChatSpeak?.order === 'queue') && document.querySelector('[data-speak-order="queue"]').getAttribute('aria-pressed') === 'true'`), "읽는 순서(차례대로) 저장");
     await ext.ev(`document.querySelector('[data-speak-remove="0"]').click(); document.querySelector('[data-speak-order="now"]').click(); 1`);
     ok(await ext.until(`chrome.storage.local.get('cheeseChatSpeakPhrases').then((d) => d.cheeseChatSpeakPhrases.length === 0) && !document.getElementById('csPhrasesEmpty').hidden`), "저장한 문장 지우기");
+    // ── 항목 룰렛 탭: 직접 적은 항목을 넓이 비율대로 나눈 돌림판(치지직 탭이 고르고 리모컨·OBS 가 같은 자리에 멈춘다) ──
+    await ext.ev(`document.querySelector('[data-kind-tab="wheel"]').click(); 1`);
+    ok(await ext.until(`!document.getElementById('cwWheel').hidden && !document.getElementById('cwItemsSection').hidden && !document.getElementById('cwHistorySection').hidden && document.querySelector('.cp-header h1').textContent === '돌림판 룰렛' && document.querySelector('.cp-tts-settings').hidden && document.getElementById('ctPick').hidden && document.getElementById('csSpeak').hidden`), "룰렛 탭: 돌림판·결과 기록·항목 표, 읽어 주기 칸은 숨김");
+    ok(await ext.ev(`(() => { const items = document.getElementById('cwItemsSection'), obs = document.querySelector('.cp-obs-settings'); return items.closest('.cp-col') === obs.closest('.cp-col') && !!(items.compareDocumentPosition(obs) & Node.DOCUMENT_POSITION_FOLLOWING) && !obs.hidden && document.getElementById('cpOpenObs').textContent === '룰렛 OBS 창 열기' && !document.querySelector('#cwItemsSection select') && !!document.querySelector('#cwListSelect.cp-select'); })()`), "항목 표는 오른쪽 열 OBS 결과 창 위, 목록 고르기는 직접 그린 펼침 메뉴");
+    ok(await ext.ev(`document.getElementById('cwListDelete').classList.contains('is-danger') && document.getElementById('cwListNew').closest('.cw-add-row')?.contains(document.getElementById('cwAdd')) && document.getElementById('cwListNew').textContent.trim() === '모두 지우기' && !!document.getElementById('cwOpenObs').closest('.cw-items-head')`), "목록 지우기는 붉은 단추, 모두 지우기는 항목 추가 옆, OBS 창 열기는 항목 머리");
+    ok(await ext.ev(`document.querySelectorAll('#cwItems .cw-item').length === 2 && document.getElementById('cwSpin').disabled && !!document.querySelector('#cwStage .cw-stage-empty')`), "처음: 빈 항목 두 줄, 돌리기 잠김");
+    // 이름·넓이 적기: 3 : 1 : 0.01 → 74.8% · 24.9% · 0.25%
+    await ext.ev(`(() => {
+      const set = (row, field, value) => { const input = document.querySelectorAll('#cwItems .cw-item')[row].querySelector('[data-wheel-field="' + field + '"]'); input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); };
+      document.getElementById('cwAdd').click();
+      set(0, 'label', '가짜점심'); set(0, 'weight', '3'); set(0, 'command', '!점심');
+      set(1, 'label', '가짜저녁');
+      set(2, 'label', '가짜미션'); set(2, 'weight', '0.01');
+      return 1; })()`);
+    const pcts = await ext.ev(`[...document.querySelectorAll('#cwItems .cw-pct')].map((n) => n.textContent)`);
+    ok(JSON.stringify(pcts) === JSON.stringify(["74.8%", "24.9%", "0.25%"]), `넓이 비율: 숫자 비율을 %로(1% 미만은 소수 둘째 자리)(${JSON.stringify(pcts)})`);
+    ok(await ext.until(`!!document.querySelector('#cwStage .cp-roulette.is-preview') && document.querySelectorAll('#cwStage .cp-roulette-slice').length === 3 && !document.getElementById('cwSpin').disabled`), "이름 있는 항목이 둘 이상이면 미리보기 돌림판·돌리기");
+    ok(await ext.ev(`(() => { const c = [...document.querySelectorAll('#cwStage .cp-roulette-slice')].map((n) => n.style.getPropertyValue('--c-dark')); return c.every((x, i) => x && x !== c[(i + 1) % c.length]); })()`), "이웃한 칸(마지막·첫 칸 포함)은 다른 색");
+    ok(await ext.ev(`[...document.querySelectorAll('#cwStage .cp-roulette-slice')].map((n) => n.getAttribute('data-help')).join('|') === '가짜점심 · 74.8%|가짜저녁 · 24.9%|가짜미션 · 0.25%' && document.querySelectorAll('#cwStage .cp-roulette-mount circle').length === 1`), "칸 말풍선은 이름·비율, 바늘 위 둥근 받침은 없다");
+    const tipAtSlice = await ext.ev(`(() => { const p = document.querySelector('#cwStage .cp-roulette-slice'); const r = p.getBoundingClientRect(); const x = Math.round(r.left + r.width * 0.7), y = Math.round(r.top + r.height * 0.3); p.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: x, clientY: y })); const t = document.getElementById('cpTooltip').getBoundingClientRect(); const out = { text: document.getElementById('cpTooltip').textContent, dx: Math.round(t.left - x), dy: Math.round(t.top - y) }; p.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); return out; })()`);
+    ok(tipAtSlice.text === '가짜점심 · 74.8%' && Math.abs(tipAtSlice.dx) < 40 && Math.abs(tipAtSlice.dy) < 40, `칸 말풍선은 마우스 근처에(${JSON.stringify(tipAtSlice)})`);
+    ok(await ext.ev(`(() => { const s = document.getElementById('cwListSelect'); return s.getBoundingClientRect().width < 260 && s.closest('.cw-lists-row').getBoundingClientRect().width > 300; })()`), "저장한 목록 메뉴는 내용 폭(줄 전체로 늘지 않는다)");
+    ok(await ext.until(`chrome.storage.local.get('cheeseChatWheel').then((d) => d.cheeseChatWheel?.items?.length === 3 && d.cheeseChatWheel.items[2].weight === 0.01 && d.cheeseChatWheel.items[0].command === '!점심')`), "항목은 이 브라우저에 저장");
+    // 휠로 넓이: 1 → 2(위로), Shift 면 10씩
+    await ext.ev(`(() => { const input = document.querySelectorAll('#cwItems .cw-weight')[1]; input.dispatchEvent(new WheelEvent('wheel', { deltaY: -100, bubbles: true, cancelable: true })); return 1; })()`);
+    ok(await ext.until(`document.querySelectorAll('#cwItems .cw-weight')[1].value === '2'`), "넓이 칸 휠로 1씩");
+    // macOS 는 Shift+휠을 가로(deltaX)로 보낸다 → 그래도 10배
+    await ext.ev(`(() => { const input = document.querySelectorAll('#cwItems .cw-weight')[1]; input.dispatchEvent(new WheelEvent('wheel', { deltaX: -100, deltaY: 0, shiftKey: true, bubbles: true, cancelable: true })); return 1; })()`);
+    ok(await ext.until(`document.querySelectorAll('#cwItems .cw-weight')[1].value === '12'`), "Shift+휠(가로 휠로 와도) 10씩");
+    await ext.ev(`(() => { const input = document.querySelectorAll('#cwItems .cw-weight')[1]; input.dispatchEvent(new WheelEvent('wheel', { deltaX: 100, deltaY: 0, shiftKey: true, bubbles: true, cancelable: true })); return 1; })()`);
+    await ext.until(`document.querySelectorAll('#cwItems .cw-weight')[1].value === '2'`);
+    await ext.ev(`(() => { const input = document.querySelectorAll('#cwItems .cw-weight')[1]; input.dispatchEvent(new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true })); return 1; })()`);
+    ok(await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.items.map((i) => i.weight).join() === '3,1,0.01')`), "고친 항목은 치지직 탭에도(0.25초 묶음)");
+    // 돌리기: 치지직 탭이 고르고 다 돌면 결과·꽃가루, 결과 기록
+    await ext.ev(`document.getElementById('cwSpin').click(); 1`);
+    ok(await ext.until(`!!document.querySelector('#cwStage .cp-roulette:not(.is-preview)') && document.getElementById('cwSpin').disabled && document.querySelector('[data-kind-tab="wheel"]').classList.contains('is-live')`), "돌리는 동안: 돌리기 잠김, 룰렛 탭에 진행 점");
+    ok(await ext.ev(`!document.querySelector('[data-kind-tab="talk"]').classList.contains('is-live') && !document.querySelector('[data-kind-tab="speak"]').classList.contains('is-live')`), "대화·직접 읽기 탭에는 진행 점을 찍지 않는다");
+    ok(await ext.until(`document.querySelector('#cwStage .cp-roulette.is-done') && document.querySelectorAll('#cwHistory li').length === 1 && !document.getElementById('cwSpinNext').hidden && document.getElementById('cwSpinLabel').textContent === '다시 돌리기'`, 9000), "다 돌면 결과·결과 기록 1, 당첨 항목 빼고 다시");
+    const wheelFirst = await ext.ev(`document.querySelector('#cwStage .cp-roulette-name').textContent`);
+    ok((await ext.ev(`document.querySelector('#cwStage .cp-roulette-hub-text').textContent`)) === wheelFirst, "가운데 단추에는 당첨 항목 이름 전체(줄여서라도)");
+    ok(["가짜점심", "가짜저녁", "가짜미션"].includes(wheelFirst) && (await ext.ev(`document.querySelector('#cwHistory li strong').textContent`)) === wheelFirst, `결과 이름이 기록에 남는다(${wheelFirst})`);
+    // 당첨 항목 빼고 다시 → 뺀 항목 표시·되돌리기
+    await ext.ev(`document.getElementById('cwSpinNext').click(); 1`);
+    ok(await ext.until(`document.querySelectorAll('#cwItems .cw-item.is-removed').length === 1 && document.querySelector('#cwItems .cw-item.is-removed .cw-label').value === ${JSON.stringify(wheelFirst)} && document.querySelector('#cwItems .cw-item.is-removed .cw-pct').textContent === '빠짐' && document.getElementById('cwRestore').textContent.includes('(1)')`), "당첨 항목 빼고 다시: 뺀 항목은 '빠짐'");
+    ok(await ext.until(`document.querySelectorAll('#cwStage .cp-roulette-slice').length === 2 && document.querySelector('#cwStage .cp-roulette.is-done') && document.querySelectorAll('#cwHistory li').length === 2`, 9000), "남은 두 항목으로 돌아 기록 2");
+    ok(await ext.ev(`document.querySelector('#cwStage .cp-roulette-name').textContent !== ${JSON.stringify(wheelFirst)}`), "뺀 항목은 다시 뽑히지 않는다");
+    // OBS 룰렛 창: 같은 결과·넓이 목록·조작 줄
+    const wobs = await attach();
+    await call("Page.navigate", { url: `chrome-extension://${extId}/chatPoll.html?tab=${tabId}&view=obs&kind=wheel` }, wobs.s);
+    ok(await wobs.until(`document.body.dataset.obsKind === 'wheel' && !!document.querySelector('.cp-obs-roulette .cp-roulette.is-done') && document.querySelectorAll('.cw-obs-items li').length === 3 && document.querySelectorAll('.cw-obs-items li.is-removed').length === 1 && document.querySelectorAll('.cw-obs-recent-list li').length === 2 && [...document.querySelectorAll('#cpObsControls [data-obs-ctl]')].some((b) => b.dataset.obsCtl === 'wheelSpin' && b.textContent.includes('다시 돌리기')) && [...document.querySelectorAll('#cpObsControls [data-obs-ctl]')].some((b) => b.dataset.obsCtl === 'wheelRestore')`), "OBS 룰렛 창: 같은 결과·항목 목록(뺀 항목은 흐리게 남김)·최근 결과 2개·조작 줄(다시 돌리기·되돌리기)");
+    ok(await wobs.ev(`document.title === '치즈 플래터 - 돌림판 룰렛 OBS' && document.querySelectorAll('.cp-roulette-slice').length === 2 && getComputedStyle(document.querySelector('.cw-obs-items li.is-removed')).opacity < 0.6`), "뺀 항목은 돌림판에서 빠지고 목록에서는 흐리게, 창 제목");
+    // 결과가 3개보다 많으면 최근 3개만, 나머지는 '+N개' 팝오버
+    await wobs.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => { const old = Date.now() - 60000; r.wheel.history = [1, 2, 3, 4, 5].map((n) => ({ id: 100 - n, at: old - n * 1000, label: '가짜결과' + n, command: '' })); window.__cheeseChatPollPage.accept(r); return 1; })`);
+    ok(await wobs.until(`document.querySelectorAll('.cw-obs-recent-list li').length === 3 && document.querySelector('.cw-obs-more')?.textContent === '+2개' && document.querySelector('.cw-obs-history-pop').hidden && !!document.querySelector('.cw-obs-recent > .cw-obs-more-row .cw-obs-more')`), "최근 결과 3개 + 상자 아래쪽 '+2개'");
+    await wobs.ev(`document.querySelector('.cw-obs-more').click(); 1`);
+    ok(await wobs.until(`!document.querySelector('.cw-obs-history-pop').hidden && document.querySelectorAll('.cw-obs-history-pop li').length === 5`), "'+N개'를 누르면 전체 결과 팝오버");
+    await wobs.ev(`document.body.click(); 1`);
+    ok(await wobs.until(`document.querySelector('.cw-obs-history-pop').hidden`), "밖을 누르면 닫힌다");
+    ok((await wobs.ev(`document.querySelector('.cp-roulette-name').textContent`)) === (await ext.ev(`document.querySelector('#cwStage .cp-roulette-name').textContent`)), "리모컨과 OBS 창이 같은 항목에 멈춘다");
+    ok(await wobs.ev(`[...document.querySelectorAll('.cw-obs-items li:not(.is-removed) b')].every((b) => /%$/.test(b.textContent)) && document.querySelector('.cw-obs-items li.is-removed b').textContent === '빠짐'`), "OBS 목록은 넓이 비율, 뺀 항목은 '빠짐'");
+    // 항목에 마우스를 올리면 그 칸이 커지고(맞물림), 칸 말풍선은 칸 색 점·배경에 맞춘 색
+    const hotObs = await wobs.ev(`new Promise((done) => { const row = document.querySelector('.cw-obs-items li[data-slice]'); row.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const slice = document.querySelector('.cp-roulette-slice[data-slice="' + row.dataset.slice + '"]'); const other = [...document.querySelectorAll('.cp-roulette-slice')].find((n) => n !== slice); setTimeout(() => done(slice), 250); }).then((slice) => { const row = document.querySelector('.cw-obs-items li.is-hot'); const other = [...document.querySelectorAll('.cp-roulette-slice')].find((n) => n !== slice); const out = { row: !!row, slice: slice.classList.contains('is-hot'), transform: getComputedStyle(slice).transform, hotOpacity: getComputedStyle(slice).opacity, otherOpacity: getComputedStyle(other).opacity }; document.body.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); out.off = !document.querySelector('.is-hot'); slice.dispatchEvent(new MouseEvent('mouseover', { bubbles: true, clientX: 200, clientY: 200 })); const tip = document.getElementById('cpTooltip'); out.tip = tip.classList.contains('is-slice') && getComputedStyle(tip).backgroundColor; return out; })`);
+    ok(hotObs.row && hotObs.slice && hotObs.off && hotObs.transform === 'none' && hotObs.hotOpacity === '1' && Number(hotObs.otherOpacity) < 0.5 && /^rgba?\(20, 21, 23/.test(String(hotObs.tip)),
+      `OBS 항목 호버 → 그 칸은 그대로(모양 안 바뀜)·나머지 칸은 흐리게, 칸 말풍선은 어두운 배경에 어두운 말풍선 ${JSON.stringify(hotObs)}`);
+    // 넓은 창: 옆 칸은 한 열(좁게)이라 돌림판이 크다. 낮은 창에서 항목이 다 안 들어가면 두 열.
+    await call("Emulation.setDeviceMetricsOverride", { width: 1400, height: 900, deviceScaleFactor: 1, mobile: false }, wobs.s);
+    await wait(500);
+    const wheelWide = await wobs.ev(`(() => { const side = document.querySelector('.cw-obs-side').getBoundingClientRect(), stage = document.querySelector('.cw-obs-roulette .cp-roulette-stage').getBoundingClientRect(); return { two: document.querySelector('.cw-obs').classList.contains('is-two-col'), side: Math.round(side.width), stage: Math.round(stage.width) }; })()`);
+    ok(!wheelWide.two && wheelWide.side <= 345 && wheelWide.stage > 540, `넓은 창: 옆 칸 한 열, 돌림판이 크다 ${JSON.stringify(wheelWide)}`);
+    await call("Emulation.clearDeviceMetricsOverride", {}, wobs.s);
+    // OBS 조작 줄 '뺀 항목 되돌리기' → 리모컨에도
+    await wobs.ev(`document.querySelector('#cpObsControls [data-obs-ctl="wheelRestore"]').click(); 1`);
+    ok(await ext.until(`!document.querySelector('#cwItems .cw-item.is-removed') && document.getElementById('cwRestore').hidden`), "OBS 조작 줄에서 되돌리면 리모컨에도");
+    ok(await wobs.until(`document.querySelectorAll('.cw-obs-items li').length === 3 && !document.querySelector('.cw-obs-items li.is-removed') && !!document.querySelector('.cp-roulette.is-preview')`), "되돌리면 OBS 도 새 항목으로 그린 돌림판");
+    await call("Target.closeTarget", { targetId: wobs.targetId }).catch(() => {});
+    await ext.ev(`document.getElementById('cwOpenObs').click(); 1`);
+    ok(await ext.until(`chrome.tabs.query({}).then((tabs) => tabs.some((t) => (t.url || '').endsWith('&view=obs&kind=wheel')))`, 5000), "항목 머리 'OBS 창 열기'는 룰렛 OBS 창");
+    await ext.ev(`chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((t) => (t.url || '').endsWith('&view=obs&kind=wheel')).map((t) => chrome.tabs.remove(t.id)))).then(() => 1)`);
+    // 목록 저장·새로 적기·불러오기(되돌리기)
+    await ext.ev(`(() => { const name = document.getElementById('cwListName'); name.value = '가짜 메뉴'; name.dispatchEvent(new Event('input', { bubbles: true })); document.getElementById('cwListSave').click(); return 1; })()`);
+    ok(await ext.until(`chrome.storage.local.get('cheeseChatWheelLists').then((d) => d.cheeseChatWheelLists?.length === 1 && d.cheeseChatWheelLists[0].name === '가짜 메뉴' && d.cheeseChatWheelLists[0].items.length === 3) && document.querySelector('#cwListSelect .cp-select-label').textContent.includes('가짜 메뉴')`), "목록 저장(이름 있는 항목만)");
+    await ext.ev(`document.getElementById('cwListNew').click(); 1`);
+    ok(await ext.until(`[...document.querySelectorAll('#cwItems .cw-label')].every((i) => i.value === '') && document.querySelectorAll('#cwItems .cw-item').length === 2 && !!document.querySelector('#cwItemsStatus [data-wheel-undo]')`), "모두 지우기: 비우고 항목 바로 아래 되돌리기 단추");
+    await ext.ev(`(() => { const s = document.getElementById('cwListSelect'); s.querySelector('.cp-select-button').click(); s.querySelector('.cp-select-item[data-value="가짜 메뉴"]').click(); return 1; })()`);
+    ok(await ext.until(`[...document.querySelectorAll('#cwItems .cw-label')].map((i) => i.value).join() === '가짜점심,가짜저녁,가짜미션'`), "저장한 목록을 고르면 그 항목으로");
+    // 긴 이름: 가운데 단추에 세 줄까지 줄을 바꿔 넣고, 글자는 판 폭의 3.2% 보다 작아지지 않는다
+    await ext.ev(`(() => { const set = (row, field, value) => { const input = document.querySelectorAll('#cwItems .cw-item')[row].querySelector('[data-wheel-field="' + field + '"]'); input.value = value; input.dispatchEvent(new Event('input', { bubbles: true })); }; set(0, 'label', '가짜 파인애플 민트초코 피자 먹기 도전'); set(0, 'weight', '1000000'); return 1; })()`);
+    await wait(600);
+    await ext.ev(`document.getElementById('cwSpin').click(); 1`);
+    ok(await ext.until(`document.querySelector('#cwStage .cp-roulette.is-done')?.querySelector('.cp-roulette-hub-text')?.textContent === '가짜 파인애플 민트초코 피자 먹기 도전'`, 9000), "긴 이름도 가운데 단추에 전체(줄여서)");
+    const hubFit = await ext.ev(`(() => { const t = document.querySelector('#cwStage .cp-roulette-hub-text'); const stage = t.closest('.cp-roulette-stage'); const size = parseFloat(getComputedStyle(t).fontSize); return { size: Math.round(size * 10) / 10, minPx: Math.round(stage.clientWidth * 0.032 * 10) / 10, lines: Math.round(t.scrollHeight / (size * 1.12)), hubH: t.parentElement.clientHeight, h: t.scrollHeight, bg: getComputedStyle(t.parentElement).backgroundImage.includes('255, 106, 19') }; })()`);
+    ok(hubFit.size >= hubFit.minPx && hubFit.lines >= 2 && hubFit.lines <= 3 && hubFit.h <= hubFit.hubH && hubFit.bg, `긴 이름은 여러 줄로, 글자는 너무 작아지지 않는다·주황 단추(${JSON.stringify(hubFit)})`);
+    await ext.ev(`document.getElementById('cwHistoryClear').click(); document.getElementById('cwHistoryClear').click(); 1`);
+    ok(await ext.until(`document.querySelectorAll('#cwHistory li').length === 0 && !document.getElementById('cwHistoryEmpty').hidden`), "결과 기록 모두 지우기(두 번 눌러)");
+    // 설정 불러오기처럼 저장값만 바뀌어도 리모컨이 받아 치지직 탭에 보낸다
+    await ext.ev(`chrome.storage.local.set({ cheeseChatWheel: { items: [{ id: 'imp1', label: '가짜불러온1', command: '', weight: 1 }, { id: 'imp2', label: '가짜불러온2', command: '', weight: 2 }], list: '' } }).then(() => 1)`);
+    ok(await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.items.map((i) => i.label).join() === '가짜불러온1,가짜불러온2') && [...document.querySelectorAll('#cwItems .cw-label')].map((i) => i.value).join() === '가짜불러온1,가짜불러온2'`, 5000), "저장값이 바뀌면(설정 불러오기) 리모컨 표와 치지직 탭에도");
+    // 항목이 많아도(16개) OBS 옆 칸은 한 열·목록만 스크롤, 돌림판은 창 높이만큼. 크로마키에서는 바늘·단추 테가 초록이 아니다.
+    {
+      const many = Array.from({ length: 16 }, (_, i) => ({ id: 'm' + i, label: '가짜많은' + (i + 1), command: '', weight: i === 3 ? 30 : 1 }));
+      await ext.ev(`chrome.storage.local.set({ cheeseChatWheel: { items: ${JSON.stringify(many)}, list: '' } }).then(() => 1)`);
+      await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.items.length === 16)`);
+      const mobs = await attach();
+      await call("Page.navigate", { url: `chrome-extension://${extId}/chatPoll.html?tab=${tabId}&view=obs&kind=wheel` }, mobs.s);
+      await call("Emulation.setDeviceMetricsOverride", { width: 1000, height: 600, deviceScaleFactor: 1, mobile: false }, mobs.s);
+      ok(await mobs.until(`document.querySelectorAll('.cw-obs-items li').length === 16`), "OBS 창에 16개");
+      await wait(600);
+      const lay = await mobs.ev(`(() => { const list = document.querySelector('.cw-obs-items'); const stage = document.querySelector('.cw-obs-roulette .cp-roulette-stage').getBoundingClientRect(); return { cols: getComputedStyle(list).gridTemplateColumns.split(' ').length, scroll: list.scrollHeight > list.clientHeight + 4, stage: Math.round(stage.width), fit: window.__cheeseChatPollPage.state.obsFit, bottom: Math.round(document.querySelector('.cw-obs-side').getBoundingClientRect().bottom), ih: innerHeight }; })()`);
+      ok(lay.cols === 1 && lay.scroll && lay.stage >= 300 && lay.bottom <= lay.ih, `항목이 많으면 한 열·목록 스크롤, 돌림판은 크게 ${JSON.stringify(lay)}`);
+      // 처음 여는 창 크기 남짓(600×680): 돌림판이 먼저 — 판이 목록보다 작아지지 않고, 옆 칸 높이는 돌림판 칸에 맞춘다.
+      await call("Emulation.setDeviceMetricsOverride", { width: 600, height: 680, deviceScaleFactor: 1, mobile: false }, mobs.s);
+      await wait(600);
+      const first = await mobs.ev(`(() => { const r = (sel) => document.querySelector(sel).getBoundingClientRect(); const stage = r('.cw-obs-roulette .cp-roulette-stage'), side = r('.cw-obs-side'), col = r('.cw-obs-roulette'); return { stage: Math.round(stage.width), side: Math.round(side.width), sideH: Math.round(side.height), colH: Math.round(col.height), beside: side.left > col.left + 20, scroll: document.querySelector('.cw-obs-items').scrollHeight > document.querySelector('.cw-obs-items').clientHeight }; })()`);
+      ok(first.beside && first.stage >= 300 && first.side <= 200 && Math.abs(first.sideH - first.colH) <= 4 && first.scroll, `처음 연 창: 돌림판 우선(옆 칸 좁게), 옆 칸 높이 = 돌림판 칸 ${JSON.stringify(first)}`);
+      await ext.ev(`chrome.storage.local.set({ cheeseChatWheelObsBg: 'chroma' }).then(() => 1)`);
+      ok(await mobs.until(`document.body.dataset.obsBg === 'chroma'`), "크로마키로 바꿈");
+      const chromaColors = await mobs.ev(`(() => { const pin = getComputedStyle(document.querySelector('.cp-roulette-pointer path')).fill; const ring = getComputedStyle(document.querySelector('.cp-roulette')).getPropertyValue('--rl-hub-ring').trim(); return { pin, ring }; })()`);
+      const greenish = (c) => { const v = String(c).match(/[0-9.]+/g)?.map(Number) || []; return v.length >= 3 && v[1] > v[0] + 40 && v[1] > v[2] + 20; };
+      ok(!greenish(chromaColors.pin) && chromaColors.ring === '#ffffff', `크로마키: 바늘·단추 테가 초록 아님 ${JSON.stringify(chromaColors)}`);
+      await ext.ev(`chrome.storage.local.remove('cheeseChatWheelObsBg').then(() => 1)`);
+      await call("Target.closeTarget", { targetId: mobs.targetId }).catch(() => {});
+    }
+    // 넓은 창: 돌림판 | 항목 표 두 열
+    await call("Emulation.setDeviceMetricsOverride", { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false }, ext.s);
+    await wait(200);
+    const wheelCols = await ext.ev(`(() => { const a = document.getElementById('cwWheel').getBoundingClientRect(), b = document.getElementById('cwItemsSection').getBoundingClientRect(); return { side: b.left >= a.right - 1, top: Math.abs(a.top - b.top) < 2, overflowX: document.documentElement.scrollWidth > innerWidth }; })()`);
+    ok(wheelCols.side && wheelCols.top && !wheelCols.overflowX, `넓은 창: 돌림판 | 항목 표(${JSON.stringify(wheelCols)})`);
+    await call("Emulation.clearDeviceMetricsOverride", {}, ext.s);
     await ext.ev(`document.querySelector('[data-kind-tab="talk"]').click(); window.__spoken.length = 1; 1`);
     await ext.until(`!document.getElementById('ctPick').hidden`);
     ok(await ext.ev(`!document.querySelector('.cp-tts-settings').hidden && !!document.getElementById('cpTtsRateRange').closest('.cp-tts-settings') && !document.querySelector('#csSpeak .cp-tts-builtin') && document.getElementById('cpTtsBeepInput').placeholder.includes('Enter')`), "다른 탭으로 가면 읽어 주기 칸과 욕설 안내 글이 제자리로 돌아온다");

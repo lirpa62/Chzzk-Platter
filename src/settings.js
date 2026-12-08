@@ -58,6 +58,10 @@
     "cheeseChatTalkObsCustomSize", // 채팅 대화 OBS 창 '직접' 크기 {width, height}
     "cheeseChatTalkObsLayout", // 채팅 대화 OBS 창 모양(room|cards)
     "cheeseChatTalkObsPeopleFold", // 채팅 대화 OBS 창 단톡방 사람 줄 접기(boolean)
+    "cheeseChatWheelObsBg", // 항목 룰렛 OBS 창 배경(auto|dark|light|chroma)
+    "cheeseChatWheelObsScale", // 항목 룰렛 OBS 창 내용 크기(%, 50~200)
+    "cheeseChatWheelObsSize", // 항목 룰렛 OBS 창 크기(small|normal|large|custom)
+    "cheeseChatWheelObsCustomSize", // 항목 룰렛 OBS 창 '직접' 크기 {width, height}
     "cheeseChatTalkRemotePeopleFold", // 채팅 대화 리모컨 단톡방 사람 줄 접기(boolean)
     "cheeseChatTalkObsOnPick", // 채팅 대화: 처음 상대를 고를 때 OBS 창도 열기(boolean)
     "cheeseChatTalkRecentHeight", // 채팅 대화 리모컨 대화 후보 목록 높이(px, 80~1600)
@@ -11843,6 +11847,9 @@
     "cheeseChatRaffleRecent",
     // 직접 읽기 저장한 문장(스트리머가 적은 글, 300자·50개까지)
     "cheeseChatSpeakPhrases",
+    // 항목 룰렛 지금 항목과 저장한 목록(20개까지)
+    "cheeseChatWheel",
+    "cheeseChatWheelLists",
   ]);
   const CHAT_RECAP_FULL_DATA_KEY_PATTERN =
     /^(?:chatRecap:[0-9a-f]{32}:[0-9a-f]{32}:\d{4}-\d{2}(?::part:\d+)?|chatRecapCatalog:[0-9a-f]{32}|chatRecapVodChatStatsV1:[0-9a-f]{32}:[0-9a-f]{32}|cheeseVodTitleChangesV1:\d+|cheeseWatchTime:\d{4}-\d{2}-\d{2})$/i;
@@ -11997,7 +12004,7 @@
     if (key === "cheeseChatPollObsLayout") {
       return value === "bars" || value === "strip" || value === "pie" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsBg" || key === "cheeseChatRaffleObsBg" || key === "cheeseChatTalkObsBg") {
+    if (key === "cheeseChatPollObsBg" || key === "cheeseChatRaffleObsBg" || key === "cheeseChatTalkObsBg" || key === "cheeseChatWheelObsBg") {
       return value === "auto" || value === "dark" || value === "chroma" || value === "light" ? value : undefined;
     }
     if (key === "cheeseChatRaffleObsCardChats") {
@@ -12008,14 +12015,14 @@
       if (value === false) return "hide";
       return value === "hide" || value === "card" || value === "chats" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsScale" || key === "cheeseChatRaffleObsScale" || key === "cheeseChatTalkObsScale") {
+    if (key === "cheeseChatPollObsScale" || key === "cheeseChatRaffleObsScale" || key === "cheeseChatTalkObsScale" || key === "cheeseChatWheelObsScale") {
       const n = Number(value);
       return Number.isFinite(n) && n >= 50 && n <= 200 && n % 10 === 0 ? n : undefined;
     }
-    if (key === "cheeseChatPollObsSize" || key === "cheeseChatRaffleObsSize" || key === "cheeseChatTalkObsSize") {
+    if (key === "cheeseChatPollObsSize" || key === "cheeseChatRaffleObsSize" || key === "cheeseChatTalkObsSize" || key === "cheeseChatWheelObsSize") {
       return value === "small" || value === "normal" || value === "large" || value === "custom" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsCustomSize" || key === "cheeseChatRaffleObsCustomSize" || key === "cheeseChatTalkObsCustomSize") {
+    if (key === "cheeseChatPollObsCustomSize" || key === "cheeseChatRaffleObsCustomSize" || key === "cheeseChatTalkObsCustomSize" || key === "cheeseChatWheelObsCustomSize") {
       const width = Math.round(Number(value?.width));
       const height = Math.round(Number(value?.height));
       return width >= 240 && width <= 3840 && height >= 160 && height <= 2160 ? { width, height } : undefined;
@@ -12443,6 +12450,26 @@
     return cloned;
   }
 
+  // 항목 룰렛 항목 다듬기(chatWheelEngine.js normalizeItems 와 같은 규칙). named: 이름 없는 줄은 뺀다(저장한 목록).
+  function normalizeChatWheelItems(value, named) {
+    const out = [];
+    const seen = new Set();
+    for (const raw of Array.isArray(value) ? value : []) {
+      if (out.length >= 30) break;
+      if (!raw || typeof raw !== "object") continue;
+      const text = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+      const label = text(raw.label, 30);
+      if (named && !label) continue;
+      let id = text(raw.id, 24).replace(/[^\w-]/g, "");
+      if (!id || seen.has(id)) id = `w${out.length}${Math.random().toString(36).slice(2, 8)}`;
+      seen.add(id);
+      const n = Number(raw.weight);
+      const weight = Number.isFinite(n) && n > 0 ? Math.min(1000000, Math.max(0.01, Math.round(n * 100) / 100)) : 1;
+      out.push({ id, label, command: text(raw.command, 20), weight });
+    }
+    return out;
+  }
+
   function normalizeWatchTimeFullData(key, value) {
     if (key === "cheeseChannelMemo") {
       if (!value || typeof value !== "object" || Array.isArray(value) || !globalThis.CheeseChannelMemo) return undefined;
@@ -12453,6 +12480,25 @@
       if (!Array.isArray(value) || !globalThis.CheeseTimelineMemo) return undefined;
       const trash = globalThis.CheeseTimelineMemo.normalizeTrash(value);
       return trash.length ? trash : undefined;
+    }
+    // 항목 룰렛 항목: chatWheelEngine.js normalizeItems 와 같게(30줄, 이름 30자·명령어 20자·넓이 0.01~1,000,000).
+    if (key === "cheeseChatWheel") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+      const items = normalizeChatWheelItems(value.items, false);
+      return items.length ? { items, list: String(value.list ?? "").trim().slice(0, 20) } : undefined;
+    }
+    // 저장한 목록: 이름(20자, 겹침 없이) + 이름 있는 항목, 20개까지.
+    if (key === "cheeseChatWheelLists") {
+      if (!Array.isArray(value)) return undefined;
+      const lists = [];
+      for (const raw of value) {
+        const name = String(raw?.name ?? "").replace(/\s+/g, " ").trim().slice(0, 20);
+        const items = normalizeChatWheelItems(raw?.items, true);
+        if (!name || !items.length || lists.some((list) => list.name === name)) continue;
+        lists.push({ name, items });
+        if (lists.length >= 20) break;
+      }
+      return lists.length ? lists : undefined;
     }
     // 직접 읽기 저장한 문장: chatPollPage.js readSpeakPhrases 와 같게(1~300자, 겹침 없이 50개까지).
     if (key === "cheeseChatSpeakPhrases") {

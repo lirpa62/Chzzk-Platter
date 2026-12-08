@@ -157,9 +157,20 @@ body {
   justify-content: space-between;
 }
 
+/* 탭이 다섯(투표·추첨·대화·직접 읽기·룰렛)이라 좁으면 머리줄이 창을 넘었다(1000px 투표 결과 화면에서 34px) →
+   제목이 먼저 줄어든다(…). 탭 이름이 같은 말을 하므로 잘려도 괜찮다. */
 .cp-header h1 {
+  flex: 0 1 auto;
   font-size: 17px;
   margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-header > :not(h1) {
+  flex-shrink: 0;
 }
 
 .cp-link {
@@ -1398,7 +1409,7 @@ body[data-obs-hide="1"] .cp-obs-fill,
   cursor: pointer;
   font-size: 13px;
   font-weight: 800;
-  /* 탭 넷(투표·추첨·대화·직접 읽기)이 머리줄에 한 줄로 들어가게(머리줄은 줄을 바꾸지 않는다) */
+  /* 탭 다섯(투표·추첨·대화·직접 읽기·룰렛)이 머리줄에 한 줄로 들어가게(머리줄은 줄을 바꾸지 않는다, 모자라면 제목이 줄어든다) */
   padding: 5px 9px;
   position: relative;
 }
@@ -5385,9 +5396,12 @@ body[data-obs-bg="light"] .cp-obs-runner svg {
   --rl-rim-line: #dde1e6;
   --rl-bulb: #ffc233;
   --rl-bulb-line: #e0a000;
-  --rl-pin: #343a40;
-  --rl-pin-line: #343a40;
+  --rl-pin: #00c389;
+  --rl-pin-line: #00a06f;
   --rl-pin-dot: #ffffff;
+  --rl-hub-bg: radial-gradient(circle at 50% 32%, #ff8f3a 0%, #ff6a13 55%, #e85600 100%);
+  --rl-hub-text: #ffffff;
+  --rl-hub-ring: #00c389;
   --rl-label: #1f2328;
   --rl-label-line: rgb(255 255 255 / 40%);
   --rl-shadow: rgb(0 0 0 / 16%);
@@ -5403,9 +5417,12 @@ body.cp-obs-body:not([data-obs-bg="light"]) .cp-roulette {
   --rl-bulb: #ffd43b;
   --rl-bulb-line: #fab005;
   --rl-bulb-glow: drop-shadow(0 0 1.2px rgb(255 212 59 / 85%));
-  --rl-pin: #ffffff;
-  --rl-pin-line: #d9d9d9;
-  --rl-pin-dot: #262626;
+  --rl-pin: #00ffa3;
+  --rl-pin-line: #00c389;
+  --rl-pin-dot: #14161a;
+  --rl-hub-bg: radial-gradient(circle at 50% 32%, #ff8f3a 0%, #ff6a13 55%, #e85600 100%);
+  --rl-hub-text: #ffffff;
+  --rl-hub-ring: #00ffa3;
   --rl-label: #ffffff;
   --rl-label-line: rgb(0 0 0 / 22%);
   --rl-shadow: rgb(0 0 0 / 35%);
@@ -5419,9 +5436,12 @@ body.cp-obs-body[data-obs-bg="light"] .cp-roulette {
   --rl-rim-line: #dde1e6;
   --rl-bulb: #ffc233;
   --rl-bulb-line: #e0a000;
-  --rl-pin: #343a40;
-  --rl-pin-line: #343a40;
+  --rl-pin: #00c389;
+  --rl-pin-line: #00a06f;
   --rl-pin-dot: #ffffff;
+  --rl-hub-bg: radial-gradient(circle at 50% 32%, #ff8f3a 0%, #ff6a13 55%, #e85600 100%);
+  --rl-hub-text: #ffffff;
+  --rl-hub-ring: #00c389;
   --rl-label: #1f2328;
   --rl-label-line: rgb(255 255 255 / 40%);
   --rl-shadow: rgb(0 0 0 / 16%);
@@ -5494,6 +5514,8 @@ body.cp-obs-body[data-obs-bg="light"] .cp-roulette .cp-roulette-slice {
 }
 
 .cp-roulette-label {
+  /* 칸 이름 글자 위에서도 칸 말풍선(이름·비율)이 뜨게 */
+  pointer-events: none;
   dominant-baseline: central;
   fill: var(--rl-label);
   font-size: 5.6px;
@@ -5530,18 +5552,17 @@ body.cp-obs-body[data-obs-bg="light"] .cp-roulette .cp-roulette-slice {
   fill: var(--rl-pin-dot);
 }
 
-/* 가운데 단추: 흰 테 두른 주황 단추. 도는 동안 '룰렛', 멈추면 고른 칸 번호 */
+/* 가운데 단추: 주황 단추에 치지직 민트 테. 도는 동안 '룰렛', 멈추면 고른 칸 */
 .cp-roulette-hub {
   align-items: center;
   aspect-ratio: 1;
-  background: radial-gradient(circle at 50% 32%, #ff8f3a 0%, #ff6a13 55%, #e85600 100%);
+  background: var(--rl-hub-bg);
   border-radius: 50%;
   box-shadow:
-    0 0 0 2.2cqw #fff,
-    0 0 0 2.8cqw #e3e3e3,
-    0 0.8cqw 3cqw 2.8cqw rgb(0 0 0 / 30%),
-    inset 0 -1.2cqw 0 rgb(0 0 0 / 14%);
-  color: #fff;
+    0 0 0 1.4cqw var(--rl-hub-ring),
+    0 0.8cqw 3cqw 1.4cqw rgb(0 0 0 / 30%),
+    inset 0 -1cqw 0 rgb(0 0 0 / 10%);
+  color: var(--rl-hub-text);
   display: flex;
   justify-content: center;
   left: 50%;
@@ -5552,12 +5573,21 @@ body.cp-obs-body[data-obs-bg="light"] .cp-roulette .cp-roulette-slice {
   z-index: 1;
 }
 
+/* 글자는 세 줄까지 줄을 바꾸고 단추 안에 맞춰 JS(fitHubText)가 줄인다. 그래도 넘치면 세 줄째에서 말줄임 */
 .cp-roulette-hub-text {
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  display: -webkit-box;
   font-size: 5.4cqw;
   font-weight: 900;
   letter-spacing: -0.02em;
-  line-height: 1;
+  line-height: 1.12;
+  max-width: 78%;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  text-align: center;
   text-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  word-break: keep-all;
 }
 
 .cp-roulette-hub-text[data-len="1"] {
@@ -9725,4 +9755,638 @@ body[data-obs-bg="light"] .ct-jump-btn:hover {
     position: sticky;
     top: 16px;
   }
+}
+
+/* ── 항목 룰렛 탭: 돌림판(왼쪽 열)·항목 표(오른쪽 열 맨 위) ─────────────────────────── */
+.cw-stage {
+  display: grid;
+  justify-items: center;
+  min-height: 120px;
+}
+/* 돌림판 상자는 칸 너비를 다 쓰고(안 그러면 내용 폭으로 줄어 판이 아주 작았다) 판은 그 안에서 360px 까지 */
+.cw-stage > .cp-roulette {
+  width: 100%;
+}
+.cw-stage .cp-roulette-stage {
+  width: min(360px, 88%);
+}
+.cw-stage.is-empty {
+  align-items: center;
+  border: 1px dashed var(--popup-border);
+  border-radius: 10px;
+}
+.cw-stage-empty {
+  color: var(--popup-muted);
+  font-size: 13px;
+  margin: 0;
+  padding: 16px;
+  text-align: center;
+}
+/* 미리보기(돌리기 전·항목을 고친 뒤): 결과 줄 자리를 비우지 않는다 */
+.cp-roulette.is-preview .cp-roulette-result {
+  display: none;
+}
+.cp-roulette-key:empty,
+.cp-roulette-legend em:empty {
+  display: none;
+}
+.cw-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+.cw-spin {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  min-width: 150px;
+  justify-content: center;
+}
+.cw-actions > .cp-button {
+  flex: none;
+}
+.cw-actions > .cp-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.cw-status {
+  color: var(--popup-muted);
+  font-size: 12px;
+  margin: -4px 0 0;
+  text-align: center;
+}
+.cw-status:empty {
+  display: none;
+}
+
+/* 결과 기록 */
+.cw-history-head,
+.cw-items-head {
+  align-items: baseline;
+  display: flex;
+  gap: 6px;
+}
+.cw-history-head h3,
+.cw-items-head h3 {
+  font-size: 14px;
+  margin: 0;
+}
+.cw-history-head small,
+.cw-items-head small {
+  color: var(--popup-muted);
+  font-size: 12px;
+}
+.cw-history-head .cp-text-button {
+  margin-left: auto;
+}
+.cw-history {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 8px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 0;
+  scrollbar-width: thin;
+}
+.cw-history:empty {
+  display: none;
+}
+.cw-history-item {
+  align-items: baseline;
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 10px;
+}
+.cw-history-no {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.6em;
+}
+.cw-history-item strong {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-history-item em {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-style: normal;
+}
+.cw-history-item time {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 항목 표: 색 점 | 이름 | 명령어 | 넓이 | 비율 | 지우기 */
+.cw-grid-head,
+.cw-item {
+  align-items: center;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: 12px minmax(0, 1.6fr) minmax(0, 1fr) 64px 52px 26px;
+}
+.cw-grid-head {
+  color: var(--popup-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  margin-top: 10px;
+  padding: 0 2px;
+}
+.cw-items {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.cw-item {
+  padding: 0 2px;
+}
+/* 표 칸은 만들기 질문 입력칸(46px)보다 낮게 */
+.cp-shell .cw-item .cp-step-input,
+.cp-shell .cw-lists .cp-step-input {
+  border-radius: 8px;
+  font-size: 13px;
+  height: 34px;
+  min-width: 0;
+  padding: 0 8px;
+  width: 100%;
+}
+.cw-weight {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.cw-weight.is-invalid {
+  border-color: #e03131;
+  outline-color: #e03131;
+}
+.cw-dot {
+  background: var(--c-light, #adb5bd);
+  border-radius: 50%;
+  height: 12px;
+  width: 12px;
+}
+:root[data-theme="dark"] .cw-dot {
+  background: var(--c-dark, #495057);
+}
+.cw-dot.is-off {
+  background: transparent;
+  border: 1.5px dashed var(--popup-border);
+}
+.cw-pct {
+  color: var(--popup-text);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: right;
+  white-space: nowrap;
+}
+.cw-item.is-removed .cw-pct {
+  color: var(--popup-muted);
+  font-weight: 600;
+}
+.cw-item.is-removed .cw-label {
+  color: var(--popup-muted);
+  text-decoration: line-through;
+}
+.cw-remove {
+  align-items: center;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  height: 26px;
+  justify-content: center;
+  padding: 0;
+  width: 26px;
+}
+.cw-remove:hover,
+.cw-remove:focus-visible {
+  border-color: #e03131;
+  color: #e03131;
+  outline: none;
+}
+.cw-add-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+.cw-add-row > .cp-button {
+  flex: none;
+}
+.cw-add-row > .cp-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.cw-items-head {
+  align-items: center;
+}
+.cw-open-obs {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  font-size: 12px;
+  gap: 5px;
+  margin-left: auto;
+  padding: 5px 10px;
+}
+.cw-cmd-note {
+  color: var(--popup-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 8px 0 0;
+}
+
+/* 저장한 목록 */
+.cw-lists {
+  border-top: 1px solid var(--popup-border);
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.cw-lists-label {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+.cw-lists-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cw-lists-row > .cp-button {
+  flex: none;
+}
+.cw-lists-row > .cp-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+/* 저장한 목록 메뉴는 내용 폭(⚠ 예전에는 줄 전체로 늘어 단추·목록이 내용보다 아주 넓었다) */
+.cw-list-select {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.cw-list-select .cp-select-button {
+  max-width: 240px;
+  min-width: 120px;
+}
+.cw-list-select .cp-select-list {
+  max-width: 280px;
+  width: max-content;
+}
+.cw-list-select .cp-select-item small {
+  color: var(--popup-muted);
+  margin-left: 6px;
+}
+.cw-lists-row > #cwListDelete {
+  margin-left: auto;
+}
+.cw-list-name {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.cw-list-status {
+  color: var(--popup-muted);
+  font-size: 12px;
+  margin: 0;
+}
+.cw-list-status:empty {
+  display: none;
+}
+
+/* OBS 룰렛 창: 돌림판 | 옆 칸(최근 결과·항목별 넓이 비율). 카드가 좁으면 옆 칸은 돌림판 아래, 항목은 2열 그리드. */
+body[data-obs-kind="wheel"] .cp-obs-card {
+  container: cw-obs-card / inline-size;
+}
+.cw-obs {
+  align-items: start;
+  display: grid;
+  gap: 14px 22px;
+}
+/* 옆에 둘 때: 돌림판이 먼저다. 옆 칸은 카드 폭의 32%(160~320px) 한 열이고, 높이는 돌림판 칸에 맞춘다(옆 칸은 줄 높이를
+   늘리지 않는다 — 안쪽 상자를 절대 위치로 붙이고 항목은 그 안에서 스크롤).
+   ⚠ 처음에는 넘치면 두 열로 바꿨고, 다음에는 옆 칸을 340px 까지 두고 창 높이만큼 늘렸는데, 두 번 다 돌림판 칸이 좁아
+   처음 연 창(600px 남짓)에서 판이 목록보다 아주 작았다. */
+@container cw-obs-card (min-width: 560px) {
+  .cw-obs {
+    align-items: stretch;
+    grid-template-columns: minmax(0, 1fr) clamp(160px, 32%, 320px);
+  }
+  .cw-obs-side {
+    max-height: none;
+  }
+  .cw-obs-side-inner {
+    inset: 0;
+    position: absolute;
+  }
+}
+/* 돌림판은 위에 붙인다(옆 칸이 길어도 가운데로 내려가지 않게) */
+.cw-obs-roulette {
+  align-self: start;
+}
+.cw-obs-roulette .cp-roulette {
+  padding-top: 8px;
+}
+/* 창이 크면 판도 커진다: 칸 너비와 창 높이(조작 줄·결과 상자·여백을 뺀 만큼) 중 작은 쪽에 맞춘다.
+   ⚠ 예전에는 460px 에서 멈춰 넓고 높은 창에서도 판이 그대로이고 카드 아래가 비었다. */
+.cw-obs-roulette .cp-roulette-stage {
+  width: min(94%, calc((100vh - var(--obs-bar-h, 0px) - 190px) / 1.1));
+}
+/* 옆 칸 높이는 창(조작 줄·카드 여백 제외)까지: 최근 결과는 그대로, 항목 목록만 남는 높이에서 스크롤 */
+.cw-obs-side {
+  display: flex;
+  flex-direction: column;
+  font-size: 15px;
+  max-height: calc(100vh - var(--obs-bar-h, 0px) - 72px);
+  min-width: 0;
+  position: relative;
+}
+.cw-obs-side-inner {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+}
+.cw-obs-items {
+  align-content: start;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-color: rgb(127 127 127 / 45%) transparent;
+  scrollbar-width: thin;
+}
+.cw-obs-items {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@container cw-obs-card (min-width: 560px) {
+  .cw-obs-items {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.cw-obs-item,
+.cw-obs-recent-list li,
+.cw-obs-history-pop li {
+  align-items: center;
+  background: rgb(255 255 255 / 8%);
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 10px;
+}
+body[data-obs-bg="light"] :is(.cw-obs-item, .cw-obs-recent-list li, .cw-obs-history-pop li) {
+  background: #f1f3f5;
+}
+body[data-obs-bg="chroma"] :is(.cw-obs-item, .cw-obs-recent-list li) {
+  background: rgb(0 0 0 / 55%);
+}
+.cw-obs-item i {
+  background: var(--c-dark);
+  border-radius: 50%;
+  flex: none;
+  height: 0.8em;
+  width: 0.8em;
+}
+body[data-obs-bg="light"] .cw-obs-item i {
+  background: var(--c-light);
+}
+.cw-obs-item-name {
+  display: flex;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+.cw-obs-item-name > span,
+.cw-obs-recent-list span,
+.cw-obs-history-pop span {
+  font-weight: 700;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-obs-item-name em {
+  flex: none;
+  font-size: 0.85em;
+  font-style: normal;
+  opacity: 0.7;
+}
+.cw-obs-item b {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+/* 뺀 항목: 흐리게(돌림판에서는 빠져 뽑히지 않는다) */
+.cw-obs-item.is-removed {
+  opacity: 0.4;
+}
+.cw-obs-item.is-removed i {
+  background: transparent;
+  border: 1.5px dashed currentColor;
+}
+.cw-obs-item.is-removed .cw-obs-item-name > span {
+  text-decoration: line-through;
+}
+.cw-obs-item.is-pick {
+  background: color-mix(in srgb, var(--c-dark) 24%, transparent);
+  border-color: var(--c-dark);
+}
+body[data-obs-bg="light"] .cw-obs-item.is-pick {
+  background: color-mix(in srgb, var(--c-light) 30%, #fff);
+  border-color: var(--c-dark);
+}
+
+/* 최근 결과 3개 + 지난 결과 팝오버 */
+/* 최근 결과: 아래 항목 목록과 구분되는 상자 */
+.cw-obs-recent {
+  background: rgb(255 255 255 / 5%);
+  border: 1.5px solid rgb(255 255 255 / 18%);
+  border-radius: 12px;
+  display: grid;
+  gap: 6px;
+  padding: 8px 10px 10px;
+  position: relative;
+}
+body[data-obs-bg="light"] .cw-obs-recent {
+  background: #f8f9fa;
+  border-color: #dee2e6;
+}
+body[data-obs-bg="chroma"] .cw-obs-recent {
+  background: rgb(0 0 0 / 55%);
+}
+.cw-obs-recent[hidden] {
+  display: none;
+}
+/* '+N개'는 상자 아래쪽 오른편(창 오른쪽 위 배경·닫기 단추와 떨어지게) */
+.cw-obs-more-row {
+  display: flex;
+  justify-content: flex-end;
+}
+.cw-obs-recent-head {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+.cw-obs-recent-head b {
+  font-size: 0.85em;
+  opacity: 0.75;
+}
+.cw-obs-more {
+  background: rgb(255 255 255 / 12%);
+  border: 1px solid rgb(255 255 255 / 25%);
+  border-radius: 999px;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8em;
+  font-weight: 700;
+  padding: 2px 12px;
+}
+body[data-obs-bg="light"] .cw-obs-more {
+  background: #fff;
+  border-color: #ced4da;
+}
+.cw-obs-recent-list,
+.cw-obs-history-pop ol {
+  display: grid;
+  gap: 5px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cw-obs-recent-list small,
+.cw-obs-history-pop small {
+  flex: none;
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  min-width: 1.4em;
+  opacity: 0.6;
+}
+.cw-obs-recent-list li.is-latest {
+  border-color: var(--popup-brand, #00c73c);
+  font-size: 1.1em;
+}
+.cw-obs-history-pop {
+  background: #202326;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 12px;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
+  display: grid;
+  gap: 8px;
+  left: 0;
+  max-height: min(60vh, 420px);
+  overflow: auto;
+  padding: 10px;
+  position: absolute;
+  right: 0;
+  scrollbar-width: thin;
+  top: calc(100% + 6px);
+  z-index: 20;
+}
+body[data-obs-bg="light"] .cw-obs-history-pop {
+  background: #fff;
+  border-color: #dee2e6;
+}
+.cw-obs-history-pop > b {
+  font-size: 0.85em;
+}
+.cw-obs-history-pop time {
+  flex: none;
+  font-size: 0.75em;
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  opacity: 0.6;
+}
+
+/* 돌림판 칸·항목에 마우스를 올리면: 그 칸은 밝게·테두리 굵게, 나머지 칸과 이름은 흐리게(항목도 강조, data-slice 로 맞물림).
+   ⚠ 처음에는 칸을 키웠더니 커지는 방향이 어색했고, 칸 경계에서 커진 칸이 마우스를 벗어났다 돌아오며 강조·말풍선이 끝없이
+   깜빡였다 → 칸 모양(마우스가 닿는 자리)은 바꾸지 않는다. */
+.cp-roulette-slice,
+.cp-roulette-label {
+  transition: opacity 0.15s ease, filter 0.15s ease;
+}
+.cp-roulette-wheel:has(.is-hot) :is(.cp-roulette-slice, .cp-roulette-label):not(.is-hot) {
+  opacity: 0.35;
+}
+.cp-roulette .cp-roulette-slice.is-hot {
+  filter: brightness(1.1) saturate(1.1);
+  stroke-width: 1.6;
+}
+.cw-obs-item.is-hot {
+  border-color: var(--c-dark);
+}
+body[data-obs-bg="light"] .cw-obs-item.is-hot {
+  border-color: var(--c-dark);
+  background: color-mix(in srgb, var(--c-light) 22%, #fff);
+}
+.cw-item.is-hot {
+  background: color-mix(in srgb, var(--popup-brand) 8%, transparent);
+  border-radius: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-roulette-slice {
+    transition: none;
+  }
+}
+
+/* 칸 말풍선: 앞에 칸 색 점, 바탕은 배경(테마)에 맞춰 — 밝은 리모컨·OBS 밝은 카드는 흰 말풍선 */
+.cp-tooltip.is-slice {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.cp-tooltip.is-slice::before {
+  background: var(--slice-color, #00c389);
+  border-radius: 50%;
+  content: "";
+  display: inline-block;
+  height: 0.75em;
+  margin-right: 6px;
+  vertical-align: -0.05em;
+  width: 0.75em;
+}
+:root:not([data-theme="dark"]) body:not(.cp-obs-body) .cp-tooltip.is-slice,
+body.cp-obs-body[data-obs-bg="light"] .cp-tooltip.is-slice {
+  background: #fff;
+  border: 1px solid #dee2e6;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 16%);
+  color: #141517;
+}
+body.cp-obs-body:not([data-obs-bg="light"]) .cp-tooltip.is-slice {
+  background: rgb(20 21 23 / 94%);
+  border: 1px solid rgb(255 255 255 / 14%);
+  color: #fff;
+}
+
+/* 크로마키(초록 배경): 바늘·가운데 단추 테·최근 결과 강조를 초록 대신(초록은 배경과 함께 빠진다) */
+body.cp-obs-body[data-obs-bg="chroma"] .cp-roulette {
+  --rl-pin: #ffffff;
+  --rl-pin-line: #343a40;
+  --rl-pin-dot: #e8590c;
+  --rl-hub-ring: #ffffff;
+}
+body[data-obs-bg="chroma"] .cw-obs-recent-list li.is-latest {
+  border-color: #ffd43b;
 }

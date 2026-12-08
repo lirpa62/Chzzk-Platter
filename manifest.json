@@ -108,7 +108,7 @@
         "https://chzzk.naver.com/embed/clip/*",
         "https://chzzk.naver.com/clip-editor*"
       ],
-      "js": ["src/chatPollEngine.js", "src/chatRaffleEngine.js", "src/chatTalkEngine.js", "src/chatPoll.js"],
+      "js": ["src/chatPollEngine.js", "src/chatRaffleEngine.js", "src/chatTalkEngine.js", "src/chatWheelEngine.js", "src/chatPoll.js"],
       "css": ["src/chatPoll.css"],
       "run_at": "document_idle"
     },
