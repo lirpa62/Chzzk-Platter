@@ -1,8 +1,11 @@
 // URL 목록은 content.js의 검색 결과 업적 배지 표와 함께 갱신한다.
 globalThis.CheeseAchievementBadgeMap = Object.freeze({
-  "2025chzzkcup_1": "https://nng-phinf.pstatic.net/MjAyNTEyMzBfMjU4/MDAxNzY3MDgxODczNjA2.WSIGn-NlCjbGAKomslHWdyPOADmnaX5cvBfCskSwEsQg.dZDFrMbTTVAPZBBOE6sUOGAk6D_DYvL-dsQK9wKdZbQg.PNG/%EC%9A%B0%EC%8A%B9%ED%8C%80.png",
-  "2025chzzkcup_2": "https://nng-phinf.pstatic.net/MjAyNTEyMzBfMTc2/MDAxNzY3MDgyMDEyNDAw.DmMhs-TROPuxmXoT-fur1EUdbl74UsFGaG4D_0TN9NMg.gaAhW1wR3LsotwdAIn3K8Bx5-7pwZ_-UO39gWYO4NLEg.PNG/2%EC%9C%84.png",
-  "2025chzzkcup_3": "https://nng-phinf.pstatic.net/MjAyNTEyMzBfMjg0/MDAxNzY3MDgyMTQxMjkw.yqUbAh_oHqq4ERj59MXoLakFSNSOL9ov7oN5HG0O9N4g.vDSQBKar0DZ0uxDtQ-4JM_U_xD9t1iaEy6JVxxUHizQg.PNG/3%EC%9C%84.png",
+  "2025chzzkcup_1": "https://nng-phinf.pstatic.net/MjAyNjEyMDhfMjE5/MDAxNzk2NzE3MTU3NTQz.UoFldRtQ3JStzlr-xug3IFee2f83MYt2IcOSP8fFwKAg.erqzbHODhHvsPXQx4gQ0AobvC31MnnyG9lleBjrBE6Qg.PNG/chzzkcup_badge_25_01.png?type=f120_120_na",
+  "2025chzzkcup_2": "https://nng-phinf.pstatic.net/MjAyNjEyMDhfMjY4/MDAxNzk2NzE3MTcxMzQy.BozHfUFMSBGcrg-98sFK44fjoUZ9ab3TduNv5YGl2ogg.P3fJ-XU86ed8rws2bsBgukQq4_tDm-o7uxtu_52WSA8g.PNG/chzzkcup_badge_25_02.png?type=f120_120_na",
+  "2025chzzkcup_3": "https://nng-phinf.pstatic.net/MjAyNjEyMDhfODAg/MDAxNzk2NzE3MTgwMTMy.uOGTr1-6_DJjvfT1RUPIUULrW-1PPgHPyDD-EVP0PWkg.7AQPns39k3RUDlJ4o-rvv8VVTI_enFCsQWtZ9X05qdsg.PNG/chzzkcup_badge_25_03.png?type=f120_120_na",
+  "2026chzzkcup_1": "https://nng-phinf.pstatic.net/MjAyNjEyMDhfMjA3/MDAxNzk2NzE2ODQ5MzY3.W6HyLtDmyNmNBuvlml_mA2-GlgPiYGWnRZ46AACKV9wg.bdh4Xbsm3TD5vYYjtMbCdrAc9Ve-mzwyXGVF_gNuCrwg.PNG/chzzkcup_badge_26_01.png?type=f120_120_na",
+  "2026chzzkcup_2": "https://nng-phinf.pstatic.net/MjAyNjEyMDhfMjk3/MDAxNzk2NzE2OTQzMzA0.PXzfRFI94FixutDPO78kFI3OjkY1MRdTXBmbIPsF4Sog.AbnE_OuZTxMCxXqel4fyIegCwwHbb1vBYZrINJdImG8g.PNG/chzzkcup_badge_26_02.png?type=f120_120_na",
+  "2026chzzkcup_3": "https://nng-phinf.pstatic.net/MjAyNjEyMDhfMTEz/MDAxNzk2NzE3MDU1MzU3.USAADpHDtBGlvBDTlALIoUsQOlm6PqDgSuWRO6i6-Hcg.0N6WCC-QjSlAzvTfcJB-WerDrj3oI0gBIzMkLTAnyN4g.PNG/chzzkcup_badge_26_03.png?type=f120_120_na",
   "2026chzzkopencup_1": "https://nng-phinf.pstatic.net/MjAyNjA4MzFfMjA4/MDAxNzg4MTUyNDYzNzIx.n4bUzo6SJ4S8n31pkbB3_gI9OmJZF48jR6t0ZERGayAg.0PXwykFB7voFglPiPurnjTxCnJNvqCNSKQFrjJK2mVog.PNG/1%EC%9C%84.png?type=f120_120_na",
   "2026chzzkopencup_2": "https://nng-phinf.pstatic.net/MjAyNjA4MzFfMTIz/MDAxNzg4MTUyNjkyODQy.YH27ysL9OHVKiri3UvOzoGOaYvqnBJUCbulz4SsVPM4g.XU1ocFsNd9YK5a2YjVgI4GGE7-mVI92G-QitPI3tHDog.PNG/2%EC%9C%84.png?type=f120_120_na",
   "2026chzzkopencup_3": "https://nng-phinf.pstatic.net/MjAyNjA4MzFfOTUg/MDAxNzg4MTUyODE3MDM2.grjB2YLSzNM4yBNlsxia_XD9d-ozxxoBAeb-jqa6JcQg.e7VBfF-gOrYQaB_dYe3xWIX63y-dkoqkayYV45ej5qEg.PNG/3%EC%9C%84.png?type=f120_120_na",
