@@ -32723,21 +32723,19 @@ html.cheese-sidebar-resizing div#layout-body {
           ? "라이브"
           : "오프라인(채팅)";
 
-    // 채널 프로필 헤더의 이름(_name_18tzy_ 등, 해시는 빌드마다 변함) 클래스를 harvest 해
-    // 우리 버튼에도 부여한다 → 채널명과 동일한 글자 스타일. 못 찾으면 폴백 _title_ 클래스.
-    const nativeTitleCls =
-      document
-        .querySelector(
-          'div[class*="_information_18tzy_"] [class*="_name_18tzy_"]',
-        )
-        ?.className?.split(/\s+/)
-        .filter((c) => c.startsWith("_name_18tzy_"))
-        .join(" ") || "_title_zqwl4_24";
+    // 치지직 탭(홈·동영상…)과 같은 모양: 탭 줄의 탭 클래스(_item_<해시>, 빌드마다 바뀜)를 거둬 붙인다.
+    // 고른 탭 표시는 aria-selected 라 클래스만으로는 안 고른 탭 모양이 된다. 못 찾으면 content.css 대비책.
+    const nativeTabCls = [...(list.querySelector(':scope > [role="tab"]')?.classList || [])]
+      .filter((c) => /^_item_/.test(c))
+      .join(" ");
 
     let btn = list.querySelector(`.${CHANNEL_LIVE_BUTTON_CLASS}`);
+    if (btn && nativeTabCls && !btn.classList.contains(nativeTabCls.split(" ")[0])) {
+      btn.classList.add(...nativeTabCls.split(" "));
+    }
     if (!btn) {
       btn = document.createElement("a");
-      btn.className = `${CHANNEL_LIVE_BUTTON_CLASS} ${nativeTitleCls}`;
+      btn.className = `${CHANNEL_LIVE_BUTTON_CLASS}${nativeTabCls ? ` ${nativeTabCls}` : ""}`;
       btn.addEventListener("click", (e) => {
         if (
           e.defaultPrevented ||

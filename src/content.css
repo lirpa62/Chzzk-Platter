@@ -8483,26 +8483,26 @@ html.cheese-channel-profile-radius-enabled
   transform: translateY(-50%);
 }
 
-/* 채널 홈 탭리스트의 라이브 바로가기 버튼 */
+/* 채널 홈 탭리스트의 라이브 바로가기 버튼: 치지직 탭(_item_<해시>, JS 가 거둬 붙임)과 같은 모양.
+   아래 값은 그 클래스를 못 거뒀을 때의 대비책(실측 16px·보통 굵기·안쪽 8/15/13px·안 고른 탭 #697183).
+   라이브면 글자만 붉게, 오프라인은 안 고른 탭 색 그대로. */
 .cheese-channel-live-button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 6px 14px 6px 12px;
-  height: 33px;
-  margin-top: auto;
-  margin-bottom: auto;
-  border-radius: 5px;
-  font-size: 15px !important;
-  font-weight: 700;
-  line-height: 1.2;
+  gap: 4px;
+  padding: 8px 15px 13px;
+  background: none;
+  border: 0;
+  color: var(--color-content-04, #697183);
+  font-size: 16px;
+  font-weight: 400;
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
-  transition:
-    background-color 0.12s ease,
-    color 0.12s ease,
-    opacity 0.12s ease;
+  transition: color 0.12s ease;
+}
+.cheese-channel-live-button:hover {
+  color: var(--color-content-02, #c9cedc);
 }
 
 /* 끝(우측) 배치: 탭들과 떨어뜨려 우측 끝으로(탭 flex row 가정). 미적용 시 탭 바로 뒤. */
@@ -8510,25 +8510,22 @@ html.cheese-channel-profile-radius-enabled
   margin-left: auto;
 }
 
-/* 라이브 중: 치지직 라이브 강조색(레드) */
-.cheese-channel-live-button.is-live {
-  background-color: #ff5454;
-  color: #fff;
+/* 라이브 중: 글자만 치지직 라이브 붉은 계열 */
+a.cheese-channel-live-button.is-live {
+  color: #ff5454;
+}
+a.cheese-channel-live-button.is-live:hover {
+  color: #ff7a7a;
+}
+html:not(.theme_dark) a.cheese-channel-live-button.is-live {
+  color: #e5352f;
+}
+html:not(.theme_dark) a.cheese-channel-live-button.is-live:hover {
+  color: #c4241f;
 }
 
-.cheese-channel-live-button.is-live:hover {
-  background-color: #e64545;
-}
-
-/* 오프라인: 중립 회색(반투명) */
-.cheese-channel-live-button.is-offline {
-  background-color: rgba(125, 125, 125, 0.18);
-  color: inherit;
-  opacity: 0.85;
-}
-
-.cheese-channel-live-button.is-offline:hover {
-  background-color: rgba(125, 125, 125, 0.28);
+/* 오프라인: 안 고른 탭과 같은 색(치지직 탭 클래스가 칠한다) */
+a.cheese-channel-live-button.is-offline {
   opacity: 1;
 }
 
@@ -8611,9 +8608,7 @@ html.cheese-channel-profile-radius-enabled
 
 /* 라이브 상태 확인 중: 클릭 비활성 + 3-dot pulse */
 .cheese-channel-live-button.is-loading {
-  background-color: var(--color-content-violet-01);
-  color: var(--color-content-01-fixed);
-  opacity: 0.85;
+  opacity: 0.7;
   cursor: default;
   pointer-events: none;
 }
