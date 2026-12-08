@@ -1800,12 +1800,18 @@
   window.addEventListener("focus", resumeAudioForForeground);
 
   // state.eqByMode 를 안전하게 읽는다(예전 저장값에는 없다).
+  // EQ 10칸이 모두 숫자인가(저장값·불러온 값 검사).
+  function validEqArray(values) {
+    return Array.isArray(values) && values.length === 10 && values.every((v) => Number.isFinite(Number(v)));
+  }
+
   function eqBucket(target, mode) {
     if (!target.eqByMode || typeof target.eqByMode !== "object") {
       target.eqByMode = {};
     }
     const key = normalizeEqBandMode(mode);
-    if (!Array.isArray(target.eqByMode[key])) {
+    // ⚠ 비었거나 길이가 틀린 칸도 기본값으로 바꾼다(빈 칸을 그대로 쓰면 EQ 가 NaN 으로 보였다).
+    if (!validEqArray(target.eqByMode[key])) {
       target.eqByMode[key] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     }
     return target.eqByMode[key];
@@ -3259,13 +3265,17 @@
         // 그때와 다르면 그대로 쓰면 안 된다(같은 인덱스라도 주파수가 다르다).
         // ⚠ eqByMode 가 없는 예전 저장값은 저장 당시 모드 칸에만 넣는다. 반대쪽
         //   모드는 건드리지 않아야 '아직 안 만진 대역'이 0 으로 남는다.
+        // ⚠ 저장값에 eq 가 없거나(전역 설정만 담긴 저장값) 길이가 틀리면 그 칸을 [] 로 채워, 켜기 전에 전문가 탭을
+        //   열면 EQ 값이 모두 NaN 으로 보였다. 10칸 숫자가 아니면 기본값(0)을 쓴다.
         const savedMode = normalizeEqBandMode(saved.eqBandMode);
-        state.eqByMode = {
-          ...DEFAULT_STATE().eqByMode,
-          ...(saved.eqByMode && typeof saved.eqByMode === "object"
-            ? saved.eqByMode
-            : { [savedMode]: Array.isArray(saved.eq) ? [...saved.eq] : [] }),
-        };
+        const defaultsByMode = DEFAULT_STATE().eqByMode;
+        const savedByMode = saved.eqByMode && typeof saved.eqByMode === "object"
+          ? saved.eqByMode
+          : validEqArray(saved.eq) ? { [savedMode]: saved.eq } : {};
+        state.eqByMode = { ...defaultsByMode };
+        for (const [mode, values] of Object.entries(savedByMode)) {
+          if (validEqArray(values)) state.eqByMode[normalizeEqBandMode(mode)] = values.map(Number);
+        }
         state.eq = [...eqBucket(state, eqBandMode)];
         // 영구 저장값의 enabled는 사용하지 않는다. 같은 탭에서 이 페이지를 켜 둔
         // 기록만 복원해 새 탭 여러 개 중 하나가 임의로 켜지는 현상을 막는다.
