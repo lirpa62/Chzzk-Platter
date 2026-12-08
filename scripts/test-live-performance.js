@@ -241,6 +241,7 @@ function syncHarness() {
     isSyncBufferStarved: () => false,
     raiseSyncAdapt() {},
     unlockHlsForRewind() {},
+    featureFlags: { syncControlsFree: false }, // '따라잡는 동안 재생바 계속 표시' 기본(켬)
     SYNC_MIN_BUFFER_AHEAD_S: 0.5,
     SYNC_ADAPT_WATCH_MS: 10000,
     syncAdaptWatch: null,

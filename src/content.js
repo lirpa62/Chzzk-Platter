@@ -2271,6 +2271,7 @@
     abLoopButton: false, // 다시보기 '구간 반복' 버튼 숨김(true=숨김)
     qualityButton: false, // 플레이어 '화질 바로 바꾸기' 버튼 숨김(true=숨김, 기본 표시)
     networkLagNotice: false, // 라이브 '네트워크 느림' 화질 낮추기 안내 숨김(true=숨김, 기본 표시)
+    syncControlsFree: false, // 실시간 따라잡기 동안 재생바를 계속 띄우지 않음(true=평소처럼 숨김, 기본 계속 표시)
     hideBlockedCards: false, // 차단한 유저 카드(_is_block_)를 탐색/검색 목록에서 완전히 숨김
     clipEditorPrecision: false, // 클립 에디터 시간 눈금·정밀 구간 조정
     commentTimestamp: false,

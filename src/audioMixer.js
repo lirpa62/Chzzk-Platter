@@ -95,6 +95,7 @@
     abLoopButton: false, // 구간 반복 버튼 숨김(true=숨김)
     qualityButton: false, // 화질 바로 바꾸기 버튼 숨김(true=숨김, 기본 표시)
     networkLagNotice: false, // 네트워크 느림 안내 숨김(true=숨김, 기본 표시)
+    syncControlsFree: false, // 따라잡는 동안 재생바를 계속 띄우지 않음(true=평소처럼 숨김, 기본 계속 표시)
   };
   // '항상 켜기'(전역) + 첫 사용자 제스처 감지. 제스처 전엔 자동 활성화하지 않는다
   // (AudioContext 자동재생 정책 + 타 확장과의 source 선점 경쟁 회피).
@@ -296,6 +297,9 @@
     featureFlags.abLoopButton = f.abLoopButton === true;
     featureFlags.qualityButton = f.qualityButton === true;
     featureFlags.networkLagNotice = f.networkLagNotice === true;
+    featureFlags.syncControlsFree = f.syncControlsFree === true;
+    // 따라잡는 중에 끄면 바로 놓는다(켜면 다음 따라잡기부터 계속 띄운다).
+    if (featureFlags.syncControlsFree && typeof releaseControlsVisible === "function") releaseControlsVisible("sync");
     ensureNetLagWatch();
     // 채팅 입력창 안내 문구 숨김 > 지연 시간 표시. 부모 옵션이 꺼져 있으면 쓰지 않는다.
     latencyPlaceholderOn =
@@ -12793,9 +12797,10 @@
         )
         : SYNC_MAX_DURATION_MS,
     };
-    // 따라잡는 동안 재생바가 사라지지 않게 유지(지연 숫자 호버 확인 가능).
+    // 따라잡는 동안 재생바가 사라지지 않게 유지(지연 숫자 호버 확인 가능). 설정 '따라잡는 동안 재생바 계속
+    // 표시'를 끄면 평소처럼 둔다(syncControlsFree).
     const player = findPlayer();
-    if (player) keepControlsVisible(player, "sync");
+    if (player && !featureFlags.syncControlsFree) keepControlsVisible(player, "sync");
     updateSyncButtonState();
 
     const session = syncCatchUp;
