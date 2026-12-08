@@ -1209,11 +1209,10 @@
   let stateLoadRequestSeq = 0;
   let activeStateLoadRequestId = "";
   let activeTab = "presets";
-  let customDraft = null;
-  // 커스텀 추가/편집 드래프트 진입 직전의 믹서 상태(취소 시 복원용).
-  // { snapshot, preset, presetDirty, dirtyFromName, dirtyMode }
-  let draftBackup = null;
-  let customCreatorOpen = false;
+  // 바로 고치는 중인 내 프리셋 id(내장 프리셋 '복제'·이름 바꾸기 창의 '값 고치기'). 이 프리셋이 적용된 동안
+  // 슬라이더·EQ 를 만지면 따로 저장하지 않아도 그 프리셋에 바로 담긴다. 다른 프리셋을 고르거나 패널을 닫으면 끝난다.
+  let liveEditId = "";
+  let liveSaveTimer = 0;
   let customDialog = null;
   // 커스텀 프리셋 내보내기/불러오기 패널 상태.
   let customExportOpen = false; // 내보내기(선택→JSON 복사) UI 열림
@@ -2037,6 +2036,7 @@
   function applyPreset(key) {
     const p = PRESETS[key];
     if (!p) return;
+    stopLiveEdit();
     // '기본' 칩이 커스텀으로 대체돼 있으면(defaultCustomId), 그 커스텀 스냅샷을 적용한다.
     // preset 키는 "default"로 두어 칩 활성/라벨이 '기본'에 머물게 한다.
     if (key === "default") {
@@ -2285,6 +2285,8 @@
     // 꺼진 상태에서 값을 조정하면 자동으로 켠다(꺼져 있으면 applyState가
     // audio.connected=false라 조정값이 실제로 반영되지 않으므로).
     ensureMixerEnabled();
+    // 바로 고치는 중인 내 프리셋이면 그 프리셋에 담고 끝(벗어난 상태로 만들지 않는다).
+    if (writeLiveEdit()) return;
     if (isRealPreset(state.preset)) {
       presetDirty = true;
       // 수정 전 프리셋 키/이름을 보관(state.preset이 곧 "custom"으로 덮인다).
@@ -2528,59 +2530,73 @@
       .slice(0, CUSTOM_PRESET_NAME_MAX_LENGTH);
   }
 
-  // 드래프트 진입 전 상태를 저장해 두었다가 취소 시 그대로 되돌린다.
-  function captureDraftBackup() {
-    draftBackup = {
-      snapshot: createMixerSnapshot(),
-      preset: state.preset,
-      presetDirty,
-      dirtyFromName,
-      dirtyFromKey,
-      dirtyMode,
-    };
+  // 이름은 7자까지라 붙이는 표시('+'·번호)가 잘리지 않게 앞 이름을 줄여 맞춘다.
+  function fitPresetName(base, tail = "") {
+    const room = Math.max(1, CUSTOM_PRESET_NAME_MAX_LENGTH - tail.length);
+    return normalizePresetName(`${String(base || "").trim().slice(0, room).trimEnd()}${tail}`);
   }
 
-  // 드래프트 백업을 state에 복원하고 그래프/표시에 반영한다.
-  function restoreDraftBackup() {
-    if (!draftBackup) return;
-    const { snapshot, preset } = draftBackup;
-    state.gain = snapshot.gain;
-    state.eq = [...snapshot.eq];
-    state.comp = { ...snapshot.comp };
-    state.limiter = { ...snapshot.limiter };
-    state.normalizer = { ...snapshot.normalizer };
-    state.preset = preset;
-    presetDirty = draftBackup.presetDirty;
-    dirtyFromName = draftBackup.dirtyFromName;
-    dirtyFromKey = draftBackup.dirtyFromKey;
-    dirtyMode = draftBackup.dirtyMode;
-    draftBackup = null;
-    applyState();
+  // 겹치지 않는 이름. tail 은 늘 붙이는 표시(복제·고친 값은 '+').
+  function uniquePresetName(base, tail = "") {
+    const names = new Set(normalizeCustomPresets(state.customPresets).map((item) => item.name));
+    const first = fitPresetName(base, tail) || "내 프리셋";
+    if (!names.has(first)) return first;
+    for (let i = 2; i < 200; i += 1) {
+      const name = fitPresetName(base, `${tail}${i}`);
+      if (!names.has(name)) return name;
+    }
+    return first;
   }
 
-  function beginCustomPreset(mode, preset = null) {
-    captureDraftBackup();
-    const name = normalizePresetName(preset?.name);
-    customDraft = {
-      id: preset?.id || createPresetId(),
-      name,
-      mode: mode === "expert" ? "expert" : "advanced",
-      editing: Boolean(preset),
-    };
-    if (preset) applyCustomPreset(preset.id, { keepDraft: true });
-    activeTab = customDraft.mode;
+  // 저장 창에 미리 넣는 이름: 프리셋을 고쳤으면 'OOO+', 아니면 '내 프리셋 N'.
+  function suggestedPresetName() {
+    if (presetDirty && dirtyFromName) return uniquePresetName(dirtyFromName, "+");
+    const names = new Set(normalizeCustomPresets(state.customPresets).map((item) => item.name));
+    for (let n = names.size + 1; n < 1000; n += 1) {
+      const name = n < 100 ? `내 프리셋 ${n}` : `프리셋 ${n}`;
+      if (!names.has(name)) return name;
+    }
+    return "내 프리셋";
+  }
+
+  // 고친 원본이 내 프리셋이면 저장 창에서 그 프리셋에 덮어쓰기를 고를 수 있다.
+  function overwritableCustomPreset() {
+    if (!presetDirty || !dirtyFromKey) return null;
+    return normalizeCustomPresets(state.customPresets).find((preset) => preset.id === dirtyFromKey) || null;
+  }
+
+  // 고급·전문가 표시는 고른 게 아니라 어디서 맞췄는지로 정한다(전문가 탭에서 만졌으면 전문가).
+  function inferPresetMode(fallback = "advanced") {
+    return dirtyMode === "expert" || activeTab === "expert" ? "expert" : fallback === "expert" ? "expert" : "advanced";
+  }
+
+  function openQuickSaveModal() {
+    quickSaveOpen = true;
+    customDialog = null;
+    refreshPanelContent();
+    const input = ui?.panel?.querySelector("[data-quicksave-name]");
+    input?.focus();
+    input?.select();
+  }
+
+  function closeQuickSaveModal() {
+    quickSaveOpen = false;
     refreshPanelContent();
   }
 
-  function saveCustomDraft() {
-    if (!customDraft) return;
-    const name = normalizePresetName(customDraft.name);
-    if (!name) return;
+  // 지금 값을 그대로 내 프리셋으로 저장한다(헤드의 '+ 프리셋 추가'와 커스텀 탭의 '프리셋 추가'가 같은 창).
+  // overwrite 면 고친 원본(내 프리셋)에 덮어쓴다. 이름을 비우면 제안한 이름.
+  function confirmQuickSave(panel, { overwrite = false } = {}) {
+    const target = overwrite ? overwritableCustomPreset() : null;
+    const input = panel.querySelector("[data-quicksave-name]");
+    const name = target ? target.name : normalizePresetName(input?.value) || suggestedPresetName();
     const nextPreset = {
-      id: customDraft.id || createPresetId(),
+      id: target?.id || createPresetId(),
       name,
-      mode: customDraft.mode === "expert" ? "expert" : "advanced",
-      eqType: eqBandMode, // 지금 배치 기준으로 저장(다른 배치에선 변환해 쓴다)
+      mode: inferPresetMode(target?.mode),
+      // 지금 배치를 함께 남긴다. 나중에 다른 배치에서 이 프리셋을 고르면
+      // 주파수를 맞춰 옮겨 같은 음색으로 들리게 한다.
+      eqType: eqBandMode,
       snapshot: createMixerSnapshot(),
     };
     const presets = normalizeCustomPresets(state.customPresets);
@@ -2589,59 +2605,82 @@
     else presets.push(nextPreset);
     state.customPresets = presets;
     state.preset = nextPreset.id;
-    customDraft = null;
-    draftBackup = null; // 저장됐으니 복원 불필요
-    saveState({ forcePresets: true });
-    activeTab = "custom";
-    refreshPanelContent();
-  }
-
-  function cancelCustomDraft() {
-    customDraft = null;
-    // 드래프트 중 바뀐 값을 버리고 진입 전 프리셋/설정으로 되돌린다.
-    restoreDraftBackup();
-    activeTab = "custom";
-    refreshPanelContent();
-  }
-
-  function openQuickSaveModal() {
-    quickSaveOpen = true;
-    refreshPanelContent();
-    ui?.panel?.querySelector("[data-quicksave-name]")?.focus();
-  }
-
-  function closeQuickSaveModal() {
     quickSaveOpen = false;
+    clearPresetDirty();
+    saveState({ forcePresets: true });
+    // 저장된 프리셋이 적용된 상태로 표시 갱신(탭은 그대로 유지).
     refreshPanelContent();
   }
 
-  // "프리셋 추가" 빠른 저장: 현재 설정을 그대로 커스텀 프리셋으로 등록한다.
-  function confirmQuickSave(panel) {
-    const input = panel.querySelector("[data-quicksave-name]");
-    const name = normalizePresetName(input?.value);
-    if (!name) {
-      input?.focus();
-      return;
-    }
-    const nextPreset = {
-      id: createPresetId(),
-      name,
-      mode: dirtyMode === "expert" ? "expert" : "advanced",
-      // 지금 배치를 함께 남긴다. 나중에 다른 배치에서 이 프리셋을 고르면
-      // 주파수를 맞춰 옮겨 같은 음색으로 들리게 한다.
+  // ── 바로 고치기 ──
+  function liveEditPreset() {
+    if (!liveEditId || state.preset !== liveEditId) return null;
+    return normalizeCustomPresets(state.customPresets).find((preset) => preset.id === liveEditId) || null;
+  }
+
+  function flushLivePresetSave() {
+    if (!liveSaveTimer) return;
+    clearTimeout(liveSaveTimer);
+    liveSaveTimer = 0;
+    saveState({ forcePresets: true });
+  }
+
+  function stopLiveEdit() {
+    if (!liveEditId) return;
+    flushLivePresetSave();
+    liveEditId = "";
+  }
+
+  // enterCustomFromEdit 에서 부른다. 고치는 중인 내 프리셋이면 방금 바꾼 값을 그 프리셋에 담고 true.
+  // ⚠ 프리셋 목록 저장은 손을 뗀 뒤 한 번만 한다. 슬라이더를 움직일 때마다 목록을 저장하면 저장 알림이
+  //   다시 들어와 값이 튈 수 있다(serializeState 의 forcePresets 주석과 같은 이유).
+  function writeLiveEdit() {
+    const target = liveEditPreset();
+    if (!target) return false;
+    const presets = normalizeCustomPresets(state.customPresets);
+    const index = presets.findIndex((preset) => preset.id === target.id);
+    presets[index] = {
+      ...presets[index],
+      mode: activeTab === "expert" ? "expert" : presets[index].mode,
       eqType: eqBandMode,
       snapshot: createMixerSnapshot(),
     };
-    const presets = normalizeCustomPresets(state.customPresets);
-    presets.push(nextPreset);
     state.customPresets = presets;
-    state.preset = nextPreset.id;
-    quickSaveOpen = false;
-    presetDirty = false;
-    dirtyFromName = "";
-    dirtyFromKey = "";
+    clearTimeout(liveSaveTimer);
+    liveSaveTimer = window.setTimeout(flushLivePresetSave, 600);
+    return true;
+  }
+
+  // 내장 프리셋 '복제': 그 값을 '○○+'로 내 프리셋에 넣고 바로 고칠 수 있게 고급 탭을 연다.
+  function duplicateBuiltInPreset(key) {
+    const p = PRESETS[key];
+    if (!p) return;
+    const custom = key === "default" ? effectiveDefaultCustom() : null;
+    const label = key === "default" ? defaultPresetLabel() : p.label;
+    const preset = {
+      id: createPresetId(),
+      name: uniquePresetName(label, "+"),
+      mode: custom?.mode === "expert" ? "expert" : "advanced",
+      eqType: custom ? custom.eqType : eqBandMode,
+      snapshot: custom ? cloneMixerSnapshot(custom.snapshot) : builtInPresetSnapshot(p),
+    };
+    stopLiveEdit();
+    state.customPresets = [...normalizeCustomPresets(state.customPresets), preset];
+    applyCustomPreset(preset.id); // 적용·저장
     saveState({ forcePresets: true });
-    // 저장된 프리셋이 적용된 상태로 표시 갱신(탭은 그대로 유지).
+    liveEditId = preset.id;
+    activeTab = "advanced";
+    refreshPanelContent();
+  }
+
+  // 이름 바꾸기 창의 '값 고치기': 그 프리셋을 적용하고 바로 고치기를 시작한다.
+  function startLiveEditOf(id) {
+    const preset = normalizeCustomPresets(state.customPresets).find((item) => item.id === id);
+    if (!preset) return;
+    if (liveEditId !== id) stopLiveEdit();
+    applyCustomPreset(id);
+    liveEditId = id;
+    activeTab = preset.mode === "expert" ? "expert" : "advanced";
     refreshPanelContent();
   }
 
@@ -2650,6 +2689,7 @@
       (preset) => preset.id === id,
     );
     if (!saved) return;
+    if (liveEditId && liveEditId !== id) stopLiveEdit();
     // 편집 미리보기(keepDraft)가 아닌 실제 선택일 때만 자동으로 켠다.
     if (!options.keepDraft) ensureMixerEnabled();
     const snapshot = cloneMixerSnapshot(saved.snapshot);
@@ -2686,9 +2726,10 @@
     // 기본값으로 등록돼 있던 커스텀이 삭제되면 원래 기본(PRESETS.default)으로 복귀.
     const wasDefault = state.defaultCustomId === id;
     if (wasDefault) state.defaultCustomId = "";
-    if (customDraft?.id === id) {
-      customDraft = null;
-      draftBackup = null; // 편집 중이던 프리셋이 삭제됨 → 복원 대상 무효
+    if (liveEditId === id) {
+      clearTimeout(liveSaveTimer);
+      liveSaveTimer = 0;
+      liveEditId = "";
     }
     if (wasActive) {
       // 적용 중이던 커스텀이 삭제됨 → '아무 프리셋도 아닌' 상태로 두면 값 조정 시
@@ -2700,18 +2741,7 @@
     refreshPanelContent();
   }
 
-  function openCustomPresetCreator() {
-    customCreatorOpen = true;
-    refreshPanelContent();
-  }
-
-  function closeCustomPresetCreator() {
-    customCreatorOpen = false;
-    refreshPanelContent();
-  }
-
   function openCustomDialog(type, id) {
-    customCreatorOpen = false;
     customDialog = { type, id };
     refreshPanelContent();
   }
@@ -2724,7 +2754,6 @@
   // ── 커스텀 프리셋 내보내기/불러오기 ─────────────────────────────────────
   function openCustomExport() {
     customImportOpen = false;
-    customCreatorOpen = false;
     customDialog = null;
     customShareMsg = null;
     // 기본으로 전부 선택해 둔다(공유 흐름에서 흔한 케이스).
@@ -2737,7 +2766,6 @@
 
   function openCustomImport() {
     customExportOpen = false;
-    customCreatorOpen = false;
     customDialog = null;
     customShareMsg = null;
     customImportText = "";
@@ -2896,35 +2924,20 @@
     refreshPanelContent();
   }
 
-  function confirmCustomPresetEdit(panel, id) {
-    const preset = normalizeCustomPresets(state.customPresets).find(
-      (item) => item.id === id,
-    );
-    if (!preset) return;
-    const name = normalizePresetName(
-      panel.querySelector("[data-custom-edit-name]")?.value,
-    );
-    if (!name) return;
+  // 이름 바꾸기 창: 이름만 바꾼다. liveEdit 이면 이름을 바꾼 뒤 그 프리셋 값 고치기를 시작한다.
+  function confirmCustomPresetEdit(panel, id, { liveEdit = false } = {}) {
+    const presets = normalizeCustomPresets(state.customPresets);
+    const index = presets.findIndex((item) => item.id === id);
+    if (index < 0) return;
+    const name = normalizePresetName(panel.querySelector("[data-custom-edit-name]")?.value);
     customDialog = null;
-    beginCustomPreset(preset.mode, { ...preset, name });
-  }
-
-  function startCustomPresetFromForm(panel) {
-    const name = panel.querySelector("[data-custom-new-name]")?.value || "";
-    const mode =
-      panel.querySelector(".cheese-mixer-mode-option.is-active")?.dataset
-        .customNewMode || "advanced";
-    const trimmedName = normalizePresetName(name);
-    if (!trimmedName) return;
-    customDraft = {
-      id: createPresetId(),
-      name: trimmedName,
-      mode: mode === "expert" ? "expert" : "advanced",
-      editing: false,
-    };
-    customCreatorOpen = false;
-    activeTab = customDraft.mode;
-    refreshPanelContent();
+    if (name && name !== presets[index].name) {
+      presets[index] = { ...presets[index], name };
+      state.customPresets = presets;
+      saveState({ forcePresets: true });
+    }
+    if (liveEdit) startLiveEditOf(id);
+    else refreshPanelContent();
   }
 
   // ── 설정 저장/복원 (content script에 위임) ───────────────────────────────
@@ -3419,6 +3432,11 @@
   // 피하려고 텍스트 대신 SVG를 쓴다(댓글 타임스탬프 패널과 동일 path).
   function closeIcon() {
     return `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"></path></svg>`;
+  }
+
+  // 복제(겹친 두 장) 아이콘.
+  function copyIcon() {
+    return `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></svg>`;
   }
 
   function mixerIcon() {
@@ -3995,7 +4013,6 @@
   function openPanel() {
     closePanel();
     activeTab = "presets";
-    customCreatorOpen = false;
     customDialog = null;
     // 이름 입력창은 닫힌 상태로 시작한다(dirty 상태/버튼 표시는 유지).
     quickSaveOpen = false;
@@ -4033,6 +4050,7 @@
   }
 
   function closePanel() {
+    stopLiveEdit();
     stopPanelAnchorMonitor();
     closeInfoPopover(ui?.panel);
     releaseControlsVisible("mixer");
@@ -4302,10 +4320,17 @@
 
   function renderPanel() {
     const presetButtons = Object.entries(PRESETS)
-      .map(
-        ([key, p]) =>
-          `<button type="button" class="cheese-mixer-preset" data-preset="${key}">${key === "default" ? escapeHtml(defaultPresetLabel()) : p.label}</button>`,
-      )
+      .map(([key, p]) => {
+        const label = key === "default" ? escapeHtml(defaultPresetLabel()) : p.label;
+        // 칸에 마우스를 올리면 오른쪽 위에 '복제'(사본을 내 프리셋으로 만들어 바로 고친다).
+        return (
+          `<div class="cheese-mixer-preset-cell">` +
+          `<button type="button" class="cheese-mixer-preset" data-preset="${key}">${label}</button>` +
+          `<button type="button" class="cheese-mixer-preset-copy" data-action="preset-duplicate" data-preset-key="${key}" ` +
+          `aria-label="${escapeAttribute(`${key === "default" ? defaultPresetLabel() : p.label} 복제해서 고치기`)}" data-tooltip="복제해서 고치기">${copyIcon()}</button>` +
+          `</div>`
+        );
+      })
       .join("");
     const eqSliders = currentEqBands().map(
       (freq, i) => `
@@ -4333,14 +4358,14 @@
       </div>
       <div class="cheese-mixer-body">
         <section class="cheese-mixer-pane ${activeTab === "presets" ? "is-active" : ""}" data-pane="presets">
-          <p class="cheese-mixer-hint">방송 유형에 맞는 음향 프리셋을 선택하세요.</p>
+          <p class="cheese-mixer-hint">방송 유형에 맞는 음향 프리셋을 선택하세요. 칸 오른쪽 위 복제 버튼으로 사본을 만들어 고칠 수 있습니다.</p>
           <div class="cheese-mixer-presets">${presetButtons}</div>
         </section>
         <section class="cheese-mixer-pane ${activeTab === "custom" ? "is-active" : ""}" data-pane="custom">
           ${renderCustomPresetPane()}
         </section>
         <section class="cheese-mixer-pane ${activeTab === "advanced" ? "is-active" : ""}" data-pane="advanced">
-          ${renderCustomDraftBar("advanced")}
+          ${renderLiveEditBar()}
           ${renderAdvancedRow("음량 (게인)", "gain", GAIN_MIN, GAIN_MAX, "any", state.gain)}
           ${renderAdvancedRow("저음", "bass", -12, 12, 0.1, state.eq[0])}
           ${renderAdvancedRow("고음", "treble", -12, 12, 0.1, state.eq[8])}
@@ -4350,7 +4375,7 @@
           ${renderToggleRow("최대 음량 제한 (리미터)", "limiter", "limiter-toggle", state.limiter.enabled)}
         </section>
         <section class="cheese-mixer-pane ${activeTab === "expert" ? "is-active" : ""}" data-pane="expert">
-          ${renderCustomDraftBar("expert")}
+          ${renderLiveEditBar()}
           ${groupHeading("이퀄라이저 (10밴드)", "group-eq", eqBandModeToggle())}
           <div class="cheese-mixer-eq">${eqSliders}</div>
 
@@ -4402,16 +4427,23 @@
       </div>`;
   }
 
-  // "프리셋 추가" 클릭 시 패널 위에 뜨는 이름 입력 모달.
+  // 저장 창(헤드 '+ 프리셋 추가'·커스텀 탭 '프리셋 추가' 공용): 이름 한 칸. 지금 값을 그대로 저장한다.
+  // 고친 원본이 내 프리셋이면 그 프리셋에 덮어쓰기도 고를 수 있다.
   function renderQuickSaveModal() {
     if (!quickSaveOpen) return "";
+    const target = overwritableCustomPreset();
     return `
       <div class="cheese-mixer-modal-backdrop" data-action="quicksave-cancel">
         <div class="cheese-mixer-modal" role="dialog" aria-label="프리셋 저장" data-modal-stop>
-          <strong>커스텀 프리셋 저장</strong>
-          <input type="text" data-quicksave-name maxlength="${CUSTOM_PRESET_NAME_MAX_LENGTH}" placeholder="프리셋 이름" autocomplete="off">
+          <strong>지금 소리를 프리셋으로 저장</strong>
+          <input type="text" data-quicksave-name maxlength="${CUSTOM_PRESET_NAME_MAX_LENGTH}" value="${escapeAttribute(suggestedPresetName())}" placeholder="프리셋 이름" autocomplete="off" aria-label="프리셋 이름">
+          ${
+            target
+              ? `<button type="button" class="cheese-mixer-custom-button cheese-mixer-modal-wide" data-action="quicksave-overwrite">'${escapeHtml(target.name)}'에 덮어쓰기</button>`
+              : ""
+          }
           <div class="cheese-mixer-modal-actions">
-            <button type="button" class="cheese-mixer-custom-button is-primary" data-action="quicksave-confirm">저장</button>
+            <button type="button" class="cheese-mixer-custom-button is-primary" data-action="quicksave-confirm">${target ? "새로 저장" : "저장"}</button>
             <button type="button" class="cheese-mixer-custom-button" data-action="quicksave-cancel">취소</button>
           </div>
         </div>
@@ -4430,7 +4462,6 @@
         <button type="button" class="cheese-mixer-custom-button" data-action="custom-export-open" ${hasPresets ? "" : "disabled"} title="${hasPresets ? "선택한 프리셋을 JSON으로 복사" : "내보낼 프리셋이 없습니다"}">내보내기</button>
         <button type="button" class="cheese-mixer-custom-button" data-action="custom-import-open" title="공유받은 JSON으로 프리셋 추가">불러오기</button>
       </div>
-      ${customCreatorOpen ? renderCustomPresetCreator() : ""}
       ${customExportOpen ? renderCustomExport() : ""}
       ${customImportOpen ? renderCustomImport() : ""}
       ${customDialog ? renderCustomDialog() : ""}
@@ -4490,19 +4521,6 @@
     return `<p class="cheese-mixer-share-msg ${cls}">${escapeHtml(customShareMsg.text)}</p>`;
   }
 
-  function renderCustomPresetCreator() {
-    return `
-      <div class="cheese-mixer-custom-creator">
-        <input type="text" data-custom-new-name maxlength="${CUSTOM_PRESET_NAME_MAX_LENGTH}" placeholder="프리셋 이름">
-        <div class="cheese-mixer-mode-picker" role="radiogroup" aria-label="설정 모드">
-          <button type="button" class="cheese-mixer-mode-option is-active" data-action="custom-mode-select" data-custom-new-mode="advanced" role="radio" aria-checked="true">고급 슬라이더</button>
-          <button type="button" class="cheese-mixer-mode-option" data-action="custom-mode-select" data-custom-new-mode="expert" role="radio" aria-checked="false">전문가 모드</button>
-        </div>
-        <button type="button" class="cheese-mixer-custom-button is-primary" data-action="custom-create-start">설정 시작</button>
-        <button type="button" class="cheese-mixer-custom-button" data-action="custom-create-cancel">취소</button>
-      </div>`;
-  }
-
   function renderCustomDialog() {
     const preset = normalizeCustomPresets(state.customPresets).find(
       (item) => item.id === customDialog.id,
@@ -4511,10 +4529,11 @@
     if (customDialog.type === "edit") {
       return `
         <div class="cheese-mixer-custom-dialog">
-          <strong>프리셋 이름 수정</strong>
-          <input type="text" data-custom-edit-name maxlength="${CUSTOM_PRESET_NAME_MAX_LENGTH}" value="${escapeAttribute(preset.name)}">
+          <strong>프리셋 고치기</strong>
+          <input type="text" data-custom-edit-name maxlength="${CUSTOM_PRESET_NAME_MAX_LENGTH}" value="${escapeAttribute(preset.name)}" aria-label="프리셋 이름">
           <div class="cheese-mixer-custom-dialog-actions">
-            <button type="button" class="cheese-mixer-custom-button is-primary" data-action="custom-edit-confirm" data-custom-id="${escapeAttribute(preset.id)}">확인</button>
+            <button type="button" class="cheese-mixer-custom-button is-primary" data-action="custom-edit-confirm" data-custom-id="${escapeAttribute(preset.id)}">이름 저장</button>
+            <button type="button" class="cheese-mixer-custom-button" data-action="custom-edit-live" data-custom-id="${escapeAttribute(preset.id)}" title="이 프리셋을 적용하고, 바꾸는 값을 바로 이 프리셋에 저장합니다">값 고치기</button>
             <button type="button" class="cheese-mixer-custom-button" data-action="custom-dialog-cancel">취소</button>
           </div>
         </div>`;
@@ -4564,18 +4583,20 @@
       </div>`;
   }
 
-  function renderCustomDraftBar(mode) {
-    if (!customDraft || customDraft.mode !== mode) return "";
+  // 바로 고치는 중 표시(고급·전문가 탭 위). 따로 저장할 필요가 없어 '완료'만 둔다.
+  function renderLiveEditBar() {
+    const preset = liveEditPreset();
+    if (!preset) return "";
     return `
-      <div class="cheese-mixer-draft-bar">
+      <div class="cheese-mixer-draft-bar is-live">
         <div>
-          <strong>${escapeHtml(customDraft.name)}</strong>
-          <span>${customDraft.editing ? "프리셋 수정 중" : "새 프리셋 설정 중"}</span>
+          <strong>${escapeHtml(preset.name)}</strong>
+          <span>고치는 중 · 바꾼 값은 이 프리셋에 바로 저장됩니다</span>
         </div>
-        <button type="button" class="cheese-mixer-custom-button is-primary" data-action="custom-draft-save">저장</button>
-        <button type="button" class="cheese-mixer-custom-button" data-action="custom-draft-cancel">취소</button>
+        <button type="button" class="cheese-mixer-custom-button is-primary" data-action="live-edit-done">완료</button>
       </div>`;
   }
+
 
   // numeric=true 면 값 표시를 <output> 대신 직접 입력 가능한 number 입력으로 낸다.
   // 전문가 탭에서만 쓴다 — 고급 탭의 저음/고음/선명도는 applyEqGroup 이 0.1 로 반올림해
@@ -4772,16 +4793,7 @@
           );
           return;
         }
-        // 빠른 저장 이름 입력: Enter로 저장, Esc로 취소
-        if (e.target.matches?.("[data-quicksave-name]")) {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            confirmQuickSave(panel);
-          } else if (e.key === "Escape") {
-            e.preventDefault();
-            closeQuickSaveModal();
-          }
-        }
+        // 이름 칸의 Enter·Esc 는 handlePresetNameKey(창 단계)가 처리한다.
       },
       true,
     );
@@ -4870,6 +4882,19 @@
           confirmQuickSave(panel);
           return;
         }
+        if (action === "quicksave-overwrite") {
+          confirmQuickSave(panel, { overwrite: true });
+          return;
+        }
+        if (action === "preset-duplicate") {
+          duplicateBuiltInPreset(actionButton.dataset.presetKey);
+          return;
+        }
+        if (action === "live-edit-done") {
+          stopLiveEdit();
+          refreshPanelContent();
+          return;
+        }
         if (action === "quicksave-cancel") {
           closeQuickSaveModal();
           return;
@@ -4907,7 +4932,7 @@
         customImportText = t.value;
       } else if (
         t.matches?.(
-          "[data-custom-new-name], [data-custom-edit-name], [data-quicksave-name]",
+          "[data-custom-edit-name], [data-quicksave-name]",
         )
       ) {
         t.value = t.value.slice(0, CUSTOM_PRESET_NAME_MAX_LENGTH);
@@ -4998,14 +5023,42 @@
     if (!isEditableMixerTarget(e.target)) return;
     e.stopPropagation();
     e.stopImmediatePropagation();
+    if (e.type === "keydown") handlePresetNameKey(e);
   }
+
+  // 이름 칸의 Enter(저장)·Esc(닫기). ⚠ 창(window) 단계에서 플레이어 단축키를 막느라 전파를 끊어, 패널에 단
+  //   keydown 듣기까지는 닿지 않는다(그래서 예전에는 이름 칸에서 Enter 를 눌러도 저장되지 않았다). 여기서 처리한다.
+  //   한글 조합 중의 Enter 는 글자 확정이라 저장하지 않는다.
+  function handlePresetNameKey(e) {
+    const panel = ui?.panel;
+    if (!panel || e.isComposing || e.keyCode === 229) return;
+    if (e.target.matches?.("[data-quicksave-name]")) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        confirmQuickSave(panel);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        closeQuickSaveModal();
+      }
+    } else if (e.target.matches?.("[data-custom-edit-name]")) {
+      const id = panel.querySelector('[data-action="custom-edit-confirm"]')?.dataset.customId;
+      if (e.key === "Enter" && id) {
+        e.preventDefault();
+        confirmCustomPresetEdit(panel, id);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        closeCustomDialog();
+      }
+    }
+  }
+
 
   function handleCustomPresetAction(panel, button) {
     const action = button.dataset.action;
     if (!action?.startsWith("custom-")) return false;
     const id = button.dataset.customId;
     if (action === "custom-new") {
-      openCustomPresetCreator();
+      openQuickSaveModal();
       return true;
     }
     if (action === "custom-export-open") {
@@ -5032,25 +5085,6 @@
       confirmCustomImport(panel);
       return true;
     }
-    if (action === "custom-mode-select") {
-      const picker = button.closest(".cheese-mixer-mode-picker");
-      picker
-        ?.querySelectorAll(".cheese-mixer-mode-option")
-        .forEach((option) => {
-          const selected = option === button;
-          option.classList.toggle("is-active", selected);
-          option.setAttribute("aria-checked", String(selected));
-        });
-      return true;
-    }
-    if (action === "custom-create-start") {
-      startCustomPresetFromForm(panel);
-      return true;
-    }
-    if (action === "custom-create-cancel") {
-      closeCustomPresetCreator();
-      return true;
-    }
     if (action === "custom-apply" && id) {
       applyCustomPreset(id);
       return true;
@@ -5075,6 +5109,10 @@
       confirmCustomPresetEdit(panel, id);
       return true;
     }
+    if (action === "custom-edit-live" && id) {
+      confirmCustomPresetEdit(panel, id, { liveEdit: true });
+      return true;
+    }
     if (action === "custom-delete-confirm" && id) {
       customDialog = null;
       deleteCustomPreset(id);
@@ -5082,14 +5120,6 @@
     }
     if (action === "custom-dialog-cancel") {
       closeCustomDialog();
-      return true;
-    }
-    if (action === "custom-draft-save") {
-      saveCustomDraft();
-      return true;
-    }
-    if (action === "custom-draft-cancel") {
-      cancelCustomDraft();
       return true;
     }
     return false;
@@ -9040,7 +9070,6 @@
         const modalOpen =
           quickSaveOpen ||
           alwaysOnOffAsk ||
-          customCreatorOpen ||
           customExportOpen ||
           customImportOpen ||
           !!customDialog;
@@ -14532,8 +14561,10 @@
         customPresets: sharedCustomPresets,
         defaultCustomId: sharedDefaultCustomId,
       };
-      customDraft = null;
-      draftBackup = null; // 미디어 전환 → 이전 드래프트 복원 대상 무효
+      // 미디어 전환 → 바로 고치기는 끝낸다(남은 저장은 앞 채널이 아니라 전역 목록이라 그대로 보낸다).
+      clearTimeout(liveSaveTimer);
+      liveSaveTimer = 0;
+      liveEditId = "";
       clearPresetDirty();
       teardownGraph();
       stopSyncCatchUp(); // 미디어 전환 시 따라잡기 중단
