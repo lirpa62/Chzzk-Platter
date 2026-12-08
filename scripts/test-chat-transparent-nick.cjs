@@ -217,9 +217,12 @@ console.log("\n[멀티뷰 다시보기] 직접 그리는 채팅");
   check(normal.transparentNick === false && normal.nickname === REAL, "일반 닉네임은 그대로다");
 
   const WATCH = read("src/multiviewWatch.js");
+  // 다시보기 채팅 칸 함수는 createVodChatPane 안(4칸 들여쓰기)에 있다 → 그 함수의 들여쓰기로 끝을 찾는다.
   const fnOf = (name) => {
-    const at = WATCH.indexOf(`  function ${name}(`);
-    return WATCH.slice(at, WATCH.indexOf("\n  }\n", at) + 4);
+    const match = new RegExp(`\\n( +)function ${name}\\(`).exec(WATCH);
+    const at = match.index + 1;
+    const end = `\n${match[1]}}\n`;
+    return WATCH.slice(at, WATCH.indexOf(end, at) + end.length);
   };
   const row = vm.createContext({ globalThis: null, Boolean, Array, String });
   row.globalThis = row;
@@ -227,7 +230,7 @@ console.log("\n[멀티뷰 다시보기] 직접 그리는 채팅");
   row.CheeseMultiviewVodChat = { resolveNicknameStyle: () => "", resolveNicknameColor: () => "" };
   row.document = { documentElement: { dataset: {} } };
   vm.runInContext(`var vodChatShowTime=true, vodTnickMarkOn=true, vodTnickPosition="message", vodChatOsIconPosition="after";
-    var state={chatChannelId:"video:1"}, BADGE_CHAT_ROLE_BADGE_URLS=new Set(), BADGE_CHAT_ROLE_BADGE_LABELS=new Set();
+    var state={chatChannelId:"video:1"}, vodChatSourceId="video:1", BADGE_CHAT_ROLE_BADGE_URLS=new Set(), BADGE_CHAT_ROLE_BADGE_LABELS=new Set();
     var vodChatSession={broadcastTimeAt:()=>0}; var formatVodChatTime=()=>"T"; var formatVodBroadcastTime=()=>"T";
     var esc=(t)=>String(t); var renderVodChatText=(m)=>m.text; var renderVodChatSpecialCard=(m,i)=>i;
     ${fnOf("vodTransparentMark")}\n${fnOf("renderVodChatRow")}\nthis.render=renderVodChatRow;`, row);

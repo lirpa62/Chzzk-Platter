@@ -103,7 +103,7 @@ check(/nicknameTitleColor/.test(read("src/multiviewVodChat.js")) && /message\.ni
 check(/nicknameMessageColor/.test(read("src/multiviewVodChat.js")) && /message\.nicknameMessageColor\s*\|\|\s*globalThis\.CheeseMultiviewVodChat\.resolveNicknameColor/.test(watch), "방장·매니저 채팅 메시지에 닉네임과 동일한 색을 적용");
 check(/DEFAULT_NICKNAME_COLORS/.test(read("src/multiviewVodChat.js")) && /getFallbackNicknameColor/.test(read("src/multiviewVodChat.js")) && /fallbackNicknameColorStates/.test(read("src/multiviewVodChat.js")) && /MAX_FALLBACK_COLOR_VIDEOS = 6/.test(read("src/multiviewVodChat.js")), "CC000 닉네임에 제한된 다시보기별 고정 순환 색상을 배정");
 check(/message\.donation\s*\?\s*""/.test(watch.slice(watch.indexOf("function renderVodChatRow"), watch.indexOf("function renderVodChat()"))), "후원·구독·미션 특수 채팅에는 닉네임 색상 코드 스타일을 적용하지 않음");
-check(/new MutationObserver\(\(\) => \{\s*postChatView\(\);\s*renderVodChat\(\);/.test(watch), "테마 변경 시 다시보기 채팅 닉네임 색상을 즉시 갱신");
+check(/new MutationObserver\(\(\) => \{\s*postChatView\(\);\s*renderAllVodPanes\(\);/.test(watch), "테마 변경 시 다시보기 채팅 닉네임 색상을 즉시 갱신(모든 다시보기 채팅 칸)");
 check(!/(?:profile|userProfile|user|streamingProperty)\.activityBadges?\b/.test(read("src/multiviewVodChat.js")) && /streamingProperty\.subscription/.test(read("src/multiviewVodChat.js")) && /activatedAchievementBadgeIds/.test(read("src/multiviewVodChat.js")) && /viewerBadges/.test(read("src/multiviewVodChat.js")) && /mv-vod-chat-profile-badge/.test(watch), "구독·업적·시청자 배지를 닉네임 앞뒤에 표시하고 활동 배지는 넣지 않음");
 check(/src\/achievementBadgeMap\.js/.test(watchHtml) && /2026chzzkopencup_4/.test(read("src/achievementBadgeMap.js")), "멀티뷰에서 지원하는 업적 배지 URL 표를 로드");
 check(/cheeseFeatureHidden/.test(watch) && /chatShowTime === true/.test(watch) && /cheeseChatTimeFormat/.test(watch), "채팅 시간 표시 여부와 12/24시간 형식을 기존 설정에 맞춤");
@@ -167,13 +167,13 @@ check(/\.mv-vod-chat-list\s*\{[^}]*flex-direction:\s*column;[^}]*justify-content
   /list\.scrollTop = nearBottom \? list\.scrollHeight : previousScrollTop/.test(watch),
   "넘치기 전 아래 정렬을 유지하고, 넘친 뒤 하단 따라가기와 수동 스크롤을 지원");
 check(/FRAME_VOD_CHAT_PLAYBACK/.test(content) && /SET_MULTIVIEW_VOD_CHAT/.test(content), "재생 시각 브리지의 송수신 구현");
-const vodLoadStart = watch.slice(watch.indexOf("function loadChat("), watch.indexOf("function applyChat("));
+const vodLoadStart = watch.slice(watch.indexOf("    function start(selectedId) {"), watch.indexOf("    function retry() {"));
 check(/vodChatSession\.start\(videoChannel\.videoNo, 0\)/.test(vodLoadStart), "최초 VOD 채팅 선택 즉시 0초 기준 세션을 시작");
-check(vodLoadStart.indexOf("vodChatSession.start(") < vodLoadStart.indexOf("postVodChatControl(selectedId, true"), "플레이어 재생 이벤트보다 먼저 VOD 채팅 로딩을 시작");
+check(vodLoadStart.indexOf("vodChatSession.start(") > 0 && vodLoadStart.indexOf("vodChatSession.start(") < vodLoadStart.indexOf("syncVodFeed(selectedId)"), "플레이어 재생 이벤트보다 먼저 VOD 채팅 로딩을 시작");
 const applyChat = watch.slice(watch.indexOf("function applyChat("), watch.indexOf("function restoreInlineChat("));
-check(/vodChatSourceId === source\.id && video\?\.videoNo &&\s*vodSnapshot\.videoNo === video\.videoNo && !\$\("mvVodChatFeed"\)\.hidden/.test(applyChat), "VOD 채팅은 해당 다시보기 세션과 실제 피드가 준비된 경우에만 중복 로드를 생략");
+check(/primaryVod\.isShowing\(source\.id, video\?\.videoNo\)/.test(applyChat) && /vodChatSourceId === sourceId && Boolean\(videoNo\) &&\s*vodChatSession\.snapshot\(\)\.videoNo === videoNo && !feed\.hidden/.test(watch), "VOD 채팅은 해당 다시보기 세션과 실제 피드가 준비된 경우에만 중복 로드를 생략");
 check(/event\.source !== window\.parent/.test(content) && /event\.origin !== MULTIVIEW_PARENT_ORIGIN/.test(content), "다시보기 재생 명령에 기존 출처 검증 유지");
-check(/event\.source !== frame\.contentWindow/.test(watch) && /data\.chatGeneration !== chatGeneration/.test(watch), "부모가 해당 프레임과 최신 채팅 세대만 수용");
+check(/event\.source !== frame\.contentWindow/.test(watch) && /data\.chatGeneration !== vodFeedSent\.get\(channelId\)/.test(watch), "부모가 해당 프레임과 최신 채팅 세대만 수용");
 check(!/chrome\.storage|background\.sendMessage/.test(read("src/multiviewVodChat.js")), "다시보기 원문을 영구 저장하거나 백그라운드로 중계하지 않음");
 check(/document\.querySelector\("aside#vod-aside"\)/.test(content), "멀티뷰 초기 접기 대상에 다시보기 채팅 aside 포함");
 check(/function getChatFoldToggleBtn\(aside = null\)/.test(content), "네이티브 접기 버튼을 해당 채팅 aside 안에서 찾음");

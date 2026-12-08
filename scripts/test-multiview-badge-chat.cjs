@@ -257,8 +257,13 @@ assert.match(watch, /top: Number\.parseFloat\(vodBadgeChatPopover\.style\.top\)/
 assert.match(watch, /hideBackground: vodBadgeChatSettings\.hidePopupBackground/);
 assert.match(watch, /hideBorder: vodBadgeChatSettings\.hidePopupBorder/);
 assert.doesNotMatch(watch, /vodBadgeChatPopover\?\.classList\.toggle\("is-(?:bg|border)-hidden"/);
-assert.match(watch, /vodChatSourceId === source\.id && video\?\.videoNo/);
+assert.match(watch, /isShowing: \(sourceId, videoNo\) => vodChatSourceId === sourceId && Boolean\(videoNo\)/);
 assert.match(watch, /chatBounds\?\.width/);
+// 시청 화면은 치지직 /lives 위에 세워지고 표시 없는 style 은 꺼진다(multiviewHostBoot.js) → 시청 화면이 붙이는 style 은 모두 표시를 단다.
+for (const match of watch.matchAll(/createElement\("style"\)/g)) {
+  assert.match(watch.slice(match.index, match.index + 700), /setAttribute\("data-cheese-multiview-own", "1"\)/,
+    "시청 화면이 붙이는 style 에 data-cheese-multiview-own 표시(없으면 호스트가 꺼 모아보기 스타일이 사라진다)");
+}
 assert.match(watch, /new window\.ResizeObserver\(positionVodBadgeChatPopover\)/);
 assert.match(watch, /mvVodBadgeChatTrigger/);
 assert.doesNotMatch(watch, /FRAME_BADGE_CHAT_MESSAGE|badgeChatMessages|reflectChatFeedMode/);
@@ -287,8 +292,8 @@ assert.match(css, /\.mv-badge-chat-list \.mv-vod-chat-row\.is-message-border-hid
 assert.doesNotMatch(css, /\.mv-badge-chat-popover\.is-(?:bg|border)-hidden/);
 // 모아보기 팝업 카드는 예전 모양, 다시보기 채팅 목록은 공용 채팅 하이라이트 모양(is-hl-*).
 assert.match(css, /\.mv-badge-chat-list \.mv-vod-chat-row\.is-badge-streamer:not\(\.is-special\)/);
-assert.match(css, /#mvVodChatList\.is-hl-box\.is-hl-no-bg \.mv-vod-chat-row\[data-cheese-hl\] \{\s*background: none;/);
-assert.match(css, /#mvVodChatList\.is-hl-box\.is-hl-no-border \.mv-vod-chat-row\[data-cheese-hl\] \{\s*border-color: transparent;/);
+assert.match(css, /:is\(#mvVodChatList, \.mv-vod-chat-list\)\.is-hl-box\.is-hl-no-bg \.mv-vod-chat-row\[data-cheese-hl\] \{\s*background: none;/);
+assert.match(css, /:is\(#mvVodChatList, \.mv-vod-chat-list\)\.is-hl-box\.is-hl-no-border \.mv-vod-chat-row\[data-cheese-hl\] \{\s*border-color: transparent;/);
 assert.match(css, /rgba\(94, 157, 255, 0\.18\)/);
 assert.match(css, /rgba\(34, 197, 94, 0\.2\)/);
 assert.match(css, /rgba\(255, 166, 84, 0\.14\)/);

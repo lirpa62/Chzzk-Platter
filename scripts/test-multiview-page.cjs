@@ -2397,18 +2397,42 @@ const checks = [];
      const pane=document.querySelector('[data-mv-extra-chat="q"]');
      check(pane&&pane.style.gridArea.startsWith('q')&&pane.querySelector('.mv-extra-chat-label').textContent==='채팅 2','채팅 2 칸이 생기지 않았다');
      const frame=pane.querySelector('iframe');
+     check(!pane.querySelector('select'),'채팅 2 채널 고르기에 기본 select 를 쓰지 않는다');
+     const menu=pane.querySelector('.mv-extra-chat-list');
+     const pick=async(id)=>{pane.querySelector('.mv-extra-chat-select').click();menu.querySelector('[data-mv-extra-chat-pick="'+id+'"]').click();await wait(60);};
+     // 다시보기도 채팅 2 에서 본다(채팅 1 과 따로 그린 다시보기 채팅, 프레임은 비운다).
+     const vod=window.__mvState.chosen.find(c=>c.mediaType==='video'&&c.channelId!==window.__mvState.chatChannelId)||
+       window.__mvState.chosen.find(c=>c.mediaType==='video');
+     if(vod){
+       if(window.__mvState.extraChatChannels.q!==vod.channelId)await pick(vod.channelId);
+       const feed=pane.querySelector('.mv-vod-chat-feed');
+       check(feed&&!feed.hidden&&frame.hidden&&feed.id==='mvVodChatFeed--q'&&pane.classList.contains('is-vod'),'채팅 2 에 다시보기 채팅을 그린다');
+       check(feed.querySelector('#mvVodBadgeChatTrigger--q')&&feed.querySelector('#mvVodChatCompose--q')&&feed.querySelector('#mvVodChatList--q.mv-vod-chat-list'),
+         '채팅 2 다시보기에도 배지 모아보기 알약·로컬 채팅 입력·목록이 있다');
+       check(pane.querySelector('[data-mv-extra-chat-popout]').disabled,'다시보기 채팅은 분리 단추를 잠근다');
+       check(pane.querySelector('.mv-extra-chat-select-label').textContent.includes('다시보기'),'채팅 2 메뉴에 다시보기라고 보인다');
+       check(document.querySelectorAll('#mvVodChatFeed').length===1,'채팅 1 의 다시보기 채팅 요소와 id 가 겹치지 않는다');
+       const live=window.__mvState.chosen.find(c=>c.mediaType!=='video');
+       await pick(live.channelId);
+       check(feed.hidden&&!frame.hidden&&!pane.classList.contains('is-vod'),'라이브로 바꾸면 다시보기 채팅을 거두고 치지직 채팅창을 띄운다');
+     }
      const src=frame.getAttribute('data-test-src')||'';
-     const chosen=pane.querySelector('select').value;
+     const chosen=window.__mvState.extraChatChannels.q;
      check(/\\/live\\/[0-9a-f]{32}\\/chat\\?/.test(src)&&src.includes('cheeseMultiChat=1')&&src.includes(chosen),'채팅 2 프레임: '+src);
      check(window.frameSrcs.slice(beforeSrcs).filter(x=>x.includes('cheeseMulti=1')).length===0,'배치를 바꾸며 영상 칸을 다시 불렀다');
-     const options=[...pane.querySelectorAll('select option')].map(o=>o.value);
-     check(options.length>=1&&options.every(v=>/^[0-9a-f]{32}$/.test(v)),'채팅 2 채널 고르기(라이브만): '+options);
+     pane.querySelector('.mv-extra-chat-select').click();
+     const options=[...menu.querySelectorAll('[data-mv-extra-chat-pick]')].map(o=>o.dataset.mvExtraChatPick);
+     check(!menu.hidden&&getComputedStyle(menu).position==='fixed'&&options.length>=1&&
+       options.every(v=>/^[0-9a-f]{32}$/.test(v)||/^video:\\d+$/.test(v)),'채팅 2 채널 고르기(펼침 메뉴, 라이브·다시보기): '+options);
+     pane.querySelector('.mv-extra-chat-select').click();
+     check(menu.hidden,'채널 메뉴를 다시 누르면 닫힌다');
      // 다른 채널로 바꾸면 그 채팅을 새로 띄운다
-     if(options.length>1){
-       const other=options.find(v=>v!==chosen);
-       const sel=pane.querySelector('select');sel.value=other;sel.dispatchEvent(new Event('change',{bubbles:true}));
+     const otherLive=options.find(v=>v!==chosen&&/^[0-9a-f]{32}$/.test(v));
+     if(otherLive){
+       pane.querySelector('.mv-extra-chat-select').click();
+       menu.querySelector('[data-mv-extra-chat-pick="'+otherLive+'"]').click();
        await wait(30);
-       check((frame.getAttribute('data-test-src')||'').includes(other),'채팅 2 채널 바꾸기');
+       check(menu.hidden&&(frame.getAttribute('data-test-src')||'').includes(otherLive),'채팅 2 채널 바꾸기');
      }
      // 숨기기 → 프레임 비우고 안내, 보이기 → 다시
      pane.querySelector('[data-mv-extra-chat-hide]').click();
@@ -2433,7 +2457,7 @@ const checks = [];
      // 구성에 채팅 2 채널을 담는다
      await wait(350);
      const stored=window.sessionStore['cheeseMultiviewSetup:'+window.__handoffId];
-     check(stored?.extraChats?.q===pane.querySelector('select').value,'구성에 채팅 2 채널을 담는다: '+JSON.stringify(stored?.extraChats));
+     check(stored?.extraChats?.q===window.__mvState.extraChatChannels.q,'구성에 채팅 2 채널을 담는다: '+JSON.stringify(stored?.extraChats));
      // 다른 배치로 바꾸면 채팅 2 칸을 치운다
      document.querySelector('[data-mv-pop-toggle="layout"]').click();
      const back=[...document.querySelectorAll('[data-mv-set-layout]')].find(o=>o.dataset.mvSetLayout!=='custom-chat2x');

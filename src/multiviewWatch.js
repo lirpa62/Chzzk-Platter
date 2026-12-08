@@ -407,7 +407,7 @@
   // 테마 단추는 multiviewTheme.js 가 다룬다. 바뀌면 채팅 칸에도 알린다.
   new MutationObserver(() => {
     postChatView();
-    renderVodChat();
+    renderAllVodPanes();
     for (const pane of extraChats.values()) postExtraChatView(pane);
   }).observe(document.documentElement, {
     attributes: true,
@@ -427,705 +427,6 @@
   let detachedChat = null;
   let nativeChatOpening = false;
   let chatPopoutFeedbackTimer = 0;
-  let vodChatSourceId = "";
-  let vodTnickMarkOn = false;
-  let vodTnickPosition = "message";
-  let vodChatOsIconPosition = "after";
-  let vodChatRenderSignature = "";
-  let vodChatScrollInitialized = false;
-  let pendingVodLocalRevealId = "";
-  let vodChatTimeMode = "broadcast";
-  let vodChatShowTime = false;
-  let vodChatTimeFormat = "24h";
-  let vodChatScalePercent = 100;
-  let vodChatEmojiMap = Object.create(null);
-  let vodChatEmojiMapPromise = null;
-  let vodChatEmojiRevision = 0;
-  let vodNicknameColorsPromise = null;
-  let vodLocalIdentityRequestId = 0;
-  const BADGE_CHAT_ROLES = new Set(["streamer", "manager", "operator", "partner"]);
-  const BADGE_CHAT_ROLE_BADGES = Object.freeze({
-    streamer: ["방장", "https://ssl.pstatic.net/static/nng/glive/icon/streamer.png"],
-    manager: ["매니저", "https://ssl.pstatic.net/static/nng/glive/icon/manager.png"],
-    operator: ["치지직 운영자", "https://ssl.pstatic.net/static/nng/glive/icon/owner.png"],
-    partner: ["파트너", "https://ssl.pstatic.net/static/nng/glive/image/icon_partner_mark.png"],
-  });
-  const BADGE_CHAT_ROLE_BADGE_URLS = new Set(
-    Object.values(BADGE_CHAT_ROLE_BADGES).map(([, url]) => url),
-  );
-  const BADGE_CHAT_ROLE_BADGE_LABELS = new Set([
-    "방장", "매니저", "치지직 운영자", "파트너", "역할 배지",
-  ]);
-  const BADGE_CHAT_LIMIT = 150;
-  let vodBadgeChatOpen = false;
-  let vodBadgeChatResizeObserver = null;
-  let vodBadgeChatSignature = "reset";
-  let vodBadgeChatHeight = 320;
-  let vodBadgeChatResizeStart = null;
-  let vodBadgeChatLatestId = "";
-  let vodBadgeChatLastPlaybackTime = null;
-  let vodBadgeChatHasBaseline = false;
-  let vodBadgeChatPopupItems = [];
-  const vodBadgeChatSeenIds = new Set();
-  // 채팅 하이라이트 상태(아래 '채팅 하이라이트' 묶음이 채운다). 채팅을 그리는 함수가 쓰므로 먼저 둔다.
-  const VOD_HIGHLIGHT_API = globalThis.CheeseChatHighlight || null;
-  const VOD_HIGHLIGHT_KEYS = ["cheeseChatHighlight", "cheeseMultiviewChatHighlight", "cheeseVodRoleChatBots"];
-  const VOD_HIGHLIGHT_ROLE_ORDER = ["streamer", "manager", "operator"];
-  let vodHighlightConfig = VOD_HIGHLIGHT_API?.normalizeConfig(null) || null;
-  let vodHighlightOn = true;
-  let vodHighlightBots = new Set();
-  let vodHighlightRevision = 0;
-  const MULTIVIEW_BADGE_CHAT_SETTINGS = [
-    "cheeseMultiviewBadgeChatButton",
-    "cheeseMultiviewBadgeChatHideEmptyButton",
-    "cheeseMultiviewBadgeChatHidePopupBackground",
-    "cheeseMultiviewBadgeChatHidePopupBorder",
-    "cheeseMultiviewBadgeChatHidePopupTime",
-    "cheeseMultiviewBadgeChatRoleBadgesOnly",
-    "cheeseMultiviewBadgeChatKeepPopupOpen",
-    "cheeseMultiviewBadgeChatPillGlowEnabled",
-    "cheeseMultiviewBadgeChatCompactPill",
-    "cheeseMultiviewBadgeChatHidePillButton",
-    "cheeseMultiviewBadgeChatDisplayStyle",
-    "cheeseBadgeChatToast",
-    "cheeseBadgeChatToastStyle",
-    "cheeseBadgeChatHideEmptyText",
-    // 모아보기에서 뺄 사람(채팅봇·직접 고른 닉네임). multiviewBadgeChat.js 의 createSenderFilter 가 읽는다.
-    "cheeseBadgeChatExcludeBots",
-    "cheeseBadgeChatExcludedUsers",
-    "cheeseVodRoleChatBots",
-  ];
-  const vodBadgeChatSettings = {
-    hidePillButton: false,
-    hideEmptyButton: false,
-    hidePopupBackground: false,
-    hidePopupBorder: false,
-    hidePopupTime: false,
-    roleBadgesOnly: false,
-    keepPopupOpen: false,
-    pillGlowEnabled: true,
-    compactPill: false,
-    // 한줄보기(inline) | 블록보기(block). 배지 모아 챗의 보기 방식과 같다.
-    displayStyle: "inline",
-    toast: false, // 새 배지 채팅 토스트(모아보기가 닫혀 있을 때)
-    hideEmptyText: false, // '배지 채팅 없음' 문구 숨기기
-  };
-  const vodChatSession = globalThis.CheeseMultiviewVodChat.createSession({
-    onChange: renderVodChat,
-  });
-  const vodLocalChatSession = globalThis.CheeseReplayLocalChat.createSession();
-  const vodLocalChatAvatar = $("mvVodChatComposeAvatar");
-  const vodLocalChatForm = $("mvVodChatCompose");
-  // 지난 채팅을 보고 있을 때 오른쪽 아래에 뜨는 '최신 채팅으로' 버튼.
-  const vodChatLatest = globalThis.CheeseReplayLocalChat.bindLatestButton({
-    list: $("mvVodChatList"),
-    button: $("mvVodChatLatest"),
-  });
-  // 설정의 '다시보기 채팅 입력'. 저장값을 읽기 전에는 숨겨 둔다(끈 사용자에게 깜빡임 방지).
-  // 끄면 입력창과 이미 입력한 로컬 채팅을 모두 감춘다(입력 내용은 남겨 다시 켜면 보인다).
-  let vodLocalChatEnabled = false;
-  if (vodLocalChatForm) vodLocalChatForm.hidden = true;
-  globalThis.CheeseReplayLocalChat.watchEnabledSetting((enabled) => {
-    vodLocalChatEnabled = enabled;
-    if (vodLocalChatForm) vodLocalChatForm.hidden = !enabled;
-    if (!enabled) pendingVodLocalRevealId = "";
-    renderVodChat();
-  });
-  // 설정 - 채팅 '채팅 전송 버튼 숨김'을 로컬 채팅 입력 도구 줄에도 적용한다.
-  globalThis.CheeseReplayLocalChat.watchHideToolsSetting((hide) => {
-    document.documentElement.classList.toggle("mv-hide-chat-send-button", hide);
-  });
-  // 나의 로컬 채팅 줄 강조의 테두리선·배경색 숨김.
-  globalThis.CheeseReplayLocalChat.watchStyleClasses();
-  globalThis.CheeseReplayLocalChat.bindComposer({
-    form: vodLocalChatForm,
-    input: $("mvVodChatComposeInput"),
-    button: $("mvVodChatComposeSend"),
-    onSend: (text) => {
-      if (!vodLocalChatEnabled) return;
-      const playback = vodChatSession.snapshot();
-      if (!playback.videoNo || playback.videoNo !== vodLocalChatSession.snapshot().videoNo) return;
-      const message = vodLocalChatSession.add(text, playback.currentTime);
-      if (message) {
-        pendingVodLocalRevealId = message.id;
-        renderVodChat();
-      }
-    },
-  });
-  const vodBadgeChatAnchor = $("mvVodBadgeChatAnchor");
-  const vodBadgeChatTrigger = $("mvVodBadgeChatTrigger");
-  const vodBadgeChatPopover = $("mvVodBadgeChatPopover");
-  const vodBadgeChatList = $("mvVodBadgeChatList");
-  const vodBadgeChatLabel = $("mvVodBadgeChatLabel");
-  const vodBadgeChatBadges = $("mvVodBadgeChatBadges");
-  const vodBadgeChatCount = $("mvVodBadgeChatCount");
-  // 알림 버튼 순환·강조와 팝업 펼침 애니메이션은 라이브 채팅 프레임과 같은 코드를 쓴다.
-  const vodBadgeChatPill = vodBadgeChatTrigger && globalThis.CheeseMultiviewBadgeChat
-    ? globalThis.CheeseMultiviewBadgeChat.createBadgePill({
-      trigger: vodBadgeChatTrigger,
-      badges: vodBadgeChatBadges,
-      label: vodBadgeChatLabel,
-      count: vodBadgeChatCount,
-      classPrefix: "mv-badge-chat",
-    })
-    : null;
-  // 패널로 붙어 있을 때 알림 버튼 말풍선(커스텀, 본 페이지 모아보기와 같다).
-  globalThis.CheeseMultiviewBadgeChat?.createHeadTooltip?.({
-    win: window, doc: document, head: vodBadgeChatTrigger?.parentElement, classPrefix: "mv-badge-chat",
-    attrOnly: true, showExpanded: true,
-  });
-  const vodBadgeChatMotion = vodBadgeChatPopover && globalThis.CheeseMultiviewBadgeChat
-    ? globalThis.CheeseMultiviewBadgeChat.createPopoverMotion(vodBadgeChatPopover)
-    : null;
-  const vodBadgeChatFontScaleControls = globalThis.CheeseMultiviewBadgeChat?.createFontScaleControls({
-    doc: document,
-    classPrefix: "mv-badge-chat",
-    onChange: (percent) => {
-      const scale = String(percent / 100);
-      vodBadgeChatPopover?.style.setProperty("--mv-badge-chat-font-scale", scale);
-      vodBadgeChatPopover?.style.setProperty("--mv-vod-chat-scale", scale);
-    },
-  });
-  const vodBadgeChatHeader = vodBadgeChatPopover?.querySelector(".mv-badge-chat-popover-head");
-  const vodBadgeChatCloseButton = $("mvVodBadgeChatClose");
-  if (vodBadgeChatHeader && vodBadgeChatFontScaleControls)
-    vodBadgeChatHeader.insertBefore(vodBadgeChatFontScaleControls.element, vodBadgeChatCloseButton);
-
-  // 채팅창 패널(위·아래)·새 채팅 토스트. 라이브 칸과 같은 코드(multiviewBadgeChat.js)를 쓴다.
-  // 채팅창이 낮으면(BADGE_DOCK_MIN_HOST_PX 미만) 패널·토스트 없이 팝업만 쓴다.
-  const BADGE_CHAT_API = globalThis.CheeseMultiviewBadgeChat || null;
-  const VOD_BADGE_DOCK_KEY = "cheeseMultiviewBadgeChatPanel";
-  const findVodBadgeChatLayout = () => {
-    const host = $("mvVodChatFeed");
-    if (!host || host.hidden) return null;
-    const list = host.querySelector(".mv-vod-chat-list-wrap");
-    return list ? { host, list } : null;
-  };
-  if (BADGE_CHAT_API?.badgeDockCss) {
-    const dockStyle = document.createElement("style");
-    dockStyle.id = "mv-badge-chat-dock-style";
-    dockStyle.textContent = BADGE_CHAT_API.badgeDockCss("mv-badge-chat") +
-      (BADGE_CHAT_API.badgeItemCss ? BADGE_CHAT_API.badgeItemCss("mv-badge-chat") : "");
-    document.head.append(dockStyle);
-  }
-  const vodBadgeChatDock = vodBadgeChatPopover && BADGE_CHAT_API?.createBadgeDock
-    ? BADGE_CHAT_API.createBadgeDock({
-      popover: vodBadgeChatPopover,
-      resizeHandle: $("mvVodBadgeChatResize"),
-      findLayout: findVodBadgeChatLayout,
-      classPrefix: "mv-badge-chat",
-      storageKey: VOD_BADGE_DOCK_KEY,
-      onStateChange: () => handleVodBadgeDockChange(),
-    })
-    : null;
-  const vodBadgeChatDockTools = vodBadgeChatDock
-    ? BADGE_CHAT_API.createBadgeDockTools({
-      doc: document,
-      classPrefix: "mv-badge-chat",
-      dock: vodBadgeChatDock,
-      onClose: () => leaveVodBadgePopoverMode(),
-    })
-    : null;
-  if (vodBadgeChatHeader && vodBadgeChatDockTools)
-    vodBadgeChatHeader.insertBefore(vodBadgeChatDockTools.element, vodBadgeChatCloseButton);
-  // 제목 대신 한줄·블록 보기(배지 모아 챗과 같다). 다시보기라 별도 창 버튼은 두지 않는다.
-  const vodBadgeChatViewMode = BADGE_CHAT_API?.createViewModeToggle
-    ? BADGE_CHAT_API.createViewModeToggle({
-      doc: document,
-      classPrefix: "mv-badge-chat",
-      value: vodBadgeChatSettings.displayStyle,
-      onChange: (mode) => {
-        chrome.storage.local.set({ cheeseMultiviewBadgeChatDisplayStyle: mode }).catch(() => {});
-        applyMultiviewBadgeChatSettings({ cheeseMultiviewBadgeChatDisplayStyle: mode });
-      },
-    })
-    : null;
-  if (vodBadgeChatHeader && vodBadgeChatViewMode)
-    vodBadgeChatHeader.insertBefore(vodBadgeChatViewMode.element, vodBadgeChatHeader.firstChild);
-  // 좁은 칸에서 머리줄이 넘칠 때만 보기 글자·글자 크기 값부터 차례로 줄인다.
-  BADGE_CHAT_API?.createHeadFitter?.({ win: window, head: vodBadgeChatHeader });
-  // 머리줄 아이콘 말풍선(브라우저 기본 title 대신).
-  BADGE_CHAT_API?.createHeadTooltip?.({ win: window, doc: document, head: vodBadgeChatHeader, classPrefix: "mv-badge-chat" });
-  // 목록 이동 버튼 '맨 위로'·'최신 채팅으로'(라이브·다시보기 모아보기와 같은 모양).
-  BADGE_CHAT_API?.createListJumpFabs?.({
-    win: window, doc: document, list: vodBadgeChatList, host: vodBadgeChatPopover, classPrefix: "mv-badge-chat",
-  });
-  const vodBadgeChatToast = BADGE_CHAT_API?.createBadgeToast
-    ? BADGE_CHAT_API.createBadgeToast({
-      doc: document,
-      classPrefix: "mv-badge-chat",
-      findAnchor: findVodBadgeChatLayout,
-      // 알림 버튼을 꺼 두었어도 연다(패널이면 펼치고, 팝업이면 채팅 머리줄 아래에 띄운다).
-      onOpen: () => openVodBadgeChatPopover(true, { fromToast: true }),
-    })
-    : null;
-  const vodBadgeChatSenderFilter = BADGE_CHAT_API?.createSenderFilter?.() || null;
-  // 모아볼 채팅: 방장·매니저·운영자·파트너 역할, 그리고 챌린저·공식 인증 마크(배지 모아 챗과 같다 — 다시보기 채팅
-  // 데이터의 roles 에는 파트너 마크만 들어 있다).
-  function isVodBadgeChatEntry(message) {
-    return (Array.isArray(message?.roles) && message.roles.some((role) => BADGE_CHAT_ROLES.has(role))) ||
-      message?.mark === "challenger" || message?.mark === "official";
-  }
-  const vodBadgeChatRoles = (message) => {
-    const roles = (message.roles || []).filter((role) => BADGE_CHAT_ROLES.has(role));
-    if (message.mark && !roles.includes("partner")) roles.push("partner");
-    return roles;
-  };
-  // 모아보기를 보고 있는가: 팝업이 열려 있거나 패널이 펼쳐져 있다.
-  const vodBadgeChatViewing = () => vodBadgeChatOpen || vodBadgeChatDock?.isExpanded() === true;
-
-  // 팝업(떠 있는 모양)을 끝내고 패널이 그 요소를 넘겨받는다.
-  function leaveVodBadgePopoverMode() {
-    vodBadgeChatOpen = false;
-    vodBadgeChatMotion?.dispose();
-    vodBadgeChatPopover?.classList.remove("is-opening", "is-closing", "is-above");
-    vodBadgeChatResizeObserver?.disconnect();
-    vodBadgeChatResizeObserver = null;
-    document.removeEventListener("scroll", positionVodBadgeChatPopover, true);
-    window.removeEventListener("resize", positionVodBadgeChatPopover);
-  }
-
-  function handleVodBadgeDockChange() {
-    if (!vodBadgeChatDock) return;
-    const docked = vodBadgeChatDock.isDocked();
-    if (docked && vodBadgeChatOpen) leaveVodBadgePopoverMode();
-    vodBadgeChatTrigger?.setAttribute("aria-expanded", String(docked ? vodBadgeChatDock.isExpanded() : vodBadgeChatOpen));
-    if (vodBadgeChatCloseButton) {
-      vodBadgeChatCloseButton.disabled = vodBadgeChatSettings.keepPopupOpen && !docked;
-      vodBadgeChatCloseButton.setAttribute("aria-label", docked ? "팝업으로 보기(패널 고정 풀기)" : "배지 채팅 팝오버 닫기");
-    }
-    if (docked && vodBadgeChatDock.isExpanded()) {
-      vodBadgeChatPill?.clearAttention();
-      vodBadgeChatToast?.hide();
-      const snapshot = vodChatSession.snapshot();
-      vodChatSession.visible(snapshot.currentTime, 120)
-        .filter((message) => isVodBadgeChatEntry(message))
-        .forEach((message) => vodBadgeChatSeenIds.add(message.id));
-      vodBadgeChatSignature = "reset";
-      renderVodChat();
-      if (vodBadgeChatList) vodBadgeChatList.scrollTop = vodBadgeChatList.scrollHeight;
-    } else {
-      vodBadgeChatSignature = "reset"; // 접거나 떼면 알림 버튼을 다시 그린다
-      renderVodChat();
-    }
-    vodBadgeChatDockTools?.sync();
-  }
-  chrome.storage.local.get(VOD_BADGE_DOCK_KEY)
-    .then((values) => vodBadgeChatDock?.load(values?.[VOD_BADGE_DOCK_KEY]))
-    .catch(() => {});
-
-  function closeVodBadgeChatPopover(force = false) {
-    if (!force && vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatSettings.hidePillButton) return;
-    const wasOpen = vodBadgeChatOpen;
-    vodBadgeChatOpen = false;
-    vodBadgeChatMotion?.close(force || !wasOpen);
-    vodBadgeChatTrigger?.setAttribute("aria-expanded", "false");
-    vodBadgeChatResizeObserver?.disconnect();
-    vodBadgeChatResizeObserver = null;
-    document.removeEventListener("scroll", positionVodBadgeChatPopover, true);
-    window.removeEventListener("resize", positionVodBadgeChatPopover);
-  }
-
-  function positionVodBadgeChatPopover() {
-    if (!vodBadgeChatOpen || !vodBadgeChatTrigger || !vodBadgeChatPopover) return;
-    // 알림 버튼을 꺼 두었으면(토스트로 연 경우) 채팅 머리줄 아래에 띄운다.
-    const triggerRect = vodBadgeChatTrigger.getBoundingClientRect();
-    const anchor = triggerRect.width
-      ? triggerRect
-      : vodBadgeChatAnchor?.parentElement?.getBoundingClientRect() || triggerRect;
-    const margin = 8;
-    const chatPanel = vodBadgeChatAnchor?.closest(".mv-chat");
-    const chatBounds = chatPanel?.getBoundingClientRect();
-    const width = Math.max(0, Math.min(
-      chatBounds?.width || 370,
-      window.innerWidth - margin * 2,
-    ));
-    vodBadgeChatPopover.style.width = `${width}px`;
-    const maxHeight = Math.max(120, Math.min(720, window.innerHeight - margin * 2));
-    vodBadgeChatHeight = Math.min(vodBadgeChatHeight, maxHeight);
-    vodBadgeChatPopover.style.height = `${vodBadgeChatHeight}px`;
-    // ⚠ 펼침 애니메이션(scaleY) 중에도 맞는 높이를 쓰도록 변형 없는 레이아웃 크기를 읽는다.
-    const panel = { height: vodBadgeChatPopover.offsetHeight };
-    const maxLeft = Math.max(margin, window.innerWidth - width - margin);
-    const left = Math.min(maxLeft, Math.max(margin, chatBounds?.left ?? anchor.left));
-    let top = anchor.bottom + 6;
-    const above = top + panel.height > window.innerHeight - margin;
-    if (above) top = anchor.top - panel.height - 6;
-    top = Math.min(
-      Math.max(margin, window.innerHeight - panel.height - margin),
-      Math.max(margin, top),
-    );
-    vodBadgeChatPopover.classList.toggle("is-above", above);
-    vodBadgeChatPopover.style.left = `${left}px`;
-    vodBadgeChatPopover.style.top = `${top}px`;
-    const resize = $("mvVodBadgeChatResize");
-    if (resize) resize.setAttribute("aria-valuenow", String(Math.round(vodBadgeChatHeight)));
-  }
-
-  function renderVodBadgeChat(visible) {
-    const entries = visible.filter((message) =>
-      isVodBadgeChatEntry(message) &&
-      !vodBadgeChatSenderFilter?.excludes(message),
-    ).slice(-BADGE_CHAT_LIMIT);
-    // 다시보기 채팅이 처음 보이거나 칸 크기가 바뀌면 패널 자리를 다시 맞춘다(할 일이 없으면 읽지 않는다).
-    vodBadgeChatDock?.check();
-    if (vodBadgeChatViewing()) {
-      entries.forEach((message) => vodBadgeChatSeenIds.add(message.id));
-      while (vodBadgeChatSeenIds.size > 2000)
-        vodBadgeChatSeenIds.delete(vodBadgeChatSeenIds.values().next().value);
-    }
-    const unreadEntries = entries.filter((message) => !vodBadgeChatSeenIds.has(message.id));
-    const actors = globalThis.CheeseMultiviewBadgeChat?.collectPillActors(
-      unreadEntries.map((message) => ({ ...message, roles: vodBadgeChatRoles(message), markVariant: message.mark || "" })),
-    ) || [];
-    vodBadgeChatPill?.render({
-      actors,
-      compact: vodBadgeChatSettings.compactPill,
-      glow: vodBadgeChatSettings.pillGlowEnabled,
-      // 패널로 붙어 있으면 펼침 '배지 채팅 N ▴' / 접힘 새 채팅 ▾(본 페이지 모아보기와 같다).
-      panel: vodBadgeChatDock?.isDocked() ? (vodBadgeChatDock.isExpanded() ? "open" : "closed") : "",
-      total: entries.length,
-    });
-    if (vodBadgeChatTrigger) {
-      vodBadgeChatTrigger.hidden = vodBadgeChatSettings.hidePillButton ||
-        (vodBadgeChatSettings.hideEmptyButton && !actors.length);
-    }
-    const playbackTime = vodChatSession.snapshot().currentTime;
-    const latestId = entries.at(-1)?.id || "";
-    const movedForward = vodBadgeChatLastPlaybackTime === null || playbackTime >= vodBadgeChatLastPlaybackTime;
-    const hasNewVisibleChat = vodBadgeChatHasBaseline && movedForward && latestId && latestId !== vodBadgeChatLatestId;
-    vodBadgeChatLatestId = latestId;
-    vodBadgeChatLastPlaybackTime = playbackTime;
-    vodBadgeChatHasBaseline = true;
-    const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-    const signature = `${vodChatTimeMode}:${vodChatShowTime}:${vodChatTimeFormat}:` +
-      `${vodBadgeChatSettings.displayStyle}:${vodBadgeChatSettings.hideEmptyText}:` +
-      `${vodBadgeChatSettings.hidePopupBackground}:${vodBadgeChatSettings.hidePopupBorder}:` +
-      `${vodBadgeChatSettings.hidePopupTime}:${vodBadgeChatSettings.roleBadgesOnly}:` +
-      `${vodChatEmojiRevision}:${theme}:` +
-      entries.map((message) => message.id).join("\u001f");
-    if (hasNewVisibleChat && !vodBadgeChatViewing() && !vodBadgeChatSettings.keepPopupOpen) {
-      vodBadgeChatPill?.attention();
-      const newest = entries.at(-1);
-      if (vodBadgeChatSettings.toast && newest && vodBadgeChatDock?.available()) {
-        const role = ["streamer", "manager", "operator", "partner"].find((item) => newest.roles.includes(item)) ||
-          (newest.mark ? "partner" : "");
-        vodBadgeChatToast?.show({ nickname: newest.nickname, text: newest.text || newest.message || "", role,
-          markVariant: newest.mark || "" });
-      }
-    }
-    if (vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatSettings.hidePillButton && entries.length &&
-        !vodBadgeChatOpen && !vodBadgeChatDock?.isDocked()) {
-      openVodBadgeChatPopover(true);
-      return;
-    }
-    if (signature === vodBadgeChatSignature) return;
-    vodBadgeChatSignature = signature;
-    // 비어 있으면 목록 칸을 접어 '배지 채팅 없음'이 팝업 가운데에 오게 한다(설정에서 문구 숨김 가능).
-    const empty = $("mvVodBadgeChatEmpty");
-    if (empty) {
-      empty.hidden = entries.length > 0;
-      empty.textContent = vodBadgeChatSettings.hideEmptyText ? "" : "배지 채팅 없음";
-    }
-    if (vodBadgeChatList) vodBadgeChatList.hidden = entries.length === 0;
-    if (!vodBadgeChatList) return;
-    // 과거 → 최신(위 → 아래). 맨 아래 근처를 보던 중이면 새 채팅을 따라간다.
-    const nearBottom = vodBadgeChatList.scrollHeight - vodBadgeChatList.scrollTop -
-      vodBadgeChatList.clientHeight < 32;
-    vodBadgeChatPopupItems = entries.map((message) => ({
-      id: String(message.id),
-      nickname: String(message.nickname || "알 수 없음"),
-      roles: vodBadgeChatRoles(message),
-      html: renderVodBadgeItem(message),
-    }));
-    vodBadgeChatList.innerHTML = vodBadgeChatPopupItems
-      .map((item) => item.html)
-      .join("");
-    if (nearBottom) vodBadgeChatList.scrollTop = vodBadgeChatList.scrollHeight;
-  }
-
-  function openVodBadgeChatPopover(open, { fromToast = false } = {}) {
-    if (!open) {
-      closeVodBadgeChatPopover();
-      return;
-    }
-    if (vodBadgeChatSettings.hidePillButton && !fromToast) return;
-    if (vodBadgeChatDock?.isDocked()) {
-      vodBadgeChatDock.expand();
-      return;
-    }
-    vodBadgeChatToast?.hide();
-    vodBadgeChatPill?.clearAttention();
-    vodBadgeChatOpen = open;
-    vodBadgeChatMotion?.open();
-    vodBadgeChatTrigger?.setAttribute("aria-expanded", String(open));
-    if (open) {
-      const snapshot = vodChatSession.snapshot();
-      vodChatSession.visible(snapshot.currentTime, 120)
-        .filter((message) => isVodBadgeChatEntry(message))
-        .forEach((message) => vodBadgeChatSeenIds.add(message.id));
-      vodBadgeChatSignature = "reset";
-      positionVodBadgeChatPopover();
-      renderVodBadgeChat(vodChatSession.visible(snapshot.currentTime, 120));
-      // 새로 열 때는 가장 최근 채팅(맨 아래)에서 시작한다.
-      if (vodBadgeChatList) vodBadgeChatList.scrollTop = vodBadgeChatList.scrollHeight;
-      const chatPanel = vodBadgeChatAnchor?.closest(".mv-chat");
-      if (chatPanel && window.ResizeObserver) {
-        vodBadgeChatResizeObserver = new window.ResizeObserver(positionVodBadgeChatPopover);
-        vodBadgeChatResizeObserver.observe(chatPanel);
-      }
-      document.addEventListener("scroll", positionVodBadgeChatPopover, true);
-      window.addEventListener("resize", positionVodBadgeChatPopover);
-    }
-  }
-
-  function applyMultiviewBadgeChatSettings(values = {}) {
-    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePillButton"))
-      vodBadgeChatSettings.hidePillButton = values.cheeseMultiviewBadgeChatHidePillButton === true;
-    else if (Object.hasOwn(values, "cheeseMultiviewBadgeChatButton"))
-      vodBadgeChatSettings.hidePillButton = values.cheeseMultiviewBadgeChatButton === false;
-    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHideEmptyButton"))
-      vodBadgeChatSettings.hideEmptyButton = values.cheeseMultiviewBadgeChatHideEmptyButton === true;
-    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePopupBackground"))
-      vodBadgeChatSettings.hidePopupBackground = values.cheeseMultiviewBadgeChatHidePopupBackground === true;
-    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePopupBorder"))
-      vodBadgeChatSettings.hidePopupBorder = values.cheeseMultiviewBadgeChatHidePopupBorder === true;
-    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePopupTime"))
-      vodBadgeChatSettings.hidePopupTime = values.cheeseMultiviewBadgeChatHidePopupTime === true;
-    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatRoleBadgesOnly"))
-      vodBadgeChatSettings.roleBadgesOnly = values.cheeseMultiviewBadgeChatRoleBadgesOnly === true;
-    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatKeepPopupOpen"))
-      vodBadgeChatSettings.keepPopupOpen = values.cheeseMultiviewBadgeChatKeepPopupOpen === true;
-    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatPillGlowEnabled"))
-      vodBadgeChatSettings.pillGlowEnabled = values.cheeseMultiviewBadgeChatPillGlowEnabled !== false;
-    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatCompactPill"))
-      vodBadgeChatSettings.compactPill = values.cheeseMultiviewBadgeChatCompactPill === true;
-    if (Object.hasOwn(values, "cheeseMultiviewBadgeChatDisplayStyle"))
-      vodBadgeChatSettings.displayStyle =
-        values.cheeseMultiviewBadgeChatDisplayStyle === "block" ? "block" : "inline";
-    if (Object.hasOwn(values, "cheeseBadgeChatToast"))
-      vodBadgeChatSettings.toast = values.cheeseBadgeChatToast === true;
-    if (Object.hasOwn(values, "cheeseBadgeChatToastStyle"))
-      vodBadgeChatToast?.setStyle?.(values.cheeseBadgeChatToastStyle);
-    vodBadgeChatSenderFilter?.apply(values);
-    if (Object.hasOwn(values, "cheeseBadgeChatHideEmptyText"))
-      vodBadgeChatSettings.hideEmptyText = values.cheeseBadgeChatHideEmptyText === true;
-    vodBadgeChatList?.classList.toggle("is-block", vodBadgeChatSettings.displayStyle === "block");
-    vodBadgeChatList?.classList.toggle("is-inline", vodBadgeChatSettings.displayStyle !== "block");
-    vodBadgeChatViewMode?.set(vodBadgeChatSettings.displayStyle);
-    if (vodBadgeChatSettings.hidePillButton) vodBadgeChatSettings.keepPopupOpen = false;
-    const closeButton = $("mvVodBadgeChatClose");
-    if (closeButton) closeButton.disabled = vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatDock?.isDocked();
-    vodBadgeChatPopover?.classList.toggle("is-locked-open", vodBadgeChatSettings.keepPopupOpen);
-    if (vodBadgeChatSettings.hidePillButton) closeVodBadgeChatPopover(true);
-    vodBadgeChatSignature = "reset";
-    renderVodChat();
-  }
-
-  // 처음 읽는 동안 바뀐 키만 처음 값(옛 값)으로 덮지 않는다. ⚠ 예전에는 하나만 바뀌어도 처음 읽은
-  //   설정을 통째로 버려 나머지 설정이 기본값으로 남았다(본 페이지 모아보기와 같은 문제).
-  const vodBadgeChatChangedWhileLoading = new Set();
-  let vodBadgeChatSettingsRead = false;
-  chrome.storage.local.get(MULTIVIEW_BADGE_CHAT_SETTINGS)
-    .then((values) => {
-      vodBadgeChatSettingsRead = true;
-      const fresh = { ...(values || {}) };
-      vodBadgeChatChangedWhileLoading.forEach((key) => delete fresh[key]);
-      applyMultiviewBadgeChatSettings(fresh);
-    })
-    .catch(() => {});
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== "local") return;
-    const values = {};
-    MULTIVIEW_BADGE_CHAT_SETTINGS.forEach((key) => {
-      if (changes[key]) values[key] = changes[key].newValue;
-    });
-    if (Object.keys(values).length) {
-      if (!vodBadgeChatSettingsRead) Object.keys(values).forEach((key) => vodBadgeChatChangedWhileLoading.add(key));
-      applyMultiviewBadgeChatSettings(values);
-    }
-  });
-
-  // ── 채팅 하이라이트 ──────────────────────────────────────────────────────────
-  // 모양(상자·막대·점)·대상 역할·채팅봇 제외는 공용 채팅 하이라이트(cheeseChatHighlight)를,
-  // 켜고 끄기는 멀티뷰 스위치(cheeseMultiviewChatHighlight, 기본 켬)를 따른다. 멀티뷰 라이브
-  // 채팅 칸(content.js)과 같은 규칙이다. 모양은 채팅 목록 클래스, 역할은 줄의 data-cheese-hl.
-  function setVodHighlightBots(value) {
-    const names = Array.isArray(value)
-      ? value
-      : globalThis.CheeseChatRecapStore?.DEFAULT_VOD_ROLE_CHAT_BOTS || [];
-    vodHighlightBots = new Set(names.map((name) => VOD_HIGHLIGHT_API.normalizeBotName(name)).filter(Boolean));
-  }
-  if (VOD_HIGHLIGHT_API) setVodHighlightBots(undefined);
-
-  function applyVodHighlightSettings(values = {}) {
-    if (!VOD_HIGHLIGHT_API) return;
-    if (Object.hasOwn(values, "cheeseChatHighlight"))
-      vodHighlightConfig = VOD_HIGHLIGHT_API.normalizeConfig(values.cheeseChatHighlight);
-    if (Object.hasOwn(values, "cheeseMultiviewChatHighlight"))
-      vodHighlightOn = values.cheeseMultiviewChatHighlight !== false;
-    if (Object.hasOwn(values, "cheeseVodRoleChatBots")) setVodHighlightBots(values.cheeseVodRoleChatBots);
-    const list = $("mvVodChatList");
-    const config = vodHighlightConfig;
-    const on = vodHighlightOn;
-    list?.classList.toggle("is-hl-box", on && config.box);
-    list?.classList.toggle("is-hl-no-bg", on && config.box && !config.boxBackground);
-    list?.classList.toggle("is-hl-no-border", on && config.box && !config.boxBorder);
-    list?.classList.toggle("is-hl-bar", on && config.bar);
-    list?.classList.toggle("is-hl-dot", on && config.dot);
-    list?.classList.toggle("is-hl-dot-blink", on && config.dot && config.dotBlink);
-    vodHighlightRevision += 1;
-    renderVodChat();
-  }
-
-  // 채팅 하나의 하이라이트 종류(라이브 칸의 chatHighlight.js classifyRow 와 같은 순서). 없으면 null.
-  function vodHighlightFor(message) {
-    if (!VOD_HIGHLIGHT_API || !vodHighlightOn || message.donation || message.local) return null;
-    const roles = Array.isArray(message.roles) ? message.roles : [];
-    let role = VOD_HIGHLIGHT_ROLE_ORDER.find((candidate) => roles.includes(candidate)) || "";
-    let variant = "";
-    if (!role) {
-      variant = message.mark || (roles.includes("partner") ? "partner" : "");
-      role = variant ? "mark" : "";
-    }
-    if (!role || !vodHighlightConfig.roles[role]) return null;
-    // ⚠ 투명 닉네임은 이름이 없으니(자리 표시 이름) 봇 목록과 비교하지 않는다.
-    if (role === "manager" && !vodHighlightConfig.bots && !message.transparentNick &&
-        vodHighlightBots.has(VOD_HIGHLIGHT_API.normalizeBotName(message.nickname))) return null;
-    return { role, variant };
-  }
-
-  chrome.storage.local.get(VOD_HIGHLIGHT_KEYS)
-    .then((values) => applyVodHighlightSettings(values))
-    .catch(() => {});
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== "local") return;
-    const values = {};
-    VOD_HIGHLIGHT_KEYS.forEach((key) => {
-      if (changes[key]) values[key] = changes[key].newValue;
-    });
-    if (Object.keys(values).length) applyVodHighlightSettings(values);
-  });
-
-  const vodBadgeChatResize = $("mvVodBadgeChatResize");
-  vodBadgeChatResize?.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    vodBadgeChatResizeStart = {
-      y: event.clientY,
-      height: vodBadgeChatHeight,
-      top: Number.parseFloat(vodBadgeChatPopover.style.top) || 8,
-      pointerId: event.pointerId,
-    };
-    vodBadgeChatResize.setPointerCapture(event.pointerId);
-    event.preventDefault();
-  });
-  vodBadgeChatResize?.addEventListener("pointermove", (event) => {
-    if (!vodBadgeChatResizeStart || vodBadgeChatResizeStart.pointerId !== event.pointerId) return;
-    const maxHeight = Math.max(120, Math.min(720, window.innerHeight - vodBadgeChatResizeStart.top - 8));
-    vodBadgeChatHeight = Math.max(120, Math.min(maxHeight,
-      vodBadgeChatResizeStart.height + event.clientY - vodBadgeChatResizeStart.y));
-    vodBadgeChatPopover.style.height = `${vodBadgeChatHeight}px`;
-    vodBadgeChatResize.setAttribute("aria-valuenow", String(Math.round(vodBadgeChatHeight)));
-  });
-  const stopVodBadgeChatResize = (event) => {
-    if (vodBadgeChatResizeStart?.pointerId === event.pointerId) vodBadgeChatResizeStart = null;
-  };
-  vodBadgeChatResize?.addEventListener("pointerup", stopVodBadgeChatResize);
-  vodBadgeChatResize?.addEventListener("pointercancel", stopVodBadgeChatResize);
-  vodBadgeChatResize?.addEventListener("lostpointercapture", stopVodBadgeChatResize);
-  vodBadgeChatResize?.addEventListener("keydown", (event) => {
-    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
-    event.preventDefault();
-    const maxHeight = Math.max(120, Math.min(720, window.innerHeight - 16));
-    vodBadgeChatHeight = Math.max(120, Math.min(maxHeight,
-      vodBadgeChatHeight + (event.key === "ArrowUp" ? 24 : -24)));
-    positionVodBadgeChatPopover();
-  });
-
-  vodBadgeChatTrigger?.addEventListener("click", () => {
-    vodBadgeChatToast?.hide();
-    if (vodBadgeChatDock?.isDocked()) {
-      vodBadgeChatDock.toggleExpanded();
-      return;
-    }
-    if (vodBadgeChatSettings.keepPopupOpen && vodBadgeChatOpen) return;
-    openVodBadgeChatPopover(!vodBadgeChatOpen);
-  });
-  $("mvVodBadgeChatClose")?.addEventListener("click", () => {
-    if (vodBadgeChatDock?.isDocked()) vodBadgeChatDock.undock();
-    else closeVodBadgeChatPopover();
-  });
-  document.addEventListener("pointerdown", (event) => {
-    if (vodBadgeChatOpen && !vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatAnchor?.contains(event.target))
-      closeVodBadgeChatPopover();
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && vodBadgeChatOpen && !vodBadgeChatSettings.keepPopupOpen)
-      closeVodBadgeChatPopover();
-  });
-  const vodChatTimeModeButton = $("mvVodChatTimeMode");
-  vodChatTimeModeButton?.addEventListener("click", () => {
-    vodChatTimeMode = vodChatTimeMode === "playback" ? "broadcast" : "playback";
-    renderVodChat();
-  });
-  const vodChatScaleDownButton = $("mvVodChatScaleDown");
-  const vodChatScaleUpButton = $("mvVodChatScaleUp");
-  const vodChatScaleValue = $("mvVodChatScaleValue");
-  const VOD_CHAT_SCALE_STEPS = Object.freeze([100, 125, 150, 175]);
-  function reflectVodChatScale() {
-    const feed = $("mvVodChatFeed");
-    feed?.style.setProperty("--mv-vod-chat-scale", String(vodChatScalePercent / 100));
-    if (vodChatScaleValue) vodChatScaleValue.textContent = `${vodChatScalePercent}%`;
-    if (vodChatScaleDownButton) vodChatScaleDownButton.disabled = vodChatScalePercent <= 100;
-    if (vodChatScaleUpButton) vodChatScaleUpButton.disabled = vodChatScalePercent >= 175;
-  }
-  function stepVodChatScale(direction) {
-    const currentIndex = VOD_CHAT_SCALE_STEPS.indexOf(vodChatScalePercent);
-    const nextIndex = Math.max(0, Math.min(VOD_CHAT_SCALE_STEPS.length - 1, currentIndex + direction));
-    vodChatScalePercent = VOD_CHAT_SCALE_STEPS[nextIndex];
-    reflectVodChatScale();
-  }
-  vodChatScaleDownButton?.addEventListener("click", () => {
-    stepVodChatScale(-1);
-  });
-  vodChatScaleUpButton?.addEventListener("click", () => {
-    stepVodChatScale(1);
-  });
-  reflectVodChatScale();
-
-  const VOD_CHAT_DISPLAY_SETTINGS = ["cheeseFeatureHidden", "cheeseChatTimeFormat",
-    "cheeseChatTnickPosition", "cheeseChatOsIconPosition"];
-  function applyVodChatDisplaySettings(values = {}) {
-    if (Object.hasOwn(values, "cheeseFeatureHidden")) {
-      vodChatShowTime = values.cheeseFeatureHidden?.chatShowTime === true;
-      vodTnickMarkOn = values.cheeseFeatureHidden?.chatTransparentNickMark === true;
-    }
-    if (Object.hasOwn(values, "cheeseChatTnickPosition")) {
-      vodTnickPosition = globalThis.CheeseTransparentNick.POSITIONS.includes(values.cheeseChatTnickPosition)
-        ? values.cheeseChatTnickPosition
-        : "message";
-    }
-    if (Object.hasOwn(values, "cheeseChatOsIconPosition")) {
-      vodChatOsIconPosition = values.cheeseChatOsIconPosition === "before" ? "before" : "after";
-    }
-    if (Object.hasOwn(values, "cheeseChatTimeFormat")) {
-      vodChatTimeFormat = values.cheeseChatTimeFormat === "12h-en" ||
-        values.cheeseChatTimeFormat === "12h-ko" ? values.cheeseChatTimeFormat : "24h";
-    }
-    renderVodChat();
-  }
-  chrome.storage.local.get(VOD_CHAT_DISPLAY_SETTINGS)
-    .then(applyVodChatDisplaySettings)
-    .catch(() => {});
-  chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName !== "local") return;
-    const values = {};
-    for (const key of VOD_CHAT_DISPLAY_SETTINGS) {
-      if (changes[key]) values[key] = changes[key].newValue;
-    }
-    if (Object.keys(values).length) applyVodChatDisplaySettings(values);
-  });
-
   // 채팅 분리는 치지직 채팅창(독립 창)으로만 연다. ⚠ 예전의 '치즈 플래터 팝업'(확장 페이지)은
   //   치지직이 다른 출처의 iframe 표시를 막아 치지직 채팅을 띄울 수 없게 되어 없앴다.
   //   다시보기 채팅은 이 화면이 그리는 것이라 분리하지 않는다.
@@ -1200,9 +501,34 @@
       '<button type="button" class="mv-cell-retry" id="mvChatRetry">다시 연결</button>';
   }
 
-  function postVodChatControl(channelId, enabled, generation = chatGeneration) {
+  // ── 다시보기 채팅(채팅 1 과 채팅 2~4 칸 공용) ─────────────────────────────────────
+  // 다시보기 채팅은 치지직 채팅창이 아니라 이 화면이 그린다(치지직에는 다시보기 채팅만 띄우는 화면이 없다).
+  // 칸마다 createVodChatPane 으로 따로 만든다(목록·배지 모아보기·로컬 채팅 입력·글자 크기·시각 전환).
+  // 재생 위치는 영상 칸 프레임이 보내 준다(FRAME_VOD_CHAT_PLAYBACK). 여러 칸이 같은 다시보기를 보거나 서로 다른
+  // 다시보기를 봐도 되게, 영상 칸마다 '보내 달라'를 한 번만 걸고(syncVodFeed) 받은 위치를 그 다시보기를 보는
+  // 칸 모두에 나눠 준다. 세대 번호는 칸과 무관하게 늘기만 한다(프레임은 지난 세대 지시를 버린다).
+  const vodPanes = new Set();
+  let vodFeedGeneration = 0;
+  const vodFeedSent = new Map(); // 영상 칸 channelId → 보내 달라고 건 세대 번호
+  let vodChatEmojiMap = Object.create(null);
+  let vodChatEmojiMapPromise = null;
+  let vodChatEmojiRevision = 0;
+  let vodNicknameColorsPromise = null;
+  // 설정 - 채팅 '채팅 전송 버튼 숨김'을 로컬 채팅 입력 도구 줄에도 적용한다.
+  globalThis.CheeseReplayLocalChat.watchHideToolsSetting((hide) => {
+    document.documentElement.classList.toggle("mv-hide-chat-send-button", hide);
+  });
+  // 나의 로컬 채팅 줄 강조의 테두리선·배경색 숨김.
+  globalThis.CheeseReplayLocalChat.watchStyleClasses();
+
+  function renderAllVodPanes() {
+    for (const pane of vodPanes) pane.render();
+  }
+
+  function postVodFeed(channelId, enabled) {
     const frame = cells.get(channelId)?.querySelector("iframe");
-    if (!frame?.contentWindow || !isVideoChatSource(channelId)) return false;
+    if (!frame?.contentWindow || !/^video:\d+$/.test(String(channelId || ""))) return 0;
+    const generation = ++vodFeedGeneration;
     try {
       frame.contentWindow.postMessage({
         source: MULTIVIEW_MESSAGE, ...FRAME_TOKEN_FIELD,
@@ -1211,28 +537,32 @@
         enabled,
         chatGeneration: generation,
       }, CHZZK_ORIGIN);
-      return true;
+      return generation;
     } catch {
-      return false;
+      return 0;
     }
   }
 
-  function stopVodChat() {
-    vodLocalIdentityRequestId += 1;
-    if (vodChatSourceId) {
-      postVodChatControl(vodChatSourceId, false);
+  // 이 영상 칸의 재생 위치를 받을 칸이 있으면 보내 달라고, 없으면 그만 보내라고 한다.
+  // force: 프레임이 새로 준비됐거나 다시 시도할 때(이미 건 것도 새 세대로 다시 건다).
+  function syncVodFeed(channelId, { force = false } = {}) {
+    if (!channelId) return;
+    const wanted = [...vodPanes].some((pane) => pane.sourceId() === channelId);
+    if (wanted && currentStatus(channelId) === "ready") {
+      if (!force && vodFeedSent.has(channelId)) return;
+      const generation = postVodFeed(channelId, true);
+      if (generation) vodFeedSent.set(channelId, generation);
+      else vodFeedSent.delete(channelId);
+    } else if (!wanted && vodFeedSent.has(channelId)) {
+      vodFeedSent.delete(channelId);
+      postVodFeed(channelId, false);
     }
-    vodChatSourceId = "";
-    vodChatRenderSignature = "";
-    vodChatScrollInitialized = false;
-    pendingVodLocalRevealId = "";
-    vodChatSession.stop();
-    vodLocalChatSession.setVideo("");
-    globalThis.CheeseReplayLocalChat.applyAvatar(
-      vodLocalChatAvatar, vodLocalChatSession.getIdentity(),
-    );
-    $("mvVodChatFeed").hidden = true;
-    $("mvChatFrame").hidden = false;
+  }
+
+  // 영상 칸이 보낸 재생 위치 → 그 다시보기를 보는 칸 모두에.
+  function routeVodPlayback(channelId, data) {
+    if (data.chatGeneration !== vodFeedSent.get(channelId)) return;
+    for (const pane of vodPanes) pane.updatePlayback(channelId, data);
   }
 
   function loadVodNicknameColorCodes() {
@@ -1240,31 +570,12 @@
     const url = `${globalThis.CheeseMultiviewSources.API}/service/v2/nickname/color/codes`;
     vodNicknameColorsPromise = globalThis.CheeseMultiviewSources.getJson(url)
       .then((content) => {
-        if (globalThis.CheeseMultiviewVodChat.setNicknameColorCodes(content)) {
-          vodChatRenderSignature = "";
-          renderVodChat();
-        }
+        if (globalThis.CheeseMultiviewVodChat.setNicknameColorCodes(content)) renderAllVodPanes();
       })
       .catch(() => {
         vodNicknameColorsPromise = null;
       });
     return vodNicknameColorsPromise;
-  }
-
-  function formatVodChatTime(seconds) {
-    const value = Math.max(0, Math.floor(Number(seconds) || 0));
-    const hours = Math.floor(value / 3600);
-    const minutes = Math.floor((value % 3600) / 60);
-    const remainder = value % 60;
-    return hours
-      ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
-      : `${minutes}:${String(remainder).padStart(2, "0")}`;
-  }
-
-  function formatVodBroadcastTime(timestamp, includeDate = false) {
-    return globalThis.CheeseMultiviewVodChat.formatBroadcastTime(
-      timestamp, vodChatTimeFormat, includeDate,
-    );
   }
 
   function loadVodChatEmojiMap() {
@@ -1300,387 +611,1105 @@
     return vodChatEmojiMapPromise;
   }
 
-  function renderVodChatText(message) {
-    const raw = String(message.text || "");
-    const supplied = message.emojis && typeof message.emojis === "object"
-      ? message.emojis
-      : {};
-    const pattern = /\{:([^:}]+):\}/g;
-    let output = "";
-    let last = 0;
-    let match;
-    while ((match = pattern.exec(raw)) !== null) {
-      output += esc(raw.slice(last, match.index));
-      const emojiId = String(match[1] || "").trim();
-      const rawUrl = supplied[emojiId] || supplied[`:${emojiId}:`] || vodChatEmojiMap[emojiId];
-      const url = String(rawUrl || "");
-      if (/^https:\/\/(?:[a-z0-9-]+\.)*(?:pstatic\.net|naver\.com|navercdn\.com)\//i.test(url)) {
-        output += `<img class="mv-vod-chat-emoji" src="${esc(url)}" alt="${esc(emojiId)}" width="22" height="22" loading="lazy" decoding="async" draggable="false">`;
-      } else {
-        output += esc(emojiId);
-      }
-      last = pattern.lastIndex;
-    }
-    return output + esc(raw.slice(last));
-  }
+  // 채팅 2~4 칸이 다시보기를 고르면 이 틀을 복제해 쓴다(채팅 1 의 요소는 만든 뒤 바뀌므로 처음 모양을 떠 둔다).
+  const VOD_FEED_TEMPLATE = $("mvVodChatFeed")?.cloneNode(true) || null;
 
-  function renderVodChatSpecialCard(message, identity) {
-    const info = message.donation;
-    if (!info) return "";
-    const cheeseIcon = '<span class="mv-vod-chat-cheese-icon" aria-hidden="true"></span>';
-    const header = (suffix = "") =>
-      `<div class="mv-vod-chat-special-head">${identity}${suffix ? `<strong>${esc(suffix)}</strong>` : ""}</div>`;
-    if (info.kind === "subscription") {
-      const period = info.month ? `<strong>${fmtCount(info.month)}개월</strong> 동안` : "";
-      const tierClass = info.tier === 1 || info.tier === 2 ? ` is-tier-${info.tier}` : "";
-      return `<div class="mv-vod-chat-card is-subscription${tierClass}">${header("님이")}` +
-        `<div class="mv-vod-chat-special-copy">${period} 구독 중이에요 🎉</div>` +
-        (message.text ? `<div class="mv-vod-chat-special-detail">${renderVodChatText(message)}</div>` : "") +
-        `</div>`;
-    }
-    if (info.kind === "gift") {
-      const tierName = esc(info.tierName || "구독권");
-      const tierClass = info.tier === 1 || info.tier === 2 ? ` is-tier-${info.tier}` : "";
-      if (info.receiverNickname) {
-        return `<div class="mv-vod-chat-card is-gift is-personal-gift${tierClass}">${header("님이")}` +
-          `<div class="mv-vod-chat-special-copy"><strong>${esc(info.receiverNickname)}</strong>님에게 ` +
-          `<strong>${tierName} 구독권</strong>을 선물했습니다.</div>` +
-          `</div>`;
-      }
-      const quantity = Math.max(1, Number(info.quantity) || 1);
-      return `<div class="mv-vod-chat-card is-gift is-channel-gift${tierClass}">${header("님이")}` +
-        `<div class="mv-vod-chat-special-copy"><strong>${tierName} 구독권 ${fmtCount(quantity)}개</strong>를 채널에 선물하였습니다.</div>` +
-        `</div>`;
-    }
-    if (info.kind === "mission") {
-      const isParticipation = [info.missionDonationType, info.donationType]
-        .some((type) => /(?:^|_)PARTICIPATION$/i.test(type));
-      const title = info.missionTitle || message.text;
-      const renderedTitle = info.missionTitle ? esc(title) : renderVodChatText(message);
-      const amount = info.amount > 0
-        ? `<span class="mv-vod-chat-mission-amount">${cheeseIcon}<strong>${fmtCount(info.amount)}</strong></span>`
-        : "";
-      if (isParticipation) {
-        return `<div class="mv-vod-chat-card is-mission is-participation">` +
-          `${header("님이")}` +
-          (title ? `<div class="mv-vod-chat-mission-prize-title"><strong>${renderedTitle}</strong> 미션에</div>` : "") +
-          (amount ? `<div class="mv-vod-chat-mission-prize-amount">${amount}<span>추가했습니다.</span></div>` : "") +
-          `</div>`;
-      }
-      const targetIcon = '<svg class="mv-vod-chat-mission-target" width="12" height="13" viewBox="0 0 12 13" fill="none" aria-hidden="true"><path d="M10.5492 6.72944C10.5492 9.24234 8.51211 11.2794 5.99922 11.2794C3.48632 11.2794 1.44922 9.24234 1.44922 6.72944C1.44922 4.21655 3.48632 2.17944 5.99922 2.17944" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8.59941 6.72939C8.59941 8.16534 7.43535 9.32939 5.99941 9.32939C4.56347 9.32939 3.39941 8.16534 3.39941 6.72939C3.39941 5.29345 4.56347 4.12939 5.99941 4.12939" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path fill-rule="evenodd" clip-rule="evenodd" d="M8.13992 3.61327L7.82386 2.66515C7.8005 2.59507 7.81874 2.51782 7.87097 2.46559L9.18141 1.15523C9.29503 1.04161 9.48961 1.10647 9.51233 1.26554L9.71507 2.68476C9.72732 2.77056 9.79474 2.83797 9.88054 2.85022L11.2996 3.05285C11.4587 3.07556 11.5236 3.27014 11.41 3.38377L10.0995 4.69426C10.0473 4.74648 9.97006 4.76472 9.9 4.74138L8.77057 4.36504L6.51403 6.74034C6.3286 6.93554 6.02003 6.94345 5.82483 6.75801C5.62963 6.57257 5.62172 6.264 5.80716 6.06881L8.13992 3.61327Z" fill="currentColor"/></svg>';
-      const timer = info.missionTimeSeconds > 0
-        ? `<span class="mv-vod-chat-mission-timer"><svg width="16" height="16" viewBox="0 0 13 14" fill="none" aria-hidden="true"><path fill="currentColor" d="M10.479 10.338a5.174 5.174 0 1 0-7.899 0l-1.096 1.096a.438.438 0 0 0 .618.619L3.2 10.956a5.14 5.14 0 0 0 6.661 0l1.097 1.097a.415.415 0 0 0 .31.128.43.43 0 0 0 .308-.128.437.437 0 0 0 0-.619l-1.096-1.096ZM8.29 8.774a.583.583 0 0 1-.822 0L5.946 7.252V4.3a.583.583 0 1 1 1.167 0v2.468L8.28 7.934a.583.583 0 0 1 .011.84ZM11.6 3.058a.46.46 0 0 1-.31-.129L9.943 1.576a.432.432 0 0 1 0-.618.437.437 0 0 1 .618 0l1.377 1.33a.438.438 0 0 1 0 .618.461.461 0 0 1-.338.152Zm-10.162 0a.437.437 0 0 1-.31-.747L2.482.958a.437.437 0 1 1 .619.618L1.746 2.929a.438.438 0 0 1-.309.129Z"/></svg><span>${String(Math.floor(info.missionTimeSeconds / 3600)).padStart(2, "0")}:${String(Math.floor(info.missionTimeSeconds / 60) % 60).padStart(2, "0")}:${String(info.missionTimeSeconds % 60).padStart(2, "0")}</span></span>`
-        : "";
-      return `<div class="mv-vod-chat-card is-mission">` +
-        `<div class="mv-vod-chat-special-head"><span class="mv-vod-chat-mission-label">${targetIcon}미션</span>${identity}</div>` +
-        (title ? `<div class="mv-vod-chat-mission-title">${renderedTitle}</div>` : "") +
-        `<div class="mv-vod-chat-mission-footer">${amount}` +
-        timer +
-        `</div></div>`;
-    }
-    const tone = info.tone || "neutral";
-    const amount = info.amount > 0
-      ? `<div class="mv-vod-chat-special-amount">${cheeseIcon} ${fmtCount(info.amount)}</div>`
-      : "";
-    const content = renderVodChatText(message);
-    const videoLabel = info.kind === "video" && content
-      ? '<strong class="mv-vod-chat-video-label">[영상 후원]</strong>'
-      : "";
-    const specialHeader = info.kind === "video"
-      ? `<div class="mv-vod-chat-special-head">${identity}${videoLabel}</div>`
-      : header();
-    const party = info.kind === "party" && content && info.partyName
-      ? ` · ${esc(info.partyName)}`
-      : "";
-    return `<div class="mv-vod-chat-card is-${info.kind} is-tone-${tone}">${specialHeader}` +
-      `<div class="mv-vod-chat-special-copy">${content}${party}</div>${amount}</div>`;
-  }
-
-  // 투명 닉네임 표시를 넣을 자리. 이 채팅에는 기기 아이콘이 없어 기기 앞은 기기가 있었을 자리의 다음 항목이다.
-  function vodTransparentMark(message, hasTime) {
-    if (!vodTnickMarkOn || !message.transparentUser) return {};
-    const room = state.chatChannelId;
-    if (!room) return {};
-    const html = globalThis.CheeseTransparentNick.markHtml(
-      globalThis.CheeseTransparentNick.comboFor(room, message.transparentUser),
+  function createVodChatPane({ feed, statusBox, suffix = "" }) {
+    const q = (id) => feed.querySelector(`#${CSS.escape(id + suffix)}`);
+    let disposed = false;
+    let vodChatSourceId = "";
+    let vodTnickMarkOn = false;
+    let vodTnickPosition = "message";
+    let vodChatOsIconPosition = "after";
+    let vodChatRenderSignature = "";
+    let vodChatScrollInitialized = false;
+    let pendingVodLocalRevealId = "";
+    let vodChatTimeMode = "broadcast";
+    let vodChatShowTime = false;
+    let vodChatTimeFormat = "24h";
+    let vodChatScalePercent = 100;
+    let vodLocalIdentityRequestId = 0;
+    const BADGE_CHAT_ROLES = new Set(["streamer", "manager", "operator", "partner"]);
+    const BADGE_CHAT_ROLE_BADGES = Object.freeze({
+      streamer: ["방장", "https://ssl.pstatic.net/static/nng/glive/icon/streamer.png"],
+      manager: ["매니저", "https://ssl.pstatic.net/static/nng/glive/icon/manager.png"],
+      operator: ["치지직 운영자", "https://ssl.pstatic.net/static/nng/glive/icon/owner.png"],
+      partner: ["파트너", "https://ssl.pstatic.net/static/nng/glive/image/icon_partner_mark.png"],
+    });
+    const BADGE_CHAT_ROLE_BADGE_URLS = new Set(
+      Object.values(BADGE_CHAT_ROLE_BADGES).map(([, url]) => url),
     );
-    let slot = vodTnickPosition;
-    if (slot === "device") slot = vodChatOsIconPosition === "before" ? "time" : "badge";
-    if (slot === "time" && !hasTime) slot = "badge";
-    return { [slot]: html };
-  }
-
-  function renderVodChatRow(message, timeMode, showTime = vodChatShowTime, options = {}) {
-    const broadcastAt = message.broadcastAt || (message.local
-      ? vodChatSession.broadcastTimeAt(message.at)
-      : 0);
-    const rowTime = showTime
-      ? timeMode === "broadcast" && broadcastAt
-        ? formatVodBroadcastTime(broadcastAt)
-        : formatVodChatTime(message.at)
-      : "";
-    const badges = Array.isArray(message.badges) ? message.badges : [];
-    const role = ["streamer", "manager", "operator", "partner"]
-      .find((candidate) => message.roles?.includes(candidate));
-    const roleClass = role ? ` is-badge-${role}` : "";
-    const popupClasses = `${options.hideBackground ? " is-message-bg-hidden" : ""}` +
-      `${options.hideBorder ? " is-message-border-hidden" : ""}`;
-    const renderBadges = (position) => {
-      const images = badges
-        .filter((badge) => badge.position === position && (!options.roleBadgesOnly ||
-          BADGE_CHAT_ROLE_BADGE_URLS.has(badge.url) || BADGE_CHAT_ROLE_BADGE_LABELS.has(badge.label)))
-        .map((badge) => `<img class="mv-vod-chat-profile-badge" src="${esc(badge.url)}" alt="${esc(position === "after" ? "" : badge.label)}" width="16" height="16" loading="lazy" decoding="async">`)
-        .join("");
-      return images ? `<span class="mv-vod-chat-profile-badge-group is-${position}">${images}</span>` : "";
+    const BADGE_CHAT_ROLE_BADGE_LABELS = new Set([
+      "방장", "매니저", "치지직 운영자", "파트너", "역할 배지",
+    ]);
+    const BADGE_CHAT_LIMIT = 150;
+    let vodBadgeChatOpen = false;
+    let vodBadgeChatResizeObserver = null;
+    let vodBadgeChatSignature = "reset";
+    let vodBadgeChatHeight = 320;
+    let vodBadgeChatResizeStart = null;
+    let vodBadgeChatLatestId = "";
+    let vodBadgeChatLastPlaybackTime = null;
+    let vodBadgeChatHasBaseline = false;
+    let vodBadgeChatPopupItems = [];
+    const vodBadgeChatSeenIds = new Set();
+    // 채팅 하이라이트 상태(아래 '채팅 하이라이트' 묶음이 채운다). 채팅을 그리는 함수가 쓰므로 먼저 둔다.
+    const VOD_HIGHLIGHT_API = globalThis.CheeseChatHighlight || null;
+    const VOD_HIGHLIGHT_KEYS = ["cheeseChatHighlight", "cheeseMultiviewChatHighlight", "cheeseVodRoleChatBots"];
+    const VOD_HIGHLIGHT_ROLE_ORDER = ["streamer", "manager", "operator"];
+    let vodHighlightConfig = VOD_HIGHLIGHT_API?.normalizeConfig(null) || null;
+    let vodHighlightOn = true;
+    let vodHighlightBots = new Set();
+    let vodHighlightRevision = 0;
+    const MULTIVIEW_BADGE_CHAT_SETTINGS = [
+      "cheeseMultiviewBadgeChatButton",
+      "cheeseMultiviewBadgeChatHideEmptyButton",
+      "cheeseMultiviewBadgeChatHidePopupBackground",
+      "cheeseMultiviewBadgeChatHidePopupBorder",
+      "cheeseMultiviewBadgeChatHidePopupTime",
+      "cheeseMultiviewBadgeChatRoleBadgesOnly",
+      "cheeseMultiviewBadgeChatKeepPopupOpen",
+      "cheeseMultiviewBadgeChatPillGlowEnabled",
+      "cheeseMultiviewBadgeChatCompactPill",
+      "cheeseMultiviewBadgeChatHidePillButton",
+      "cheeseMultiviewBadgeChatDisplayStyle",
+      "cheeseBadgeChatToast",
+      "cheeseBadgeChatToastStyle",
+      "cheeseBadgeChatHideEmptyText",
+      // 모아보기에서 뺄 사람(채팅봇·직접 고른 닉네임). multiviewBadgeChat.js 의 createSenderFilter 가 읽는다.
+      "cheeseBadgeChatExcludeBots",
+      "cheeseBadgeChatExcludedUsers",
+      "cheeseVodRoleChatBots",
+    ];
+    const vodBadgeChatSettings = {
+      hidePillButton: false,
+      hideEmptyButton: false,
+      hidePopupBackground: false,
+      hidePopupBorder: false,
+      hidePopupTime: false,
+      roleBadgesOnly: false,
+      keepPopupOpen: false,
+      pillGlowEnabled: true,
+      compactPill: false,
+      // 한줄보기(inline) | 블록보기(block). 배지 모아 챗의 보기 방식과 같다.
+      displayStyle: "inline",
+      toast: false, // 새 배지 채팅 토스트(모아보기가 닫혀 있을 때)
+      hideEmptyText: false, // '배지 채팅 없음' 문구 숨기기
     };
-    const time = rowTime ? `<time>${rowTime}</time>` : "";
-    const nicknameTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-    const nicknameStyleValue = message.transparentNick
-      ? "color:transparent;"
-      : message.donation
-      ? ""
-      : message.nicknameTitleColor
-        ? `color:${message.nicknameTitleColor};`
-        : globalThis.CheeseMultiviewVodChat.resolveNicknameStyle(
+    const vodChatSession = globalThis.CheeseMultiviewVodChat.createSession({
+      onChange: renderVodChat,
+    });
+    const vodLocalChatSession = globalThis.CheeseReplayLocalChat.createSession();
+    const vodLocalChatAvatar = q("mvVodChatComposeAvatar");
+    const vodLocalChatForm = q("mvVodChatCompose");
+    // 지난 채팅을 보고 있을 때 오른쪽 아래에 뜨는 '최신 채팅으로' 버튼.
+    const vodChatLatest = globalThis.CheeseReplayLocalChat.bindLatestButton({
+      list: q("mvVodChatList"),
+      button: q("mvVodChatLatest"),
+    });
+    // 설정의 '다시보기 채팅 입력'. 저장값을 읽기 전에는 숨겨 둔다(끈 사용자에게 깜빡임 방지).
+    // 끄면 입력창과 이미 입력한 로컬 채팅을 모두 감춘다(입력 내용은 남겨 다시 켜면 보인다).
+    let vodLocalChatEnabled = false;
+    if (vodLocalChatForm) vodLocalChatForm.hidden = true;
+    globalThis.CheeseReplayLocalChat.watchEnabledSetting((enabled) => {
+      vodLocalChatEnabled = enabled;
+      if (vodLocalChatForm) vodLocalChatForm.hidden = !enabled;
+      if (!enabled) pendingVodLocalRevealId = "";
+      renderVodChat();
+    });
+    globalThis.CheeseReplayLocalChat.bindComposer({
+      form: vodLocalChatForm,
+      input: q("mvVodChatComposeInput"),
+      button: q("mvVodChatComposeSend"),
+      onSend: (text) => {
+        if (!vodLocalChatEnabled) return;
+        const playback = vodChatSession.snapshot();
+        if (!playback.videoNo || playback.videoNo !== vodLocalChatSession.snapshot().videoNo) return;
+        const message = vodLocalChatSession.add(text, playback.currentTime);
+        if (message) {
+          pendingVodLocalRevealId = message.id;
+          renderVodChat();
+        }
+      },
+    });
+    const vodBadgeChatAnchor = q("mvVodBadgeChatAnchor");
+    const vodBadgeChatTrigger = q("mvVodBadgeChatTrigger");
+    const vodBadgeChatPopover = q("mvVodBadgeChatPopover");
+    const vodBadgeChatList = q("mvVodBadgeChatList");
+    const vodBadgeChatLabel = q("mvVodBadgeChatLabel");
+    const vodBadgeChatBadges = q("mvVodBadgeChatBadges");
+    const vodBadgeChatCount = q("mvVodBadgeChatCount");
+    // 알림 버튼 순환·강조와 팝업 펼침 애니메이션은 라이브 채팅 프레임과 같은 코드를 쓴다.
+    const vodBadgeChatPill = vodBadgeChatTrigger && globalThis.CheeseMultiviewBadgeChat
+      ? globalThis.CheeseMultiviewBadgeChat.createBadgePill({
+        trigger: vodBadgeChatTrigger,
+        badges: vodBadgeChatBadges,
+        label: vodBadgeChatLabel,
+        count: vodBadgeChatCount,
+        classPrefix: "mv-badge-chat",
+      })
+      : null;
+    // 패널로 붙어 있을 때 알림 버튼 말풍선(커스텀, 본 페이지 모아보기와 같다).
+    globalThis.CheeseMultiviewBadgeChat?.createHeadTooltip?.({
+      win: window, doc: document, head: vodBadgeChatTrigger?.parentElement, classPrefix: "mv-badge-chat",
+      attrOnly: true, showExpanded: true,
+    });
+    const vodBadgeChatMotion = vodBadgeChatPopover && globalThis.CheeseMultiviewBadgeChat
+      ? globalThis.CheeseMultiviewBadgeChat.createPopoverMotion(vodBadgeChatPopover)
+      : null;
+    const vodBadgeChatFontScaleControls = globalThis.CheeseMultiviewBadgeChat?.createFontScaleControls({
+      doc: document,
+      classPrefix: "mv-badge-chat",
+      onChange: (percent) => {
+        const scale = String(percent / 100);
+        vodBadgeChatPopover?.style.setProperty("--mv-badge-chat-font-scale", scale);
+        vodBadgeChatPopover?.style.setProperty("--mv-vod-chat-scale", scale);
+      },
+    });
+    const vodBadgeChatHeader = vodBadgeChatPopover?.querySelector(".mv-badge-chat-popover-head");
+    const vodBadgeChatCloseButton = q("mvVodBadgeChatClose");
+    if (vodBadgeChatHeader && vodBadgeChatFontScaleControls)
+      vodBadgeChatHeader.insertBefore(vodBadgeChatFontScaleControls.element, vodBadgeChatCloseButton);
+
+    // 채팅창 패널(위·아래)·새 채팅 토스트. 라이브 칸과 같은 코드(multiviewBadgeChat.js)를 쓴다.
+    // 채팅창이 낮으면(BADGE_DOCK_MIN_HOST_PX 미만) 패널·토스트 없이 팝업만 쓴다.
+    const BADGE_CHAT_API = globalThis.CheeseMultiviewBadgeChat || null;
+    const VOD_BADGE_DOCK_KEY = "cheeseMultiviewBadgeChatPanel";
+    const findVodBadgeChatLayout = () => {
+      const host = feed;
+      if (!host || host.hidden) return null;
+      const list = host.querySelector(".mv-vod-chat-list-wrap");
+      return list ? { host, list } : null;
+    };
+    if (BADGE_CHAT_API?.badgeDockCss && !document.getElementById("mv-badge-chat-dock-style")) {
+      const dockStyle = document.createElement("style");
+      dockStyle.id = "mv-badge-chat-dock-style";
+      // ⚠ 시청 화면은 치지직 /lives 위에 세워지고(multiviewHostBoot.js), 표시 없이 새로 붙는 style 은 치지직 것으로 보고
+      //   media="not all" 로 끈다. 표시가 없어 모아보기 팝업·패널 스타일이 통째로 꺼져 한줄·블록·위아래 버튼이 맨 단추로,
+      //   배지 그림이 원래 크기로 커졌다(searchDateRange.js 달력과 같은 문제).
+      dockStyle.setAttribute("data-cheese-multiview-own", "1");
+      dockStyle.textContent = BADGE_CHAT_API.badgeDockCss("mv-badge-chat") +
+        (BADGE_CHAT_API.badgeItemCss ? BADGE_CHAT_API.badgeItemCss("mv-badge-chat") : "");
+      document.head.append(dockStyle);
+    }
+    const vodBadgeChatDock = vodBadgeChatPopover && BADGE_CHAT_API?.createBadgeDock
+      ? BADGE_CHAT_API.createBadgeDock({
+        popover: vodBadgeChatPopover,
+        resizeHandle: q("mvVodBadgeChatResize"),
+        findLayout: findVodBadgeChatLayout,
+        classPrefix: "mv-badge-chat",
+        storageKey: VOD_BADGE_DOCK_KEY,
+        onStateChange: () => handleVodBadgeDockChange(),
+      })
+      : null;
+    const vodBadgeChatDockTools = vodBadgeChatDock
+      ? BADGE_CHAT_API.createBadgeDockTools({
+        doc: document,
+        classPrefix: "mv-badge-chat",
+        dock: vodBadgeChatDock,
+        onClose: () => leaveVodBadgePopoverMode(),
+      })
+      : null;
+    if (vodBadgeChatHeader && vodBadgeChatDockTools)
+      vodBadgeChatHeader.insertBefore(vodBadgeChatDockTools.element, vodBadgeChatCloseButton);
+    // 제목 대신 한줄·블록 보기(배지 모아 챗과 같다). 다시보기라 별도 창 버튼은 두지 않는다.
+    const vodBadgeChatViewMode = BADGE_CHAT_API?.createViewModeToggle
+      ? BADGE_CHAT_API.createViewModeToggle({
+        doc: document,
+        classPrefix: "mv-badge-chat",
+        value: vodBadgeChatSettings.displayStyle,
+        onChange: (mode) => {
+          chrome.storage.local.set({ cheeseMultiviewBadgeChatDisplayStyle: mode }).catch(() => {});
+          applyMultiviewBadgeChatSettings({ cheeseMultiviewBadgeChatDisplayStyle: mode });
+        },
+      })
+      : null;
+    if (vodBadgeChatHeader && vodBadgeChatViewMode)
+      vodBadgeChatHeader.insertBefore(vodBadgeChatViewMode.element, vodBadgeChatHeader.firstChild);
+    // 좁은 칸에서 머리줄이 넘칠 때만 보기 글자·글자 크기 값부터 차례로 줄인다.
+    BADGE_CHAT_API?.createHeadFitter?.({ win: window, head: vodBadgeChatHeader });
+    // 머리줄 아이콘 말풍선(브라우저 기본 title 대신).
+    BADGE_CHAT_API?.createHeadTooltip?.({ win: window, doc: document, head: vodBadgeChatHeader, classPrefix: "mv-badge-chat" });
+    // 목록 이동 버튼 '맨 위로'·'최신 채팅으로'(라이브·다시보기 모아보기와 같은 모양).
+    BADGE_CHAT_API?.createListJumpFabs?.({
+      win: window, doc: document, list: vodBadgeChatList, host: vodBadgeChatPopover, classPrefix: "mv-badge-chat",
+    });
+    const vodBadgeChatToast = BADGE_CHAT_API?.createBadgeToast
+      ? BADGE_CHAT_API.createBadgeToast({
+        doc: document,
+        classPrefix: "mv-badge-chat",
+        findAnchor: findVodBadgeChatLayout,
+        // 알림 버튼을 꺼 두었어도 연다(패널이면 펼치고, 팝업이면 채팅 머리줄 아래에 띄운다).
+        onOpen: () => openVodBadgeChatPopover(true, { fromToast: true }),
+      })
+      : null;
+    const vodBadgeChatSenderFilter = BADGE_CHAT_API?.createSenderFilter?.() || null;
+    // 모아볼 채팅: 방장·매니저·운영자·파트너 역할, 그리고 챌린저·공식 인증 마크(배지 모아 챗과 같다 — 다시보기 채팅
+    // 데이터의 roles 에는 파트너 마크만 들어 있다).
+    function isVodBadgeChatEntry(message) {
+      return (Array.isArray(message?.roles) && message.roles.some((role) => BADGE_CHAT_ROLES.has(role))) ||
+        message?.mark === "challenger" || message?.mark === "official";
+    }
+    const vodBadgeChatRoles = (message) => {
+      const roles = (message.roles || []).filter((role) => BADGE_CHAT_ROLES.has(role));
+      if (message.mark && !roles.includes("partner")) roles.push("partner");
+      return roles;
+    };
+    // 모아보기를 보고 있는가: 팝업이 열려 있거나 패널이 펼쳐져 있다.
+    const vodBadgeChatViewing = () => vodBadgeChatOpen || vodBadgeChatDock?.isExpanded() === true;
+
+    // 팝업(떠 있는 모양)을 끝내고 패널이 그 요소를 넘겨받는다.
+    function leaveVodBadgePopoverMode() {
+      vodBadgeChatOpen = false;
+      vodBadgeChatMotion?.dispose();
+      vodBadgeChatPopover?.classList.remove("is-opening", "is-closing", "is-above");
+      vodBadgeChatResizeObserver?.disconnect();
+      vodBadgeChatResizeObserver = null;
+      document.removeEventListener("scroll", positionVodBadgeChatPopover, true);
+      window.removeEventListener("resize", positionVodBadgeChatPopover);
+    }
+
+    function handleVodBadgeDockChange() {
+      if (!vodBadgeChatDock) return;
+      const docked = vodBadgeChatDock.isDocked();
+      if (docked && vodBadgeChatOpen) leaveVodBadgePopoverMode();
+      vodBadgeChatTrigger?.setAttribute("aria-expanded", String(docked ? vodBadgeChatDock.isExpanded() : vodBadgeChatOpen));
+      if (vodBadgeChatCloseButton) {
+        vodBadgeChatCloseButton.disabled = vodBadgeChatSettings.keepPopupOpen && !docked;
+        vodBadgeChatCloseButton.setAttribute("aria-label", docked ? "팝업으로 보기(패널 고정 풀기)" : "배지 채팅 팝오버 닫기");
+      }
+      if (docked && vodBadgeChatDock.isExpanded()) {
+        vodBadgeChatPill?.clearAttention();
+        vodBadgeChatToast?.hide();
+        const snapshot = vodChatSession.snapshot();
+        vodChatSession.visible(snapshot.currentTime, 120)
+          .filter((message) => isVodBadgeChatEntry(message))
+          .forEach((message) => vodBadgeChatSeenIds.add(message.id));
+        vodBadgeChatSignature = "reset";
+        renderVodChat();
+        if (vodBadgeChatList) vodBadgeChatList.scrollTop = vodBadgeChatList.scrollHeight;
+      } else {
+        vodBadgeChatSignature = "reset"; // 접거나 떼면 알림 버튼을 다시 그린다
+        renderVodChat();
+      }
+      vodBadgeChatDockTools?.sync();
+    }
+    chrome.storage.local.get(VOD_BADGE_DOCK_KEY)
+      .then((values) => vodBadgeChatDock?.load(values?.[VOD_BADGE_DOCK_KEY]))
+      .catch(() => {});
+
+    function closeVodBadgeChatPopover(force = false) {
+      if (!force && vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatSettings.hidePillButton) return;
+      const wasOpen = vodBadgeChatOpen;
+      vodBadgeChatOpen = false;
+      vodBadgeChatMotion?.close(force || !wasOpen);
+      vodBadgeChatTrigger?.setAttribute("aria-expanded", "false");
+      vodBadgeChatResizeObserver?.disconnect();
+      vodBadgeChatResizeObserver = null;
+      document.removeEventListener("scroll", positionVodBadgeChatPopover, true);
+      window.removeEventListener("resize", positionVodBadgeChatPopover);
+    }
+
+    function positionVodBadgeChatPopover() {
+      if (!vodBadgeChatOpen || !vodBadgeChatTrigger || !vodBadgeChatPopover) return;
+      // 알림 버튼을 꺼 두었으면(토스트로 연 경우) 채팅 머리줄 아래에 띄운다.
+      const triggerRect = vodBadgeChatTrigger.getBoundingClientRect();
+      const anchor = triggerRect.width
+        ? triggerRect
+        : vodBadgeChatAnchor?.parentElement?.getBoundingClientRect() || triggerRect;
+      const margin = 8;
+      const chatPanel = vodBadgeChatAnchor?.closest(".mv-chat, .mv-extra-chat");
+      const chatBounds = chatPanel?.getBoundingClientRect();
+      const width = Math.max(0, Math.min(
+        chatBounds?.width || 370,
+        window.innerWidth - margin * 2,
+      ));
+      vodBadgeChatPopover.style.width = `${width}px`;
+      const maxHeight = Math.max(120, Math.min(720, window.innerHeight - margin * 2));
+      vodBadgeChatHeight = Math.min(vodBadgeChatHeight, maxHeight);
+      vodBadgeChatPopover.style.height = `${vodBadgeChatHeight}px`;
+      // ⚠ 펼침 애니메이션(scaleY) 중에도 맞는 높이를 쓰도록 변형 없는 레이아웃 크기를 읽는다.
+      const panel = { height: vodBadgeChatPopover.offsetHeight };
+      const maxLeft = Math.max(margin, window.innerWidth - width - margin);
+      const left = Math.min(maxLeft, Math.max(margin, chatBounds?.left ?? anchor.left));
+      let top = anchor.bottom + 6;
+      const above = top + panel.height > window.innerHeight - margin;
+      if (above) top = anchor.top - panel.height - 6;
+      top = Math.min(
+        Math.max(margin, window.innerHeight - panel.height - margin),
+        Math.max(margin, top),
+      );
+      vodBadgeChatPopover.classList.toggle("is-above", above);
+      vodBadgeChatPopover.style.left = `${left}px`;
+      vodBadgeChatPopover.style.top = `${top}px`;
+      const resize = q("mvVodBadgeChatResize");
+      if (resize) resize.setAttribute("aria-valuenow", String(Math.round(vodBadgeChatHeight)));
+    }
+
+    function renderVodBadgeChat(visible) {
+      const entries = visible.filter((message) =>
+        isVodBadgeChatEntry(message) &&
+        !vodBadgeChatSenderFilter?.excludes(message),
+      ).slice(-BADGE_CHAT_LIMIT);
+      // 다시보기 채팅이 처음 보이거나 칸 크기가 바뀌면 패널 자리를 다시 맞춘다(할 일이 없으면 읽지 않는다).
+      vodBadgeChatDock?.check();
+      if (vodBadgeChatViewing()) {
+        entries.forEach((message) => vodBadgeChatSeenIds.add(message.id));
+        while (vodBadgeChatSeenIds.size > 2000)
+          vodBadgeChatSeenIds.delete(vodBadgeChatSeenIds.values().next().value);
+      }
+      const unreadEntries = entries.filter((message) => !vodBadgeChatSeenIds.has(message.id));
+      const actors = globalThis.CheeseMultiviewBadgeChat?.collectPillActors(
+        unreadEntries.map((message) => ({ ...message, roles: vodBadgeChatRoles(message), markVariant: message.mark || "" })),
+      ) || [];
+      vodBadgeChatPill?.render({
+        actors,
+        compact: vodBadgeChatSettings.compactPill,
+        glow: vodBadgeChatSettings.pillGlowEnabled,
+        // 패널로 붙어 있으면 펼침 '배지 채팅 N ▴' / 접힘 새 채팅 ▾(본 페이지 모아보기와 같다).
+        panel: vodBadgeChatDock?.isDocked() ? (vodBadgeChatDock.isExpanded() ? "open" : "closed") : "",
+        total: entries.length,
+      });
+      if (vodBadgeChatTrigger) {
+        vodBadgeChatTrigger.hidden = vodBadgeChatSettings.hidePillButton ||
+          (vodBadgeChatSettings.hideEmptyButton && !actors.length);
+      }
+      const playbackTime = vodChatSession.snapshot().currentTime;
+      const latestId = entries.at(-1)?.id || "";
+      const movedForward = vodBadgeChatLastPlaybackTime === null || playbackTime >= vodBadgeChatLastPlaybackTime;
+      const hasNewVisibleChat = vodBadgeChatHasBaseline && movedForward && latestId && latestId !== vodBadgeChatLatestId;
+      vodBadgeChatLatestId = latestId;
+      vodBadgeChatLastPlaybackTime = playbackTime;
+      vodBadgeChatHasBaseline = true;
+      const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      const signature = `${vodChatTimeMode}:${vodChatShowTime}:${vodChatTimeFormat}:` +
+        `${vodBadgeChatSettings.displayStyle}:${vodBadgeChatSettings.hideEmptyText}:` +
+        `${vodBadgeChatSettings.hidePopupBackground}:${vodBadgeChatSettings.hidePopupBorder}:` +
+        `${vodBadgeChatSettings.hidePopupTime}:${vodBadgeChatSettings.roleBadgesOnly}:` +
+        `${vodChatEmojiRevision}:${theme}:` +
+        entries.map((message) => message.id).join("\u001f");
+      if (hasNewVisibleChat && !vodBadgeChatViewing() && !vodBadgeChatSettings.keepPopupOpen) {
+        vodBadgeChatPill?.attention();
+        const newest = entries.at(-1);
+        if (vodBadgeChatSettings.toast && newest && vodBadgeChatDock?.available()) {
+          const role = ["streamer", "manager", "operator", "partner"].find((item) => newest.roles.includes(item)) ||
+            (newest.mark ? "partner" : "");
+          vodBadgeChatToast?.show({ nickname: newest.nickname, text: newest.text || newest.message || "", role,
+            markVariant: newest.mark || "" });
+        }
+      }
+      if (vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatSettings.hidePillButton && entries.length &&
+          !vodBadgeChatOpen && !vodBadgeChatDock?.isDocked()) {
+        openVodBadgeChatPopover(true);
+        return;
+      }
+      if (signature === vodBadgeChatSignature) return;
+      vodBadgeChatSignature = signature;
+      // 비어 있으면 목록 칸을 접어 '배지 채팅 없음'이 팝업 가운데에 오게 한다(설정에서 문구 숨김 가능).
+      const empty = q("mvVodBadgeChatEmpty");
+      if (empty) {
+        empty.hidden = entries.length > 0;
+        empty.textContent = vodBadgeChatSettings.hideEmptyText ? "" : "배지 채팅 없음";
+      }
+      if (vodBadgeChatList) vodBadgeChatList.hidden = entries.length === 0;
+      if (!vodBadgeChatList) return;
+      // 과거 → 최신(위 → 아래). 맨 아래 근처를 보던 중이면 새 채팅을 따라간다.
+      const nearBottom = vodBadgeChatList.scrollHeight - vodBadgeChatList.scrollTop -
+        vodBadgeChatList.clientHeight < 32;
+      vodBadgeChatPopupItems = entries.map((message) => ({
+        id: String(message.id),
+        nickname: String(message.nickname || "알 수 없음"),
+        roles: vodBadgeChatRoles(message),
+        html: renderVodBadgeItem(message),
+      }));
+      vodBadgeChatList.innerHTML = vodBadgeChatPopupItems
+        .map((item) => item.html)
+        .join("");
+      if (nearBottom) vodBadgeChatList.scrollTop = vodBadgeChatList.scrollHeight;
+    }
+
+    function openVodBadgeChatPopover(open, { fromToast = false } = {}) {
+      if (!open) {
+        closeVodBadgeChatPopover();
+        return;
+      }
+      if (vodBadgeChatSettings.hidePillButton && !fromToast) return;
+      if (vodBadgeChatDock?.isDocked()) {
+        vodBadgeChatDock.expand();
+        return;
+      }
+      vodBadgeChatToast?.hide();
+      vodBadgeChatPill?.clearAttention();
+      vodBadgeChatOpen = open;
+      vodBadgeChatMotion?.open();
+      vodBadgeChatTrigger?.setAttribute("aria-expanded", String(open));
+      if (open) {
+        const snapshot = vodChatSession.snapshot();
+        vodChatSession.visible(snapshot.currentTime, 120)
+          .filter((message) => isVodBadgeChatEntry(message))
+          .forEach((message) => vodBadgeChatSeenIds.add(message.id));
+        vodBadgeChatSignature = "reset";
+        positionVodBadgeChatPopover();
+        renderVodBadgeChat(vodChatSession.visible(snapshot.currentTime, 120));
+        // 새로 열 때는 가장 최근 채팅(맨 아래)에서 시작한다.
+        if (vodBadgeChatList) vodBadgeChatList.scrollTop = vodBadgeChatList.scrollHeight;
+        const chatPanel = vodBadgeChatAnchor?.closest(".mv-chat, .mv-extra-chat");
+        if (chatPanel && window.ResizeObserver) {
+          vodBadgeChatResizeObserver = new window.ResizeObserver(positionVodBadgeChatPopover);
+          vodBadgeChatResizeObserver.observe(chatPanel);
+        }
+        document.addEventListener("scroll", positionVodBadgeChatPopover, true);
+        window.addEventListener("resize", positionVodBadgeChatPopover);
+      }
+    }
+
+    function applyMultiviewBadgeChatSettings(values = {}) {
+      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePillButton"))
+        vodBadgeChatSettings.hidePillButton = values.cheeseMultiviewBadgeChatHidePillButton === true;
+      else if (Object.hasOwn(values, "cheeseMultiviewBadgeChatButton"))
+        vodBadgeChatSettings.hidePillButton = values.cheeseMultiviewBadgeChatButton === false;
+      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHideEmptyButton"))
+        vodBadgeChatSettings.hideEmptyButton = values.cheeseMultiviewBadgeChatHideEmptyButton === true;
+      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePopupBackground"))
+        vodBadgeChatSettings.hidePopupBackground = values.cheeseMultiviewBadgeChatHidePopupBackground === true;
+      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePopupBorder"))
+        vodBadgeChatSettings.hidePopupBorder = values.cheeseMultiviewBadgeChatHidePopupBorder === true;
+      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePopupTime"))
+        vodBadgeChatSettings.hidePopupTime = values.cheeseMultiviewBadgeChatHidePopupTime === true;
+      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatRoleBadgesOnly"))
+        vodBadgeChatSettings.roleBadgesOnly = values.cheeseMultiviewBadgeChatRoleBadgesOnly === true;
+      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatKeepPopupOpen"))
+        vodBadgeChatSettings.keepPopupOpen = values.cheeseMultiviewBadgeChatKeepPopupOpen === true;
+      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatPillGlowEnabled"))
+        vodBadgeChatSettings.pillGlowEnabled = values.cheeseMultiviewBadgeChatPillGlowEnabled !== false;
+      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatCompactPill"))
+        vodBadgeChatSettings.compactPill = values.cheeseMultiviewBadgeChatCompactPill === true;
+      if (Object.hasOwn(values, "cheeseMultiviewBadgeChatDisplayStyle"))
+        vodBadgeChatSettings.displayStyle =
+          values.cheeseMultiviewBadgeChatDisplayStyle === "block" ? "block" : "inline";
+      if (Object.hasOwn(values, "cheeseBadgeChatToast"))
+        vodBadgeChatSettings.toast = values.cheeseBadgeChatToast === true;
+      if (Object.hasOwn(values, "cheeseBadgeChatToastStyle"))
+        vodBadgeChatToast?.setStyle?.(values.cheeseBadgeChatToastStyle);
+      vodBadgeChatSenderFilter?.apply(values);
+      if (Object.hasOwn(values, "cheeseBadgeChatHideEmptyText"))
+        vodBadgeChatSettings.hideEmptyText = values.cheeseBadgeChatHideEmptyText === true;
+      vodBadgeChatList?.classList.toggle("is-block", vodBadgeChatSettings.displayStyle === "block");
+      vodBadgeChatList?.classList.toggle("is-inline", vodBadgeChatSettings.displayStyle !== "block");
+      vodBadgeChatViewMode?.set(vodBadgeChatSettings.displayStyle);
+      if (vodBadgeChatSettings.hidePillButton) vodBadgeChatSettings.keepPopupOpen = false;
+      const closeButton = q("mvVodBadgeChatClose");
+      if (closeButton) closeButton.disabled = vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatDock?.isDocked();
+      vodBadgeChatPopover?.classList.toggle("is-locked-open", vodBadgeChatSettings.keepPopupOpen);
+      if (vodBadgeChatSettings.hidePillButton) closeVodBadgeChatPopover(true);
+      vodBadgeChatSignature = "reset";
+      renderVodChat();
+    }
+
+    // 처음 읽는 동안 바뀐 키만 처음 값(옛 값)으로 덮지 않는다. ⚠ 예전에는 하나만 바뀌어도 처음 읽은
+    //   설정을 통째로 버려 나머지 설정이 기본값으로 남았다(본 페이지 모아보기와 같은 문제).
+    const vodBadgeChatChangedWhileLoading = new Set();
+    let vodBadgeChatSettingsRead = false;
+    chrome.storage.local.get(MULTIVIEW_BADGE_CHAT_SETTINGS)
+      .then((values) => {
+        vodBadgeChatSettingsRead = true;
+        const fresh = { ...(values || {}) };
+        vodBadgeChatChangedWhileLoading.forEach((key) => delete fresh[key]);
+        applyMultiviewBadgeChatSettings(fresh);
+      })
+      .catch(() => {});
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== "local") return;
+      const values = {};
+      MULTIVIEW_BADGE_CHAT_SETTINGS.forEach((key) => {
+        if (changes[key]) values[key] = changes[key].newValue;
+      });
+      if (Object.keys(values).length) {
+        if (!vodBadgeChatSettingsRead) Object.keys(values).forEach((key) => vodBadgeChatChangedWhileLoading.add(key));
+        applyMultiviewBadgeChatSettings(values);
+      }
+    });
+
+    // ── 채팅 하이라이트 ──────────────────────────────────────────────────────────
+    // 모양(상자·막대·점)·대상 역할·채팅봇 제외는 공용 채팅 하이라이트(cheeseChatHighlight)를,
+    // 켜고 끄기는 멀티뷰 스위치(cheeseMultiviewChatHighlight, 기본 켬)를 따른다. 멀티뷰 라이브
+    // 채팅 칸(content.js)과 같은 규칙이다. 모양은 채팅 목록 클래스, 역할은 줄의 data-cheese-hl.
+    function setVodHighlightBots(value) {
+      const names = Array.isArray(value)
+        ? value
+        : globalThis.CheeseChatRecapStore?.DEFAULT_VOD_ROLE_CHAT_BOTS || [];
+      vodHighlightBots = new Set(names.map((name) => VOD_HIGHLIGHT_API.normalizeBotName(name)).filter(Boolean));
+    }
+    if (VOD_HIGHLIGHT_API) setVodHighlightBots(undefined);
+
+    function applyVodHighlightSettings(values = {}) {
+      if (!VOD_HIGHLIGHT_API) return;
+      if (Object.hasOwn(values, "cheeseChatHighlight"))
+        vodHighlightConfig = VOD_HIGHLIGHT_API.normalizeConfig(values.cheeseChatHighlight);
+      if (Object.hasOwn(values, "cheeseMultiviewChatHighlight"))
+        vodHighlightOn = values.cheeseMultiviewChatHighlight !== false;
+      if (Object.hasOwn(values, "cheeseVodRoleChatBots")) setVodHighlightBots(values.cheeseVodRoleChatBots);
+      const list = q("mvVodChatList");
+      const config = vodHighlightConfig;
+      const on = vodHighlightOn;
+      list?.classList.toggle("is-hl-box", on && config.box);
+      list?.classList.toggle("is-hl-no-bg", on && config.box && !config.boxBackground);
+      list?.classList.toggle("is-hl-no-border", on && config.box && !config.boxBorder);
+      list?.classList.toggle("is-hl-bar", on && config.bar);
+      list?.classList.toggle("is-hl-dot", on && config.dot);
+      list?.classList.toggle("is-hl-dot-blink", on && config.dot && config.dotBlink);
+      vodHighlightRevision += 1;
+      renderVodChat();
+    }
+
+    // 채팅 하나의 하이라이트 종류(라이브 칸의 chatHighlight.js classifyRow 와 같은 순서). 없으면 null.
+    function vodHighlightFor(message) {
+      if (!VOD_HIGHLIGHT_API || !vodHighlightOn || message.donation || message.local) return null;
+      const roles = Array.isArray(message.roles) ? message.roles : [];
+      let role = VOD_HIGHLIGHT_ROLE_ORDER.find((candidate) => roles.includes(candidate)) || "";
+      let variant = "";
+      if (!role) {
+        variant = message.mark || (roles.includes("partner") ? "partner" : "");
+        role = variant ? "mark" : "";
+      }
+      if (!role || !vodHighlightConfig.roles[role]) return null;
+      // ⚠ 투명 닉네임은 이름이 없으니(자리 표시 이름) 봇 목록과 비교하지 않는다.
+      if (role === "manager" && !vodHighlightConfig.bots && !message.transparentNick &&
+          vodHighlightBots.has(VOD_HIGHLIGHT_API.normalizeBotName(message.nickname))) return null;
+      return { role, variant };
+    }
+
+    chrome.storage.local.get(VOD_HIGHLIGHT_KEYS)
+      .then((values) => applyVodHighlightSettings(values))
+      .catch(() => {});
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== "local") return;
+      const values = {};
+      VOD_HIGHLIGHT_KEYS.forEach((key) => {
+        if (changes[key]) values[key] = changes[key].newValue;
+      });
+      if (Object.keys(values).length) applyVodHighlightSettings(values);
+    });
+
+    const vodBadgeChatResize = q("mvVodBadgeChatResize");
+    vodBadgeChatResize?.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      vodBadgeChatResizeStart = {
+        y: event.clientY,
+        height: vodBadgeChatHeight,
+        top: Number.parseFloat(vodBadgeChatPopover.style.top) || 8,
+        pointerId: event.pointerId,
+      };
+      vodBadgeChatResize.setPointerCapture(event.pointerId);
+      event.preventDefault();
+    });
+    vodBadgeChatResize?.addEventListener("pointermove", (event) => {
+      if (!vodBadgeChatResizeStart || vodBadgeChatResizeStart.pointerId !== event.pointerId) return;
+      const maxHeight = Math.max(120, Math.min(720, window.innerHeight - vodBadgeChatResizeStart.top - 8));
+      vodBadgeChatHeight = Math.max(120, Math.min(maxHeight,
+        vodBadgeChatResizeStart.height + event.clientY - vodBadgeChatResizeStart.y));
+      vodBadgeChatPopover.style.height = `${vodBadgeChatHeight}px`;
+      vodBadgeChatResize.setAttribute("aria-valuenow", String(Math.round(vodBadgeChatHeight)));
+    });
+    const stopVodBadgeChatResize = (event) => {
+      if (vodBadgeChatResizeStart?.pointerId === event.pointerId) vodBadgeChatResizeStart = null;
+    };
+    vodBadgeChatResize?.addEventListener("pointerup", stopVodBadgeChatResize);
+    vodBadgeChatResize?.addEventListener("pointercancel", stopVodBadgeChatResize);
+    vodBadgeChatResize?.addEventListener("lostpointercapture", stopVodBadgeChatResize);
+    vodBadgeChatResize?.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+      event.preventDefault();
+      const maxHeight = Math.max(120, Math.min(720, window.innerHeight - 16));
+      vodBadgeChatHeight = Math.max(120, Math.min(maxHeight,
+        vodBadgeChatHeight + (event.key === "ArrowUp" ? 24 : -24)));
+      positionVodBadgeChatPopover();
+    });
+
+    vodBadgeChatTrigger?.addEventListener("click", () => {
+      vodBadgeChatToast?.hide();
+      if (vodBadgeChatDock?.isDocked()) {
+        vodBadgeChatDock.toggleExpanded();
+        return;
+      }
+      if (vodBadgeChatSettings.keepPopupOpen && vodBadgeChatOpen) return;
+      openVodBadgeChatPopover(!vodBadgeChatOpen);
+    });
+    q("mvVodBadgeChatClose")?.addEventListener("click", () => {
+      if (vodBadgeChatDock?.isDocked()) vodBadgeChatDock.undock();
+      else closeVodBadgeChatPopover();
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (vodBadgeChatOpen && !vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatAnchor?.contains(event.target))
+        closeVodBadgeChatPopover();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && vodBadgeChatOpen && !vodBadgeChatSettings.keepPopupOpen)
+        closeVodBadgeChatPopover();
+    });
+    const vodChatTimeModeButton = q("mvVodChatTimeMode");
+    vodChatTimeModeButton?.addEventListener("click", () => {
+      vodChatTimeMode = vodChatTimeMode === "playback" ? "broadcast" : "playback";
+      renderVodChat();
+    });
+    const vodChatScaleDownButton = q("mvVodChatScaleDown");
+    const vodChatScaleUpButton = q("mvVodChatScaleUp");
+    const vodChatScaleValue = q("mvVodChatScaleValue");
+    const VOD_CHAT_SCALE_STEPS = Object.freeze([100, 125, 150, 175]);
+    function reflectVodChatScale() {
+      feed.style.setProperty("--mv-vod-chat-scale", String(vodChatScalePercent / 100));
+      if (vodChatScaleValue) vodChatScaleValue.textContent = `${vodChatScalePercent}%`;
+      if (vodChatScaleDownButton) vodChatScaleDownButton.disabled = vodChatScalePercent <= 100;
+      if (vodChatScaleUpButton) vodChatScaleUpButton.disabled = vodChatScalePercent >= 175;
+    }
+    function stepVodChatScale(direction) {
+      const currentIndex = VOD_CHAT_SCALE_STEPS.indexOf(vodChatScalePercent);
+      const nextIndex = Math.max(0, Math.min(VOD_CHAT_SCALE_STEPS.length - 1, currentIndex + direction));
+      vodChatScalePercent = VOD_CHAT_SCALE_STEPS[nextIndex];
+      reflectVodChatScale();
+    }
+    vodChatScaleDownButton?.addEventListener("click", () => {
+      stepVodChatScale(-1);
+    });
+    vodChatScaleUpButton?.addEventListener("click", () => {
+      stepVodChatScale(1);
+    });
+    reflectVodChatScale();
+
+    const VOD_CHAT_DISPLAY_SETTINGS = ["cheeseFeatureHidden", "cheeseChatTimeFormat",
+      "cheeseChatTnickPosition", "cheeseChatOsIconPosition"];
+    function applyVodChatDisplaySettings(values = {}) {
+      if (Object.hasOwn(values, "cheeseFeatureHidden")) {
+        vodChatShowTime = values.cheeseFeatureHidden?.chatShowTime === true;
+        vodTnickMarkOn = values.cheeseFeatureHidden?.chatTransparentNickMark === true;
+      }
+      if (Object.hasOwn(values, "cheeseChatTnickPosition")) {
+        vodTnickPosition = globalThis.CheeseTransparentNick.POSITIONS.includes(values.cheeseChatTnickPosition)
+          ? values.cheeseChatTnickPosition
+          : "message";
+      }
+      if (Object.hasOwn(values, "cheeseChatOsIconPosition")) {
+        vodChatOsIconPosition = values.cheeseChatOsIconPosition === "before" ? "before" : "after";
+      }
+      if (Object.hasOwn(values, "cheeseChatTimeFormat")) {
+        vodChatTimeFormat = values.cheeseChatTimeFormat === "12h-en" ||
+          values.cheeseChatTimeFormat === "12h-ko" ? values.cheeseChatTimeFormat : "24h";
+      }
+      renderVodChat();
+    }
+    chrome.storage.local.get(VOD_CHAT_DISPLAY_SETTINGS)
+      .then(applyVodChatDisplaySettings)
+      .catch(() => {});
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+      if (areaName !== "local") return;
+      const values = {};
+      for (const key of VOD_CHAT_DISPLAY_SETTINGS) {
+        if (changes[key]) values[key] = changes[key].newValue;
+      }
+      if (Object.keys(values).length) applyVodChatDisplaySettings(values);
+    });
+
+    function stopVodChat() {
+      vodLocalIdentityRequestId += 1;
+      const previous = vodChatSourceId;
+      vodChatSourceId = "";
+      syncVodFeed(previous);
+      vodChatRenderSignature = "";
+      vodChatScrollInitialized = false;
+      pendingVodLocalRevealId = "";
+      vodChatSession.stop();
+      vodLocalChatSession.setVideo("");
+      globalThis.CheeseReplayLocalChat.applyAvatar(
+        vodLocalChatAvatar, vodLocalChatSession.getIdentity(),
+      );
+      feed.hidden = true;
+    }
+
+    function formatVodChatTime(seconds) {
+      const value = Math.max(0, Math.floor(Number(seconds) || 0));
+      const hours = Math.floor(value / 3600);
+      const minutes = Math.floor((value % 3600) / 60);
+      const remainder = value % 60;
+      return hours
+        ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
+        : `${minutes}:${String(remainder).padStart(2, "0")}`;
+    }
+
+    function formatVodBroadcastTime(timestamp, includeDate = false) {
+      return globalThis.CheeseMultiviewVodChat.formatBroadcastTime(
+        timestamp, vodChatTimeFormat, includeDate,
+      );
+    }
+
+    function renderVodChatText(message) {
+      const raw = String(message.text || "");
+      const supplied = message.emojis && typeof message.emojis === "object"
+        ? message.emojis
+        : {};
+      const pattern = /\{:([^:}]+):\}/g;
+      let output = "";
+      let last = 0;
+      let match;
+      while ((match = pattern.exec(raw)) !== null) {
+        output += esc(raw.slice(last, match.index));
+        const emojiId = String(match[1] || "").trim();
+        const rawUrl = supplied[emojiId] || supplied[`:${emojiId}:`] || vodChatEmojiMap[emojiId];
+        const url = String(rawUrl || "");
+        if (/^https:\/\/(?:[a-z0-9-]+\.)*(?:pstatic\.net|naver\.com|navercdn\.com)\//i.test(url)) {
+          output += `<img class="mv-vod-chat-emoji" src="${esc(url)}" alt="${esc(emojiId)}" width="22" height="22" loading="lazy" decoding="async" draggable="false">`;
+        } else {
+          output += esc(emojiId);
+        }
+        last = pattern.lastIndex;
+      }
+      return output + esc(raw.slice(last));
+    }
+
+    function renderVodChatSpecialCard(message, identity) {
+      const info = message.donation;
+      if (!info) return "";
+      const cheeseIcon = '<span class="mv-vod-chat-cheese-icon" aria-hidden="true"></span>';
+      const header = (suffix = "") =>
+        `<div class="mv-vod-chat-special-head">${identity}${suffix ? `<strong>${esc(suffix)}</strong>` : ""}</div>`;
+      if (info.kind === "subscription") {
+        const period = info.month ? `<strong>${fmtCount(info.month)}개월</strong> 동안` : "";
+        const tierClass = info.tier === 1 || info.tier === 2 ? ` is-tier-${info.tier}` : "";
+        return `<div class="mv-vod-chat-card is-subscription${tierClass}">${header("님이")}` +
+          `<div class="mv-vod-chat-special-copy">${period} 구독 중이에요 🎉</div>` +
+          (message.text ? `<div class="mv-vod-chat-special-detail">${renderVodChatText(message)}</div>` : "") +
+          `</div>`;
+      }
+      if (info.kind === "gift") {
+        const tierName = esc(info.tierName || "구독권");
+        const tierClass = info.tier === 1 || info.tier === 2 ? ` is-tier-${info.tier}` : "";
+        if (info.receiverNickname) {
+          return `<div class="mv-vod-chat-card is-gift is-personal-gift${tierClass}">${header("님이")}` +
+            `<div class="mv-vod-chat-special-copy"><strong>${esc(info.receiverNickname)}</strong>님에게 ` +
+            `<strong>${tierName} 구독권</strong>을 선물했습니다.</div>` +
+            `</div>`;
+        }
+        const quantity = Math.max(1, Number(info.quantity) || 1);
+        return `<div class="mv-vod-chat-card is-gift is-channel-gift${tierClass}">${header("님이")}` +
+          `<div class="mv-vod-chat-special-copy"><strong>${tierName} 구독권 ${fmtCount(quantity)}개</strong>를 채널에 선물하였습니다.</div>` +
+          `</div>`;
+      }
+      if (info.kind === "mission") {
+        const isParticipation = [info.missionDonationType, info.donationType]
+          .some((type) => /(?:^|_)PARTICIPATION$/i.test(type));
+        const title = info.missionTitle || message.text;
+        const renderedTitle = info.missionTitle ? esc(title) : renderVodChatText(message);
+        const amount = info.amount > 0
+          ? `<span class="mv-vod-chat-mission-amount">${cheeseIcon}<strong>${fmtCount(info.amount)}</strong></span>`
+          : "";
+        if (isParticipation) {
+          return `<div class="mv-vod-chat-card is-mission is-participation">` +
+            `${header("님이")}` +
+            (title ? `<div class="mv-vod-chat-mission-prize-title"><strong>${renderedTitle}</strong> 미션에</div>` : "") +
+            (amount ? `<div class="mv-vod-chat-mission-prize-amount">${amount}<span>추가했습니다.</span></div>` : "") +
+            `</div>`;
+        }
+        const targetIcon = '<svg class="mv-vod-chat-mission-target" width="12" height="13" viewBox="0 0 12 13" fill="none" aria-hidden="true"><path d="M10.5492 6.72944C10.5492 9.24234 8.51211 11.2794 5.99922 11.2794C3.48632 11.2794 1.44922 9.24234 1.44922 6.72944C1.44922 4.21655 3.48632 2.17944 5.99922 2.17944" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M8.59941 6.72939C8.59941 8.16534 7.43535 9.32939 5.99941 9.32939C4.56347 9.32939 3.39941 8.16534 3.39941 6.72939C3.39941 5.29345 4.56347 4.12939 5.99941 4.12939" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path fill-rule="evenodd" clip-rule="evenodd" d="M8.13992 3.61327L7.82386 2.66515C7.8005 2.59507 7.81874 2.51782 7.87097 2.46559L9.18141 1.15523C9.29503 1.04161 9.48961 1.10647 9.51233 1.26554L9.71507 2.68476C9.72732 2.77056 9.79474 2.83797 9.88054 2.85022L11.2996 3.05285C11.4587 3.07556 11.5236 3.27014 11.41 3.38377L10.0995 4.69426C10.0473 4.74648 9.97006 4.76472 9.9 4.74138L8.77057 4.36504L6.51403 6.74034C6.3286 6.93554 6.02003 6.94345 5.82483 6.75801C5.62963 6.57257 5.62172 6.264 5.80716 6.06881L8.13992 3.61327Z" fill="currentColor"/></svg>';
+        const timer = info.missionTimeSeconds > 0
+          ? `<span class="mv-vod-chat-mission-timer"><svg width="16" height="16" viewBox="0 0 13 14" fill="none" aria-hidden="true"><path fill="currentColor" d="M10.479 10.338a5.174 5.174 0 1 0-7.899 0l-1.096 1.096a.438.438 0 0 0 .618.619L3.2 10.956a5.14 5.14 0 0 0 6.661 0l1.097 1.097a.415.415 0 0 0 .31.128.43.43 0 0 0 .308-.128.437.437 0 0 0 0-.619l-1.096-1.096ZM8.29 8.774a.583.583 0 0 1-.822 0L5.946 7.252V4.3a.583.583 0 1 1 1.167 0v2.468L8.28 7.934a.583.583 0 0 1 .011.84ZM11.6 3.058a.46.46 0 0 1-.31-.129L9.943 1.576a.432.432 0 0 1 0-.618.437.437 0 0 1 .618 0l1.377 1.33a.438.438 0 0 1 0 .618.461.461 0 0 1-.338.152Zm-10.162 0a.437.437 0 0 1-.31-.747L2.482.958a.437.437 0 1 1 .619.618L1.746 2.929a.438.438 0 0 1-.309.129Z"/></svg><span>${String(Math.floor(info.missionTimeSeconds / 3600)).padStart(2, "0")}:${String(Math.floor(info.missionTimeSeconds / 60) % 60).padStart(2, "0")}:${String(info.missionTimeSeconds % 60).padStart(2, "0")}</span></span>`
+          : "";
+        return `<div class="mv-vod-chat-card is-mission">` +
+          `<div class="mv-vod-chat-special-head"><span class="mv-vod-chat-mission-label">${targetIcon}미션</span>${identity}</div>` +
+          (title ? `<div class="mv-vod-chat-mission-title">${renderedTitle}</div>` : "") +
+          `<div class="mv-vod-chat-mission-footer">${amount}` +
+          timer +
+          `</div></div>`;
+      }
+      const tone = info.tone || "neutral";
+      const amount = info.amount > 0
+        ? `<div class="mv-vod-chat-special-amount">${cheeseIcon} ${fmtCount(info.amount)}</div>`
+        : "";
+      const content = renderVodChatText(message);
+      const videoLabel = info.kind === "video" && content
+        ? '<strong class="mv-vod-chat-video-label">[영상 후원]</strong>'
+        : "";
+      const specialHeader = info.kind === "video"
+        ? `<div class="mv-vod-chat-special-head">${identity}${videoLabel}</div>`
+        : header();
+      const party = info.kind === "party" && content && info.partyName
+        ? ` · ${esc(info.partyName)}`
+        : "";
+      return `<div class="mv-vod-chat-card is-${info.kind} is-tone-${tone}">${specialHeader}` +
+        `<div class="mv-vod-chat-special-copy">${content}${party}</div>${amount}</div>`;
+    }
+
+    // 투명 닉네임 표시를 넣을 자리. 이 채팅에는 기기 아이콘이 없어 기기 앞은 기기가 있었을 자리의 다음 항목이다.
+    function vodTransparentMark(message, hasTime) {
+      if (!vodTnickMarkOn || !message.transparentUser) return {};
+      const room = vodChatSourceId;
+      if (!room) return {};
+      const html = globalThis.CheeseTransparentNick.markHtml(
+        globalThis.CheeseTransparentNick.comboFor(room, message.transparentUser),
+      );
+      let slot = vodTnickPosition;
+      if (slot === "device") slot = vodChatOsIconPosition === "before" ? "time" : "badge";
+      if (slot === "time" && !hasTime) slot = "badge";
+      return { [slot]: html };
+    }
+
+    function renderVodChatRow(message, timeMode, showTime = vodChatShowTime, options = {}) {
+      const broadcastAt = message.broadcastAt || (message.local
+        ? vodChatSession.broadcastTimeAt(message.at)
+        : 0);
+      const rowTime = showTime
+        ? timeMode === "broadcast" && broadcastAt
+          ? formatVodBroadcastTime(broadcastAt)
+          : formatVodChatTime(message.at)
+        : "";
+      const badges = Array.isArray(message.badges) ? message.badges : [];
+      const role = ["streamer", "manager", "operator", "partner"]
+        .find((candidate) => message.roles?.includes(candidate));
+      const roleClass = role ? ` is-badge-${role}` : "";
+      const popupClasses = `${options.hideBackground ? " is-message-bg-hidden" : ""}` +
+        `${options.hideBorder ? " is-message-border-hidden" : ""}`;
+      const renderBadges = (position) => {
+        const images = badges
+          .filter((badge) => badge.position === position && (!options.roleBadgesOnly ||
+            BADGE_CHAT_ROLE_BADGE_URLS.has(badge.url) || BADGE_CHAT_ROLE_BADGE_LABELS.has(badge.label)))
+          .map((badge) => `<img class="mv-vod-chat-profile-badge" src="${esc(badge.url)}" alt="${esc(position === "after" ? "" : badge.label)}" width="16" height="16" loading="lazy" decoding="async">`)
+          .join("");
+        return images ? `<span class="mv-vod-chat-profile-badge-group is-${position}">${images}</span>` : "";
+      };
+      const time = rowTime ? `<time>${rowTime}</time>` : "";
+      const nicknameTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      const nicknameStyleValue = message.transparentNick
+        ? "color:transparent;"
+        : message.donation
+        ? ""
+        : message.nicknameTitleColor
+          ? `color:${message.nicknameTitleColor};`
+          : globalThis.CheeseMultiviewVodChat.resolveNicknameStyle(
+            message.nicknameFallbackColor || message.nicknameColorCode || message.nicknameColor,
+            nicknameTheme,
+          );
+      const nicknameStyle = nicknameStyleValue
+        ? ` style="${esc(nicknameStyleValue)}"`
+        : "";
+      const roleMessageColor = !message.donation &&
+        (message.roles?.includes("streamer") || message.roles?.includes("manager"))
+        ? message.nicknameMessageColor || globalThis.CheeseMultiviewVodChat.resolveNicknameColor(
           message.nicknameFallbackColor || message.nicknameColorCode || message.nicknameColor,
           nicknameTheme,
-        );
-    const nicknameStyle = nicknameStyleValue
-      ? ` style="${esc(nicknameStyleValue)}"`
-      : "";
-    const roleMessageColor = !message.donation &&
-      (message.roles?.includes("streamer") || message.roles?.includes("manager"))
-      ? message.nicknameMessageColor || globalThis.CheeseMultiviewVodChat.resolveNicknameColor(
-        message.nicknameFallbackColor || message.nicknameColorCode || message.nicknameColor,
-        nicknameTheme,
-      )
-      : "";
-    const badgeMarkup = { before: renderBadges("before"), after: renderBadges("after") };
-    const tnickSlot = !options.noTransparentMark && !message.donation
-      ? vodTransparentMark(message, Boolean(time))
-      : {};
-    const identity = `<span class="mv-vod-chat-identity">${badgeMarkup.before}${tnickSlot.nickname || ""}` +
-      `<strong${nicknameStyle}>${esc(message.nickname)}</strong>${badgeMarkup.after}</span>`;
-    if (message.donation) {
-      const tone = message.donation.tone ? ` is-tone-${message.donation.tone}` : "";
-      return `<article class="mv-vod-chat-row is-special${tone}${roleClass}${popupClasses}" data-chat-time="${message.at}">` +
-        renderVodChatSpecialCard(message, identity) + `</article>`;
-    }
-    const localClass = message.local ? " is-local" : "";
-    const hl = options.highlight ? vodHighlightFor(message) : null;
-    const hlAttrs = hl
-      ? ` data-cheese-hl="${hl.role}"${hl.variant ? ` data-cheese-hl-mark="${hl.variant}"` : ""}` +
-        `${hl.role === "mark" && !message.transparentNick ? " data-cheese-hl-nick" : ""}`
-      : "";
-    return `<article class="mv-vod-chat-row${roleClass}${localClass}${popupClasses}"${hlAttrs} data-chat-id="${esc(message.id)}" data-chat-time="${message.at}">` +
-      `<div class="mv-vod-chat-inline">${tnickSlot.time || ""}${time}${tnickSlot.badge || ""}${identity}${tnickSlot.message || ""}` +
-      (message.text ? `<span class="mv-vod-chat-message"${roleMessageColor
-        ? ` style="color:${esc(roleMessageColor)}"` : ""}>${renderVodChatText(message)}</span>` : "") +
-      `</div></article>`;
-  }
-
-  // 모아보기 팝업 카드: 배지 모아 챗과 같은 구조(item > head > head-main > [시간]·user / message, 블록보기는
-  // 시간이 오른쪽). 모양은 multiviewBadgeChat.js badgeItemCss("mv-badge-chat"). 이모티콘·닉네임 색·시간은
-  // 채팅창 줄(renderVodChatRow)과 같은 함수를 쓰고, 후원 등 특수 채팅은 채팅창 카드를 그대로 쓴다.
-  function renderVodBadgeItem(message) {
-    const options = vodBadgeChatSettings;
-    if (message.donation) {
-      return renderVodChatRow(message, vodChatTimeMode, !vodBadgeChatSettings.hidePopupTime, {
-        hideBackground: vodBadgeChatSettings.hidePopupBackground,
-        hideBorder: vodBadgeChatSettings.hidePopupBorder,
-        roleBadgesOnly: vodBadgeChatSettings.roleBadgesOnly,
-        noTransparentMark: true,
-      });
-    }
-    const p = "mv-badge-chat";
-    const role = ["streamer", "manager", "operator", "partner"]
-      .find((candidate) => message.roles?.includes(candidate)) || "partner";
-    const classes = [`${p}-item`, `${p}-item-highlight-${role}`];
-    // 인증 마크 종류별 색(챌린저 금색·공식 파랑).
-    if (role === "partner" && (message.mark === "challenger" || message.mark === "official"))
-      classes.push(`${p}-item-mark-${message.mark}`);
-    if (options.hidePopupBackground) classes.push("is-message-bg-hidden");
-    if (options.hidePopupBorder) classes.push("is-message-border-hidden");
-    const broadcastAt = message.broadcastAt || 0;
-    const rowTime = options.hidePopupTime
-      ? ""
-      : vodChatTimeMode === "broadcast" && broadcastAt
-        ? formatVodBroadcastTime(broadcastAt)
-        : formatVodChatTime(message.at);
-    const badges = Array.isArray(message.badges) ? message.badges : [];
-    const badgeList = (position) => {
-      const images = badges
-        .filter((badge) => badge.position === position && (!options.roleBadgesOnly ||
-          BADGE_CHAT_ROLE_BADGE_URLS.has(badge.url) || BADGE_CHAT_ROLE_BADGE_LABELS.has(badge.label)))
-        .map((badge) => `<span class="${p}-badge${position === "after" ? " is-mark" : ""}">` +
-          `<img src="${esc(badge.url)}" alt="${esc(position === "after" ? "" : badge.label)}" loading="lazy" decoding="async"></span>`)
-        .join("");
-      return images
-        ? `<span class="${p}-badge-list${position === "after" ? ` ${p}-mark-list` : ""}">${images}</span>`
+        )
         : "";
-    };
-    const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-    const nicknameStyleValue = message.transparentNick
-      ? "color:transparent;"
-      : message.nicknameTitleColor
-        ? `color:${message.nicknameTitleColor};`
-        : globalThis.CheeseMultiviewVodChat.resolveNicknameStyle(
+      const badgeMarkup = { before: renderBadges("before"), after: renderBadges("after") };
+      const tnickSlot = !options.noTransparentMark && !message.donation
+        ? vodTransparentMark(message, Boolean(time))
+        : {};
+      const identity = `<span class="mv-vod-chat-identity">${badgeMarkup.before}${tnickSlot.nickname || ""}` +
+        `<strong${nicknameStyle}>${esc(message.nickname)}</strong>${badgeMarkup.after}</span>`;
+      if (message.donation) {
+        const tone = message.donation.tone ? ` is-tone-${message.donation.tone}` : "";
+        return `<article class="mv-vod-chat-row is-special${tone}${roleClass}${popupClasses}" data-chat-time="${message.at}">` +
+          renderVodChatSpecialCard(message, identity) + `</article>`;
+      }
+      const localClass = message.local ? " is-local" : "";
+      const hl = options.highlight ? vodHighlightFor(message) : null;
+      const hlAttrs = hl
+        ? ` data-cheese-hl="${hl.role}"${hl.variant ? ` data-cheese-hl-mark="${hl.variant}"` : ""}` +
+          `${hl.role === "mark" && !message.transparentNick ? " data-cheese-hl-nick" : ""}`
+        : "";
+      return `<article class="mv-vod-chat-row${roleClass}${localClass}${popupClasses}"${hlAttrs} data-chat-id="${esc(message.id)}" data-chat-time="${message.at}">` +
+        `<div class="mv-vod-chat-inline">${tnickSlot.time || ""}${time}${tnickSlot.badge || ""}${identity}${tnickSlot.message || ""}` +
+        (message.text ? `<span class="mv-vod-chat-message"${roleMessageColor
+          ? ` style="color:${esc(roleMessageColor)}"` : ""}>${renderVodChatText(message)}</span>` : "") +
+        `</div></article>`;
+    }
+
+    // 모아보기 팝업 카드: 배지 모아 챗과 같은 구조(item > head > head-main > [시간]·user / message, 블록보기는
+    // 시간이 오른쪽). 모양은 multiviewBadgeChat.js badgeItemCss("mv-badge-chat"). 이모티콘·닉네임 색·시간은
+    // 채팅창 줄(renderVodChatRow)과 같은 함수를 쓰고, 후원 등 특수 채팅은 채팅창 카드를 그대로 쓴다.
+    function renderVodBadgeItem(message) {
+      const options = vodBadgeChatSettings;
+      if (message.donation) {
+        return renderVodChatRow(message, vodChatTimeMode, !vodBadgeChatSettings.hidePopupTime, {
+          hideBackground: vodBadgeChatSettings.hidePopupBackground,
+          hideBorder: vodBadgeChatSettings.hidePopupBorder,
+          roleBadgesOnly: vodBadgeChatSettings.roleBadgesOnly,
+          noTransparentMark: true,
+        });
+      }
+      const p = "mv-badge-chat";
+      const role = ["streamer", "manager", "operator", "partner"]
+        .find((candidate) => message.roles?.includes(candidate)) || "partner";
+      const classes = [`${p}-item`, `${p}-item-highlight-${role}`];
+      // 인증 마크 종류별 색(챌린저 금색·공식 파랑).
+      if (role === "partner" && (message.mark === "challenger" || message.mark === "official"))
+        classes.push(`${p}-item-mark-${message.mark}`);
+      if (options.hidePopupBackground) classes.push("is-message-bg-hidden");
+      if (options.hidePopupBorder) classes.push("is-message-border-hidden");
+      const broadcastAt = message.broadcastAt || 0;
+      const rowTime = options.hidePopupTime
+        ? ""
+        : vodChatTimeMode === "broadcast" && broadcastAt
+          ? formatVodBroadcastTime(broadcastAt)
+          : formatVodChatTime(message.at);
+      const badges = Array.isArray(message.badges) ? message.badges : [];
+      const badgeList = (position) => {
+        const images = badges
+          .filter((badge) => badge.position === position && (!options.roleBadgesOnly ||
+            BADGE_CHAT_ROLE_BADGE_URLS.has(badge.url) || BADGE_CHAT_ROLE_BADGE_LABELS.has(badge.label)))
+          .map((badge) => `<span class="${p}-badge${position === "after" ? " is-mark" : ""}">` +
+            `<img src="${esc(badge.url)}" alt="${esc(position === "after" ? "" : badge.label)}" loading="lazy" decoding="async"></span>`)
+          .join("");
+        return images
+          ? `<span class="${p}-badge-list${position === "after" ? ` ${p}-mark-list` : ""}">${images}</span>`
+          : "";
+      };
+      const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      const nicknameStyleValue = message.transparentNick
+        ? "color:transparent;"
+        : message.nicknameTitleColor
+          ? `color:${message.nicknameTitleColor};`
+          : globalThis.CheeseMultiviewVodChat.resolveNicknameStyle(
+            message.nicknameFallbackColor || message.nicknameColorCode || message.nicknameColor,
+            theme,
+          );
+      const messageColor = message.roles?.includes("streamer") || message.roles?.includes("manager")
+        ? message.nicknameMessageColor || globalThis.CheeseMultiviewVodChat.resolveNicknameColor(
           message.nicknameFallbackColor || message.nicknameColorCode || message.nicknameColor,
           theme,
-        );
-    const messageColor = message.roles?.includes("streamer") || message.roles?.includes("manager")
-      ? message.nicknameMessageColor || globalThis.CheeseMultiviewVodChat.resolveNicknameColor(
-        message.nicknameFallbackColor || message.nicknameColorCode || message.nicknameColor,
-        theme,
-      )
-      : "";
-    const user = `<div class="${p}-item-user">${badgeList("before")}` +
-      `<span class="${p}-item-nickname"${nicknameStyleValue ? ` style="${esc(nicknameStyleValue)}"` : ""}>` +
-      `${esc(message.nickname)}</span>${badgeList("after")}</div>`;
-    const time = rowTime ? `<time class="${p}-item-time">${rowTime}</time>` : "";
-    const headMain = options.displayStyle === "block" ? user + time : time + user;
-    return `<article class="${classes.join(" ")}" data-chat-id="${esc(message.id)}">` +
-      `<div class="${p}-item-head"><div class="${p}-item-head-main">${headMain}</div></div>` +
-      `<div class="${p}-item-message"${messageColor ? ` style="color:${esc(messageColor)}"` : ""}>` +
-      `<span class="${p}-item-message-body">${message.text ? renderVodChatText(message) : ""}</span></div></article>`;
-  }
+        )
+        : "";
+      const user = `<div class="${p}-item-user">${badgeList("before")}` +
+        `<span class="${p}-item-nickname"${nicknameStyleValue ? ` style="${esc(nicknameStyleValue)}"` : ""}>` +
+        `${esc(message.nickname)}</span>${badgeList("after")}</div>`;
+      const time = rowTime ? `<time class="${p}-item-time">${rowTime}</time>` : "";
+      const headMain = options.displayStyle === "block" ? user + time : time + user;
+      return `<article class="${classes.join(" ")}" data-chat-id="${esc(message.id)}">` +
+        `<div class="${p}-item-head"><div class="${p}-item-head-main">${headMain}</div></div>` +
+        `<div class="${p}-item-message"${messageColor ? ` style="color:${esc(messageColor)}"` : ""}>` +
+        `<span class="${p}-item-message-body">${message.text ? renderVodChatText(message) : ""}</span></div></article>`;
+    }
 
-  function renderVodChat() {
-    if (!isVideoChatSource(state.chatChannelId) ||
-        state.chatChannelId !== vodChatSourceId) return;
-    const snapshot = vodChatSession.snapshot();
-    const list = $("mvVodChatList");
-    const statusBox = $("mvChatStatus");
-    const meta = $("mvVodChatMeta");
-    if (!list || !statusBox || !meta) return;
-    const broadcastAt = vodChatSession.broadcastTimeAt(snapshot.currentTime);
-    const clock = $("mvVodChatClock");
-    if (clock) {
-      clock.textContent = vodChatTimeMode === "broadcast" && broadcastAt
-        ? `${formatVodBroadcastTime(broadcastAt, true)} · 실제 방송 시각`
-        : `${formatVodChatTime(snapshot.currentTime)} · 재생 시간`;
-    }
-    if (vodChatTimeModeButton) {
-      const canShowBroadcastTime = vodChatSession.hasBroadcastTimes();
-      if (!canShowBroadcastTime && snapshot.complete) vodChatTimeMode = "playback";
-      vodChatTimeModeButton.disabled = !canShowBroadcastTime;
-      vodChatTimeModeButton.textContent = vodChatTimeMode === "broadcast" ? "방송 시각" : "재생 시간";
-      vodChatTimeModeButton.setAttribute("aria-pressed", String(vodChatTimeMode === "broadcast"));
-      vodChatTimeModeButton.setAttribute("aria-label", vodChatTimeMode === "broadcast"
-        ? "재생 시간으로 전환"
-        : "실제 방송 시각으로 전환");
-    }
-    const archived = vodChatSession.visible(snapshot.currentTime, 120);
-    const local = vodLocalChatEnabled
-      ? vodLocalChatSession.visible(snapshot.currentTime, 120)
-      : [];
-    const visible = [...archived, ...local]
-      .sort((a, b) => a.at - b.at || Number(a.local) - Number(b.local))
-      .slice(-120);
-    const nicknameColorTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-    const localIdentityRevision = vodLocalChatSession.snapshot().identityRevision;
-    const signature = `${snapshot.status}:${snapshot.error}:` +
-      `${vodChatTimeMode}:${vodChatShowTime}:${vodChatTimeFormat}:${vodChatEmojiRevision}:${nicknameColorTheme}:` +
-      `${vodTnickMarkOn}:${vodTnickPosition}:${vodChatOsIconPosition}:` +
-      `${localIdentityRevision}:${vodHighlightRevision}:` +
-      `${globalThis.CheeseMultiviewVodChat.nicknameColorCodeRevision}:` +
-      `${visible.map((message) => message.id).join("\u001f")}`;
-    if (signature !== vodChatRenderSignature) {
-      // 맨 아래 근처를 보던 중이면 재생에 따라 붙는 새 채팅을 따라간다. 위로 올려 과거를
-      // 보는 중이면 위치를 둔다.
-      // ⚠ 로컬 채팅 입력 보여 주기를 넣으면서 이 따라가기가 빠져, 채팅은 붙는데 창이
-      //   스크롤되지 않았다.
-      const nearBottom = list.scrollHeight - list.clientHeight - list.scrollTop < 32;
-      const previousScrollTop = list.scrollTop;
-      list.innerHTML = visible
-        .map((message) => renderVodChatRow(message, vodChatTimeMode, vodChatShowTime, { highlight: true }))
-        .join("");
-      const pendingLocalRow = pendingVodLocalRevealId
-        ? [...list.querySelectorAll(".mv-vod-chat-row.is-local")]
-          .find((row) => row.dataset.chatId === pendingVodLocalRevealId)
-        : null;
-      if (pendingLocalRow) {
-        globalThis.CheeseReplayLocalChat.revealRowAtPosition(list, pendingLocalRow);
-        pendingVodLocalRevealId = "";
-        vodChatScrollInitialized = true;
-      } else if (!vodChatScrollInitialized && visible.length) {
-        list.scrollTop = list.scrollHeight;
-        vodChatScrollInitialized = true;
-      } else {
-        list.scrollTop = nearBottom ? list.scrollHeight : previousScrollTop;
+    function renderVodChat() {
+      if (disposed || !vodChatSourceId || !isVideoChatSource(vodChatSourceId)) return;
+      const snapshot = vodChatSession.snapshot();
+      const list = q("mvVodChatList");
+      const meta = q("mvVodChatMeta");
+      if (!list || !statusBox || !meta) return;
+      const broadcastAt = vodChatSession.broadcastTimeAt(snapshot.currentTime);
+      const clock = q("mvVodChatClock");
+      if (clock) {
+        clock.textContent = vodChatTimeMode === "broadcast" && broadcastAt
+          ? `${formatVodBroadcastTime(broadcastAt, true)} · 실제 방송 시각`
+          : `${formatVodChatTime(snapshot.currentTime)} · 재생 시간`;
       }
-      // 새 채팅이 붙어도 스크롤 이벤트가 나지 않을 수 있어 여기서 다시 맞춘다.
-      vodChatLatest.update();
-      vodChatRenderSignature = signature;
-    }
-    renderVodBadgeChat(visible);
+      if (vodChatTimeModeButton) {
+        const canShowBroadcastTime = vodChatSession.hasBroadcastTimes();
+        if (!canShowBroadcastTime && snapshot.complete) vodChatTimeMode = "playback";
+        vodChatTimeModeButton.disabled = !canShowBroadcastTime;
+        vodChatTimeModeButton.textContent = vodChatTimeMode === "broadcast" ? "방송 시각" : "재생 시간";
+        vodChatTimeModeButton.setAttribute("aria-pressed", String(vodChatTimeMode === "broadcast"));
+        vodChatTimeModeButton.setAttribute("aria-label", vodChatTimeMode === "broadcast"
+          ? "재생 시간으로 전환"
+          : "실제 방송 시각으로 전환");
+      }
+      const archived = vodChatSession.visible(snapshot.currentTime, 120);
+      const local = vodLocalChatEnabled
+        ? vodLocalChatSession.visible(snapshot.currentTime, 120)
+        : [];
+      const visible = [...archived, ...local]
+        .sort((a, b) => a.at - b.at || Number(a.local) - Number(b.local))
+        .slice(-120);
+      const nicknameColorTheme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+      const localIdentityRevision = vodLocalChatSession.snapshot().identityRevision;
+      const signature = `${snapshot.status}:${snapshot.error}:` +
+        `${vodChatTimeMode}:${vodChatShowTime}:${vodChatTimeFormat}:${vodChatEmojiRevision}:${nicknameColorTheme}:` +
+        `${vodTnickMarkOn}:${vodTnickPosition}:${vodChatOsIconPosition}:` +
+        `${localIdentityRevision}:${vodHighlightRevision}:` +
+        `${globalThis.CheeseMultiviewVodChat.nicknameColorCodeRevision}:` +
+        `${visible.map((message) => message.id).join("\u001f")}`;
+      if (signature !== vodChatRenderSignature) {
+        // 맨 아래 근처를 보던 중이면 재생에 따라 붙는 새 채팅을 따라간다. 위로 올려 과거를
+        // 보는 중이면 위치를 둔다.
+        // ⚠ 로컬 채팅 입력 보여 주기를 넣으면서 이 따라가기가 빠져, 채팅은 붙는데 창이
+        //   스크롤되지 않았다.
+        const nearBottom = list.scrollHeight - list.clientHeight - list.scrollTop < 32;
+        const previousScrollTop = list.scrollTop;
+        list.innerHTML = visible
+          .map((message) => renderVodChatRow(message, vodChatTimeMode, vodChatShowTime, { highlight: true }))
+          .join("");
+        const pendingLocalRow = pendingVodLocalRevealId
+          ? [...list.querySelectorAll(".mv-vod-chat-row.is-local")]
+            .find((row) => row.dataset.chatId === pendingVodLocalRevealId)
+          : null;
+        if (pendingLocalRow) {
+          globalThis.CheeseReplayLocalChat.revealRowAtPosition(list, pendingLocalRow);
+          pendingVodLocalRevealId = "";
+          vodChatScrollInitialized = true;
+        } else if (!vodChatScrollInitialized && visible.length) {
+          list.scrollTop = list.scrollHeight;
+          vodChatScrollInitialized = true;
+        } else {
+          list.scrollTop = nearBottom ? list.scrollHeight : previousScrollTop;
+        }
+        // 새 채팅이 붙어도 스크롤 이벤트가 나지 않을 수 있어 여기서 다시 맞춘다.
+        vodChatLatest.update();
+        vodChatRenderSignature = signature;
+      }
+      renderVodBadgeChat(visible);
 
-    if (snapshot.status === "error" && !local.length) {
-      statusBox.hidden = false;
-      statusBox.innerHTML = `<span class="mv-cell-status-text">${esc(snapshot.error || "채팅을 불러오지 못했습니다.")}</span>` +
-        '<button type="button" class="mv-cell-retry" id="mvChatRetry">다시 시도</button>';
-    } else if (snapshot.status === "empty" && !visible.length) {
-      statusBox.hidden = false;
-      statusBox.innerHTML = '<span class="mv-cell-status-text">이 구간에 표시할 채팅이 없습니다.</span>';
-    } else if (snapshot.status === "idle" && !visible.length) {
-      statusBox.hidden = false;
-      statusBox.innerHTML = '<span class="mv-cell-status-text">다시보기 채팅을 준비하는 중…</span>';
-    } else if (!visible.length && snapshot.status !== "empty" &&
-        snapshot.loadedThrough <= snapshot.currentTime) {
-      statusBox.hidden = false;
-      statusBox.innerHTML = '<span class="mv-cell-status-text">재생 시점 채팅을 불러오는 중…</span>';
-    } else if (!visible.length && snapshot.status === "ready") {
-      statusBox.hidden = false;
-      statusBox.innerHTML = '<span class="mv-cell-status-text">현재 재생 구간에 채팅이 없습니다.</span>';
-    } else {
-      statusBox.hidden = true;
-      statusBox.innerHTML = "";
+      if (snapshot.status === "error" && !local.length) {
+        statusBox.hidden = false;
+        statusBox.innerHTML = `<span class="mv-cell-status-text">${esc(snapshot.error || "채팅을 불러오지 못했습니다.")}</span>` +
+          '<button type="button" class="mv-cell-retry" data-mv-vod-retry>다시 시도</button>';
+      } else if (snapshot.status === "empty" && !visible.length) {
+        statusBox.hidden = false;
+        statusBox.innerHTML = '<span class="mv-cell-status-text">이 구간에 표시할 채팅이 없습니다.</span>';
+      } else if (snapshot.status === "idle" && !visible.length) {
+        statusBox.hidden = false;
+        statusBox.innerHTML = '<span class="mv-cell-status-text">다시보기 채팅을 준비하는 중…</span>';
+      } else if (!visible.length && snapshot.status !== "empty" &&
+          snapshot.loadedThrough <= snapshot.currentTime) {
+        statusBox.hidden = false;
+        statusBox.innerHTML = '<span class="mv-cell-status-text">재생 시점 채팅을 불러오는 중…</span>';
+      } else if (!visible.length && snapshot.status === "ready") {
+        statusBox.hidden = false;
+        statusBox.innerHTML = '<span class="mv-cell-status-text">현재 재생 구간에 채팅이 없습니다.</span>';
+      } else {
+        statusBox.hidden = true;
+        statusBox.innerHTML = "";
+      }
     }
-  }
 
-  function updateVodChatPlayback(data) {
-    if (data.channelId !== state.chatChannelId ||
-        data.channelId !== vodChatSourceId ||
-        data.chatGeneration !== chatGeneration) return;
-    const channel = state.chosen.find((item) => item.channelId === data.channelId);
-    if (!channel?.videoNo) return;
-    const current = vodChatSession.snapshot();
-    if (current.videoNo !== channel.videoNo) {
-      vodChatSession.start(channel.videoNo, data.currentTime);
-    } else {
-      vodChatSession.updatePlayback(data.currentTime, {
-        seeking: data.seeking === true,
-        paused: data.paused === true,
+    function updateVodChatPlayback(channelId, data) {
+      if (disposed || !vodChatSourceId || channelId !== vodChatSourceId) return;
+      const channel = state.chosen.find((item) => item.channelId === channelId);
+      if (!channel?.videoNo) return;
+      const current = vodChatSession.snapshot();
+      if (current.videoNo !== channel.videoNo) {
+        vodChatSession.start(channel.videoNo, data.currentTime);
+      } else {
+        vodChatSession.updatePlayback(data.currentTime, {
+          seeking: data.seeking === true,
+          paused: data.paused === true,
+        });
+      }
+    }
+
+    // 채널을 바꿀 때 이전 채널 모아보기·알림 버튼 순환·강조를 멈춘다.
+    function resetBadge() {
+      closeVodBadgeChatPopover(true);
+      vodBadgeChatSignature = "reset";
+      vodBadgeChatSeenIds.clear();
+      vodBadgeChatPill?.render({
+        actors: [],
+        compact: vodBadgeChatSettings.compactPill,
+        glow: vodBadgeChatSettings.pillGlowEnabled,
       });
+      vodBadgeChatLatestId = "";
+      vodBadgeChatLastPlaybackTime = null;
+      vodBadgeChatHasBaseline = false;
     }
-  }
 
-  function loadChat(channelId, { retry = false } = {}) {
-    const generation = ++chatGeneration;
-    closeVodBadgeChatPopover(true);
-    vodBadgeChatSignature = "reset";
-    vodBadgeChatSeenIds.clear();
-    // 채널을 바꾸면 이전 채널 닉네임 순환·강조를 멈춘다(라이브로 바뀌면 피드가 숨겨진다).
-    vodBadgeChatPill?.render({
-      actors: [],
-      compact: vodBadgeChatSettings.compactPill,
-      glow: vodBadgeChatSettings.pillGlowEnabled,
-    });
-    vodBadgeChatLatestId = "";
-    vodBadgeChatLastPlaybackTime = null;
-    vodBadgeChatHasBaseline = false;
-    if (!retry) chatAutoRetried = false;
-    const source = resolveChatSource(channelId);
-    const selectedId = source?.id || "";
-    state.chatChannelId = selectedId;
-    chatFrameReady = false;
-    if (source?.type === "video") {
-      clearTimeout(chatReadyTimer);
-      if (detachedChat) restoreInlineChat(true, false);
+    function start(selectedId) {
       stopVodChat();
-      $("mvChatFrame").src = "about:blank";
-      $("mvChatFrame").hidden = true;
-      $("mvVodChatFeed").hidden = false;
+      feed.hidden = false;
       vodChatSourceId = selectedId;
       vodChatRenderSignature = "";
       const videoChannel = state.chosen.find((item) => item.channelId === selectedId);
@@ -1707,12 +1736,64 @@
       void loadVodChatEmojiMap().then(renderVodChat);
       void loadVodNicknameColorCodes();
       renderVodChat();
-      if (currentStatus(selectedId) === "ready")
-        postVodChatControl(selectedId, true, generation);
+      syncVodFeed(selectedId);
+    }
+
+    // '다시 시도': 받기를 다시 하고, 받을 것이 없으면 영상 칸에 재생 위치를 다시 보내 달라고 한다.
+    function retry() {
+      if (!vodChatSourceId) return;
+      if (!vodChatSession.retry()) syncVodFeed(vodChatSourceId, { force: true });
+      renderVodChat();
+    }
+    statusBox?.addEventListener("click", (event) => {
+      if (event.target instanceof Element && event.target.closest("[data-mv-vod-retry]")) retry();
+    });
+
+    const api = {
+      feed,
+      statusBox,
+      sourceId: () => vodChatSourceId,
+      isShowing: (sourceId, videoNo) => vodChatSourceId === sourceId && Boolean(videoNo) &&
+        vodChatSession.snapshot().videoNo === videoNo && !feed.hidden,
+      start,
+      stop: stopVodChat,
+      render: renderVodChat,
+      updatePlayback: updateVodChatPlayback,
+      retry,
+      resetBadge,
+      dispose() {
+        if (disposed) return;
+        closeVodBadgeChatPopover(true);
+        vodBadgeChatToast?.hide();
+        stopVodChat();
+        disposed = true;
+        vodPanes.delete(api);
+      },
+    };
+    vodPanes.add(api);
+    return api;
+  }
+
+  const primaryVod = createVodChatPane({ feed: $("mvVodChatFeed"), statusBox: $("mvChatStatus") });
+  function loadChat(channelId, { retry = false } = {}) {
+    const generation = ++chatGeneration;
+    // 채널을 바꾸면 이전 채널 닉네임 순환·강조를 멈춘다(라이브로 바뀌면 피드가 숨겨진다).
+    primaryVod.resetBadge();
+    if (!retry) chatAutoRetried = false;
+    const source = resolveChatSource(channelId);
+    const selectedId = source?.id || "";
+    state.chatChannelId = selectedId;
+    chatFrameReady = false;
+    if (source?.type === "video") {
+      clearTimeout(chatReadyTimer);
+      if (detachedChat) restoreInlineChat(true, false);
+      $("mvChatFrame").src = "about:blank";
+      $("mvChatFrame").hidden = true;
+      primaryVod.start(selectedId);
       renderTopbar();
       return generation;
     }
-    stopVodChat();
+    primaryVod.stop();
     $("mvChatFrame").hidden = false;
     const liveChannelId = source?.id || "";
     if (!liveChannelId) {
@@ -1765,9 +1846,7 @@
     if (state.chatChannelId === source.id) {
       if (source.type === "video") {
         const video = state.chosen.find((item) => item.channelId === source.id);
-        const vodSnapshot = vodChatSession.snapshot();
-        if (vodChatSourceId === source.id && video?.videoNo &&
-            vodSnapshot.videoNo === video.videoNo && !$("mvVodChatFeed").hidden) return;
+        if (primaryVod.isShowing(source.id, video?.videoNo)) return;
       }
       if (source.type === "live" &&
           (detachedChat || (inlineFrame?.src && !inlineFrame.src.endsWith("about:blank"))))
@@ -1787,7 +1866,7 @@
     $("mvChatPopout").hidden = false;
     if (closePopup) EXT.removeWindow(popup.windowId).catch(() => {});
     if (reloadChat) loadChat(state.chatChannelId);
-    else if (isVideoChatSource(state.chatChannelId)) renderVodChat();
+    else if (isVideoChatSource(state.chatChannelId)) primaryVod.render();
   }
 
   function focusDetachedChat() {
@@ -1852,16 +1931,100 @@
   }
 
   // ── 추가 채팅(내 배치의 채팅 2~4) ─────────────────────────────────────────
-  // 내 배치에 격자 안 채팅 칸(q·r·s)이 있으면 칸마다 치지직 채팅을 따로 띄운다. 채팅 1(x)은 위의 기존 채팅.
-  // 칸마다 채널 고르기(라이브만 — 다시보기 채팅은 채팅 1 에서만)·분리(치지직 채팅창)·숨기기를 둔다.
-  // 배지 채팅 모아보기는 채팅 프레임 안(content script)에서 돌아 칸마다 따로 적용된다. 크기는 칸 경계를 끌어 바꾼다.
-  const extraChats = new Map(); // area → { el, frame, channelId, generation, ready, hidden, popup }
+  // 내 배치에 격자 안 채팅 칸(q·r·s)이 있으면 칸마다 채팅을 따로 띄운다. 채팅 1(x)은 위의 기존 채팅.
+  // 칸마다 채널 고르기·분리(치지직 채팅창, 라이브만)·숨기기를 둔다.
+  // - 라이브: 치지직 채팅창(/live/<id>/chat)을 띄운다. 배지 채팅 모아보기는 채팅 프레임 안(content script)에서 돈다.
+  // - 다시보기: 채팅 1 과 같은 다시보기 채팅(createVodChatPane)을 칸마다 따로 그린다(모아보기·로컬 채팅 입력 포함).
+  //   ⚠ 예전에는 다시보기 채팅을 채팅 1 에서만 볼 수 있었다(그리는 코드가 채팅 1 요소에 묶여 있었다).
+  // 크기는 칸 경계를 끌어 바꾼다.
+  const extraChats = new Map(); // area → { el, frame, channelId, generation, ready, hidden, popup, vod }
   let extraChatGeneration = 0;
   const extraChatNumber = (area) => LAYOUTS.CHAT_CELLS.indexOf(area) + 1;
 
-  function liveChatChoices() {
-    return state.chosen.filter((c) => c.mediaType !== "video" && HASH_RE.test(c.channelId));
+  // 채팅 2~4 에서 고를 수 있는 채널: 라이브(치지직 채팅창)와 다시보기(이 화면이 그리는 채팅).
+  function extraChatChoices() {
+    return state.chosen
+      .filter((c) => (c.mediaType === "video" ? /^video:\d+$/.test(c.channelId) : HASH_RE.test(c.channelId)))
+      .map((c) => ({
+        id: c.channelId,
+        video: c.mediaType === "video",
+        label: c.mediaType === "video" ? `${c.channelName || "다시보기"} · 다시보기` : c.channelName || c.channelId,
+      }));
   }
+  const isExtraVod = (pane) => /^video:\d+$/.test(String(pane.channelId || ""));
+
+  // 다시보기 채팅 틀을 복제해 이 칸 것으로(id 뒤에 --칸 이름을 붙여 채팅 1 과 겹치지 않게).
+  function createExtraVodPane(pane) {
+    if (!VOD_FEED_TEMPLATE) return null;
+    const suffix = `--${pane.area}`;
+    const feed = VOD_FEED_TEMPLATE.cloneNode(true);
+    for (const node of [feed, ...feed.querySelectorAll("[id]")]) if (node.id) node.id += suffix;
+    for (const node of feed.querySelectorAll("[aria-controls]"))
+      node.setAttribute("aria-controls", node.getAttribute("aria-controls") + suffix);
+    feed.hidden = true;
+    const statusBox = document.createElement("div");
+    statusBox.className = "mv-chat-status";
+    statusBox.hidden = true;
+    pane.el.querySelector(".mv-extra-chat-body").append(feed, statusBox);
+    return createVodChatPane({ feed, statusBox, suffix });
+  }
+
+  // 칸의 다시보기 채팅을 지금 상태(채널·숨김)에 맞춘다.
+  function applyExtraVod(pane) {
+    const want = isExtraVod(pane) && !pane.hidden ? pane.channelId : "";
+    if (want) {
+      pane.vod ||= createExtraVodPane(pane);
+      if (pane.vod && pane.vod.sourceId() !== want) {
+        pane.vod.resetBadge();
+        pane.vod.start(want);
+      }
+    } else if (pane.vod?.sourceId()) {
+      pane.vod.resetBadge();
+      pane.vod.stop();
+      pane.vod.statusBox.hidden = true;
+      pane.vod.statusBox.innerHTML = "";
+    }
+  }
+
+  // 채널 고르기(직접 그린 펼침 메뉴). 칸이 overflow:hidden 이라 목록은 화면 기준(fixed)으로 띄운다.
+  function closeExtraChatMenus(except = null) {
+    for (const pane of extraChats.values()) {
+      if (pane === except) continue;
+      const list = pane.el.querySelector(".mv-extra-chat-list");
+      if (list && !list.hidden) {
+        list.hidden = true;
+        pane.el.querySelector(".mv-extra-chat-select").setAttribute("aria-expanded", "false");
+      }
+    }
+  }
+  function toggleExtraChatMenu(pane) {
+    const button = pane.el.querySelector(".mv-extra-chat-select");
+    const list = pane.el.querySelector(".mv-extra-chat-list");
+    if (!list.hidden) {
+      closeExtraChatMenus();
+      return;
+    }
+    closeExtraChatMenus(pane);
+    const choices = extraChatChoices();
+    if (!choices.length) return;
+    list.innerHTML = choices.map((c) => optionRow(c.id, c.label, c.id === pane.channelId, "data-mv-extra-chat-pick")).join("");
+    const rect = button.getBoundingClientRect();
+    list.style.left = `${Math.round(rect.left)}px`;
+    list.style.top = `${Math.round(rect.bottom + 4)}px`;
+    list.style.minWidth = `${Math.round(rect.width)}px`;
+    list.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    const maxTop = window.innerHeight - list.offsetHeight - 8;
+    if (rect.bottom + 4 > maxTop) list.style.top = `${Math.max(8, Math.round(rect.top - list.offsetHeight - 4))}px`;
+  }
+  document.addEventListener("pointerdown", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target?.closest(".mv-extra-chat-select, .mv-extra-chat-list")) closeExtraChatMenus();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeExtraChatMenus();
+  });
+  window.addEventListener("resize", () => closeExtraChatMenus());
 
   function postExtraChatView(pane) {
     if (!pane.ready || pane.popup || pane.hidden || !pane.frame.contentWindow) return;
@@ -1881,20 +2044,26 @@
     el.dataset.mvExtraChat = area;
     el.innerHTML =
       `<div class="mv-extra-chat-head"><span class="mv-extra-chat-label">채팅 ${n}</span>` +
-      `<select class="mv-extra-chat-select" aria-label="채팅 ${n} 채널"></select>` +
+      `<button type="button" class="mv-extra-chat-select" aria-haspopup="listbox" aria-expanded="false" aria-label="채팅 ${n} 채널">` +
+      `<span class="mv-extra-chat-select-label"></span>` +
+      `<svg class="mv-extra-chat-select-chevron" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>` +
+      `<div class="mv-pop-panel mv-extra-chat-list" role="listbox" aria-label="채팅 ${n} 채널" hidden></div>` +
       `<button type="button" class="mv-extra-chat-button mv-custom-tooltip" data-mv-extra-chat-popout data-tooltip="치지직 채팅창으로 분리">분리</button>` +
       `<button type="button" class="mv-extra-chat-button" data-mv-extra-chat-hide>숨기기</button></div>` +
       `<div class="mv-extra-chat-body"><iframe title="채팅 ${n}" allow="autoplay" referrerpolicy="origin"></iframe>` +
       `<div class="mv-extra-chat-note" hidden><span></span><button type="button" class="mv-extra-chat-button" data-mv-extra-chat-restore></button></div></div>`;
-    const pane = { area, el, frame: el.querySelector("iframe"), channelId: null, loaded: null, generation: 0, ready: false, hidden: false, popup: null };
-    el.querySelector("select").addEventListener("change", (event) => {
-      state.extraChatChannels[area] = event.target.value;
-      setExtraChatChannel(pane, event.target.value);
-      scheduleHandoffSave();
-    });
+    const pane = { area, el, frame: el.querySelector("iframe"), channelId: null, loaded: null, generation: 0, ready: false, hidden: false, popup: null, vod: null };
     el.addEventListener("click", (event) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest("[data-mv-extra-chat-popout]")) void popoutExtraChat(pane);
+      const pick = target?.closest("[data-mv-extra-chat-pick]");
+      if (pick) {
+        const id = pick.dataset.mvExtraChatPick;
+        closeExtraChatMenus();
+        state.extraChatChannels[area] = id;
+        setExtraChatChannel(pane, id);
+        scheduleHandoffSave();
+      } else if (target?.closest(".mv-extra-chat-select")) toggleExtraChatMenu(pane);
+      else if (target?.closest("[data-mv-extra-chat-popout]")) void popoutExtraChat(pane);
       else if (target?.closest("[data-mv-extra-chat-hide]")) setExtraChatHidden(pane, !pane.hidden);
       else if (target?.closest("[data-mv-extra-chat-restore]")) {
         if (pane.popup) restoreExtraChat(pane);
@@ -1916,7 +2085,8 @@
   // 칸 안 프레임을 지금 상태(채널·숨김·분리)에 맞춘다. 숨겼거나 분리했으면 프레임을 비워 자원을 아낀다.
   // pane.loaded: 프레임에 띄운 채널(비웠으면 ""). 배치를 다시 그릴 때마다 불려도 바뀐 게 없으면 그대로 둔다.
   function loadExtraChatFrame(pane, force = false) {
-    const want = pane.channelId && !pane.hidden && !pane.popup ? pane.channelId : "";
+    // 다시보기는 프레임이 아니라 이 화면이 그린다(applyExtraVod).
+    const want = pane.channelId && !isExtraVod(pane) && !pane.hidden && !pane.popup ? pane.channelId : "";
     if (!force && pane.loaded === want) return;
     pane.ready = false;
     pane.loaded = want;
@@ -1931,17 +2101,20 @@
   function setExtraChatChannel(pane, channelId) {
     const changed = pane.channelId !== channelId;
     pane.channelId = channelId;
-    // 분리해 둔 채팅창은 채널을 바꿀 때만 옮긴다.
+    // 분리해 둔 채팅창은 채널을 바꿀 때만 옮긴다. 다시보기로 바꾸면 분리를 거두고 칸에 그린다.
     if (changed && pane.popup && channelId) {
-      EXT.updateTabUrl(pane.popup.tabId, new URL(`/live/${channelId}/chat`, CHZZK_ORIGIN).toString()).catch(() => {});
+      if (/^video:\d+$/.test(channelId)) restoreExtraChat(pane);
+      else EXT.updateTabUrl(pane.popup.tabId, new URL(`/live/${channelId}/chat`, CHZZK_ORIGIN).toString()).catch(() => {});
     }
     loadExtraChatFrame(pane);
+    applyExtraVod(pane);
     if (changed) renderExtraChat(pane);
   }
 
   function setExtraChatHidden(pane, hidden) {
     pane.hidden = hidden;
     loadExtraChatFrame(pane);
+    applyExtraVod(pane);
     renderExtraChat(pane);
   }
 
@@ -1950,7 +2123,7 @@
       EXT.focusWindow(pane.popup.windowId).catch(() => {});
       return;
     }
-    if (!pane.channelId) return;
+    if (!pane.channelId || isExtraVod(pane)) return;
     let popupWindow = null;
     try {
       popupWindow = await EXT.createWindow({
@@ -1985,46 +2158,49 @@
     const pane = extraChats.get(area);
     if (!pane) return;
     if (pane.popup) EXT.removeWindow(pane.popup.windowId).catch(() => {});
+    pane.vod?.dispose();
     pane.el.remove();
     extraChats.delete(area);
   }
 
   function renderExtraChat(pane) {
-    const select = pane.el.querySelector("select");
-    const choices = liveChatChoices();
-    const html = (choices.length ? "" : `<option value="">라이브 채널 없음</option>`) +
-      choices.map((c) => `<option value="${esc(c.channelId)}"${c.channelId === pane.channelId ? " selected" : ""}>${esc(c.channelName || c.channelId)}</option>`).join("");
-    if (select.innerHTML !== html) select.innerHTML = html;
-    select.value = pane.channelId;
+    const choices = extraChatChoices();
+    const current = choices.find((c) => c.id === pane.channelId);
+    const select = pane.el.querySelector(".mv-extra-chat-select");
+    select.querySelector(".mv-extra-chat-select-label").textContent = current?.label || "채널 없음";
+    select.disabled = !choices.length;
+    pane.el.classList.toggle("is-vod", Boolean(current?.video));
     pane.el.classList.toggle("is-hidden", pane.hidden);
     pane.el.classList.toggle("is-popped-out", Boolean(pane.popup));
     const hide = pane.el.querySelector("[data-mv-extra-chat-hide]");
     hide.textContent = pane.hidden ? "보이기" : "숨기기";
     hide.setAttribute("aria-pressed", String(pane.hidden));
-    pane.el.querySelector("[data-mv-extra-chat-popout]").disabled = !pane.channelId;
+    const popout = pane.el.querySelector("[data-mv-extra-chat-popout]");
+    popout.disabled = !pane.channelId || isExtraVod(pane);
+    popout.dataset.tooltip = isExtraVod(pane) ? "다시보기 채팅은 분리할 수 없습니다." : "치지직 채팅창으로 분리";
     const note = pane.el.querySelector(".mv-extra-chat-note");
     const message = pane.popup ? "치지직 채팅창으로 분리해 보는 중입니다." : pane.hidden ? "채팅을 숨겼습니다." :
-      !pane.channelId ? "채팅을 볼 라이브 채널이 없습니다." : "";
+      !pane.channelId ? "채팅을 볼 채널이 없습니다." : "";
     note.hidden = !message;
     note.querySelector("span").textContent = message;
     const restore = note.querySelector("[data-mv-extra-chat-restore]");
     restore.hidden = !pane.popup && !pane.hidden;
     restore.textContent = pane.popup ? "되돌리기" : "보이기";
-    pane.frame.hidden = Boolean(message);
+    pane.frame.hidden = Boolean(message) || isExtraVod(pane);
   }
 
   // 배치에 맞춰 채팅 2~4 칸을 만들고 치운다. 채널은 고른 값이 아직 있으면 그대로, 아니면 채팅 1 과
-  // 다른 라이브 채널을 앞에서부터 고른다.
+  // 다른 채널(라이브·다시보기)을 앞에서부터 고른다.
   function syncExtraChats(layout, inset) {
     const areas = inset && Array.isArray(layout?.extraChats) ? layout.extraChats : [];
     for (const area of [...extraChats.keys()]) if (!areas.includes(area)) removeExtraChat(area);
-    const choices = liveChatChoices();
+    const choices = extraChatChoices();
     const taken = new Set([state.chatChannelId]);
     for (const area of areas) {
       const pane = extraChats.get(area) || createExtraChat(area);
       if (pane.el.style.gridArea !== area) pane.el.style.gridArea = area;
       let id = state.extraChatChannels[area];
-      if (!choices.some((c) => c.channelId === id)) id = choices.find((c) => !taken.has(c.channelId))?.channelId || choices[0]?.channelId || "";
+      if (!choices.some((c) => c.id === id)) id = choices.find((c) => !taken.has(c.id))?.id || choices[0]?.id || "";
       taken.add(id);
       state.extraChatChannels[area] = id;
       setExtraChatChannel(pane, id);
@@ -9271,9 +9447,7 @@
       // 사용자가 직접 누른 경우에만 다시 연결한다(영상 프레임은 건드리지 않는다).
       chatAutoRetried = false;
       if (isVideoChatSource(state.chatChannelId)) {
-        if (!vodChatSession.retry())
-          postVodChatControl(state.chatChannelId, true, chatGeneration);
-        renderVodChat();
+        primaryVod.retry();
       } else {
         loadChat(state.chatChannelId, { retry: true });
       }
@@ -10226,8 +10400,8 @@
       //   실패로 보인다(그래서 재적용을 두세 번 눌러야 했다).
       setCellStatus(channelId, "ready");
       requestMixerState(channelId);
-      if (channelId === state.chatChannelId && isVideoChatSource(channelId))
-        postVodChatControl(channelId, true, chatGeneration);
+      // 이 다시보기의 채팅을 보는 칸이 있으면 새 프레임에 재생 위치를 보내 달라고 다시 건다.
+      if (isVideoChatSource(channelId)) syncVodFeed(channelId, { force: true });
       return;
     }
     if (data.type === "FRAME_VOD_CHAT_PLAYBACK") {
@@ -10235,7 +10409,7 @@
           typeof data.currentTime === "number" && Number.isFinite(data.currentTime) &&
           data.currentTime >= 0 && data.currentTime <= 1000000000 &&
           Number.isSafeInteger(data.chatGeneration)) {
-        updateVodChatPlayback(data);
+        routeVodPlayback(channelId, data);
       }
       return;
     }

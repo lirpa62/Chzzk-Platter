@@ -4217,46 +4217,46 @@ html.cheese-vod-local-chat-hide-bg
 /* 다시보기 채팅 목록의 채팅 하이라이트(치지직 페이지의 content.css 와 같은 색·모양).
    multiviewWatch.js 가 줄에 data-cheese-hl(역할)·data-cheese-hl-mark(인증 마크 종류)를,
    목록에 is-hl-box·is-hl-bar·is-hl-dot 같은 모양 클래스를 단다. */
-#mvVodChatList [data-cheese-hl="streamer"] {
+:is(#mvVodChatList, .mv-vod-chat-list) [data-cheese-hl="streamer"] {
   --mv-hl-rgb: 255 105 125;
 }
-#mvVodChatList [data-cheese-hl="manager"] {
+:is(#mvVodChatList, .mv-vod-chat-list) [data-cheese-hl="manager"] {
   --mv-hl-rgb: 94 157 255;
 }
-#mvVodChatList [data-cheese-hl="operator"] {
+:is(#mvVodChatList, .mv-vod-chat-list) [data-cheese-hl="operator"] {
   --mv-hl-rgb: 0 199 155;
 }
-#mvVodChatList [data-cheese-hl="mark"] {
+:is(#mvVodChatList, .mv-vod-chat-list) [data-cheese-hl="mark"] {
   --mv-hl-rgb: 34 197 94;
   --mv-hl-text: #4ade80;
 }
-#mvVodChatList [data-cheese-hl="mark"][data-cheese-hl-mark="challenger"] {
+:is(#mvVodChatList, .mv-vod-chat-list) [data-cheese-hl="mark"][data-cheese-hl-mark="challenger"] {
   --mv-hl-rgb: 251 191 36;
   --mv-hl-text: #fbbf24;
 }
-#mvVodChatList [data-cheese-hl="mark"][data-cheese-hl-mark="official"] {
+:is(#mvVodChatList, .mv-vod-chat-list) [data-cheese-hl="mark"][data-cheese-hl-mark="official"] {
   --mv-hl-rgb: 96 165 250;
   --mv-hl-text: #60a5fa;
 }
-:root[data-theme="light"] #mvVodChatList [data-cheese-hl="streamer"] {
+:root[data-theme="light"] :is(#mvVodChatList, .mv-vod-chat-list) [data-cheese-hl="streamer"] {
   --mv-hl-rgb: 255 166 84;
 }
-:root[data-theme="light"] #mvVodChatList [data-cheese-hl="mark"] {
+:root[data-theme="light"] :is(#mvVodChatList, .mv-vod-chat-list) [data-cheese-hl="mark"] {
   --mv-hl-text: #15803d;
 }
 :root[data-theme="light"]
-  #mvVodChatList
+  :is(#mvVodChatList, .mv-vod-chat-list)
   [data-cheese-hl="mark"][data-cheese-hl-mark="challenger"] {
   --mv-hl-rgb: 217 119 6;
   --mv-hl-text: #b45309;
 }
 :root[data-theme="light"]
-  #mvVodChatList
+  :is(#mvVodChatList, .mv-vod-chat-list)
   [data-cheese-hl="mark"][data-cheese-hl-mark="official"] {
   --mv-hl-rgb: 37 99 235;
   --mv-hl-text: #1d4ed8;
 }
-#mvVodChatList.is-hl-box .mv-vod-chat-row[data-cheese-hl] {
+:is(#mvVodChatList, .mv-vod-chat-list).is-hl-box .mv-vod-chat-row[data-cheese-hl] {
   background: linear-gradient(
     90deg,
     rgb(var(--mv-hl-rgb) / 0.2),
@@ -4264,19 +4264,19 @@ html.cheese-vod-local-chat-hide-bg
   );
   border-color: rgb(var(--mv-hl-rgb) / 0.58);
 }
-#mvVodChatList.is-hl-box.is-hl-no-bg .mv-vod-chat-row[data-cheese-hl] {
+:is(#mvVodChatList, .mv-vod-chat-list).is-hl-box.is-hl-no-bg .mv-vod-chat-row[data-cheese-hl] {
   background: none;
 }
-#mvVodChatList.is-hl-box.is-hl-no-border .mv-vod-chat-row[data-cheese-hl] {
+:is(#mvVodChatList, .mv-vod-chat-list).is-hl-box.is-hl-no-border .mv-vod-chat-row[data-cheese-hl] {
   border-color: transparent;
 }
 /* 왼쪽 막대(5px, 줄 높이 전체). 줄 테두리(1px, 평소 투명)까지 덮고, 글자가 막대에 붙지 않게
    왼쪽 여백을 넓힌다. */
-#mvVodChatList.is-hl-bar .mv-vod-chat-row[data-cheese-hl] {
+:is(#mvVodChatList, .mv-vod-chat-list).is-hl-bar .mv-vod-chat-row[data-cheese-hl] {
   padding-left: 9px;
   position: relative;
 }
-#mvVodChatList.is-hl-bar .mv-vod-chat-row[data-cheese-hl]::before {
+:is(#mvVodChatList, .mv-vod-chat-list).is-hl-bar .mv-vod-chat-row[data-cheese-hl]::before {
   background: rgb(var(--mv-hl-rgb));
   border-radius: 2px;
   bottom: -1px;
@@ -4288,7 +4288,7 @@ html.cheese-vod-local-chat-hide-bg
   width: 5px;
 }
 /* 역할색 점: 줄 맨 앞(시간·배지보다 앞). 크기는 채팅 크기를 따른다. */
-#mvVodChatList.is-hl-dot .mv-vod-chat-row[data-cheese-hl] .mv-vod-chat-inline::before {
+:is(#mvVodChatList, .mv-vod-chat-list).is-hl-dot .mv-vod-chat-row[data-cheese-hl] .mv-vod-chat-inline::before {
   background: rgb(var(--mv-hl-rgb));
   border-radius: 50%;
   box-shadow: 0 0 0 2px rgb(var(--mv-hl-rgb) / 0.22);
@@ -4301,7 +4301,7 @@ html.cheese-vod-local-chat-hide-bg
   vertical-align: middle;
   width: calc(7px * var(--mv-vod-chat-scale, 1));
 }
-#mvVodChatList.is-hl-dot.is-hl-dot-blink
+:is(#mvVodChatList, .mv-vod-chat-list).is-hl-dot.is-hl-dot-blink
   .mv-vod-chat-row[data-cheese-hl]
   .mv-vod-chat-inline::before {
   animation: mv-hl-dot-blink 1.6s ease-in-out infinite;
@@ -4316,18 +4316,18 @@ html.cheese-vod-local-chat-hide-bg
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #mvVodChatList.is-hl-dot.is-hl-dot-blink
+  :is(#mvVodChatList, .mv-vod-chat-list).is-hl-dot.is-hl-dot-blink
     .mv-vod-chat-row[data-cheese-hl]
     .mv-vod-chat-inline::before {
     animation: none;
   }
 }
 /* 인증 마크 채팅 글자색(모양과 상관없이). 투명 닉네임 줄은 data-cheese-hl-nick 이 없어 닉네임을 칠하지 않는다. */
-#mvVodChatList
+:is(#mvVodChatList, .mv-vod-chat-list)
   .mv-vod-chat-row[data-cheese-hl="mark"][data-cheese-hl-nick]
   .mv-vod-chat-identity
   strong,
-#mvVodChatList .mv-vod-chat-row[data-cheese-hl="mark"] .mv-vod-chat-message {
+:is(#mvVodChatList, .mv-vod-chat-list) .mv-vod-chat-row[data-cheese-hl="mark"] .mv-vod-chat-message {
   color: var(--mv-hl-text) !important;
 }
 .mv-vod-chat-inline {
@@ -5676,16 +5676,55 @@ html[data-theme="dark"]
   font-size: 11px;
   font-weight: 700;
 }
+/* 채널 고르기: 브라우저 기본 select 대신 직접 그린 펼침 메뉴. 칸이 overflow:hidden 이라 목록은 fixed 로 띄운다. */
 .mv-extra-chat-select {
+  align-items: center;
   background: var(--popup-bg, #141517);
   border: 1px solid var(--popup-border, #34383d);
   border-radius: 5px;
   color: inherit;
+  cursor: pointer;
+  display: flex;
   flex: 1 1 auto;
   font: inherit;
   font-size: 12px;
+  gap: 4px;
   min-width: 0;
-  padding: 2px 4px;
+  padding: 2px 6px;
+  text-align: left;
+}
+.mv-extra-chat-select:hover:not(:disabled) {
+  border-color: var(--popup-brand, #00c73c);
+}
+.mv-extra-chat-select:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.mv-extra-chat-select-label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mv-extra-chat-select-chevron {
+  color: var(--popup-muted, #9aa1a9);
+  flex: none;
+  transition: transform 0.12s ease;
+}
+.mv-extra-chat-select[aria-expanded="true"] .mv-extra-chat-select-chevron {
+  transform: rotate(180deg);
+}
+.mv-pop-panel.mv-extra-chat-list {
+  max-width: min(320px, calc(100vw - 16px));
+  position: fixed;
+  z-index: 60;
+}
+.mv-extra-chat-list[hidden] {
+  display: none;
+}
+.mv-extra-chat-list .mv-pop-option {
+  width: 100%;
 }
 .mv-extra-chat-button {
   background: none;

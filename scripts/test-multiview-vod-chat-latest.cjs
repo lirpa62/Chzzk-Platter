@@ -62,7 +62,7 @@ check(/\.mv-vod-chat-list-wrap \{[^}]*flex: 1 1 auto;[^}]*min-height: 0;[^}]*pos
   /\.mv-vod-chat-latest \{[^}]*border-radius: 50%;[^}]*bottom: 12px;[^}]*position: absolute;[^}]*right: 12px;/s.test(css) &&
   /\.mv-vod-chat-latest\[hidden\] \{\s*display: none;/.test(css),
   "버튼은 목록 오른쪽 아래에 떠 있는 둥근 FAB 이고, 숨김이 display 에 덮이지 않는다");
-check(/bindLatestButton\(\{\s*list: \$\("mvVodChatList"\),\s*button: \$\("mvVodChatLatest"\),/.test(watch) &&
+check(/bindLatestButton\(\{\s*list: q\("mvVodChatList"\),\s*button: q\("mvVodChatLatest"\),/.test(watch) &&
   /vodChatLatest\.update\(\);\s*vodChatRenderSignature = signature;/.test(watch),
   "시청 페이지: 채팅을 새로 그릴 때마다 버튼 표시를 맞춘다");
 

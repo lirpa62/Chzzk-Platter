@@ -221,9 +221,9 @@ check(/const VOD_HIGHLIGHT_KEYS = \["cheeseChatHighlight", "cheeseMultiviewChatH
 check(/const mark = CheeseVerifiedMark\.kind\(profile, user, userProfile, message\) \|\| "";/.test(read("src/multiviewVodChat.js")),
   "다시보기 채팅은 인증 마크 종류를 메시지에 담는다");
 const mvCss = read("src/multiview.css");
-check(/#mvVodChatList\.is-hl-box \.mv-vod-chat-row\[data-cheese-hl\]/.test(mvCss) &&
-  /#mvVodChatList\.is-hl-bar \.mv-vod-chat-row\[data-cheese-hl\]::before/.test(mvCss) &&
-  /#mvVodChatList\.is-hl-dot \.mv-vod-chat-row\[data-cheese-hl\] \.mv-vod-chat-inline::before/.test(mvCss) &&
+check(/:is\(#mvVodChatList, \.mv-vod-chat-list\)\.is-hl-box \.mv-vod-chat-row\[data-cheese-hl\]/.test(mvCss) &&
+  /:is\(#mvVodChatList, \.mv-vod-chat-list\)\.is-hl-bar \.mv-vod-chat-row\[data-cheese-hl\]::before/.test(mvCss) &&
+  /:is\(#mvVodChatList, \.mv-vod-chat-list\)\.is-hl-dot \.mv-vod-chat-row\[data-cheese-hl\] \.mv-vod-chat-inline::before/.test(mvCss) &&
   /\.mv-badge-chat-list \.mv-vod-chat-row\.is-badge-manager:not\(\.is-special\)/.test(mvCss) &&
   !/^\.mv-vod-chat-row\.is-badge-manager/m.test(mvCss),
   "멀티뷰 CSS: 목록은 공용 모양, 모아보기 팝업 카드는 예전 모양 그대로");
