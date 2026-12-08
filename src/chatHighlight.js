@@ -72,9 +72,11 @@
     const nick = row.querySelector('button[class*="_nickname_"] [class*="_nickname_"]');
     if (!nick) return false;
     try {
-      const color = String(view.getComputedStyle(nick).color || "");
-      const alpha = color.match(/rgba?\([^)]*[,/]\s*([\d.]+%?)\s*\)$/);
-      if (alpha && parseFloat(alpha[1]) === 0) return true;
+      // ⚠ 알파가 없는 rgb(0, 0, 0)(검은 닉네임)의 마지막 0 을 알파로 읽으면 투명으로 잘못 본다. 네 번째 값만 본다.
+      const color = String(view.getComputedStyle(nick).color || "").trim().toLowerCase();
+      if (color === "transparent") return true;
+      const parts = color.match(/^rgba?\(([^)]*)\)$/)?.[1].split(/[\s,/]+/).filter(Boolean) || [];
+      if (parts.length >= 4 && parseFloat(parts[3]) === 0) return true;
     } catch {}
     return false;
   }
