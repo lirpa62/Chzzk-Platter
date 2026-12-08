@@ -7,6 +7,7 @@
     <script src="src/themeInit.js"></script>
     <script src="src/chatPollEngine.js"></script>
     <script src="src/chatRaffleEngine.js"></script>
+    <script src="src/chatTalkEngine.js"></script>
     <link rel="stylesheet" href="src/popup.css" />
     <link rel="stylesheet" href="src/chatPollPage.css" />
   </head>
@@ -18,6 +19,8 @@
         <div class="cp-kind-tabs" role="tablist" aria-label="투표·추첨">
           <button type="button" role="tab" data-kind-tab="poll" aria-selected="true">투표</button>
           <button type="button" role="tab" data-kind-tab="raffle" aria-selected="false">추첨</button>
+          <button type="button" role="tab" data-kind-tab="talk" aria-selected="false">대화</button>
+          <button type="button" role="tab" data-kind-tab="speak" aria-selected="false">직접 읽기</button>
         </div>
         <div class="cp-header-hide" data-kind-only="poll">
           <span>결과 가리기 <button type="button" class="cp-info" data-help="고른 곳에서 항목별 투표율·표 수·막대 채움·투표자를 가리고(막대 틀은 남김) 항목 이름과 전체 참여자 수만 보입니다. 결과를 발표할 때 다시 누르세요." aria-label="결과 가리기 설명">?</button></span>
@@ -25,6 +28,14 @@
             <button type="button" data-hide-target="control" aria-pressed="false">리모컨</button>
             <button type="button" data-hide-target="card" aria-pressed="false">채팅창 카드</button>
             <button type="button" data-hide-target="obs" aria-pressed="false">OBS</button>
+          </div>
+        </div>
+        <!-- 채팅창 카드 보이기·숨기기(예전 '보기 설정' 묶음에서 머리줄로 옮김) -->
+        <div class="cp-header-hide cp-header-card" data-kind-not="talk speak">
+          <span>채팅창 카드 <button type="button" class="cp-info" data-help="치지직 채팅창 위에 뜨는 작은 진행 상황 창입니다. 제목·남은 시간·항목별 막대·참여 수와 접기·리모컨·OBS·종료 버튼이 있습니다. 방송 화면에 채팅창을 띄우면 시청자에게도 보일 수 있습니다." aria-label="채팅창 카드 설명">?</button></span>
+          <div class="cp-chips" role="group" aria-label="채팅창 카드">
+            <button type="button" data-card-show="on" aria-pressed="true">보이기</button>
+            <button type="button" data-card-show="off" aria-pressed="false">숨기기</button>
           </div>
         </div>
         <span class="cp-header-side">
@@ -254,8 +265,9 @@
               <div class="cp-step-body">
                 <h3 class="cp-step-q">OBS 결과 창 배경은요?</h3>
                 <div class="cp-choices" role="group" aria-label="OBS 배경" data-auto-next>
-                  <button type="button" data-obs-bg="dark" aria-pressed="true"><b>어두운 카드</b><small>어두운 바탕 카드</small></button>
-                  <button type="button" data-obs-bg="light" aria-pressed="false"><b>밝은 카드</b><small>밝은 바탕 카드</small></button>
+                  <button type="button" data-obs-bg="auto" aria-pressed="true"><b>치지직 따라가기</b><small>치지직 라이트·다크 모드에 맞춰 바꿈</small></button>
+                  <button type="button" data-obs-bg="dark" aria-pressed="false"><b>다크 모드</b><small>어두운 바탕 카드</small></button>
+                  <button type="button" data-obs-bg="light" aria-pressed="false"><b>라이트 모드</b><small>밝은 바탕 카드</small></button>
                   <button type="button" data-obs-bg="chroma" aria-pressed="false"><b>크로마키(초록)</b><small>OBS 크로마 키 필터로 초록을 빼요</small></button>
                 </div>
                 <p class="cp-step-error" role="alert" hidden></p>
@@ -330,9 +342,9 @@
                 <ul class="cp-select-list" role="listbox" aria-label="무작위로 고를 항목" hidden></ul>
               </div>
               <div class="cp-stepper cr-count" data-count-for="cpSpotCount" role="group" aria-label="항목마다 고를 투표자 수">
-                <button type="button" data-count-step="-1" aria-label="한 명 줄이기" title="한 명 줄이기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                <button type="button" data-count-step="-1" aria-label="한 명 줄이기" data-help="한 명 줄이기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
                 <label class="cp-stepper-value"><input type="number" id="cpSpotCount" min="1" max="12" value="1" aria-label="항목마다 고를 투표자 수" /><span>명</span></label>
-                <button type="button" data-count-step="1" aria-label="한 명 늘리기" title="한 명 늘리기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+                <button type="button" data-count-step="1" aria-label="한 명 늘리기" data-help="한 명 늘리기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
               </div>
               <button type="button" class="cp-button" id="cpSpotRandom">채팅 보기</button>
               <button type="button" class="cp-text-button" id="cpSpotClear" hidden>채팅 보기 모두 닫기</button>
@@ -384,9 +396,9 @@
               <div class="cp-step-body">
                 <h3 class="cp-step-q">몇 명을 뽑을까요?</h3>
                 <div class="cp-stepper cr-count cp-step-stepper" data-count-for="crCount" role="group" aria-label="뽑을 인원">
-                  <button type="button" data-count-step="-1" aria-label="한 명 줄이기" title="한 명 줄이기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                  <button type="button" data-count-step="-1" aria-label="한 명 줄이기" data-help="한 명 줄이기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
                   <label class="cp-stepper-value"><input type="number" id="crCount" min="1" max="5000" value="1" aria-label="뽑을 인원" /><span>명</span></label>
-                  <button type="button" data-count-step="1" aria-label="한 명 늘리기" title="한 명 늘리기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+                  <button type="button" data-count-step="1" aria-label="한 명 늘리기" data-help="한 명 늘리기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
                 </div>
                 <p class="cp-step-hint">모집 중에도, 마감한 뒤에도 더 뽑을 수 있어요.</p>
                 <p class="cp-step-error" role="alert" hidden></p>
@@ -569,8 +581,9 @@
               <div class="cp-step-body">
                 <h3 class="cp-step-q">OBS 결과 창 배경은요?</h3>
                 <div class="cp-choices" role="group" aria-label="OBS 배경" data-auto-next>
-                  <button type="button" data-obs-bg="dark" aria-pressed="true"><b>어두운 카드</b><small>어두운 바탕 카드</small></button>
-                  <button type="button" data-obs-bg="light" aria-pressed="false"><b>밝은 카드</b><small>밝은 바탕 카드</small></button>
+                  <button type="button" data-obs-bg="auto" aria-pressed="true"><b>치지직 따라가기</b><small>치지직 라이트·다크 모드에 맞춰 바꿈</small></button>
+                  <button type="button" data-obs-bg="dark" aria-pressed="false"><b>다크 모드</b><small>어두운 바탕 카드</small></button>
+                  <button type="button" data-obs-bg="light" aria-pressed="false"><b>라이트 모드</b><small>밝은 바탕 카드</small></button>
                   <button type="button" data-obs-bg="chroma" aria-pressed="false"><b>크로마키(초록)</b><small>OBS 크로마 키 필터로 초록을 빼요</small></button>
                 </div>
                 <p class="cp-step-error" role="alert" hidden></p>
@@ -680,9 +693,9 @@
             </div>
             <div class="cp-actions cr-draw-row">
               <div class="cp-stepper cr-count" data-count-for="crDrawCount" role="group" aria-label="뽑을 인원">
-                <button type="button" data-count-step="-1" aria-label="한 명 줄이기" title="한 명 줄이기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                <button type="button" data-count-step="-1" aria-label="한 명 줄이기" data-help="한 명 줄이기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
                 <label class="cp-stepper-value"><input type="number" id="crDrawCount" min="1" max="5000" value="1" aria-label="뽑을 인원" /><span>명</span></label>
-                <button type="button" data-count-step="1" aria-label="한 명 늘리기" title="한 명 늘리기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+                <button type="button" data-count-step="1" aria-label="한 명 늘리기" data-help="한 명 늘리기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
               </div>
               <button type="button" class="cp-button is-primary" id="crDraw">뽑기</button>
               <!-- 모집 중에는 '마감하고 뽑기'(주)와 '뽑기'(모집 계속) 둘 다 -->
@@ -736,6 +749,133 @@
               <div class="cr-entrants-grip" id="crEntrantsGrip" role="separator" aria-orientation="horizontal" aria-label="참여자 목록 높이 조절" aria-valuemin="80" aria-valuemax="1600" tabindex="0" data-help="끌어서 참여자 목록 높이를 바꿉니다(위아래 방향키도). 두 번 누르면 원래 높이로 돌아갑니다."></div>
             </details>
           </section>
+          <!-- 대화(1:1·1:N): 대화 후보(최근 채팅한 사람) 중 무작위로(또는 목록에서 골라) 상대를 정하고 상대 채팅을 모아 본다 -->
+          <!-- 직접 읽기: 스트리머가 적은 글을 읽는다(목소리를 내기 힘들 때·방송 연출). 읽는 문장은 입력칸 안에서 강조하고,
+               읽는 동안 문장을 누르면 그 문장부터 읽는다. 빠르기·음량·AI 목소리·욕설 설정은 읽어 주기와 같은 값을 쓴다
+               (이 탭에서는 그 칸을 이 상자 안으로 옮겨 온다 — placeSpeakTtsFields). -->
+          <section class="cp-result cs-speak" id="csSpeak" hidden>
+            <div class="cp-result-head">
+              <h2>직접 읽기</h2>
+              <span class="cs-count" id="csCount" aria-live="off">0/1000</span>
+              <button type="button" class="cp-info" data-help="적은 글을 읽어 주기 목소리로 읽습니다. 목소리를 내기 힘들 때나 방송 연출에 씁니다.&#10;&#10;- 긴 글은 문장마다 나눠 읽고, 읽는 문장을 입력칸에서 강조합니다. 읽는 동안 다른 문장을 누르면 그 문장부터 읽습니다.&#10;- 바로 읽기: 읽던 채팅을 끊고 먼저 읽습니다(기다리던 채팅은 그 뒤에 이어 읽음). 차례대로: 기다리던 채팅 뒤에 읽습니다.&#10;- 빠르기·음량·AI 목소리·욕설 '삐'는 다른 탭의 읽어 주기와 같은 설정입니다.&#10;- 글은 밖으로 보내지 않고 이 컴퓨터에서 소리를 만듭니다. 저장한 문장은 이 브라우저에만 둡니다.&#10;- 방송에 소리를 넣으려면 이 창 소리를 잡는 오디오 소스(OBS '응용 프로그램 오디오 캡처')나 데스크톱 오디오로 잡으세요." aria-label="직접 읽기 설명">?</button>
+            </div>
+            <div class="cs-editor" id="csEditor">
+              <div class="cs-backdrop" id="csBackdrop" aria-hidden="true"></div>
+              <textarea class="cs-text" id="csText" rows="3" maxlength="1000" placeholder="읽을 글을 적어 주세요. Enter: 읽기 · Shift+Enter: 줄 바꿈" aria-label="읽을 글"></textarea>
+            </div>
+            <p class="cs-status" id="csStatus" role="status"></p>
+            <div class="cs-actions">
+              <button type="button" class="cp-button cs-nav" id="csPrev" aria-label="이전 문장" data-help="이전 문장부터 다시 읽기" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.971 4.285A2 2 0 0 1 21 6v12a2 2 0 0 1-3.029 1.715l-9.997-5.998a2 2 0 0 1-.003-3.432z"/><path d="M3 20V4"/></svg></button>
+              <button type="button" class="cp-button is-primary cs-read" id="csRead"><span class="cs-read-fill" aria-hidden="true"></span><svg class="cs-ico-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.5v15a1 1 0 0 0 1.52.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 6 4.5Z"/></svg><svg class="cs-ico-pause" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/></svg><span class="cs-read-label"><span class="cs-read-word">읽기</span><span class="cs-read-num"></span></span></button>
+              <button type="button" class="cp-button cs-nav" id="csNext" aria-label="다음 문장" data-help="다음 문장으로 넘어가 읽기" disabled><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4v16"/><path d="M6.029 4.285A2 2 0 0 0 3 6v12a2 2 0 0 0 3.029 1.715l9.997-5.998a2 2 0 0 0 .003-3.432z"/></svg></button>
+              <button type="button" class="cp-button is-danger cs-stop" id="csStop" aria-label="멈추기" disabled><svg viewBox="0 0 24 24" width="13" height="13" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect width="16" height="16" x="4" y="4" rx="2"/></svg><span class="cs-stop-label">멈추기</span></button>
+              <button type="button" class="cp-button" id="csSave">문장 저장</button>
+              <button type="button" class="cp-button" id="csClear" data-help="입력칸의 글을 모두 지웁니다">모두 지우기</button>
+            </div>
+            <!-- 설정 칸: 넓으면 두 열(왼쪽 읽는 순서·목소리·AI 목소리 | 오른쪽 욕설·빠르기·음량), 좁으면 한 열.
+                 AI 목소리(#csTtsVoice)와 욕설·빠르기·음량(#csTts)은 읽어 주기 칸을 이 탭에서만 옮겨 온다. -->
+            <div class="cs-settings">
+            <div class="cs-settings-col" id="csSettingsLeft">
+            <div class="cp-field">
+              <span>읽는 순서 <button type="button" class="cp-info" data-help="바로 읽기: 읽던 채팅을 끊고 이 글을 먼저 읽습니다. 기다리던 채팅은 그 뒤에 이어 읽습니다.&#10;차례대로: 기다리던 채팅을 다 읽은 뒤 읽습니다." aria-label="읽는 순서 설명">?</button></span>
+              <div class="cp-chips" role="group" aria-label="읽는 순서">
+                <button type="button" data-speak-order="now" aria-pressed="true">바로 읽기</button>
+                <button type="button" data-speak-order="queue" aria-pressed="false">차례대로</button>
+              </div>
+            </div>
+            <div class="cp-field">
+              <span>목소리 <button type="button" class="cp-info" data-help="직접 읽기에 쓸 목소리입니다. '기본'은 투표·추첨·대화 탭에서 채팅을 읽어 줄 때 쓰는 목소리입니다." aria-label="직접 읽기 목소리 설명">?</button></span>
+              <div class="cs-voice-row">
+                <div class="cp-select cs-voice" id="csVoice" data-value="">
+                  <button type="button" class="cp-select-button" aria-haspopup="listbox" aria-expanded="false" aria-label="직접 읽기 목소리">
+                    <span class="cp-select-label">기본</span>
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <ul class="cp-select-list" role="listbox" aria-label="직접 읽기 목소리" hidden></ul>
+                </div>
+                <button type="button" class="cp-button cs-voice-test" id="csVoiceTest"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><path d="M6 4.5v15a1 1 0 0 0 1.52.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 6 4.5Z"/></svg><span>들어 보기</span></button>
+              </div>
+            </div>
+            <div class="cs-tts" id="csTtsVoice"></div>
+            </div>
+            <div class="cs-settings-col cs-tts" id="csTts"></div>
+            </div>
+          </section>
+
+          <section class="cp-voters cs-phrases-section" id="csPhrasesSection" aria-label="저장한 문장" hidden>
+            <div class="cs-phrases-head"><h3>저장한 문장</h3><small id="csPhraseCount"></small></div>
+            <p class="cs-empty" id="csPhrasesEmpty">저장한 문장이 없습니다. 입력칸에 적고 '문장 저장'을 누르면 여기에서 한 번에 읽을 수 있습니다.</p>
+            <ul class="cs-phrases" id="csPhrases" aria-label="저장한 문장"></ul>
+          </section>
+
+          <section class="cp-result ct-pick" id="ctPick" hidden>
+            <div class="cp-result-head">
+              <span class="cp-dot" id="ctDot"></span>
+              <h2>대화 상대 고르기</h2>
+              <button type="button" class="cp-info" data-help="대화 후보(최근 채팅한 시청자) 중에서 무작위로(또는 아래 '대화 후보' 목록에서 눌러) 대화 상대를 정합니다. 상대가 정해진 뒤 보낸 채팅을 사람마다 모아 리모컨·OBS 대화 창에 보이고, 치지직 채팅창에서 상대 채팅 줄을 하늘색으로 강조합니다.&#10;&#10;채팅은 자동으로 보내지 않습니다. 평소처럼 채팅이나 말로 답하세요.&#10;&#10;대화 후보는 이 리모컨이 열려 있는 동안 모읍니다(창을 연 뒤부터). 닉네임·채팅은 이 브라우저 메모리에만 두고, 치지직 탭을 닫으면 사라집니다." aria-label="대화 설명">?</button>
+            </div>
+            <p class="ct-counts" id="ctCounts"></p>
+            <div class="cp-field">
+              <span>후보로 볼 시간 <button type="button" class="cp-info" data-help="이 시간 안에 채팅한 시청자가 대화 후보입니다(리모컨을 연 뒤부터 모읍니다). 무작위로 고를 때 이 후보 중에서 고르고, 아래 '대화 후보' 목록에서 직접 눌러 고를 수도 있습니다." aria-label="후보로 볼 시간 설명">?</button></span>
+              <div class="cp-chips" role="group" aria-label="후보로 볼 시간">
+                <button type="button" data-talk-window="1" aria-pressed="false">1분</button>
+                <button type="button" data-talk-window="3" aria-pressed="false">3분</button>
+                <button type="button" data-talk-window="5" aria-pressed="true">5분</button>
+                <button type="button" data-talk-window="10" aria-pressed="false">10분</button>
+                <button type="button" data-talk-window="30" aria-pressed="false">30분</button>
+              </div>
+            </div>
+            <div class="cp-field">
+              <span>대화 상대 조건 <button type="button" class="cp-info" data-help="무작위로 고를 때 이 조건으로 거릅니다. 목록에서 직접 누르면 조건과 상관없이 상대가 됩니다.&#10;&#10;이미 대화한 사람 제외: 이 치지직 탭에서 대화 상대였던 사람을 무작위에서 뺍니다." aria-label="대화 상대 조건 설명">?</button></span>
+              <div class="cp-chips ct-filters" role="group" aria-label="대화 상대 조건">
+                <button type="button" data-talk-filter="managers" aria-pressed="true">매니저</button>
+                <button type="button" data-talk-filter="bots" aria-pressed="false">채팅봇</button>
+                <button type="button" data-talk-filter="subscribersOnly" aria-pressed="false">구독자만</button>
+                <button type="button" data-talk-filter="excludeTalked" aria-pressed="true">이미 대화한 사람 제외</button>
+              </div>
+              <button type="button" class="cp-button is-danger cr-prev-clear ct-talked-clear" id="ctTalkedClear" hidden></button>
+            </div>
+            <div class="cp-actions cr-draw-row">
+              <div class="cp-stepper cr-count" data-count-for="ctCount" role="group" aria-label="고를 인원">
+                <button type="button" data-count-step="-1" aria-label="한 명 줄이기" data-help="한 명 줄이기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                <label class="cp-stepper-value"><input type="number" id="ctCount" min="1" max="10" value="1" aria-label="고를 인원" /><span>명</span></label>
+                <button type="button" data-count-step="1" aria-label="한 명 늘리기" data-help="한 명 늘리기"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+              </div>
+              <button type="button" class="cp-button is-primary" id="ctPickButton">무작위로 고르기</button>
+            </div>
+            <p class="cp-error" id="ctError" role="alert" hidden></p>
+            <label class="cp-switch-row cp-start-obs">
+              <input type="checkbox" role="switch" class="cp-switch" id="ctOpenObsOnPick" />
+              <span>처음 대화 상대를 고를 때 OBS 창도 열기</span>
+            </label>
+          </section>
+          <section class="cp-voters ct-talk" id="ctTalkSection" aria-label="대화" hidden>
+            <div class="cp-voters-head">
+              <h3>대화 <small id="ctTalkCount"></small></h3>
+              <!-- 단톡방 사람 줄 접기·펴기 -->
+              <button type="button" class="cp-text-button ct-people-fold" id="ctPeopleFold" aria-controls="ctPeople" aria-expanded="true" hidden><span>사람 접기</span></button>
+              <div class="ct-view-seg" role="group" aria-label="대화 보기">
+                <button type="button" data-talk-view="room" aria-pressed="false">단톡방</button>
+                <button type="button" data-talk-view="cards" aria-pressed="true">1:1 칸</button>
+              </div>
+              <button type="button" class="cp-text-button ct-voice-shuffle" id="ctVoiceShuffle" data-help="대화 상대들의 목소리를 무작위로 다시 나눠 줍니다" hidden><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.97a4 4 0 0 0 3.3-1.7l5.46-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.97a4 4 0 0 1 3.3 1.7l.4.6"/><path d="M22 18h-6.04a4 4 0 0 1-3.3-1.7l-.4-.6"/></svg><span>목소리 섞기</span></button>
+              <button type="button" class="cp-button is-danger cr-prev-clear ct-end" id="ctEnd" data-confirm-text="정말 끝내기" data-help="3초 안에 한 번 더 누르면 대화를 끝내요">대화 끝내기</button>
+            </div>
+            <div class="ct-people" id="ctPeople" hidden></div>
+            <ul class="ct-chats ct-room" id="ctRoom" hidden></ul>
+            <div class="cr-entrants-grip" id="ctRoomGrip" role="separator" aria-orientation="horizontal" aria-label="단톡방 높이 조절" aria-valuemin="80" aria-valuemax="1600" tabindex="0" data-help="끌어서 단톡방 높이를 바꿉니다(위아래 방향키도). 두 번 누르면 원래 높이로 돌아갑니다." hidden></div>
+            <p class="cp-help ct-voice-note" id="ctVoiceNote" hidden></p>
+            <div class="ct-partners" id="ctPartners"></div>
+          </section>
+          <section class="cp-voters ct-recent" id="ctRecentSection" aria-label="대화 후보" hidden>
+            <div class="cp-voters-head">
+              <h3>대화 후보 <button type="button" class="cp-info" data-help="최근 채팅한 시청자입니다(최근 채팅 순). 누르면 대화 상대가 됩니다.&#10;&#10;마우스를 목록 위에 올려 두면 순서가 멈춰, 움직이지 않는 목록에서 누를 수 있습니다." aria-label="대화 후보 설명">?</button> <span class="ct-recent-paused" id="ctRecentNote"><svg viewBox="0 0 24 24" width="12" height="12" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>순서 멈춤</span></h3>
+              <input type="search" class="ct-search" id="ctSearch" placeholder="닉네임 찾기" aria-label="닉네임 찾기" />
+            </div>
+            <ul class="ct-recent-list" id="ctRecent"></ul>
+            <p class="cp-help" id="ctRecentEmpty">아직 없습니다. 리모컨을 연 뒤 채팅한 사람이 여기에 쌓입니다.</p>
+            <div class="cr-entrants-grip" id="ctRecentGrip" role="separator" aria-orientation="horizontal" aria-label="대화 후보 목록 높이 조절" aria-valuemin="80" aria-valuemax="1600" tabindex="0" data-help="끌어서 목록 높이를 바꿉니다(위아래 방향키도). 두 번 누르면 원래 높이로 돌아갑니다."></div>
+          </section>
           <!-- 지난 투표·추첨(이 탭을 연 동안): OBS 에 다시 띄우기 -->
           <section class="cp-voters cp-history" id="cpHistorySection" aria-label="지난 기록" hidden>
             <div class="cp-voters-head">
@@ -746,36 +886,13 @@
           </section>
         </div>
         <div class="cp-col">
-          <!-- 보기 설정: 투표 전에도 진행 중에도 바꾼다 -->
-          <section class="cp-view-settings" aria-label="보기 설정">
-            <div class="cp-fold is-section" data-fold="viewSettings">
-              <button type="button" class="cp-fold-toggle" aria-expanded="false"><span class="cp-fold-label">보기 설정</span><span class="cp-fold-summary" id="cpViewSummary"></span></button>
-              <div class="cp-fold-body" hidden>
-            <div class="cp-field">
-              <span>채팅창 카드 <button type="button" class="cp-info" data-help="치지직 채팅창 위에 뜨는 작은 진행 상황 창입니다. 제목·남은 시간·항목별 막대·참여 수와 접기·리모컨·OBS·종료 버튼이 있습니다. 방송 화면에 채팅창을 띄우면 시청자에게도 보일 수 있습니다." aria-label="설명 보기">?</button></span>
-              <div class="cp-chips" role="group" aria-label="채팅창 카드">
-                <button type="button" data-card-show="on" aria-pressed="true">보이기</button>
-                <button type="button" data-card-show="off" aria-pressed="false">숨기기</button>
-              </div>
-            </div>
-            <div class="cp-field">
-              <span>리모컨을 닫을 때 <button type="button" class="cp-info" data-help="리모컨을 닫을 때 OBS 결과 창과 채팅창 카드를 함께 닫을지 묻습니다. '창 닫기' 버튼으로 닫으면 이 창에서, 창의 X 로 닫으면 채팅창 위에서 묻습니다.&#10;&#10;투표·추첨이 모두 끝났거나 없으면: 모두 닫을지 묻습니다.&#10;한쪽이 진행 중이면: 진행 중인 쪽은 그대로 두고, 끝난 쪽만 닫을지 묻습니다.&#10;둘 다 진행 중이면: 아무것도 닫지 않습니다.&#10;&#10;'묻지 않고 모두 닫기'를 고르면 묻지 않고 위 규칙대로 닫습니다." aria-label="설명 보기">?</button></span>
-              <div class="cp-chips" role="group" aria-label="리모컨을 닫을 때">
-                <button type="button" data-close-mode="ask" aria-pressed="true">항상 물어보기</button>
-                <button type="button" data-close-mode="close" aria-pressed="false">묻지 않고 모두 닫기</button>
-              </div>
-            </div>
-              </div>
-            </div>
-          </section>
-
           <!-- OBS -->
-          <section class="cp-obs-settings" aria-label="OBS 결과 창">
-            <h3>OBS 결과 창 <small class="cp-obs-kind" id="cpObsKind">투표용</small></h3>
+          <section class="cp-obs-settings" aria-label="OBS 결과 창" data-kind-not="speak">
+            <h3>OBS 결과 창 <button type="button" class="cp-info" data-help="- OBS·XSplit 같은 방송 프로그램에서 '창 캡처'로 이 창을 잡습니다.&#10;- 송출 컴퓨터 화면 전체를 잡는 '화면 캡처'를 쓴다면 이 창을 화면에 띄워 두고 그 부분만 잘라 쓰면 됩니다.&#10;- 캡처는 투명 배경을 못 잡습니다. 크로마키 배경을 고르면 방송 프로그램의 크로마 키 필터로 초록을 빼면 됩니다.&#10;- 배경(치지직 따라가기·어두운·밝은·크로마키)은 OBS 창 오른쪽 위 단추로, 조작 줄은 줄 오른쪽 위 단추로 접고 폅니다.&#10;- 투표·추첨·대화 탭에서 각각 열면 종류마다 창이 따로 떠서 함께 올릴 수 있습니다." aria-label="OBS 결과 창 설명">?</button> <small class="cp-obs-kind" id="cpObsKind">투표용</small></h3>
             <div class="cp-fold" data-fold="obsSettings">
               <button type="button" class="cp-fold-toggle" aria-expanded="false"><span class="cp-fold-label">모양 설정</span><span class="cp-fold-summary" id="cpObsSummary"></span></button>
               <div class="cp-fold-body" hidden>
-            <p class="cp-help">OBS 의 <strong>'창 캡처'</strong>로 이 창을 잡으세요. 창 캡처는 투명 배경을 못 잡아, 크로마키를 고르면 <strong>OBS 필터(크로마 키)로 초록을 빼면</strong> 됩니다. 투표 탭과 추첨 탭에서 각각 열면 <strong>투표용·추첨용 창이 따로</strong> 떠서 둘을 함께 올릴 수 있습니다.</p>
+            <p class="cp-help">방송 프로그램(OBS·XSplit)에서 <strong>'창 캡처'</strong>로 이 창을 잡으세요. 자세한 방법은 위 <strong>?</strong> 에서 볼 수 있습니다.</p>
             <div class="cp-field" data-kind-only="poll">
               <span>모양</span>
               <div class="cp-chips" role="group" aria-label="OBS 모양">
@@ -785,7 +902,7 @@
               </div>
             </div>
             <div class="cp-field">
-              <span>창 크기 <button type="button" class="cp-info" data-help="OBS 결과 창의 너비와 내용 크기를 함께 바꿉니다. 높이는 내용에 맞춥니다.&#10;- 작게: 너비 480px, 내용 80%&#10;- 보통: 너비 600px, 내용 100%&#10;- 크게: 너비 900px, 내용 150%&#10;- 직접: 방송에 잡히는 너비·높이(px)를 적습니다. 내용 크기는 그대로이고, 넘치면 내용을 줄여 맞춥니다.&#10;&#10;열려 있는 OBS 창에 바로 적용되고, 다음에 여는 창도 이 크기로 열립니다. OBS의 창 캡처 소스 크기도 바뀌니 장면에서 한 번 맞춰 주세요.&#10;&#10;OBS 결과 창 설정은 투표와 추첨이 따로 기억합니다." aria-label="설명 보기">?</button></span>
+              <span>창 크기 <button type="button" class="cp-info" data-help="OBS 결과 창의 너비와 내용 크기를 함께 바꿉니다. 높이는 내용에 맞춥니다.&#10;- 작게: 너비 480px, 내용 80%&#10;- 보통: 너비 600px, 내용 100%&#10;- 크게: 너비 900px, 내용 150%&#10;- 직접: 방송에 잡히는 너비·높이(px)를 적습니다. 내용 크기는 그대로이고, 넘치면 내용을 줄여 맞춥니다.&#10;&#10;열려 있는 OBS 창에 바로 적용되고, 다음에 여는 창도 이 크기로 열립니다. 방송 프로그램의 캡처 소스 크기도 바뀌니 장면에서 한 번 맞춰 주세요.&#10;&#10;OBS 결과 창 설정은 투표와 추첨이 따로 기억합니다." aria-label="설명 보기">?</button></span>
               <div class="cp-chips" role="group" aria-label="OBS 창 크기">
                 <button type="button" data-obs-size="small" aria-pressed="false">작게</button>
                 <button type="button" data-obs-size="normal" aria-pressed="true">보통</button>
@@ -814,19 +931,11 @@
               </div>
             </div>
             <div class="cp-field">
-              <span>내용 크기 <button type="button" class="cp-info" data-help="OBS 결과 창 안의 내용을 줄이거나 키웁니다(50%~200%). 가운데 숫자를 누르면 100%로, 묶음 위에서 휠을 돌려도 바뀝니다.&#10;&#10;참여자가 늘어 창에 다 들어가지 않으면 창 크기는 그대로 두고 내용을 알아서 줄여 맞춥니다(OBS 장면 배치가 흔들리지 않게)." aria-label="설명 보기">?</button></span>
+              <span>내용 크기 <button type="button" class="cp-info" data-help="OBS 결과 창 안의 내용을 줄이거나 키웁니다(50%~200%). 가운데 숫자를 누르면 100%로, 묶음 위에서 휠을 돌려도 바뀝니다.&#10;&#10;참여자가 늘어 창에 다 들어가지 않으면 창 크기는 그대로 두고 내용을 알아서 줄여 맞춥니다(방송 화면 배치가 흔들리지 않게)." aria-label="설명 보기">?</button></span>
               <div class="cp-stepper" data-obs-scale-group role="group" aria-label="OBS 내용 크기">
-                <button type="button" data-obs-scale="down" aria-label="OBS 내용 작게" title="작게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
-                <button type="button" data-obs-scale="reset" id="cpObsScaleValue" aria-label="OBS 내용 크기 100%로 되돌리기" title="100%로 되돌리기">100%</button>
-                <button type="button" data-obs-scale="up" aria-label="OBS 내용 크게" title="크게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
-              </div>
-            </div>
-            <div class="cp-field">
-              <span>배경</span>
-              <div class="cp-chips" role="group" aria-label="OBS 배경">
-                <button type="button" data-obs-bg="dark" aria-pressed="true">어두운 카드</button>
-                <button type="button" data-obs-bg="light" aria-pressed="false">밝은 카드</button>
-                <button type="button" data-obs-bg="chroma" aria-pressed="false">크로마키(초록)</button>
+                <button type="button" data-obs-scale="down" aria-label="OBS 내용 작게" data-help="작게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                <button type="button" data-obs-scale="reset" id="cpObsScaleValue" aria-label="OBS 내용 크기 100%로 되돌리기" data-help="100%로 되돌리기">100%</button>
+                <button type="button" data-obs-scale="up" aria-label="OBS 내용 크게" data-help="크게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
               </div>
             </div>
             <div class="cp-field" data-kind-only="poll">
@@ -845,21 +954,14 @@
                 <button type="button" data-obs-runner="off" aria-pressed="false">없음</button>
               </div>
             </div>
-            <div class="cp-field">
+            <div class="cp-field" data-kind-not="talk">
               <span>참여자가 많을 때 <button type="button" class="cp-info" data-help="투표자(항목별 투표자 '모두')·추첨 참여자 닉네임 칩이 많아질 때 OBS 결과 창을 어떻게 보일지 고릅니다.&#10;- 작게 줄이기: 창에 다 들어가도록 내용 전체를 줄입니다(많을수록 작아짐).&#10;- 스크롤로 보기: 목록 높이를 정해 두고 넘치면 그 안에서 스크롤합니다. 크기는 그대로이고, 추첨 참여자는 새로 들어온 사람이 보이게 맨 아래를 따라갑니다." aria-label="참여자가 많을 때 설명">?</button></span>
               <div class="cp-chips" role="group" aria-label="참여자가 많을 때">
                 <button type="button" data-obs-list="shrink" aria-pressed="true">작게 줄이기</button>
                 <button type="button" data-obs-list="scroll" aria-pressed="false">스크롤로 보기</button>
               </div>
             </div>
-            <div class="cp-field">
-              <span>OBS 창 조작 줄 <button type="button" class="cp-info" data-help="OBS 결과 창 맨 아래에 단추 줄을 둡니다(넘치면 두 줄).&#10;- 투표: +30초·투표 마감·룰렛·같은 투표 다시·그래프 모양·결과 가리기·투표자·새 투표·리모컨&#10;- 추첨: 모집 마감·추가 모집·뽑기(인원)·마지막 당첨자 다시 뽑기·구독자만(구독 개월)·이미 뽑힌 사람 제외·이전 추첨 당첨자 제외·채팅 없으면 다시 뽑기·한 명씩·연출·보기(목록·참여자 많을 때·닫은 카드·카드 채팅)·새 추첨·리모컨&#10;&#10;창은 줄만큼 길어져 내용 크기는 그대로입니다. 방송에 보이지 않게 하려면 OBS 에서 창 아래쪽을 잘라 내면 됩니다." aria-label="OBS 창 조작 줄 설명">?</button></span>
-              <div class="cp-chips" role="group" aria-label="OBS 창 조작 줄">
-                <button type="button" data-obs-controls="on" aria-pressed="true">보이기</button>
-                <button type="button" data-obs-controls="off" aria-pressed="false">숨기기</button>
-              </div>
-            </div>
-            <div class="cp-field">
+            <div class="cp-field" data-kind-not="talk">
               <span><span id="cpObsTabsLabel">지난 투표 탭</span> <button type="button" class="cp-info" data-help="OBS 결과 창 위쪽에 지금 것과 지난 투표·추첨 제목을 탭으로 보이고, 눌러서 바꿀 수 있습니다. 탭도 방송에 보입니다.&#10;&#10;지난 투표·추첨이 없으면 탭 줄은 보이지 않습니다." aria-label="설명 보기">?</button></span>
               <div class="cp-chips" role="group" aria-label="OBS 지난 투표/추첨 탭">
                 <button type="button" data-obs-tabs="off" aria-pressed="true">숨기기</button>
@@ -874,7 +976,7 @@
               </div>
             </div>
             <div class="cp-field" data-kind-only="raffle">
-              <span>OBS 창 목록 <button type="button" class="cp-info" data-help="추첨 OBS 결과 창 안에 무엇을 보일지 고릅니다.&#10;- 모두: 창 안 당첨자 카드와 참여자 명단을 함께 보입니다.&#10;- 당첨자만: 참여자 명단을 숨기고, 당첨자를 모두 창 안 카드로 남깁니다('닫은 당첨자 카드'가 '카드 숨김'이어도 닉네임 카드로 남음).&#10;- 참여자만: 창 안 당첨자 카드를 숨깁니다. 당첨자는 명단에 노란 테두리로 보이고, 당첨 순간 카드는 그대로 뜹니다.&#10;- 두 창으로 따로: 'OBS 창 열기'와 시작할 때 열기가 당첨자 창과 참여자 창을 함께 엽니다.&#10;&#10;따로 띄우기: OBS 장면에 당첨자·참여자를 다른 소스로 놓으려면 아래 단추로 당첨자 창과 참여자 창을 따로 엽니다. 따로 연 창은 이 설정과 상관없이 그 목록만 보이고, 크기도 따로 둡니다(참여자 창에는 뽑기 연출이 없습니다)." aria-label="OBS 창 목록 설명">?</button></span>
+              <span>OBS 창 목록 <button type="button" class="cp-info" data-help="추첨 OBS 결과 창 안에 무엇을 보일지 고릅니다.&#10;- 모두: 창 안 당첨자 카드와 참여자 명단을 함께 보입니다.&#10;- 당첨자만: 참여자 명단을 숨기고, 당첨자를 모두 창 안 카드로 남깁니다('닫은 당첨자 카드'가 '카드 숨김'이어도 닉네임 카드로 남음).&#10;- 참여자만: 창 안 당첨자 카드를 숨깁니다. 당첨자는 명단에 노란 테두리로 보이고, 당첨 순간 카드는 그대로 뜹니다.&#10;- 두 창으로 따로: 'OBS 창 열기'와 시작할 때 열기가 당첨자 창과 참여자 창을 함께 엽니다.&#10;&#10;따로 띄우기: 방송 화면에 당첨자·참여자를 다른 소스로 놓으려면 아래 단추로 당첨자 창과 참여자 창을 따로 엽니다. 따로 연 창은 이 설정과 상관없이 그 목록만 보이고, 크기도 따로 둡니다(참여자 창에는 뽑기 연출이 없습니다)." aria-label="OBS 창 목록 설명">?</button></span>
               <div class="cp-chips" role="group" aria-label="추첨 OBS 창 목록">
                 <button type="button" data-raffle-list="all" aria-pressed="true">모두</button>
                 <button type="button" data-raffle-list="winners" aria-pressed="false">당첨자만</button>
@@ -882,7 +984,7 @@
                 <button type="button" data-raffle-list="split" aria-pressed="false">두 창으로 따로</button>
               </div>
               <div class="cp-obs-split" id="cpObsSplit">
-                <p class="cp-obs-split-head"><b>OBS 창 따로 띄우기</b><small>당첨자·참여자를 OBS 장면에 다른 소스로 놓을 때</small></p>
+                <p class="cp-obs-split-head"><b>OBS 창 따로 띄우기</b><small>당첨자·참여자를 방송 화면에 다른 소스로 놓을 때</small></p>
                 <div class="cp-obs-split-buttons">
                   <button type="button" class="cp-button" data-open-obs-list="winners"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg><span>당첨자 창 열기</span></button>
                   <button type="button" class="cp-button" data-open-obs-list="entrants"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg><span>참여자 창 열기</span></button>
@@ -908,6 +1010,94 @@
             </div>
             <button type="button" class="cp-button" id="cpOpenObs">OBS 창 열기</button>
           </section>
+
+          <!-- 읽어 주기(TTS): 브라우저 내장 음성으로 이 리모컨 창에서 읽는다(리모컨을 닫으면 멈춤). 켜고 끄기는 투표·추첨·대화 탭마다 따로 -->
+          <section class="cp-tts-settings" aria-label="읽어 주기">
+            <h3>읽어 주기 <button type="button" class="cp-info" data-help="- 채팅 글자를 밖으로 보내지 않고 이 컴퓨터에서 소리를 만듭니다(닉네임은 읽지 않음).&#10;- 켜고 끄기는 투표·추첨·대화 탭마다 따로이고, OBS 창 조작 줄에서도 바꿀 수 있습니다.&#10;- 대화: 상대와 스트리머 채팅을 읽습니다(스트리머 채팅은 주황 빛). 말풍선을 누르면 다시 읽습니다.&#10;- 투표·추첨: OBS 창에서 크게 본 카드의 채팅만 읽습니다(OBS 창을 열지 않았거나 카드를 작게·닫으면 읽지 않음). 리모컨 당첨자·투표자 카드의 스피커 단추로 켠 사람은 늘 읽습니다.&#10;- 리모컨을 닫아 두면 대화 OBS 창이 대화 상대·스트리머 채팅을 대신 읽습니다(리모컨을 열면 다시 리모컨이 읽음 — 두 창이 함께 읽지 않음).&#10;- 방송에 소리 넣기: 창 캡처·화면 캡처는 소리를 잡지 않으니 데스크톱(시스템) 오디오나 이 창 소리만 잡는 오디오 소스(OBS '응용 프로그램 오디오 캡처')로 잡으세요." aria-label="읽어 주기 설명">?</button> <small id="cpTtsFor">대화 상대 채팅</small>
+              <label class="cp-tts-switch"><input type="checkbox" role="switch" class="cp-switch" id="cpTtsOn" aria-label="대화 상대 채팅 읽어 주기" /></label>
+            </h3>
+            <div class="cp-fold" data-fold="ttsSettings">
+              <button type="button" class="cp-fold-toggle" aria-expanded="false"><span class="cp-fold-label">읽기 설정</span><span class="cp-fold-summary" id="cpTtsSummary"></span></button>
+              <div class="cp-fold-body" hidden>
+            <p class="cp-help">이 컴퓨터에서 만든 음성으로 <strong>이 리모컨 창에서</strong> 채팅만 읽습니다(리모컨을 닫으면 <strong>대화 OBS 창</strong>이 대화 채팅을 대신 읽습니다). 자세한 규칙은 위 <strong>?</strong> 에서 볼 수 있습니다.</p>
+            <div class="cp-field cp-tts-builtin">
+              <span>AI 목소리 <button type="button" class="cp-info" data-help="Supertonic 3 음성 모델로 만드는 목소리 10개(여성 5·남성 5)입니다. 운영 체제·브라우저와 상관없이 같은 목소리로 읽고, 발음이 컴퓨터 기본 목소리보다 자연스럽습니다.&#10;&#10;- 처음 한 번 Hugging Face 에서 모델(약 100MB)을 받아 이 브라우저에 둡니다. 받기 전에 받는 곳·용량·라이선스를 보여 주고 동의를 받습니다.&#10;- 받을 때는 여느 웹사이트에 접속할 때처럼 일반적인 접속 기록(IP 주소 등)이 Hugging Face 서버에 남을 수 있습니다. 채팅·계정 정보는 보내지 않습니다.&#10;- 읽을 채팅 글자는 밖으로 보내지 않고 이 컴퓨터에서 소리를 만듭니다.&#10;- 그래픽 가속(WebGPU)이 되면 한 문장에 1초 안쪽, 안 되면 CPU 로 만들어 몇 초 늦을 수 있습니다.&#10;&#10;모델 라이선스(OpenRAIL-M)에 따라 실제 사람을 사칭하거나 남을 괴롭히는 데 쓸 수 없습니다." aria-label="AI 목소리 설명">?</button></span>
+              <div class="cp-tts-builtin-row">
+                <button type="button" class="cp-button" id="cpTtsBuiltinGet">받기 (약 100MB)</button>
+                <div class="cp-tts-progress" id="cpTtsBuiltinProgress" hidden><span></span></div>
+                <span class="cp-tts-builtin-state" id="cpTtsBuiltinState" role="status"></span>
+                <button type="button" class="cp-button is-danger" id="cpTtsBuiltinRemove" hidden>지우기</button>
+              </div>
+            </div>
+            <div class="cp-field">
+              <span>목소리 <button type="button" class="cp-info" data-help="AI 목소리를 받았으면 AI 목소리가 맨 위에 보입니다. 그 밖에는 이 컴퓨터에 들어 있는 한국어 목소리만 씁니다(채팅 글자를 밖으로 보내지 않음).&#10;- macOS: 유나 → Eddy·Flo·Reed·Rocko·Shelley&#10;- Windows: Heami&#10;&#10;Google 한국의처럼 글자를 서버로 보내 소리를 만드는 온라인 목소리는 목록에 넣지 않습니다. 읽을 목소리가 하나도 없으면 읽지 않습니다.&#10;&#10;자동: AI 목소리를 받았으면 AI 여성 1, 아니면 목록 맨 위 목소리를 씁니다." aria-label="목소리 설명">?</button></span>
+              <!-- 목소리(들어 보는 동안은 바꾸지 않는다) -->
+              <div class="cp-tts-voice-row">
+                <div class="cp-select cp-tts-voice" id="cpTtsVoice" data-value="">
+                  <button type="button" class="cp-select-button" aria-haspopup="listbox" aria-expanded="false" aria-label="목소리">
+                    <span class="cp-select-label">자동</span>
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <ul class="cp-select-list" role="listbox" aria-label="목소리" hidden></ul>
+                </div>
+              </div>
+            </div>
+            <div class="cp-field">
+              <span>대화 상대마다 다른 목소리 <button type="button" class="cp-info" data-help="대화 상대가 여럿이면 사람마다 다른 목소리로 읽습니다. AI 목소리를 받았으면 AI 목소리 10개를 여성·남성 번갈아 나눠 줍니다. 컴퓨터 목소리는 고른 목소리(보통 유나)를 높낮이(높게·낮게)만 바꿔 먼저 나눠 주고, 모자라면 Eddy·Flo·Reed·Rocko·Shelley 와 다른 한국어 목소리를 씁니다.&#10;&#10;아래 칩을 누르면 그 목소리로 들어 봅니다. 리모컨 대화 칸의 목소리 칩을 누르면 그 사람 목소리를 다음 것으로 바꾸고, '목소리 섞기'를 누르면 모두 무작위로 다시 나눠 줍니다.&#10;&#10;투표·추첨 채팅은 고른 목소리 하나로 읽습니다." aria-label="대화 상대마다 다른 목소리 설명">?</button></span>
+              <div class="cp-chips" role="group" aria-label="대화 상대마다 다른 목소리">
+                <button type="button" data-tts-multi="on" aria-pressed="true">나눠 주기</button>
+                <button type="button" data-tts-multi="off" aria-pressed="false">한 목소리</button>
+              </div>
+              <button type="button" class="cp-button cp-tts-test" id="cpTtsTest" aria-pressed="false" aria-controls="cpTtsSlots">
+                  <svg class="is-play" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.52.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 7 4.5Z"/></svg>
+                  <svg class="is-stop" viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
+                  <span>들어 보기</span>
+                  <svg class="is-more" viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+
+              <div class="cp-tts-slots" id="cpTtsSlots" role="group" aria-label="나눠 줄 목소리 들어 보기"></div>
+            </div>
+            <div class="cp-field cp-tts-beep">
+              <span>욕설 <button type="button" class="cp-info" data-help="읽어 준 소리는 방송에 그대로 나가므로 욕설 부분을 '삐' 소리로 바꿉니다(채팅창·OBS 창 글자는 그대로).&#10;&#10;- 흔한 욕설은 기본 목록으로 거르고, 글자 사이에 숫자·기호를 넣은 것(시1발 등)도 거릅니다.&#10;- 초성(ㅅㅂ)은 '시옷 비읍'처럼 자음 이름으로 읽어 따로 거르지 않습니다.&#10;- 뜻이 다른 말(시발점·등신대 등)은 거르지 않습니다.&#10;- 기본 목록에 없는 말은 입력칸에 적고 Enter(또는 '추가')를 누르면 '직접 추가한 말'에 칩으로 들어갑니다(쉼표로 여럿).&#10;- 칩을 누르면 켜고 끄고(끈 말은 그대로 읽음), 옆의 지우기 단추로 지웁니다." aria-label="욕설 처리 설명">?</button></span>
+              <div class="cp-chips" role="group" aria-label="욕설 처리">
+                <button type="button" data-tts-beep="on" aria-pressed="true">'삐' 소리로</button>
+                <button type="button" data-tts-beep="off" aria-pressed="false">그대로 읽기</button>
+              </div>
+              <div class="cp-tts-beep-words" id="cpTtsBeepWords">
+                <div class="cp-tts-beep-add">
+                  <input type="text" id="cpTtsBeepInput" class="cp-step-input" maxlength="200" placeholder="'삐'로 바꿀 말 입력 후 Enter (예: 바보)" aria-label="'삐'로 바꿀 말 추가" />
+                  <button type="button" class="cp-button" id="cpTtsBeepAddButton">추가</button>
+                </div>
+                <button type="button" class="cp-tts-beep-fold" id="cpTtsBeepFold" aria-expanded="false" aria-controls="cpTtsBeepList">
+                  <span>직접 추가한 말</span> <small id="cpTtsBeepCount"></small>
+                  <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                </button>
+                <div class="cp-tts-beep-list" id="cpTtsBeepList" role="group" aria-label="직접 추가한 말" hidden></div>
+              </div>
+            </div>
+            <div class="cp-field cp-tts-rate-field">
+              <span>빠르기</span>
+              <!-- 빠르기: 끌어서(0.5~2배, 0.1씩·휠도) -->
+              <div class="cp-tts-rate" data-tts-step="rate">
+                <input type="range" id="cpTtsRateRange" min="0.5" max="2" step="0.1" value="1" aria-label="빠르기" />
+                <output id="cpTtsRate">1.0배</output>
+              </div>
+            </div>
+            <div class="cp-field cp-tts-volume-field">
+              <span>음량 <button type="button" class="cp-info" data-help="끌거나 휠로 5%씩 바꿉니다.&#10;&#10;브라우저 음성은 100%가 가장 큰 소리라 더 키울 수 없습니다. 방송에서 더 크게 하려면 방송 프로그램에서 이 창 소리를 잡은 오디오 소스의 음량을 올리세요(OBS 는 '게인' 필터)." aria-label="음량 설명">?</button></span>
+              <div class="cp-tts-volume">
+                <input type="range" id="cpTtsVolume" min="0" max="100" step="5" value="100" aria-label="음량" />
+                <output id="cpTtsVolumeText">100%</output>
+              </div>
+            </div>
+              </div>
+            </div>
+            <div class="cp-actions cp-tts-actions">
+              <button type="button" class="cp-button" id="cpTtsStop">읽던 것 멈추기</button>
+              <button type="button" class="cp-button" id="cpTtsSkip" data-help="읽던 채팅을 넘기고 기다리는 다음 채팅을 읽습니다" disabled>다음 채팅으로</button>
+              <span class="cp-tts-state" id="cpTtsState" role="status"></span>
+            </div>
+          </section>
         </div>
       </div>
     </main>
@@ -930,6 +1120,86 @@
         <button type="button" class="cp-text-button" data-close-window-choice="cancel">닫지 않기</button>
       </div>
     </div>
+
+    <!-- 대화 OBS 창 오른쪽 위 X 로 닫을 때(대화 중) 창 안에서 묻는 팝업(직접 그린 것) -->
+    <div class="cp-modal" id="ctObsCloseModal" role="dialog" aria-modal="true" aria-labelledby="ctObsCloseModalTitle" hidden>
+      <div class="cp-modal-panel">
+        <strong id="ctObsCloseModalTitle">대화 OBS 창을 닫습니다</strong>
+        <p id="ctObsCloseModalText"></p>
+        <div class="cp-actions">
+          <button type="button" class="cp-button is-primary" data-talk-obs-close="end">대화 끝내기</button>
+          <button type="button" class="cp-button" data-talk-obs-close="keep">창만 닫기</button>
+          <button type="button" class="cp-button" data-talk-obs-close="always">다음부터 묻지 않고 끝내기</button>
+        </div>
+        <button type="button" class="cp-text-button" data-talk-obs-close="cancel">닫지 않기</button>
+      </div>
+    </div>
+
+    <!-- 대화 시작 안내(리모컨에서 처음 상대를 고를 때, '다시 보지 않기' 전까지). 1:1 대화로 오해하지 않게 -->
+    <div class="ct-talk-notice" id="ctTalkNotice" role="status" hidden>
+      <strong>대화는 채팅을 모아 보여 주는 기능입니다</strong>
+      <p>1:1 대화나 단톡방이 아니라, 치지직 채팅창에서 고른 시청자의 채팅만 모아 보기 쉽게 다시 보여 줍니다. 내 답장은 모두가 보는 채팅창에 올라갑니다.</p>
+      <div class="ct-talk-notice-actions">
+        <button type="button" class="cp-button" data-talk-notice="ok">알겠어요</button>
+        <button type="button" class="cp-button" data-talk-notice="hide">다시 보지 않기</button>
+      </div>
+    </div>
+
+    <!-- 추첨 '구독자만'을 켜기 전 확인 창: 경품 추첨을 구독 조건으로 하면 유료 결제(구독) 유도로 보일 수 있음을 알린다 -->
+    <div class="cp-modal" id="crSubModal" role="dialog" aria-modal="true" aria-labelledby="crSubModalTitle" aria-describedby="crSubModalText" hidden>
+      <div class="cp-modal-panel cr-sub-modal">
+        <strong id="crSubModalTitle">구독자만 추첨하기 전에 확인해 주세요</strong>
+        <ul class="cr-sub-modal-points" id="crSubModalText">
+          <li>금전적 가치가 있는 경품(상품권·현금·유료 아이템·실물 상품 등)을 <b>구독 조건으로 추첨</b>하면, 경품을 위한 <b>유료 결제(구독) 유도</b>로 보여 치지직 운영정책이나 관련 법령에 어긋날 수 있습니다.</li>
+          <li><b>구독자 전원에게 확정 지급</b>하거나, 금전적 가치가 없는 경품(방송 참여·이름 불러 주기 등)일 때만 쓰기를 권합니다.</li>
+          <li>그래서 구독자만을 켜면 <b>뽑을 인원을 모인 구독자 전원</b>으로 맞춥니다(빨간 테두리). 끄면 원래 인원으로 돌아갑니다.</li>
+        </ul>
+        <label class="cr-sub-modal-skip"><input type="checkbox" id="crSubModalSkip" /> 다시 보지 않기</label>
+        <div class="cp-actions">
+          <button type="button" class="cp-button" data-sub-modal="cancel">취소</button>
+          <button type="button" class="cp-button" data-sub-modal="all" hidden>구독자만 끄고 모두 대상으로 시작</button>
+          <button type="button" class="cp-button is-primary" data-sub-modal="ok">구독자만 켜기</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- AI 목소리 받기 전 동의 창: 받는 곳·용량·처리 방식·라이선스를 보이고, 라이선스에 동의해야 받는다. 받는 동안 진행 막대. -->
+    <div class="cp-modal" id="cpTtsModal" role="dialog" aria-modal="true" aria-labelledby="cpTtsModalTitle" aria-describedby="cpTtsModalLead" hidden>
+      <div class="cp-modal-panel cp-tts-modal">
+        <div class="cp-tts-modal-head">
+          <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg>
+          <div>
+            <strong id="cpTtsModalTitle">AI 음성 합성 모델 다운로드</strong>
+            <small>Supertonic 3 · On-device TTS</small>
+          </div>
+        </div>
+        <p class="cp-tts-modal-lead" id="cpTtsModalLead">AI 음성 합성 기능을 사용하려면 최초 1회 모델 다운로드가 필요합니다.</p>
+        <dl class="cp-tts-modal-facts">
+          <div><dt>다운로드 서버</dt><dd id="cpTtsModalHost">Hugging Face</dd></div>
+          <div><dt>다운로드 용량</dt><dd id="cpTtsModalSize">약 100MB</dd></div>
+          <div><dt>음성 처리 방식</dt><dd>기기 내 처리</dd></div>
+          <div><dt>라이선스</dt><dd><a href="LICENSES/Supertonic3-OpenRAIL-M.txt" target="_blank" rel="noopener">OpenRAIL-M <span aria-hidden="true">↗</span></a></dd></div>
+        </dl>
+        <p class="cp-tts-modal-privacy">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+          <span id="cpTtsModalPrivacy">음성 합성에 사용되는 텍스트와 생성된 음성은 외부 서버로 전송되지 않습니다. 모델 다운로드 과정에서 IP 주소 등 일반적인 네트워크 접속 정보가 Hugging Face에 전달될 수 있습니다.</span>
+        </p>
+        <label class="cp-tts-modal-agree" id="cpTtsModalAgreeRow">
+          <input type="checkbox" id="cpTtsModalAgree" />
+          <span>모델 라이선스 및 사용 제한 사항에 동의합니다.</span>
+        </label>
+        <div class="cp-tts-modal-progress" id="cpTtsModalProgress" hidden>
+          <div class="cp-tts-progress"><span></span></div>
+          <span id="cpTtsModalProgressText" role="status"></span>
+        </div>
+        <p class="cp-tts-modal-error" id="cpTtsModalError" role="alert" hidden></p>
+        <div class="cp-tts-modal-actions">
+          <button type="button" class="cp-button" data-tts-modal="later">나중에</button>
+          <button type="button" class="cp-button is-primary" data-tts-modal="get" disabled>동의 및 다운로드</button>
+        </div>
+      </div>
+    </div>
+    <script src="src/chatTtsBuiltin.js"></script>
     <script src="src/chatPollPage.js"></script>
   </body>
 </html>

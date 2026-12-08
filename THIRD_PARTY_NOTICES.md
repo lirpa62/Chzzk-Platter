@@ -69,12 +69,13 @@ This extension includes the following Lucide SVG icons: `apple`, `archive`,
 `flame`, `flask-round`, `flower`, `folder`, `funnel-x`, `gamepad-2`, `ghost`,
 `gift`, `grip-vertical`, `heart`, `history`, `hourglass`, `image`, `info`,
 `layout-grid`, `list`, `list-plus`, `list-video`, `loader-circle`,
-`maximize-2`, `mic`, `monitor`, `moon`, `mountain`, `move-diagonal-2`,
-`music-2`, `navigation`, `notebook-pen`, `palette`, `panels-top-left`, `pause`,
-`pencil`, `pickaxe`, `picture-in-picture-2`, `pill`, `play`, `plus`,
-`rotate-ccw`, `rotate-cw`, `search`, `settings-2`, `shield`, `smartphone`,
-`smile`, `sparkles`, `square`, `star`, `sun`, `sword`, `tag`, `ticket`,
-`trash-2`, `triangle`, `trophy`, `tv`, `tv-minimal-play`, `users`, `volume-2`,
+`maximize-2`, `message-circle-warning`, `mic`, `monitor`, `moon`, `mountain`,
+`move-diagonal-2`, `music-2`, `navigation`, `notebook-pen`, `palette`,
+`panels-top-left`, `pause`, `pencil`, `pickaxe`, `picture-in-picture-2`,
+`pill`, `play`, `plus`, `rotate-ccw`, `rotate-cw`, `search`, `settings-2`,
+`shield`, `skip-back`, `skip-forward`, `smartphone`, `smile`, `sparkles`,
+`square`, `star`, `sun`, `sword`, `tag`, `ticket`, `trash-2`, `triangle`,
+`trophy`, `tv`, `tv-minimal-play`, `users`, `users-round`, `volume-2`,
 `volume-x`, `x`, and `zap`.
 
 - Project: https://github.com/lucide-icons/lucide
@@ -103,3 +104,22 @@ This extension includes Coloris v0.25.0.
 
 The software is provided on an "AS IS" basis, without warranties of any kind.
 See the Coloris license text for details.
+
+## ONNX Runtime Web
+
+This extension includes ONNX Runtime Web v1.31.1 (WebGPU/WASM build) to run the built-in chat reading voice on the user's computer.
+
+- Project: https://onnxruntime.ai/
+- License: MIT License
+- Bundled files: `src/vendor/onnxruntime-web/ort.webgpu.min.mjs`, `src/vendor/onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs`, `src/vendor/onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm`
+- License text: `LICENSES/onnxruntime-web.txt`
+- Copyright: Copyright (c) Microsoft Corporation
+
+## Supertonic 3 (downloaded on demand, not bundled)
+
+The built-in chat reading voice uses a modified copy of the Supertonic 3 text-to-speech model. The model is not included in this package; it is downloaded from Hugging Face (https://huggingface.co/lirpa62/Supertonic-3-int8_for_Chzzk-Platter) only after the user agrees in the download dialog, and it runs only on the user's computer.
+
+- Original model: https://huggingface.co/supertone-oss-archive/supertonic-3 (Copyright (c) 2026 Supertone Inc.)
+- License: BigScience OpenRAIL-M, including the use-based restrictions in Attachment A
+- License text: `LICENSES/Supertonic3-OpenRAIL-M.txt`
+- Changes: float32 weights are stored as per-channel int8 (computation stays float32), and the settings, character table and 10 preset voice styles are merged into one JSON file. Each modified model file carries a `modification_notice` metadata entry, and the model card on Hugging Face describes the changes.

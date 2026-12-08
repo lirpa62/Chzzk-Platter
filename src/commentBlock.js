@@ -96,7 +96,10 @@
   // 표시된다. 당첨자가 있을 때만, 0.5초마다 채팅창에 그려진 줄(가상 목록이라 수십 줄)만 본다. 같은 줄이 같은
   // 메시지를 들고 있으면 다시 판단하지 않는다(치지직이 줄을 다른 메시지에 다시 쓰면 다시 본다).
   const RAFFLE_WINNER_ATTR = "data-cheese-raffle-winner";
+  // 대화(1:1·1:N) 상대 줄도 같은 방식으로 따로 표시한다(모양만 다르게).
+  const TALK_PARTNER_ATTR = "data-cheese-talk-partner";
   let raffleWinners = new Set();
+  let talkPartners = new Set();
   let raffleMarkTimer = 0;
   let raffleSeen = new WeakMap(); // 줄 → 마지막으로 본 chatMessage
   function reactKey(node, prefix) {
@@ -133,26 +136,32 @@
       const message = rowChatMessage(row);
       if (!message || raffleSeen.get(row) === message) continue;
       raffleSeen.set(row, message);
-      const winner = raffleWinners.has(chatSenderHash(message));
+      const sender = chatSenderHash(message);
+      const winner = raffleWinners.has(sender);
       if (winner !== row.hasAttribute(RAFFLE_WINNER_ATTR)) row.toggleAttribute(RAFFLE_WINNER_ATTR, winner);
+      const talker = talkPartners.has(sender);
+      if (talker !== row.hasAttribute(TALK_PARTNER_ATTR)) row.toggleAttribute(TALK_PARTNER_ATTR, talker);
     }
   }
-  function setRaffleWinners(uids) {
-    raffleWinners = new Set((Array.isArray(uids) ? uids : []).map((uid) => String(uid).toLowerCase()).filter(Boolean));
-    raffleSeen = new WeakMap(); // 당첨자가 바뀌면 다시 판단한다
+  function setMarked(kind, uids) {
+    const set = new Set((Array.isArray(uids) ? uids : []).map((uid) => String(uid).toLowerCase()).filter(Boolean));
+    if (kind === "talkers") talkPartners = set;
+    else raffleWinners = set;
+    raffleSeen = new WeakMap(); // 당첨자·상대가 바뀌면 다시 판단한다
     clearInterval(raffleMarkTimer);
     raffleMarkTimer = 0;
-    if (!raffleWinners.size) {
-      for (const row of document.querySelectorAll(`[${RAFFLE_WINNER_ATTR}]`)) row.removeAttribute(RAFFLE_WINNER_ATTR);
-      return;
+    const attr = kind === "talkers" ? TALK_PARTNER_ATTR : RAFFLE_WINNER_ATTR;
+    if (!set.size) {
+      for (const row of document.querySelectorAll(`[${attr}]`)) row.removeAttribute(attr);
     }
+    if (!raffleWinners.size && !talkPartners.size) return;
     markRaffleWinners();
     raffleMarkTimer = setInterval(markRaffleWinners, 500);
   }
   window.addEventListener("message", (e) => {
-    if (e.source !== window || e.data?.source !== "cheese-chat-poll" || e.data.type !== "winners") return;
+    if (e.source !== window || e.data?.source !== "cheese-chat-poll" || (e.data.type !== "winners" && e.data.type !== "talkers")) return;
     try {
-      setRaffleWinners(e.data.uids);
+      setMarked(e.data.type, e.data.uids);
     } catch {}
   });
 
@@ -261,6 +270,14 @@
         type: "profile",
         userIdHash: String(c.userIdHash),
         nickname: String(c.nickname || ""),
+        // 채팅 대화 '대화하기'(내 방송)에 쓰는 값. 채팅 투표와 같은 방법으로 읽는다(없으면 빈 값).
+        role: String(c.userRoleCode || ""),
+        subscribed: Boolean(c.streamingProperty?.subscription),
+        subMonths: Number(c.streamingProperty?.subscription?.accumulativeMonth) || 0,
+        transparent: globalThis.CheeseTransparentNick
+          ? Boolean(globalThis.CheeseTransparentNick.isTransparent({ profile: c }))
+          : String(c.streamingProperty?.nicknameColor?.colorCode || "").toUpperCase() === "SS001",
+        badges: pollBadges(c),
       },
       "*",
     );

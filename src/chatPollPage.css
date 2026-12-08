@@ -121,6 +121,22 @@ body {
     grid-column: 3;
     grid-row: 1 / -1;
   }
+
+  /* 대화: 고르기 | 대화 칸 | 설정. 최근 채팅한 사람은 고르기 바로 아래(⚠ 예전에는 대화 칸 아래 맨 끝으로 밀렸다). */
+  .cp-columns.is-result #ctPick {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .cp-columns.is-result #ctRecentSection {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .cp-columns.is-result #ctTalkSection {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
 }
 
 .cp-voters {
@@ -171,7 +187,8 @@ body {
 
 .cp-form,
 .cp-result,
-.cp-obs-settings {
+.cp-obs-settings,
+.cp-tts-settings {
   background: var(--popup-surface);
   border: 1px solid var(--popup-border);
   border-radius: 12px;
@@ -630,7 +647,8 @@ body {
 }
 
 .cp-voters h3,
-.cp-obs-settings h3 {
+.cp-obs-settings h3,
+.cp-tts-settings h3 {
   font-size: 13px;
   margin: 0 0 6px;
 }
@@ -721,8 +739,9 @@ body[data-obs-bg="chroma"] .cp-obs-card :is(.cp-obs-title, .cp-obs-sub, .cp-obs-
     0 0 6px #000;
 }
 
+/* 창을 크게 하면 내용 배율(최대 150%)까지 곱해져 너무 커지므로 작게(최대 20px, 예전 clamp(18px, 6vw, 30px)) */
 .cp-obs-title {
-  font-size: clamp(18px, 6vw, 30px);
+  font-size: clamp(15px, 4.4vw, 20px);
   margin: 0 0 4px;
   overflow-wrap: anywhere;
 }
@@ -1252,7 +1271,14 @@ body[data-obs-hide="1"] .cp-obs-fill,
   justify-content: center;
   padding: 16px;
   position: fixed;
-  z-index: 90;
+  /* OBS 창 조작 줄(z-index 2147482000)보다 위에(⚠ 작은 OBS 창에서 구독자만 확인 창이 조작 줄에 가려졌다) */
+  z-index: 2147483000;
+}
+
+/* 창이 낮으면 창 안에서 스크롤 */
+.cp-modal-panel {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
 }
 
 .cp-modal[hidden] {
@@ -1345,7 +1371,9 @@ body[data-obs-hide="1"] .cp-obs-fill,
   pointer-events: none;
   position: fixed;
   top: 0;
-  z-index: 80;
+  /* 맨 위: OBS 조작 줄(2147482000)·모서리 단추·창 안 팝업(2147483000)보다 위. ⚠ 예전 80 이라 조작 줄 단추 말풍선이
+     줄 뒤에 가려졌다(두 줄이면 위로 뜬 말풍선이 통째로 줄에 덮여 안 보였다). */
+  z-index: 2147483200;
 }
 
 .cp-tooltip[hidden] {
@@ -1370,7 +1398,8 @@ body[data-obs-hide="1"] .cp-obs-fill,
   cursor: pointer;
   font-size: 13px;
   font-weight: 800;
-  padding: 5px 14px;
+  /* 탭 넷(투표·추첨·대화·직접 읽기)이 머리줄에 한 줄로 들어가게(머리줄은 줄을 바꾸지 않는다) */
+  padding: 5px 9px;
   position: relative;
 }
 
@@ -6158,40 +6187,59 @@ body[data-obs-bg="chroma"] .cp-obs-ctl.is-next.is-ready {
   z-index: 1;
 }
 
+/* 증감 묶음: − · 값 · + 를 둥근 막대 하나로(단추마다 테두리를 두지 않는다).
+   ⚠ 예전에는 단추 두 개와 값 칩이 따로 테두리를 가져, 구독자만 빨간 테두리가 그 사이로 들쭉날쭉 잘려 보였다. */
 .cp-obs-ctl-count {
   align-items: center;
-  display: flex;
+  background: var(--ctl-btn);
+  border: 1px solid var(--ctl-btn-line);
+  border-radius: 999px;
+  box-sizing: border-box;
+  display: inline-flex;
   flex: none;
   gap: 2px;
+  height: 34px;
+  padding: 2px;
 }
 
-.cp-obs-ctl-count button {
+.cp-obs-controls .cp-obs-ctl-count button {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 17px;
+  height: 28px;
+  justify-content: center;
+  line-height: 1;
   padding: 0;
-  width: 30px;
+  width: 28px;
+}
+
+.cp-obs-controls .cp-obs-ctl-count button:hover {
+  background: var(--ctl-btn-hover);
 }
 
 .cp-obs-ctl-count b {
   font-variant-numeric: tabular-nums;
-  min-width: 3.6em;
+  min-width: 3.4em;
   text-align: center;
 }
 
-/* 뽑을 인원(N명): 옆 '뽑기'와 한 덩어리로 읽히게 칩으로 강조한다. 구독 개월(팝오버 안)은 그대로. */
+/* 뽑을 인원(N명): 옆 '뽑기'와 한 덩어리로 읽히게 초록 테두리·초록 글자로 강조한다(값 바탕은 두지 않는다). 구독 개월(팝오버 안)은 그대로. */
 .cp-obs-ctl-count[data-obs-count="count"] {
-  gap: 4px;
+  border-color: var(--ctl-count-line);
 }
 
 .cp-obs-ctl-count[data-obs-count="count"] b {
   align-items: center;
-  background: var(--ctl-count-bg);
-  border: 1px solid var(--ctl-count-line);
-  border-radius: 8px;
+  border-radius: 999px;
   box-sizing: border-box;
   color: var(--ctl-count-text);
   display: inline-flex;
   font-size: 15px;
   font-weight: 900;
-  height: 34px;
+  height: 28px;
   justify-content: center;
   padding: 0 10px;
 }
@@ -6271,6 +6319,56 @@ body[data-obs-bg="chroma"] .cp-obs-ctl.is-next.is-ready {
 .cp-obs-ctl-menu-label {
   color: var(--ctl-muted);
   font-weight: 700;
+}
+
+/* 조작 줄 막대(읽어 주기 음량): 채운 부분은 초록, 휠로도 5%씩 */
+.cp-obs-ctl-range {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.cp-obs-ctl-range input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  background: linear-gradient(to right, var(--ctl-primary) 0 var(--fill, 100%), var(--ctl-btn-line) var(--fill, 100%) 100%);
+  border-radius: 999px;
+  cursor: pointer;
+  height: 5px;
+  margin: 0;
+  width: 84px;
+}
+
+.cp-obs-ctl-range input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  background: #fff;
+  border: 2px solid var(--ctl-primary);
+  border-radius: 50%;
+  height: 14px;
+  width: 14px;
+}
+
+.cp-obs-ctl-range input[type="range"]::-moz-range-thumb {
+  background: #fff;
+  border: 2px solid var(--ctl-primary);
+  border-radius: 50%;
+  height: 12px;
+  width: 12px;
+}
+
+.cp-obs-ctl-range output {
+  color: var(--ctl-soft);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 3.2em;
+}
+
+/* 잠긴 아이콘 단추(읽는 채팅이 없을 때): 말풍선은 뜨도록 disabled 대신 aria-disabled */
+.cp-obs-ctl[aria-disabled="true"] {
+  cursor: default;
+  opacity: 0.45;
 }
 
 .cp-obs-ctl-menu-button {
@@ -6399,7 +6497,7 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-strip-side {
 
 body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-title {
   flex: 0 1 auto;
-  font-size: clamp(18px, 6vw, 30px);
+  font-size: clamp(15px, 4.4vw, 20px); /* .cp-obs-title 과 같게 */
   min-width: 0;
   order: 0;
 }
@@ -7264,4 +7362,2367 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 
 .opv-split .opv-card.is-half .opv-title {
   width: 64%;
+}
+
+/* ── 대화(1:1·1:N) ─────────────────────────────────────────────────── */
+.ct-pick .cp-result-head h2 {
+  flex: 1;
+}
+
+.ct-talked-clear {
+  display: block;
+}
+
+/* 대화 칸 보기(한 대화방 | 사람별 칸): 위쪽 종류 탭과 같은 둥근 묶음, 조금 작게 */
+.ct-view-seg {
+  background: var(--popup-soft-bg);
+  border-radius: 999px;
+  display: inline-flex;
+  gap: 2px;
+  margin-left: auto;
+  padding: 3px;
+}
+
+.ct-view-seg button {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  padding: 4px 11px;
+}
+
+.ct-view-seg button[aria-pressed="true"] {
+  background: var(--popup-surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 14%);
+  color: var(--popup-brand-strong);
+}
+
+/* 머리와 목록 사이 */
+.ct-partners,
+.ct-people,
+.ct-room,
+#ctRecentEmpty {
+  margin-top: 12px;
+}
+
+/* 한 대화방(리모컨): 사람 칩 줄 + 한 목록 */
+.ct-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ct-people[hidden],
+.ct-room[hidden],
+.ct-partners[hidden],
+.cr-entrants-grip[hidden],
+.ct-voice-note[hidden] {
+  display: none;
+}
+
+/* 사람 줄과 단톡방 목록 사이를 더 띄운다(⚠ 12px 로는 칩 테두리와 목록 테두리가 붙어 보였다) */
+.ct-people:not([hidden]) + .ct-room {
+  margin-top: 16px;
+}
+
+/* 사람 칩 옆 채팅 수 */
+.ct-person-count {
+  background: color-mix(in srgb, var(--talk-color, #4dabf7) 22%, transparent);
+  border-radius: 999px;
+  color: var(--popup-text);
+  flex: none;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  line-height: 1;
+  min-width: 18px;
+  padding: 3px 6px;
+  text-align: center;
+}
+
+.ct-voice-note {
+  margin: 8px 0 0;
+}
+
+.ct-person {
+  align-items: center;
+  background: var(--popup-soft-bg);
+  border: 1.5px solid var(--talk-color, #4dabf7);
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 12px;
+  font-weight: 800;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 3px 2px 10px;
+}
+
+.ct-person.is-fresh {
+  animation: ct-fresh 1.2s ease-out 1;
+}
+
+.ct-person-name {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ct-person-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ct-room {
+  background: var(--popup-soft-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  /* 손잡이로 높이를 정하면(--ct-room-h) 그 높이로 고정, 정하지 않으면 채팅만큼(최대 460px) */
+  height: var(--ct-room-h, auto);
+  /* 기본 최대 320px(⚠ 460px 이면 처음 연 리모컨에서 대화 칸이 길어 한눈에 보이지 않았다) */
+  max-height: var(--ct-room-h, 320px);
+  min-height: min(140px, var(--ct-room-h, 140px));
+  padding: 10px 12px;
+}
+
+.ct-room > :first-child {
+  margin-top: auto;
+}
+
+.ct-chats.ct-room li.ct-msg {
+  align-self: stretch;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  max-width: none;
+  padding: 0;
+}
+
+/* 리모컨은 밝은·어두운 화면 모두라 사람 색을 글자색과 섞어 읽기 쉽게 */
+.ct-room .ct-msg-name {
+  color: color-mix(in srgb, var(--talk-color, #4dabf7) 70%, var(--popup-text));
+  font-size: 12px;
+}
+
+.ct-room .ct-bubble {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border-soft);
+  border-radius: 4px 14px 14px 14px;
+  font-size: 13px;
+  max-width: 88%;
+  padding: 5px 10px;
+}
+
+.ct-room .ct-msg.is-host .ct-bubble {
+  border-color: #00a832;
+  border-radius: 14px 4px 14px 14px;
+}
+
+.ct-room .ct-bubble time {
+  color: var(--popup-muted);
+  display: block;
+  font-size: 10px;
+  margin-bottom: 1px;
+}
+
+.ct-room .ct-msg.is-host .ct-bubble time {
+  color: rgb(255 255 255 / 75%);
+}
+
+.ct-room .ct-bubble .cr-emoji {
+  height: 22px;
+}
+
+/* '순서 멈춤': 자리는 늘 잡아 두고(목록이 밀리지 않게) 멈춘 동안만 알약으로 보인다 */
+.ct-recent-paused {
+  align-items: center;
+  background: color-mix(in srgb, var(--popup-brand-strong) 14%, transparent);
+  border-radius: 999px;
+  color: var(--popup-brand-strong);
+  display: inline-flex;
+  font-size: 11px;
+  font-weight: 700;
+  gap: 3px;
+  line-height: 1;
+  padding: 3px 8px 3px 6px;
+  vertical-align: 0.1em;
+  visibility: hidden;
+}
+
+/* 대화 후보 수·무작위로 고를 수 있는 수(왼쪽에 모은 알약) */
+.ct-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+
+.ct-count {
+  align-items: baseline;
+  background: color-mix(in srgb, var(--popup-muted) 12%, transparent);
+  border-radius: 999px;
+  color: var(--popup-muted);
+  display: inline-flex;
+  font-size: 12px;
+  padding: 4px 10px;
+  white-space: nowrap;
+}
+
+.ct-count strong {
+  color: var(--popup-text, currentColor);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  margin: 0 1px;
+}
+
+.ct-count small {
+  font-size: 11px;
+  margin-left: 2px;
+}
+
+.ct-count.is-eligible {
+  background: color-mix(in srgb, var(--popup-brand-strong) 12%, transparent);
+}
+
+.ct-count.is-eligible strong {
+  color: var(--popup-brand-strong);
+}
+
+.ct-count.is-zero {
+  background: color-mix(in srgb, var(--popup-alert-text) 10%, transparent);
+}
+
+.ct-count.is-zero strong {
+  color: var(--popup-alert-text);
+}
+
+.ct-recent-paused.is-paused {
+  visibility: visible;
+}
+
+.ct-talk .cp-voters-head,
+.ct-recent .cp-voters-head {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.ct-search {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: var(--popup-text);
+  font: inherit;
+  font-size: 12px;
+  min-width: 0;
+  padding: 4px 8px;
+  width: 140px;
+}
+
+/* 상대마다 1:1 채팅창 같은 칸: 머리(닉네임·빼기) + 말풍선 목록(아래부터 쌓임, 넘치면 스크롤) */
+.ct-partners {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.ct-partner {
+  background: var(--popup-soft-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  max-height: 340px;
+  min-height: 140px;
+  overflow: hidden;
+}
+
+.ct-partner.is-fresh {
+  animation: ct-fresh 1.2s ease-out 1;
+}
+
+@keyframes ct-fresh {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, #4dabf7 60%, transparent); }
+  100% { box-shadow: 0 0 0 10px transparent; }
+}
+
+.ct-partner-head {
+  align-items: center;
+  border-bottom: 1px solid var(--popup-border-soft);
+  display: flex;
+  gap: 6px;
+  padding: 7px 8px 7px 10px;
+}
+
+.ct-partner-name {
+  align-items: center;
+  display: inline-flex;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 800;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ct-partner-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ct-partner-meta {
+  color: var(--popup-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* 칸이 좁으면(두 열 등) 시작 시각·채팅 수를 닉네임 아래 줄로 내린다.
+   ⚠ 예전에는 닉네임이 0 까지 줄어든 뒤에도 자리가 모자라 이 글자가 칸 밖으로 잘렸다. */
+.ct-partner {
+  container-type: inline-size;
+}
+
+@container (max-width: 340px) {
+  .ct-partner-head {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .ct-partner-meta {
+    flex-basis: 100%;
+    order: 9;
+    overflow: hidden;
+    padding-left: 14px;
+    text-overflow: ellipsis;
+  }
+}
+
+/* 말풍선을 누르면 다시 읽는다(리모컨 대화 칸·OBS 대화 창) */
+#ctPartners li[data-tts-key],
+#ctRoom .ct-bubble[data-tts-key],
+.cp-obs .ct-bubble[data-tts-key] {
+  cursor: pointer;
+}
+
+#ctPartners li[data-tts-key]:hover,
+#ctRoom .ct-bubble[data-tts-key]:hover {
+  border-color: var(--popup-brand);
+}
+
+/* 대화 머리: 사람 접기·목소리 섞기 */
+.ct-people-fold,
+.ct-voice-shuffle {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+}
+
+.ct-people-fold::after {
+  border-bottom: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  content: "";
+  height: 5px;
+  margin-left: 2px;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.15s ease;
+  width: 5px;
+}
+
+.ct-people-fold[aria-expanded="true"]::after {
+  transform: translateY(1px) rotate(-135deg);
+}
+
+.ct-people-fold[hidden],
+.ct-voice-shuffle[hidden] {
+  display: none;
+}
+
+/* 대화 칸 머리 앞 색 점(OBS 대화방 닉네임 색과 같다) */
+.ct-partner-head::before {
+  background: var(--talk-color, #4dabf7);
+  border-radius: 50%;
+  content: "";
+  flex: none;
+  height: 8px;
+  width: 8px;
+}
+
+/* 목소리 칩: 누르면 다음 목소리로 바꾸고 들어 본다 */
+.ct-partner-voice {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 999px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  flex: none;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+
+.ct-partner-voice:hover {
+  border-color: var(--popup-brand);
+  color: var(--popup-text);
+}
+
+.ct-partner-voice[hidden] {
+  display: none;
+}
+
+.ct-partner-remove {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  padding: 3px;
+}
+
+.ct-partner-remove:hover {
+  background: var(--popup-control-bg);
+  color: var(--popup-alert-text);
+}
+
+.ct-partner-remove svg {
+  height: 14px;
+  width: 14px;
+}
+
+.ct-chats {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  overflow-y: auto;
+  padding: 8px 10px 10px;
+}
+
+.ct-chats li {
+  align-self: flex-start;
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border-soft);
+  border-radius: 4px 14px 14px 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  max-width: 92%;
+  overflow-wrap: anywhere;
+  padding: 5px 10px;
+}
+
+.ct-chats li time {
+  color: var(--popup-muted);
+  display: block;
+  font-size: 10px;
+  margin-bottom: 1px;
+}
+
+/* 읽어 주기가 읽는 채팅: 빛이 번지며 깜빡인다(리모컨 칸·OBS 대화 창 공용) */
+.ct-chats li.is-speaking,
+.ct-bubble.is-speaking {
+  animation: ct-speaking 1.1s ease-in-out infinite;
+}
+
+@keyframes ct-speaking {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(77, 171, 247, 0.55), 0 0 4px 1px rgba(77, 171, 247, 0.35); }
+  50% { box-shadow: 0 0 0 2px rgba(77, 171, 247, 0.95), 0 0 10px 3px rgba(77, 171, 247, 0.6); }
+}
+
+/* 스트리머 채팅을 읽는 동안은 주황 빛 번짐(상대 채팅의 파랑과 구분) */
+.ct-msg.is-host .ct-bubble.is-speaking {
+  animation-name: ct-speaking-host;
+}
+
+@keyframes ct-speaking-host {
+  0%, 100% { box-shadow: 0 0 0 1px rgba(255, 146, 43, 0.6), 0 0 4px 1px rgba(255, 146, 43, 0.38); }
+  50% { box-shadow: 0 0 0 2px rgba(255, 146, 43, 0.98), 0 0 10px 3px rgba(255, 146, 43, 0.62); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-chats li.is-speaking,
+  .ct-bubble.is-speaking {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(77, 171, 247, 0.95), 0 0 10px 3px rgba(77, 171, 247, 0.5);
+  }
+
+  .ct-msg.is-host .ct-bubble.is-speaking {
+    box-shadow: 0 0 0 2px rgba(255, 146, 43, 0.98), 0 0 10px 3px rgba(255, 146, 43, 0.5);
+  }
+}
+
+.ct-chats li.is-empty {
+  background: transparent;
+  border: 0;
+  color: var(--popup-muted);
+  font-size: 12px;
+}
+
+.ct-chats .cr-emoji {
+  height: 22px;
+  vertical-align: middle;
+  width: auto;
+}
+
+/* 최근 채팅한 사람: 칩(최근 채팅 순). 대화 상대는 하늘색 테두리, 무작위에서 빠진 사람은 흐리게 */
+.ct-recent-list {
+  align-content: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  list-style: none;
+  margin: 12px 0 0;
+  max-height: var(--ct-recent-h, 260px);
+  overflow-y: auto;
+  padding: 0;
+}
+
+.ct-recent-list li {
+  align-items: center;
+  background: var(--popup-soft-bg);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 12px;
+  gap: 4px;
+  padding: 2px 8px;
+}
+
+.ct-recent-list li:hover {
+  border-color: var(--popup-brand);
+}
+
+.ct-recent-list li[data-out] {
+  opacity: 0.55;
+}
+
+.ct-recent-list li[data-partner] {
+  border-color: #4dabf7;
+  cursor: default;
+  opacity: 1;
+}
+
+.ct-recent-list li small {
+  color: var(--popup-muted);
+  font-size: 10px;
+}
+
+.ct-recent-list li[hidden] {
+  display: none;
+}
+
+/* 읽어 주기 */
+.cp-tts-settings h3 {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.cp-tts-settings h3 small {
+  color: var(--popup-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.cp-tts-switch {
+  margin-left: auto;
+}
+
+.cp-tts-voice .cp-select-button {
+  max-width: 260px;
+}
+
+/* 목소리 + 들어 보기 한 줄 */
+.cp-tts-voice-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* 들어 보는 동안 목소리는 잠근다(멈춘 뒤에 바꾼다) */
+.cp-tts-voice.is-locked .cp-select-button {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cp-tts-test {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+  height: 30px;
+}
+
+.cp-tts-test .is-stop,
+.cp-tts-test.is-playing .is-play {
+  display: none;
+}
+
+.cp-tts-test.is-playing .is-stop {
+  display: inline;
+}
+
+.cp-tts-test.is-playing {
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+}
+
+.cp-tts-voice .cp-select-list {
+  max-height: 300px;
+}
+
+.cp-tts-voice .cp-select-item small {
+  color: var(--popup-muted);
+  font-size: 10px;
+  font-weight: 600;
+  margin-left: auto;
+}
+
+/* 펼침 메뉴 안 구분 줄(즐겨 쓰는 목소리 / 그 밖의 목소리) */
+.cp-select-divider {
+  border-top: 1px solid var(--popup-border-soft);
+  color: var(--popup-muted);
+  font-size: 10px;
+  font-weight: 700;
+  margin: 4px 6px 2px;
+  padding: 6px 4px 2px;
+}
+
+/* 나눠 줄 목소리(누르면 들어 보기) */
+.cp-tts-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.cp-tts-slots[hidden] {
+  display: none;
+}
+
+.cp-tts-slot {
+  background: var(--popup-soft-bg);
+  border: 1px solid var(--popup-border-soft);
+  border-radius: 999px;
+  color: var(--popup-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 9px;
+}
+
+.cp-tts-slot:hover {
+  border-color: var(--popup-brand);
+}
+
+/* 음량 막대: 채운 부분은 브랜드 색. 휠로도 5%씩 */
+:is(.cp-tts-volume, .cp-tts-rate) {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  max-width: 280px;
+}
+
+:is(.cp-tts-volume, .cp-tts-rate) input[type="range"]  {
+  -webkit-appearance: none;
+  appearance: none;
+  background: linear-gradient(to right, var(--popup-brand) 0 var(--fill, 100%), var(--popup-border) var(--fill, 100%) 100%);
+  border-radius: 999px;
+  cursor: pointer;
+  flex: 1;
+  height: 6px;
+  margin: 0;
+  min-width: 0;
+}
+
+:is(.cp-tts-volume, .cp-tts-rate) input[type="range"]::-webkit-slider-thumb  {
+  -webkit-appearance: none;
+  appearance: none;
+  background: #fff;
+  border: 2px solid var(--popup-brand);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 25%);
+  height: 16px;
+  width: 16px;
+}
+
+:is(.cp-tts-volume, .cp-tts-rate) input[type="range"]::-moz-range-thumb  {
+  background: #fff;
+  border: 2px solid var(--popup-brand);
+  border-radius: 50%;
+  height: 14px;
+  width: 14px;
+}
+
+:is(.cp-tts-volume, .cp-tts-rate) input[type="range"]:focus-visible  {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: 4px;
+}
+
+:is(.cp-tts-volume, .cp-tts-rate) output {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  min-width: 40px;
+  text-align: right;
+}
+
+.cp-tts-actions {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.cp-tts-state {
+  color: var(--popup-muted);
+  font-size: 12px;
+}
+
+.cp-stepper output.cp-stepper-value {
+  min-width: 56px;
+  text-align: center;
+}
+
+/* 대화 OBS 창 공용: 말풍선 줄(.ct-msg) — 상대는 왼쪽, 스트리머는 오른쪽(초록). 목록은 창 높이를 채우고 넘치면 스크롤 */
+.ct-obs-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  height: var(--ct-scroll-h, 300px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 읽는 말풍선 빛 번짐(10px)이 목록 가장자리에서 잘리지 않게 안쪽 여백 */
+  padding: 12px 14px;
+  /* 방송에 스크롤 막대가 잡히지 않게 평소에는 투명, 마우스를 올리면 보인다.
+     ⚠ 예전에는 평소 scrollbar-width:none → 올리면 thin 이라, 막대 자리만큼 말풍선 폭이 줄었다 늘었다 했다 → 폭은 늘 thin. */
+  scrollbar-color: transparent transparent;
+  scrollbar-width: thin;
+}
+
+.ct-obs-scroll:hover {
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+body[data-obs-bg="light"] .ct-obs-scroll:hover {
+  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+}
+
+/* 내용이 적으면 아래(최근 쪽)에 붙인다 — 실제 채팅방처럼 */
+.ct-obs-scroll > :first-child {
+  margin-top: auto;
+}
+
+.ct-msg {
+  align-items: flex-start;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 100%;
+}
+
+.ct-msg.is-host {
+  align-items: flex-end;
+}
+
+.ct-msg-name {
+  align-items: center;
+  color: var(--talk-color, #a5d8ff);
+  display: flex;
+  font-size: 0.95em;
+  font-weight: 900;
+  gap: 2px;
+  margin: 6px 0 0 4px;
+  min-width: 0;
+}
+
+.ct-msg-name .cp-badge {
+  height: 1.05em;
+  width: 1.05em;
+}
+
+.ct-bubble {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 4px 16px 16px 16px;
+  line-height: 1.45;
+  margin: 0;
+  max-width: 82%;
+  overflow-wrap: anywhere;
+  padding: 6px 12px;
+}
+
+.ct-msg.is-host .ct-bubble {
+  background: #00a832;
+  border-radius: 16px 4px 16px 16px;
+  color: #fff;
+}
+
+.ct-bubble .cr-emoji {
+  height: 1.6em;
+  vertical-align: middle;
+  width: auto;
+}
+
+/* 채팅을 기다리는 중: 말풍선 안 점 세 개가 차례로 떠오른다 */
+.ct-typing {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+  padding: 11px 14px;
+}
+
+.ct-typing i {
+  animation: ct-typing 1.3s ease-in-out infinite;
+  background: currentColor;
+  border-radius: 50%;
+  height: 7px;
+  opacity: 0.35;
+  width: 7px;
+}
+
+.ct-typing i:nth-child(2) {
+  animation-delay: 0.18s;
+}
+
+.ct-typing i:nth-child(3) {
+  animation-delay: 0.36s;
+}
+
+@keyframes ct-typing {
+  0%, 60%, 100% { opacity: 0.3; transform: none; }
+  30% { opacity: 1; transform: translateY(-4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ct-typing i {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* 대화 OBS 닫기 단추(그 사람과 대화 끝내기): 당첨자 카드 닫기와 같은 둥근 단추 */
+.ct-obs-close {
+  cursor: pointer;
+}
+
+/* 한 대화방: 위쪽 사람 줄(색 점 + 닉네임 + 닫기) + 대화 목록 */
+.ct-obs-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0 8px;
+}
+
+.ct-obs-person {
+  align-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1.5px solid var(--talk-color, #4dabf7);
+  border-radius: 999px;
+  display: inline-flex;
+  font-size: 0.9em;
+  font-weight: 800;
+  gap: 4px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 2px 3px 2px 10px;
+}
+
+.ct-obs-person.is-fresh {
+  animation: ct-obs-fresh 0.6s ease-out 1;
+}
+
+.ct-obs-person-name {
+  align-items: center;
+  display: inline-flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ct-obs-person-name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ct-obs-person-name .cp-badge {
+  height: 1.05em;
+  width: 1.05em;
+}
+
+/* 사람 칩 옆 채팅 수(OBS): 배경(어두운·밝은·크로마키)과 상관없이 사람 색으로 */
+.ct-obs-person .ct-person-count {
+  background: color-mix(in srgb, var(--talk-color, #4dabf7) 30%, transparent);
+  color: inherit;
+  font-size: 0.82em;
+  min-width: 1.6em;
+  padding: 0.22em 0.5em;
+}
+
+.ct-obs-person .ct-obs-close {
+  flex: none;
+  height: 22px;
+  position: static;
+  width: 22px;
+}
+
+.ct-obs-person .ct-obs-close svg {
+  height: 13px;
+  width: 13px;
+}
+
+.ct-obs-room {
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 14px;
+}
+
+/* 사람별 칸 목록은 칸 안쪽 여백만큼 바깥으로 넓혀 말풍선 줄은 그대로 둔다 */
+.ct-obs-partner .ct-obs-chats {
+  margin: -4px -10px -8px;
+  padding: 8px 10px;
+}
+
+/* 사람별 칸: 상대마다 카드(닫기 + 닉네임 + 말풍선 목록) */
+.ct-obs-partners {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  margin-top: 12px;
+}
+
+.ct-obs-partner {
+  align-content: start;
+  background: rgba(77, 171, 247, 0.1);
+  border: 2px solid var(--talk-color, rgba(77, 171, 247, 0.75));
+  border-radius: 14px;
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  position: relative;
+}
+
+.ct-obs-partner.is-fresh {
+  animation: ct-obs-fresh 0.6s ease-out 1;
+}
+
+@keyframes ct-obs-fresh {
+  0% { opacity: 0; transform: scale(0.92); }
+  100% { opacity: 1; transform: none; }
+}
+
+/* 좁은 창: 닉네임은 칸 안에서 말줄임(⚠ 예전에는 칸 밖으로 넘치고 닫기 단추와 겹쳤다) */
+.ct-obs-name {
+  align-items: center;
+  color: var(--talk-color, #a5d8ff);
+  display: flex;
+  font-size: 1.15em;
+  font-weight: 900;
+  gap: 5px;
+  min-width: 0;
+  overflow: hidden;
+  padding-right: 30px;
+}
+
+.ct-obs-name > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ct-obs-name > img,
+.ct-msg-name > img,
+.ct-obs-person-name > img {
+  flex: none;
+}
+
+.ct-msg-name {
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.ct-msg-name > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ct-obs-name .cp-badge {
+  height: 1.1em;
+  width: 1.1em;
+}
+
+.ct-obs-partners.is-single .ct-obs-partner {
+  font-size: 1.1em;
+}
+
+/* 한 명이면 제목에 이름이 있어 칸 안 이름은 숨긴다(닫기 단추는 남김) */
+.ct-obs-partners.is-single .ct-obs-name {
+  display: none;
+}
+
+.ct-obs-partner .ct-obs-chats .ct-bubble {
+  max-width: 92%;
+}
+
+body[data-obs-bg="light"] .ct-obs-partner {
+  background: #e7f5ff;
+}
+
+/* 밝은 카드: 사람 색을 어둡게 섞어 읽히게(사람마다 다른 색 그대로). ⚠ 예전에는 모두 #1864ab 한 색이라 여럿과 대화할 때
+   닉네임 색이 같았다. */
+body[data-obs-bg="light"] :is(.ct-obs-name, .ct-msg-name) {
+  color: color-mix(in srgb, var(--talk-color, #4dabf7) 60%, #000);
+  text-shadow: none;
+}
+
+body[data-obs-bg="light"] .ct-obs-room {
+  background: #f1f3f5;
+}
+
+body[data-obs-bg="light"] .ct-obs-person {
+  background: #fff;
+}
+
+body[data-obs-bg="light"] .ct-msg:not(.is-host) .ct-bubble {
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
+  color: #212529;
+}
+
+/* 크로마키: 반투명이면 초록이 비쳐 키에 지워진다 → 불투명 어두운 카드·말풍선, 스트리머 말풍선은 초록 대신 파랑 */
+body[data-obs-bg="chroma"] .ct-obs-partner {
+  background: #15283b;
+}
+
+body[data-obs-bg="chroma"] .ct-obs-room {
+  background: #1d1f23;
+}
+
+body[data-obs-bg="chroma"] .ct-obs-person {
+  background: #1d1f23;
+}
+
+body[data-obs-bg="chroma"] .ct-msg:not(.is-host) .ct-bubble {
+  background: #2a2c31;
+  color: #f1f3f5;
+}
+
+body[data-obs-bg="chroma"] .ct-msg.is-host .ct-bubble {
+  background: #1971c2;
+}
+
+body[data-obs-bg="chroma"] .ct-typing {
+  color: #f1f3f5;
+}
+
+/* 조작 줄 '읽어 주기': 스피커 그림 + 글자 */
+.cp-obs-ctl.is-tts {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+}
+
+/* 조작 줄 아이콘 단추(읽어 주기 멈추기·다음으로): 플레이어 단추처럼 정사각 */
+.cp-obs-ctl.is-icon {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  min-width: 30px;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* OBS 대화 창 위쪽 'N명': 누르면 단톡방 사람 줄 접기·펴기(펼침 화살표) */
+.cp-obs-top button.cp-obs-count {
+  border: 0;
+  color: inherit;
+  cursor: default;
+  font-family: inherit;
+  line-height: inherit;
+}
+
+.cp-obs-top .cp-obs-count.is-fold-toggle {
+  cursor: pointer;
+  user-select: none;
+}
+
+.cp-obs-top .cp-obs-count.is-fold-toggle::after {
+  border-bottom: 2px solid currentColor;
+  border-right: 2px solid currentColor;
+  content: "";
+  display: inline-block;
+  height: 0.38em;
+  margin-left: 0.4em;
+  transform: translateY(-0.18em) rotate(45deg);
+  transition: transform 0.15s ease;
+  width: 0.38em;
+}
+
+.cp-obs-top .cp-obs-count.is-fold-toggle[aria-expanded="false"]::after {
+  transform: translateY(0.05em) rotate(-135deg);
+}
+
+.cp-obs-top .cp-obs-count.is-fold-toggle:focus-visible {
+  outline: 2px solid #4dabf7;
+  outline-offset: 2px;
+}
+
+.ct-obs-people[hidden] {
+  display: none;
+}
+
+/* 읽어 주기 AI 목소리 줄: 받기 → 진행 막대 → 받음·지우기(두 번 누르기) */
+.cp-tts-builtin-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+
+.cp-tts-builtin-row .cp-button {
+  flex: 0 0 auto;
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+.cp-tts-progress {
+  background: var(--popup-border);
+  border-radius: 999px;
+  flex: 1 1 120px;
+  height: 6px;
+  max-width: 220px;
+  overflow: hidden;
+}
+
+.cp-tts-progress > span {
+  background: var(--popup-brand);
+  border-radius: inherit;
+  display: block;
+  height: 100%;
+  transition: width 0.2s ease;
+  width: 0;
+}
+
+.cp-tts-builtin-state {
+  color: var(--popup-muted);
+  font-size: 12px;
+  min-width: 0;
+}
+
+.cp-tts-builtin-row .cp-button.is-armed {
+  background: var(--popup-alert-text);
+  color: #fff;
+}
+
+/* AI 목소리 받기 전 동의 창 */
+.cp-modal-panel.cp-tts-modal {
+  gap: 14px;
+  max-width: 480px;
+  padding: 20px;
+  word-break: keep-all;
+}
+
+.cp-tts-modal-agree input:focus-visible {
+  outline: 2px solid var(--popup-brand);
+  outline-offset: 2px;
+}
+
+.cp-tts-modal-head {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+}
+
+.cp-tts-modal-head svg {
+  flex: 0 0 auto;
+}
+
+.cp-tts-modal-head > div {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.cp-modal-panel.cp-tts-modal .cp-tts-modal-head strong {
+  font-size: 17px;
+}
+
+.cp-tts-modal-head small {
+  color: var(--popup-muted);
+  font-size: 12.5px;
+}
+
+.cp-modal-panel.cp-tts-modal .cp-tts-modal-lead {
+  color: var(--popup-text);
+  font-size: 13.5px;
+}
+
+.cp-tts-modal-facts {
+  background: color-mix(in srgb, var(--popup-text) 4%, var(--popup-bg));
+  border-radius: 10px;
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+}
+
+.cp-tts-modal-facts > div {
+  align-items: baseline;
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+}
+
+.cp-tts-modal-facts dt {
+  color: var(--popup-muted);
+  font-size: 12.5px;
+}
+
+.cp-tts-modal-facts dd {
+  font-size: 13.5px;
+  font-weight: 800;
+  margin: 0;
+  text-align: right;
+}
+
+.cp-tts-modal-facts a {
+  border-bottom: 1px dotted currentColor;
+  color: inherit;
+  text-decoration: none;
+}
+
+.cp-tts-modal-facts a:hover,
+.cp-tts-modal-facts a:focus-visible {
+  color: var(--popup-brand);
+}
+
+.cp-modal-panel.cp-tts-modal .cp-tts-modal-privacy {
+  align-items: flex-start;
+  color: var(--popup-text);
+  display: flex;
+  font-size: 12.5px;
+  gap: 8px;
+  line-height: 1.55;
+}
+
+.cp-tts-modal-privacy svg {
+  color: var(--popup-brand);
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.cp-tts-modal-agree {
+  align-items: center;
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  gap: 10px;
+}
+
+.cp-tts-modal-agree[hidden] {
+  display: none;
+}
+
+.cp-tts-modal-agree input {
+  accent-color: var(--popup-brand);
+  cursor: pointer;
+  flex: 0 0 auto;
+  height: 18px;
+  margin: 0;
+  width: 18px;
+}
+
+.cp-tts-modal-progress {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+}
+
+.cp-tts-modal-progress[hidden] {
+  display: none;
+}
+
+.cp-tts-modal-progress .cp-tts-progress {
+  flex: 1 1 auto;
+  height: 8px;
+  max-width: none;
+}
+
+.cp-tts-modal-progress > span {
+  color: var(--popup-muted);
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-modal-panel.cp-tts-modal .cp-tts-modal-error {
+  color: var(--popup-alert-text);
+  font-size: 12.5px;
+}
+
+.cp-tts-modal-actions {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 1fr 1fr;
+}
+
+.cp-tts-modal-actions .cp-button {
+  border-radius: 999px;
+  padding: 10px 14px;
+}
+
+/* 익명 투표 등 읽어 주기 칸을 숨길 때 */
+.cp-tts-settings[hidden] {
+  display: none;
+}
+
+/* 리모컨 당첨자·투표자 카드의 🔊(이 사람 채팅 읽어 주기): 끄면 옅게, 켜면 브랜드 색 */
+.cr-tts-person {
+  align-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 24px;
+  justify-content: center;
+  opacity: 0.7;
+  width: 24px;
+}
+
+.cr-tts-person:hover {
+  background: var(--popup-soft-bg);
+  opacity: 1;
+}
+
+.cr-tts-person[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--popup-brand) 16%, transparent);
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+  opacity: 1;
+}
+
+.cp-spot-card .cr-tts-person {
+  margin-left: auto;
+}
+
+.cp-spot-card .cr-tts-person + .cp-spot-remove {
+  margin-left: 0;
+}
+
+/* 추첨 구독자만: 뽑을 인원을 대상 전원으로 맞춘 동안 빨간 테두리(빛 번짐), 켜질 때 한 번 깜빡 */
+.cr-count.is-sub-all,
+.cp-obs-ctl-count.is-sub-all {
+  animation: cr-sub-all-pulse 1.2s ease-out 1;
+  border-radius: 999px;
+  box-shadow: 0 0 0 2px #fa5252, 0 0 10px rgb(250 82 82 / 45%);
+}
+
+/* 조작 줄 묶음은 테두리 자체를 빨갛게(막대 모양을 그대로 따라간다) */
+.cp-obs-ctl-count.is-sub-all {
+  border-color: #fa5252;
+}
+
+@keyframes cr-sub-all-pulse {
+  0% {
+    box-shadow: 0 0 0 2px #fa5252, 0 0 0 0 rgb(250 82 82 / 70%);
+  }
+  60% {
+    box-shadow: 0 0 0 2px #fa5252, 0 0 0 8px rgb(250 82 82 / 0%);
+  }
+  100% {
+    box-shadow: 0 0 0 2px #fa5252, 0 0 10px rgb(250 82 82 / 45%);
+  }
+}
+
+/* 구독자만 안내 줄 */
+.cr-sub-note {
+  background: rgb(250 82 82 / 8%);
+  border: 1px solid rgb(250 82 82 / 35%);
+  border-radius: 8px;
+  color: var(--popup-text);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  word-break: keep-all;
+}
+
+.cr-sub-note[hidden] {
+  display: none;
+}
+
+.cr-sub-note b {
+  color: #e03131;
+}
+
+/* 구독자만 확인 창 */
+.cr-sub-modal {
+  max-width: 460px;
+  word-break: keep-all;
+}
+
+.cr-sub-modal-points {
+  display: grid;
+  font-size: 13px;
+  gap: 6px;
+  line-height: 1.55;
+  margin: 10px 0 12px;
+  padding-left: 18px;
+}
+
+.cr-sub-modal-skip {
+  align-items: center;
+  color: var(--popup-muted);
+  display: inline-flex;
+  font-size: 12px;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+/* 단톡방 목록: 사람 줄을 접어도 머리와 띄운다.
+   ⚠ .ct-chats { margin: 0 } 이 뒤에 있어 .ct-room 의 margin-top 이 지워져, 사람 줄을 접으면 머리에 붙었다. */
+.ct-chats.ct-room {
+  margin-top: 12px;
+}
+
+/* 리모컨 당첨자·투표자 카드 스피커: 끄면 lucide volume-off(붉은 계열), 켜면 volume-2(브랜드 색) */
+.cr-tts-person .is-on,
+.cr-tts-person[aria-pressed="true"] .is-off {
+  display: none;
+}
+
+.cr-tts-person[aria-pressed="true"] .is-on {
+  display: inline;
+}
+
+.cr-tts-person[aria-pressed="false"] {
+  color: #e03131;
+  opacity: 0.85;
+}
+
+.cr-tts-person[aria-pressed="false"]:hover {
+  background: rgb(224 49 49 / 10%);
+}
+
+/* OBS 창 모서리 단추: 오른쪽 위 배경(마우스를 올린 동안만 또렷), 오른쪽 아래 조작 줄 펼치기 */
+.cp-obs-corner {
+  align-items: center;
+  background: rgb(22 23 26 / 82%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 8px;
+  color: #f1f3f5;
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+  position: fixed;
+  transition: opacity 0.15s ease;
+  width: 28px;
+  z-index: 2147482500;
+}
+
+.cp-obs-corner[hidden] {
+  display: none;
+}
+
+/* 오른쪽 위: 창 닫기(맨 오른쪽) · 그 왼쪽에 배경. 둘 다 마우스를 올린 동안만 보인다(방송에 잡히지 않게). */
+.cp-obs-bg-button {
+  opacity: 0;
+  right: 42px;
+  top: 8px;
+}
+
+.cp-obs-close-button {
+  opacity: 0;
+  right: 8px;
+  top: 8px;
+}
+
+body:hover :is(.cp-obs-bg-button, .cp-obs-close-button) {
+  opacity: 0.55;
+}
+
+/* ⚠ 위 'body:hover …'(특이도 0,2,1)보다 세게 — 예전에는 단추에 올려도 0.55 그대로였다. */
+body :is(.cp-obs-bg-button, .cp-obs-close-button):is(:hover, :focus-visible) {
+  opacity: 1;
+}
+
+.cp-obs-close-button:hover {
+  background: #e03131;
+  border-color: #e03131;
+  color: #fff;
+}
+
+/* 대화 OBS 창 닫기 확인: '대화 끝내기'는 붉은 계열(끝내는 동작) */
+#ctObsCloseModal [data-talk-obs-close="end"] {
+  background: #e03131;
+  border-color: #e03131;
+  color: #fff;
+}
+
+.cp-obs-unfold {
+  bottom: 8px;
+  opacity: 0.45;
+  right: 8px;
+}
+
+.cp-obs-unfold:hover,
+.cp-obs-unfold:focus-visible {
+  opacity: 1;
+}
+
+/* 조작 줄 접기 단추: 줄 오른쪽 위(두 줄이 되어도 같은 자리). 펼치기 단추와 같은 둥근 네모 28px */
+.cp-obs-fold-button {
+  align-items: center;
+  background: var(--ctl-btn);
+  border: 1px solid var(--ctl-btn-line);
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 28px;
+}
+
+.cp-obs-fold-button:hover {
+  background: var(--ctl-btn-hover);
+}
+
+/* 접기 단추 자리만큼 줄 오른쪽을 비운다 */
+.cp-obs-controls-row {
+  padding-right: 36px;
+}
+
+/* 리모컨 닫기 확인 창: '모두 닫기'는 붉은 계열(닫는 동작) */
+#cpCloseModal [data-close-window-choice="all"] {
+  background: #e03131;
+  border-color: #e03131;
+  color: #fff;
+}
+
+#cpCloseModal [data-close-window-choice="all"]:hover {
+  background: #c92a2a;
+  border-color: #c92a2a;
+}
+
+/* OBS 배경 단추: 지금 모드에 맞춘 색(따라가기는 실제로 그리는 쪽 색) */
+.cp-obs-bg-button[data-mode="dark"],
+.cp-obs-bg-button[data-mode="auto-dark"] {
+  background: #1e1f23;
+  border-color: rgb(255 255 255 / 22%);
+  color: #ffd43b;
+}
+
+.cp-obs-bg-button[data-mode="light"],
+.cp-obs-bg-button[data-mode="auto-light"] {
+  background: #fff;
+  border-color: #d5dade;
+  color: #f08c00;
+}
+
+.cp-obs-bg-button[data-mode="chroma"] {
+  background: #1e1f23;
+  border-color: #00b140;
+  color: #69db7c;
+}
+
+.cp-obs-bg-button[data-mode^="auto-"] {
+  box-shadow: 0 0 0 1px rgb(77 171 247 / 60%);
+}
+
+/* 리모컨 1:1 칸·단톡방: 채팅을 기다리는 동안 점 세 개 말풍선(빈 칸 글자 대신) */
+.ct-chats li.is-empty.ct-typing {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border-soft);
+  color: var(--popup-muted);
+  padding: 11px 14px;
+}
+
+.ct-room .ct-msg.is-waiting .ct-typing {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border-soft);
+  border-radius: 4px 14px 14px 14px;
+  color: var(--popup-muted);
+}
+
+/* 대화 칸 머리: 제목·사람 접기는 왼쪽, 보기·목소리 섞기·대화 끝내기는 오른쪽에 모은다
+   (⚠ space-between 이라 단추 사이가 똑같이 벌어져 어색했다) */
+.ct-talk > .cp-voters-head {
+  gap: 6px;
+  justify-content: flex-start;
+}
+
+.ct-talk > .cp-voters-head h3 {
+  margin-right: 2px;
+}
+
+.ct-talk > .cp-voters-head .ct-view-seg {
+  margin-left: auto;
+}
+
+.ct-talk > .cp-voters-head .ct-end {
+  flex: none;
+  margin-top: 0;
+  white-space: nowrap;
+}
+
+/* 한 번 누른 뒤(확인 기다림): 글자 길이는 그대로 두고 붉게 채워 알린다(글자가 길어지면 줄이 넘어갔다) */
+.ct-talk > .cp-voters-head .ct-end.is-confirm {
+  background: #e03131;
+  border-color: #e03131;
+  color: #fff;
+}
+
+/* 넓은 창 세 열: 대화가 끝나 대화 칸이 사라지면 가운데 열에 대화 후보를 둔다 */
+@media (min-width: 1180px) {
+  .cp-columns.is-result:has(#ctTalkSection[hidden]) #ctRecentSection {
+    grid-column: 2;
+    grid-row: 1 / -1;
+  }
+}
+
+/* 들어 보기: 나눠 줄 목소리를 펼치는 때만 ▾(펼치면 뒤집힘) */
+.cp-tts-test .is-more {
+  display: none;
+  transition: transform 0.15s ease;
+}
+
+.cp-tts-test.is-slots .is-more {
+  display: inline;
+}
+
+.cp-tts-test[aria-expanded="true"] .is-more {
+  transform: rotate(180deg);
+}
+
+.cp-tts-test {
+  justify-self: start;
+}
+
+.cp-tts-slots[hidden] {
+  display: none;
+}
+
+/* AI 목소리 상태 칩(받음 | 그래픽 가속·CPU·불러오는 중) */
+.cp-tts-builtin-state.is-chips {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.cp-tts-state-chip {
+  background: var(--popup-soft-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 999px;
+  color: var(--popup-muted);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+}
+
+.cp-tts-state-chip.is-ok {
+  background: color-mix(in srgb, var(--popup-brand) 14%, transparent);
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+}
+
+/* 나눔 막대(' · ' 대신): 글자 사이 짧은 세로 막대. 읽을 때는 빈칸 하나 */
+.cp-sep {
+  background: currentColor;
+  display: inline-block;
+  height: 0.8em;
+  margin: 0 0.55em;
+  opacity: 0.3;
+  overflow: hidden;
+  vertical-align: -0.08em;
+  width: 1px;
+}
+
+/* 읽어 주기 욕설 '삐': 더 거를 말 입력(Enter·더하기) + 접고 펴는 거를 말 칩 목록(누르면 켜고 끔, 더한 말은 ×) */
+.cp-tts-beep-words {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cp-tts-beep-words[hidden] {
+  display: none;
+}
+
+.cp-tts-beep-add {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+
+.cp-shell .cp-tts-beep-add .cp-step-input {
+  border-radius: 8px;
+  flex: 1 1 auto;
+  font-size: 13px;
+  height: 32px;
+  min-width: 0;
+  padding: 0 10px;
+}
+
+.cp-tts-beep-add .cp-button {
+  flex: none;
+}
+
+.cp-tts-beep-fold {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--popup-text);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  gap: 6px;
+  justify-self: start;
+  padding: 2px 0;
+}
+
+.cp-tts-beep-fold[hidden] {
+  display: none;
+}
+
+.cp-tts-beep-fold small {
+  color: var(--popup-muted);
+  font-weight: 600;
+}
+
+.cp-tts-beep-fold svg {
+  transition: transform 0.15s ease;
+}
+
+.cp-tts-beep-fold[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.cp-tts-beep-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.cp-tts-beep-list[hidden] {
+  display: none;
+}
+
+.cp-tts-beep-chip {
+  align-items: center;
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border-soft);
+  border-radius: 999px;
+  display: inline-flex;
+  overflow: hidden;
+}
+
+.cp-tts-beep-chip:has(.cp-tts-beep-word[aria-pressed="true"]) {
+  background: rgb(224 49 49 / 12%);
+  border-color: rgb(224 49 49 / 55%);
+}
+
+.cp-tts-beep-chip.is-added {
+  border-style: dashed;
+}
+
+.cp-tts-beep-word {
+  background: none;
+  border: 0;
+  color: var(--popup-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 3px 10px;
+  text-decoration: line-through;
+}
+
+.cp-tts-beep-word[aria-pressed="true"] {
+  color: var(--popup-text);
+  text-decoration: none;
+}
+
+.cp-tts-beep-remove {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  padding: 0 7px 0 0;
+}
+
+.cp-tts-beep-remove svg {
+  height: 12px;
+  width: 12px;
+}
+
+.cp-tts-beep-remove:hover {
+  color: #e03131;
+}
+
+/* 단톡방 '○○님이 나갔습니다.' 줄(리모컨·OBS): 가운데 작은 알약. 나간 사람이 남긴 말풍선은 조금 흐리게 */
+.ct-msg-event {
+  display: flex;
+  justify-content: center;
+  margin: 8px 0 4px;
+}
+
+.ct-msg-event span {
+  background: rgb(127 127 127 / 18%);
+  border-radius: 999px;
+  color: var(--popup-muted, #adb5bd);
+  font-size: 0.8em;
+  font-weight: 700;
+  padding: 2px 10px;
+}
+
+body[data-obs-bg="light"] .ct-msg-event span {
+  background: rgb(0 0 0 / 7%);
+  color: #495057;
+}
+
+body[data-obs-bg="chroma"] .ct-msg-event span {
+  background: #2a2c31;
+  color: #f1f3f5;
+}
+
+/* 리모컨 단톡방 목록은 li 마다 말풍선 모양(.ct-chats li)이라 알림 줄은 그 모양을 지운다(OBS 와 같게) */
+.ct-chats.ct-room li.ct-msg-event {
+  align-self: stretch;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  max-width: none;
+  padding: 0;
+}
+
+.ct-msg-event.is-join span {
+  background: rgb(0 168 79 / 14%);
+}
+
+/* OBS 다크 모드: 크로마키와 같은 불투명 알약(연한 초록·회색이 어두운 바탕에 묻혀 잘 보이지 않았다) */
+body.cp-obs-body:not([data-obs-bg="light"]):not([data-obs-bg="chroma"]) .ct-msg-event span {
+  background: #2a2c31;
+  color: #f1f3f5;
+}
+
+.ct-msg.is-left .ct-bubble {
+  opacity: 0.7;
+}
+
+/* 단톡방 '최신으로' 단추(리모컨·OBS): 목록 끝의 높이 0 sticky 칸에 띄워(자리를 차지하지 않음) 오른쪽 아래에 둥근 화살표,
+   위로 올려 보는 동안 새 채팅이 오면 목록 폭만큼 넓어져 '닉네임 채팅'을 미리 보여 준다. */
+.ct-jump,
+.ct-chats li.ct-jump {
+  align-self: stretch;
+  background: none;
+  border: 0;
+  bottom: 0;
+  height: 0;
+  list-style: none;
+  margin: 0;
+  max-width: none;
+  padding: 0;
+  position: sticky;
+  z-index: 3;
+}
+
+.ct-jump[hidden],
+.ct-chats li.ct-jump[hidden] {
+  display: none;
+}
+
+.ct-jump-btn {
+  align-items: center;
+  background: rgb(22 23 26 / 88%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 999px;
+  bottom: 6px;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 30%);
+  color: #f1f3f5;
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12.5px;
+  gap: 6px;
+  height: 34px;
+  justify-content: center;
+  padding: 0;
+  position: absolute;
+  right: 6px;
+  width: 34px;
+}
+
+.ct-jump-btn:hover {
+  background: rgb(40 42 47 / 94%);
+}
+
+.ct-jump-btn.is-preview {
+  border-radius: 10px;
+  justify-content: flex-start;
+  left: 6px;
+  padding: 0 8px 0 12px;
+  width: auto;
+}
+
+.ct-jump-btn svg {
+  flex: none;
+}
+
+.ct-jump-btn.is-preview svg {
+  margin-left: auto;
+}
+
+.ct-jump-name {
+  align-items: center;
+  display: inline-flex;
+  flex: none;
+  font-weight: 800;
+  gap: 2px;
+  max-width: 45%;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ct-jump-name > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ct-jump-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  opacity: 0.9;
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 배지·이모티콘은 글자 높이에 맞춘 작은 그림 */
+.ct-jump-btn img {
+  flex: none;
+  height: 1.35em;
+  vertical-align: middle;
+  width: auto;
+}
+
+/* 목록 안쪽 여백만큼 오른쪽으로(모서리에 붙게): OBS 14px, 리모컨 12px 여백 */
+.ct-obs-room .ct-jump-btn {
+  right: -8px;
+}
+
+.ct-obs-room .ct-jump-btn.is-preview {
+  left: -8px;
+}
+
+.ct-room .ct-jump-btn {
+  right: -6px;
+}
+
+.ct-room .ct-jump-btn.is-preview {
+  left: -6px;
+}
+
+body[data-obs-bg="light"] .ct-jump-btn {
+  background: rgb(255 255 255 / 96%);
+  border-color: rgb(0 0 0 / 12%);
+  color: #212529;
+}
+
+body[data-obs-bg="light"] .ct-jump-btn:hover {
+  background: #f1f3f5;
+}
+
+/* 리모컨은 창 테마 색 */
+.ct-room .ct-jump-btn {
+  background: var(--popup-bg);
+  border-color: var(--popup-border);
+  color: var(--popup-text);
+}
+
+.ct-room .ct-jump-btn:hover {
+  background: var(--popup-surface);
+}
+
+/* 대화 시작 안내(리모컨 아래쪽 알림). 1:1 대화로 오해하지 않게 처음 상대를 고를 때 띄운다. */
+.ct-talk-notice {
+  background: var(--popup-bg);
+  border: 2px solid #ff922b;
+  border-radius: 12px;
+  bottom: 14px;
+  box-shadow: 0 0 0 3px rgb(255 146 43 / 18%), var(--popup-shadow);
+  display: grid;
+  gap: 8px;
+  left: 50%;
+  max-width: min(440px, calc(100vw - 28px));
+  padding: 14px 16px;
+  position: fixed;
+  transform: translateX(-50%);
+  width: max-content;
+  z-index: 2147482500;
+}
+.ct-talk-notice[hidden] {
+  display: none;
+}
+.ct-talk-notice strong {
+  font-size: 14px;
+}
+.ct-talk-notice p {
+  color: var(--popup-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  margin: 0;
+}
+.ct-talk-notice .cp-button {
+  font-size: 12.5px;
+  padding: 7px 12px;
+}
+.ct-talk-notice-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+}
+
+/* 직접 읽기 탭: 적은 글을 읽어 주기 목소리로 읽는다. */
+/* 입력칸 + 뒤 강조 층: 두 층이 같은 글꼴·안쪽 여백·줄바꿈을 써야 강조가 글자에 맞는다. 테두리는 바깥 상자에. */
+.cs-editor {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  position: relative;
+}
+/* 포커스 링은 상자 바깥에(입력칸 스크롤 막대가 링을 덮어 잘려 보였다) */
+.cs-editor:focus-within {
+  border-color: var(--popup-brand);
+  outline: 2px solid color-mix(in srgb, var(--popup-brand) 45%, transparent);
+  outline-offset: 2px;
+}
+.cs-text,
+.cs-backdrop {
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 14px;
+  letter-spacing: normal;
+  line-height: 1.6;
+  margin: 0;
+  overflow-wrap: break-word;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  word-break: normal;
+}
+.cs-text {
+  background: transparent;
+  border: 0;
+  color: var(--popup-text);
+  display: block;
+  min-height: 84px;
+  overflow-y: hidden;
+  position: relative;
+  resize: none;
+  scrollbar-width: thin;
+  width: 100%;
+  z-index: 1;
+}
+.cs-text:focus {
+  outline: none;
+}
+.cs-backdrop {
+  border-radius: 10px;
+  bottom: 0;
+  color: transparent;
+  left: 0;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  top: 0;
+}
+.cs-seg {
+  background: color-mix(in srgb, var(--popup-brand) 10%, transparent);
+  border-radius: 4px;
+  color: transparent;
+}
+.cs-seg.is-now {
+  background: color-mix(in srgb, #ff922b 38%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, #ff922b 38%, transparent);
+}
+/* 읽는 동안: 문장을 누르면 그 문장부터 읽는다 */
+.cs-editor.is-reading .cs-text {
+  cursor: pointer;
+}
+/* 단추 줄은 늘 한 줄: 읽기 단추만 남는 자리를 채우고(줄어들 수 있음) 나머지는 제 폭 그대로.
+   자리가 모자라면 멈추기 → 아이콘만, 그래도 모자라면 읽기 → 숫자만(fitSpeakActions). */
+.cs-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 6px;
+  margin: 10px 0 2px;
+  /* 상자(grid) 안에서 내용 폭만큼 늘어나 상자를 넘지 않게 */
+  min-width: 0;
+}
+.cs-actions > .cp-button {
+  flex: none;
+  white-space: nowrap;
+}
+.cs-actions > .cs-read {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.cs-nav {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  padding-left: 9px;
+  padding-right: 9px;
+}
+.cs-nav:disabled,
+#csStop:disabled,
+#csClear:disabled,
+#csSave:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+/* 읽기 단추: ▶ 읽기 → 읽는 동안 연한 바탕 위로 진한 진행 막대 + ⏸ '읽는 중 n/m'(누르면 일시 정지) → ▶ '일시 정지 n/m' */
+.cs-read {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+  /* safe: 넘치면 오른쪽으로만 넘쳐 scrollWidth 로 잴 수 있게(가운데 맞춤은 왼쪽 넘침을 재지 못한다) */
+  justify-content: safe center;
+  overflow: hidden;
+  position: relative;
+}
+.cs-read > svg,
+.cs-read-label {
+  flex: none;
+  position: relative;
+}
+.cs-read-label {
+  white-space: pre;
+}
+.cs-read.is-compact.is-reading .cs-read-word {
+  display: none;
+}
+.cs-read .cs-ico-pause,
+.cs-read.is-reading:not(.is-paused) .cs-ico-play {
+  display: none;
+}
+.cs-read.is-reading:not(.is-paused) .cs-ico-pause {
+  display: block;
+}
+.cs-read.is-reading {
+  background: color-mix(in srgb, var(--popup-brand) 16%, var(--popup-control-bg));
+  border-color: var(--popup-brand);
+  color: var(--popup-text);
+}
+.cs-read-fill {
+  background: color-mix(in srgb, var(--popup-brand) 58%, var(--popup-control-bg));
+  inset: 0 auto 0 0;
+  position: absolute;
+  transition: width 0.25s ease;
+  width: 0;
+}
+/* 일시 정지: 주황 계열(연한 바탕 + 진한 진행 막대) */
+.cs-read.is-reading.is-paused {
+  background: color-mix(in srgb, #f59f00 16%, var(--popup-control-bg));
+  border-color: #f59f00;
+}
+.cs-read.is-paused .cs-read-fill {
+  background: color-mix(in srgb, #f59f00 58%, var(--popup-control-bg));
+}
+.cs-stop {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+/* 줄에 자리가 모자라면 글자를 빼고 아이콘만 — fitSpeakActions */
+.cs-stop.is-icon {
+  padding-left: 9px;
+  padding-right: 9px;
+}
+.cs-stop.is-icon .cs-stop-label {
+  display: none;
+}
+.cs-count {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+/* 읽지 못한 까닭(글자·목소리 없음)만 잠깐 보인다(입력칸 바로 아래). 비어 있으면 자리를 차지하지 않는다. */
+.cs-status {
+  color: #e8590c;
+  font-size: 12px;
+  margin: -6px 2px -4px;
+}
+.cs-status:empty {
+  display: none;
+}
+.cs-voice-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cs-voice .cp-select-button {
+  max-width: 280px;
+}
+/* 들어 보기는 목소리 단추 바로 옆, 같은 높이 */
+.cs-voice-test {
+  align-items: center;
+  display: inline-flex;
+  font-size: 12px;
+  gap: 5px;
+  height: 30px;
+  padding: 0 12px;
+}
+/* 설정 칸: 단추 줄 아래 구분선 뒤. 상자 안쪽 폭이 500px 이상이면 두 열(왼쪽 읽는 순서·목소리·AI 목소리 |
+   오른쪽 욕설·빠르기·음량), 좁으면 한 열로 차례대로. */
+#csSpeak {
+  container: cs-speak / inline-size;
+}
+.cs-settings {
+  border-top: 1px solid var(--popup-border);
+  display: grid;
+  gap: 14px;
+  padding-top: 14px;
+}
+.cs-settings-col,
+.cs-tts {
+  align-content: start;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.cs-tts:empty {
+  display: none;
+}
+@container cs-speak (min-width: 500px) {
+  .cs-settings {
+    column-gap: 22px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+.cs-phrases-head {
+  align-items: baseline;
+  display: flex;
+  gap: 6px;
+}
+.cs-phrases-head h3 {
+  font-size: 14px;
+  margin: 0;
+}
+.cs-phrases-head small,
+.cs-empty {
+  color: var(--popup-muted);
+  font-size: 12px;
+}
+.cs-empty {
+  margin: 8px 0 0;
+}
+.cs-empty[hidden] {
+  display: none;
+}
+.cs-phrases {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.cs-phrases:empty {
+  display: none;
+}
+.cs-phrase {
+  display: flex;
+  gap: 6px;
+}
+.cs-phrase-read {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  flex: 1 1 auto;
+  font: inherit;
+  min-width: 0;
+  padding: 8px 10px;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.cs-phrase-read:hover,
+.cs-phrase-read:focus-visible {
+  border-color: var(--popup-brand);
+  outline: none;
+}
+.cs-phrase-remove {
+  align-items: center;
+  background: none;
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  justify-content: center;
+  width: 34px;
+}
+.cs-phrase-remove:hover,
+.cs-phrase-remove:focus-visible {
+  border-color: #e03131;
+  color: #e03131;
+  outline: none;
+}
+/* 직접 읽기 탭: 오른쪽 설정 열은 비므로 숨기고, 넓으면 직접 읽기 | 저장한 문장 두 열 */
+.cp-columns.is-speak > .cp-col:last-child {
+  display: none;
+}
+@media (min-width: 760px) {
+  .cp-columns.is-speak {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+  .cp-columns.is-speak > .cp-col:first-child {
+    display: contents;
+  }
+  .cp-columns.is-speak #csSpeak {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .cp-columns.is-speak #csPhrasesSection {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 16px;
+  }
 }

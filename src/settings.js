@@ -52,11 +52,25 @@
     "cheeseChatPollObsListMode", // 채팅 투표·추첨 OBS 창 참여자가 많을 때(shrink|scroll)
     "cheeseChatRaffleEntrantsHeight", // 채팅 추첨 리모컨 참여자 목록 높이(px, 80~1600)
     "cheeseChatRaffleObsList", // 채팅 추첨 OBS 창 목록(all|winners|entrants|split)
+    "cheeseChatTalkObsBg", // 채팅 대화 OBS 창 배경(dark|light|chroma)
+    "cheeseChatTalkObsScale", // 채팅 대화 OBS 창 내용 크기(%, 50~200)
+    "cheeseChatTalkObsSize", // 채팅 대화 OBS 창 크기(small|normal|large|custom)
+    "cheeseChatTalkObsCustomSize", // 채팅 대화 OBS 창 '직접' 크기 {width, height}
+    "cheeseChatTalkObsLayout", // 채팅 대화 OBS 창 모양(room|cards)
+    "cheeseChatTalkObsPeopleFold", // 채팅 대화 OBS 창 단톡방 사람 줄 접기(boolean)
+    "cheeseChatTalkRemotePeopleFold", // 채팅 대화 리모컨 단톡방 사람 줄 접기(boolean)
+    "cheeseChatTalkObsOnPick", // 채팅 대화: 처음 상대를 고를 때 OBS 창도 열기(boolean)
+    "cheeseChatTalkRecentHeight", // 채팅 대화 리모컨 대화 후보 목록 높이(px, 80~1600)
+    "cheeseChatTalkRoomHeight", // 채팅 대화 리모컨 단톡방 목록 높이(px, 80~1600)
+    "cheeseChatTalkRemoteView", // 채팅 대화 리모컨 대화 칸 보기(cards|room)
+    "cheeseChatTts", // 채팅 투표·추첨·대화 읽어 주기(TTS) 설정
+    "cheeseChatSpeak", // 직접 읽기: 읽는 순서(now|queue)·목소리
     "cheeseChatPollObsHide", // 채팅 투표 OBS 창에서 항목별 결과 가리기
     "cheeseChatPollHideControl", // 채팅 투표 조작 창에서 항목별 결과 가리기
     "cheeseChatPollHideCard", // 채팅 투표 채팅창 카드에서 항목별 결과 가리기
     "cheeseChatPollCard", // 채팅 투표 채팅창 카드 보이기
     "cheeseChatPollCloseMode", // 채팅 투표 조작 창을 닫을 때 OBS 창·채팅창 카드(ask|close)
+    "cheeseChatTalkObsCloseMode", // 채팅 대화: 대화 중에 대화 OBS 창을 닫을 때(ask|end)
     "cheeseChatPollObsShowTransparent", // 채팅 투표 OBS 투표자에서 투명 닉네임 실제 이름
     "cheeseChatRaffleReveal", // 채팅 추첨 OBS 연출(두 명 이상): slot(한 명씩 슬롯) | instant(바로 발표)
     "cheeseChatPollObsScale", // 채팅 투표·추첨 OBS 창 내용 크기(%, 50~200)
@@ -9461,6 +9475,42 @@
   });
   loadVodSpeedButton();
 
+  // 채팅 투표·추첨 리모컨을 닫을 때(cheeseChatPollCloseMode: ask | close). 리모컨 '보기 설정'에서 옮겨 왔다.
+  const chatPollCloseModeInput = document.querySelector("[data-chat-poll-close-mode]");
+  async function loadChatPollCloseMode() {
+    try {
+      const data = await cachedStorageGet("cheeseChatPollCloseMode");
+      if (chatPollCloseModeInput) chatPollCloseModeInput.checked = data?.cheeseChatPollCloseMode === "close";
+    } catch {}
+  }
+  chatPollCloseModeInput?.addEventListener("change", () => {
+    cachedStorageSet({ cheeseChatPollCloseMode: chatPollCloseModeInput.checked ? "close" : "ask" });
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.cheeseChatPollCloseMode && chatPollCloseModeInput) {
+      chatPollCloseModeInput.checked = changes.cheeseChatPollCloseMode.newValue === "close";
+    }
+  });
+  loadChatPollCloseMode();
+
+  // 대화 중에 대화 OBS 창을 닫을 때(cheeseChatTalkObsCloseMode: ask | end). 묻는 카드의 '다음부터 바로 끝내기'와 같은 값.
+  const chatTalkObsCloseModeInput = document.querySelector("[data-chat-talk-obs-close-mode]");
+  async function loadChatTalkObsCloseMode() {
+    try {
+      const data = await cachedStorageGet("cheeseChatTalkObsCloseMode");
+      if (chatTalkObsCloseModeInput) chatTalkObsCloseModeInput.checked = data?.cheeseChatTalkObsCloseMode === "end";
+    } catch {}
+  }
+  chatTalkObsCloseModeInput?.addEventListener("change", () => {
+    cachedStorageSet({ cheeseChatTalkObsCloseMode: chatTalkObsCloseModeInput.checked ? "end" : "ask" });
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "local" && changes.cheeseChatTalkObsCloseMode && chatTalkObsCloseModeInput) {
+      chatTalkObsCloseModeInput.checked = changes.cheeseChatTalkObsCloseMode.newValue === "end";
+    }
+  });
+  loadChatTalkObsCloseMode();
+
   // 구간 반복 버튼(다시보기). 재생 속도 버튼과 같이 숨김 플래그(cheeseFeatureHidden.abLoopButton)를 뒤집어 저장한다.
   const vodAbLoopButtonInput = document.querySelector("[data-vod-ab-loop-button]");
   async function loadVodAbLoopButton() {
@@ -11791,6 +11841,8 @@
     // 채팅 투표·추첨 '지난 설정'(최근 5개, 만들기 첫 질문에서 불러옴). 만들던 입력(chrome.storage.session)은 넣지 않는다.
     "cheeseChatPollRecent",
     "cheeseChatRaffleRecent",
+    // 직접 읽기 저장한 문장(스트리머가 적은 글, 300자·50개까지)
+    "cheeseChatSpeakPhrases",
   ]);
   const CHAT_RECAP_FULL_DATA_KEY_PATTERN =
     /^(?:chatRecap:[0-9a-f]{32}:[0-9a-f]{32}:\d{4}-\d{2}(?::part:\d+)?|chatRecapCatalog:[0-9a-f]{32}|chatRecapVodChatStatsV1:[0-9a-f]{32}:[0-9a-f]{32}|cheeseVodTitleChangesV1:\d+|cheeseWatchTime:\d{4}-\d{2}-\d{2})$/i;
@@ -11929,12 +11981,24 @@
     return entries.length && !Object.keys(sizes).length ? undefined : sizes;
   }
 
+  // 읽어 주기 욕설 '삐' 낱말 목록(chatPollPage.js ttsBeepList 와 같게).
+  function chatTtsBeepList(value) {
+    const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[,\n]/) : [];
+    const out = [];
+    for (const item of raw) {
+      const word = String(item ?? "").replace(/\s+/g, " ").trim().slice(0, 20);
+      if (word && !out.includes(word)) out.push(word);
+      if (out.length >= 100) break;
+    }
+    return out;
+  }
+
   function normalizeImportedSettingValue(key, value) {
     if (key === "cheeseChatPollObsLayout") {
       return value === "bars" || value === "strip" || value === "pie" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsBg" || key === "cheeseChatRaffleObsBg") {
-      return value === "dark" || value === "chroma" || value === "light" ? value : undefined;
+    if (key === "cheeseChatPollObsBg" || key === "cheeseChatRaffleObsBg" || key === "cheeseChatTalkObsBg") {
+      return value === "auto" || value === "dark" || value === "chroma" || value === "light" ? value : undefined;
     }
     if (key === "cheeseChatRaffleObsCardChats") {
       return typeof value === "boolean" ? value : undefined;
@@ -11944,14 +12008,14 @@
       if (value === false) return "hide";
       return value === "hide" || value === "card" || value === "chats" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsScale" || key === "cheeseChatRaffleObsScale") {
+    if (key === "cheeseChatPollObsScale" || key === "cheeseChatRaffleObsScale" || key === "cheeseChatTalkObsScale") {
       const n = Number(value);
       return Number.isFinite(n) && n >= 50 && n <= 200 && n % 10 === 0 ? n : undefined;
     }
-    if (key === "cheeseChatPollObsSize" || key === "cheeseChatRaffleObsSize") {
+    if (key === "cheeseChatPollObsSize" || key === "cheeseChatRaffleObsSize" || key === "cheeseChatTalkObsSize") {
       return value === "small" || value === "normal" || value === "large" || value === "custom" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsCustomSize" || key === "cheeseChatRaffleObsCustomSize") {
+    if (key === "cheeseChatPollObsCustomSize" || key === "cheeseChatRaffleObsCustomSize" || key === "cheeseChatTalkObsCustomSize") {
       const width = Math.round(Number(value?.width));
       const height = Math.round(Number(value?.height));
       return width >= 240 && width <= 3840 && height >= 160 && height <= 2160 ? { width, height } : undefined;
@@ -11962,14 +12026,43 @@
     if (key === "cheeseChatPollCloseMode") {
       return value === "ask" || value === "close" ? value : undefined;
     }
+    if (key === "cheeseChatTalkObsCloseMode") {
+      return value === "ask" || value === "end" ? value : undefined;
+    }
     if (key === "cheeseChatPollObsListMode") {
       return value === "shrink" || value === "scroll" ? value : undefined;
     }
     // 채팅 추첨 리모컨 참여자 목록 높이(px). chatPollPage.js ENTRANTS_HEIGHT 와 같게.
+    // 읽어 주기(TTS): chatPollPage.js readTts 와 같게.
+    if (key === "cheeseChatTts") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+      const sources = value.sources && typeof value.sources === "object" ? value.sources : {};
+      const rate = Math.round(Number(value.rate) * 10) / 10;
+      const volume = Math.round(Number(value.volume) * 100) / 100;
+      const off = value.on === false;
+      return {
+        sources: { talk: !off && sources.talk === true, raffle: !off && sources.raffle === true, poll: !off && sources.poll === true },
+        voice: typeof value.voice === "string" ? value.voice.slice(0, 200) : "",
+        multi: value.multi !== false,
+        rate: Number.isFinite(rate) ? Math.min(2, Math.max(0.5, rate)) : 1,
+        volume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1,
+        // 욕설 '삐'(chatPollPage.js ttsBeepList 와 같게: 1~20자, 겹침 없이 100개까지)
+        beep: value.beep !== false,
+        beepAdd: chatTtsBeepList(value.beepAdd),
+        beepOff: chatTtsBeepList(value.beepOff),
+      };
+    }
+    if (key === "cheeseChatSpeak") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+      return { order: value.order === "queue" ? "queue" : "now", voice: typeof value.voice === "string" ? value.voice.slice(0, 200) : "" };
+    }
     if (key === "cheeseChatRaffleObsList") {
       return value === "all" || value === "winners" || value === "entrants" || value === "split" ? value : undefined;
     }
-    if (key === "cheeseChatRaffleEntrantsHeight") {
+    if (key === "cheeseChatTalkObsLayout" || key === "cheeseChatTalkRemoteView") {
+      return value === "room" || value === "cards" ? value : undefined;
+    }
+    if (key === "cheeseChatRaffleEntrantsHeight" || key === "cheeseChatTalkRecentHeight" || key === "cheeseChatTalkRoomHeight") {
       const height = Number(value);
       return Number.isFinite(height) ? Math.round(Math.min(1600, Math.max(80, height))) : undefined;
     }
@@ -11985,7 +12078,7 @@
     if (key === "cheeseChatPollShowTransparentNames" || key === "cheeseChatPollObsHide" || key === "cheeseChatPollObsControls" ||
         key === "cheeseChatPollHideControl" || key === "cheeseChatPollHideCard" || key === "cheeseChatPollCard" ||
         key === "cheeseChatPollObsShowTransparent" || key === "cheeseChatRaffleObsShowTransparent" ||
-        key === "cheeseChatPollObsTabs" || key === "cheeseChatRaffleObsTabs") {
+        key === "cheeseChatPollObsTabs" || key === "cheeseChatRaffleObsTabs" || key === "cheeseChatTalkObsPeopleFold" || key === "cheeseChatTalkRemotePeopleFold" || key === "cheeseChatTalkObsOnPick") {
       return typeof value === "boolean" ? value : undefined;
     }
     if (key === "cheeseFollowingGroupFilterSelected") {
@@ -12360,6 +12453,17 @@
       if (!Array.isArray(value) || !globalThis.CheeseTimelineMemo) return undefined;
       const trash = globalThis.CheeseTimelineMemo.normalizeTrash(value);
       return trash.length ? trash : undefined;
+    }
+    // 직접 읽기 저장한 문장: chatPollPage.js readSpeakPhrases 와 같게(1~300자, 겹침 없이 50개까지).
+    if (key === "cheeseChatSpeakPhrases") {
+      if (!Array.isArray(value)) return undefined;
+      const phrases = [];
+      for (const item of value) {
+        const text = String(item ?? "").trim().slice(0, 300);
+        if (text && !phrases.includes(text)) phrases.push(text);
+        if (phrases.length >= 50) break;
+      }
+      return phrases.length ? phrases : undefined;
     }
     // 채팅 투표·추첨 지난 설정: 객체 목록(최근 5개). 칸마다의 검사는 리모컨(chatPollPage.js normalizeRecent)이 읽을 때 한다.
     if (key === "cheeseChatPollRecent" || key === "cheeseChatRaffleRecent") {

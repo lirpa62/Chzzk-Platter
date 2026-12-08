@@ -11,6 +11,7 @@
 
   const ENGINE = globalThis.CheeseChatPollEngine;
   const RAFFLE = globalThis.CheeseChatRaffleEngine;
+  const TALK = globalThis.CheeseChatTalkEngine;
   if (!ENGINE || !RAFFLE) return;
   const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
   const FEATURE = "chatPoll";
@@ -26,6 +27,12 @@
   // 조작 창을 닫았을 때(투표가 끝났거나 없을 때) OBS 결과 창·채팅창 카드: ask(묻기, 기본) | close(묻지 않고 모두 닫기).
   const CLOSE_MODE_KEY = "cheeseChatPollCloseMode";
   const PROMPT_CLASS = "cheese-chat-poll-prompt";
+  // 묻는 카드 제목 아이콘(lucide message-circle-warning)
+  const PROMPT_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M12 8v4"/><path d="M12 16h.01"/></svg>';
+  // 대화 중에 대화 OBS 창을 닫았을 때: ask(채팅창 위에서 대화도 끝낼지 묻기, 기본) | end(묻지 않고 대화 끝내기).
+  const TALK_OBS_CLOSE_MODE_KEY = "cheeseChatTalkObsCloseMode";
+  // 대화 시작 안내 '다시 보지 않기'(확인 기록이라 설정 내보내기에 넣지 않는다). 리모컨과 같은 키.
+  const TALK_NOTICE_HIDDEN_KEY = "cheeseChatTalkNoticeHidden";
   // 봇 목록(방장·매니저 채팅·채팅 하이라이트·배지 채팅이 같이 쓰는 목록). 추첨 대상에서 봇을 뺄 때 쓴다.
   const BOTS_KEY = "cheeseVodRoleChatBots";
   // OBS 추첨 연출(두 명 이상): slot | instant. 자동 다시 뽑기를 언제부터 셀지(카드가 다 뜬 뒤) 정하는 데 쓴다.
@@ -47,6 +54,9 @@
     endTimer: 0,
     raffle: null,
     raffleEndTimer: 0,
+    // 대화(1:1·1:N): 최근 채팅한 사람과 대화 상대. 리모컨이 열려 있거나 상대가 있을 때만 채팅을 받는다.
+    talk: TALK.createTalk(),
+    talkBroadcastTimer: 0,
     // 이전 추첨 당첨자(uid). '이전 추첨 당첨자 제외'에 쓴다. 이 탭의 sessionStorage 에만 둔다(새로고침은 넘기고,
     // 탭을 닫거나 브라우저를 끄면 사라진다). 사람 해시만 둔다.
     previous: loadPrevious(),
@@ -107,6 +117,19 @@
     return state.myId;
   }
 
+  // 스트리머 채널 이름(대화 OBS 창 제목). 채널마다 한 번 읽는다(실패하면 비워 두고 창은 '단톡방').
+  async function fetchChannelName(channelId) {
+    state.channelNameOf = channelId;
+    state.channelName = "";
+    try {
+      const res = await fetch(`https://api.chzzk.naver.com/service/v1/channels/${encodeURIComponent(channelId)}`, { credentials: "include" });
+      const name = String((await res.json())?.content?.channelName || "").trim().slice(0, 40);
+      if (state.channelNameOf !== channelId) return;
+      state.channelName = name;
+      if (name) broadcast();
+    } catch {}
+  }
+
   async function refreshOwnership() {
     const match = location.pathname.match(LIVE_PATH_RE);
     state.channelId = match ? match[1].toLowerCase() : "";
@@ -116,24 +139,33 @@
     const eligible = Boolean(state.channelId && myId && myId === state.channelId);
     document.documentElement.toggleAttribute("data-cheese-chat-poll-eligible", eligible);
     const own = Boolean(state.enabled && eligible);
+    if (own && state.channelNameOf !== state.channelId) void fetchChannelName(state.channelId);
     if (own !== state.own) {
       state.own = own;
       if (!own && state.poll) stopPoll(); // 다른 방송으로 옮기면 진행 중인 투표는 끝낸다
       if (!own && state.raffle) clearRaffle();
+      if (!own) state.talk = TALK.createTalk(); // 다른 방송으로 옮기면 최근 채팅한 사람·대화 상대를 비운다
       updateFeed();
       postWinners();
+      // 채팅 프로필 팝업 '대화하기' 단추를 켜고 끈다(content.js 옵저버).
+      try {
+        globalThis.CheeseChatProfileSync?.();
+      } catch {}
     }
     render();
   }
 
   // ── 채팅 받기 ───────────────────────────────────────────────────────────
-  // 채팅은 투표가 있거나(끝난 뒤에도 투표자 채팅 보기용), 추첨 모집 중이거나, 당첨자 채팅을 모으는 동안만 받는다.
+  // 채팅은 투표가 있거나(끝난 뒤에도 투표자 채팅 보기용), 추첨 모집 중이거나, 당첨자 채팅을 모으는 동안,
+  // 리모컨이 열려 있거나(대화 탭 '최근 채팅한 사람') 대화 상대가 있는 동안만 받는다.
   let feedOn = false;
   function updateFeed() {
     const on = Boolean(
       state.own &&
         (state.poll ||
-          (state.raffle && (RAFFLE.isCollecting(state.raffle) || state.raffle.winners.length))),
+          (state.raffle && (RAFFLE.isCollecting(state.raffle) || state.raffle.winners.length)) ||
+          controlPorts.size ||
+          state.talk.partners.length),
     );
     if (on === feedOn) return;
     feedOn = on;
@@ -142,12 +174,21 @@
 
   // 당첨자 채팅 줄 강조: MAIN(commentBlock.js)이 채팅 줄의 보낸 사람 해시를 보고 표시한다(이름을 읽지 않는다).
   let sentWinners = "";
+  let sentTalkers = "";
   function postWinners() {
     const uids = state.own ? RAFFLE.winnerIds(state.raffle) : [];
     const key = uids.join(",");
-    if (key === sentWinners) return;
-    sentWinners = key;
-    window.postMessage({ source: "cheese-chat-poll", type: "winners", uids }, location.origin);
+    if (key !== sentWinners) {
+      sentWinners = key;
+      window.postMessage({ source: "cheese-chat-poll", type: "winners", uids }, location.origin);
+    }
+    // 대화 상대 채팅 줄도 같은 방식으로(다른 색). 대화를 끝내면 표시도 걷는다.
+    const talkers = state.own ? TALK.partnerIds(state.talk) : [];
+    const talkKey = talkers.join(",");
+    if (talkKey !== sentTalkers) {
+      sentTalkers = talkKey;
+      window.postMessage({ source: "cheese-chat-poll", type: "talkers", uids: talkers }, location.origin);
+    }
   }
 
   function normalizeBotName(name) {
@@ -168,6 +209,12 @@
     let changed = false;
     if (state.poll && ENGINE.applyChats(state.poll, items)) changed = true;
     if (state.raffle && RAFFLE.applyChats(state.raffle, items, { channelId: state.channelId, isBot })) changed = true;
+    // 대화: 상대나 스트리머(대화 중)가 채팅하면 바로(0.3초 묶음), 최근 채팅한 사람만 바뀌었으면 1초에 한 번 보낸다(채팅이 많은 방송).
+    const talkChatBefore = state.talk.chatSeq;
+    if (TALK.applyChats(state.talk, items, { channelId: state.channelId, isBot })) {
+      if (state.talk.chatSeq !== talkChatBefore) changed = true;
+      else scheduleTalkBroadcast();
+    }
     if (changed) scheduleBroadcast();
     // 채팅이 올 때마다(숨은 탭에서도 바로 오는 이벤트) 자동 다시 뽑기 차례인지 본다.
     if (state.raffle?.def.autoRedrawSec) {
@@ -382,8 +429,10 @@
       // 창이 치지직 라이트·다크를 따라가게.
       theme: document.documentElement.classList.contains("theme_dark") ? "dark" : "light",
       channelId: state.channelId,
+      channelName: state.channelName || "", // 스트리머 채널 이름(대화 OBS 창 제목 '○○의 단톡방')
       snapshot: ENGINE.snapshot(state.poll),
       raffle: RAFFLE.snapshot(state.raffle, state.previous),
+      talk: TALK.snapshot(state.talk),
       active: state.active,
       bots: botNames(),
       history: { poll: historyMeta("poll"), raffle: historyMeta("raffle") },
@@ -401,6 +450,15 @@
     try {
       chrome.runtime.sendMessage({ type: "chatPoll:state", ...payload() }).catch(() => {});
     } catch {}
+  }
+
+  // 대화 탭 '최근 채팅한 사람'만 바뀌었을 때: 1초에 한 번(다른 변화로 먼저 보내면 그때 같이 실린다).
+  function scheduleTalkBroadcast() {
+    if (state.talkBroadcastTimer || state.broadcastTimer) return;
+    state.talkBroadcastTimer = setTimeout(() => {
+      state.talkBroadcastTimer = 0;
+      if (Date.now() - state.broadcastAt >= 900) broadcast();
+    }, 1000);
   }
 
   // 표가 몰려도 0.3초에 한 번만 보낸다.
@@ -489,7 +547,20 @@
   }
 
   function removeClosePrompt() {
-    document.querySelector(`.${PROMPT_CLASS}`)?.remove();
+    document.querySelector(`.${PROMPT_CLASS}:not([data-talk-prompt])`)?.remove();
+  }
+
+  // 묻는 카드를 채팅창 카드 아래(카드가 없으면 카드 자리)에 띄운다.
+  function placePrompt(aside, box) {
+    aside.classList.add(HOST_CLASS);
+    aside.append(box);
+    const list = chatListElement(aside);
+    const host = aside.getBoundingClientRect();
+    const cards = [...aside.querySelectorAll(`:scope > .${CARD_CLASS}`)];
+    const anchor = cards.length
+      ? Math.max(...cards.map((card) => card.getBoundingClientRect().bottom))
+      : list ? belowFloatingTop(list) : headerBox(aside)?.bottom ?? host.top;
+    box.style.top = `${Math.max(0, Math.round(anchor - host.top)) + 6}px`;
   }
 
   function showClosePrompt({ obsOpen, cardOpen, finished }) {
@@ -503,14 +574,16 @@
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-label", "채팅 투표·추첨 창 닫기");
     box.dataset.finished = finished || "";
+    const title = el("strong", "", "채팅 투표·추첨 리모컨을 닫았습니다.");
+    title.insertAdjacentHTML("afterbegin", PROMPT_ICON);
     box.append(
-      el("strong", "", "채팅 투표·추첨 리모컨을 닫았습니다."),
+      title,
       el("p", "", finished ? `${running} 아직 진행 중이라 그대로 둡니다. 끝난 ${done}의 ${what} 닫을까요?` : `${what} 함께 닫을까요?`),
     );
     const actions = el("div", "cheese-chat-poll-prompt-actions");
     const labels = finished
-      ? [["all", `끝난 ${done} 닫기`], ["keep", "그대로 두기"], ["always", "다음부터 묻지 않고 닫기"]]
-      : [["all", "모두 닫기"], ["keep", "그대로 두기"], ["always", "다음부터 묻지 않고 모두 닫기"]];
+      ? [["all", `${done} 닫기`], ["keep", "그대로 두기"], ["always", "다음부터 바로 닫기"]]
+      : [["all", "모두 닫기"], ["keep", "그대로 두기"], ["always", "다음부터 바로 닫기"]];
     for (const [choice, label] of labels) {
       const button = el("button", `cheese-chat-poll-mini${choice === "all" ? " is-primary" : ""}`, label);
       button.type = "button";
@@ -534,23 +607,148 @@
       if (finished) closeFinished(finished);
       else closeAll();
     });
-    aside.classList.add(HOST_CLASS);
-    aside.append(box);
-    const list = chatListElement(aside);
-    const host = aside.getBoundingClientRect();
-    // 카드 아래에 띄운다(카드가 없으면 카드 자리).
-    const cards = [...aside.querySelectorAll(`:scope > .${CARD_CLASS}`)];
-    const anchor = cards.length
-      ? Math.max(...cards.map((card) => card.getBoundingClientRect().bottom))
-      : list ? belowFloatingTop(list) : headerBox(aside)?.bottom ?? host.top;
-    box.style.top = `${Math.max(0, Math.round(anchor - host.top)) + 6}px`;
+    placePrompt(aside, box);
     box.querySelector("[data-close-choice='all']")?.focus({ preventScroll: true });
+  }
+
+  // ── 대화 OBS 창을 닫았을 때 ─────────────────────────────────────────────────
+  // 스트리머는 OBS 창을 닫으면 대화가 끝났다고 여기기 쉽다. 대화는 '대화 끝내기' 전까지 이어져(상대 채팅을 모으고
+  // 채팅창에 상대 색을 칠함) 대화 중에 대화 OBS 창이 닫히면 채팅창 위에서 대화도 끝낼지 묻는다(또는 묻지 않고 끝낸다).
+  // 창을 다시 읽는(새로 고침) 동안의 잠깐 끊김은 0.8초 기다려 거른다.
+  const talkObsPorts = new Set();
+  let talkObsClosedTimer = 0;
+  // 대화 OBS 창 안의 X 로 닫으며 이미 답했으면(창만 닫기·대화 끝내기) 그 끊김에는 다시 묻지 않는다.
+  let skipTalkPromptUntil = 0;
+
+  function removeTalkPrompt() {
+    document.querySelector(`.${PROMPT_CLASS}[data-talk-prompt]`)?.remove();
+  }
+
+  // ── 대화 시작 안내 ──────────────────────────────────────────────────────────
+  // '대화'는 1:1 대화나 단톡방이 아니라 채팅창의 채팅을 모아 다시 보여 주는 것이다. 스트리머가 답장을 1:1 처럼
+  // 쓰지 않게, 프로필 팝업으로 대화를 처음 시작할 때 채팅창 위에 알린다(리모컨에서 시작하면 리모컨이 알린다).
+  function removeTalkNotice() {
+    document.querySelector(`.${PROMPT_CLASS}[data-talk-notice]`)?.remove();
+  }
+
+  async function maybeShowTalkNotice() {
+    try {
+      if ((await chrome.storage.local.get(TALK_NOTICE_HIDDEN_KEY))?.[TALK_NOTICE_HIDDEN_KEY]) return;
+    } catch {
+      return;
+    }
+    if (state.talk.partners.length) showTalkNotice();
+  }
+
+  function showTalkNotice() {
+    const aside = chatAside();
+    if (!aside) return;
+    removeTalkNotice();
+    const box = el("section", PROMPT_CLASS);
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "대화 안내");
+    box.dataset.talkNotice = "";
+    const title = el("strong", "", "대화는 채팅을 모아 보여 주는 기능입니다");
+    title.insertAdjacentHTML("afterbegin", PROMPT_ICON);
+    box.append(title, el("p", "", TALK_NOTICE_TEXT));
+    const actions = el("div", "cheese-chat-poll-prompt-actions");
+    for (const [choice, label] of [["ok", "알겠어요"], ["hide", "다시 보지 않기"]]) {
+      const button = el("button", "cheese-chat-poll-mini", label);
+      button.type = "button";
+      button.dataset.talkNoticeChoice = choice;
+      actions.append(button);
+    }
+    box.append(actions);
+    box.addEventListener("click", (event) => {
+      const choice = event.target.closest?.("[data-talk-notice-choice]")?.dataset.talkNoticeChoice;
+      if (!choice) return;
+      event.preventDefault();
+      if (choice === "hide") {
+        try {
+          void chrome.storage.local.set({ [TALK_NOTICE_HIDDEN_KEY]: true });
+        } catch {}
+      }
+      removeTalkNotice();
+    });
+    placePrompt(aside, box);
+  }
+  const TALK_NOTICE_TEXT = "1:1 대화나 단톡방이 아니라, 치지직 채팅창에서 고른 시청자의 채팅만 모아 보기 쉽게 다시 보여 줍니다. 내 답장은 모두가 보는 채팅창에 올라갑니다.";
+
+  async function onTalkObsClosed() {
+    if (talkObsPorts.size || !state.own || !state.talk.partners.length || Date.now() < skipTalkPromptUntil) return;
+    let mode = "ask";
+    try {
+      mode = (await chrome.storage.local.get(TALK_OBS_CLOSE_MODE_KEY))?.[TALK_OBS_CLOSE_MODE_KEY] === "end" ? "end" : "ask";
+    } catch {}
+    if (talkObsPorts.size || !state.talk.partners.length) return;
+    if (mode === "end") endTalkFromPrompt();
+    else showTalkClosePrompt();
+  }
+
+  // 대화 끝내기(묻는 카드·묻지 않고 끝내기·OBS 창 X).
+  function endTalkFromPrompt() {
+    removeTalkPrompt();
+    if (TALK.endTalk(state.talk)) afterTalkChange();
+  }
+
+  function showTalkClosePrompt() {
+    const aside = chatAside();
+    if (!aside) return;
+    removeTalkPrompt();
+    const box = el("section", PROMPT_CLASS);
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "대화 OBS 창 닫기");
+    box.dataset.talkPrompt = "";
+    const title = el("strong", "", "대화 OBS 창을 닫았습니다.");
+    title.insertAdjacentHTML("afterbegin", PROMPT_ICON);
+    box.append(
+      title,
+      el("p", "", `대화는 아직 이어지고 있습니다(상대 ${state.talk.partners.length}명). 대화도 끝낼까요?`),
+    );
+    const actions = el("div", "cheese-chat-poll-prompt-actions");
+    for (const [choice, label] of [["end", "대화 끝내기"], ["keep", "계속하기"], ["always", "다음부터 바로 끝내기"]]) {
+      const button = el("button", `cheese-chat-poll-mini${choice === "end" ? " is-primary" : ""}`, label);
+      button.type = "button";
+      button.dataset.talkCloseChoice = choice;
+      actions.append(button);
+    }
+    box.append(actions);
+    box.addEventListener("click", (event) => {
+      const choice = event.target.closest?.("[data-talk-close-choice]")?.dataset.talkCloseChoice;
+      if (!choice) return;
+      event.preventDefault();
+      if (choice === "keep") {
+        removeTalkPrompt();
+        return;
+      }
+      if (choice === "always") {
+        try {
+          void chrome.storage.local.set({ [TALK_OBS_CLOSE_MODE_KEY]: "end" });
+        } catch {}
+      }
+      endTalkFromPrompt();
+    });
+    placePrompt(aside, box);
+    box.querySelector("[data-talk-close-choice='end']")?.focus({ preventScroll: true });
   }
 
   if (alive()) {
     chrome.runtime.onConnect.addListener((port) => {
+      if (port.name === "chatPollTalkObs") {
+        talkObsPorts.add(port);
+        skipTalkPromptUntil = 0; // 새 대화 OBS 창이 붙었으면 앞 창 X 의 답은 지난 일
+        clearTimeout(talkObsClosedTimer);
+        removeTalkPrompt(); // 대화 OBS 창을 다시 열면 묻던 것을 걷는다
+        port.onDisconnect.addListener(() => {
+          talkObsPorts.delete(port);
+          clearTimeout(talkObsClosedTimer);
+          talkObsClosedTimer = setTimeout(() => void onTalkObsClosed(), 800);
+        });
+        return;
+      }
       if (port.name !== "chatPollControl") return;
       controlPorts.add(port);
+      updateFeed(); // 리모컨이 열려 있는 동안 '최근 채팅한 사람'을 모은다
       clearTimeout(controlClosedTimer);
       // '창 닫기'로 닫은 창에만 '다시 묻지 않기'를 쓴다. 새 조작 창이 붙으면 지운다(⚠ 예전에는 닫고 5초 안에 다시
       // 열었다 닫으면 묻지 않았다).
@@ -558,6 +756,7 @@
       removeClosePrompt(); // 조작 창을 다시 열면 묻던 것을 걷는다
       port.onDisconnect.addListener(() => {
         controlPorts.delete(port);
+        updateFeed();
         clearTimeout(controlClosedTimer);
         controlClosedTimer = setTimeout(() => void onControlClosed(), 800);
       });
@@ -691,13 +890,14 @@
       } else if (message.cmd === "raffleClear") clearRaffle();
       else if (message.cmd === "show") {
         // 조작 창 탭을 바꾸면 채팅창 카드·OBS 창도 그쪽을 보인다(그쪽이 있을 때만).
-        const want = message.kind === "raffle" ? "raffle" : "poll";
+        const want = message.kind === "raffle" ? "raffle" : message.kind === "poll" ? "poll" : "";
         if ((want === "raffle" && state.raffle) || (want === "poll" && state.poll)) {
           state.active = want;
           broadcast();
           render();
         }
       }
+      else if (String(message.cmd || "").startsWith("talk")) result = runTalkCommand(message);
       else if (message.cmd === "closeAll") closeAll();
       else if (message.cmd === "closeFinished") {
         if (message.kind === "poll" || message.kind === "raffle") closeFinished(message.kind);
@@ -708,6 +908,78 @@
   }
 
   // ── 채팅창 버튼·상태 카드 ───────────────────────────────────────────────
+  // ── 대화(1:1·1:N) ─────────────────────────────────────────────────────
+  function afterTalkChange() {
+    if (!state.talk.partners.length) {
+      removeTalkPrompt(); // 대화가 끝났으면 '대화도 끝낼까요?'와 시작 안내를 걷는다
+      removeTalkNotice();
+    }
+    updateFeed();
+    postWinners();
+    broadcast();
+  }
+
+  function runTalkCommand(message) {
+    const talk = state.talk;
+    let changed = false;
+    // 대화 OBS 창 X 의 답: 창만 닫기(이 끊김에는 묻지 않음) · 대화 끝내기(채팅창 카드의 '대화 끝내기'와 같다)
+    if (message.cmd === "talkObsKeep" || message.cmd === "talkObsEnd") {
+      skipTalkPromptUntil = Date.now() + 5000;
+      if (message.cmd === "talkObsEnd") endTalkFromPrompt();
+      return { ok: true };
+    }
+    if (message.cmd === "talkPick") {
+      const picked = TALK.pick(talk, message.count);
+      if (!picked.length) return { ok: false, error: TALK.eligibleIds(talk).length ? "더 고를 수 없습니다(한 번에 10명까지)." : "조건에 맞는 대화 후보가 없습니다." };
+      changed = true;
+    } else if (message.cmd === "talkAdd") {
+      changed = TALK.addByVid(talk, message.vid);
+      if (!changed && talk.partners.length >= TALK.PARTNER_MAX) return { ok: false, error: `더 고를 수 없습니다(한 번에 ${TALK.PARTNER_MAX}명까지).` };
+    }
+    else if (message.cmd === "talkRemove") changed = TALK.removeByVid(talk, message.vid);
+    else if (message.cmd === "talkEnd") changed = TALK.endTalk(talk);
+    else if (message.cmd === "talkFilters") changed = TALK.setFilters(talk, message.filters);
+    else if (message.cmd === "talkWindow") changed = TALK.setWindow(talk, message.minutes);
+    else if (message.cmd === "talkClearTalked") changed = TALK.clearTalked(talk);
+    if (changed) afterTalkChange();
+    return { ok: true };
+  }
+
+  // ── 채팅 프로필 팝업 '대화하기' ─────────────────────────────────────────────
+  // content.js 가 팝업에 단추를 넣고 여기로 묻는다(같은 콘텐츠 스크립트 세계). 대화 후보 목록에 없는 사람(리모컨을
+  // 열기 전에 채팅한 사람)도 프로필로 바로 상대로 넣는다. 넣으면 대화 OBS 창만 맨 앞으로 띄운다(background
+  // chatPoll:talkOpen — 리모컨이 없으면 그 창이 읽어 주기를 맡는다).
+  function talkPopoverInfo(uid) {
+    const talk = state.talk;
+    const id = String(uid || "").toLowerCase();
+    if (!state.own || !id || id === state.channelId || id === state.myId) return { state: "self", label: "대화하기", disabled: true, hidden: true };
+    if (talk.partners.some((partner) => partner.uid === id)) return { state: "partner", label: "대화 중", disabled: true };
+    if (talk.partners.length >= TALK.PARTNER_MAX) return { state: "full", label: `대화는 ${TALK.PARTNER_MAX}명까지`, disabled: true };
+    return talk.partners.length ? { state: "join", label: "대화에 넣기", disabled: false } : { state: "start", label: "대화하기", disabled: false };
+  }
+
+  function talkPopoverAdd(profile) {
+    const info = talkPopoverInfo(profile?.uid);
+    if (info.disabled) return { ok: false, state: info.state };
+    const first = !state.talk.partners.length;
+    const result = TALK.addUser(state.talk, { ...profile, uid: String(profile.uid).toLowerCase() }, { channelId: state.channelId });
+    if (result !== "added") return { ok: false, state: result };
+    afterTalkChange();
+    if (alive()) {
+      try {
+        chrome.runtime.sendMessage({ type: "chatPoll:talkOpen" }).catch(() => {});
+      } catch {}
+      if (first) void maybeShowTalkNotice();
+    }
+    return { ok: true };
+  }
+
+  globalThis.CheeseChatTalkPopover = {
+    active: () => Boolean(state.own),
+    info: talkPopoverInfo,
+    add: talkPopoverAdd,
+  };
+
   function chatAside() {
     return document.querySelector("aside#aside-chatting");
   }
@@ -791,9 +1063,11 @@
       }
       return null;
     };
-    // 오른쪽 묶음 옆: '투표·추첨' 글자 버튼 → 아이콘만. 안 되면 제목 옆: 글자 버튼 → 아이콘만.
+    // 오른쪽 묶음 옆: '참여' 글자 버튼 → 아이콘만. 안 되면 제목 옆: 글자 버튼 → 아이콘만.
+    // '아이콘만' 옵션을 켜면 처음부터 아이콘만으로 자리를 찾는다.
     let spot = null;
-    for (const [where, compact] of [["group", false], ["group", true], ["title", false], ["title", true]]) {
+    const tries = state.buttonIconOnly ? [["group", true], ["title", true]] : [["group", false], ["group", true], ["title", false], ["title", true]];
+    for (const [where, compact] of tries) {
       button.classList.toggle(BUTTON_COMPACT_CLASS, compact);
       spot = fit(where);
       if (spot) break;
@@ -827,21 +1101,23 @@
     existing?.remove();
     const button = el("button", BUTTON_CLASS);
     button.type = "button";
-    button.setAttribute("aria-label", "채팅 투표·추첨");
+    button.setAttribute("aria-label", "시청자 참여");
+    // 글꼴은 배지 모아보기 버튼(cheese-mv-badge-chat-trigger)처럼 그 채팅창 제목(h2)에서 가져온다(치지직 글꼴 그대로).
+    try {
+      button.style.fontFamily = getComputedStyle(heading).fontFamily;
+    } catch {}
     // 말풍선은 직접 그린다(기본 title 말풍선 대신). body 에 붙인 고정 위치 말풍선으로 띄운다.
     // ⚠ 예전에는 버튼 ::after 로 그려 채팅 머리의 쌓임 맥락에 갇혀, 고정 메시지가 있으면 그 아래로 가려졌다.
-    button.dataset.cheeseTip = "채팅 투표·추첨 리모컨 열기";
+    button.dataset.cheeseTip = "시청자 참여 리모컨 열기(투표·추첨·대화)";
     button.addEventListener("mouseenter", () => showButtonTip(button));
     button.addEventListener("focus", () => {
       if (button.matches(":focus-visible")) showButtonTip(button);
     });
     for (const type of ["mouseleave", "blur", "click"]) button.addEventListener(type, hideButtonTip);
-    // [vote]투표·[party-popper]추첨. 아이콘만일 때는 [vote]·[party-popper](글자만 숨김).
+    // 시청자 참여(투표·추첨·대화): lucide users-round 아이콘과 '참여'. 아이콘만일 때는 글자만 숨긴다. 채팅 메뉴 줄과 같은 아이콘.
     button.innerHTML =
-      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 12 2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7Z"/><path d="M22 19H2"/></svg>' +
-      '<span class="cheese-chat-poll-btn-text">투표</span><span class="cheese-chat-poll-dot" aria-hidden="true"></span>' +
-      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5.8 11.3 2 22l10.7-3.79"/><path d="M4 3h.01"/><path d="M22 8h.01"/><path d="M15 2h.01"/><path d="M22 20h.01"/><path d="m22 2-2.24.75a2.9 2.9 0 0 0-1.96 3.12c.1.86-.57 1.63-1.45 1.63h-.38c-.86 0-1.6.6-1.76 1.44L14 10"/><path d="m22 13-.82-.33c-.86-.34-1.82.2-1.98 1.11c-.11.7-.72 1.22-1.43 1.22H17"/><path d="m11 2 .33.82c.34.86-.2 1.82-1.11 1.98C9.52 4.9 9 5.52 9 6.23V7"/><path d="M11 13c1.93 1.93 2.83 4.17 2 5-.83.83-3.07-.07-5-2-1.93-1.93-2.83-4.17-2-5 .83-.83 3.07.07 5 2Z"/></svg>' +
-      '<span class="cheese-chat-poll-btn-text">추첨</span>';
+      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></svg>' +
+      '<span class="cheese-chat-poll-btn-text">참여</span>';
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1194,8 +1470,10 @@
       state.revealMode = data?.[REVEAL_KEY] === "instant" ? "instant" : "slot";
       readBots(data?.[BOTS_KEY]);
       state.enabled = data?.[FEATURE_HIDDEN_KEY]?.[FEATURE] === true;
-      // cheeseFeatureHidden.chatPollButton: true 면 채팅창 '투표·추첨' 버튼 숨김(설정 스위치와 반대 의미)
+      // cheeseFeatureHidden.chatPollButton: true 면 채팅창 '참여' 버튼 숨김(설정 스위치와 반대 의미)
       state.buttonHidden = data?.[FEATURE_HIDDEN_KEY]?.chatPollButton === true;
+      // cheeseFeatureHidden.chatPollButtonIcon: true 면 채팅창 버튼을 아이콘만(글자 '참여' 없이)
+      state.buttonIconOnly = data?.[FEATURE_HIDDEN_KEY]?.chatPollButtonIcon === true;
       state.cardShow = data?.[CARD_SHOW_KEY] !== false;
       // 채팅창 카드는 기본으로 결과를 가린다(저장값이 false 일 때만 보인다).
       state.hideCard = data?.[HIDE_CARD_KEY] !== false;

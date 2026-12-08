@@ -2189,7 +2189,8 @@
   const featureFlags = {
     // 채팅 투표(chatPoll.js, 내 방송 전용). 채팅 더보기 메뉴의 '채팅 투표' 줄이 이 값을 켜고 끈다.
     chatPoll: false,
-    chatPollButton: false, // 채팅창 '투표·추첨' 버튼 숨김(설정 스위치와 반대 의미). 메뉴 옆 패널에서도 바꾼다.
+    chatPollButton: false, // 채팅창 '참여'(시청자 참여) 버튼 숨김(설정 스위치와 반대 의미). 메뉴 옆 패널에서도 바꾼다.
+    chatPollButtonIcon: false, // 채팅창 '참여' 버튼을 아이콘만(true). 메뉴 옆 패널에서도 바꾼다.
     audioMixer: false,
     videoFilter: false,
     liveSync: false,
@@ -24119,13 +24120,12 @@
     anchor.after(createBadgeChatMenuRow(template));
   }
 
-  // ── 채팅 더보기 메뉴의 '채팅 투표' 줄('채팅 투표·추첨'): 내 방송에서만, 설정 화면 스위치(cheeseFeatureHidden.chatPoll)를 켜고 끈다 ──
+  // ── 채팅 더보기 메뉴의 '시청자 참여' 줄(투표·추첨·대화): 내 방송에서만, 설정 화면 스위치(cheeseFeatureHidden.chatPoll)를 켜고 끈다 ──
   // 내 방송인지는 chatPoll.js 가 html 의 data-cheese-chat-poll-eligible 로 알려 준다(판단을 한 곳에만 둔다).
   const CHAT_POLL_ROW_ATTR = "data-cheese-chat-poll-row";
-  // lucide chart-no-axes-column
-  // lucide vote(투표함) — 채팅창 '투표·추첨' 버튼의 투표 아이콘과 같다.
+  // lucide users-round(시청자들) — 채팅창 '참여' 버튼과 같다(chatPoll.js).
   const CHAT_POLL_ROW_ICON =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 12 2 2 4-4"/><path d="M5 7c0-1.1.9-2 2-2h10a2 2 0 0 1 2 2v12H5V7Z"/><path d="M22 19H2"/></svg>';
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></svg>';
   function canAddChatPollMenuRow() {
     return IS_TOP_FRAME && document.documentElement.hasAttribute("data-cheese-chat-poll-eligible");
   }
@@ -24159,7 +24159,7 @@
     const icon = row.querySelector('[class*="_contents_"] > svg');
     if (icon) icon.outerHTML = CHAT_POLL_ROW_ICON;
     const label = row.querySelector('[class*="_contents_"] > span');
-    if (label) label.textContent = "채팅 투표·추첨";
+    if (label) label.textContent = "시청자 참여";
     row.querySelector('[class*="_value_"]')?.replaceChildren(document.createElement("strong"));
     renderChatPollMenuRow(row);
     // 옆 패널: 채팅창 버튼 보이기·조작 창 열기.
@@ -24168,12 +24168,19 @@
   }
   function buildChatPollFlyout(el, renders) {
     const off = () => featureFlags.chatPoll !== true;
-    flyoutNote(el, renders, "채팅 투표·추첨을 켜면 바꿀 수 있습니다", off);
+    flyoutNote(el, renders, "시청자 참여를 켜면 바꿀 수 있습니다", off);
     flyoutSwitch(el, renders, {
-      label: "채팅창에 '투표·추첨' 버튼",
+      label: "채팅창에 '참여' 버튼",
       get: () => featureFlags.chatPollButton !== true,
       set: (value) => void setChatFeatureFromMenu("chatPollButton", !value),
       disabled: off,
+    });
+    flyoutSwitch(el, renders, {
+      label: "아이콘만",
+      sub: true,
+      get: () => featureFlags.chatPollButtonIcon === true,
+      set: (value) => void setChatFeatureFromMenu("chatPollButtonIcon", value),
+      disabled: () => off() || featureFlags.chatPollButton === true,
     });
     flyoutAction(el, renders, {
       label: "리모컨 열기",
@@ -24307,7 +24314,7 @@
   function chatFlyoutTitle(kind) {
     if (kind === "badge") return "배지 채팅 모아보기";
     if (kind === "layout") return "채팅창 설정";
-    if (kind === "poll") return "채팅 투표·추첨";
+    if (kind === "poll") return "시청자 참여";
     return "채팅 하이라이트";
   }
   // 줄의 누르는 칸: 켜고 끄는 줄은 switch, 패널만 여는 줄('채팅창 설정')은 button.
@@ -49621,6 +49628,11 @@ html.cheese-sidebar-resizing div#layout-body {
       lastChatProfile = {
         userIdHash: String(d.userIdHash),
         nickname: String(d.nickname || ""),
+        role: String(d.role || ""),
+        subscribed: d.subscribed === true,
+        subMonths: Number(d.subMonths) || 0,
+        transparent: d.transparent === true,
+        badges: Array.isArray(d.badges) ? d.badges.filter((url) => typeof url === "string").slice(0, 4) : [],
         at: Date.now(),
       };
       scheduleChatBlockButton();
@@ -59560,7 +59572,7 @@ html.cheese-sidebar-resizing div#layout-body {
       (nameEl?.textContent || "").trim() || lastChatProfile.nickname;
     // 네이티브 메뉴 버튼의 클래스를 그대로 빌려 스타일을 맞춘다(해시 무관).
     const nativeItem = list.querySelector(
-      `button:not(.${CHAT_BLOCK_ITEM_CLASS})`,
+      `button:not(.${CHAT_BLOCK_ITEM_CLASS}):not(.cheese-chat-talk-item)`,
     );
     const nativeCls = nativeItem?.className || "";
     const blocked = commentBlockHashSet.has(userHash);
@@ -59584,14 +59596,95 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function scheduleChatBlockButton() {
-    if (!chatProfileBlockButtonOn) return;
+    if (!chatProfileBlockButtonOn && !chatTalkButtonActive()) return;
     if (chatBlockInjecting) return; // 우리 주입이 유발한 발화는 건너뜀
     if (chatBlockBtnTimer) return; // 디바운스(채팅 폭주 시 과호출 방지)
     chatBlockBtnTimer = window.setTimeout(() => {
       chatBlockBtnTimer = 0;
       ensureChatBlockButton();
+      ensureChatTalkButton();
     }, 120);
   }
+
+  // ── 채팅 프로필 팝오버 '대화하기'(채팅 대화, 내 방송에서만) ─────────────────────
+  // 팝업에서 고른 사람을 대화 상대로 넣는다(대화 후보 목록에 없어도). 대화 상태는 chatPoll.js 가 갖고 있어
+  // 같은 콘텐츠 스크립트 세계의 CheeseChatTalkPopover 로 묻고 넣는다. 발견은 차단 버튼 옵저버를 함께 쓴다.
+  const CHAT_TALK_ITEM_CLASS = "cheese-chat-talk-item";
+  const CHAT_TALK_ITEM_ICON = `<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="padding:3px;box-sizing:border-box"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/><path d="M8 12h.01"/><path d="M12 12h.01"/><path d="M16 12h.01"/></svg>`;
+  function chatTalkButtonActive() {
+    try {
+      return Boolean(globalThis.CheeseChatTalkPopover?.active?.()) && !CHAT_DOM_WATCH_OFF;
+    } catch {
+      return false;
+    }
+  }
+  function removeChatTalkButtons() {
+    document.querySelectorAll(`.${CHAT_TALK_ITEM_CLASS}`).forEach((button) => button.remove());
+  }
+  function paintChatTalkButton(btn) {
+    const info = globalThis.CheeseChatTalkPopover?.info?.(btn.dataset.userHash) || { label: "대화하기", disabled: false };
+    const label = btn.querySelector("span");
+    if (label && label.textContent !== info.label) label.textContent = info.label;
+    btn.disabled = Boolean(info.disabled);
+    btn.style.display = info.hidden ? "none" : ""; // 내 닉네임(스트리머 본인)에는 보이지 않는다
+    btn.toggleAttribute("data-cheese-talk-on", info.state === "partner");
+  }
+  function ensureChatTalkButton() {
+    if (!chatTalkButtonActive()) {
+      removeChatTalkButtons();
+      return;
+    }
+    document.querySelectorAll(`.${CHAT_TALK_ITEM_CLASS}`).forEach((button) => {
+      if (!isChatProfilePopover(button.closest('[role="alertdialog"][aria-modal="true"]'))) button.remove();
+    });
+    const pop = findChatProfilePopover();
+    if (!pop) return;
+    const list = findChatProfileMenuList(pop);
+    if (!list) return;
+    if (!lastChatProfile || Date.now() - lastChatProfile.at > 15000) return;
+    const profile = lastChatProfile;
+    const existing = list.querySelector(`.${CHAT_TALK_ITEM_CLASS}`);
+    if (existing) {
+      if (existing.dataset.userHash === profile.userIdHash) {
+        paintChatTalkButton(existing);
+        return;
+      }
+      existing.remove();
+    }
+    const nameEl = pop.querySelector('[class*="_name_"] [class*="_text_"], [class*="_name_"]');
+    const nickname = (nameEl?.textContent || "").trim() || profile.nickname;
+    const nativeItem = list.querySelector(`button:not(.${CHAT_BLOCK_ITEM_CLASS}):not(.${CHAT_TALK_ITEM_CLASS})`);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `${nativeItem?.className || ""} ${CHAT_TALK_ITEM_CLASS}`.trim();
+    btn.dataset.userHash = profile.userIdHash;
+    btn.innerHTML = `${CHAT_TALK_ITEM_ICON}<span>대화하기</span>`;
+    paintChatTalkButton(btn);
+    btn.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (btn.disabled) return;
+      globalThis.CheeseChatTalkPopover?.add?.({
+        uid: profile.userIdHash,
+        nick: nickname,
+        role: profile.role,
+        subscribed: profile.subscribed,
+        subMonths: profile.subMonths,
+        transparent: profile.transparent,
+        badges: profile.badges,
+      });
+      paintChatTalkButton(btn);
+    });
+    chatBlockInjecting = true;
+    list.appendChild(btn);
+    chatBlockInjecting = false;
+  }
+  // chatPoll.js 가 내 방송 판정이 바뀌면 부른다(옵저버를 켜고 끈다).
+  globalThis.CheeseChatProfileSync = () => {
+    try {
+      syncChatProfileBlockButtonFeature();
+    } catch {}
+  };
 
   let chatBlockObserver = null;
   function removeChatBlockButtons() {
@@ -59609,6 +59702,7 @@ html.cheese-sidebar-resizing div#layout-body {
     chatBlockReinjectCount = 0;
     chatBlockReinjectWindowAt = 0;
     removeChatBlockButtons();
+    removeChatTalkButtons();
   }
 
   function syncChatProfileBlockButtonFeature() {
@@ -59616,10 +59710,11 @@ html.cheese-sidebar-resizing div#layout-body {
       disableChatBlockObserver();
       return;
     }
-    if (chatProfileBlockButtonOn || chatProfileEnhanceActive()) {
+    if (chatProfileBlockButtonOn || chatProfileEnhanceActive() || chatTalkButtonActive()) {
       ensureChatBlockObserver();
-      if (chatProfileBlockButtonOn) scheduleChatBlockButton();
-      else removeChatBlockButtons();
+      if (chatProfileBlockButtonOn || chatTalkButtonActive()) scheduleChatBlockButton();
+      if (!chatProfileBlockButtonOn) removeChatBlockButtons();
+      if (!chatTalkButtonActive()) removeChatTalkButtons();
       if (chatProfileEnhanceActive()) scheduleChatProfileEnhance();
     } else {
       disableChatBlockObserver();
@@ -59627,7 +59722,7 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function ensureChatBlockObserver() {
-    if ((!chatProfileBlockButtonOn && !chatProfileEnhanceActive()) || CHAT_DOM_WATCH_OFF) {
+    if ((!chatProfileBlockButtonOn && !chatProfileEnhanceActive() && !chatTalkButtonActive()) || CHAT_DOM_WATCH_OFF) {
       disableChatBlockObserver();
       return;
     }

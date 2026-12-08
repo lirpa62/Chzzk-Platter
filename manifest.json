@@ -108,7 +108,7 @@
         "https://chzzk.naver.com/embed/clip/*",
         "https://chzzk.naver.com/clip-editor*"
       ],
-      "js": ["src/chatPollEngine.js", "src/chatRaffleEngine.js", "src/chatPoll.js"],
+      "js": ["src/chatPollEngine.js", "src/chatRaffleEngine.js", "src/chatTalkEngine.js", "src/chatPoll.js"],
       "css": ["src/chatPoll.css"],
       "run_at": "document_idle"
     },
@@ -351,5 +351,8 @@
   "optional_host_permissions": [
     "https://nng-phinf.pstatic.net/*",
     "https://ssl.pstatic.net/*"
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
+  }
 }

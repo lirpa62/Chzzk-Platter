@@ -12,7 +12,8 @@
   const VIEW = params.get("view") === "obs" ? "obs" : "control";
   // OBS 창 종류: poll(투표만) | raffle(추첨만) | ""(마지막에 시작한 쪽을 따라감 — 예전 창). 투표와 추첨을 동시에
   // 방송 화면에 올리려면 종류별로 창을 따로 띄워 각각 창 캡처한다.
-  const OBS_KIND = ["poll", "raffle"].includes(params.get("kind")) ? params.get("kind") : "";
+  // talk(대화 1:1·1:N)는 늘 종류를 붙여 연다.
+  const OBS_KIND = ["poll", "raffle", "talk"].includes(params.get("kind")) ? params.get("kind") : "";
   // 결과 가리기(항목별 비율·표 수·막대 채움·투표자): OBS·조작 창·채팅창 카드 각각. 투표 전에도 진행 중에도 바꾼다.
   const OBS_HIDE_KEY = "cheeseChatPollObsHide";
   const HIDE_CONTROL_KEY = "cheeseChatPollHideControl";
@@ -132,9 +133,33 @@
   const OBS_OPT_KEYS = {
     poll: { bg: OBS_BG_KEY, scale: OBS_SCALE_KEY, size: OBS_SIZE_KEY, custom: "cheeseChatPollObsCustomSize", transparent: OBS_TRANSPARENT_KEY, tabs: "cheeseChatPollObsTabs" },
     raffle: { bg: "cheeseChatRaffleObsBg", scale: "cheeseChatRaffleObsScale", size: "cheeseChatRaffleObsSize", custom: "cheeseChatRaffleObsCustomSize", transparent: "cheeseChatRaffleObsShowTransparent", tabs: "cheeseChatRaffleObsTabs" },
+    // 대화 OBS 창: 배경·크기만 따로(지난 것 탭·투명 닉네임 값은 쓰지 않는다)
+    talk: { bg: "cheeseChatTalkObsBg", scale: "cheeseChatTalkObsScale", size: "cheeseChatTalkObsSize", custom: "cheeseChatTalkObsCustomSize" },
   };
+  const OBS_KINDS = ["poll", "raffle", "talk"];
+  // 대화 OBS 모양: room(한 대화방 — 상대 왼쪽·스트리머 오른쪽) | cards(사람별 칸)
+  const TALK_LAYOUT_KEY = "cheeseChatTalkObsLayout";
+  function readTalkLayout(value) {
+    return value === "cards" ? "cards" : "room";
+  }
+  // OBS 대화 창 단톡방 사람 줄 접기(위쪽 'N명'을 눌러 접고 편다).
+  const TALK_PEOPLE_FOLD_KEY = "cheeseChatTalkObsPeopleFold";
+  // 처음 대화 상대를 고를 때 대화 OBS 창도 열기(기본 켬, 이미 열려 있으면 그대로).
+  const TALK_OBS_ON_PICK_KEY = "cheeseChatTalkObsOnPick";
+  // 대화 중에 대화 OBS 창을 닫을 때: ask(묻기) | end(묻지 않고 대화 끝내기). chatPoll.js 와 같은 키.
+  const TALK_OBS_CLOSE_MODE_KEY = "cheeseChatTalkObsCloseMode";
+  // 대화 시작 안내 '다시 보지 않기'(채팅창 위 안내와 같은 키, 확인 기록이라 설정 내보내기에 넣지 않는다).
+  const TALK_NOTICE_HIDDEN_KEY = "cheeseChatTalkNoticeHidden";
+  // 리모컨 단톡방 사람 줄 접기(OBS 와 따로 기억한다).
+  const TALK_REMOTE_PEOPLE_FOLD_KEY = "cheeseChatTalkRemotePeopleFold";
+  // 리모컨 대화 칸 보기: cards(사람별 칸, 기본) | room(한 대화방). OBS 모양과 따로 기억한다.
+  const TALK_VIEW_KEY = "cheeseChatTalkRemoteView";
+  function readTalkView(value) {
+    return value === "room" ? "room" : "cards";
+  }
+  // auto = 치지직 라이트·다크를 따라 라이트·다크 모드(저장값이 없으면 따라가기).
   function readObsBg(value) {
-    return ["chroma", "light"].includes(value) ? value : "dark";
+    return ["chroma", "light", "dark"].includes(value) ? value : "auto";
   }
   function readObsOpt(name, value) {
     if (name === "bg") return readObsBg(value);
@@ -196,15 +221,38 @@
     active: "poll", // 치지직 탭이 채팅창 카드·OBS 에 보이는 쪽
     tab: (() => {
       try {
-        return localStorage.getItem(TAB_KEY) === "raffle" ? "raffle" : "poll";
+        const saved = localStorage.getItem(TAB_KEY);
+        return saved === "raffle" || saved === "talk" || saved === "speak" ? saved : "poll";
       } catch {
         return "poll";
       }
     })(),
     showRaffleForm: false,
+    // 직접 읽기: 읽는 순서(now 바로 읽기 | queue 차례대로)·목소리(""=읽어 주기와 같게)·저장한 문장.
+    speak: { order: "now", voice: "", phrases: [] },
     raffleDraft: defaultRaffleDraft(),
+    talk: null, // 대화(1:1·1:N) 스냅숏(치지직 탭이 보냄)
+    talkSeen: "", // 리모컨에서 마지막으로 알아본 상대 고르기(pickSeq) — 새 상대 칸에 나타나는 효과를 한 번만
+    talkCount: 1,
+    talkError: "",
+    talkLayout: "room", // 대화 OBS 모양(readTalkLayout)
+    talkPeopleFold: false, // OBS 대화 창 단톡방 사람 줄 접기
+    talkRemotePeopleFold: false, // 리모컨 단톡방 사람 줄 접기
+    talkObsOnPick: true, // 처음 대화 상대를 고를 때 대화 OBS 창도 열기
+    ttsReading: false, // OBS 창: 리모컨이 지금 대화 채팅을 읽는 중(BroadcastChannel 'speaking')
+    talkView: "cards", // 리모컨 대화 칸 보기(readTalkView)
+    recentPaused: false, // '최근 채팅한 사람' 위에 마우스가 있는 동안 순서를 멈춘다
+    tts: readTts(null), // 읽어 주기 설정(저장값은 처음 읽을 때)
     drawCountFor: "", // 결과 화면 '뽑을 인원'을 어느 추첨 기준으로 채웠는지
     drawWanted: 1, // 결과 화면에서 고른 뽑을 인원(보이는 값은 추첨 대상 수를 넘지 않게 줄인다)
+    // 구독자만을 켜면 뽑을 인원은 '대상 전원'을 따른다(drawWanted 는 그대로 두어 끄면 돌아간다).
+    // 켠 동안 직접 바꾸면 그 값(drawSubWanted)을 쓴다. OBS 조작 줄도 같은 규칙(obsSub*).
+    drawSubSeen: "",
+    drawSubManual: false,
+    drawSubWanted: 1,
+    obsSubSeen: "",
+    obsSubManual: false,
+    obsSubWanted: 1,
     raffleReveal: "slot",
     // OBS: 추첨마다 마지막으로 연출한 뽑기 번호. 창을 연 뒤 처음 받은 추첨은 그때까지의 뽑기를 다시 돌리지 않고,
     // 창이 열려 있는 동안 시작된 추첨은 0부터 센다(⚠ 예전에는 OBS 가 추첨을 처음 그릴 때 세기 시작해, 투표를
@@ -261,6 +309,7 @@
     state.allowed = response.allowed === true;
     state.enabled = response.enabled === true;
     if (response.theme === "dark" || response.theme === "light") state.chzzkTheme = response.theme;
+    state.channelName = typeof response.channelName === "string" ? response.channelName.slice(0, 40) : "";
     const previous = state.snapshot;
     state.snapshot = response.snapshot || null;
     // 새 투표가 시작되면 폼을 닫는다.
@@ -285,6 +334,14 @@
     };
     state.obsShow = { poll: response.obsShow?.poll || null, raffle: response.obsShow?.raffle || null };
     state.previousCount = Number(response.previousCount) || 0;
+    state.talk = response.talk || null;
+    // 읽기: 리모컨이 맡는다. 리모컨이 없으면 대화 OBS 창이 대화 채팅만 읽는다(아닐 때도 '본 것'으로 적어 두어, 넘겨받는
+    // 순간 지난 채팅을 몰아 읽지 않게).
+    if (VIEW === "control") ttsHear(response);
+    else if (OBS_KIND === "talk") {
+      if (obsTtsReader()) ttsHear(response, "talk");
+      else ttsMarkSeen(response);
+    }
   }
 
   async function refresh() {
@@ -555,7 +612,7 @@
   function recentSummary(kind, item) {
     if (kind === "poll") {
       const how = item.mode === "keyword" ? "항목마다 명령어" : `${item.command} + 번호`;
-      return [how, item.options.map((option) => option.label).join(" · "), durationText(item.duration, item.customSeconds), ...(item.anonymous ? ["익명"] : [])].join(" | ");
+      return [how, item.options.map((option) => option.label).join(", "), durationText(item.duration, item.customSeconds), ...(item.anonymous ? ["익명"] : [])].join(" | ");
     }
     const entry = item.entry === "chat" ? "채팅한 사람 모두" : `${item.command} 치면 참여`;
     return [entry, `${item.winners}명`, Number(item.duration) ? secondsText(Number(item.duration)) : "직접 마감"].join(" | ");
@@ -657,7 +714,7 @@
   }
 
   const OBS_SIZE_TEXT = { small: "작게", normal: "보통", large: "크게" };
-  const OBS_BG_TEXT = { dark: "어두운 카드", light: "밝은 카드", chroma: "크로마키(초록)" };
+  const OBS_BG_TEXT = { auto: "치지직 따라가기", dark: "다크 모드", light: "라이트 모드", chroma: "크로마키(초록)" };
   const OBS_LAYOUT_TEXT = { bars: "막대", strip: "띠", pie: "파이" };
 
   function stepSummary(kind, key) {
@@ -668,18 +725,18 @@
       return item ? `지난 설정: ${item.title || (kind === "poll" ? "채팅 투표" : "채팅 추첨")}` : "새로 만들기";
     }
     if (key === "obsSize") return state.obsSize === "custom" ? `직접 ${state.obsCustom.width}x${state.obsCustom.height}` : OBS_SIZE_TEXT[state.obsSize] || "보통";
-    if (key === "obsBg") return OBS_BG_TEXT[state.obsBg] || "어두운 카드";
+    if (key === "obsBg") return OBS_BG_TEXT[state.obsBgSetting || state.obsBg] || "치지직 따라가기";
     if (kind === "poll") {
       const draft = state.draft;
       if (key === "title") return draft.title.trim() || "채팅 투표";
       if (key === "how") return draft.mode === "keyword" ? "항목마다 명령어" : `${draft.command.trim() || ENGINE.DEFAULT_COMMAND} + 번호`;
-      if (key === "options") return draft.options.map((option) => option.label.trim()).filter(Boolean).join(" · ") || "-";
+      if (key === "options") return draft.options.map((option) => option.label.trim()).filter(Boolean).join(", ") || "-";
       if (key === "time") return durationText(draft.duration, draft.customSeconds);
       if (key === "match") return draft.match === "contains" ? "포함되면" : "정확히 일치";
       if (key === "anon") return draft.anonymous ? "익명 투표" : "공개 투표";
       if (key === "hide") {
         const hidden = [state.hideControl ? "리모컨" : "", state.hideCard ? "채팅창 카드" : "", state.obsHide ? "OBS" : ""].filter(Boolean);
-        return hidden.length ? hidden.join(" · ") : "숨기지 않기";
+        return hidden.length ? hidden.join(", ") : "숨기지 않기";
       }
       if (key === "card") return state.cardShow ? "보이기" : "숨기기";
       if (key === "obsLayout") return OBS_LAYOUT_TEXT[state.obsLayout] || "막대";
@@ -692,7 +749,7 @@
       if (key === "entry") return draft.entry === "chat" ? "채팅한 사람 모두" : `${draft.command.trim() || RAFFLE.DEFAULT_COMMAND} 치면 참여`;
       if (key === "count") return `${draft.winners}명`;
       if (key === "time") return Number(draft.duration) ? secondsText(Number(draft.duration)) : "직접 마감";
-      if (key === "filters") return raffleOptionChips(draft.filters).join(" · ");
+      if (key === "filters") return raffleOptionChips(draft.filters).join(", ");
       if (key === "redraw") return Number(draft.autoRedraw) > 0 ? `채팅 없으면 ${secondsText(Number(draft.autoRedraw))} 뒤` : "다시 뽑지 않기";
       if (key === "seq") return { auto: "자동으로 다음", manual: "직접 누르기" }[draft.sequential] || "한 번에 뽑기";
       if (key === "reveal") return state.raffleReveal === "instant" ? "바로 발표" : "한 명씩 슬롯";
@@ -734,7 +791,11 @@
     const button = el("button");
     button.type = "button";
     button.dataset.loadChoice = value;
-    button.append(el("b", "", title), el("small", "", sub));
+    // sub 가 배열이면 나눔 막대로 잇는다(' · ' 대신)
+    const small = el("small");
+    if (Array.isArray(sub)) setParts(small, sub);
+    else small.textContent = sub;
+    button.append(el("b", "", title), small);
     return button;
   }
 
@@ -760,7 +821,7 @@
       nodes.push(subRow);
       for (const item of recent) {
         const row = el("div", "cp-load-row");
-        const button = choiceButton(`r:${item.at}`, item.title || (kind === "poll" ? "채팅 투표" : "채팅 추첨"), `${recentSummary(kind, item)} · ${agoText(item.at)}`);
+        const button = choiceButton(`r:${item.at}`, item.title || (kind === "poll" ? "채팅 투표" : "채팅 추첨"), [recentSummary(kind, item), agoText(item.at)]);
         button.classList.add("cp-load-recent");
         // 지우기: 두 번 눌러 지운다(한 번 누르면 '지우기' 확인으로 바뀌고 잠시 뒤 돌아온다).
         const del = el("button", "cp-load-del");
@@ -800,6 +861,8 @@
       } else {
         state.raffleDraft = { ...defaultRaffleDraft(), ...structuredClone(values) };
         saveRaffleDraft();
+        // 불러온 추첨이 구독자만이면 시작할 때 확인 창을 띄운다(칩을 눌러 켠 게 아니라 확인한 적이 없다).
+        subConfirmedDraft = false;
       }
     } else if (choice !== "continue") {
       return;
@@ -872,7 +935,7 @@
     const nav = box.querySelector(".cp-wizard-nav");
     if (nav) {
       nav.hidden = w.step === wizardFirst(kind);
-      setText(nav.querySelector("[data-wizard-home-label]"), wizardActive(kind, "load") ? "처음으로 · 불러오기" : "처음으로");
+      setText(nav.querySelector("[data-wizard-home-label]"), wizardActive(kind, "load") ? "처음으로(불러오기)" : "처음으로");
     }
   }
 
@@ -1527,7 +1590,7 @@
         setRouletteColors(item, index, chroma);
         const name = el("span", "cp-roulette-legend-name");
         name.append(el("em", "", optionCommand(snap, option, index)), el("span", "", option.label));
-        item.append(el("i"), name, el("b", "", `${n}표 · ${Math.round((n / total) * 100)}%`));
+        item.append(el("i"), name, el("b", "", `${n}표 (${Math.round((n / total) * 100)}%)`));
         list.append(item);
       });
       root.append(list);
@@ -1883,11 +1946,23 @@
   }
 
   // parts: 글자 또는 [굵게 할 글자]. 같은 내용이면 다시 만들지 않는다.
+  // parts: 글자 | [굵게] | SEP(나눔 막대 — ' · ' 대신, 읽을 때는 빈칸 하나).
+  const SEP = Object.freeze({ sep: true });
   function setRichText(node, parts) {
     const key = JSON.stringify(parts);
     if (node.dataset.richKey === key) return;
     node.dataset.richKey = key;
-    node.replaceChildren(...parts.map((part) => (Array.isArray(part) ? el("strong", "", part[0]) : document.createTextNode(part))));
+    node.replaceChildren(...parts.map((part) => (part?.sep ? sepNode() : Array.isArray(part) ? el("strong", "", part[0]) : document.createTextNode(part))));
+  }
+  function sepNode() {
+    const sep = el("span", "cp-sep", " ");
+    sep.setAttribute("aria-hidden", "true");
+    return sep;
+  }
+  // 글자 조각들을 나눔 막대로 잇는다.
+  function setParts(node, parts) {
+    if (!node) return;
+    setRichText(node, parts.flatMap((part, index) => (index ? [SEP, part] : [part])));
   }
 
   const setText = (node, text) => {
@@ -1974,8 +2049,8 @@
     const timer = applyTimer($("cpTime"), snap);
     $("cpDot").classList.toggle("is-live", timer.running);
     setText($("cpResultTitle"), snap.title);
-    setText($("cpTotal"), `참여 ${snap.total}명 · 채팅 ${snap.chatCount}개 확인`);
-    setText($("cpHow"), `${howText(snap)} · 마지막 표로${snap.anonymous ? " · 익명" : ""}`);
+    setParts($("cpTotal"), [`참여 ${snap.total}명`, `채팅 ${snap.chatCount}개 확인`]);
+    setParts($("cpHow"), [howText(snap), "마지막 표로", ...(snap.anonymous ? ["익명"] : [])]);
     const bars = $("cpBars");
     const key = `${snap.id}:${snap.options.length}`;
     if (bars.dataset.key !== key) {
@@ -2002,7 +2077,7 @@
       row.classList.toggle("is-lead", !hide && Boolean(option.votes) && option.votes === lead);
       setText(row.querySelector(".cp-bar-key"), optionKey(snap, option, index));
       setText(row.querySelector(".cp-bar-label"), option.label);
-      setText(row.querySelector(".cp-bar-num"), hide ? "?명 · ?%" : `${option.votes}표 · ${option.percent}%`);
+      setParts(row.querySelector(".cp-bar-num"), hide ? ["?명", "?%"] : [`${option.votes}표`, `${option.percent}%`]);
       setWidth(row.querySelector(".cp-bar-fill"), hide ? 0 : option.percent);
     });
     $("cpRunningActions").hidden = !timer.running;
@@ -2052,7 +2127,7 @@
       const option = snap.options[index];
       const open = state.openVoters.has(index);
       if (group.open !== open) group.open = open;
-      setText(group.querySelector("summary"), `${optionKey(snap, option, index)} ${option.label} · ${option.votes}명`);
+      setText(group.querySelector("summary"), `${optionKey(snap, option, index)} ${option.label} (${option.votes}명)`);
       // 접힌 목록은 그리지 않는다(표가 몰릴 때 보이지 않는 이름 수백 개를 계속 다시 만들지 않게).
       if (open) fillVoterList(group, option);
     });
@@ -2088,7 +2163,8 @@
       const empty = !(snap.options[index]?.votes > 0);
       if (item.getAttribute("aria-disabled") !== String(empty)) {
         item.setAttribute("aria-disabled", String(empty));
-        item.title = empty ? "투표한 사람이 없습니다" : "";
+        if (empty) item.dataset.help = "투표한 사람이 없습니다";
+        else delete item.dataset.help;
       }
     }
     const usable = selectValues(select).filter((index) => snap.options[index]?.votes > 0);
@@ -2117,7 +2193,7 @@
         remove.innerHTML = X_ICON;
         remove.dataset.spotRemove = String(person.vid);
         remove.setAttribute("aria-label", "채팅 보기 닫기");
-        head.append(who, remove);
+        head.append(who, ttsPersonButton("poll", ttsPollPerson(snap, person.vid)), remove);
         const chats = el("ul", "cr-winner-chats");
         if (person.chats.length) {
           for (const chat of person.chats) {
@@ -2149,7 +2225,8 @@
       const on = values ? (values.length ? values.includes(Number(item.dataset.value)) : item.dataset.value === "-1") : item.dataset.value === value;
       item.setAttribute("aria-selected", String(on));
     }
-    const textOf = (item) => [...item.children].map((node) => node.textContent).join(" ");
+    // 덧붙임 글자(small: '온라인' 등)는 단추 글자에 넣지 않는다.
+    const textOf = (item) => [...item.children].filter((node) => node.tagName !== "SMALL").map((node) => node.textContent).join(" ");
     let label = "모든 항목";
     if (values && values.length > 1) {
       const keys = values.map((index) => select.querySelector(`.cp-select-item[data-value="${index}"] b`)?.textContent || String(index + 1));
@@ -2186,10 +2263,12 @@
         syncSelect(select);
         return;
       }
+      const changed = select.dataset.value !== item.dataset.value;
       select.dataset.value = item.dataset.value;
       syncSelect(select);
       openSelect(select, false);
       select.querySelector(".cp-select-button").focus();
+      if (changed) select.dispatchEvent(new CustomEvent("cp-select-change", { bubbles: true }));
       return;
     }
     if (event.target.closest(".cp-select-button")) openSelect(select, select.querySelector(".cp-select-list").hidden);
@@ -2207,9 +2286,10 @@
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const next = items[Math.max(0, Math.min(items.length - 1, at + (event.key === "ArrowDown" ? 1 : -1)))];
-      if (next) {
+      if (next && next.dataset.value !== select.dataset.value) {
         select.dataset.value = next.dataset.value;
         syncSelect(select);
+        select.dispatchEvent(new CustomEvent("cp-select-change", { bubbles: true }));
       }
     }
   });
@@ -2227,7 +2307,7 @@
       if (voter.vid) {
         item.dataset.vid = String(voter.vid);
         item.classList.toggle("is-spot", spot.has(voter.vid));
-        item.title = spot.has(voter.vid) ? "채팅 보기 닫기" : "이 사람 채팅 보기";
+        item.dataset.help = spot.has(voter.vid) ? "채팅 보기 닫기" : "이 사람 채팅 보기";
       }
       return item;
     });
@@ -2297,7 +2377,7 @@
       button.type = "button";
       button.dataset.subStep = String(delta);
       button.setAttribute("aria-label", label);
-      button.title = label;
+      button.dataset.help = label;
       button.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
       return button;
     };
@@ -2322,6 +2402,46 @@
     render();
   }
 
+  // '구독자만'을 켜기 전 확인 창(리모컨·OBS 조작 줄 공용). '다시 보지 않기'는 이 브라우저에 기억한다(확인 기록이라 백업하지 않음).
+  const RAFFLE_SUB_NOTICE_KEY = "cheeseChatRaffleSubNoticeOff";
+  let subModalResolve = null;
+  // 만들기 칩으로 구독자만을 켜며 확인했는지(그러면 시작할 때 다시 묻지 않는다). 불러오거나 끄면 다시 false.
+  let subConfirmedDraft = false;
+  // 돌려주는 값: true(구독자만 켜기) | false(취소) | "all"(구독자만 끄고 모두 대상으로 — 시작할 때만, offerAll).
+  async function confirmSubscribersOnly({ offerAll = false } = {}) {
+    try {
+      if ((await chrome.storage.local.get(RAFFLE_SUB_NOTICE_KEY))?.[RAFFLE_SUB_NOTICE_KEY] === true) return true;
+    } catch {}
+    const modal = $("crSubModal");
+    if (!modal) return true;
+    subModalResolve?.(false);
+    $("crSubModalSkip").checked = false;
+    modal.querySelector('[data-sub-modal="all"]').hidden = !offerAll;
+    setText(modal.querySelector('[data-sub-modal="ok"]'), offerAll ? "구독자만으로 시작" : "구독자만 켜기");
+    modal.hidden = false;
+    modal.querySelector('[data-sub-modal="ok"]').focus();
+    return new Promise((resolve) => {
+      subModalResolve = resolve;
+    });
+  }
+  function closeSubModal(answer) {
+    const modal = $("crSubModal");
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    if (answer === true && $("crSubModalSkip").checked) void chrome.storage.local.set({ [RAFFLE_SUB_NOTICE_KEY]: true });
+    const resolve = subModalResolve;
+    subModalResolve = null;
+    resolve?.(answer);
+  }
+  document.addEventListener("click", (event) => {
+    const choice = event.target.closest?.("[data-sub-modal]");
+    if (choice) closeSubModal(choice.dataset.subModal === "ok" ? true : choice.dataset.subModal === "all" ? "all" : false);
+    else if (event.target.id === "crSubModal") closeSubModal(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !$("crSubModal")?.hidden) closeSubModal(false);
+  });
+
   function renderFilterBoxes(container, filters) {
     if (!container.childElementCount) {
       for (const row of RAFFLE_FILTER_ROWS) {
@@ -2336,6 +2456,10 @@
         container.append(group);
       }
       container.append(buildSubMonthRow(container));
+      // 구독자만을 켠 동안 보이는 안내 줄
+      const note = el("p", "cr-sub-note");
+      note.append(el("b", "", "구독자 전용 추첨"), document.createTextNode(" 금전적 가치가 있는 경품은 구독자 전원에게 확정 지급할 때만 쓰세요. 뽑을 인원은 모인 구독자 전원으로 맞춥니다."));
+      container.append(note);
     }
     for (const chip of container.querySelectorAll("[data-filter]")) {
       const on = String(filters?.[chip.dataset.filter] === true);
@@ -2344,6 +2468,8 @@
     const f = RAFFLE.normalizeFilters(filters);
     const subRow = container.querySelector(".cr-submonth");
     if (subRow.hidden === f.subscribersOnly) subRow.hidden = !f.subscribersOnly;
+    const subNote = container.querySelector(".cr-sub-note");
+    if (subNote && subNote.hidden === f.subscribersOnly) subNote.hidden = !f.subscribersOnly;
     for (const chip of subRow.querySelectorAll("[data-sub-mode]")) {
       const on = String(chip.dataset.subMode === f.subMonthMode);
       if (chip.getAttribute("aria-pressed") !== on) chip.setAttribute("aria-pressed", on);
@@ -2522,7 +2648,7 @@
     const now = seq.confirmed
       ? seq.mode === "auto" ? "확정 — 곧 다음 한 명을 뽑습니다" : "확정 — '다음 한 명 뽑기'를 누르세요"
       : "지금 당첨자의 채팅을 기다리는 중";
-    setRichText($("crSeqText"), ["한 명씩 뽑는 중 · 남은 ", [`${seq.remaining}명`], ` · ${now}`]);
+    setRichText($("crSeqText"), ["한 명씩 뽑는 중", SEP, "남은 ", [`${seq.remaining}명`], SEP, now]);
     $("crSeqNext").classList.toggle("is-primary", seq.mode === "manual" && seq.confirmed);
   }
 
@@ -2601,7 +2727,7 @@
   function waitNode(snap, winner, className) {
     const left = redrawLeft(snap, winner);
     if (left < 0) return winner.autoStopped ? el("span", `${className} is-stopped`, "다시 뽑을 사람이 없어 그대로 둠") : null;
-    if (winner.pausedAt) return el("span", `${className} is-paused`, `${waitText(left)} · 멈춤`);
+    if (winner.pausedAt) return el("span", `${className} is-paused`, `${waitText(left)} (멈춤)`);
     const node = el("span", className, waitText(left));
     node.dataset.waitFrom = String(winner.waitFrom ?? winner.at);
     node.dataset.waitSec = String(snap.autoRedrawSec);
@@ -2640,11 +2766,11 @@
     const timer = applyRaffleTimer($("crTime"), snap);
     $("crDot").classList.toggle("is-live", timer.running);
     setText($("crResultTitle"), snap.title);
-    setRichText($("crTotal"), ["참여 ", [`${snap.total}명`], " · 추첨 대상 ", [`${snap.eligible}명`]]);
+    setRichText($("crTotal"), ["참여 ", [`${snap.total}명`], SEP, "추첨 대상 ", [`${snap.eligible}명`]]);
     setText($("crHow"), snap.entry === "chat" ? "모집 중 채팅한 사람 모두" : `채팅에 ${snap.command}`);
     const excludedParts = Object.entries(snap.excluded || {}).filter(([key, count]) => count > 0 && key !== "won");
     setRichText($("crExcluded"), excludedParts.length
-      ? ["추첨 대상에서 빠짐: ", ...excludedParts.flatMap(([key, count], i) => [i ? " · " : "", `${EXCLUDE_LABELS[key]} `, [String(count)]])]
+      ? ["추첨 대상에서 빠짐: ", ...excludedParts.flatMap(([key, count], i) => [...(i ? [SEP] : []), `${EXCLUDE_LABELS[key]} `, [String(count)]])]
       : []);
     $("crExcluded").hidden = !excludedParts.length;
     renderFilterBoxes(document.querySelector('[data-raffle-filters="result"]'), snap.filters);
@@ -2662,7 +2788,18 @@
     // 줄어 보였다가 참여자가 늘면 다시 고른 수로 돌아온다.
     const maxDraw = Math.max(1, Math.min(RAFFLE.MAX_WINNERS, snap.eligible));
     $("crDrawCount").max = String(maxDraw);
-    const shown = String(Math.min(state.drawWanted, maxDraw));
+    // 구독자만: 뽑을 인원 = 추첨 대상(구독자) 전원, 빨간 테두리로 알린다. 끄면 고른 인원(drawWanted)으로 돌아간다.
+    const subOn = RAFFLE.normalizeFilters(snap.filters).subscribersOnly;
+    if (state.drawSubSeen !== `${snap.id}:${subOn}`) {
+      state.drawSubSeen = `${snap.id}:${subOn}`;
+      state.drawSubManual = false;
+    }
+    const subAll = subOn && !state.drawSubManual;
+    const drawStepper = $("crDrawCount").closest(".cr-count");
+    drawStepper.classList.toggle("is-sub-all", subAll);
+    if (subAll) drawStepper.dataset.help = `구독자만: 뽑을 인원을 추첨 대상 구독자 전원(${snap.eligible}명)으로 맞췄습니다. 구독자만을 끄면 원래 인원으로 돌아갑니다.`;
+    else delete drawStepper.dataset.help;
+    const shown = String(subAll ? maxDraw : Math.min(subOn ? state.drawSubWanted : state.drawWanted, maxDraw));
     if (document.activeElement !== $("crDrawCount") && $("crDrawCount").value !== shown) $("crDrawCount").value = shown;
     // 한 명씩 확인하며 뽑기면 단추에 '(한 명씩)'을 붙인다(두 명 이상 뽑을 때).
     const oneByOne = snap.seq?.active && Number($("crDrawCount").value) > 1;
@@ -2757,6 +2894,15 @@
     window.__cheeseChatPollPage.lastCopy = text;
   }
 
+  // 결과 화면 뽑을 인원을 직접 바꿈: 구독자만이면 켠 동안의 값으로(끄면 원래 인원으로 돌아가게).
+  function setDrawWanted(value) {
+    if (RAFFLE.normalizeFilters(state.raffle?.filters).subscribersOnly) {
+      state.drawSubManual = true;
+      state.drawSubWanted = value;
+    } else state.drawWanted = value;
+    render();
+  }
+
   function winnerKey(winner) {
     return `${winner.name}:${winner.at}`;
   }
@@ -2794,7 +2940,7 @@
         const redo = el("button", "cp-text-button", "다시 뽑기");
         redo.type = "button";
         redo.dataset.redraw = String(index);
-        head.append(no, who, fold, cardButton, redo);
+        head.append(no, who, ttsPersonButton("raffle", ttsRafflePerson(snap, winner)), fold, cardButton, redo);
         // 닉네임 아래 줄: 당첨 시각 · 채팅 기다리는 시간
         const meta = el("div", "cr-winner-meta");
         meta.append(el("small", "", `${clockText(winner.at)} 당첨`));
@@ -3332,6 +3478,14 @@
   }
 
   const OBS_REDRAW_CHOICES = [[0, "끔"], [30, "30초"], [60, "1분"], [180, "3분"]];
+  // OBS 조작 줄 읽어 주기 빠르기 고르기(지금 값이 목록에 없으면 끼워 넣는다). 음량은 막대.
+  const TTS_RATE_CHOICES = [0.7, 0.8, 0.9, 1, 1.1, 1.2, 1.3, 1.5, 1.7, 2];
+  const ttsChoiceList = (choices, now) => [...new Set([...choices, now])].sort((a, b) => a - b);
+  // OBS 조작 줄 아이콘 단추(멈추기 = 정지, 다음으로 = 다음 곡)
+  const OBS_CTL_ICONS = {
+    stop: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>',
+    skip: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M5 5.5v13a1 1 0 0 0 1.55.83l9.5-6.5a1 1 0 0 0 0-1.66l-9.5-6.5A1 1 0 0 0 5 5.5Z"/><rect x="17" y="5" width="2.6" height="14" rx="1.1"/></svg>',
+  };
 
   // 항목: button(action, label, tone, pressed, disabled) | count | menu(action, label, value, options) | seg(action, value, options) |
   // label | subpick(구독자만 + ▾ 구독 개월 팝오버) | wait | group(cls, name, items). 줄 하나에 묶음(group)들을 차례로 놓고,
@@ -3340,6 +3494,30 @@
     const groups = [];
     const group = (cls, name, items) => groups.push({ type: "group", cls, name, items });
     const button = (action, label, extra = {}) => ({ type: "button", action, label, ...extra });
+    // 읽어 주기 켜고 끄기(리모컨 '읽어 주기'의 이 종류 스위치와 같은 저장값 — 읽기는 리모컨 창이 맡는다)
+    const ttsButton = (source) => button("tts", "읽어 주기", { pressed: state.tts.sources[source] === true, tone: "tts" });
+    // 대화: [리모컨] [대화: 무작위 1명 · 대화 끝내기]
+    if (kind === "talk") {
+      group("is-make", "", [button("remote", "리모컨")]);
+      const partners = state.talk?.partners.length || 0;
+      const items = [button("talkPick", partners ? "무작위 1명 더" : "무작위 1명", { tone: "primary", disabled: !state.talk?.eligible || partners >= (state.talk?.partnerMax || 10) })];
+      if (partners) items.push(button("talkEnd", "대화 끝내기", { tone: "danger" }));
+      group("is-talk", "대화", items);
+      group("is-view", "보기", [{ type: "seg", action: "talkLayout", value: state.talkLayout, options: [["room", "단톡방"], ["cards", "1:1 칸"]] }]);
+      // 읽어 주기를 켜면: 멈추기·다음으로(플레이어 단추처럼)·빠르기·음량. 읽기는 리모컨 창이 맡는다(BroadcastChannel 로 보낸다).
+      const ttsItems = [ttsButton("talk")];
+      if (state.tts.sources.talk) {
+        ttsItems.push(
+          button("ttsStop", "", { icon: "stop", title: "읽던 채팅 멈추기(기다리는 채팅도 비움)", soft: !state.ttsReading }),
+          button("ttsSkip", "", { icon: "skip", title: "읽던 채팅을 넘기고 다음 채팅 읽기", soft: !state.ttsReading }),
+          { type: "menu", action: "ttsRate", label: "빠르기", value: String(state.tts.rate), options: ttsChoiceList(TTS_RATE_CHOICES, state.tts.rate).map((v) => [String(v), `${v.toFixed(1)}배`]) },
+          // 음량은 끌어서(5%씩, 리모컨 음량 막대·휠과 같은 단위)
+          { type: "range", action: "ttsVolume", label: "음량", value: Math.round(state.tts.volume * 100), min: 0, max: 100, step: 5, unit: "%" },
+        );
+      }
+      group("is-tts", "", ttsItems);
+      return groups;
+    }
     if (kind === "poll") {
       const snap = state.snapshot;
       group("is-make", "", [button("new", "새 투표"), button("remote", "리모컨")]);
@@ -3371,6 +3549,7 @@
         view.push(button("hide", "결과 가리기", { pressed: state.obsHide }));
         group("is-view", "보기", view);
       }
+      if (!snap?.anonymous) group("is-tts", "", [ttsButton("poll")]);
       return groups;
     }
     // 추첨: [새 추첨·리모컨] [모집] [대상: 구독자만 ▾·이미 뽑힌 사람 제외·이전 추첨 당첨자 제외] [뽑기] [한 명씩] [다시 뽑기 대기] [설정] [보기].
@@ -3386,7 +3565,7 @@
       button("filter:excludeDrawn", "이미 뽑힌 사람 제외", { pressed: f.excludeDrawn }),
       button("filter:excludePrevious", "이전 추첨 당첨자 제외", { pressed: f.excludePrevious }),
     ]);
-    const draw = [{ type: "count", value: obsDrawShown(raffle) }, button("draw", "뽑기", { tone: "primary", disabled: !raffle.eligible })];
+    const draw = [{ type: "count", value: obsDrawShown(raffle), subAll: obsDrawSubAll(raffle) }, button("draw", "뽑기", { tone: "primary", disabled: !raffle.eligible })];
     if (raffle.winners.length) draw.push(button("redrawLast", "마지막 당첨자 다시 뽑기"));
     group("is-draw", "뽑기", draw);
     // 한 명씩 뽑는 중: 남은 수와 '남은 뽑기 그만'(리모컨과 같다). '직접 누르기'면 '다음 한 명 뽑기'를 늘 강조해 두고,
@@ -3438,6 +3617,7 @@
       { type: "menu", action: "winnerChats", label: "닫은 카드", value: state.obsWinnerChats, options: [["hide", "숨김"], ["card", "닉네임만"], ["chats", "채팅도"]] },
       { type: "menu", action: "cardChats", label: "카드 채팅", value: state.obsCardChats ? "on" : "off", options: [["on", "보이기"], ["off", "카드만"]] },
     ]);
+    group("is-tts", "", [ttsButton("raffle")]);
     return groups;
   }
 
@@ -3448,8 +3628,17 @@
       state.obsDrawFor = raffle.id;
       state.obsDrawCount = RAFFLE.clampWinners(raffle.winnersWanted || 1);
     }
-    return Math.min(state.obsDrawCount, Math.max(1, Math.min(RAFFLE.MAX_WINNERS, raffle.eligible || 0)));
+    const max = Math.max(1, Math.min(RAFFLE.MAX_WINNERS, raffle.eligible || 0));
+    // 구독자만: 대상 전원(리모컨과 같은 규칙). 켠 동안 직접 바꾸면 그 값, 끄면 원래 인원.
+    const subOn = RAFFLE.normalizeFilters(raffle.filters).subscribersOnly;
+    if (state.obsSubSeen !== `${raffle.id}:${subOn}`) {
+      state.obsSubSeen = `${raffle.id}:${subOn}`;
+      state.obsSubManual = false;
+    }
+    if (subOn && !state.obsSubManual) return max;
+    return Math.min(subOn ? state.obsSubWanted : state.obsDrawCount, max);
   }
+  const obsDrawSubAll = (raffle) => RAFFLE.normalizeFilters(raffle.filters).subscribersOnly && !state.obsSubManual;
 
   function obsControlNode(item) {
     if (item.type === "gap") return el("span", "cp-obs-ctl-gap");
@@ -3460,7 +3649,7 @@
       const time = el("span", "cp-obs-ctl-wait-time");
       if (item.paused >= 0) {
         time.classList.add("is-paused");
-        setText(time, `${waitText(item.paused)} · 멈춤`);
+        setText(time, `${waitText(item.paused)} (멈춤)`);
       } else {
         time.dataset.waitFrom = String(item.from);
         time.dataset.waitSec = String(item.sec);
@@ -3475,7 +3664,12 @@
       const unit = item.unit || "명";
       const group = el("div", "cp-obs-ctl-count");
       group.dataset.obsCount = action;
-      group.title = action === "count" ? "뽑을 인원(휠로도 바꿈)" : "구독 개월(휠로도 바꿈)";
+      group.dataset.help = action === "count" ? "뽑을 인원(휠로도 바꿈)" : "구독 개월(휠로도 바꿈)";
+      if (item.subAll) {
+        // 구독자만: 대상 전원으로 맞춘 인원(빨간 테두리)
+        group.classList.add("is-sub-all");
+        group.dataset.help = "구독자만: 뽑을 인원을 추첨 대상 구독자 전원으로 맞췄습니다. 구독자만을 끄면 원래 인원으로 돌아갑니다.";
+      }
       const minus = el("button", "", "−");
       minus.type = "button";
       minus.dataset.obsCtl = `${action}-1`;
@@ -3533,6 +3727,22 @@
       }
       return wrap;
     }
+    if (item.type === "range") {
+      // 끌어서 고르는 막대(음량). 끄는 동안은 글자만 바꾸고, 놓으면 저장한다(끄는 중에 줄을 다시 그리지 않게).
+      const wrap = el("label", "cp-obs-ctl-range");
+      wrap.append(el("span", "cp-obs-ctl-menu-label", item.label));
+      const input = el("input");
+      input.type = "range";
+      input.min = String(item.min);
+      input.max = String(item.max);
+      input.step = String(item.step);
+      input.value = String(item.value);
+      input.dataset.obsRange = item.action;
+      input.setAttribute("aria-label", item.label);
+      input.style.setProperty("--fill", `${((item.value - item.min) / (item.max - item.min)) * 100}%`);
+      wrap.append(input, el("output", "", `${item.value}${item.unit || ""}`));
+      return wrap;
+    }
     if (item.type === "menu") {
       // 고르는 칸: 이름 + 지금 값 단추, 누르면 위로 목록이 펼쳐진다(OBS 창 맨 아래라 위로). 브라우저 기본 목록 대신 직접 그린다.
       const wrap = el("div", "cp-obs-ctl-menu");
@@ -3568,6 +3778,18 @@
     const node = el("button", `cp-obs-ctl${item.tone ? ` is-${item.tone}` : ""}${item.ready ? " is-ready" : ""}`, item.label);
     node.type = "button";
     node.dataset.obsCtl = item.action;
+    if (item.icon) {
+      node.classList.add("is-icon");
+      node.insertAdjacentHTML("afterbegin", OBS_CTL_ICONS[item.icon] || "");
+      // 말풍선은 직접 그린 것(data-help). 잠겨도 말풍선이 뜨게 disabled 대신 aria-disabled.
+      node.dataset.help = item.soft ? `${item.title} — 읽는 채팅이 있을 때 누를 수 있어요` : item.title || "";
+      node.setAttribute("aria-label", item.title || "");
+    }
+    if (item.soft) node.setAttribute("aria-disabled", "true");
+    if (item.tone === "tts") {
+      node.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>');
+      node.dataset.help = "리모컨 창이 열려 있어야 읽습니다";
+    }
     if (item.pressed !== undefined) node.setAttribute("aria-pressed", String(item.pressed));
     if (item.disabled) node.disabled = true;
     return node;
@@ -3578,6 +3800,7 @@
     // ⚠ body 에 data-obs-controls 를 달면 리모컨 스위치([data-obs-controls]) 클릭 처리가 OBS 창의 아무 클릭이나 body 로 잡아
     //   '숨기기'로 저장했다 → 이름을 따로 쓴다.
     document.body.dataset.obsBar = state.obsControls ? "1" : "";
+    renderObsCornerButtons();
     if (!state.obsControls) {
       if (bar) bar.hidden = true;
       document.body.style.removeProperty("--obs-bar-h");
@@ -3604,9 +3827,115 @@
     bar.dataset.key = key;
     const line = el("div", "cp-obs-controls-row");
     line.append(...groups.map(obsControlNode));
-    bar.replaceChildren(line);
+    // 오른쪽 끝: 조작 줄 접기(접으면 창 오른쪽 아래 작은 펼치기 단추만 남는다)
+    // lucide list-chevrons-down-up. 줄 오른쪽 위에 둔다(줄이 두 줄이 되어도 같은 자리).
+    const fold = el("button", "cp-obs-fold-button");
+    fold.type = "button";
+    fold.dataset.obsCtl = "foldBar";
+    fold.dataset.help = "조작 줄 접기(창 오른쪽 아래 단추로 다시 펼칩니다)";
+    fold.setAttribute("aria-label", "조작 줄 접기");
+    fold.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8"/><path d="M3 12h8"/><path d="M3 19h8"/><path d="m15 5 3 3 3-3"/><path d="m15 19 3-3 3 3"/></svg>';
+    bar.replaceChildren(line, fold);
+    // 말풍선이 떠 있던 단추가 다시 그려져 사라졌으면 말풍선도 내린다.
+    if (tooltipFor && !tooltipFor.isConnected) hideHelp();
     syncObsBarVar();
   }
+
+  // OBS 창 모서리 단추: 오른쪽 위 '배경'(마우스를 올린 동안만 또렷, 누르면 어두운 → 밝은 → 크로마키),
+  // 조작 줄을 접었으면 오른쪽 아래 '펼치기'. 둘 다 창 위에 떠 있다(배경·조작 줄 설정은 리모컨에서 뺐다).
+  const OBS_BG_ORDER = ["auto", "dark", "light", "chroma"];
+  const OBS_BG_NAME = { auto: "치지직 따라가기", dark: "다크 모드", light: "라이트 모드", chroma: "크로마키(초록)" };
+  // 배경 단추 아이콘: 따라가기(반달) · 어두운(lucide moon) · 밝은(sun) · 크로마키(wand-sparkles)
+  const OBS_BG_ICONS = {"auto": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a9 9 0 0 1 0 18Z\" fill=\"currentColor\"/></svg>", "dark": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/></svg>", "light": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/></svg>", "chroma": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72\"/><path d=\"m14 7 3 3\"/><path d=\"M5 6v4\"/><path d=\"M19 14v4\"/><path d=\"M10 2v2\"/><path d=\"M7 8H3\"/><path d=\"M21 16h-4\"/><path d=\"M11 3H9\"/></svg>"};
+  function renderObsCornerButtons() {
+    if (VIEW !== "obs") return;
+    let bgButton = $("cpObsBgButton");
+    if (!bgButton) {
+      bgButton = el("button", "cp-obs-corner cp-obs-bg-button");
+      bgButton.id = "cpObsBgButton";
+      bgButton.type = "button";
+      bgButton.dataset.obsCtl = "bgNext";
+      document.body.append(bgButton);
+    }
+    const now = OBS_BG_ORDER.includes(state.obsBgSetting) ? state.obsBgSetting : "auto";
+    const next = OBS_BG_ORDER[(OBS_BG_ORDER.indexOf(now) + 1) % OBS_BG_ORDER.length];
+    // 단추 색은 지금 모드에 맞춘다(따라가기는 실제로 그리는 쪽 색)
+    bgButton.dataset.mode = now === "auto" ? `auto-${state.obsBg}` : now;
+    if (bgButton.dataset.icon !== now) {
+      bgButton.dataset.icon = now;
+      bgButton.innerHTML = OBS_BG_ICONS[now];
+    }
+    const help = `배경: ${OBS_BG_NAME[now]}${now === "auto" ? `(지금 ${OBS_BG_NAME[state.obsBg]})` : ""}\n누르면 ${OBS_BG_NAME[next]}`;
+    if (bgButton.dataset.help !== help) {
+      bgButton.dataset.help = help;
+      bgButton.setAttribute("aria-label", `배경 바꾸기(지금 ${OBS_BG_NAME[now]})`);
+      if (tooltipFor === bgButton) showHelp(bgButton);
+    }
+    let unfold = $("cpObsUnfold");
+    if (!unfold) {
+      unfold = el("button", "cp-obs-corner cp-obs-unfold");
+      unfold.id = "cpObsUnfold";
+      unfold.type = "button";
+      unfold.dataset.obsCtl = "unfoldBar";
+      unfold.dataset.help = "조작 줄 펼치기";
+      unfold.setAttribute("aria-label", "조작 줄 펼치기");
+      // lucide list-chevrons-up-down
+      unfold.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8"/><path d="M3 12h8"/><path d="M3 19h8"/><path d="m15 8 3-3 3 3"/><path d="m15 16 3 3 3-3"/></svg>';
+      document.body.append(unfold);
+    }
+    unfold.hidden = state.obsControls;
+    // 오른쪽 위 창 닫기(lucide x): 배경 단추처럼 마우스를 올린 동안만 보인다(방송에 잡히지 않게).
+    // 대화 OBS 창이고 대화 중이면 창 안에서 대화도 끝낼지 묻는다(창 제목 줄 X 로 닫으면 치지직 채팅창 위에서 묻는다).
+    if (!$("cpObsClose")) {
+      const close = el("button", "cp-obs-corner cp-obs-close-button");
+      close.id = "cpObsClose";
+      close.type = "button";
+      close.dataset.help = "창 닫기";
+      close.setAttribute("aria-label", "창 닫기");
+      close.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+      close.addEventListener("click", () => void requestCloseObsWindow());
+      document.body.append(close);
+    }
+  }
+
+  // OBS 창 X: 대화 중인 대화 OBS 창이면 묻고(또는 '묻지 않고 끝내기'면 바로 끝내고), 아니면 그냥 닫는다.
+  async function requestCloseObsWindow() {
+    const partners = OBS_KIND === "talk" ? state.talk?.partners?.length || 0 : 0;
+    if (!partners || !state.connected) {
+      window.close();
+      return;
+    }
+    let mode = "ask";
+    try {
+      mode = (await chrome.storage.local.get(TALK_OBS_CLOSE_MODE_KEY))?.[TALK_OBS_CLOSE_MODE_KEY] === "end" ? "end" : "ask";
+    } catch {}
+    if (mode === "end") {
+      await finishCloseObsWindow("end");
+      return;
+    }
+    setText($("ctObsCloseModalText"), `대화는 아직 이어지고 있습니다(상대 ${partners}명). 대화도 끝낼까요?`);
+    $("ctObsCloseModal").hidden = false;
+    $("ctObsCloseModal").querySelector('[data-talk-obs-close="end"]').focus();
+  }
+
+  async function finishCloseObsWindow(choice) {
+    $("ctObsCloseModal").hidden = true;
+    if (choice === "cancel") return;
+    if (choice === "always") await chrome.storage.local.set({ [TALK_OBS_CLOSE_MODE_KEY]: "end" }).catch(() => {});
+    // 창만 닫기: 치지직 탭이 끊김을 보고 채팅창 위에서 다시 묻지 않게 먼저 알린다.
+    // 끝내기: 치지직 탭이 대화를 끝낸다(채팅창 카드의 '대화 끝내기'와 같다 — 팝업이 연 리모컨도 닫는다).
+    await send({ type: "chatPoll:cmd", cmd: choice === "keep" ? "talkObsKeep" : "talkObsEnd" });
+    window.close();
+  }
+
+  $("ctObsCloseModal")?.addEventListener("click", (event) => {
+    const choice = event.target.closest?.("[data-talk-obs-close]")?.dataset.talkObsClose;
+    if (choice) void finishCloseObsWindow(choice);
+    else if (event.target === $("ctObsCloseModal")) void finishCloseObsWindow("cancel");
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && $("ctObsCloseModal") && !$("ctObsCloseModal").hidden) void finishCloseObsWindow("cancel");
+  });
 
   // 줄 높이: body 에는 그대로(--obs-bar-h: 내용 칸 아래 여백), 배율(zoom)이 걸린 내용 칸 안(투표자 채팅 크게 보기 등)에는
   // 그 배율로 나눈 값(--obs-bar-in). 본문 배율을 되돌린 상자(당첨자 카드 묶음·슬롯)는 unshrinkOverlay 가 따로 단다.
@@ -3631,7 +3960,11 @@
     const raffle = state.raffle;
     if (action === "count-1" || action === "count+1") {
       const max = Math.max(1, Math.min(RAFFLE.MAX_WINNERS, raffle?.eligible || 0));
-      state.obsDrawCount = Math.min(max, RAFFLE.clampWinners(Math.min(state.obsDrawCount, max) + (action === "count+1" ? 1 : -1)));
+      const next = Math.min(max, RAFFLE.clampWinners((raffle ? obsDrawShown(raffle) : state.obsDrawCount) + (action === "count+1" ? 1 : -1)));
+      if (raffle && RAFFLE.normalizeFilters(raffle.filters).subscribersOnly) {
+        state.obsSubManual = true;
+        state.obsSubWanted = next;
+      } else state.obsDrawCount = next;
       renderObsControls();
       return;
     }
@@ -3658,6 +3991,61 @@
     if (action === "voters") {
       state.obsVoters = readObsVoters(value);
       void chrome.storage.local.set({ [OBS_VOTERS_KEY]: state.obsVoters });
+      render();
+      return;
+    }
+    if (action === "tts") {
+      const source = kind === "raffle" || kind === "talk" ? kind : "poll";
+      state.tts.sources[source] = !state.tts.sources[source];
+      saveTts();
+      render();
+      // 리모컨 없이 대화 OBS 창이 읽을 때: AI 목소리를 받지 않았으면 받기 안내(리모컨 '읽어 주기' 켜기와 같다)
+      if (state.tts.sources[source] && obsTtsReader() && ttsNeedsBuiltin()) openTtsModal();
+      return;
+    }
+    if (action === "foldBar" || action === "unfoldBar") {
+      hideHelp();
+      state.obsControls = action === "unfoldBar";
+      void chrome.storage.local.set({ [OBS_CONTROLS_KEY]: state.obsControls });
+      render();
+      return;
+    }
+    if (action === "bgNext") {
+      const now = OBS_BG_ORDER.includes(state.obsBgSetting) ? state.obsBgSetting : "auto";
+      setObsOpt("bg", OBS_BG_ORDER[(OBS_BG_ORDER.indexOf(now) + 1) % OBS_BG_ORDER.length]);
+      render();
+      return;
+    }
+    if (action === "ttsStop" || action === "ttsSkip") {
+      // 이 창이 읽고 있으면 바로, 아니면 읽는 리모컨에 알린다.
+      if (obsTtsReader()) {
+        if (action === "ttsStop") ttsStop();
+        else ttsSkip();
+        return;
+      }
+      try {
+        ttsChannel?.postMessage({ type: "control", tab: TAB_ID, action: action === "ttsStop" ? "stop" : "skip" });
+      } catch {}
+      return;
+    }
+    if (action === "ttsRate" || action === "ttsVolume") {
+      const n = Number(value);
+      if (!Number.isFinite(n)) return;
+      if (action === "ttsRate") state.tts.rate = Math.min(2, Math.max(0.5, Math.round(n * 10) / 10));
+      else state.tts.volume = Math.min(1, Math.max(0, Math.round(n) / 100));
+      saveTts();
+      render();
+      return;
+    }
+    if (action === "talkPeopleFold") {
+      state.talkPeopleFold = !state.talkPeopleFold;
+      void chrome.storage.local.set({ [TALK_PEOPLE_FOLD_KEY]: state.talkPeopleFold });
+      render();
+      return;
+    }
+    if (action.startsWith("talkLayout:")) {
+      state.talkLayout = readTalkLayout(action.slice(11));
+      void chrome.storage.local.set({ [TALK_LAYOUT_KEY]: state.talkLayout });
       render();
       return;
     }
@@ -3693,7 +4081,10 @@
       return;
     }
     let message = null;
-    if (kind === "poll") {
+    if (kind === "talk") {
+      if (action === "talkPick") message = { cmd: "talkPick", count: 1 };
+      else if (action === "talkEnd") message = { cmd: "talkEnd" };
+    } else if (kind === "poll") {
       const snap = state.snapshot;
       if (action === "extend30") message = { cmd: "extend", seconds: 30 };
       else if (action === "stop") message = { cmd: "stop" };
@@ -3712,7 +4103,11 @@
         const [, how, index] = action.split(":");
         message = { cmd: "raffleWait", index: Number(index), action: how };
       } else if (action.startsWith("removeWinner:")) message = { cmd: "raffleRemoveWinner", index: Number(action.split(":")[1]) };
-      else if (action.startsWith("filter:")) message = { cmd: "raffleFilters", filters: { [action.slice(7)]: !f[action.slice(7)] } };
+      else if (action.startsWith("filter:")) {
+        const key = action.slice(7);
+        if (key === "subscribersOnly" && !f.subscribersOnly && !(await confirmSubscribersOnly())) return;
+        message = { cmd: "raffleFilters", filters: { [key]: !f[key] } };
+      }
       else if (action.startsWith("subMode:")) message = { cmd: "raffleFilters", filters: { subMonthMode: action.slice(8) } };
       else if (action === "subMonths-1" || action === "subMonths+1") message = { cmd: "raffleFilters", filters: { subMonths: RAFFLE.clampSubMonths(f.subMonths + (action.endsWith("+1") ? 1 : -1)) } };
       else if (action === "autoRedraw") message = { cmd: "raffleAutoRedraw", seconds: Number(value) || 0 };
@@ -3763,6 +4158,7 @@
     // ⚠ 예전에는 세 번 넘으면 그 자리를 '맞음'으로 적고 멈춰, 넘친 채 남았다(헤드리스 실측: 당첨자 카드 3장 + 참여자,
     //   600x500 에서 카드 아래 411px · 조작 줄 위 343px). 조작 줄이 생긴 뒤로 줄 높이 변화도 다시 재게 해 더 잘 걸렸다.
     sizeObsEntrantList(main);
+    sizeObsTalkLists(main);
     const now = Date.now();
     if (now - obsFitBurst.at > 1000) {
       obsFitBurst.at = now;
@@ -3984,7 +4380,19 @@
       }
       const ctl = event.target.closest?.("[data-obs-ctl]");
       if (ctl) {
-        if (!ctl.disabled) await runObsControl(ctl.dataset.obsCtl);
+        if (!ctl.disabled && ctl.getAttribute("aria-disabled") !== "true") await runObsControl(ctl.dataset.obsCtl);
+        return;
+      }
+      // 대화 말풍선을 누르면 리모컨이 그 채팅을 다시 읽는다(읽기는 리모컨 창이 맡는다).
+      const bubble = event.target.closest?.(".ct-bubble[data-tts-key]");
+      if (bubble && obsTtsReader()) {
+        ttsReplay(bubble.dataset.ttsKey);
+        return;
+      }
+      if (bubble) {
+        try {
+          ttsChannel?.postMessage({ type: "control", tab: TAB_ID, action: "replay", key: bubble.dataset.ttsKey });
+        } catch {}
         return;
       }
       // 지난 것 탭
@@ -4190,7 +4598,7 @@
     if (!button) return;
     const label = mode === "auto" ? `테마: 치지직 따라가기(${theme === "dark" ? "다크" : "라이트"})` : `테마: ${mode === "dark" ? "다크" : "라이트"}`;
     // 말풍선은 직접 그린다(기본 title 말풍선 대신, chatPollPage.css [data-tip]).
-    button.dataset.tip = `${label} · 눌러서 바꾸기`;
+    button.dataset.tip = `${label} (눌러서 바꾸기)`;
     button.removeAttribute("title");
     button.setAttribute("aria-label", label);
     button.dataset.themeMode = mode;
@@ -4263,12 +4671,11 @@
 
   function renderFoldSummaries() {
     if (state.raffle) setSummary($("crOptionsSummary"), raffleOptionChips(state.raffle.filters, state.raffle.autoRedrawSec || 0, state.raffle.seq?.mode, state.raffle.redrawSkipEarly === true));
-    setSummary($("cpViewSummary"), [`채팅창 카드 ${state.cardShow ? "보이기" : "숨기기"}`, state.closeMode === "close" ? "닫을 때 모두 닫기" : "닫을 때 물어보기"]);
     const size = state.obsSize === "custom" ? `${state.obsCustom.width}x${state.obsCustom.height}` : { small: "작게", normal: "보통", large: "크게" }[state.obsSize] || "보통";
-    const bg = { dark: "어두운 카드", light: "밝은 카드", chroma: "크로마키" }[state.obsBg] || "어두운 카드";
-    const obs = state.tab === "raffle"
-      ? [size, bg, state.raffleReveal === "instant" ? "바로 발표" : "한 명씩 슬롯", { hide: "닫은 카드 숨김", card: "닫은 카드 보이기", chats: "닫은 카드·채팅 보이기" }[state.obsWinnerChats] || "닫은 카드 숨김"]
-      : [{ bars: "막대", strip: "띠", pie: "파이" }[state.obsLayout] || "막대", size, bg, { off: "투표자 숨기기", recent: "투표자 최근 6명", all: "투표자 모두" }[state.obsVoters] || "투표자 숨기기"];
+    // 배경·조작 줄·대화 모양은 OBS 창에서 바꾼다(요약에 넣지 않는다).
+    const obs = state.tab === "talk" ? [size] : state.tab === "raffle"
+      ? [size, state.raffleReveal === "instant" ? "바로 발표" : "한 명씩 슬롯", { hide: "닫은 카드 숨김", card: "닫은 카드 보이기", chats: "닫은 카드·채팅 보이기" }[state.obsWinnerChats] || "닫은 카드 숨김"]
+      : [{ bars: "막대", strip: "띠", pie: "파이" }[state.obsLayout] || "막대", size, { off: "투표자 숨기기", recent: "투표자 최근 6명", all: "투표자 모두" }[state.obsVoters] || "투표자 숨기기"];
     setSummary($("cpObsSummary"), obs);
   }
 
@@ -4322,9 +4729,21 @@
       $("crWinnersSection").hidden = true;
       $("crEntrantsSection").hidden = true;
     }
+    const talkTab = tab === "talk";
+    $("ctPick").hidden = !talkTab || !usable;
+    $("ctTalkSection").hidden = !talkTab || !usable || !state.talk?.partners.length;
+    $("ctRecentSection").hidden = !talkTab || !usable;
+    if (talkTab && usable) renderTalk();
+    // 직접 읽기는 치지직 탭 연결과 상관없이 쓴다(이 창에서 소리를 만든다).
+    const speakTab = tab === "speak";
+    $("csSpeak").hidden = !speakTab;
+    $("csPhrasesSection").hidden = !speakTab;
+    document.querySelector(".cp-columns")?.classList.toggle("is-speak", speakTab);
+    placeSpeakTtsFields(speakTab);
+    if (speakTab) renderSpeak();
     // 진행·결과 화면이면 넓은 창에서 세 열(결과 | 투표자·당첨자 | 설정).
     // 만들기 화면은 만들기만 가운데에(머리줄 결과 가리기·보기 설정·OBS 결과 창·지난 기록은 숨긴다 — 옵션 질문에서 정한다).
-    document.querySelector(".cp-columns")?.classList.toggle("is-result", !$("cpResult").hidden || !$("crResult").hidden);
+    document.querySelector(".cp-columns")?.classList.toggle("is-result", !$("cpResult").hidden || !$("crResult").hidden || !$("ctPick").hidden);
     placeFeatured();
     $("cpControl").classList.toggle("is-create", !$("cpForm").hidden || !$("crForm").hidden);
     scheduleControlMinWidth();
@@ -4340,9 +4759,9 @@
     if (document.activeElement !== $("cpObsCustomW")) $("cpObsCustomW").value = String(state.obsCustom.width);
     if (document.activeElement !== $("cpObsCustomH")) $("cpObsCustomH").value = String(state.obsCustom.height);
     for (const input of [$("cpObsCustomW"), $("cpObsCustomH")]) syncSpinButtons(input);
-    setText($("cpObsKind"), state.tab === "raffle" ? "추첨용" : "투표용");
+    setText($("cpObsKind"), { raffle: "추첨용", talk: "대화용" }[state.tab] || "투표용");
     for (const button of document.querySelectorAll("[data-obs-bg]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.obsBg === state.obsBg));
+      button.setAttribute("aria-pressed", String(button.dataset.obsBg === (state.obsBgSetting || state.obsBg)));
     }
     const hideOf = { control: state.hideControl, card: state.hideCard, obs: state.obsHide };
     for (const button of document.querySelectorAll("[data-hide-target]")) {
@@ -4390,13 +4809,26 @@
     for (const button of document.querySelectorAll("[data-winner-chats]")) {
       button.setAttribute("aria-pressed", String(button.dataset.winnerChats === state.obsWinnerChats));
     }
+    for (const button of document.querySelectorAll("[data-talk-layout]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.talkLayout === state.talkLayout));
+    }
     for (const button of document.querySelectorAll("[data-raffle-list]")) {
       button.setAttribute("aria-pressed", String(button.dataset.raffleList === state.raffleList));
     }
     $("cpObsSplit")?.classList.toggle("is-on", state.raffleList === "split");
-    setText($("cpOpenObs"), state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
+    setText($("cpOpenObs"), state.tab === "talk" ? "대화 OBS 창 열기" : state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
     // 그 탭에서만 쓰는 설정(투표: 결과 가리기·OBS 모양·항목별 투표자 / 추첨: 추첨 연출).
     for (const field of document.querySelectorAll("[data-kind-only]")) field.hidden = field.dataset.kindOnly !== state.tab;
+    // data-kind-not 은 빈칸으로 여럿을 적을 수 있다("talk speak").
+    for (const field of document.querySelectorAll("[data-kind-not]")) field.hidden = field.dataset.kindNot.split(" ").includes(state.tab);
+    // 머리 제목·창 제목도 탭을 따른다(대화 탭인데 '투표·추첨'으로 보였다).
+    const headTitle = state.tab === "talk" ? "채팅 대화" : state.tab === "speak" ? "직접 읽기" : "채팅 투표·추첨";
+    setText(document.querySelector(".cp-header h1"), headTitle);
+    if (VIEW !== "obs") {
+      const pageTitle = `치즈 플래터 - ${headTitle} 리모컨`;
+      if (document.title !== pageTitle) document.title = pageTitle;
+    }
+    renderTts();
     setText($("cpObsScaleValue"), `${state.obsScale}%`);
     document.querySelector('[data-obs-scale="down"]').disabled = state.obsScale <= OBS_SCALE_MIN;
     document.querySelector('[data-obs-scale="up"]').disabled = state.obsScale >= OBS_SCALE_MAX;
@@ -4405,6 +4837,11 @@
 
   // ── 지난 투표·추첨(조작 창) ─────────────────────────────────────────────
   function renderHistory() {
+    // 투표·추첨 탭에서만 보인다(대화·직접 읽기와는 상관없는 기록).
+    if (state.tab === "talk" || state.tab === "speak") {
+      $("cpHistorySection").hidden = true;
+      return;
+    }
     const kind = state.tab === "raffle" ? "raffle" : "poll";
     const items = state.history[kind] || [];
     const section = $("cpHistorySection");
@@ -4426,7 +4863,9 @@
         const li = el("li", "cp-history-item");
         li.classList.toggle("is-shown", item.id === shownId);
         const text = el("div", "cp-history-text");
-        text.append(el("strong", "", item.title), el("small", "", `${clockText(item.at)} · ${item.summary}`));
+        const sub = el("small");
+        setParts(sub, [clockText(item.at), item.summary]);
+        text.append(el("strong", "", item.title), sub);
         const button = el("button", `cp-button cp-history-show${item.id === shownId ? " is-on" : ""}`, item.id === shownId ? "OBS에서 내리기" : "OBS에 띄우기");
         button.type = "button";
         button.dataset.historyShow = item.id;
@@ -4611,7 +5050,7 @@
     obsVoters: { off: "항목별 투표율·표 수만 보여요", recent: "항목마다 최근에 투표한 6명이 바뀌어 가며 보여요", all: "항목마다 투표한 사람을 모두 보여요" },
     obsRunner: { cat: "남은 시간 진행 바 끝에서 고양이가 달려요", dog: "남은 시간 진행 바 끝에서 강아지가 달려요", off: "진행 바만 차올라요" },
     obsList: { shrink: "사람이 늘면 창에 다 들어가게 전체가 작아져요", scroll: "크기는 그대로, 목록 안에서 새 사람 쪽으로 넘어가요" },
-    obsControls: { on: "창 맨 아래에 조작 단추 줄이 있어요(OBS 에서 잘라 낼 수 있어요)", off: "조작 단추 줄 없이 결과만 보여요" },
+    obsControls: { on: "창 맨 아래에 조작 단추 줄이 있어요(방송 프로그램에서 잘라 낼 수 있어요)", off: "조작 단추 줄 없이 결과만 보여요" },
     obsTabs: { on: "위쪽 탭으로 지금 것과 지난 것을 바꿔 보여요", off: "탭 없이 지금 것만 보여요" },
     raffleReveal: { slot: "슬롯이 돌다 한 명씩 멈춰요", instant: "슬롯 없이 당첨자 카드가 한 번에 떠요" },
     winnerChats: { hide: "카드를 닫으면 창에서 사라져요", card: "닫은 카드는 참여자 명단 위에 닉네임만 남아요", chats: "닫은 카드도 명단 위에 채팅과 함께 남아요" },
@@ -5185,6 +5624,12 @@
       card.replaceChildren(...cached);
       // 당첨자 카드 묶음(팝오버)은 본문 밖이라 다시 정한다.
       card.querySelector(".cr-obs-stage")?.removeAttribute("data-sig");
+      // 문서에서 떼어 둔 요소는 스크롤 자리를 잃는다 → 대화 채팅 목록은 다시 맨 아래(최신)로.
+      // ⚠ 대화방 → 사람별 칸 → 대화방 → 사람별 칸으로 오가면 칸이 위쪽(지난 채팅)에 멈춰 있었다(실측 134px·28px 위).
+      for (const list of card.querySelectorAll(".ct-obs-scroll")) {
+        list.dataset.stick = "1";
+        list.scrollTop = list.scrollHeight;
+      }
       return;
     }
     build();
@@ -5245,6 +5690,10 @@
     if ($("cpObs").style.zoom !== zoom) $("cpObs").style.zoom = zoom;
     scheduleObsFit();
     const card = $("cpObsCard");
+    if (OBS_KIND === "talk") {
+      renderObsTalk(card);
+      return;
+    }
     // 조작 창에서 지난 투표·추첨을 OBS 에 다시 띄웠으면 그것을, 아니면 지금 것을 보인다.
     const snap = state.obsShow.poll || state.snapshot;
     const raffleNow = state.obsShow.raffle || state.raffle;
@@ -5322,7 +5771,9 @@
       const main = $("cpObs");
       const base = state.obsScale / 100;
       main.style.zoom = String(base);
-      const content = Math.ceil($("cpObsCard").getBoundingClientRect().height + 32 * base);
+      let content = Math.ceil($("cpObsCard").getBoundingClientRect().height + 32 * base);
+      // 대화 창: 채팅 목록이 창 높이를 채우는 모양이라 처음에는 넉넉한 높이로 연다.
+      if (OBS_KIND === "talk") content = Math.max(content, Math.round(520 * base));
       main.style.zoom = String(obsZoom());
       const frame = Math.max(0, window.outerHeight - window.innerHeight);
       const height = Math.max(160, Math.min(Math.round(screen.availHeight * 0.9), content + frame + obsControlsHeight()));
@@ -5480,7 +5931,7 @@
 
   // 지금 다루는 OBS 설정 종류: 조작 창은 보고 있는 탭, OBS 창은 그 창의 종류(종류 없는 예전 창은 보이는 쪽).
   function obsKindNow() {
-    if (VIEW !== "obs") return state.tab === "raffle" ? "raffle" : "poll";
+    if (VIEW !== "obs") return state.tab === "raffle" || state.tab === "talk" ? state.tab : "poll";
     if (OBS_KIND) return OBS_KIND;
     return state.raffle && (state.active === "raffle" || !state.snapshot) ? "raffle" : "poll";
   }
@@ -5493,7 +5944,9 @@
   // 종류별 설정을 지금 쓰는 값(state.obsBg·obsScale·obsSize·obsCustom·obsTransparent)으로 옮긴다.
   function syncObsOpts() {
     const opts = obsOptsOf(obsKindNow());
-    state.obsBg = opts.bg;
+    // state.obsBg 는 실제로 그리는 배경(dark|light|chroma), obsBgSetting 은 고른 값(auto 포함).
+    state.obsBgSetting = opts.bg;
+    state.obsBg = opts.bg === "auto" ? (state.chzzkTheme === "dark" ? "dark" : "light") : opts.bg;
     state.obsScale = opts.scale;
     state.obsSize = opts.size;
     state.obsCustom = opts.custom;
@@ -5514,6 +5967,7 @@
     syncObsOpts();
     if (VIEW === "obs") {
       renderObs();
+      obsSendFocus();
       renderObsControls();
       if (state.obsControls) syncObsBarVar();
     }
@@ -5528,6 +5982,29 @@
 
   // kind: poll | raffle — 그 종류만 보이는 OBS 창(이미 있으면 앞으로).
   // list: winners | entrants — 추첨의 당첨자만·참여자만 보이는 창을 따로(OBS 장면에 두 소스로 놓을 때).
+  // 리모컨 창 크기·자리 기억: 다음에 열 때 이 크기·자리로 연다(background.js). 창 옮기기에는 알림이 없어
+  // 2초마다 자리를 보고, 바뀌었을 때만 적는다. 보이지 않을 때(최소화)는 적지 않는다(자리 값이 화면 밖으로 나온다).
+  const CONTROL_BOUNDS_KEY = "cheeseChatPollControlBounds";
+  function watchControlBounds() {
+    const read = () => ({ left: window.screenX, top: window.screenY, width: window.outerWidth, height: window.outerHeight });
+    let last = JSON.stringify(read());
+    let timer = 0;
+    const save = () => {
+      if (document.visibilityState !== "visible") return;
+      const bounds = read();
+      if (!(bounds.width >= 480 && bounds.height >= 360)) return;
+      const key = JSON.stringify(bounds);
+      if (key === last) return;
+      last = key;
+      void chrome.storage.local.set({ [CONTROL_BOUNDS_KEY]: bounds }).catch(() => {});
+    };
+    window.addEventListener("resize", () => {
+      clearTimeout(timer);
+      timer = setTimeout(save, 400);
+    });
+    setInterval(save, 2000);
+  }
+
   async function openObs(kind, list = "") {
     if (kind === "raffle" && !list && state.raffleList === "split") {
       await openObs("raffle", "winners");
@@ -5535,7 +6012,7 @@
       return;
     }
     const fixed = kind === "raffle" && (list === "winners" || list === "entrants") ? `&list=${list}` : "";
-    const url = `${obsBaseUrl()}&kind=${kind === "raffle" ? "raffle" : "poll"}${fixed}`;
+    const url = `${obsBaseUrl()}&kind=${kind === "raffle" || kind === "talk" ? kind : "poll"}${fixed}`;
     const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
     const open = tabs.find((tab) => tab.url === url);
     if (open) {
@@ -5546,6 +6023,11 @@
   }
 
   document.addEventListener("change", async (event) => {
+    if (event.target.id === "ctOpenObsOnPick") {
+      state.talkObsOnPick = event.target.checked;
+      void chrome.storage.local.set({ [TALK_OBS_ON_PICK_KEY]: state.talkObsOnPick });
+      return;
+    }
     if (event.target.id === "cpOpenObsOnStart" || event.target.id === "crOpenObsOnStart") {
       state.draft.obsOnStart = event.target.checked;
       try {
@@ -5562,8 +6044,9 @@
     }
     if (event.target.id === "crDrawCount") {
       const max = Number($("crDrawCount").max) || RAFFLE.MAX_WINNERS;
-      state.drawWanted = Math.min(max, RAFFLE.clampWinners($("crDrawCount").value));
-      $("crDrawCount").value = String(state.drawWanted);
+      const wanted = Math.min(max, RAFFLE.clampWinners($("crDrawCount").value));
+      setDrawWanted(wanted);
+      $("crDrawCount").value = String(wanted);
       return;
     }
     if (event.target.id === "crCount") {
@@ -5605,6 +6088,10 @@
     const target = event.target;
     // 추첨 단추는 따로 처리한다. ⚠ 기다리지(await) 않고 먼저 가른다 — 기다리면 아래 투표 단추 처리까지 한 박자
     //   늦어져, 바로 이어서 DOM 을 보는 코드(항목 지우기 등)가 바뀌기 전 모습을 본다.
+    if (target.closest?.(TALK_CLICK_SELECTOR)) {
+      void handleTalkClick(target);
+      return;
+    }
     if (target.closest?.(RAFFLE_CLICK_SELECTOR)) {
       void handleRaffleClick(target);
       return;
@@ -5908,6 +6395,30 @@
     { passive: false },
   );
 
+  // OBS 조작 줄 막대(읽어 주기 음량): 끄는 동안 글자·채움만, 놓으면(change) 저장. 휠은 한 칸(5%)씩.
+  if (VIEW === "obs") {
+    const rangeShow = (input) => {
+      const unit = input.dataset.obsRange === "ttsVolume" ? "%" : "";
+      setText(input.parentElement.querySelector("output"), `${input.value}${unit}`);
+      input.style.setProperty("--fill", `${((input.value - input.min) / (input.max - input.min)) * 100}%`);
+    };
+    document.addEventListener("input", (event) => {
+      if (event.target.matches?.("[data-obs-range]")) rangeShow(event.target);
+    });
+    document.addEventListener("change", (event) => {
+      if (event.target.matches?.("[data-obs-range]")) void runObsControl(event.target.dataset.obsRange, event.target.value);
+    });
+    document.addEventListener("wheel", (event) => {
+      const input = event.target.closest?.(".cp-obs-ctl-range")?.querySelector("[data-obs-range]");
+      if (!input || !event.deltaY) return;
+      event.preventDefault();
+      const step = Number(input.step) || 1;
+      input.value = String(Math.min(Number(input.max), Math.max(Number(input.min), Number(input.value) + (event.deltaY < 0 ? step : -step))));
+      rangeShow(input);
+      void runObsControl(input.dataset.obsRange, input.value);
+    }, { passive: false });
+  }
+
   // OBS 조작 줄: 뽑기 인원·구독 개월도 휠로.
   if (VIEW === "obs") {
     document.addEventListener("wheel", (event) => {
@@ -5957,12 +6468,12 @@
   async function handleRaffleClick(target) {
     const tabButton = target.closest?.("[data-kind-tab]");
     if (tabButton) {
-      state.tab = tabButton.dataset.kindTab === "raffle" ? "raffle" : "poll";
+      state.tab = ["raffle", "talk", "speak"].includes(tabButton.dataset.kindTab) ? tabButton.dataset.kindTab : "poll";
       try {
         localStorage.setItem(TAB_KEY, state.tab);
       } catch {}
-      // 채팅창 카드·OBS 창도 이 탭 쪽을 보인다(그쪽이 있을 때만 — 치지직 탭이 정한다).
-      accept(await send({ type: "chatPoll:cmd", cmd: "show", kind: state.tab }));
+      // 채팅창 카드·OBS 창도 이 탭 쪽을 보인다(그쪽이 있을 때만 — 치지직 탭이 정한다). 대화는 따로 창을 쓴다.
+      if (state.tab === "poll" || state.tab === "raffle") accept(await send({ type: "chatPoll:cmd", cmd: "show", kind: state.tab }));
       render();
       return true;
     }
@@ -5989,7 +6500,7 @@
       const max = Number(input.max) || RAFFLE.MAX_WINNERS;
       input.value = String(Math.min(max, RAFFLE.clampWinners(Number(input.value) + Number(step.dataset.countStep))));
       if (input.id === "crCount") readRaffleForm();
-      if (input.id === "crDrawCount") state.drawWanted = Number(input.value);
+      if (input.id === "crDrawCount") setDrawWanted(Number(input.value));
       return true;
     }
     // 구독 개월 조건: 만들기(form)는 다음 추첨 값, 결과 화면(result)은 이 추첨에도 바로.
@@ -6009,6 +6520,8 @@
       const key = filterChip.dataset.filter;
       const where = filterChip.closest("[data-raffle-filters]")?.dataset.raffleFilters;
       const on = filterChip.getAttribute("aria-pressed") !== "true";
+      if (key === "subscribersOnly" && on && !(await confirmSubscribersOnly())) return true;
+      if (key === "subscribersOnly" && where === "form") subConfirmedDraft = on;
       // 결과 화면에서 바꾸면 이 추첨에 바로 적용하고, 다음 추첨 기본값으로도 기억한다.
       state.raffleDraft.filters = RAFFLE.normalizeFilters({ ...state.raffleDraft.filters, [key]: on });
       saveRaffleDraft();
@@ -6030,6 +6543,18 @@
       $("crError").textContent = error;
       $("crError").hidden = !error;
       if (error) return true;
+      // 지난 추첨을 불러와 구독자만이 이미 켜져 있으면(칩으로 켜며 확인하지 않았으면) 시작 전에 확인 창. 취소하면 시작하지 않는다.
+      // '구독자만 끄고 모두 대상으로 시작'을 고르면 구독자만을 끄고(다음 추첨 기본값에도) 그대로 시작한다.
+      if (RAFFLE.normalizeFilters(def.filters).subscribersOnly && !subConfirmedDraft) {
+        const answer = await confirmSubscribersOnly({ offerAll: true });
+        if (!answer) return true;
+        if (answer === "all") {
+          state.raffleDraft.filters = RAFFLE.normalizeFilters({ ...state.raffleDraft.filters, subscribersOnly: false });
+          saveRaffleDraft();
+          renderRaffleForm();
+        }
+      }
+      subConfirmedDraft = RAFFLE.normalizeFilters(state.raffleDraft.filters).subscribersOnly;
       const response = await send({ type: "chatPoll:cmd", cmd: "raffleStart", def: raffleDefinition() });
       if (!response?.ok) {
         $("crError").textContent = response?.error || "치지직 탭에 보내지 못했습니다. 내 방송 화면이 열려 있는지 확인해 주세요.";
@@ -6257,7 +6782,7 @@
     if (changes[OBS_LAYOUT_KEY]) state.obsLayout = readObsLayout(changes[OBS_LAYOUT_KEY].newValue);
     // 종류별 OBS 설정(배경·크기·투명 닉네임 보기)
     let obsOptChanged = false;
-    for (const kind of ["poll", "raffle"]) {
+    for (const kind of OBS_KINDS) {
       for (const [name, key] of Object.entries(OBS_OPT_KEYS[kind])) {
         if (!changes[key]) continue;
         obsOptsOf(kind)[name] = readObsOpt(name, changes[key].newValue);
@@ -6282,6 +6807,36 @@
     if (changes[RAFFLE_LIST_KEY]) state.raffleList = readRaffleList(changes[RAFFLE_LIST_KEY].newValue);
     if (changes[RAFFLE_REVEAL_KEY]) state.raffleReveal = changes[RAFFLE_REVEAL_KEY].newValue === "instant" ? "instant" : "slot";
     if (obsOptChanged || [OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, HIDE_CARD_KEY, CARD_SHOW_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY].some((key) => changes[key])) render();
+    // 직접 읽기 설정·저장한 문장(다른 리모컨 창이나 설정 불러오기에서 바뀐 것)
+    if (changes[SPEAK_KEY] || changes[SPEAK_PHRASES_KEY]) {
+      if (changes[SPEAK_KEY]) Object.assign(state.speak, readSpeak(changes[SPEAK_KEY].newValue));
+      if (changes[SPEAK_PHRASES_KEY]) state.speak.phrases = readSpeakPhrases(changes[SPEAK_PHRASES_KEY].newValue);
+      if (state.tab === "speak") renderSpeak();
+    }
+    if (changes[TTS_KEY]) {
+      // OBS 조작 줄에서 켜고 끈 것도 여기로 온다(리모컨이 읽기를 맡는다). 모두 끄면 읽던 것도 멈춘다.
+      state.tts = readTts(changes[TTS_KEY].newValue);
+      if (ttsIsReader() && !Object.values(state.tts.sources).some(Boolean) && (tts.speaking || tts.queue.length)) ttsStop();
+      // OBS 조작 줄에서 바꾼 음량을 읽던 AI 목소리에도 바로(컴퓨터 목소리는 다음 채팅부터).
+      if (ttsIsReader()) BUILTIN?.setVolume(state.tts.volume);
+      render();
+    }
+    if (changes[TALK_LAYOUT_KEY]) {
+      state.talkLayout = readTalkLayout(changes[TALK_LAYOUT_KEY].newValue);
+      render();
+    }
+    if (changes[TALK_PEOPLE_FOLD_KEY]) {
+      state.talkPeopleFold = changes[TALK_PEOPLE_FOLD_KEY].newValue === true;
+      render();
+    }
+    if (changes[TALK_REMOTE_PEOPLE_FOLD_KEY]) {
+      state.talkRemotePeopleFold = changes[TALK_REMOTE_PEOPLE_FOLD_KEY].newValue === true;
+      render();
+    }
+    if (changes[TALK_VIEW_KEY]) {
+      state.talkView = readTalkView(changes[TALK_VIEW_KEY].newValue);
+      render();
+    }
   });
 
   // 남은 시간은 1초마다 다시 그린다(같은 컴퓨터 시계라 탭과 어긋나지 않는다).
@@ -6291,28 +6846,2790 @@
     if (tickWaits() && VIEW === "control") void send({ type: "chatPoll:cmd", cmd: "raffleTick" });
   }, 1000);
 
+
+  // ── 대화(1:1·1:N): 리모컨 ─────────────────────────────────────────────
+  const TALK_CLICK_SELECTOR = "[data-talk-window], [data-talk-filter], #ctTalkedClear, #ctPickButton, #ctEnd, [data-talk-remove], #ctRecent li[data-vid], [data-talk-layout], [data-talk-view], [data-tts-multi], [data-tts-beep], #cpTtsBeepAddButton, #cpTtsBeepFold, [data-beep-toggle], [data-beep-remove], [data-tts-slot], [data-tts-voice-of], [data-tts-adjust], #cpTtsTest, #cpTtsStop, #cpTtsSkip, #cpTtsBuiltinGet, #cpTtsBuiltinRemove, #ctVoiceShuffle, #ctPeopleFold, #ctPartners li[data-tts-key], #ctRoom [data-tts-key], [data-tts-person]";
+  const TALK_REASON = { talked: "이미 대화함", manager: "매니저", bot: "채팅봇", notSub: "구독자 아님", subMonths: "구독 개월" };
+  // 대화 상대 이름 색(OBS 대화방에서 누가 말했는지 구분). 상대를 정한 순서대로 비어 있는 가장 앞 색.
+  const TALK_COLORS = ["#74c0fc", "#ffa94d", "#b197fc", "#63e6be", "#ff8787", "#ffd43b", "#f783ac", "#a9e34b", "#66d9e8", "#e599f7", "#ffc078", "#91a7ff"];
+  const talkColorMap = { talkId: "", map: new Map() };
+  function talkColor(talk, vid) {
+    if (talkColorMap.talkId !== talk.id) {
+      talkColorMap.talkId = talk.id;
+      talkColorMap.map.clear();
+    }
+    const vids = new Set(talk.partners.map((partner) => partner.vid));
+    for (const key of [...talkColorMap.map.keys()]) if (!vids.has(key)) talkColorMap.map.delete(key);
+    for (const partner of talk.partners) {
+      if (talkColorMap.map.has(partner.vid)) continue;
+      const used = new Set(talkColorMap.map.values());
+      let index = 0;
+      while (used.has(index) && index < TALK_COLORS.length - 1) index += 1;
+      talkColorMap.map.set(partner.vid, index);
+    }
+    return TALK_COLORS[(talkColorMap.map.get(vid) ?? 0) % TALK_COLORS.length];
+  }
+
+  // 대화 후보 수·무작위로 고를 수 있는 수: 왼쪽에 모은 알약 두 개(숫자 굵게). ⚠ 나눔 막대로 이은 글자를
+  //   .cp-meta(양 끝 벌리기)에 넣으면 넓은 창에서 두 글자가 양 끝으로 멀어져 읽기 어려웠다.
+  function renderTalkCounts(talk) {
+    const node = $("ctCounts");
+    if (!node) return;
+    const key = talk ? `${talk.total}|${talk.windowMin}|${talk.eligible}` : "-";
+    if (node.dataset.countKey === key) return;
+    node.dataset.countKey = key;
+    if (!talk) {
+      node.replaceChildren(el("span", "ct-count is-wait", "치지직 탭을 기다리는 중"));
+      return;
+    }
+    const pill = (className, label, count, tail) => {
+      const item = el("span", `ct-count${className}`, label);
+      item.append(el("strong", "", String(count)), "명");
+      if (tail) item.append(el("small", "", tail));
+      return item;
+    };
+    node.replaceChildren(
+      pill("", "대화 후보 ", talk.total, `(최근 ${talk.windowMin}분 채팅)`),
+      pill(talk.eligible ? " is-eligible" : " is-eligible is-zero", "무작위로 고를 수 있는 사람 ", talk.eligible, ""),
+    );
+  }
+
+  function renderTalk() {
+    const talk = state.talk;
+    if ($("ctOpenObsOnPick")) $("ctOpenObsOnPick").checked = state.talkObsOnPick;
+    $("ctDot").classList.toggle("is-live", Boolean(talk?.partners.length));
+    renderTalkCounts(talk);
+    for (const button of document.querySelectorAll("[data-talk-window]")) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.talkWindow) === (talk?.windowMin || 5)));
+    }
+    for (const button of document.querySelectorAll("[data-talk-filter]")) {
+      button.setAttribute("aria-pressed", String(talk?.filters?.[button.dataset.talkFilter] === true));
+    }
+    // 이미 대화한 사람 기억 지우기: '이전 추첨 당첨자 기억 지우기'와 같은 붉은 테두리 단추, 한 번 누르면 묻는다.
+    const talked = talk?.talkedCount || 0;
+    const clear = $("ctTalkedClear");
+    clear.hidden = !talked;
+    if (!clear.dataset.armed) setText(clear, `이미 대화한 사람 기억 지우기 (${talked}명)`);
+    const room = Math.max(0, (talk?.partnerMax || 10) - (talk?.partners.length || 0));
+    const input = $("ctCount");
+    input.max = String(Math.max(1, Math.min(room, talk?.eligible || 1)));
+    if (document.activeElement !== input) input.value = String(Math.max(1, Math.min(Number(input.max), Number(input.value) || 1)));
+    $("ctPickButton").disabled = !talk?.eligible || !room;
+    setText($("ctPickButton"), talk?.partners.length ? "무작위로 더 고르기" : "무작위로 고르기");
+    $("ctError").hidden = !state.talkError;
+    setText($("ctError"), state.talkError);
+    renderTalkPartners(talk);
+    renderTalkRecent(talk);
+  }
+
+  // 상대마다 1:1 채팅창 같은 칸. 칸은 상대(vid)마다 한 번 만들고 새 채팅만 붙인다(읽던 자리가 튀지 않게).
+  // 머리: 닉네임 · 목소리 칩(대화 읽어 주기를 켜고 '나눠 주기'일 때, 누르면 다음 목소리) · 시작 시각 · 빼기.
+  function renderTalkPartners(talk) {
+    const box = $("ctPartners");
+    const partners = talk?.partners || [];
+    setText($("ctTalkCount"), partners.length ? `${partners.length}명과 대화 중` : "");
+    const fresh = talk && state.talkSeen !== `${talk.id}:${talk.pickSeq}`;
+    if (talk) state.talkSeen = `${talk.id}:${talk.pickSeq}`;
+    if (talk) ttsAssignPartners(talk);
+    const showVoice = state.tts.sources.talk && state.tts.multi && ttsVoicePool().length > 1;
+    for (const button of document.querySelectorAll("[data-talk-view]")) button.setAttribute("aria-pressed", String(button.dataset.talkView === state.talkView));
+    const room = state.talkView === "room";
+    box.hidden = room;
+    // 단톡방 사람 줄 접기·펴기(상대가 있을 때만 단추)
+    const fold = $("ctPeopleFold");
+    const folded = room && state.talkRemotePeopleFold;
+    fold.hidden = !room || !partners.length;
+    fold.setAttribute("aria-expanded", String(!folded));
+    setText(fold.querySelector("span"), folded ? "사람 펼치기" : "사람 접기");
+    $("ctPeople").hidden = !room || folded;
+    $("ctRoom").hidden = !room;
+    $("ctRoomGrip").hidden = !room;
+    // 목소리 섞기: 나눠 주기로 읽고 상대가 둘 이상일 때
+    $("ctVoiceShuffle").hidden = !showVoice || partners.length < 2;
+    renderTalkVoiceNote(partners.length);
+    if (room) {
+      renderTalkRoom(talk, showVoice, fresh);
+      box.replaceChildren();
+      return;
+    }
+    // ⚠ 사람 줄의 sig 도 지운다: 남겨 두면 단톡방으로 돌아올 때 같은 사람이라 다시 그리지 않아 사람 줄이 비어 있었다.
+    $("ctPeople").replaceChildren();
+    delete $("ctPeople").dataset.sig;
+    $("ctRoom").replaceChildren();
+    delete $("ctRoom").dataset.sig;
+    const keep = new Map([...box.children].map((node) => [node.dataset.vid, node]));
+    const order = [];
+    for (const partner of partners) {
+      const key = String(partner.vid);
+      let node = keep.get(key);
+      if (!node) {
+        node = el("div", `ct-partner${fresh && partner.fresh ? " is-fresh" : ""}`);
+        node.dataset.vid = key;
+        const head = el("div", "ct-partner-head");
+        const name = voterNode("span", partner, { allowReal: true });
+        name.classList.add("ct-partner-name");
+        const voice = el("button", "ct-partner-voice");
+        voice.type = "button";
+        voice.dataset.ttsVoiceOf = key;
+        voice.dataset.help = "이 사람 목소리를 다음 것으로 바꾸고 들어 봅니다";
+        const remove = el("button", "ct-partner-remove");
+        remove.type = "button";
+        remove.innerHTML = X_ICON;
+        remove.dataset.talkRemove = key;
+        remove.dataset.help = "이 사람과 대화 끝내기";
+        remove.setAttribute("aria-label", "이 사람과 대화 끝내기");
+        head.append(name, voice, el("span", "ct-partner-meta"), remove);
+        node.append(head, el("ul", "ct-chats"));
+      }
+      keep.delete(key);
+      node.style.setProperty("--talk-color", talkColor(talk, partner.vid));
+      const voice = node.querySelector(".ct-partner-voice");
+      voice.hidden = !showVoice;
+      if (showVoice) setText(voice, ttsSlotOf(partner.vid).label);
+      setParts(node.querySelector(".ct-partner-meta"), [`${clockText(partner.at).slice(0, 5)}부터`, `채팅 ${partner.chats.length}`]);
+      const list = node.querySelector(".ct-chats");
+      const shown = Number(list.dataset.count || 0);
+      if (!partner.chats.length) {
+        // 채팅이 아직 없으면 점 세 개 말풍선(글자 대신)
+        if (!list.querySelector(".ct-typing")) {
+          const waiting = talkTypingBubble("li");
+          waiting.classList.add("is-empty");
+          list.replaceChildren(waiting);
+        }
+        list.dataset.count = "0";
+      } else if (partner.chats.length !== shown || !list.querySelector("li:not(.is-empty)")) {
+        const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 24;
+        // 엔진이 오래된 채팅을 덜어 낸 경우(200개 넘음)에는 새로 그린다.
+        const from = partner.chats.length > shown && list.querySelector("li:not(.is-empty)") ? shown : 0;
+        if (!from) list.replaceChildren();
+        for (const chat of partner.chats.slice(from)) {
+          const item = el("li");
+          item.dataset.ttsKey = ttsChatKey(talk.id, partner.vid, chat.time);
+          item.append(el("time", "", clockText(chat.time)), ...chatNodes(chat.msg, chat.emojis));
+          list.append(item);
+        }
+        list.dataset.count = String(partner.chats.length);
+        if (atBottom || !from) list.scrollTop = list.scrollHeight;
+      }
+      order.push(node);
+    }
+    for (const node of keep.values()) node.remove();
+    order.forEach((node, index) => {
+      if (box.children[index] !== node) box.insertBefore(node, box.children[index] || null);
+    });
+    markSpeaking();
+  }
+
+  // 사람 칩 옆 채팅 수(리모컨 단톡방·OBS 단톡방 사람 줄). 상대가 된 뒤 친 채팅 수.
+  function talkCountNode() {
+    const count = el("small", "ct-person-count");
+    count.setAttribute("aria-hidden", "true");
+    return count;
+  }
+  function setTalkCount(chip, count) {
+    const node = chip?.querySelector(".ct-person-count");
+    if (!node) return;
+    setText(node, String(count));
+    chip.dataset.help = `채팅 ${count}개`;
+  }
+
+  // 컴퓨터 목소리만 있을 때 대화 상대가 서로 다른 목소리 수보다 많으면 알린다(읽어 주기를 켜고 '나눠 주기'일 때).
+  // 컴퓨터 목소리는 같은 목소리(유나·Heami)를 높낮이만 바꿔 나눠 주므로, 목소리 이름 수로 센다.
+  function renderTalkVoiceNote(count) {
+    const note = $("ctVoiceNote");
+    if (!note) return;
+    const pool = state.tts.sources.talk && state.tts.multi && !builtinOn() ? ttsVoicePool() : [];
+    const distinct = new Set(pool.map((slot) => slot.voice?.name || "")).size;
+    const show = pool.length > 0 && count > distinct;
+    note.hidden = !show;
+    if (!show) return;
+    const ai = BUILTIN?.VOICES.length || 10;
+    const now = count > pool.length ? `${count}명 중 일부는 같은 목소리로 읽습니다` : `컴퓨터 목소리 ${distinct}개를 높낮이만 바꿔 나눠 읽습니다`;
+    setText(note, `${now}. 읽기 설정에서 AI 목소리를 받으면 ${ai}명까지 서로 다른 목소리로 읽습니다.`);
+  }
+
+  // 단톡방 한 목록(리모컨·OBS 같게): 상대·스트리머 채팅 + 대화 중에 나간 상대가 남긴 채팅 + '○○님이 들어왔습니다.'·
+  // '○○님이 나갔습니다.' 줄(시간 순).
+  // 나간 사람 채팅은 회색(사람 색은 지금 상대에게 다시 나눠 주므로).
+  const TALK_LEFT_COLOR = "#868e96";
+  function talkRoomItems(talk) {
+    const items = [];
+    for (const partner of talk?.partners || []) for (const chat of partner.chats) items.push({ partner, chat, time: chat.time });
+    for (const chat of talk?.host || []) items.push({ partner: null, chat, time: chat.time });
+    for (const gone of talk?.left || []) {
+      for (const chat of gone.chats) items.push({ partner: gone, chat, time: chat.time, left: true });
+    }
+    for (const event of talk?.events || []) items.push({ event, time: event.at });
+    items.sort((a, b) => a.time - b.time);
+    return items;
+  }
+  function talkEventRow(tag, event) {
+    const row = el(tag, `ct-msg-event is-${event.kind}`);
+    row.append(el("span", "", `${event.name}님이 ${event.kind === "join" ? "들어왔습니다" : "나갔습니다"}.`));
+    return row;
+  }
+  // OBS 창 제목: 한 명 'OO님과 대화', 두 명부터 '(스트리머)의 단톡방'(채널 이름을 모르면 '단톡방').
+  function talkObsTitle(partners) {
+    if (partners.length === 1) return `${partners[0].name}님과 대화`;
+    return state.channelName ? `${state.channelName}의 단톡방` : "단톡방";
+  }
+
+  // 리모컨 '한 대화방' 보기: 위쪽 사람 칩(색 점·닉네임·목소리 칩·빼기) + 한 목록(상대 왼쪽·스트리머 오른쪽, 시간 순).
+  // 맨 아래를 보던 중이면 새 채팅을 따라가고, 위를 보던 중이면 그 자리(OBS 대화방과 같다).
+  function renderTalkRoom(talk, showVoice, fresh) {
+    const partners = talk?.partners || [];
+    const people = $("ctPeople");
+    const peopleSig = `${showVoice}|${partners.map((p) => `${p.vid}:${p.name}:${showVoice ? ttsSlotOf(p.vid).label : ""}`).join(",")}`;
+    if (people.dataset.sig !== peopleSig) {
+      people.dataset.sig = peopleSig;
+      people.replaceChildren(...partners.map((partner) => {
+        const chip = el("span", `ct-person${fresh && partner.fresh ? " is-fresh" : ""}`);
+        chip.dataset.vid = String(partner.vid);
+        chip.style.setProperty("--talk-color", talkColor(talk, partner.vid));
+        const name = voterNode("span", partner, { allowReal: true });
+        name.classList.add("ct-person-name");
+        chip.append(name, talkCountNode());
+        if (showVoice) {
+          const voice = el("button", "ct-partner-voice", ttsSlotOf(partner.vid).label);
+          voice.type = "button";
+          voice.dataset.ttsVoiceOf = String(partner.vid);
+          voice.dataset.help = "이 사람 목소리를 다음 것으로 바꾸고 들어 봅니다";
+          chip.append(voice);
+        }
+        const remove = el("button", "ct-partner-remove");
+        remove.type = "button";
+        remove.innerHTML = X_ICON;
+        remove.dataset.talkRemove = String(partner.vid);
+        remove.dataset.help = "이 사람과 대화 끝내기";
+        remove.setAttribute("aria-label", `${partner.name}님과 대화 끝내기`);
+        chip.append(remove);
+        return chip;
+      }));
+    }
+    // 채팅 수는 칩을 다시 만들지 않고 글자만 바꾼다(채팅마다 칩을 새로 만들면 누르던 단추가 바뀌어 클릭이 빠진다).
+    for (const partner of partners) setTalkCount(people.querySelector(`.ct-person[data-vid="${CSS.escape(String(partner.vid))}"]`), partner.chats.length);
+    const list = $("ctRoom");
+    const items = talkRoomItems(talk);
+    const shown = items.slice(-TALK_ROOM_MAX);
+    const last = shown[shown.length - 1];
+    const sig = `${talk?.id}|${partners.map((p) => p.vid).join(",")}|${items.length}|${last ? last.time : 0}`;
+    if (list.dataset.sig !== sig) {
+      list.dataset.sig = sig;
+      const rows = [];
+      let prev;
+      for (const { partner, chat, left, event } of shown) {
+        if (event) {
+          rows.push(talkEventRow("li", event));
+          prev = undefined;
+          continue;
+        }
+        const row = el("li", `ct-msg${partner ? "" : " is-host"}${left ? " is-left" : ""}`);
+        if (partner) {
+          const who = left ? `left:${partner.vid}` : partner.vid;
+          row.style.setProperty("--talk-color", left ? TALK_LEFT_COLOR : talkColor(talk, partner.vid));
+          if (prev !== who) {
+            const name = voterNode("div", partner, { allowReal: true });
+            name.classList.add("ct-msg-name");
+            row.append(name);
+          }
+          prev = who;
+        } else prev = "host";
+        const bubble = talkBubble(chat, ttsChatKey(talk.id, partner ? partner.vid : "host", chat.time));
+        bubble.prepend(el("time", "", clockText(chat.time)));
+        row.append(bubble);
+        rows.push(row);
+      }
+      // 채팅이 아직 없으면 글자 대신 상대마다 닉네임 + 점 세 개 말풍선(OBS 대화방과 같다).
+      if (!rows.length) {
+        for (const partner of partners) {
+          const row = el("li", "ct-msg is-waiting");
+          row.style.setProperty("--talk-color", talkColor(talk, partner.vid));
+          const name = voterNode("div", partner, { allowReal: true });
+          name.classList.add("ct-msg-name");
+          row.append(name, talkTypingBubble());
+          rows.push(row);
+        }
+      }
+      fillTalkList(list, rows, talkLatest(shown));
+    } else syncTalkJump(list);
+    markSpeaking();
+  }
+
+  // 최근 채팅한 사람: 최근 채팅 순 칩. 누르면 대화 상대(조건과 상관없이). 상대·빠진 사람은 표시만.
+  // 마우스를 올린 동안은 순서를 멈춘다(새 채팅마다 칩이 움직여 누르기 어려웠다). 사람 상태(대화 중 등)는 제자리에서 바꾼다.
+  function renderTalkRecent(talk) {
+    const list = $("ctRecent");
+    const recent = talk?.recent || [];
+    $("ctRecentEmpty").hidden = recent.length > 0;
+    const keep = new Map([...list.children].map((node) => [node.dataset.vid, node]));
+    const query = $("ctSearch").value.trim().toLowerCase();
+    recent.forEach((person, index) => {
+      const key = String(person.v);
+      // ⚠ 채팅 수는 넣지 않는다(채팅마다 칩을 새로 만들면 누르는 중인 칩이 바뀌어 클릭이 빠졌다).
+      const sig = `${person.n}|${person.o || ""}`;
+      let node = keep.get(key);
+      if (!node || node.dataset.sig !== sig) {
+        const view = { name: person.n, alias: person.a || "", transparent: Boolean(person.t), badges: person.b || [] };
+        const fresh = voterNode("li", view, { allowReal: true });
+        fresh.dataset.vid = key;
+        fresh.dataset.sig = sig;
+        fresh.dataset.name = person.n.toLowerCase();
+        if (person.o) fresh.dataset.out = person.o;
+        if (person.p) fresh.dataset.partner = "1";
+        const note = person.p ? "대화 중" : TALK_REASON[person.o] || "";
+        if (note) fresh.append(el("small", "", note));
+        fresh.dataset.help = person.p ? "대화 중" : "눌러서 대화 상대로";
+        if (node) node.replaceWith(fresh);
+        node = fresh;
+      }
+      keep.delete(key);
+      node.hidden = Boolean(query) && !node.dataset.name.includes(query);
+      if (!state.recentPaused && list.children[index] !== node) list.insertBefore(node, list.children[index] || null);
+      else if (state.recentPaused && !node.isConnected) list.append(node);
+    });
+    // 멈춘 동안 새로 온 사람은 맨 뒤에 붙여 두고(자리를 밀지 않게), 빠진 사람도 그대로 둔다.
+    if (!state.recentPaused) for (const node of keep.values()) node.remove();
+    // '순서 멈춤' 표시는 자리를 늘 잡아 두고 보이기만 바꾼다(⚠ 글자를 바꾸면 머리 높이가 바뀌어 목록이 밀리고,
+    //   그 사이 마우스가 목록 밖으로 나간 것으로 잡혀 멈춤이 풀렸다).
+    $("ctRecentNote").classList.toggle("is-paused", state.recentPaused);
+  }
+
+  async function talkCommand(message) {
+    const before = state.talk?.partners.length || 0;
+    const response = await send({ type: "chatPoll:cmd", ...message });
+    state.talkError = response && response.ok === false ? response.error || "" : "";
+    accept(response);
+    render();
+    // 처음 상대를 고르면(0명 → 1명 이상) 대화 OBS 창도 연다(이미 열려 있으면 그대로 — 리모컨 앞으로 가져오지 않는다).
+    if (!before && state.talk?.partners.length && state.talkObsOnPick) void openTalkObsIfClosed();
+    if (!before && state.talk?.partners.length && VIEW === "control") void maybeShowTalkNotice();
+  }
+  // 대화 시작 안내: 리모컨에서 처음 상대를 고르면 아래에 띄운다(1:1 대화로 오해하지 않게). '다시 보지 않기' 전까지.
+  async function maybeShowTalkNotice() {
+    const box = $("ctTalkNotice");
+    if (!box) return;
+    try {
+      if ((await chrome.storage.local.get(TALK_NOTICE_HIDDEN_KEY))?.[TALK_NOTICE_HIDDEN_KEY]) return;
+    } catch {
+      return;
+    }
+    box.hidden = false;
+  }
+  $("ctTalkNotice")?.addEventListener("click", (event) => {
+    const choice = event.target.closest?.("[data-talk-notice]")?.dataset.talkNotice;
+    if (!choice) return;
+    if (choice === "hide") void chrome.storage.local.set({ [TALK_NOTICE_HIDDEN_KEY]: true });
+    $("ctTalkNotice").hidden = true;
+  });
+  async function openTalkObsIfClosed() {
+    const url = `${obsBaseUrl()}&kind=talk`;
+    const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
+    if (!tabs.some((tab) => tab.url === url)) void openObs("talk");
+  }
+
+  async function handleTalkClick(target) {
+    if (await handleTtsClick(target)) return;
+    if (target.closest("#ctVoiceShuffle")) {
+      hideHelp();
+      if (state.talk) ttsShuffleVoices(state.talk);
+      render();
+      return;
+    }
+    if (target.closest("#ctPeopleFold")) {
+      state.talkRemotePeopleFold = !state.talkRemotePeopleFold;
+      void chrome.storage.local.set({ [TALK_REMOTE_PEOPLE_FOLD_KEY]: state.talkRemotePeopleFold });
+      render();
+      return;
+    }
+    const view = target.closest("[data-talk-view]");
+    if (view) {
+      state.talkView = readTalkView(view.dataset.talkView);
+      void chrome.storage.local.set({ [TALK_VIEW_KEY]: state.talkView });
+      render();
+      return;
+    }
+    const layout = target.closest("[data-talk-layout]");
+    if (layout) {
+      state.talkLayout = readTalkLayout(layout.dataset.talkLayout);
+      void chrome.storage.local.set({ [TALK_LAYOUT_KEY]: state.talkLayout });
+      render();
+      return;
+    }
+    const windowButton = target.closest("[data-talk-window]");
+    if (windowButton) return talkCommand({ cmd: "talkWindow", minutes: Number(windowButton.dataset.talkWindow) });
+    const filter = target.closest("[data-talk-filter]");
+    if (filter) {
+      const key = filter.dataset.talkFilter;
+      return talkCommand({ cmd: "talkFilters", filters: { [key]: state.talk?.filters?.[key] !== true } });
+    }
+    const clear = target.closest("#ctTalkedClear");
+    if (clear) {
+      if (!clear.dataset.armed) {
+        clear.dataset.armed = "1";
+        setText(clear, "한 번 더 누르면 지웁니다");
+        setTimeout(() => {
+          delete clear.dataset.armed;
+          render();
+        }, 3000);
+        return;
+      }
+      delete clear.dataset.armed;
+      return talkCommand({ cmd: "talkClearTalked" });
+    }
+    if (target.closest("#ctPickButton")) return talkCommand({ cmd: "talkPick", count: Number($("ctCount").value) || 1 });
+    const end = target.closest("#ctEnd");
+    if (end) {
+      if (!confirmFirst(end)) return;
+      return talkCommand({ cmd: "talkEnd" });
+    }
+    const remove = target.closest("[data-talk-remove]");
+    if (remove) {
+      hideHelp();
+      return talkCommand({ cmd: "talkRemove", vid: Number(remove.dataset.talkRemove) });
+    }
+    const person = target.closest("#ctRecent li[data-vid]");
+    if (person && !person.dataset.partner) return talkCommand({ cmd: "talkAdd", vid: Number(person.dataset.vid) });
+  }
+
+  $("ctSearch")?.addEventListener("input", () => renderTalkRecent(state.talk));
+  // 마우스가 잠깐 벗어났다 돌아오는 것(칩 사이 틈·목록이 다시 그려짐)에 풀리지 않게 나갈 때는 0.4초 기다린다.
+  let recentResume = 0;
+  $("ctRecent")?.addEventListener("pointerenter", () => {
+    clearTimeout(recentResume);
+    if (state.recentPaused) return;
+    state.recentPaused = true;
+    renderTalkRecent(state.talk);
+  });
+  $("ctRecent")?.addEventListener("pointerleave", () => {
+    clearTimeout(recentResume);
+    recentResume = setTimeout(() => {
+      state.recentPaused = false;
+      renderTalkRecent(state.talk);
+    }, 400);
+  });
+
+  // 대화 채팅 목록(리모컨 칸·OBS)이 맨 아래에 있는지 적어 둔다: 맨 아래면 새 채팅을 따라가고, 위로 올려 보는 동안은 그대로.
+  document.addEventListener("scroll", (event) => {
+    const list = event.target;
+    if (!(list instanceof Element) || !list.matches(".ct-obs-scroll, .ct-room")) return;
+    list.dataset.stick = list.scrollHeight - list.scrollTop - list.clientHeight < 24 ? "1" : "0";
+    syncTalkJump(list); // 단톡방 '최신으로' 단추
+  }, true);
+
+  // ── 대화: OBS 창 ──────────────────────────────────────────────────────
+  // 한 대화방(room): 실제 채팅방처럼 상대 채팅은 왼쪽(사람이 바뀌면 말풍선 위에 닉네임), 스트리머 채팅은 오른쪽, 시간 순.
+  // 사람별 칸(cards): 상대마다 칸(닉네임 + 말풍선), 상대가 한 명이면 스트리머 채팅도 오른쪽에.
+  // 채팅 목록은 창 높이를 채우고 넘치면 그 안에서 스크롤한다(sizeObsTalkLists). 채팅이 아직 없으면 점 세 개가 깜빡인다.
+  // 닫기 단추로 그 사람과 대화를 끝낸다. 읽어 주기가 읽는 말풍선은 빛이 번지며 깜빡인다(markSpeaking).
+  const TALK_ROOM_MAX = 150; // 대화방에 그리는 채팅 수(최근 것만)
+  // 점 세 개 말풍선(채팅을 기다리는 중). 리모컨 1:1 칸은 li 로.
+  function talkTypingBubble(tag = "p") {
+    const bubble = el(tag, "ct-bubble ct-typing");
+    bubble.setAttribute("aria-label", "채팅을 기다리는 중");
+    bubble.append(el("i"), el("i"), el("i"));
+    return bubble;
+  }
+  function talkTyping() {
+    const bubble = el("p", "ct-bubble ct-typing");
+    bubble.setAttribute("aria-label", "채팅을 기다리는 중");
+    bubble.append(el("i"), el("i"), el("i"));
+    const row = el("div", "ct-msg");
+    row.append(bubble);
+    return row;
+  }
+  function talkCloseButton(vid, label) {
+    const close = el("button", "cr-obs-close is-small ct-obs-close");
+    close.type = "button";
+    close.innerHTML = X_ICON;
+    close.dataset.talkRemove = String(vid);
+    close.setAttribute("aria-label", label);
+    return close;
+  }
+  // 채팅 줄(말풍선 목록)을 다시 채운다. 맨 아래를 보던 중이면 다시 맨 아래로, 위를 보던 중이면 그 자리.
+  // latest: 단톡방이면 맨 끝 채팅({ key, name, text }) — '최신으로' 단추(talkJump)를 붙인다. 위로 올려 보는 동안 새 채팅이
+  // 오면 단추가 그 채팅을 미리 보여 준다.
+  function fillTalkList(list, rows, latest = null) {
+    const stick = list.dataset.stick !== "0";
+    const top = list.scrollTop;
+    if (!latest) {
+      list.replaceChildren(...rows);
+      list.scrollTop = stick ? list.scrollHeight : top;
+      return;
+    }
+    const jump = talkJump(list);
+    list.replaceChildren(...rows, jump);
+    if (!stick && list.dataset.latestKey && latest.key !== list.dataset.latestKey) list._jumpNew = latest;
+    list.dataset.latestKey = latest.key;
+    list.scrollTop = stick ? list.scrollHeight : top;
+    syncTalkJump(list);
+  }
+
+  // ── 단톡방 '최신으로' 단추 ───────────────────────────────────────────────
+  // 위로 올려 보는 동안 오른쪽 아래에 둥근 아래 화살표(lucide chevron-down). 그사이 새 채팅이 오면 목록 폭만큼 넓어져
+  // '닉네임 채팅'을 미리 보여 준다. 누르면 맨 아래(최신)로. 목록 맨 끝의 높이 0 sticky 칸에 띄워 자리를 차지하지 않는다.
+  const TALK_JUMP_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  function talkLatest(shown) {
+    for (let i = shown.length - 1; i >= 0; i -= 1) {
+      const { partner, chat } = shown[i];
+      if (!chat) continue;
+      const name = partner ? partner.name : state.channelName || "스트리머";
+      const text = String(chat.msg || "").replace(/\{:[^:{}\s]{1,40}:\}/g, " (이모티콘) ").replace(/\s+/g, " ").trim();
+      return { key: `${chat.time}:${partner ? partner.vid : "host"}`, name, text, partner, chat };
+    }
+    return { key: "", name: "", text: "", partner: null, chat: null };
+  }
+  function talkJump(list) {
+    let jump = list.querySelector(":scope > .ct-jump");
+    if (jump) return jump;
+    jump = el(list.tagName === "UL" ? "li" : "div", "ct-jump");
+    jump.setAttribute("role", "presentation");
+    jump.hidden = true;
+    const button = el("button", "ct-jump-btn");
+    button.type = "button";
+    jump.append(button);
+    return jump;
+  }
+  function syncTalkJump(list) {
+    const jump = list.querySelector(":scope > .ct-jump");
+    if (!jump) return;
+    const up = list.dataset.stick === "0";
+    if (!up) list._jumpNew = null;
+    jump.hidden = !up;
+    const button = jump.firstElementChild;
+    const preview = up ? list._jumpNew : null;
+    // 닉네임·배지는 지금 상대 정보로(새 채팅이 온 뒤 배지가 늦게 채워져도 따라간다)
+    const current = preview?.partner ? (state.talk?.partners || []).find((p) => p.vid === preview.partner.vid) || preview.partner : null;
+    const sig = preview ? `p|${preview.key}|${current?.name || ""}|${(current?.badges || []).join(",")}` : "c";
+    if (button.dataset.sig === sig) return;
+    button.dataset.sig = sig;
+    button.classList.toggle("is-preview", Boolean(preview));
+    if (preview) {
+      // 닉네임은 배지와 함께(대화 칸과 같은 voterNode), 채팅은 이모티콘 그림 그대로
+      const name = current ? voterNode("strong", current, { allowReal: true }) : el("strong", "", preview.name);
+      name.classList.add("ct-jump-name");
+      const text = el("span", "ct-jump-text");
+      text.append(...chatNodes(preview.chat?.msg || "", preview.chat?.emojis));
+      button.replaceChildren(name, text);
+      button.insertAdjacentHTML("beforeend", TALK_JUMP_ICON);
+      button.setAttribute("aria-label", `새 채팅: ${preview.name} ${preview.text}. 눌러서 최신 채팅으로`);
+    } else {
+      button.innerHTML = TALK_JUMP_ICON;
+      button.setAttribute("aria-label", "최신 채팅으로");
+    }
+  }
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.(".ct-jump-btn");
+    if (!button) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const list = button.closest(".ct-room, .ct-obs-room");
+    if (!list) return;
+    list.dataset.stick = "1";
+    list._jumpNew = null;
+    list.scrollTop = list.scrollHeight; // ⚠ 부드럽게 내리면 내려가는 동안 '위로 올려 봄'으로 읽혀 단추가 다시 깜빡였다
+    syncTalkJump(list);
+  }, true);
+  function talkBubble(chat, key) {
+    const bubble = el("p", "ct-bubble");
+    if (key) bubble.dataset.ttsKey = key;
+    bubble.append(...chatNodes(chat.msg, chat.emojis));
+    return bubble;
+  }
+
+  function renderObsTalk(card) {
+    document.body.dataset.obsKind = "talk";
+    document.body.dataset.obsLayout = "raffle";
+    // ⚠ 리모컨 단추 이름(data-talk-layout)과 다르게: 같으면 클릭 처리의 closest 가 body 를 잡아 OBS 창의 아무 클릭이나
+    //   모양 바꾸기로 처리했다(닫기 단추가 듣지 않았다).
+    document.body.dataset.obsTalkLayout = state.talkLayout;
+    removeObsPopover();
+    const talk = state.talk;
+    const partners = talk?.partners || [];
+    if (!partners.length) {
+      card.dataset.key = "";
+      card.replaceChildren(el("p", "cp-obs-idle", state.obsBg === "chroma" ? "" : "대화 상대를 고르면 여기에 보입니다"));
+      return;
+    }
+    const layout = state.talkLayout;
+    swapObsCard(card, `talk:${talk.id}:${layout}`, () => {
+      const top = el("div", "cp-obs-top");
+      // 'N명'은 단추(단톡방 사람 줄 접기·펴기)
+      const count = el("button", "cp-obs-count");
+      count.type = "button";
+      top.append(el("h1", "cp-obs-title"), count);
+      if (layout === "room") {
+        const people = el("div", "ct-obs-people");
+        const list = el("div", "ct-obs-room ct-obs-scroll");
+        card.replaceChildren(top, people, list);
+      } else card.replaceChildren(top, el("div", "ct-obs-partners"));
+    });
+    setText(card.querySelector(".cp-obs-title"), talkObsTitle(partners));
+    const count = card.querySelector(".cp-obs-count");
+    setRolling(count, `${partners.length}명`);
+    count.hidden = partners.length === 1;
+    // 단톡방: 'N명'을 누르면 사람 줄을 접고 편다(한 명이면 'N명'이 없으니 늘 편다).
+    const foldable = layout === "room" && partners.length > 1;
+    const folded = foldable && state.talkPeopleFold;
+    count.classList.toggle("is-fold-toggle", foldable);
+    count.disabled = !foldable;
+    if (foldable) {
+      count.dataset.obsCtl = "talkPeopleFold";
+      count.setAttribute("aria-expanded", String(!folded));
+      count.dataset.help = folded ? "눌러서 대화 상대 목록 펼치기" : "눌러서 대화 상대 목록 접기";
+    } else {
+      delete count.dataset.obsCtl;
+      count.removeAttribute("aria-expanded");
+      delete count.dataset.help;
+    }
+    const people = card.querySelector(".ct-obs-people");
+    if (people) people.hidden = folded;
+    const fresh = state.talkObsSeen !== `${talk.id}:${talk.pickSeq}`;
+    state.talkObsSeen = `${talk.id}:${talk.pickSeq}`;
+    if (layout === "room") renderObsTalkRoom(card, talk, fresh);
+    else renderObsTalkCards(card, talk, fresh);
+    markSpeaking();
+    if (!state.obsSized && state.obsOptsLoaded) {
+      state.obsSized = true;
+      requestAnimationFrame(sizeObsWindowOnce);
+    }
+  }
+
+  function renderObsTalkRoom(card, talk, fresh) {
+    const partners = talk.partners;
+    // 위쪽 사람 줄: 색 점 + 닉네임 + 닫기(그 사람과 대화 끝내기)
+    const people = card.querySelector(".ct-obs-people");
+    const peopleSig = `${state.obsBg}|${partners.map((p) => `${p.vid}:${p.name}`).join(",")}`;
+    if (people.dataset.sig !== peopleSig) {
+      people.dataset.sig = peopleSig;
+      people.replaceChildren(...partners.map((partner) => {
+        const chip = el("span", `ct-obs-person${fresh && partner.fresh ? " is-fresh" : ""}`);
+        chip.dataset.vid = String(partner.vid);
+        chip.style.setProperty("--talk-color", talkColor(talk, partner.vid));
+        const name = voterNode("span", partner, { allowReal: true });
+        name.classList.add("ct-obs-person-name");
+        chip.append(name, talkCountNode(), talkCloseButton(partner.vid, `${partner.name}님과 대화 끝내기`));
+        return chip;
+      }));
+    }
+    for (const partner of partners) setTalkCount(people.querySelector(`.ct-obs-person[data-vid="${CSS.escape(String(partner.vid))}"]`), partner.chats.length);
+    const list = card.querySelector(".ct-obs-room");
+    const items = talkRoomItems(talk);
+    const shown = items.slice(-TALK_ROOM_MAX);
+    const last = shown[shown.length - 1];
+    const sig = `${state.obsBg}|${partners.map((p) => p.vid).join(",")}|${items.length}|${last ? last.time : 0}`;
+    if (list.dataset.sig === sig) {
+      syncTalkJump(list);
+      return;
+    }
+    list.dataset.sig = sig;
+    if (!shown.length) {
+      fillTalkList(list, [talkTyping()]);
+      return;
+    }
+    const rows = [];
+    let prev = undefined;
+    for (const { partner, chat, left, event } of shown) {
+      if (event) {
+        rows.push(talkEventRow("div", event));
+        prev = undefined;
+        continue;
+      }
+      const row = el("div", `ct-msg${partner ? "" : " is-host"}${left ? " is-left" : ""}`);
+      if (partner) {
+        const who = left ? `left:${partner.vid}` : partner.vid;
+        row.style.setProperty("--talk-color", left ? TALK_LEFT_COLOR : talkColor(talk, partner.vid));
+        // 사람이 바뀔 때만 말풍선 위에 닉네임(같은 사람이 이어 말하면 말풍선만).
+        if (prev !== who) {
+          const name = voterNode("div", partner, { allowReal: true });
+          name.classList.add("ct-msg-name");
+          row.append(name);
+        }
+        row.append(talkBubble(chat, ttsChatKey(talk.id, partner.vid, chat.time)));
+        prev = who;
+      } else {
+        row.append(talkBubble(chat, ttsChatKey(talk.id, "host", chat.time)));
+        prev = "host";
+      }
+      rows.push(row);
+    }
+    fillTalkList(list, rows, talkLatest(shown));
+  }
+
+  function renderObsTalkCards(card, talk, fresh) {
+    const partners = talk.partners;
+    const box = card.querySelector(".ct-obs-partners");
+    const single = partners.length === 1;
+    // 칸 수: 사람 수(2명까지 2칸, 5명부터 3칸)와 창 폭(칸마다 220px 정도) 중 작은 것. ⚠ 좁은 창에서 두 칸이면 칸이 너무 좁아
+    //   닉네임·말풍선이 한두 글자씩 줄바꿈되었다.
+    const fitCols = Math.max(1, Math.floor(window.innerWidth / obsZoom() / 220));
+    const cols = Math.max(1, Math.min(partners.length, partners.length > 4 ? 3 : 2, fitCols));
+    const sig = `${state.obsBg}|${cols}|${partners.map((p) => `${p.vid}:${p.chats.length}`).join(",")}|${single ? (talk.host || []).length : ""}`;
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.style.setProperty("--cols", String(cols));
+    box.classList.toggle("is-single", single);
+    // 칸은 상대마다 한 번 만들고 채팅 목록만 다시 채운다(스크롤 자리를 지키게).
+    const keep = new Map([...box.children].map((node) => [node.dataset.vid, node]));
+    const order = partners.map((partner) => {
+      let node = keep.get(String(partner.vid));
+      if (!node) {
+        node = el("div", `ct-obs-partner${fresh && partner.fresh ? " is-fresh" : ""}`);
+        node.dataset.vid = String(partner.vid);
+        const name = voterNode("div", partner, { allowReal: true });
+        name.classList.add("ct-obs-name");
+        node.append(talkCloseButton(partner.vid, `${partner.name}님과 대화 끝내기`), name, el("div", "ct-obs-chats ct-obs-scroll"));
+      }
+      keep.delete(String(partner.vid));
+      node.style.setProperty("--talk-color", talkColor(talk, partner.vid));
+      const items = partner.chats.map((chat) => ({ host: false, chat }));
+      if (single) for (const chat of talk.host || []) items.push({ host: true, chat });
+      items.sort((a, b) => a.chat.time - b.chat.time);
+      const rows = items.slice(-TALK_ROOM_MAX).map(({ host, chat }) => {
+        const row = el("div", `ct-msg${host ? " is-host" : ""}`);
+        row.append(talkBubble(chat, ttsChatKey(talk.id, host ? "host" : partner.vid, chat.time)));
+        return row;
+      });
+      fillTalkList(node.querySelector(".ct-obs-chats"), rows.length ? rows : [talkTyping()]);
+      return node;
+    });
+    for (const node of keep.values()) node.remove();
+    order.forEach((node, index) => {
+      if (box.children[index] !== node) box.insertBefore(node, box.children[index] || null);
+    });
+  }
+
+  // 대화 채팅 목록 높이: 창(조작 줄 위)에 남는 높이를 목록에 나눠 준다(사람별 칸은 줄 수로 나눈다).
+  // 가장 작게 두고 카드 아래 남는 높이를 재어 더한다. 값은 카드(#cpObsCard)에 달아 새로 생긴 칸도 같은 높이.
+  const TALK_SCROLL_MIN = 96;
+  function sizeObsTalkLists(main) {
+    const card = $("cpObsCard");
+    const lists = [...(card?.querySelectorAll(".ct-obs-scroll") || [])];
+    if (!lists.length) {
+      card?.style.removeProperty("--ct-scroll-h");
+      return;
+    }
+    const base = state.obsScale / 100;
+    main.style.zoom = String(base);
+    const box = card.querySelector(".ct-obs-partners");
+    const cols = box ? Math.max(1, Number(box.style.getPropertyValue("--cols")) || 1) : 1;
+    const rows = Math.ceil(lists.length / cols);
+    card.style.setProperty("--ct-scroll-h", `${TALK_SCROLL_MIN}px`);
+    const spare = obsViewHeight() - (card.getBoundingClientRect().bottom + 16 * base);
+    card.style.setProperty("--ct-scroll-h", `${TALK_SCROLL_MIN + Math.max(0, Math.floor(spare / base / rows))}px`);
+    for (const list of lists) if (list.dataset.stick !== "0") list.scrollTop = list.scrollHeight;
+  }
+
+  // ── 읽어 주기(TTS): 브라우저 내장 음성(speechSynthesis), 리모컨 창에서만 ──────────────
+  // 켜고 끄기는 투표(투표자 채팅 카드)·추첨(당첨자)·대화(상대) 따로. 채팅만 읽고 닉네임은 읽지 않는다.
+  // 새로 들어온 채팅만 읽는다(지난 채팅은 읽지 않는다). 밀리면 오래된 것부터 버린다(5개까지 기다림).
+  const TTS_KEY = "cheeseChatTts";
+  const TTS_QUEUE_MAX = 5;
+  const TTS_TEXT_MAX = 120;
+  // 투표·추첨 스위치는 'OBS 창에서 크게 본 카드'를 읽는다. 리모컨 카드의 🔊 로 켠 사람은 스위치와 상관없이 읽는다.
+  const TTS_SOURCE_TEXT = { talk: "대화 상대 채팅", raffle: "OBS 에서 크게 본 당첨자 채팅", poll: "OBS 에서 크게 본 투표자 채팅" };
+  function readTts(value) {
+    const src = value && typeof value === "object" ? value : {};
+    const sources = src.sources && typeof src.sources === "object" ? src.sources : {};
+    const rate = Math.round(Number(src.rate) * 10) / 10;
+    const volume = Math.round(Number(src.volume) * 100) / 100;
+    // 예전 모양({ on, sources })에서 전체 스위치를 꺼 두었으면 모두 끈 것으로 읽는다.
+    const off = src.on === false;
+    return {
+      sources: { talk: !off && sources.talk === true, raffle: !off && sources.raffle === true, poll: !off && sources.poll === true },
+      voice: typeof src.voice === "string" ? src.voice.slice(0, 200) : "",
+      multi: src.multi !== false,
+      rate: Number.isFinite(rate) ? Math.min(2, Math.max(0.5, rate)) : 1,
+      volume: Number.isFinite(volume) ? Math.min(1, Math.max(0, volume)) : 1,
+      // 욕설 '삐'(기본 켬), 스트리머가 직접 추가한 말(beepAdd), 그 가운데 끈 말(beepOff). 기본 목록은 늘 켬.
+      beep: src.beep !== false,
+      beepAdd: ttsBeepList(src.beepAdd),
+      beepOff: ttsBeepList(src.beepOff),
+    };
+  }
+  function ttsBeepRules() {
+    // 끄기는 직접 추가한 말에만(기본 목록은 화면에 없어 끌 수 없다 — 예전에 끈 값이 남아 있어도 무시)
+    return state.tts.beep ? { add: state.tts.beepAdd, off: state.tts.beepOff.filter((w) => state.tts.beepAdd.includes(w)) } : null;
+  }
+  // primed: 처음 받은 상태의 채팅은 읽지 않고 읽은 것으로 둔다(창을 열 때 지난 채팅을 몰아 읽지 않게).
+  // people: 리모컨 당첨자·투표자 카드의 🔊 로 켠 사람(이 리모컨 창에서만, 저장하지 않음).
+  // focus: OBS 창에서 크게 본 카드(종류마다 키·받은 시각). OBS 창이 2초마다 알리고, 6초 넘게 없으면 닫힌 것으로 본다.
+  const tts = { primed: false, seen: new Set(), queue: [], speaking: false, preview: false, slotsOpen: false, current: "", run: 0,
+    people: { raffle: new Set(), poll: new Set() }, focus: { raffle: { key: "", at: 0 }, poll: { key: "", at: 0 } } };
+  const TTS_FOCUS_STALE_MS = 6000;
+  const ttsRafflePerson = (raffle, winner) => `${raffle.id}:${winnerKey(winner)}`;
+  const ttsPollPerson = (snap, vid) => `${snap.id}:${vid}`;
+  // 대화 상대마다 나눠 준 목소리 칸 번호(대화 id 가 바뀌면 새로). vid → 칸 번호
+  const ttsAssign = { talkId: "", map: new Map() };
+
+  function saveTts() {
+    void chrome.storage.local.set({ [TTS_KEY]: state.tts });
+  }
+
+  // 이 컴퓨터 안의 목소리만(localService) 쓴다. ⚠ Google 한국의 같은 온라인 목소리는 읽을 글자를 서버로 보내 소리를 만든다
+  //   → 채팅 글자가 밖으로 나가므로 목록·자동·나눠 주기에서 모두 뺀다(목소리를 정하지 않으면 브라우저가 온라인 목소리를
+  //   고를 수 있어, 한국어 목소리가 없으면 읽지 않는다).
+  // 발음이 나은 순서(실기기에서 들어 본 결과): 유나(macOS)·Heami(Windows) → Eddy·Flo·Reed·Rocko·Shelley. 나머지는 그 뒤.
+  const TTS_VOICE_PREFS = [
+    { re: /^(Yuna|유나)/i, label: "유나" },
+    { re: /Heami/i, label: "Heami" },
+    { re: /^Eddy/i, label: "Eddy" },
+    { re: /^Flo\b/i, label: "Flo" },
+    { re: /^Reed/i, label: "Reed" },
+    { re: /^Rocko/i, label: "Rocko" },
+    { re: /^Shelley/i, label: "Shelley" },
+  ];
+  const TTS_PRIMARY = 2; // 앞의 두 목소리(유나·Heami — 보통 운영 체제마다 하나)는 높낮이를 바꿔 여러 사람에 나눠 쓴다
+  function ttsRank(voice) {
+    const index = TTS_VOICE_PREFS.findIndex((pref) => pref.re.test(voice.name));
+    return index < 0 ? TTS_VOICE_PREFS.length : index;
+  }
+  function ttsVoices() {
+    const all = globalThis.speechSynthesis?.getVoices?.() || [];
+    const list = all.filter((voice) => /^ko/i.test(voice.lang) && voice.localService !== false);
+    // 같은 목소리의 고음질판(향상됨·Enhanced·Premium)을 앞에.
+    const quality = (voice) => (/(enhanced|premium|향상|고급)/i.test(voice.name) ? 0 : 1);
+    return list.sort((a, b) => ttsRank(a) - ttsRank(b) || quality(a) - quality(b) || a.name.localeCompare(b.name));
+  }
+  // AI 목소리(Supertonic 3, chatTtsBuiltin.js): 받아 두었으면 목록 맨 위·자동·나눠 주기 앞에 둔다. 저장값은 'st:F1' 꼴.
+  const BUILTIN = globalThis.CheeseBuiltinTts || null;
+  const BUILTIN_VOICES = new Map((BUILTIN?.VOICES || []).map((id) => [id, { builtin: id, name: id, voiceURI: `st:${id}`, lang: "ko-KR" }]));
+  function builtinOn() {
+    return BUILTIN?.state.installed === true;
+  }
+  function ttsHasVoice() {
+    return builtinOn() || (!!globalThis.speechSynthesis && ttsVoices().length > 0);
+  }
+  function ttsVoiceLabel(voice) {
+    if (!voice) return "기본";
+    if (voice.builtin) return `AI ${BUILTIN.voiceLabel(voice.builtin)}`;
+    const pref = TTS_VOICE_PREFS.find((item) => item.re.test(voice.name));
+    return pref ? pref.label : voice.name.replace(/\s*\(.*\)\s*$/, "");
+  }
+  function ttsSystemBase() {
+    const voices = ttsVoices();
+    return voices.find((voice) => voice.voiceURI === state.tts.voice) || voices[0] || null;
+  }
+  function ttsBaseVoice() {
+    if (builtinOn()) {
+      const chosen = state.tts.voice;
+      if (!chosen) return BUILTIN_VOICES.get("F1");
+      if (chosen.startsWith("st:")) return BUILTIN_VOICES.get(chosen.slice(3)) || BUILTIN_VOICES.get("F1");
+    }
+    return ttsSystemBase();
+  }
+
+  // 대화 상대에게 나눠 줄 목소리 칸: 고른 목소리(보통 유나)를 높낮이만 바꿔(보통 → 높게 → 낮게) 먼저,
+  // 모자라면 Eddy·Flo·Reed·Rocko·Shelley(보통 → 높게), 그다음 더 높게·더 낮게, 마지막에 그 밖의 한국어 목소리.
+  const TTS_PITCH_TEXT = new Map([[1, ""], [1.3, " 높게"], [0.75, " 낮게"], [1.55, " 더 높게"], [0.6, " 더 낮게"]]);
+  function ttsVoicePool() {
+    const system = ttsSystemPool();
+    if (!builtinOn()) return system;
+    // AI 목소리 10개(고른 AI 목소리 먼저, 나머지는 여성·남성 번갈아). 컴퓨터 목소리를 골랐으면 컴퓨터 목소리 칸이 먼저.
+    const chosen = ttsBaseVoice();
+    const order = chosen?.builtin ? [chosen.builtin, ...BUILTIN.VOICES.filter((id) => id !== chosen.builtin)] : BUILTIN.VOICES;
+    const builtin = order.map((id) => ({ voice: BUILTIN_VOICES.get(id), pitch: 1, label: ttsVoiceLabel(BUILTIN_VOICES.get(id)) }));
+    return chosen?.builtin ? [...builtin, ...system] : [...system, ...builtin];
+  }
+  function ttsSystemPool() {
+    const voices = ttsVoices();
+    if (!voices.length) return [];
+    const base = ttsSystemBase();
+    const byRank = new Map();
+    for (const voice of voices) {
+      const rank = ttsRank(voice);
+      if (rank < TTS_VOICE_PREFS.length && !byRank.has(rank)) byRank.set(rank, voice);
+    }
+    const primaries = [];
+    if (base) primaries.push(base);
+    for (let rank = 0; rank < TTS_PRIMARY; rank += 1) {
+      const voice = byRank.get(rank);
+      if (voice && !primaries.some((item) => ttsRank(item) === rank)) primaries.push(voice);
+    }
+    const secondaries = [...byRank.entries()].filter(([rank, voice]) => rank >= TTS_PRIMARY && !primaries.includes(voice)).map(([, voice]) => voice);
+    const slots = [];
+    const add = (voice, pitch) => slots.push({ voice, pitch, label: `${ttsVoiceLabel(voice)}${TTS_PITCH_TEXT.get(pitch) || ""}` });
+    const firsts = primaries.length ? primaries : [null];
+    for (const pitch of [1, 1.3, 0.75]) for (const voice of firsts) add(voice, pitch);
+    for (const pitch of [1, 1.3]) for (const voice of secondaries) add(voice, pitch);
+    for (const pitch of [1.55, 0.6]) for (const voice of firsts) add(voice, pitch);
+    for (const voice of voices) if (ttsRank(voice) >= TTS_VOICE_PREFS.length && !primaries.includes(voice)) add(voice, 1);
+    return slots;
+  }
+
+  // 지금 대화 상대에게 목소리 칸을 나눠 준다(정한 순서대로, 다른 상대가 쓰지 않는 가장 앞 칸). 빠진 상대 칸은 비운다.
+  function ttsAssignPartners(talk) {
+    if (!talk) return;
+    if (ttsAssign.talkId !== talk.id) {
+      ttsAssign.talkId = talk.id;
+      ttsAssign.map.clear();
+    }
+    const vids = new Set(talk.partners.map((partner) => partner.vid));
+    for (const vid of [...ttsAssign.map.keys()]) if (!vids.has(vid)) ttsAssign.map.delete(vid);
+    const size = Math.max(1, ttsVoicePool().length);
+    for (const partner of talk.partners) {
+      if (ttsAssign.map.has(partner.vid)) continue;
+      const used = new Set(ttsAssign.map.values());
+      let slot = 0;
+      while (used.has(slot) && slot < size - 1) slot += 1;
+      ttsAssign.map.set(partner.vid, used.has(slot) ? ttsAssign.map.size % size : slot);
+    }
+  }
+  function ttsSlotOf(vid) {
+    const pool = ttsVoicePool();
+    if (!state.tts.multi || !pool.length) return { voice: ttsBaseVoice(), pitch: 1, label: ttsVoiceLabel(ttsBaseVoice()) };
+    return pool[(ttsAssign.map.get(vid) ?? 0) % pool.length];
+  }
+  // 목소리 섞기: 상대마다 서로 다른 칸을 무작위로 다시 나눠 준다(칸이 모자라면 겹친다). 지금과 같으면 몇 번 더 섞는다.
+  function ttsShuffleVoices(talk) {
+    const size = ttsVoicePool().length;
+    const vids = talk.partners.map((partner) => partner.vid);
+    if (size < 2 || vids.length < 1) return;
+    const before = vids.map((vid) => ttsAssign.map.get(vid)).join();
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const order = [...Array(size).keys()];
+      for (let i = order.length - 1; i > 0; i -= 1) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [order[i], order[j]] = [order[j], order[i]];
+      }
+      vids.forEach((vid, index) => ttsAssign.map.set(vid, order[index % size]));
+      if (vids.map((vid) => ttsAssign.map.get(vid)).join() !== before) break;
+    }
+  }
+
+  // 다시 듣기: 그 채팅을 바로 읽는다(읽던 것은 넘기고, 기다리던 채팅은 그대로 뒤에). 대화 상대 목소리 그대로.
+  function ttsReplay(key) {
+    const talk = state.talk;
+    if (!talk || !key || !ttsHasVoice()) return false;
+    const hostChat = (talk.host || []).find((item) => ttsChatKey(talk.id, "host", item.time) === key);
+    if (hostChat) {
+      const text = ttsCleanText(hostChat.msg, ttsBeepRules());
+      if (!text) return false;
+      tts.queue.unshift({ text, voice: ttsBaseVoice(), pitch: 1, key });
+      if (tts.speaking) ttsSkip();
+      else ttsNext();
+      return true;
+    }
+    for (const partner of talk.partners) {
+      const chat = partner.chats.find((item) => ttsChatKey(talk.id, partner.vid, item.time) === key);
+      if (!chat) continue;
+      const text = ttsCleanText(chat.msg, ttsBeepRules());
+      if (!text) return false;
+      const slot = ttsSlotOf(partner.vid);
+      tts.queue.unshift({ text, voice: slot.voice, pitch: slot.pitch, key });
+      if (tts.speaking) ttsSkip();
+      else ttsNext();
+      return true;
+    }
+    return false;
+  }
+
+  // 대화 칸 목소리 칩: 다음 칸으로(다른 상대가 쓰는 칸은 건너뛴다).
+  function ttsNextSlot(vid) {
+    const size = ttsVoicePool().length;
+    if (size < 2) return;
+    const used = new Set([...ttsAssign.map.entries()].filter(([key]) => key !== vid).map(([, slot]) => slot));
+    let slot = ttsAssign.map.get(vid) ?? 0;
+    for (let i = 0; i < size; i += 1) {
+      slot = (slot + 1) % size;
+      if (!used.has(slot)) break;
+    }
+    ttsAssign.map.set(vid, slot);
+  }
+
+  // ── 채팅 자음·모음 글자를 읽을 수 있는 소리로(컴퓨터 목소리·AI 목소리 공통) ── tts-jamo-start
+  // 낱자(ㅋ·ㅑ 등)를 그대로 넘기면 목소리가 '키읔'처럼 이름으로 읽거나, AI 목소리는 낱자를 하나씩 끊어 읽는다.
+  // - 자음 줄임말: 긴 것부터 맞춘다(ㄹㅇㅋㅋ → 레알 + 크크). 사전에 없는 자음은 이름으로 읽는다(ㅅㅂ → 시옷 비읍).
+  // - 웃음·울음(ㅋ·ㅎ·ㅠ·ㅜ …)은 5개까지. ㅎ 은 '헤'(AI 목소리는 '흐'를 숨소리로만 내 거의 들리지 않는다).
+  // - 늘인 글자: 앞 글자와 같은 소리의 모음이 이어지면 늘인 소리로. 한 글자 감탄(캬ㅑㅑㅑ)은 두 번(캬아아),
+  //   모음 글자(아ㅏㅏㅏ)·낱말 끝(그렇지ㅣㅣㅣ)은 한 번 + 물결(아아~·그렇지이~). 물결은 컴퓨터 목소리가 읽지 않는다.
+  //   소리가 다르면(배고파ㅠㅠ) 따로 읽는다(배고파 유유). 모음만 있으면 ㅔ → 네(ㅔㅔ → 네네), ㅖ → 예.
+  const TTS_JAMO_WORDS = [
+    ["ㅎㄷㄷ", "후덜덜"], ["ㄴㅇㅅ", "나이스"], ["ㅍㅇㅌ", "파이팅"], ["ㄱㅇㅇ", "귀여워"], ["ㅂㄷ", "부들"], ["ㅁㅇ", "모야"], ["ㄹㅇ", "레알"], ["ㅇㅋ", "오케이"], ["ㅇㅇ", "응응"],
+    ["ㄱㄱ", "고고"], ["ㄴㄴ", "노노"], ["ㄷㄷ", "덜덜"], ["ㅇㅈ", "인정"], ["ㄱㅅ", "감사"], ["ㅈㅅ", "죄송"], ["ㅊㅋ", "축하"],
+    ["ㅅㄱ", "수고"], ["ㅎㅇ", "하이"], ["ㅂㅂ", "바이바이"], ["ㅃㅇ", "빠이"], ["ㄱㅊ", "괜찮아"], ["ㅇㅎ", "아하"],
+  ];
+  const TTS_JAMO_ONE = { "ㅋ": "크", "ㅎ": "헤", "ㄷ": "덜", "ㅇ": "응", "ㅊ": "축" };
+  // 자음 이름(겹받침 낱자 ㄳ·ㄺ … 는 읽지 않는다)
+  const TTS_JAMO_NAME = {
+    "ㄱ": "기역", "ㄲ": "쌍기역", "ㄴ": "니은", "ㄷ": "디귿", "ㄸ": "쌍디귿", "ㄹ": "리을", "ㅁ": "미음", "ㅂ": "비읍", "ㅃ": "쌍비읍",
+    "ㅅ": "시옷", "ㅆ": "쌍시옷", "ㅈ": "지읒", "ㅉ": "쌍지읒", "ㅌ": "티읕", "ㅍ": "피읖",
+  };
+  const TTS_JAMO_MAX = 5;
+  // 중성 21개(ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ) → 늘일 때 남는 소리(반모음을 뺀 모음, ㅐ·ㅔ 는 같은 소리로)
+  const TTS_VOWEL_TAIL = [0, 5, 0, 5, 4, 5, 4, 5, 8, 0, 5, 5, 8, 13, 4, 5, 20, 13, 18, 20, 20];
+  const ttsVowelSyllable = (vowel) => String.fromCharCode(0xac00 + 11 * 588 + vowel * 28); // ㅇ + 모음
+  const ttsVowelAlone = (vowel) => (vowel === 5 ? "네" : ttsVowelSyllable(vowel));
+  const TTS_HEART = /[♡♥❣❤\u{1F493}\u{1F495}-\u{1F49F}\u{1F5A4}\u{1F90D}\u{1F90E}\u{1F9E1}\u{1FA75}-\u{1FA77}]️?/gu;
+  // 치지직 기본 이모티콘 {:d_N:} 읽는 말. <laugh> 는 Supertonic 3 표현 태그(웃음소리).
+  // <tear> 는 공식 목록(laugh·breath·sigh)에 없지만 들어 보면 <sigh> 보다 울음소리에 가깝다.
+  // 태그는 AI 목소리만 쓴다(컴퓨터 목소리는 ttsPlainText 로 뺀다).
+  const TTS_EMOTICON = {
+    d_53: "사랑해~!", d_54: "박수", d_108: "으흐흐,", d_109: "야호", d_57: "드가자아~!", d_56: "제바알~!", d_58: "<tear><tear><tear>..",
+    d_42: "둠칫둠칫", d_43: "둠칫둠칫", d_59: "둠칫둠칫", d_44: "<laugh><laugh><laugh>~",
+    d_75: "와~!", d_76: "캬~!", d_84: "그저... 빛..!",
+  };
+  // 채널 이모티콘은 이름에 clap·qkrtn(영문 자판으로 친 '박수')이 들어가면 박수, love·사랑이 들어가면 '사랑해~!'.
+  // 나머지는 읽지 않는다.
+  const ttsEmoticon = (name) => TTS_EMOTICON[name] || (/clap|qkrtn|박수/i.test(name) ? "박수" : /love|사랑/i.test(name) ? "사랑해~!" : "");
+  // 이어 붙인 이모티콘은 같은 말이 이어지면 한 번만({:d_109:}{:d_109:} → 야호).
+  function ttsEmoticonRun(run) {
+    const words = [];
+    for (const [, name] of run.matchAll(/\{:([^:{}\s]{1,40}):\}/g)) {
+      const word = ttsEmoticon(name);
+      if (word && word !== words[words.length - 1]) words.push(word);
+    }
+    return ` ${words.join(" ")} `;
+  }
+  // 컴퓨터 목소리용: 표현 태그를 빼고, 글자가 남지 않으면 읽지 않는다.
+  function ttsPlainText(text) {
+    const value = String(text || "").replace(/<[a-z]+>/g, " ").replace(/\s+/g, " ").trim();
+    return /[\p{L}\p{N}]/u.test(value) ? value : "";
+  }
+
+  function ttsJamoConsonants(run) {
+    const out = [];
+    let laugh = 0;
+    let names = 0;
+    for (let i = 0; i < run.length; ) {
+      const word = TTS_JAMO_WORDS.find(([jamo]) => run.startsWith(jamo, i));
+      if (word) {
+        out.push(word[1]);
+        i += word[0].length;
+        laugh = 0;
+        continue;
+      }
+      const ch = run[i];
+      i += 1;
+      const one = TTS_JAMO_ONE[ch];
+      if (one) {
+        laugh = one === "크" || one === "헤" ? laugh + 1 : 0;
+        if (laugh <= TTS_JAMO_MAX) out.push(one);
+      } else if (TTS_JAMO_NAME[ch] && names < TTS_JAMO_MAX) {
+        names += 1;
+        laugh = 0;
+        out.push(` ${TTS_JAMO_NAME[ch]} `);
+      }
+    }
+    return out.join("");
+  }
+
+  function ttsSpeakableJamo(text) {
+    return text.replace(/([가-힣]?)([ㄱ-ㅎ]+|[ㅏ-ㅣ]+)/g, (all, before, run, offset, whole) => {
+      if (run.charCodeAt(0) <= 0x314e) return `${before}${before ? " " : ""}${ttsJamoConsonants(run)} `;
+      const vowels = [...run].map((ch) => ch.charCodeAt(0) - 0x314f);
+      if (before) {
+        const code = before.charCodeAt(0) - 0xac00;
+        const tail = TTS_VOWEL_TAIL[Math.floor(code / 28) % 21];
+        if (code % 28 === 0 && vowels.every((vowel) => TTS_VOWEL_TAIL[vowel] === tail)) {
+          const long = ttsVowelSyllable(tail);
+          const alone = !/[가-힣]/.test(whole[offset - 1] || "");
+          // 초성 ㅇ(아·와)이 아닌 한 글자 감탄만 두 번 늘인다.
+          return alone && Math.floor(code / 588) !== 11 ? `${before}${long}${long}` : `${before}${long}~`;
+        }
+      }
+      return `${before}${before ? " " : ""}${vowels.slice(0, TTS_JAMO_MAX).map(ttsVowelAlone).join("")} `;
+    });
+  }
+
+  // ── 숫자·영문 약자를 한국어 읽기로 ──
+  // - 정수는 한자어로(8185 → 팔천백팔십오, 10000 → 만, 100000000 → 일억). 쉼표 자리 구분(1,500)도.
+  //   0 으로 시작(010)·같은 숫자만 셋 이상(777)·17자리 넘으면 한 자씩(영일영·칠칠칠).
+  // - 소수 1.2 → 일점이, % → 퍼센트. 날짜 2026-05-28 → 이천이십육년 오월 이십팔일(6월 유월·10월 시월). 시각 12:30 → 열두 시 삼십분.
+  // - 개·명·살·시·마리 같은 단위 앞 1~99 는 고유어(3개 → 세 개, 12시 → 열두 시). 3개월·10대처럼 한자어로 읽는 단위는 그대로.
+  // - 영문 대문자 약자(2~4자, S&P 처럼 & 로 이은 것)는 글자 이름(MVP → 엠브이피, S&P → 에스앤피). LOL → 롤, OK → 오케이.
+  //   소문자·섞인 영어 낱말은 그대로 둔다(영어 발음으로 읽는다). 다만 wwe·ufc 처럼 약자로만 쓰는 말은 소문자여도 약자로.
+  const TTS_DIGIT = ["영", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"];
+  const TTS_SMALL_UNIT = ["", "십", "백", "천"];
+  const TTS_BIG_UNIT = ["", "만", "억", "조"];
+  const TTS_NATIVE_ONES = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉"];
+  const TTS_NATIVE_TENS = ["", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"];
+  const TTS_NATIVE_COUNTER = /^\s?(?:개(?!월)|명(?!예|단|령)|살(?!짝)|마리|시간|시(?!즌|리즈|작|청|합|험|대|각|간|민|장|급)|잔(?!액)|병(?!원|맛)|권|장(?!면|난|르)|판(?!매|정)|곡|가지|군데|사람|송이|그루|켤레)/;
+  const TTS_LETTER = {
+    A: "에이", B: "비", C: "씨", D: "디", E: "이", F: "에프", G: "지", H: "에이치", I: "아이", J: "제이", K: "케이", L: "엘", M: "엠",
+    N: "엔", O: "오", P: "피", Q: "큐", R: "알", S: "에스", T: "티", U: "유", V: "브이", W: "더블유", X: "엑스", Y: "와이", Z: "지",
+  };
+  // 대문자로 친 낱말 중 글자 이름이 아니라 낱말로 읽는 것(GOAT → 고트, 글자 이름이면 지오에이티).
+  const TTS_ABBR = {
+    LOL: "롤", OK: "오케이", GOAT: "고트", NICE: "나이스", LOVE: "러브", COOL: "쿨", FOX: "폭스", BRO: "브로",
+  };
+  // 대소문자 상관없이 낱말로 읽는 약자(pubg → 펍지, Gen.G → 젠지).
+  const TTS_WORD_ABBR = { pubg: "펍지", wow: "와우", gg: "지지", tvn: "티비엔", qna: "큐앤에이", nikke: "니케", geng: "젠지", "gen.g": "젠지", ayo: "에이요" };
+  const TTS_WORD_ABBR_RE = /(?<![A-Za-z])(pubg|wow|gg|tvn|qna|nikke|gen\.?g|ayo)(?![A-Za-z])/gi;
+  // 소문자로 쳐도 약자로 읽는 말(wwe → 더블유더블유이, ufc → 유에프씨, t1 → 티원). 영어 낱말과 겹치지 않는 것만.
+  const TTS_LOWER_ABBR = new RegExp(`(?<![A-Za-z])(${[
+    "wwe", "ufc", "nba", "nfl", "mlb", "kbo", "mvp", "npc", "fps", "rpg", "cpu", "gpu",
+    "usb", "hdd", "ssd", "npu", "api", "ai", "t1(?!\\d)", "drx", "krx", "kt", "lck", "lpl", "lec", "msi", "pom",
+    // e스포츠 대회·팀
+    "lcs", "ewc", "vct", "gsl", "asl", "pcs", "hle", "dk", "ns", "bnk",
+    // 게임 용어·이름
+    "aos", "rts", "tps", "mmorpg", "mmo", "pvp", "pve", "dps", "kda", "afk", "dlc", "hp", "mp", "cc", "gta", "hsr", "tft", "ff(?=\\d)", "d4(?!\\d)",
+    // 방송
+    "bj", "pd", "mc", "dj", "vod", "obs", "tts", "asmr", "ost", "ott", "mr(?!\\.)", "irl", "dm",
+    // 서브컬처
+    "agf", "ova", "pv", "cv", "sd", "bl", "gl",
+    // 기기
+    "hdmi", "rtx", "gtx", "fhd", "qhd", "uhd", "pc", "ip", "url", "os", "vr",
+    // 생활·방송사
+    "tmi", "mbti", "mz", "sns", "kbs", "mbc", "sbs", "jtbc", "ktx", "srt", "kfc", "bhc", "cu",
+  ].join("|")})(?![A-Za-z])`, "gi");
+  // 4자 넘는 약자(mmorpg)는 대문자 약자 규칙(2~4자)에 걸리지 않아 여기서 바로 글자 이름으로 읽는다.
+  const ttsSpellLetters = (word) => [...word.toUpperCase()].map((ch) => TTS_LETTER[ch] || ch).join("");
+  const ttsDigitsEach = (digits) => [...digits].map((d) => TTS_DIGIT[d]).join("");
+  function ttsSinoNumber(digits) {
+    if (/^0\d/.test(digits) || digits.length > 16 || (digits.length >= 3 && /^(\d)\1+$/.test(digits))) return ttsDigitsEach(digits);
+    if (/^0+$/.test(digits)) return "영";
+    const groups = [];
+    for (let end = digits.length; end > 0; end -= 4) groups.unshift(digits.slice(Math.max(0, end - 4), end));
+    let out = "";
+    groups.forEach((group, index) => {
+      const big = groups.length - 1 - index;
+      const value = Number(group);
+      if (!value) return;
+      const four = group.padStart(4, "0");
+      let part = "";
+      for (let i = 0; i < 4; i += 1) {
+        const d = Number(four[i]);
+        if (!d) continue;
+        const unit = TTS_SMALL_UNIT[3 - i];
+        part += (d === 1 && unit ? "" : TTS_DIGIT[d]) + unit;
+      }
+      if (big === 1 && value === 1) part = ""; // 10000 → 만(일만 대신)
+      out += part + TTS_BIG_UNIT[big];
+    });
+    return out;
+  }
+  const ttsNativeNumber = (n) => (n === 20 ? "스무" : TTS_NATIVE_TENS[Math.floor(n / 10)] + TTS_NATIVE_ONES[n % 10]);
+
+  // 영어 문장 안의 숫자는 영어로(line number 3 → three). 한국어로 바꾸면 '삼'으로 읽었다.
+  // 영어로 보는 때: 바로 뒤 낱말이 영어 낱말이거나, 바로 앞 낱말이 영어 낱말이고 뒤에 한글이 붙지 않을 때.
+  //   (영어 낱말 = 소문자가 든 라틴 낱말. 대문자 약자는 먼저 한글로 바뀌어 S&P 500 은 한국어로 읽는다.)
+  const TTS_EN_ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+    "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
+  const TTS_EN_TENS = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+  const TTS_EN_BIG = ["", " thousand", " million", " billion", " trillion"];
+  const ttsEnDigits = (digits) => [...digits].map((d) => TTS_EN_ONES[d]).join(" ");
+  function ttsEnNumber(digits) {
+    if (/^0\d/.test(digits) || digits.length > 15 || (digits.length >= 3 && /^(\d)\1+$/.test(digits))) return ttsEnDigits(digits);
+    const below1000 = (n) => {
+      const words = [];
+      if (n >= 100) words.push(`${TTS_EN_ONES[Math.floor(n / 100)]} hundred`);
+      const rest = n % 100;
+      if (rest >= 20) words.push(TTS_EN_TENS[Math.floor(rest / 10)] + (rest % 10 ? ` ${TTS_EN_ONES[rest % 10]}` : ""));
+      else if (rest || !words.length) words.push(TTS_EN_ONES[rest]);
+      return words.join(" ");
+    };
+    const value = Number(digits);
+    if (!value) return "zero";
+    const groups = [];
+    for (let end = digits.length; end > 0; end -= 3) groups.unshift(Number(digits.slice(Math.max(0, end - 3), end)));
+    return groups.map((group, index) => (group ? below1000(group) + TTS_EN_BIG[groups.length - 1 - index] : "")).filter(Boolean).join(" ");
+  }
+  function ttsEnglishAround(whole, start, end) {
+    const before = whole.slice(0, start).match(/([\p{L}]+)[^\p{L}\d]*$/u)?.[1] || "";
+    const after = whole.slice(end).match(/^[^\p{L}\d]*([\p{L}]+)/u)?.[1] || "";
+    const english = (word) => /^[A-Za-z]+$/.test(word) && /[a-z]/.test(word);
+    const glued = /^\p{Script=Hangul}/u.test(whole.slice(end));
+    return !glued && (english(after) || (english(before) && !/\p{Script=Hangul}/u.test(after)));
+  }
+
+  // 이름에 붙은 한 자리 숫자는 영어 이름으로(오메가3 → 오메가쓰리, 비타민B2 → 비타민비투, MP3 → 엠피쓰리, A4 → 에이포).
+  // - 영어 대문자(1~4자) 바로 뒤에 붙은 한 자리 숫자, 또는 시즌·파트·레벨처럼 번호를 영어로 읽는 낱말 뒤 한 자리 숫자.
+  // - 두 자리 넘는 숫자(S24·아이폰15)와 개수 단위가 붙은 것(레벨 3개)은 그대로 한국어로 읽는다.
+  const TTS_EN_DIGIT_KO = ["제로", "원", "투", "쓰리", "포", "파이브", "식스", "세븐", "에잇", "나인"];
+  const TTS_EN_NUMBERED_WORD = /(오메가|시즌|파트|레벨|스테이지|라운드|챕터|에피소드|페이즈|넘버)( ?)(\d)(?!\d|[.,:]\d)/g;
+  function ttsNamedDigits(text) {
+    return text
+      .replace(/(?<![A-Za-z\d])([A-Z]{1,4})(\d)(?!\d|[.,:]\d|[A-Za-z])/g, (all, letters, d, offset, whole) => {
+        if (ttsEnglishAround(whole, offset, offset + all.length)) return `${letters} ${TTS_EN_ONES[d]}`;
+        return `${letters.length === 1 ? TTS_LETTER[letters] : letters}${TTS_EN_DIGIT_KO[d]}`;
+      })
+      .replace(TTS_EN_NUMBERED_WORD, (all, word, space, d, offset, whole) =>
+        TTS_NATIVE_COUNTER.test(whole.slice(offset + all.length)) ? all : `${word}${space}${TTS_EN_DIGIT_KO[d]}`);
+  }
+
+  // 소리 나는 대로 적어 넘기는 말(목소리가 글자대로 읽으면 어색한 된소리). 급(級)은 낱말마다 달라(고급·초급은 [급]) 정한 말만.
+  // 영문자 + 급(A급·b급·SSS급)은 [끕].
+  const TTS_PRONOUNCE = [
+    ["국보급", "국뽀끕"], ["비교급", "비교끕"], ["수준급", "수준끕"],
+    ["역대급", "역때끕"], ["국가대표급", "국가대표끕"], ["연예인급", "연예인끕"], ["프로급", "프로끕"],
+  ];
+  // 호날두 세리머니 외침 SIUUU(siuuuuu) → 시우우우~! 첫 자음만 바꾼 말(ZIUUU·HIUUU)도 같은 꼴로(지우우우~!·히우우우~!).
+  // u 가 둘 넘어야 한다(Siu 같은 이름은 그대로). 우는 5개까지.
+  const TTS_SIU_ONSET = {
+    b: "비", c: "시", d: "디", f: "피", g: "기", h: "히", j: "지", k: "키", l: "리", m: "미", n: "니",
+    p: "피", q: "키", r: "리", s: "시", t: "티", v: "비", w: "위", x: "시", z: "지",
+  };
+  // 물결로 늘인 팀 이름 t~1·T~~1 → 티~원
+  function ttsPronounce(text) {
+    let value = text.replace(/(?<![A-Za-z])t[~～]+1(?!\d)/gi, "티~원");
+    for (const [word, sound] of TTS_PRONOUNCE) if (value.includes(word)) value = value.split(word).join(sound);
+    return value
+      .replace(/(?<![A-Za-z])([A-Za-z]{1,3})급/g, (all, letters) => `${[...letters.toUpperCase()].map((ch) => TTS_LETTER[ch]).join("")}끕`)
+      .replace(/(?<![A-Za-z])([b-df-hj-np-tv-z])i+(u{2,})(?![A-Za-z])/gi, (all, first, us) =>
+        `${TTS_SIU_ONSET[first.toLowerCase()]}${"우".repeat(Math.min(5, us.length))}~!`);
+  }
+
+  function ttsSpokenNumbers(text) {
+    return ttsNamedDigits(ttsPronounce(text)
+      .replace(TTS_WORD_ABBR_RE, (word) => TTS_WORD_ABBR[word.toLowerCase()])
+      .replace(TTS_LOWER_ABBR, (word) => (word.length > 4 ? ttsSpellLetters(word) : word.toUpperCase())))
+      // 부호: 앞에 글자·숫자가 붙지 않은 -70000·+70000 → 마이너스·플러스(날짜 2026-05-28·범위 3-5 의 - 는 그대로)
+      .replace(/(?<![\p{L}\p{N}.,)\]])([-+−])(?=\d)/gu, (sign, _s, offset, whole) => {
+        const num = whole.slice(offset + 1).match(/^[\d.,]+/)[0];
+        const english = ttsEnglishAround(whole, offset, offset + 1 + num.length);
+        return sign === "+" ? (english ? "plus " : "플러스 ") : (english ? "minus " : "마이너스 ");
+      })
+      .replace(/(?<!\d)(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?![\d.])/g, (all, y, m, d, offset, whole) =>
+        !ttsEnglishAround(whole, offset, offset + all.length) && Number(m) >= 1 && Number(m) <= 12 && Number(d) >= 1 && Number(d) <= 31 ? `${y}년 ${Number(m)}월 ${Number(d)}일` : all)
+      .replace(/(?<![\d:])(\d{1,2}):(\d{2})(?![\d:])/g, (all, h, m, offset, whole) => {
+        if (Number(h) > 24 || Number(m) >= 60) return all;
+        if (ttsEnglishAround(whole, offset, offset + all.length)) {
+          // 9:00 → nine o'clock, 9:05 → nine oh five, 12:30 → twelve thirty
+          const minute = m === "00" ? "o'clock" : m[0] === "0" ? `oh ${TTS_EN_ONES[m[1]]}` : ttsEnNumber(m);
+          return `${ttsEnNumber(String(Number(h)))} ${minute}`;
+        }
+        return `${Number(h)}시${Number(m) ? ` ${Number(m)}분` : ""}`;
+      })
+      .replace(/(?<![A-Za-z])(?:[A-Z]{1,4}(?:&[A-Z]{1,4})+|[A-Z]{2,4})(?![A-Za-z])/g, (abbr) =>
+        TTS_ABBR[abbr] || [...abbr].map((ch) => (ch === "&" ? "앤" : TTS_LETTER[ch])).join(""))
+      .replace(/(?<![\d.,])(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?(?!\d|[.,]\d)(\s?[%％])?/g, (all, int, frac, percent, offset, whole) => {
+        const digits = int.replace(/,/g, "");
+        if (ttsEnglishAround(whole, offset, offset + all.length)) {
+          const en = frac !== undefined ? `${ttsEnNumber(digits)} point ${ttsEnDigits(frac)}` : ttsEnNumber(digits);
+          return percent ? `${en} percent` : en;
+        }
+        let word;
+        if (frac !== undefined) word = `${ttsSinoNumber(digits)}점${ttsDigitsEach(frac)}`;
+        else {
+          const value = Number(digits);
+          const rest = whole.slice(offset + all.length);
+          if (!percent && value >= 1 && value <= 99 && !/^0/.test(digits) && TTS_NATIVE_COUNTER.test(rest)) return `${ttsNativeNumber(value)} `;
+          word = (value === 6 || value === 10) && /^\s?월/.test(rest) ? (value === 6 ? "유" : "시") : ttsSinoNumber(digits);
+        }
+        return percent ? `${word} 퍼센트` : word;
+      });
+  }
+
+
+  // ── 욕설 '삐' ─────────────────────────────────────────────────────────────
+  // 읽어 준 소리는 방송에 그대로 나가므로 욕설 부분을 '삐' 소리로 바꾼다(state.tts.beep, 기본 켬). 글자 사이에 숫자·기호를
+  // 3개까지 넣은 것(시1발, 씨-발)도 잡는다. 초성(ㅅㅂ)은 '시옷 비읍'으로 읽어 거르지 않는다.
+  // 뜻이 다른 말(시발점·시발역)은 거르지 않는다. 스트리머가 '더 거를 말'을 칩으로 더하고, 목록의 칩을 눌러
+  // 낱말마다 끌 수 있다(끈 말은 그대로 읽는다).
+  // 결과 글자에는 TTS_BEEP 표시를 넣고, ttsSpeak 가 그 자리에서 글자를 끊어 '삐'를 낸다.
+  const TTS_BEEP = "<beep>";
+  const TTS_BEEP_WORDS = [
+    "씨발", "시발", "씨빨", "씨팔", "시팔", "씨바", "씌발", "쓰발", "쒸발", "씨벌", "시벌", "씨이발", "십알", "씨부랄",
+    "좆", "좃까", "좃같", "존나", "존니",
+    "개새끼", "개새", "개색기", "개색히", "개세끼", "개쉐이", "개쌔끼", "씹새", "씹년", "씹놈", "씹할", "씹창", "미친새끼", "미친놈", "미친년",
+    "병신", "븅신", "빙신", "병싄", "등신", "지랄", "염병", "썅", "쌍년", "쌍놈", "니미", "니애미", "느금마", "느그애미", "니애비", "엠창", "또라이",
+    "fuck", "shit", "bitch", "asshole", "cunt",
+  ];
+  // ⚠ '졸라'는 넣지 않는다('엄마를 졸라서').
+  const TTS_BEEP_SKIP = ["시발점", "시발역", "등신대"];
+  // 글자 사이에 끼워 넣는 것(숫자·기호, 3개까지). ⚠ 띄어쓰기는 넣지 않는다 — '다시 발표'가 '시 발'로 잡혔다.
+  const TTS_BEEP_NOISE = "[\\d._~!@#$%^&*+=|/\\\\,·ㆍ'\"`-]{0,3}";
+  const ttsBeepCache = { key: "", re: null, skip: [] };
+  function ttsBeepEscape(ch) {
+    return ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+  // 낱말 하나 → 글자 사이 끼움을 허락하는 정규식 조각. 영어는 앞에 다른 영문자가 없고 뒤 영문자는 함께(fucking).
+  function ttsBeepPattern(word) {
+    const chars = [...String(word).toLowerCase()];
+    const body = chars.map(ttsBeepEscape).join(TTS_BEEP_NOISE);
+    return /^[a-z]+$/.test(word) ? `(?<![a-z])${body}[a-z]*` : body;
+  }
+  // rules: { add: [더한 말], off: [끈 말] } 또는 null(끔). 같은 규칙이면 만든 정규식을 다시 쓴다.
+  function ttsBeepRegex(rules) {
+    const key = JSON.stringify([rules.add || [], rules.off || []]);
+    if (ttsBeepCache.key === key) return ttsBeepCache;
+    const off = new Set((rules.off || []).map((w) => String(w).trim().toLowerCase()));
+    const words = [...new Set([...TTS_BEEP_WORDS, ...(rules.add || [])].map((w) => String(w).trim().toLowerCase()))]
+      .filter((w) => w && !off.has(w))
+      .sort((a, b) => b.length - a.length);
+    ttsBeepCache.key = key;
+    ttsBeepCache.re = words.length ? new RegExp(words.map(ttsBeepPattern).join("|"), "giu") : null;
+    ttsBeepCache.skip = TTS_BEEP_SKIP;
+    return ttsBeepCache;
+  }
+  function ttsMaskProfanity(text, rules) {
+    if (!rules) return text;
+    const { re, skip } = ttsBeepRegex(rules);
+    if (!re) return text;
+    const lower = text.toLowerCase();
+    // 거르지 않을 말이 차지한 자리(그 안에서 잡힌 것은 그대로 둔다)
+    const keep = [];
+    for (const word of skip) {
+      for (let at = lower.indexOf(word); at >= 0; at = lower.indexOf(word, at + 1)) keep.push([at, at + word.length]);
+    }
+    return text
+      .replace(re, (match, offset) => (keep.some(([a, b]) => offset >= a && offset < b) ? match : ` ${TTS_BEEP} `))
+      .replace(/<beep>(?:\s*<beep>)+/g, TTS_BEEP);
+  }
+  // 저장값의 낱말 목록(배열 또는 쉼표·줄바꿈으로 나눈 글자) → 1~20자, 겹침 없이 100개까지.
+  function ttsBeepList(value) {
+    const raw = Array.isArray(value) ? value : typeof value === "string" ? value.split(/[,\n]/) : [];
+    const out = [];
+    for (const item of raw) {
+      const word = String(item ?? "").replace(/\s+/g, " ").trim().slice(0, 20);
+      if (word && !out.includes(word)) out.push(word);
+      if (out.length >= 100) break;
+    }
+    return out;
+  }
+
+  // beep: 욕설 '삐' 규칙({ add, skip }) 또는 null(끔).
+  function ttsCleanText(text, beep = null) {
+    let value = ttsMaskProfanity(String(text || "")
+      .replace(/<\/?[a-z]+>/gi, " "), beep) // 채팅에 직접 친 태그(<laugh>·</ko> 등)는 뺀다 — 이모티콘이 넣는 태그만 쓴다(그 뒤에 '삐' 표시)
+      .replace(/(?:\{:[^:{}\s]{1,40}:\}\s*)+/g, ttsEmoticonRun) // 이모티콘 코드
+      .replace(TTS_HEART, " 하트 ")
+      .replace(/https?:\/\/\S+/gi, " 링크 ")
+      .replace(/(?<![ㄱ-ㅣ])ㄱ[-ㅡ_]+(?![ㄱ-ㅣ])/g, " ") // 'ㄱ-'(못마땅한 얼굴)은 읽지 않는다(ㄱ-ㄱ 은 그대로)
+      .replace(/[#＃]+(?=\p{L})/gu, " 해시태그 ") // #1 처럼 숫자 앞은 그대로
+      .replace(/(?<![\p{L}\p{N}/:])[/／](?=\p{L})/gu, " 슬래시 ") // /제거 → 슬래시 제거(1/2·날짜의 / 는 그대로)
+      // 괄호 속 말은 속마음 소리로(TTS_INNER 표시 → ttsSegments 가 나눈다). 글자가 든 괄호만.
+      .replace(/[(（]([^()（）]*[가-힣ㄱ-ㅣA-Za-z][^()（）]*)[)）]/g, ` ${TTS_INNER} $1 ${TTS_INNER_END} `)
+      .replace(/<outer>\s*<inner>/g, " ");
+    // 중국어는 AI 목소리가 읽지 못한다(지원 언어가 아님) → 가나가 없으면 한자를 뺀다(가나와 섞인 한자는 일본어로 둔다).
+    if (!/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(value)) value = value.replace(/\p{Script=Han}+/gu, " ");
+    // 숫자·약자를 먼저 읽기로 바꾼다(⚠ 같은 글자 5개 줄이기보다 먼저 — 100000000 의 0 이 줄어 금액이 바뀌지 않게).
+    value = ttsSpeakableJamo(ttsSpokenNumbers(value).replace(/(.)\1{5,}/gu, "$1$1$1$1$1")) // 같은 글자는 5개까지(ㅋㅋㅋㅋㅋㅋㅋ → ㅋㅋㅋㅋㅋ)
+      .replace(/\s+/g, " ")
+      .replace(/(박수|하트)(?: \1)+/g, "$1") // 이어진 박수·하트는 한 번
+      .trim();
+    if (/^[?？ ]+$/.test(value)) return "읭?";
+    // 글자·숫자가 하나도 없으면(゜・。❆ 같은 기호만 늘어놓은 채팅) 읽지 않는다.
+    // 길이를 자를 때 태그가 반쯤 남지 않게 한다.
+    return /[\p{L}\p{N}]/u.test(value) ? value.slice(0, TTS_TEXT_MAX).replace(/<[a-z]*$/, "").trim() : "";
+  }
+
+  // ── 괄호 속 말(속마음) ──
+  // "(쟤 뭐라는 거니?)" 처럼 괄호 안 글자는 TTS_INNER ~ TTS_INNER_END 로 감싼다. 읽을 때 따로 끊어
+  // AI 목소리는 작고 먹먹한 소리 + 울림(CheeseBuiltinTts.speak 의 inner), 컴퓨터 목소리는 작고 낮고 조금 느리게 읽는다.
+  const TTS_INNER = "<inner>";
+  const TTS_INNER_END = "<outer>";
+  // 읽을 차례로 나눈다: [{ beep: true } | { text, inner }]. 글자가 없는 조각은 뺀다.
+  function ttsSegments(text) {
+    const out = [];
+    let inner = false;
+    for (const piece of String(text || "").split(/(<beep>|<inner>|<outer>)/)) {
+      if (piece === TTS_BEEP) out.push({ beep: true });
+      else if (piece === TTS_INNER) inner = true;
+      else if (piece === TTS_INNER_END) inner = false;
+      else if (/[\p{L}\p{N}]/u.test(piece)) out.push({ text: piece.trim(), inner });
+    }
+    return out;
+  }
+  // tts-jamo-end
+
+  // 읽는 말풍선 표시 키(리모컨 대화 칸·OBS 대화 창이 같은 키를 단다).
+  function ttsChatKey(talkId, vid, time) {
+    return `${talkId}:${vid}:${time}`;
+  }
+
+  // 치지직 탭이 보낸 상태에서 아직 못 본 채팅을 찾는다(대화 상대 · 추첨 당첨자 · 투표자 채팅 카드).
+  // 읽을 채팅 종류와 상관없이 모두 '본 것'으로 적는다(꺼 둔 종류를 나중에 켜도 지난 채팅을 읽지 않게).
+  function ttsUnseen(response) {
+    const found = [];
+    const take = (source, prefix, chats, extra) => {
+      for (const chat of chats || []) {
+        const key = `${prefix}:${chat.time}:${chat.msg}`;
+        if (tts.seen.has(key)) continue;
+        tts.seen.add(key);
+        found.push({ source, time: chat.time, msg: chat.msg, ...extra(chat) });
+      }
+    };
+    const talk = response.talk;
+    for (const partner of talk?.partners || []) {
+      take("talk", `t${talk.id}:${partner.vid}`, partner.chats, (chat) => ({ vid: partner.vid, key: ttsChatKey(talk.id, partner.vid, chat.time) }));
+    }
+    // 대화 중 스트리머 채팅도 읽는다(고른 기본 목소리, 말풍선은 주황 빛 번짐).
+    if (talk?.partners?.length) take("talk", `t${talk.id}:host`, talk.host, (chat) => ({ vid: "host", host: true, key: ttsChatKey(talk.id, "host", chat.time) }));
+    if (response.raffle) response.raffle.winners.forEach((winner) => take("raffle", `r${response.raffle.id}:${winner.name}`, winner.chats, () => ({ person: ttsRafflePerson(response.raffle, winner) })));
+    if (response.snapshot) for (const person of response.snapshot.spotlight || []) take("poll", `p${response.snapshot.id}:${person.vid}`, person.chats, () => ({ person: ttsPollPerson(response.snapshot, person.vid) }));
+    if (tts.seen.size > 4000) tts.seen = new Set([...tts.seen].slice(-2000));
+    return found;
+  }
+
+  // 읽을 채팅인지: 대화는 스위치. 투표·추첨은 리모컨에서 🔊 로 켠 사람, 또는 스위치를 켜 두었고 OBS 창에서 그 사람 카드를
+  // 크게 보는 중일 때만(OBS 창을 열지 않았거나 카드를 작게·닫으면 읽지 않는다).
+  function ttsWants(item) {
+    if (item.source === "talk") return state.tts.sources.talk === true;
+    if (tts.people[item.source]?.has(item.person)) return true;
+    const focus = tts.focus[item.source];
+    return state.tts.sources[item.source] === true && Boolean(focus?.key) && focus.key === item.person && Date.now() - focus.at < TTS_FOCUS_STALE_MS;
+  }
+
+  // 리모컨 당첨자·투표자 카드의 🔊 단추(이 사람 채팅 읽어 주기).
+  function ttsPersonButton(source, person) {
+    const button = el("button", "cr-tts-person");
+    button.type = "button";
+    button.dataset.ttsPerson = `${source}|${person}`;
+    // 끄면 lucide volume-off, 켜면 volume-2(CSS 가 aria-pressed 로 하나만 보인다)
+    button.innerHTML = '<svg class="is-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 9a5 5 0 0 1 .95 2.293"/><path d="M19.364 5.636a9 9 0 0 1 1.889 9.96"/><path d="m2 2 20 20"/><path d="m7 7-.587.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298V11"/><path d="M9.828 4.172A.686.686 0 0 1 11 4.657v.686"/></svg><svg class="is-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>';
+    syncTtsPersonButton(button);
+    return button;
+  }
+  function syncTtsPersonButton(button) {
+    const [source, person] = button.dataset.ttsPerson.split("|");
+    const on = tts.people[source]?.has(person) === true;
+    button.setAttribute("aria-pressed", String(on));
+    const help = on ? "이 사람 채팅 읽어 주기 끄기" : "이 사람 채팅 읽어 주기\n켜면 이 사람이 새로 보내는 채팅을 OBS 크게 보기와 상관없이 읽습니다.";
+    button.dataset.help = help;
+    button.setAttribute("aria-label", help.split("\n")[0]);
+  }
+
+  // only: 이 종류 채팅만 읽는다(대화 OBS 창은 "talk").
+  function ttsHear(response, only = "") {
+    if (response?.talk) ttsAssignPartners(response.talk);
+    if (!tts.primed) {
+      ttsUnseen(response);
+      tts.primed = true;
+      return;
+    }
+    const found = ttsUnseen(response).filter((item) => (!only || item.source === only) && ttsWants(item));
+    if (!found.length || !ttsHasVoice()) return;
+    found.sort((a, b) => a.time - b.time);
+    for (const item of found) {
+      const text = ttsCleanText(item.msg, ttsBeepRules());
+      if (!text) continue;
+      const slot = item.source === "talk" && !item.host ? ttsSlotOf(item.vid) : { voice: ttsBaseVoice(), pitch: 1 };
+      tts.queue.push({ text, voice: slot.voice, pitch: slot.pitch, key: item.key || "" });
+    }
+    ttsTrimQueue();
+    ttsNext();
+  }
+  // 기다리는 채팅은 TTS_QUEUE_MAX 개까지(오래된 것부터 버림). 직접 읽기(self)는 버리지 않는다.
+  function ttsTrimQueue() {
+    let chats = tts.queue.filter((item) => !item.self).length;
+    for (let i = 0; i < tts.queue.length && chats > TTS_QUEUE_MAX; ) {
+      if (tts.queue[i].self) i += 1;
+      else {
+        tts.queue.splice(i, 1);
+        chats -= 1;
+      }
+    }
+  }
+
+  function ttsMarkSeen(response) {
+    if (response?.talk) ttsAssignPartners(response.talk);
+    ttsUnseen(response);
+    tts.primed = true;
+  }
+
+  // ── 리모컨 없이 대화 OBS 창이 읽기 ────────────────────────────────────────
+  // 리모컨이 열려 있으면 리모컨이 읽고, 닫혀 있으면 대화 OBS 창이 대신 대화 상대·스트리머 채팅을 읽는다(설정은 저장값 그대로).
+  // 늘 한 창만 읽게 Web Locks 로 '읽는 창' 잠금 하나를 쓴다: 리모컨은 열리면 잠금을 빼앗아(steal) 쥐고, 대화 OBS 창은 잠금을
+  // 기다렸다가 받으면 읽고, 빼앗기면 읽던 것을 멈추고 다시 기다린다. 창이 닫히면 브라우저가 잠금을 풀어 준다.
+  // ⚠ 처음에는 리모컨이 1.5초마다 신호를 보내게 했는데, 가려진 창은 타이머가 1분에 한 번으로 늦춰져 두 창이 함께 읽었다.
+  const TTS_READER_LOCK = `cheese-chat-tts-reader:${TAB_ID}`;
+  const ttsObsLock = { reading: false };
+  function obsTtsReader() {
+    return VIEW === "obs" && OBS_KIND === "talk" && ttsObsLock.reading;
+  }
+  function claimObsTtsReader() {
+    if (!navigator.locks) return;
+    navigator.locks
+      .request(TTS_READER_LOCK, () => {
+        ttsObsLock.reading = true;
+        return new Promise(() => {}); // 창이 닫히거나 리모컨이 빼앗을 때까지 쥔다
+      })
+      .catch(() => {})
+      .finally(() => {
+        ttsObsLock.reading = false;
+        if (tts.speaking || tts.queue.length) ttsStop();
+        setTimeout(claimObsTtsReader, 200);
+      });
+  }
+  function ttsIsReader() {
+    return VIEW === "control" || obsTtsReader();
+  }
+
+  // 읽는 말풍선 알리기: 같은 확장 페이지(OBS 대화 창)에 BroadcastChannel 로. 탭(TAB_ID)이 같은 창만 받는다.
+  const ttsChannel = typeof BroadcastChannel === "function" ? new BroadcastChannel("cheese-chat-tts") : null;
+  function ttsAnnounce(key) {
+    if (tts.current === key) return;
+    tts.current = key;
+    try {
+      ttsChannel?.postMessage({ type: "speaking", tab: TAB_ID, key });
+    } catch {}
+    markSpeaking(key);
+    // 대화 OBS 창이 읽을 때: 조작 줄 멈추기·다음으로를 읽는 동안만 누를 수 있게
+    if (VIEW === "obs" && state.ttsReading !== Boolean(key)) {
+      state.ttsReading = Boolean(key);
+      renderObsControls();
+    }
+  }
+  // OBS 창: 크게 보는 카드를 리모컨에 알린다(바뀔 때 바로, 그리고 2초마다 — 창이 열려 있다는 신호도 겸한다).
+  function obsFocusKey(kind) {
+    if (kind === "raffle") {
+      const winner = !obsViewingHistory() && state.obsFocus >= 0 ? state.raffle?.winners?.[state.obsFocus] : null;
+      return winner ? ttsRafflePerson(state.raffle, winner) : "";
+    }
+    if (kind === "poll") {
+      const snap = state.snapshot;
+      return snap && state.pollFocus && (snap.spotlight || []).some((person) => person.vid === state.pollFocus) ? ttsPollPerson(snap, state.pollFocus) : "";
+    }
+    return "";
+  }
+  let obsFocusSent = "";
+  function obsSendFocus(force = false) {
+    if (!ttsChannel || VIEW !== "obs") return;
+    const kind = obsShownKind();
+    if (kind !== "raffle" && kind !== "poll") return;
+    const key = obsFocusKey(kind);
+    if (!force && `${kind}|${key}` === obsFocusSent) return;
+    obsFocusSent = `${kind}|${key}`;
+    try {
+      ttsChannel.postMessage({ type: "focus", tab: TAB_ID, kind, key });
+    } catch {}
+  }
+  if (ttsChannel && VIEW === "obs") {
+    setInterval(() => obsSendFocus(true), 2000);
+    ttsChannel.onmessage = (event) => {
+      const data = event.data;
+      if (String(data?.tab) !== String(TAB_ID)) return;
+      if (data.type !== "speaking") return;
+      tts.current = typeof data.key === "string" ? data.key : "";
+      markSpeaking(tts.current);
+      // 조작 줄 멈추기·다음으로는 읽는 동안만 누를 수 있다.
+      if (state.ttsReading !== Boolean(tts.current)) {
+        state.ttsReading = Boolean(tts.current);
+        renderObsControls();
+      }
+    };
+  }
+  // 리모컨: OBS 조작 줄의 멈추기(기다리는 채팅까지 비움)·다음으로(읽던 것만 넘김).
+  // 리모컨: '읽는 창' 잠금을 빼앗아 쥔다(대화 OBS 창은 읽기를 멈추고 기다린다). 창이 닫히면 브라우저가 풀어 준다.
+  if (VIEW === "control" && TAB_ID) {
+    navigator.locks?.request(TTS_READER_LOCK, { steal: true }, () => new Promise(() => {})).catch(() => {});
+  }
+  if (ttsChannel && VIEW === "control") {
+    ttsChannel.onmessage = (event) => {
+      const data = event.data;
+      if (String(data?.tab) !== String(TAB_ID)) return;
+      // OBS 창이 크게 본 카드(투표·추첨 종류마다)
+      if (data.type === "focus" && (data.kind === "raffle" || data.kind === "poll")) {
+        tts.focus[data.kind] = { key: String(data.key || ""), at: Date.now() };
+        return;
+      }
+      if (data.type !== "control") return;
+      if (data.action === "stop") ttsStop();
+      else if (data.action === "skip") ttsSkip();
+      else if (data.action === "replay") ttsReplay(String(data.key || ""));
+    };
+  }
+  // 읽는 말풍선에 빛 번짐 깜빡임(is-speaking). 다시 그린 뒤에도 tts.current 로 다시 단다.
+  function markSpeaking(key = tts.current) {
+    for (const node of document.querySelectorAll("[data-tts-key].is-speaking")) {
+      if (node.dataset.ttsKey !== key) node.classList.remove("is-speaking");
+    }
+    if (!key) return;
+    for (const node of document.querySelectorAll(`[data-tts-key="${CSS.escape(key)}"]`)) node.classList.add("is-speaking");
+  }
+
+  // 욕설 '삐'·괄호 속 말 표시가 있으면 그 자리에서 끊어 '앞 글자 → 삐 → 속마음 → 뒤 글자' 차례로 낸다(컴퓨터·AI 목소리 같게).
+  // 멈추기·다음으로는 tts.run 이 바뀌어 남은 차례가 이어지지 않는다(삐 소리도 끊는다).
+  function ttsSpeak(item, onDone) {
+    const parts = ttsSegments(item.text);
+    let index = 0;
+    const step = () => {
+      if (index >= parts.length) return void onDone();
+      const part = parts[index];
+      index += 1;
+      if (part.beep) ttsBeep(step);
+      else ttsSpeakOne({ ...item, text: part.text, inner: part.inner }, step);
+    };
+    step();
+  }
+
+  // '삐': 1kHz 사인파(읽어 주기 음량의 15%, 빠르기에 맞춰 0.2~0.5초). 앞뒤를 짧게 줄여 '딱' 소리가 나지 않게.
+  // ⚠ 30%일 때 읽는 목소리보다 조금 크게 들렸다(1kHz 순음은 같은 크기여도 귀에 더 크게 들린다).
+  function ttsBeep(onDone) {
+    const run = (tts.run += 1);
+    const done = () => {
+      if (run !== tts.run) return;
+      tts.run += 1;
+      tts.beep = null;
+      onDone();
+    };
+    try {
+      tts.beepCtx ||= new AudioContext();
+      const ctx = tts.beepCtx;
+      if (ctx.state === "suspended") void ctx.resume();
+      const seconds = Math.min(0.5, Math.max(0.2, 0.4 / state.tts.rate));
+      const peak = 0.15 * state.tts.volume;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const at = ctx.currentTime + 0.02;
+      osc.type = "sine";
+      osc.frequency.value = 1000;
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(peak, at + 0.015);
+      gain.gain.setValueAtTime(peak, at + seconds - 0.02);
+      gain.gain.linearRampToValueAtTime(0, at + seconds);
+      osc.connect(gain).connect(ctx.destination);
+      osc.onended = done;
+      osc.start(at);
+      osc.stop(at + seconds);
+      tts.beep = osc;
+      setTimeout(done, seconds * 1000 + 600);
+    } catch {
+      done();
+    }
+  }
+  function ttsBeepStop() {
+    try {
+      tts.beep?.stop();
+    } catch {}
+    tts.beep = null;
+  }
+
+  function ttsSpeakOne(item, onDone) {
+    const voice = item.voice || ttsBaseVoice();
+    if (voice?.builtin) {
+      // AI 목소리를 지운 뒤 남은 차례는 컴퓨터 목소리로 읽는다.
+      if (!builtinOn()) return ttsSpeakOne({ ...item, voice: ttsSystemBase() }, onDone);
+      const run = (tts.run += 1);
+      const done = () => {
+        if (run !== tts.run) return;
+        tts.run += 1;
+        onDone();
+      };
+      BUILTIN.speak(item.text, voice.builtin, { rate: state.tts.rate, volume: state.tts.volume, inner: item.inner === true }).then(done, (error) => {
+        tts.error = String(error?.message || error);
+        done();
+      });
+      // 소리 만들기가 멈춰도 다음으로(CPU 로 만들면 문장당 몇 초 걸린다).
+      ttsArmFallback(done, 60000);
+      return;
+    }
+    if (!globalThis.speechSynthesis || !voice) return void onDone();
+    const synth = globalThis.speechSynthesis;
+    const plain = ttsPlainText(item.text);
+    if (!plain) return void onDone();
+    const utter = new SpeechSynthesisUtterance(plain);
+    utter.lang = voice?.lang || "ko-KR";
+    if (voice) utter.voice = voice;
+    // 괄호 속 말(속마음): 컴퓨터 목소리는 소리를 따로 다룰 수 없어 작고(60%) 낮고 조금 느리게만 읽는다.
+    const inner = item.inner === true;
+    utter.pitch = (item.pitch || 1) * (inner ? 0.85 : 1);
+    utter.rate = state.tts.rate * (inner ? 0.92 : 1);
+    utter.volume = state.tts.volume * (inner ? 0.6 : 1);
+    const run = (tts.run += 1);
+    const done = () => {
+      if (run !== tts.run) return;
+      tts.run += 1;
+      onDone();
+    };
+    utter.onend = done;
+    utter.onerror = done;
+    synth.speak(utter);
+    // 일부 음성은 끝 이벤트를 보내지 않는다 → 글자 수로 넉넉히 잡은 시간 뒤 다음으로.
+    ttsArmFallback(done, 4000 + item.text.length * 400 / state.tts.rate);
+  }
+
+  // 끝 알림이 오지 않을 때 다음으로 넘기는 대비 시계. 일시 정지 동안은 멈춰 두었다가 남은 시간만큼 다시 건다
+  // (⚠ 멈춘 동안 시계가 돌면 멈춘 문장을 건너뛴다).
+  function ttsArmFallback(done, ms) {
+    clearTimeout(tts.fallback?.timer);
+    tts.fallback = { done, left: ms, start: Date.now(), timer: tts.paused ? 0 : setTimeout(done, ms) };
+  }
+  // 일시 정지·이어 읽기(직접 읽기 '읽는 중' 단추). 읽던 소리만 멈추고 대기열은 그대로 둔다.
+  function ttsPause() {
+    if (!tts.speaking || tts.paused) return;
+    tts.paused = true;
+    globalThis.speechSynthesis?.pause?.();
+    BUILTIN?.pause?.();
+    void tts.beepCtx?.suspend?.();
+    const f = tts.fallback;
+    if (f?.timer) {
+      clearTimeout(f.timer);
+      f.timer = 0;
+      f.left = Math.max(0, f.left - (Date.now() - f.start));
+    }
+    renderTtsState();
+    speakSync();
+  }
+  function ttsResume() {
+    if (!tts.paused) return;
+    tts.paused = false;
+    globalThis.speechSynthesis?.resume?.();
+    BUILTIN?.resume?.();
+    void tts.beepCtx?.resume?.();
+    const f = tts.fallback;
+    if (f && !f.timer) {
+      f.start = Date.now();
+      f.timer = setTimeout(f.done, f.left);
+    }
+    renderTtsState();
+    speakSync();
+  }
+  // 멈추기·끊기 전에 일시 정지를 푼다(멈춘 채로 끊으면 다음 소리도 멈춘 채로 남는다).
+  function ttsUnpauseQuiet() {
+    if (!tts.paused) return;
+    tts.paused = false;
+    globalThis.speechSynthesis?.resume?.();
+    BUILTIN?.resume?.();
+    void tts.beepCtx?.resume?.();
+  }
+
+  function ttsNext() {
+    // 한국어 목소리가 없으면 읽지 않는다(정하지 않고 읽으면 브라우저가 온라인 목소리를 고를 수 있다).
+    if (!ttsHasVoice()) tts.queue = [];
+    if (tts.speaking || !tts.queue.length) {
+      if (!tts.speaking) {
+        ttsAnnounce("");
+        tts.item = null;
+      }
+      renderTtsState();
+      speakSync();
+      return;
+    }
+    const item = tts.queue.shift();
+    tts.item = item;
+    tts.speaking = true;
+    tts.preview = item.preview === true;
+    ttsAnnounce(item.key || "");
+    ttsSpeak(item, () => {
+      tts.speaking = false;
+      tts.preview = false;
+      tts.item = null;
+      ttsNext();
+    });
+    renderTtsState();
+    speakSync();
+  }
+
+  function ttsStop() {
+    ttsUnpauseQuiet();
+    tts.queue = [];
+    tts.speaking = false;
+    tts.preview = false;
+    tts.item = null;
+    tts.run += 1;
+    globalThis.speechSynthesis?.cancel();
+    BUILTIN?.stop();
+    ttsBeepStop();
+    ttsAnnounce("");
+    renderTtsState();
+    speakSync();
+  }
+
+  // 다음으로: 읽던 채팅만 끊고 기다리는 다음 채팅을 읽는다(끊긴 소리의 끝 알림은 run 이 바뀌어 무시된다).
+  function ttsSkip() {
+    if (!tts.speaking) return;
+    ttsUnpauseQuiet();
+    tts.run += 1;
+    tts.speaking = false;
+    tts.preview = false;
+    tts.item = null;
+    globalThis.speechSynthesis?.cancel();
+    BUILTIN?.stop();
+    ttsBeepStop();
+    ttsNext();
+  }
+
+  // 들어 보기: 읽던 것을 멈추고 바로 읽는다.
+  function ttsPreview(slot, text = "읽어 주기를 들어 봅니다.") {
+    if (!ttsHasVoice()) return;
+    ttsStop();
+    tts.queue.push({ text, voice: slot?.voice || ttsBaseVoice(), pitch: slot?.pitch || 1, key: "", preview: true });
+    ttsNext();
+  }
+
+  // ── 직접 읽기(스트리머가 적은 글) ───────────────────────────────────────────
+  // 목소리를 내기 힘들 때·방송 연출에 쓴다. 읽어 주기와 같은 다듬기(발음·약어·욕설 '삐')를 거쳐 이 창에서 읽는다.
+  // 글을 문장마다 나눠(입력칸 안 위치를 기억) 차례로 읽고, 읽는 문장을 입력칸 뒤 강조 층(csBackdrop)에 칠한다.
+  // 읽는 동안 입력칸은 읽기 전용이 되고, 문장을 누르면 그 문장부터 다시 읽는다(이전·다음 단추도 같은 일).
+  // 대기열의 직접 읽기 항목은 item.speak = { run, index } 로 표시한다(채팅 대기열 자르기에서 버리지 않는다).
+  const SPEAK_KEY = "cheeseChatSpeak";
+  const SPEAK_PHRASES_KEY = "cheeseChatSpeakPhrases";
+  const SPEAK_TEXT_MAX = 1000;
+  const SPEAK_PHRASE_MAX = 300;
+  const SPEAK_PHRASES_LIMIT = 50;
+  const SPEAK_CHUNK = 110; // 한 문장이 이보다 길면 띄어쓰기에서 나눈다(ttsCleanText 는 TTS_TEXT_MAX 자까지만 둔다)
+  const SPEAK_EDITOR_MAX = 0.6; // 입력칸은 창 높이의 60% 까지(목소리 칸까지 한 화면에 들어오는 만큼) 글에 맞춰 커진다
+  const speakRun = { id: 0, text: "", segments: [], inEditor: false };
+  function readSpeak(value) {
+    const src = value && typeof value === "object" ? value : {};
+    return { order: src.order === "queue" ? "queue" : "now", voice: typeof src.voice === "string" ? src.voice.slice(0, 200) : "" };
+  }
+  function readSpeakPhrases(value) {
+    const out = [];
+    for (const item of Array.isArray(value) ? value : []) {
+      const text = String(item ?? "").trim().slice(0, SPEAK_PHRASE_MAX);
+      if (text && !out.includes(text)) out.push(text);
+      if (out.length >= SPEAK_PHRASES_LIMIT) break;
+    }
+    return out;
+  }
+  function saveSpeak() {
+    void chrome.storage.local.set({ [SPEAK_KEY]: { order: state.speak.order, voice: state.speak.voice } });
+  }
+  function saveSpeakPhrases() {
+    void chrome.storage.local.set({ [SPEAK_PHRASES_KEY]: state.speak.phrases });
+  }
+  // 글 → 문장 구간 [{ start, end }](글 안 위치). 줄 바꿈과 문장 끝(. ! ? … 。 ！ ？ 뒤 띄어쓰기)에서 나누고,
+  // SPEAK_CHUNK 자보다 긴 문장은 띄어쓰기에서(없으면 그 자리에서) 나눈다. 앞뒤 빈칸은 빼고 위치를 잡는다.
+  function speakSegments(text) {
+    const source = String(text || "").slice(0, SPEAK_TEXT_MAX);
+    const out = [];
+    const push = (start, end) => {
+      while (start < end && /\s/.test(source[start])) start += 1;
+      while (end > start && /\s/.test(source[end - 1])) end -= 1;
+      while (end - start > SPEAK_CHUNK) {
+        const space = source.lastIndexOf(" ", start + SPEAK_CHUNK);
+        const cut = space > start + SPEAK_CHUNK / 2 ? space : start + SPEAK_CHUNK;
+        out.push({ start, end: cut });
+        start = cut;
+        while (start < end && /\s/.test(source[start])) start += 1;
+      }
+      if (end > start) out.push({ start, end });
+    };
+    const boundary = /\n+|(?<=[.!?…。！？])[ \t]+/gu;
+    let from = 0;
+    for (let match = boundary.exec(source); match; match = boundary.exec(source)) {
+      push(from, match.index);
+      from = match.index + match[0].length;
+    }
+    push(from, source.length);
+    return out;
+  }
+  // 예전 조각 나누기(저장한 문장 등 입력칸 밖 글): 문장 구간의 글만.
+  function speakChunks(text) {
+    const source = String(text || "").slice(0, SPEAK_TEXT_MAX);
+    return speakSegments(source).map((seg) => source.slice(seg.start, seg.end));
+  }
+  // 직접 읽기 목소리: 고른 것이 없거나 이제 없으면 읽어 주기 목소리.
+  function speakVoice() {
+    const id = state.speak.voice;
+    if (id.startsWith("st:") && builtinOn()) return BUILTIN_VOICES.get(id.slice(3)) || ttsBaseVoice();
+    return (id && ttsVoices().find((voice) => voice.voiceURI === id)) || ttsBaseVoice();
+  }
+  // 지금 읽는(또는 읽을 차례인) 직접 읽기 문장 번호. 없으면 -1.
+  function speakCurrentIndex() {
+    if (tts.item?.speak?.run === speakRun.id) return tts.item.speak.index;
+    const next = tts.queue.find((item) => item.speak?.run === speakRun.id);
+    return next ? next.speak.index : -1;
+  }
+  const speakActive = () => speakRun.id > 0 && speakCurrentIndex() >= 0;
+  // 읽던 것만 끊는다(대기열은 그대로).
+  function ttsCutCurrent() {
+    if (!tts.speaking) return;
+    ttsUnpauseQuiet();
+    tts.run += 1;
+    tts.speaking = false;
+    tts.preview = false;
+    tts.item = null;
+    globalThis.speechSynthesis?.cancel();
+    BUILTIN?.stop();
+    ttsBeepStop();
+  }
+  // 이 글(run)의 index 번째 문장부터 읽는다. jump: 읽던 것을 끊고 바로(문장 누르기·이전·다음).
+  function speakFrom(index, { jump = false } = {}) {
+    tts.queue = tts.queue.filter((item) => item.speak?.run !== speakRun.id);
+    const voice = speakVoice();
+    const source = speakRun.text;
+    const items = speakRun.segments.slice(index).map((seg, k) => ({
+      text: ttsCleanText(source.slice(seg.start, seg.end), ttsBeepRules()),
+      voice,
+      pitch: 1,
+      key: "",
+      self: true,
+      speak: { run: speakRun.id, index: index + k },
+    })).filter((item) => item.text);
+    if (!items.length) {
+      speakStatus("읽을 글자가 없습니다.");
+      if (tts.item?.speak?.run === speakRun.id) ttsCutCurrent();
+      ttsNext();
+      return false;
+    }
+    if (jump || state.speak.order === "now") {
+      // 읽던 것만 끊고(기다리던 채팅은 남겨 이어 읽는다) 맨 앞에 넣는다.
+      ttsCutCurrent();
+      tts.queue.unshift(...items);
+    } else {
+      tts.queue.push(...items);
+    }
+    ttsNext();
+    return true;
+  }
+  // 새 글 읽기. inEditor: 입력칸의 글이면 읽는 문장을 입력칸 안에서 강조한다.
+  function speakText(raw, { inEditor = false } = {}) {
+    if (!ttsHasVoice()) {
+      speakStatus("읽을 목소리가 없습니다. 아래 AI 목소리를 받아 주세요.");
+      return false;
+    }
+    const text = String(raw || "").slice(0, SPEAK_TEXT_MAX);
+    tts.queue = tts.queue.filter((item) => !item.speak);
+    if (tts.item?.speak) ttsCutCurrent();
+    speakRun.id += 1;
+    speakRun.text = text;
+    speakRun.segments = speakSegments(text);
+    speakRun.inEditor = inEditor;
+    speakStatus("");
+    return speakFrom(0);
+  }
+  let speakStatusTimer = 0;
+  function speakStatus(text) {
+    const node = $("csStatus");
+    if (!node) return;
+    setText(node, text);
+    clearTimeout(speakStatusTimer);
+    if (text) speakStatusTimer = setTimeout(() => setText(node, ""), 4000);
+  }
+  // 입력칸 높이: 글에 맞춰 커지되, 맨 위에서 볼 때 '목소리' 칸까지 한 화면에 들어오는 만큼(창 높이의
+  // SPEAK_EDITOR_MAX 를 넘지 않음)까지만. 넘으면 입력칸 안에서 스크롤한다.
+  // ⚠ 높이를 'auto' 로 잠깐 접으면 문서가 짧아져 스크롤이 맨 위로 튄다(화면을 내려 두면 몇 초 뒤 다시 그릴 때
+  //   위로 올라갔다) → 글·폭·창 높이가 바뀔 때만 다시 재고, 잰 뒤 스크롤 위치를 되돌린다.
+  let speakFitSig = "";
+  function fitSpeakEditor() {
+    const text = $("csText");
+    if (!text || text.offsetParent === null) return;
+    const sig = `${text.clientWidth}|${window.innerHeight}|${text.value}`;
+    if (sig === speakFitSig) {
+      $("csBackdrop").scrollTop = text.scrollTop;
+      return;
+    }
+    speakFitSig = sig;
+    const scrollX = window.scrollX;
+    const scrollY = window.scrollY;
+    // 두 열이면 설정 칸 전체(음량까지), 한 열이면 '목소리' 칸까지 한 화면에 들어오게.
+    const left = $("csSettingsLeft");
+    const right = $("csTts");
+    const twoCol = left && right && right.offsetLeft > left.offsetLeft && Math.abs(right.offsetTop - left.offsetTop) < 2;
+    const voiceField = twoCol ? left.parentElement : $("csVoice").closest(".cp-field");
+    const below = voiceField ? Math.max(0, voiceField.getBoundingClientRect().bottom - text.getBoundingClientRect().bottom) : 0;
+    const top = text.getBoundingClientRect().top + scrollY;
+    const max = Math.round(Math.max(84, Math.min(window.innerHeight * SPEAK_EDITOR_MAX, window.innerHeight - top - below - 20)));
+    text.style.height = "auto";
+    const height = Math.min(text.scrollHeight, max);
+    text.style.height = `${height}px`;
+    text.style.overflowY = text.scrollHeight > max ? "auto" : "hidden";
+    if (window.scrollY !== scrollY) window.scrollTo(scrollX, scrollY);
+    // 스크롤 막대가 생기면 글 폭이 줄어 줄바꿈이 달라진다 → 강조 층도 같은 폭으로.
+    const backdrop = $("csBackdrop");
+    backdrop.style.right = `${Math.max(0, text.offsetWidth - text.clientWidth)}px`;
+    backdrop.scrollTop = text.scrollTop;
+  }
+  // 강조 층: 입력칸과 같은 글·같은 줄바꿈으로 그리고(글자는 투명) 읽는 문장 칸에만 바탕색을 칠한다.
+  function renderSpeakBackdrop() {
+    const backdrop = $("csBackdrop");
+    const text = $("csText");
+    if (!backdrop || !text) return;
+    const index = speakRun.inEditor && text.value === speakRun.text ? speakCurrentIndex() : -1;
+    const sig = `${speakRun.id}|${index}|${text.value.length}`;
+    if (backdrop.dataset.sig !== sig) {
+      backdrop.dataset.sig = sig;
+      const value = text.value;
+      if (index < 0) backdrop.replaceChildren(document.createTextNode(`${value}\n`));
+      else {
+        const nodes = [];
+        let at = 0;
+        speakRun.segments.forEach((seg, i) => {
+          if (seg.start > at) nodes.push(document.createTextNode(value.slice(at, seg.start)));
+          const mark = el("mark", i === index ? "cs-seg is-now" : "cs-seg", value.slice(seg.start, seg.end));
+          nodes.push(mark);
+          at = seg.end;
+        });
+        nodes.push(document.createTextNode(`${value.slice(at)}\n`));
+        backdrop.replaceChildren(...nodes);
+      }
+    }
+    backdrop.scrollTop = text.scrollTop;
+  }
+  // 읽는 문장·진행에 맞춰 단추·강조를 고친다(대기열이 바뀔 때마다 ttsNext·ttsStop 에서 부른다).
+  function speakSync() {
+    const box = $("csSpeak");
+    if (!box || box.hidden) return;
+    const text = $("csText");
+    const index = speakCurrentIndex();
+    const active = index >= 0;
+    const total = speakRun.segments.length;
+    // 읽는 동안 입력칸은 읽기 전용(문장을 누르면 그 문장부터 읽기).
+    const editorRun = active && speakRun.inEditor && text.value === speakRun.text;
+    text.readOnly = editorRun;
+    $("csEditor").classList.toggle("is-reading", editorRun);
+    // 읽기 단추: 읽기(▶) → 읽는 중이면 누르면 일시 정지(⏸) → 멈춘 동안 누르면 이어 읽기(▶).
+    const read = $("csRead");
+    const paused = active && tts.paused;
+    read.disabled = !active && !text.value.trim();
+    read.classList.toggle("is-reading", active);
+    read.classList.toggle("is-paused", paused);
+    read.setAttribute("aria-label", !active ? "읽기" : paused ? "이어 읽기" : "일시 정지");
+    // 글자는 '읽는 중 ' + '2/5' 두 조각: 줄이 좁으면 앞 조각을 빼고 숫자만 둔다(fitSpeakActions).
+    setText(read.querySelector(".cs-read-word"), !active ? "읽기" : `${paused ? "일시 정지" : "읽는 중"} `);
+    setText(read.querySelector(".cs-read-num"), active ? `${index + 1}/${total}` : "");
+    read.querySelector(".cs-read-fill").style.width = active ? `${Math.round(((index + 1) / Math.max(1, total)) * 100)}%` : "0%";
+    $("csPrev").disabled = !active || index <= 0;
+    $("csNext").disabled = !active || index >= total - 1;
+    $("csStop").disabled = !tts.speaking && !tts.queue.length;
+    $("csClear").disabled = editorRun || !text.value;
+    renderSpeakBackdrop();
+    fitSpeakActions();
+  }
+  // 단추 줄은 늘 한 줄(줄바꿈 없음). 읽기 단추가 남는 자리를 채우고, 그 안에 글자가 다 들어가지 않으면
+  // ① 멈추기 글자를 빼고 stop 아이콘만 ② 그래도 모자라면 읽기 단추의 '읽는 중' 글자를 빼고 숫자(2/5)만 둔다.
+  // 창이 좁을 때나 읽기 단추 글자가 '일시 정지 12/30'처럼 길어질 때. 늘 다 붙여 본 뒤 넘치면 하나씩 뺀다.
+  function fitSpeakActions() {
+    const stop = $("csStop");
+    const read = $("csRead");
+    if (!stop || !read || !read.offsetParent) return;
+    const over = () => read.scrollWidth > read.clientWidth + 1;
+    stop.classList.remove("is-icon");
+    read.classList.remove("is-compact");
+    if (over()) stop.classList.add("is-icon");
+    if (over()) read.classList.add("is-compact");
+    if (stop.classList.contains("is-icon")) stop.dataset.help = "멈추기";
+    else delete stop.dataset.help;
+  }
+  // 읽어 주기의 AI 목소리·욕설·빠르기·음량 칸: 직접 읽기 탭에서는 직접 읽기 상자 안으로, 다른 탭에서는 제자리로.
+  const speakTtsFields = [];
+  // 욕설 입력칸 안내 글: 직접 읽기의 오른쪽 열은 좁아 원래 글이 잘린다 → 짧게(추가 단추가 바로 옆에 있다).
+  const SPEAK_BEEP_PLACEHOLDER = "'삐'로 바꿀 말 (예: 바보)";
+  let beepPlaceholderHome = null;
+  function placeSpeakTtsFields(intoSpeak) {
+    const host = $("csTts");
+    const voiceHost = $("csTtsVoice");
+    if (!host || !voiceHost) return;
+    const beepInput = $("cpTtsBeepInput");
+    if (beepInput) {
+      if (beepPlaceholderHome === null) beepPlaceholderHome = beepInput.placeholder;
+      beepInput.placeholder = intoSpeak ? SPEAK_BEEP_PLACEHOLDER : beepPlaceholderHome;
+    }
+    if (!speakTtsFields.length) {
+      for (const selector of [".cp-tts-builtin", ".cp-tts-beep", ".cp-tts-rate-field", ".cp-tts-volume-field"]) {
+        const node = document.querySelector(`.cp-tts-settings ${selector}`);
+        if (!node) continue;
+        const home = document.createComment(`읽어 주기 ${selector} 자리`);
+        node.before(home);
+        speakTtsFields.push({ node, home });
+      }
+    }
+    for (const { node, home } of speakTtsFields) {
+      if (intoSpeak) {
+        // AI 목소리는 왼쪽 열(목소리 아래), 욕설·빠르기·음량은 오른쪽 열
+        const target = node.classList.contains("cp-tts-builtin") ? voiceHost : host;
+        if (node.parentElement !== target) target.append(node);
+      } else if (node.previousSibling !== home) home.after(node);
+    }
+  }
+  function renderSpeak() {
+    const box = $("csSpeak");
+    if (!box) return;
+    for (const button of box.querySelectorAll("[data-speak-order]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.speakOrder === state.speak.order));
+    }
+    const select = $("csVoice");
+    const base = ttsBaseVoice();
+    fillTtsVoiceSelect(select, { value: "", label: `기본${base ? ` (${ttsVoiceLabel(base)})` : ""}`, note: "" });
+    const voice = state.speak.voice;
+    const known = !voice || [...select.querySelectorAll(".cp-select-item")].some((item) => item.dataset.value === voice);
+    select.dataset.value = known ? voice : "";
+    syncSelect(select);
+    setText($("csVoiceTest").querySelector("span"), tts.preview ? "멈추기" : "들어 보기");
+    const text = $("csText").value;
+    setText($("csCount"), `${text.length}/${SPEAK_TEXT_MAX}`);
+    $("csSave").disabled = !text.trim() || state.speak.phrases.includes(text.trim().slice(0, SPEAK_PHRASE_MAX)) ||
+      state.speak.phrases.length >= SPEAK_PHRASES_LIMIT;
+    const list = $("csPhrases");
+    const sig = JSON.stringify(state.speak.phrases);
+    if (list.dataset.sig !== sig) {
+      list.dataset.sig = sig;
+      list.replaceChildren(...state.speak.phrases.map((phrase, index) => {
+        const row = el("li", "cs-phrase");
+        const read = el("button", "cs-phrase-read", phrase);
+        read.type = "button";
+        read.dataset.speakPhrase = String(index);
+        read.dataset.help = "눌러서 이 문장 읽기";
+        const remove = el("button", "cs-phrase-remove");
+        remove.type = "button";
+        remove.dataset.speakRemove = String(index);
+        remove.setAttribute("aria-label", "이 문장 지우기");
+        remove.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+        row.append(read, remove);
+        return row;
+      }));
+    }
+    $("csPhrasesEmpty").hidden = state.speak.phrases.length > 0;
+    setText($("csPhraseCount"), state.speak.phrases.length ? `${state.speak.phrases.length}/${SPEAK_PHRASES_LIMIT}` : "");
+    fitSpeakEditor();
+    speakSync();
+  }
+  // 입력칸 글자 위치 → 문장 번호(문장 사이 빈칸이면 다음 문장).
+  function speakSegmentAt(pos) {
+    const segments = speakRun.segments;
+    const found = segments.findIndex((seg) => pos <= seg.end);
+    return found >= 0 ? found : segments.length - 1;
+  }
+  function wireSpeak() {
+    const box = $("csSpeak");
+    if (!box) return;
+    const text = $("csText");
+    const read = () => {
+      if (speakActive()) {
+        if (tts.paused) ttsResume();
+        else ttsPause();
+        return;
+      }
+      if (text.value.trim()) speakText(text.value, { inEditor: true });
+      renderSpeak();
+    };
+    const step = (delta) => {
+      const index = speakCurrentIndex();
+      if (index < 0) return;
+      const next = Math.max(0, Math.min(speakRun.segments.length - 1, index + delta));
+      if (next !== index) speakFrom(next, { jump: true });
+    };
+    const onClick = (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) return;
+      if (target.closest("#csRead")) read();
+      else if (target.closest("#csPrev")) step(-1);
+      else if (target.closest("#csNext")) step(1);
+      else if (target.closest("#csStop")) {
+        ttsStop();
+        renderSpeak();
+      } else if (target.closest("#csClear")) {
+        text.value = "";
+        renderSpeak();
+        text.focus();
+      } else if (target.closest("#csVoiceTest")) {
+        if (tts.preview) ttsStop();
+        else ttsPreview({ voice: speakVoice(), pitch: 1 }, "직접 읽기 목소리를 들어 봅니다.");
+        renderSpeak();
+      } else if (target.closest("#csSave")) {
+        const phrase = text.value.trim().slice(0, SPEAK_PHRASE_MAX);
+        if (!phrase || state.speak.phrases.includes(phrase) || state.speak.phrases.length >= SPEAK_PHRASES_LIMIT) return;
+        state.speak.phrases = [...state.speak.phrases, phrase];
+        saveSpeakPhrases();
+        renderSpeak();
+      } else if (target.closest("[data-speak-phrase]")) {
+        const phrase = state.speak.phrases[Number(target.closest("[data-speak-phrase]").dataset.speakPhrase)];
+        if (phrase) speakText(phrase);
+        renderSpeak();
+      } else if (target.closest("[data-speak-remove]")) {
+        const index = Number(target.closest("[data-speak-remove]").dataset.speakRemove);
+        state.speak.phrases = state.speak.phrases.filter((_, i) => i !== index);
+        saveSpeakPhrases();
+        renderSpeak();
+      } else if (target.closest("[data-speak-order]")) {
+        state.speak.order = target.closest("[data-speak-order]").dataset.speakOrder === "queue" ? "queue" : "now";
+        saveSpeak();
+        renderSpeak();
+      }
+    };
+    box.addEventListener("click", onClick);
+    $("csPhrasesSection").addEventListener("click", onClick);
+    text.addEventListener("input", () => renderSpeak());
+    text.addEventListener("scroll", () => {
+      $("csBackdrop").scrollTop = text.scrollTop;
+    });
+    // 읽는 동안(읽기 전용) 입력칸의 문장을 누르면 그 문장부터 읽는다.
+    text.addEventListener("click", () => {
+      if (!text.readOnly || !speakActive()) return;
+      speakFrom(speakSegmentAt(text.selectionStart), { jump: true });
+    });
+    text.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+      event.preventDefault();
+      if (!text.readOnly) read();
+    });
+    window.addEventListener("resize", () => {
+      if (state.tab !== "speak") return;
+      fitSpeakEditor();
+      fitSpeakActions();
+    });
+    $("csVoice").addEventListener("cp-select-change", (event) => {
+      state.speak.voice = event.currentTarget.dataset.value || "";
+      saveSpeak();
+      renderSpeak();
+    });
+  }
+
+  // 들어 보기 단추: 들어 보는 동안 멈추기(정지 아이콘)로 바뀌고, 목소리 펼침 메뉴는 잠근다(멈춘 뒤에 바꾼다).
+  // 들어 보기 단추: 대화 탭에서 '나눠 주기'면 누를 때 나눠 줄 목소리 칩을 펼치고(칩을 눌러 들어 본다), 아니면 바로 들어 본다.
+  function ttsSlotMode() {
+    return ttsTabSource() === "talk" && state.tts.multi && ttsHasVoice() && ttsVoicePool().length > 1;
+  }
+  function renderTtsPreview() {
+    const button = $("cpTtsTest");
+    if (!button) return;
+    const on = tts.preview === true;
+    const slots = ttsSlotMode();
+    button.setAttribute("aria-pressed", String(on));
+    button.classList.toggle("is-playing", on);
+    button.classList.toggle("is-slots", slots && !on);
+    if (slots) button.setAttribute("aria-expanded", String(tts.slotsOpen === true));
+    else button.removeAttribute("aria-expanded");
+    setText(button.querySelector("span"), on ? "멈추기" : "들어 보기");
+    button.dataset.help = on ? "들어 보기를 멈춥니다. 멈춘 뒤에 목소리를 바꿀 수 있습니다" : slots ? "나눠 줄 목소리를 펼쳐 골라 들어 봅니다" : "고른 목소리로 들어 봅니다";
+    const select = $("cpTtsVoice");
+    select.classList.toggle("is-locked", on);
+    const open = select.querySelector(".cp-select-button");
+    open.disabled = on;
+    if (on) {
+      select.querySelector(".cp-select-list").hidden = true;
+      open.setAttribute("aria-expanded", "false");
+    }
+  }
+
+  function ttsTabSource() {
+    return state.tab === "raffle" || state.tab === "talk" ? state.tab : "poll";
+  }
+
+  function renderTtsState() {
+    const node = $("cpTtsState");
+    if (!node) return;
+    let text = "";
+    if (!ttsHasVoice()) text = globalThis.speechSynthesis ? "이 컴퓨터에 한국어 목소리가 없습니다 — AI 목소리를 받으면 읽습니다" : "읽을 목소리가 없습니다 — AI 목소리를 받으면 읽습니다";
+    else if (tts.speaking && ttsBaseVoice()?.builtin && BUILTIN.state.loading) text = "AI 목소리를 불러오는 중";
+    else if (tts.speaking) text = tts.queue.length ? `읽는 중(기다리는 채팅 ${tts.queue.length}개)` : "읽는 중";
+    else if (!Object.values(state.tts.sources).some(Boolean)) text = "꺼짐";
+    else if (navigator.userActivation && !navigator.userActivation.hasBeenActive) text = "창을 한 번 눌러야 소리가 나요";
+    else text = "새 채팅을 기다리는 중";
+    setText(node, text);
+    renderTtsPreview();
+    const skip = $("cpTtsSkip");
+    if (skip) skip.disabled = !tts.speaking || tts.preview;
+
+  }
+
+  // 목소리 펼침 메뉴 채우기(읽어 주기·직접 읽기 공용). first: 맨 위 항목(자동 / 읽어 주기와 같게).
+  // AI 목소리(받았으면) → 이 컴퓨터 목소리(즐겨 쓰는 것 먼저) → 그 밖의 목소리. 목록이 같으면 다시 그리지 않는다.
+  function fillTtsVoiceSelect(select, first) {
+    const voices = ttsVoices();
+    const withBuiltin = builtinOn();
+    const sig = `${first.label}|${withBuiltin ? "st|" : ""}${voices.map((voice) => voice.voiceURI).join("|")}`;
+    if (select.dataset.sig === sig) return;
+    select.dataset.sig = sig;
+    const items = [first];
+    if (withBuiltin) {
+      items.push({ divider: "AI 목소리" });
+      // 목록은 여성 1~5, 남성 1~5 순서(나눠 주기만 여성·남성 번갈아).
+      const sorted = [...BUILTIN_VOICES.values()].sort((a, b) => a.builtin.localeCompare(b.builtin));
+      for (const voice of sorted) items.push({ value: voice.voiceURI, label: ttsVoiceLabel(voice), note: "" });
+      if (voices.length) items.push({ divider: "이 컴퓨터 목소리" });
+    }
+    const head = items.length;
+    let others = false;
+    for (const voice of voices) {
+      const preferred = ttsRank(voice) < TTS_VOICE_PREFS.length;
+      if (!preferred && !others && items.length > head) {
+        others = true;
+        items.push({ divider: "그 밖의 목소리" });
+      }
+      items.push({ value: voice.voiceURI, label: voice.name, note: voice.localService ? "" : "온라인" });
+    }
+    select.querySelector(".cp-select-list").replaceChildren(
+      ...items.map((item) => {
+        if (item.divider) {
+          const divider = el("li", "cp-select-divider", item.divider);
+          divider.setAttribute("role", "presentation");
+          return divider;
+        }
+        const node = el("li", "cp-select-item");
+        node.setAttribute("role", "option");
+        node.dataset.value = item.value;
+        node.append(el("span", "", item.label));
+        if (item.note) node.append(el("small", "", item.note));
+        return node;
+      }),
+    );
+  }
+
+  function renderTts() {
+    const t = state.tts;
+    if (!$("cpTtsOn")) return;
+    const source = ttsTabSource();
+    // 익명 투표는 투표자 채팅 카드가 없어 읽을 것이 없다 → 읽어 주기 칸을 숨긴다.
+    // 직접 읽기 탭: 채팅 읽기 스위치는 숨기고(직접 읽기는 늘 읽는다) 목소리·빠르기·음량·'삐' 설정만 쓴다.
+    const speakTab = state.tab === "speak";
+    const section = document.querySelector(".cp-tts-settings");
+    if (section) section.hidden = speakTab || (source === "poll" && state.snapshot?.anonymous === true);
+    const onSwitch = $("cpTtsOn").closest(".cp-tts-switch");
+    if (onSwitch) onSwitch.hidden = speakTab;
+    $("cpTtsOn").checked = t.sources[source] === true;
+    $("cpTtsOn").setAttribute("aria-label", `${TTS_SOURCE_TEXT[source]} 읽어 주기`);
+    setText($("cpTtsFor"), speakTab ? "직접 쓴 글(목소리·빠르기·음량)" : TTS_SOURCE_TEXT[source]);
+    for (const button of document.querySelectorAll("[data-tts-multi]")) button.setAttribute("aria-pressed", String((button.dataset.ttsMulti === "on") === t.multi));
+    for (const button of document.querySelectorAll("[data-tts-beep]")) button.setAttribute("aria-pressed", String((button.dataset.ttsBeep === "on") === t.beep));
+    if ($("cpTtsBeepWords")) $("cpTtsBeepWords").hidden = !t.beep;
+    renderTtsBeepWords();
+    setText($("cpTtsRate"), `${t.rate.toFixed(1)}배`);
+    const rateRange = $("cpTtsRateRange");
+    if (rateRange) {
+      if (document.activeElement !== rateRange) rateRange.value = String(t.rate);
+      rateRange.style.setProperty("--fill", `${((t.rate - 0.5) / 1.5) * 100}%`);
+    }
+    const volume = Math.round(t.volume * 100);
+    if (document.activeElement !== $("cpTtsVolume")) $("cpTtsVolume").value = String(volume);
+    $("cpTtsVolume").style.setProperty("--fill", `${volume}%`);
+    setText($("cpTtsVolumeText"), `${volume}%`);
+    // 목소리: 직접 그린 펼침 메뉴(자동 + 한국어 목소리, 발음이 나은 순서). 즐겨 쓰는 목소리와 나머지 사이에 구분 줄.
+    const select = $("cpTtsVoice");
+    const voices = ttsVoices();
+    const withBuiltin = builtinOn();
+    const auto = withBuiltin ? BUILTIN_VOICES.get("F1") : voices[0];
+    fillTtsVoiceSelect(select, { value: "", label: `자동${auto ? ` (${ttsVoiceLabel(auto)})` : ""}`, note: "" });
+    const known = voices.some((voice) => voice.voiceURI === t.voice) || (withBuiltin && BUILTIN_VOICES.has(t.voice.slice(3)) && t.voice.startsWith("st:"));
+    select.dataset.value = known ? t.voice : "";
+    syncSelect(select);
+    renderTtsBuiltin();
+    // 나눠 줄 목소리(앞에서 10개): 눌러서 들어 본다.
+    // 나눠 줄 목소리 칩은 '들어 보기'를 누르면 펼친다(늘 펼쳐 두지 않는다).
+    const slotsBox = $("cpTtsSlots");
+    slotsBox.hidden = !ttsSlotMode() || !tts.slotsOpen;
+    const pool = ttsVoicePool().slice(0, 10);
+    if (!ttsHasVoice()) pool.length = 0;
+    const slotSig = pool.map((slot) => slot.label).join("|");
+    if (slotsBox.dataset.sig !== slotSig) {
+      slotsBox.dataset.sig = slotSig;
+      slotsBox.replaceChildren(
+        ...pool.map((slot, index) => {
+          const button = el("button", "cp-tts-slot", `${index + 1}. ${slot.label}`);
+          button.type = "button";
+          button.dataset.ttsSlot = String(index);
+          button.dataset.help = "눌러서 이 목소리로 들어 보기";
+          return button;
+        }),
+      );
+    }
+    const on = ["poll", "raffle", "talk"].filter((key) => t.sources[key]).map((key) => ({ poll: "투표", raffle: "추첨", talk: "대화" })[key]);
+    setSummary($("cpTtsSummary"), [on.length ? `${on.join(", ")} 켬` : "모두 꺼짐", ttsVoiceLabel(ttsBaseVoice()), `${t.rate.toFixed(1)}배`, `${volume}%`]);
+    renderTtsState();
+  }
+
+  // AI 목소리 줄: 받기(진행 막대) → 받음(WebGPU/CPU)·지우기(두 번 누르기).
+  const ttsBuiltinArm = { armed: false, timer: 0 };
+  function renderTtsBuiltin() {
+    const get = $("cpTtsBuiltinGet");
+    if (!get || !BUILTIN) return;
+    const b = BUILTIN.state;
+    const installed = b.installed === true;
+    get.hidden = installed;
+    get.disabled = b.downloading || b.installed === null;
+    setText(get, b.downloading ? "받는 중…" : "받기 (약 100MB)");
+    const bar = $("cpTtsBuiltinProgress");
+    bar.hidden = !b.downloading;
+    bar.firstElementChild.style.width = `${Math.round(b.progress * 100)}%`;
+    const remove = $("cpTtsBuiltinRemove");
+    remove.hidden = !installed;
+    remove.classList.toggle("is-armed", ttsBuiltinArm.armed);
+    setText(remove, ttsBuiltinArm.armed ? "한 번 더 누르면 지웁니다" : "지우기");
+    // 받은 뒤 상태는 칩으로(받음 | 그래픽 가속(WebGPU)·CPU·불러오는 중). 받는 중·오류는 글자.
+    const stateNode = $("cpTtsBuiltinState");
+    let parts = [];
+    let chips = false;
+    if (b.downloading) parts = [`${Math.round(b.progress * 100)}%`];
+    else if (b.error) parts = [`받지 못했습니다: ${b.error}`];
+    else if (installed) {
+      chips = true;
+      parts = ["받음"];
+      if (b.loading) parts.push("불러오는 중");
+      else if (b.backend) parts.push(b.backend === "webgpu" ? "그래픽 가속(WebGPU)" : "CPU");
+    }
+    const key = `${chips}|${parts.join("|")}`;
+    if (stateNode.dataset.key !== key) {
+      stateNode.dataset.key = key;
+      stateNode.classList.toggle("is-chips", chips);
+      stateNode.replaceChildren(...(chips ? parts.map((part, index) => el("span", `cp-tts-state-chip${index ? "" : " is-ok"}`, part)) : [document.createTextNode(parts.join(""))]));
+    }
+  }
+
+  // 받기 전 동의 창: [받기] 단추, 받지 않은 채로 '읽어 주기'를 켜거나 [들어 보기]를 누를 때 뜬다.
+  // '나중에'를 누르면 이 창에서는 켜기·들어 보기로 다시 띄우지 않는다([받기] 단추로는 언제든).
+  // after.later: '나중에'로 닫을 때(컴퓨터 목소리로 들어 보기 등), after.done: 다 받은 뒤.
+  const ttsModal = { after: null, declined: false };
+  function ttsNeedsBuiltin() {
+    return !!BUILTIN && BUILTIN.state.installed === false && !BUILTIN.state.downloading && !ttsModal.declined && !!$("cpTtsModal");
+  }
+
+  function openTtsModal(after = {}) {
+    const modal = $("cpTtsModal");
+    if (!modal || !BUILTIN) return false;
+    ttsModal.after = after;
+    if (!BUILTIN.state.downloading) $("cpTtsModalAgree").checked = false;
+    setText($("cpTtsModalHost"), BUILTIN.HOST);
+    // 10MB 단위(104MB·99MiB 어느 쪽으로 보아도 '약 100MB' — 받기 단추 글자와 같게)
+    setText($("cpTtsModalSize"), `약 ${Math.round(BUILTIN.TOTAL / 1e7) * 10}MB`);
+    setText($("cpTtsModalPrivacy"), `음성 합성에 사용되는 텍스트와 생성된 음성은 외부 서버로 전송되지 않습니다. 모델 다운로드 과정에서 IP 주소 등 일반적인 네트워크 접속 정보가 ${BUILTIN.HOST}에 전달될 수 있습니다.`);
+    modal.hidden = false;
+    renderTtsModal();
+    (BUILTIN.state.downloading ? modal.querySelector('[data-tts-modal="later"]') : $("cpTtsModalAgree")).focus();
+    return true;
+  }
+
+  function closeTtsModal(reason) {
+    const modal = $("cpTtsModal");
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    const after = ttsModal.after || {};
+    ttsModal.after = null;
+    if (reason === "later" && !BUILTIN.state.downloading && !BUILTIN.state.installed) {
+      ttsModal.declined = true;
+      after.later?.();
+    }
+  }
+
+  function renderTtsModal() {
+    const modal = $("cpTtsModal");
+    if (!modal || modal.hidden || !BUILTIN) return;
+    const b = BUILTIN.state;
+    const percent = Math.round(b.progress * 100);
+    $("cpTtsModalAgreeRow").hidden = b.downloading;
+    $("cpTtsModalProgress").hidden = !b.downloading;
+    $("cpTtsModalProgress").querySelector(".cp-tts-progress > span").style.width = `${percent}%`;
+    setText($("cpTtsModalProgressText"), b.downloading ? `${percent}% (${Math.round((b.progress * BUILTIN.TOTAL) / 1e6)}MB 받음)` : "");
+    const error = $("cpTtsModalError");
+    error.hidden = b.downloading || !b.error;
+    setText(error, b.error ? `받지 못했습니다: ${b.error}` : "");
+    const later = modal.querySelector('[data-tts-modal="later"]');
+    setText(later, b.downloading ? "닫기 (계속 받기)" : "나중에");
+    const get = modal.querySelector('[data-tts-modal="get"]');
+    get.disabled = b.downloading || !$("cpTtsModalAgree").checked;
+    setText(get, b.downloading ? "다운로드 중…" : b.error ? "다시 다운로드" : "동의 및 다운로드");
+  }
+
+  function startTtsDownload() {
+    const after = ttsModal.after || {};
+    void BUILTIN.download().then((ok) => {
+      if (ok) {
+        ttsAssign.map.clear();
+        BUILTIN.preload();
+        if (!$("cpTtsModal").hidden) closeTtsModal("done");
+        after.done?.();
+      }
+      render();
+      renderTtsModal();
+    });
+    renderTtsModal();
+  }
+
+  function ttsAdjust(what, dir) {
+    if (what === "rate") state.tts.rate = Math.min(2, Math.max(0.5, Math.round((state.tts.rate + dir * 0.1) * 10) / 10));
+    else state.tts.volume = Math.min(1, Math.max(0, Math.round((state.tts.volume + dir * 0.05) * 100) / 100));
+    saveTts();
+    renderTts();
+  }
+
+  // 욕설 '삐' 직접 추가한 말: 칩을 누르면 켜고 끈다(끈 말은 그대로 읽음), 지우기 단추로 지운다. 기본 목록은 보이지 않는다
+  // (늘 켬). 목록은 접고 펼친다(기본 접힘, 이 창에서만 기억). 말을 추가하면 펼쳐서 보이고, 추가한 말이 없으면 접기 단추도 숨긴다.
+  function renderTtsBeepWords() {
+    const box = $("cpTtsBeepList");
+    if (!box) return;
+    const t = state.tts;
+    const added = t.beepAdd.filter((w) => !TTS_BEEP_WORDS.includes(w.toLowerCase()));
+    const words = added.map((word) => ({ word, added: true }));
+    const off = new Set(t.beepOff.map((w) => w.toLowerCase()));
+    const offCount = words.filter(({ word }) => off.has(word.toLowerCase())).length;
+    setText($("cpTtsBeepCount"), `${added.length}개${offCount ? ` · 끔 ${offCount}` : ""}`);
+    $("cpTtsBeepFold").hidden = !added.length;
+    $("cpTtsBeepFold").setAttribute("aria-expanded", String(Boolean(tts.beepOpen)));
+    box.hidden = !tts.beepOpen || !added.length;
+    const sig = JSON.stringify([added, t.beepOff]);
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.replaceChildren(...words.map(({ word, added: mine }) => {
+      const chip = el("span", `cp-tts-beep-chip${mine ? " is-added" : ""}`);
+      const toggle = el("button", "cp-tts-beep-word", word);
+      toggle.type = "button";
+      toggle.dataset.beepToggle = word;
+      toggle.setAttribute("aria-pressed", String(!off.has(word.toLowerCase())));
+      toggle.dataset.help = off.has(word.toLowerCase()) ? "꺼짐: 그대로 읽습니다. 누르면 켭니다" : "'삐'로 바꿉니다. 누르면 끕니다";
+      chip.append(toggle);
+      if (mine) {
+        const remove = el("button", "cp-tts-beep-remove");
+        remove.type = "button";
+        remove.innerHTML = X_ICON;
+        remove.dataset.beepRemove = word;
+        remove.setAttribute("aria-label", `${word} 지우기`);
+        remove.dataset.help = "목록에서 지우기";
+        chip.append(remove);
+      }
+      return chip;
+    }));
+  }
+  // 입력칸의 말을 더한다(쉼표로 여럿). 기본 목록에 있는 말이면 켜기만 한다.
+  function ttsBeepAddFromInput() {
+    const input = $("cpTtsBeepInput");
+    const words = ttsBeepList(input?.value || "");
+    if (!words.length) return;
+    const lower = words.map((w) => w.toLowerCase());
+    state.tts.beepOff = state.tts.beepOff.filter((w) => !lower.includes(w.toLowerCase()));
+    state.tts.beepAdd = ttsBeepList([...state.tts.beepAdd, ...words.filter((w) => !TTS_BEEP_WORDS.includes(w.toLowerCase()))]);
+    input.value = "";
+    tts.beepOpen = true;
+    saveTts();
+    renderTtsBeepWords();
+  }
+  $("cpTtsBeepInput")?.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.isComposing) return;
+    event.preventDefault();
+    ttsBeepAddFromInput();
+  });
+
+  async function handleTtsClick(target) {
+    const beep = target.closest("[data-tts-beep]");
+    if (beep) {
+      state.tts.beep = beep.dataset.ttsBeep === "on";
+      saveTts();
+      render();
+      return true;
+    }
+    if (target.closest("#cpTtsBeepAddButton")) {
+      ttsBeepAddFromInput();
+      return true;
+    }
+    if (target.closest("#cpTtsBeepFold")) {
+      tts.beepOpen = !tts.beepOpen;
+      renderTtsBeepWords();
+      return true;
+    }
+    const remove = target.closest("[data-beep-remove]");
+    if (remove) {
+      const word = remove.dataset.beepRemove;
+      state.tts.beepAdd = state.tts.beepAdd.filter((w) => w !== word);
+      state.tts.beepOff = state.tts.beepOff.filter((w) => w !== word);
+      saveTts();
+      renderTtsBeepWords();
+      return true;
+    }
+    const toggle = target.closest("[data-beep-toggle]");
+    if (toggle) {
+      const word = toggle.dataset.beepToggle;
+      state.tts.beepOff = state.tts.beepOff.includes(word) ? state.tts.beepOff.filter((w) => w !== word) : ttsBeepList([...state.tts.beepOff, word]);
+      saveTts();
+      renderTtsBeepWords();
+      return true;
+    }
+    const multi = target.closest("[data-tts-multi]");
+    if (multi) {
+      state.tts.multi = multi.dataset.ttsMulti === "on";
+      saveTts();
+      render();
+      return true;
+    }
+    const slot = target.closest("[data-tts-slot]");
+    if (slot) {
+      ttsPreview(ttsVoicePool()[Number(slot.dataset.ttsSlot)]);
+      return true;
+    }
+    const voiceChip = target.closest("[data-tts-voice-of]");
+    if (voiceChip) {
+      const vid = Number(voiceChip.dataset.ttsVoiceOf);
+      ttsNextSlot(vid);
+      ttsPreview(ttsSlotOf(vid), "이 목소리로 읽어요.");
+      render();
+      return true;
+    }
+    const adjust = target.closest("[data-tts-adjust]");
+    if (adjust) {
+      const [what, dir] = adjust.dataset.ttsAdjust.split(":");
+      ttsAdjust(what, Number(dir));
+      return true;
+    }
+    if (target.closest("#cpTtsTest")) {
+      if (tts.preview) ttsStop();
+      else if (ttsSlotMode()) {
+        tts.slotsOpen = !tts.slotsOpen;
+        renderTts();
+      }
+      else if (ttsNeedsBuiltin()) openTtsModal({ later: () => ttsPreview(null), done: () => ttsPreview(null) });
+      else ttsPreview(null);
+      return true;
+    }
+    if (target.closest("#cpTtsStop")) {
+      ttsStop();
+      return true;
+    }
+    if (target.closest("#cpTtsSkip")) {
+      ttsSkip();
+      return true;
+    }
+    const personButton = target.closest("[data-tts-person]");
+    if (personButton) {
+      const [source, person] = personButton.dataset.ttsPerson.split("|");
+      const set = tts.people[source];
+      if (set) {
+        if (set.has(person)) set.delete(person);
+        else set.add(person);
+      }
+      for (const button of document.querySelectorAll(`[data-tts-person="${CSS.escape(personButton.dataset.ttsPerson)}"]`)) syncTtsPersonButton(button);
+      if (tooltipFor === personButton) showHelp(personButton);
+      return true;
+    }
+    // 말풍선을 누르면 그 채팅을 다시 읽는다.
+    const again = target.closest("#ctPartners li[data-tts-key], #ctRoom [data-tts-key]");
+    if (again) {
+      ttsReplay(again.dataset.ttsKey);
+      return true;
+    }
+    if (target.closest("#cpTtsBuiltinGet") && BUILTIN) {
+      openTtsModal();
+      return true;
+    }
+    if (target.closest("#cpTtsBuiltinRemove") && BUILTIN) {
+      clearTimeout(ttsBuiltinArm.timer);
+      if (!ttsBuiltinArm.armed) {
+        ttsBuiltinArm.armed = true;
+        ttsBuiltinArm.timer = setTimeout(() => {
+          ttsBuiltinArm.armed = false;
+          renderTtsBuiltin();
+        }, 3000);
+        renderTtsBuiltin();
+        return true;
+      }
+      ttsBuiltinArm.armed = false;
+      ttsStop();
+      await BUILTIN.remove();
+      ttsAssign.map.clear();
+      render();
+      return true;
+    }
+    return false;
+  }
+
+  // 받기 동의 창 단추(리모컨·대화 OBS 창)
+  function wireTtsModal() {
+    const ttsModalNode = $("cpTtsModal");
+    ttsModalNode?.addEventListener("click", (event) => {
+      const choice = event.target.closest("[data-tts-modal]")?.dataset.ttsModal;
+      if (choice === "later") closeTtsModal("later");
+      else if (choice === "get" && BUILTIN && !BUILTIN.state.downloading && $("cpTtsModalAgree").checked) startTtsDownload();
+    });
+    $("cpTtsModalAgree")?.addEventListener("change", () => renderTtsModal());
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && ttsModalNode && !ttsModalNode.hidden) closeTtsModal("later");
+    });
+  }
+
+  // 대화 OBS 창(리모컨 없이 읽을 수 있다): AI 목소리 상태를 읽고, 리모컨 없이 열렸는데 AI 목소리를 받지 않았으면 받기 안내를
+  // 한 번 띄운다(채팅 프로필 팝업 '대화하기'로 처음 연 경우 등). 다 받으면 대화 읽어 주기도 켠다. '나중에'를 누르면 하루 동안
+  // 창을 열 때 다시 띄우지 않는다(조작 줄 '읽어 주기'를 켤 때는 띄운다).
+  const TTS_OBS_OFFER_LATER_KEY = "cheeseChatTtsObsOfferLater";
+  if (VIEW === "obs" && OBS_KIND === "talk" && TAB_ID) {
+    claimObsTtsReader();
+    wireTtsModal();
+    globalThis.speechSynthesis?.getVoices?.();
+    if (BUILTIN) {
+      BUILTIN.subscribe(() => renderTtsModal());
+      void BUILTIN.refresh().then(() => {
+        setTimeout(() => {
+          let laterAt = 0;
+          try {
+            laterAt = Number(localStorage.getItem(TTS_OBS_OFFER_LATER_KEY)) || 0;
+          } catch {}
+          if (!obsTtsReader() || !ttsNeedsBuiltin() || Date.now() - laterAt < 86400000) return;
+          openTtsModal({
+            later: () => {
+              try {
+                localStorage.setItem(TTS_OBS_OFFER_LATER_KEY, String(Date.now()));
+              } catch {}
+            },
+            done: () => {
+              if (state.tts.sources.talk) return;
+              state.tts.sources.talk = true;
+              saveTts();
+              render();
+            },
+          });
+        }, 800);
+      });
+    }
+    window.addEventListener("pagehide", () => {
+      BUILTIN?.stop();
+      globalThis.speechSynthesis?.cancel();
+    });
+  }
+
+  if (VIEW === "control") {
+    $("cpTtsOn")?.addEventListener("change", (event) => {
+      // 켠 순간부터 새로 들어온 채팅만 읽는다(지난 채팅은 이미 '본 것').
+      state.tts.sources[ttsTabSource()] = event.target.checked;
+      if (!Object.values(state.tts.sources).some(Boolean)) ttsStop();
+      saveTts();
+      render();
+      if (event.target.checked && ttsNeedsBuiltin()) openTtsModal();
+    });
+    wireTtsModal();
+    wireSpeak();
+    $("cpTtsVoice")?.addEventListener("cp-select-change", (event) => {
+      state.tts.voice = event.currentTarget.dataset.value || "";
+      saveTts();
+      render();
+    });
+    $("cpTtsRateRange")?.addEventListener("input", (event) => {
+      state.tts.rate = Math.min(2, Math.max(0.5, Math.round(Number(event.target.value) * 10) / 10));
+      saveTts();
+      renderTts();
+    });
+    $("cpTtsVolume")?.addEventListener("input", (event) => {
+      state.tts.volume = Math.min(1, Math.max(0, Number(event.target.value) / 100));
+      BUILTIN?.setVolume(state.tts.volume);
+      saveTts();
+      renderTts();
+    });
+    // 빠르기·음량은 휠로도(위로 = 늘리기).
+    for (const [selector, what] of [["[data-tts-step=\"rate\"]", "rate"], [".cp-tts-volume", "volume"]]) {
+      document.querySelector(selector)?.addEventListener("wheel", (event) => {
+        if (!event.deltaY) return;
+        event.preventDefault();
+        ttsAdjust(what, event.deltaY < 0 ? 1 : -1);
+      }, { passive: false });
+    }
+    globalThis.speechSynthesis?.addEventListener?.("voiceschanged", () => render());
+    if (BUILTIN) {
+      // 받기 진행·불러오기 상태는 AI 목소리 줄만 다시 그린다. 받음 여부가 바뀌면 목록·나눠 주기도 다시.
+      let installed = BUILTIN.state.installed;
+      BUILTIN.subscribe((b) => {
+        if (b.installed !== installed) {
+          installed = b.installed;
+          render();
+        } else {
+          renderTtsBuiltin();
+          renderTtsState();
+        }
+        renderTtsModal();
+      });
+      void BUILTIN.refresh();
+    }
+    // 리모컨을 닫으면 읽기도 멈춘다.
+    window.addEventListener("pagehide", () => {
+      BUILTIN?.stop();
+      globalThis.speechSynthesis?.cancel();
+      ttsAnnounce("");
+    });
+  }
+
   // 리모컨 추첨 참여자 목록 높이: 아래 손잡이를 끌어 정한다(최대 높이 — 사람이 적으면 그만큼만). 두 번 누르면 기본(220px),
   // 손잡이에 초점을 두고 ↑↓ 로 20px 씩. 백업에 들어가는 저장값(cheeseChatRaffleEntrantsHeight)으로 다른 리모컨 창과도 맞춘다.
   // ⚠ 예전에는 220px 고정이라, 넓은 창 세 열에서 당첨 전 참여자 목록이 가운데 열 위에 있으면 아래가 비어도 목록 안에서
   //   스크롤해야 했다.
+  // 대화 탭 '대화 후보' 목록도 같은 손잡이(cheeseChatTalkRecentHeight, 기본 260px).
+  // 대화 칸 '단톡방' 목록도(cheeseChatTalkRoomHeight, 기본 최대 320px — 정하면 그 높이로 고정).
   const ENTRANTS_HEIGHT_KEY = "cheeseChatRaffleEntrantsHeight";
+  const TALK_RECENT_HEIGHT_KEY = "cheeseChatTalkRecentHeight";
+  const TALK_ROOM_HEIGHT_KEY = "cheeseChatTalkRoomHeight";
   const ENTRANTS_HEIGHT = { min: 80, max: 1600, step: 20 };
-  function initEntrantsResize() {
-    const list = $("crEntrants");
-    const grip = $("crEntrantsGrip");
+  function initListResize(listId, gripId, heightKey, cssVar, fallback) {
+    const list = $(listId);
+    const grip = $(gripId);
     if (!list || !grip) return;
     const clamp = (value) => Math.round(Math.min(ENTRANTS_HEIGHT.max, Math.max(ENTRANTS_HEIGHT.min, value)));
     const apply = (value) => {
       const n = Number(value);
-      if (Number.isFinite(n) && n > 0) list.style.setProperty("--cr-entrants-h", `${clamp(n)}px`);
-      else list.style.removeProperty("--cr-entrants-h");
+      if (Number.isFinite(n) && n > 0) list.style.setProperty(cssVar, `${clamp(n)}px`);
+      else list.style.removeProperty(cssVar);
       grip.setAttribute("aria-valuenow", String(Math.round(maxHeight())));
     };
     const save = (value) => {
-      if (value == null) void chrome.storage.local.remove(ENTRANTS_HEIGHT_KEY);
-      else void chrome.storage.local.set({ [ENTRANTS_HEIGHT_KEY]: clamp(value) });
+      if (value == null) void chrome.storage.local.remove(heightKey);
+      else void chrome.storage.local.set({ [heightKey]: clamp(value) });
     };
-    const maxHeight = () => parseFloat(getComputedStyle(list).maxHeight) || 220;
+    const maxHeight = () => parseFloat(getComputedStyle(list).maxHeight) || fallback;
     // 끌기는 보이는 높이에서 시작하고, 끄는 동안에는 그 높이로 채워 보인다(사람이 적어 목록이 짧아도 손잡이가 따라오게).
     // 놓으면 최대 높이로만 남는다.
     let drag = null;
@@ -6334,7 +9651,7 @@
       drag = null;
       list.style.minHeight = "";
       document.body.classList.remove("is-resizing-entrants");
-      save(parseFloat(list.style.getPropertyValue("--cr-entrants-h")) || null);
+      save(parseFloat(list.style.getPropertyValue(cssVar)) || null);
     };
     grip.addEventListener("pointerup", end);
     grip.addEventListener("pointercancel", end);
@@ -6350,11 +9667,15 @@
       save(next);
     });
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === "local" && changes[ENTRANTS_HEIGHT_KEY] && !drag) apply(changes[ENTRANTS_HEIGHT_KEY].newValue);
+      if (area === "local" && changes[heightKey] && !drag) apply(changes[heightKey].newValue);
     });
-    void chrome.storage.local.get(ENTRANTS_HEIGHT_KEY).then((data) => apply(data?.[ENTRANTS_HEIGHT_KEY]), () => {});
+    void chrome.storage.local.get(heightKey).then((data) => apply(data?.[heightKey]), () => {});
   }
-  if (VIEW === "control") initEntrantsResize();
+  if (VIEW === "control") {
+    initListResize("crEntrants", "crEntrantsGrip", ENTRANTS_HEIGHT_KEY, "--cr-entrants-h", 220);
+    initListResize("ctRecent", "ctRecentGrip", TALK_RECENT_HEIGHT_KEY, "--ct-recent-h", 260);
+    initListResize("ctRoom", "ctRoomGrip", TALK_ROOM_HEIGHT_KEY, "--ct-room-h", 320);
+  }
 
   window.__cheeseChatPollPage = {
     state,
@@ -6366,10 +9687,10 @@
 
   void (async () => {
     try {
-      const optKeys = [...Object.values(OBS_OPT_KEYS.poll), ...Object.values(OBS_OPT_KEYS.raffle)];
-      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, HIDE_CARD_KEY, CARD_SHOW_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, ...optKeys]);
+      const optKeys = OBS_KINDS.flatMap((kind) => Object.values(OBS_OPT_KEYS[kind]));
+      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, HIDE_CARD_KEY, CARD_SHOW_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys]);
       // 종류별 OBS 설정: 추첨 쪽 값이 아직 없으면 투표 쪽(예전에 함께 쓰던 값)을 물려받는다.
-      for (const kind of ["poll", "raffle"]) {
+      for (const kind of OBS_KINDS) {
         const opts = obsOptsOf(kind);
         for (const [name, key] of Object.entries(OBS_OPT_KEYS[kind])) {
           const value = data?.[key] !== undefined ? data[key] : data?.[OBS_OPT_KEYS.poll[name]];
@@ -6379,6 +9700,13 @@
       state.obsCardChats = data?.[RAFFLE_CARD_CHATS_KEY] !== false;
       state.obsWinnerChats = readClosedCards(data?.[RAFFLE_WINNER_CHATS_KEY]);
       state.raffleList = readRaffleList(data?.[RAFFLE_LIST_KEY]);
+      state.tts = readTts(data?.[TTS_KEY]);
+      state.speak = { ...readSpeak(data?.[SPEAK_KEY]), phrases: readSpeakPhrases(data?.[SPEAK_PHRASES_KEY]) };
+      state.talkLayout = readTalkLayout(data?.[TALK_LAYOUT_KEY]);
+      state.talkView = readTalkView(data?.[TALK_VIEW_KEY]);
+      state.talkPeopleFold = data?.[TALK_PEOPLE_FOLD_KEY] === true;
+      state.talkRemotePeopleFold = data?.[TALK_REMOTE_PEOPLE_FOLD_KEY] === true;
+      state.talkObsOnPick = data?.[TALK_OBS_ON_PICK_KEY] !== false;
       state.raffleReveal = data?.[RAFFLE_REVEAL_KEY] === "instant" ? "instant" : "slot";
       state.closeMode = data?.[CLOSE_MODE_KEY] === "close" ? "close" : "ask";
       // 결과 가리기 기본값: 조작 창은 보임, 채팅창 카드·OBS 는 가림(방송에 나가는 곳). 저장값이 있으면 그것.
@@ -6400,12 +9728,13 @@
       history.replaceState(null, "", url.href);
     }
     if (VIEW !== "obs") await loadCreateData();
+    if (VIEW !== "obs") watchControlBounds();
     // 저장된 창 크기('직접' 등)를 읽은 뒤에만 처음 창 크기를 맞춘다.
     state.obsOptsLoaded = true;
     // OBS 의 '창 캡처'에서 고를 때 구분되게 종류를 제목에 넣는다.
     document.title = VIEW === "obs"
-      ? `치즈 플래터 - 채팅 ${OBS_KIND === "poll" ? "투표" : OBS_KIND === "raffle" ? "추첨" : "투표·추첨"} OBS${OBS_LIST_FIXED ? ` (${RAFFLE_LIST_TEXT[OBS_LIST_FIXED]})` : ""}`
-      : "치즈 플래터 - 채팅 투표·추첨 리모컨";
+      ? `치즈 플래터 - 채팅 ${OBS_KIND === "poll" ? "투표" : OBS_KIND === "raffle" ? "추첨" : OBS_KIND === "talk" ? "대화" : "투표·추첨"} OBS${OBS_LIST_FIXED ? ` (${RAFFLE_LIST_TEXT[OBS_LIST_FIXED]})` : ""}`
+      : `치즈 플래터 - ${state.tab === "talk" ? "채팅 대화" : "채팅 투표·추첨"} 리모컨`;
     render();
     await refresh();
     connectControlPort();
@@ -6454,10 +9783,12 @@
 
   // 조작 창이 열려 있는 동안 치지직 탭과 연결을 유지한다. 창을 닫으면 끊기고, 탭(chatPoll.js)이 그걸 보고
   // (투표가 끝났거나 없으면) OBS 창·채팅창 카드를 함께 닫을지 묻는다. 탭이 새로 읽히면 다시 붙는다.
+  // 대화 OBS 창도 같은 식으로 붙는다: 대화 중에 닫으면 탭이 대화도 끝낼지 묻는다.
   function connectControlPort() {
-    if (VIEW !== "control" || !TAB_ID) return;
+    const name = VIEW === "control" ? "chatPollControl" : VIEW === "obs" && OBS_KIND === "talk" ? "chatPollTalkObs" : "";
+    if (!name || !TAB_ID) return;
     try {
-      const port = chrome.tabs.connect(TAB_ID, { name: "chatPollControl" });
+      const port = chrome.tabs.connect(TAB_ID, { name });
       port.onDisconnect.addListener(() => {
         void chrome.runtime.lastError;
         setTimeout(connectControlPort, 2000);
