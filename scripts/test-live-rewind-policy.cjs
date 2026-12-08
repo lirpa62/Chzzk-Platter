@@ -520,6 +520,7 @@ console.log("\n[전 구간] fetch → 판정 → 브리지 payload 까지 이어
       liveRewindPolicyChannel: "",
       liveRewindPolicyResolved: null,
       liveRewindPolicyFetching: "",
+      autoReliveBaseOpen: null, // 방종 후 새로고침이 처음 본 방송을 기억하는 값(여기서는 쓰지 않음)
       broadcastFeatureFlags: () => {
         env.broadcasts += 1;
       },

@@ -22583,6 +22583,58 @@
   let autoReliveChecking = false;
   let autoReliveEndSince = 0; // 종료 화면을 처음 감지한 시각(0=없음)
 
+  // ── 종료 화면 없이 멈춘 플레이어 ─────────────────────────────────────────
+  // ⚠ 방송이 끝나도 종료 화면이 뜨지 않고 마지막 장면 + 로딩 그림으로 멈추는 일이 있다(2026-12-07 실측: video 는
+  //   재생 중(paused=false)·readyState 2·currentTime 90초 동안 그대로, 영상 조각 요청 0건, video 이벤트 0건,
+  //   .pzp-pc__loading-indicator 보임, 치지직은 live-status 를 30초마다 200 으로 받는데도 화면을 바꾸지 않음).
+  //   종료 문구만 보던 감시는 이때 시작되지 않아 뱅온해도 새로고침되지 않았다.
+  //   → 재생 중인데 시간이 멈추고 로딩 그림이 보이면 '멈춤'으로 보고 같은 방식으로 live-status 를 확인한다.
+  //   새로고침은 '새 방송'일 때만: 멈춘 뒤 CLOSE 를 봤거나, openDate 가 이 페이지가 보던 방송과 다르거나 멈춘 뒤다.
+  //   (같은 방송이 잠깐 끊긴 것이면 치지직이 다시 붙게 둔다.)
+  const AUTO_RELIVE_STALL_MS = 25000; // 시간이 이만큼 멈춰 있어야 멈춤으로 본다
+  let autoReliveStall = null; // { channelId, time, progressAt, sawClose }
+  // 이 페이지가 처음 본 방송(채널별 openDate). ensureLiveRewindPolicy 가 처음 받은 live-status 로 한 번 정한다.
+  let autoReliveBaseOpen = null; // { channelId, openDate }
+
+  // 치지직 openDate("2026-12-07 21:03:11", 한국 시각) → ms. 모르면 0.
+  function parseChzzkOpenDate(value) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(String(value || ""));
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - 9, +m[5], +m[6]) : 0;
+  }
+
+  // 라이브 플레이어가 '재생 중인데 시간이 멈추고 로딩 그림이 보이는' 상태로 AUTO_RELIVE_STALL_MS 넘게 있는지.
+  // 부를 때마다 시간을 재어 둔다(진행하면 다시 센다). 광고(miniplayer)·일시정지·영상 없음은 멈춤이 아니다.
+  function updateLiveStall(now = Date.now()) {
+    const channelId = currentLiveChannelId();
+    const layout = document.getElementById("live_player_layout");
+    const video = layout && !layout.classList.contains("miniplayer")
+      ? [...layout.querySelectorAll("video")].find((v) => !v.paused && v.readyState > 0 && isElementActuallyVisible(v))
+      : null;
+    const loading = layout?.querySelector(".pzp-pc__loading-indicator");
+    if (!channelId || !video) {
+      autoReliveStall = null;
+      return false;
+    }
+    const time = video.currentTime;
+    const prev = autoReliveStall;
+    if (!prev || prev.channelId !== channelId || Math.abs(prev.time - time) > 0.05) {
+      autoReliveStall = { channelId, time, progressAt: now, sawClose: false };
+      return false;
+    }
+    return now - prev.progressAt >= AUTO_RELIVE_STALL_MS && !!loading && isElementActuallyVisible(loading);
+  }
+
+  // 멈춘 플레이어에서 받은 live-status 가 '새 방송'인지.
+  function isNewBroadcastAfterStall(content, stall) {
+    if (!content || content.status !== "OPEN" || content.closeDate) return false;
+    if (stall.sawClose) return true;
+    const open = parseChzzkOpenDate(content.openDate);
+    const base = autoReliveBaseOpen?.channelId === stall.channelId ? autoReliveBaseOpen.openDate : "";
+    if (base && content.openDate && content.openDate !== base) return true;
+    // 멈추기 전까지 영상이 흐르던 방송보다 늦게 시작한 방송(1분 여유)
+    return open > 0 && open > stall.progressAt - 60000;
+  }
+
   // 현재 /live/<channelId> 경로에서 채널 ID 추출(없으면 "").
   function currentLiveChannelId() {
     const m = location.pathname.match(/^\/live\/([0-9a-f]{32})/i);
@@ -22725,6 +22777,10 @@
         return;
       }
       liveRewindPolicyRetryAt.delete(channelId);
+      // 방종 후 뱅온 감시(멈춘 플레이어)가 '새 방송'을 가르는 기준: 이 페이지가 처음 본 방송.
+      if (autoReliveBaseOpen?.channelId !== channelId && status?.content?.openDate) {
+        autoReliveBaseOpen = { channelId, openDate: String(status.content.openDate) };
+      }
       const sessionKey = liveRewindPolicySessionKey(status?.content) || key;
       liveRewindPolicyCache.set(sessionKey, { restricted, at: Date.now() });
       liveRewindPolicyChannel = channelId;
@@ -22757,8 +22813,11 @@
   async function autoRelivePoll() {
     if (!autoReloadOnRelive || autoReliveChecking) return;
     if (!currentLiveChannelId()) return; // 라이브 페이지가 아님
-    if (!isReliveEndScreenVisible()) {
-      autoReliveEndSince = 0; // 종료 화면 사라짐(뱅온/이동) → 상한 타이머 리셋
+    const endScreen = isReliveEndScreenVisible();
+    // 종료 화면이 없으면 '멈춘 플레이어'인지 본다(숨은 탭에서도 시간은 재어 둔다).
+    const stalled = !endScreen && updateLiveStall();
+    if (!endScreen && !stalled) {
+      autoReliveEndSince = 0; // 종료 화면·멈춤 사라짐(뱅온/이동) → 상한 타이머 리셋
       return;
     }
     // 숨겨진 탭(백그라운드)에선 API 를 때리지 않는다. 사용자가 보고 있지 않으니 폴링을
@@ -22779,11 +22838,17 @@
       if (!res.ok) return;
       const json = await res.json();
       const c = json?.content;
-      // 다시 OPEN(뱅온)이면 새로고침. 종료 화면이 여전히 보이는지 재확인해 오탐 방지.
+      const stall = autoReliveStall;
+      if (stalled && stall?.channelId === channelId && (c?.status === "CLOSE" || c?.closeDate)) stall.sawClose = true;
+      // 다시 OPEN(뱅온)이면 새로고침. 종료 화면·멈춤이 여전한지 재확인해 오탐 방지.
+      // 멈춘 플레이어는 새 방송일 때만(같은 방송이 잠깐 끊긴 것은 치지직이 다시 붙게 둔다).
+      const stillThere = endScreen
+        ? isReliveEndScreenVisible()
+        : updateLiveStall() && isNewBroadcastAfterStall(c, autoReliveStall);
       if (
         c?.status === "OPEN" &&
         !c.closeDate &&
-        isReliveEndScreenVisible() &&
+        stillThere &&
         currentLiveChannelId() === channelId
       ) {
         autoReloadRecordReload();
