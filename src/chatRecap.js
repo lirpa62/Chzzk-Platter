@@ -10199,7 +10199,7 @@
       no,
       amount,
       t,
-      // 대기 목록은 HOLDING. 확정 목록의 값은 아직 본 적이 없어 받은 그대로 두고, 없으면 COMPLETED.
+      // 대기 목록은 HOLDING, 확정 목록(my/completed)은 COMPLETED(2026-12-08 실측). 값이 없으면 목록 종류로 정한다.
       status: String(it?.status || (completed ? "COMPLETED" : "HOLDING")).toUpperCase(),
       hostChannelId: HASH_RE.test(hostChannelId) ? hostChannelId : "",
       hostChannelName: String(it?.hostChannelName || ""),

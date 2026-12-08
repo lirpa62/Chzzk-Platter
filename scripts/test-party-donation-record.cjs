@@ -148,6 +148,10 @@ const HOST = "b".repeat(32); // 파티 호스트 채널
     check(holding.no === 79361 && holding.status === "HOLDING" && holding.hostChannelId === HOST && holding.t === at + 1000, "대기 내역 항목을 읽는다");
     const done = ctx.entry({ partyDonationNo: 79361, payAmount: 1000, hostChannelId: HOST, donationDateTime: "2026-11-30 02:18:28" }, true);
     check(done.status === "COMPLETED", "확정 목록 항목에 상태가 없으면 COMPLETED 로 본다");
+    // 실측(2026-12-08) 확정 목록 모양: status "COMPLETED" 가 그대로 온다(이름은 지어낸 값).
+    const real = ctx.entry({ partyDonationNo: 79361, payAmount: 1000, status: "COMPLETED", hostChannelName: "지어낸호스트", hostChannelId: HOST,
+      hostChannelProfileImageUrl: "https://nng-phinf.pstatic.net/x.jpg", partyName: "지어낸파티", donationText: null, donationDateTime: "2026-11-30 02:18:28" }, true);
+    check(real.status === "COMPLETED" && real.no === 79361 && real.partyName === "지어낸파티", "실측 확정 항목(status COMPLETED)을 읽는다");
     const hookRow = { t: at, m: "", d: { kind: "DONATION", type: "PARTY", amount: 1000, src: "party", status: "HOLDING" } };
     check(ctx.matches(hookRow, done), "번호가 아직 없는 훅 행은 금액·2분 안 시각으로 맞춘다");
     check(!ctx.matches({ ...hookRow, d: { ...hookRow.d, partyDonationNo: 5 } }, done), "번호가 있으면 번호가 같아야 한다");
