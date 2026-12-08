@@ -7058,6 +7058,9 @@
       document
         .querySelectorAll(`.${VIDEO_COMMENT_BUTTON_CLASS}`)
         .forEach((b) => b.remove());
+      // '내 채팅 기록' 단추는 따로 켜는 기능이다. 여기서 바로 끝내면 댓글 타임스탬프를 끈 사람에게는
+      // 새로고침 뒤 단추가 붙지 않았다(설정을 껐다 켜면 그때만 붙음).
+      syncVodChatRecap(getCurrentVideoNo());
       return;
     }
     void loadCommentMarkersEnabled();
@@ -7065,7 +7068,7 @@
     void loadCommentTsClickAction();
     const videoNo = getCurrentVideoNo();
     if (!videoNo) {
-      closeChatRecapPanel();
+      syncVodChatRecap("");
       resetCommentTimestampMarkers();
       return;
     }
@@ -7075,23 +7078,33 @@
       commentMarkerState.videoNo = videoNo;
       commentMarkerState.loadingVideoNo = videoNo;
       ensureCommentTimestampButton();
-      ensureChatRecapButton();
-      // 댓글 마커 상태만 내부적으로 재초기화될 수도 있다. 실제로 다른 영상으로 이동한
-      // 경우에만 리캡 패널을 닫아, 같은 영상에서 열린 패널이 간헐적으로 사라지지 않게 한다.
-      if (chatRecapOpenVideoNo && chatRecapOpenVideoNo !== videoNo) {
-        closeChatRecapPanel();
-      }
-      if (chatRecapOn) void ensureRecapVodChannel();
+      syncVodChatRecap(videoNo);
       void loadCommentTimestampMarkers(videoNo);
       return;
     }
 
     ensureCommentTimestampButton();
     // 리캡 버튼도 같은 주기에 붙인다(별도 관찰자를 만들지 않는다).
-    ensureChatRecapButton();
+    syncVodChatRecap(videoNo);
     if (commentMarkerState.markers.length) {
       scheduleCommentMarkerRender();
     }
+  }
+
+  // 다시보기 '내 채팅 기록' 단추·패널: 댓글 타임스탬프를 켜고 끄는 것과 상관없이 같은 주기에서 맞춘다.
+  function syncVodChatRecap(videoNo) {
+    if (!videoNo) {
+      closeChatRecapPanel();
+      return;
+    }
+    ensureChatRecapButton();
+    // 실제로 다른 영상으로 이동한 경우에만 리캡 패널을 닫아, 같은 영상에서 열린 패널이 간헐적으로
+    // 사라지지 않게 한다(댓글 마커 상태만 내부적으로 재초기화될 수도 있다).
+    if (chatRecapOpenVideoNo && chatRecapOpenVideoNo !== videoNo) {
+      closeChatRecapPanel();
+    }
+    // 영상마다 한 번만 받는다(같은 영상이면 바로 돌아온다).
+    if (chatRecapOn) void ensureRecapVodChannel();
   }
 
   function getCurrentVideoNo() {
