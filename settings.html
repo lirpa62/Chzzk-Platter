@@ -292,6 +292,15 @@
           <button
             type="button"
             class="settings-tab"
+            data-tab="inbox"
+            role="tab"
+            aria-selected="false"
+          >
+            수신함·소식
+          </button>
+          <button
+            type="button"
+            class="settings-tab"
             data-tab="newsToast"
             role="tab"
             aria-selected="false"
@@ -5319,6 +5328,140 @@
           <section
             class="settings-group"
             data-panel="layout"
+            aria-label="헤더 팔로우"
+          >
+            <h2 class="settings-group-title">헤더 팔로우</h2>
+            <div
+              class="settings-segmented settings-segmented-4"
+              id="headerFollowCount"
+              role="radiogroup"
+            >
+              <button
+                type="button"
+                data-header-follow-count="3"
+                role="radio"
+                aria-checked="false"
+              >
+                3개
+              </button>
+              <button
+                type="button"
+                data-header-follow-count="5"
+                role="radio"
+                aria-checked="true"
+              >
+                5개
+              </button>
+              <button
+                type="button"
+                data-header-follow-count="7"
+                role="radio"
+                aria-checked="false"
+              >
+                7개
+              </button>
+              <button
+                type="button"
+                data-header-follow-count="custom"
+                role="radio"
+                aria-checked="false"
+              >
+                커스텀
+              </button>
+            </div>
+            <div
+              class="settings-custom-row"
+              id="headerFollowCountCustomRow"
+              hidden
+            >
+              <label class="settings-custom-field">
+                <span>표시 개수</span>
+                <span class="settings-custom-input">
+                  <input
+                    type="number"
+                    id="headerFollowCountCustom"
+                    min="1"
+                    max="10"
+                    step="1"
+                    inputmode="numeric"
+                  />
+                  <small>개</small>
+                </span>
+              </label>
+            </div>
+            <p class="settings-group-desc">
+              사이드바와 주제 탭을 함께 숨겼을 때 헤더에 한 번에 표시할 팔로우
+              라이브 채널 수를 정합니다.
+            </p>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="layout"
+            aria-label="헤더 바로가기"
+          >
+            <h2 class="settings-group-title">
+              헤더 바로가기 (사이드바 숨김 시)
+            </h2>
+            <ul class="settings-list">
+              <li class="settings-item">
+                <label><span class="settings-item-name">전체 방송</span></label>
+                <label class="settings-switch"
+                  ><input type="checkbox" data-header-nav="hdrLives" /><i
+                    aria-hidden="true"
+                  ></i
+                ></label>
+              </li>
+              <li class="settings-item">
+                <label><span class="settings-item-name">인기 클립</span></label>
+                <label class="settings-switch"
+                  ><input type="checkbox" data-header-nav="hdrClips" /><i
+                    aria-hidden="true"
+                  ></i
+                ></label>
+              </li>
+              <li class="settings-item">
+                <label><span class="settings-item-name">카테고리</span></label>
+                <label class="settings-switch"
+                  ><input type="checkbox" data-header-nav="hdrCategory" /><i
+                    aria-hidden="true"
+                  ></i
+                ></label>
+              </li>
+              <li class="settings-item">
+                <label><span class="settings-item-name">편성표</span></label>
+                <label class="settings-switch"
+                  ><input type="checkbox" data-header-nav="hdrSchedule" /><i
+                    aria-hidden="true"
+                  ></i
+                ></label>
+              </li>
+              <li class="settings-item">
+                <label><span class="settings-item-name">팔로잉</span></label>
+                <label class="settings-switch"
+                  ><input type="checkbox" data-header-nav="hdrFollowing" /><i
+                    aria-hidden="true"
+                  ></i
+                ></label>
+              </li>
+              <li class="settings-item">
+                <label><span class="settings-item-name">치즈팜</span></label>
+                <label class="settings-switch"
+                  ><input type="checkbox" data-header-nav="hdrCheezefarm" /><i
+                    aria-hidden="true"
+                  ></i
+                ></label>
+              </li>
+            </ul>
+            <p class="settings-group-desc">
+              사이드바를 숨기면 선택한 항목을 헤더에 아이콘으로 표시해 바로
+              이동할 수 있습니다. 체크하면 표시됩니다.
+            </p>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="inbox"
             aria-label="수신함 및 소식"
           >
             <h2 class="settings-group-title">수신함·소식</h2>
@@ -5701,140 +5844,6 @@
                 </label>
               </li>
             </ul>
-          </section>
-
-          <section
-            class="settings-group"
-            data-panel="layout"
-            aria-label="헤더 팔로우"
-          >
-            <h2 class="settings-group-title">헤더 팔로우</h2>
-            <div
-              class="settings-segmented settings-segmented-4"
-              id="headerFollowCount"
-              role="radiogroup"
-            >
-              <button
-                type="button"
-                data-header-follow-count="3"
-                role="radio"
-                aria-checked="false"
-              >
-                3개
-              </button>
-              <button
-                type="button"
-                data-header-follow-count="5"
-                role="radio"
-                aria-checked="true"
-              >
-                5개
-              </button>
-              <button
-                type="button"
-                data-header-follow-count="7"
-                role="radio"
-                aria-checked="false"
-              >
-                7개
-              </button>
-              <button
-                type="button"
-                data-header-follow-count="custom"
-                role="radio"
-                aria-checked="false"
-              >
-                커스텀
-              </button>
-            </div>
-            <div
-              class="settings-custom-row"
-              id="headerFollowCountCustomRow"
-              hidden
-            >
-              <label class="settings-custom-field">
-                <span>표시 개수</span>
-                <span class="settings-custom-input">
-                  <input
-                    type="number"
-                    id="headerFollowCountCustom"
-                    min="1"
-                    max="10"
-                    step="1"
-                    inputmode="numeric"
-                  />
-                  <small>개</small>
-                </span>
-              </label>
-            </div>
-            <p class="settings-group-desc">
-              사이드바와 주제 탭을 함께 숨겼을 때 헤더에 한 번에 표시할 팔로우
-              라이브 채널 수를 정합니다.
-            </p>
-          </section>
-
-          <section
-            class="settings-group"
-            data-panel="layout"
-            aria-label="헤더 바로가기"
-          >
-            <h2 class="settings-group-title">
-              헤더 바로가기 (사이드바 숨김 시)
-            </h2>
-            <ul class="settings-list">
-              <li class="settings-item">
-                <label><span class="settings-item-name">전체 방송</span></label>
-                <label class="settings-switch"
-                  ><input type="checkbox" data-header-nav="hdrLives" /><i
-                    aria-hidden="true"
-                  ></i
-                ></label>
-              </li>
-              <li class="settings-item">
-                <label><span class="settings-item-name">인기 클립</span></label>
-                <label class="settings-switch"
-                  ><input type="checkbox" data-header-nav="hdrClips" /><i
-                    aria-hidden="true"
-                  ></i
-                ></label>
-              </li>
-              <li class="settings-item">
-                <label><span class="settings-item-name">카테고리</span></label>
-                <label class="settings-switch"
-                  ><input type="checkbox" data-header-nav="hdrCategory" /><i
-                    aria-hidden="true"
-                  ></i
-                ></label>
-              </li>
-              <li class="settings-item">
-                <label><span class="settings-item-name">편성표</span></label>
-                <label class="settings-switch"
-                  ><input type="checkbox" data-header-nav="hdrSchedule" /><i
-                    aria-hidden="true"
-                  ></i
-                ></label>
-              </li>
-              <li class="settings-item">
-                <label><span class="settings-item-name">팔로잉</span></label>
-                <label class="settings-switch"
-                  ><input type="checkbox" data-header-nav="hdrFollowing" /><i
-                    aria-hidden="true"
-                  ></i
-                ></label>
-              </li>
-              <li class="settings-item">
-                <label><span class="settings-item-name">치즈팜</span></label>
-                <label class="settings-switch"
-                  ><input type="checkbox" data-header-nav="hdrCheezefarm" /><i
-                    aria-hidden="true"
-                  ></i
-                ></label>
-              </li>
-            </ul>
-            <p class="settings-group-desc">
-              사이드바를 숨기면 선택한 항목을 헤더에 아이콘으로 표시해 바로
-              이동할 수 있습니다. 체크하면 표시됩니다.
-            </p>
           </section>
 
           <section
