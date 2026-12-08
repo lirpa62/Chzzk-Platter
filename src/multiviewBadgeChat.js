@@ -2140,11 +2140,16 @@
       // 후원·구독·미션 원본 카드(배지 모아 챗 item-original-chat): 치지직 카드 모양 그대로, 누르기는 막는다.
       `.${p}-item.${p}-item-original-chat { background:transparent !important; border:0 !important; display:block !important;` +
       `flex-shrink:0; overflow:visible; padding:0 !important; position:relative;}` +
-      `.${p}-original-chat { min-width:0; overflow:visible; pointer-events:none; width:100%;}` +
+      // ⚠ 사본은 치지직 채팅 크기가 100% 가 아니면 붙는 _is_scaled_ 를 그대로 갖는데, 그 규칙 일부는 대체값 없는
+      //   calc(18px * var(--chat-scale)) 라 --chat-scale 이 없는 모아보기 안에서 무효가 된다 → 배지가 img 속성 크기(23px)로
+      //   커지고 글자(13px)와 줄이 어긋났다(2026-12-06 실측: 120% 에서 배지 23×23·글자 13px). 기본 1 을 준다.
+      `.${p}-original-chat { --chat-scale:1; min-width:0; overflow:visible; pointer-events:none; width:100%;}` +
       `.${p}-original-chat > [class*="_item_"], .${p}-original-chat > [class*="_container_"] { box-sizing:border-box !important;` +
       `margin:0 !important; max-width:100% !important; padding-left:0 !important; padding-right:0 !important; width:100% !important;}` +
       `.${p}-original-chat :is(button, a) { pointer-events:none !important;}` +
-      `${L} .${p}-item.${p}-item-highlight-partner:not(.is-special) :is(.${p}-item-nickname,.${p}-item-message) { color:#15803d !important;}` +
+      // ⚠ 챌린저·공식 줄도 파트너 표시를 함께 달고 이 규칙이 그 뒤에 있어, 라이트 모드 챌린저 글자가 초록(#15803d)으로 덮였다
+      //   → 인증 마크 줄은 뺀다(마크 색이 이긴다).
+      `${L} .${p}-item.${p}-item-highlight-partner:not(.is-special):not(.${p}-item-mark-challenger):not(.${p}-item-mark-official) :is(.${p}-item-nickname,.${p}-item-message) { color:#15803d !important;}` +
       // 이 사람 빼기 버튼: 카드에 마우스를 올리거나 키보드로 들어오면 오른쪽 위에 뜬다.
       `.${p}-item:has(> .${p}-item-exclude) { position:relative;}` +
       `.${p}-item-exclude { align-items:center; background:rgba(20,21,23,.86); border:1px solid rgba(255,255,255,.14);` +

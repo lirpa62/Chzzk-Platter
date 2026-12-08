@@ -376,6 +376,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       name: item.querySelector(".cheese-mv-badge-chat-item-nickname")?.textContent || item.querySelector("._text_n")?.textContent,
       cls: item.className.replace(/cheese-mv-badge-chat-/g, ""),
       bg: getComputedStyle(item).backgroundImage.slice(0, 60),
+      color: getComputedStyle(item.querySelector(".cheese-mv-badge-chat-item-nickname") || item).color,
       mark: item.querySelector(".cheese-mv-badge-chat-mark-list img")?.getAttribute("src") || "",
       emotes: [...item.querySelectorAll(".cheese-mv-badge-chat-item-message img.is-emote")].map((i) => i.getAttribute("src").split("/").pop()),
       original: Boolean(item.querySelector(".cheese-mv-badge-chat-original-chat ._container_d")),
@@ -384,7 +385,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       btn: item.querySelector(".cheese-mv-badge-chat-original-chat button")?.getAttribute("aria-disabled") || "" }))`);
     const byName = Object.fromEntries(cards.map((c) => [c.name, c]));
     ok(byName["챌린저하나"] && /item-mark-challenger/.test(byName["챌린저하나"].cls) && /245, 158, 11/.test(byName["챌린저하나"].bg) &&
-      /icon_challenger_mark/.test(byName["챌린저하나"].mark), `챌린저 인증 마크 채팅도 모으고 금색으로 칠하며 챌린저 마크를 단다 ${JSON.stringify(byName["챌린저하나"])}`);
+      /icon_challenger_mark/.test(byName["챌린저하나"].mark) && ["rgb(180, 83, 9)", "rgb(251, 191, 36)"].includes(byName["챌린저하나"].color), `챌린저 인증 마크 채팅도 모으고 금색(글자도 — 라이트 모드에서 파트너 초록에 덮이지 않음)으로 칠하며 챌린저 마크를 단다 ${JSON.stringify(byName["챌린저하나"])}`);
+    // 라이트 모드에서도 챌린저 글자는 금색 계열(#b45309)이다(파트너 초록 #15803d 에 덮이지 않는다).
+    const lightChallenger = await ev(`(() => { const h = document.documentElement; const had = h.className; h.classList.remove("theme_dark"); h.dataset.theme = "light"; const item = [...document.querySelectorAll(".cheese-mv-badge-chat-item")].find((i) => i.querySelector(".cheese-mv-badge-chat-item-nickname")?.textContent === "챌린저하나"); const c = getComputedStyle(item.querySelector(".cheese-mv-badge-chat-item-nickname")).color; h.className = had; delete h.dataset.theme; return c; })()`);
+    ok(lightChallenger === "rgb(180, 83, 9)", `라이트 모드 챌린저 글자색(${lightChallenger})`);
     ok(byName["공식하나"] && /item-mark-official/.test(byName["공식하나"].cls) && /37, 99, 235/.test(byName["공식하나"].bg) &&
       /icon_official_mark/.test(byName["공식하나"].mark), `공식 인증 마크 채팅은 파랑 ${JSON.stringify(byName["공식하나"])}`);
     ok(!byName["그냥시청자둘"] && !byName["그냥후원자"], "역할·인증 마크가 없는 채팅·후원은 모으지 않는다");
