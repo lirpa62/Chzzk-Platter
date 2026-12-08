@@ -7958,7 +7958,17 @@
         return btn.closest("div");
       }
     }
-    // 2) 폴백: 입력 textarea와 같은 입력 박스 안의 후원 컨테이너만(채팅 메시지 도네
+    // 2) 후원하기 버튼이 없는 방송: 입력창 도구 줄(_tools_) 바로 아래 후원 칸(_donation_).
+    //    ⚠ 예전에는 textarea 로 입력 영역을 찾은 뒤 그 안에서만 찾았는데, 입력창에 포커스가 있는 동안에는
+    //      도구 줄·후원 칸이 그대로 있는데도 자리를 못 찾아 배지를 지웠다가 포커스가 빠지면 다시 붙였다
+    //      (2026-12-06 실측: 포커스 뒤 0.3~0.6초에 사라지고 포커스를 풀면 돌아옴, 그동안 _tools_ > _donation_ 은 그대로).
+    if (aside) {
+      const direct = [
+        ...aside.querySelectorAll("[class*='_tools_'] > [class*='_donation_']:not([class*='_is_donation_'])"),
+      ].find((candidate) => !isInsideChatModal(candidate));
+      if (direct) return direct;
+    }
+    // 3) 폴백: 입력 textarea와 같은 입력 박스 안의 후원 컨테이너만(채팅 메시지 도네
     //    _is_donation_ 은 제외). textarea가 없으면 host 없음으로 본다.
     const inputArea = findLogPowerInputArea();
     if (inputArea) {
