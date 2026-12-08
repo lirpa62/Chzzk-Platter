@@ -19723,6 +19723,14 @@ img.cheese-peak-role-badge {
 .cheese-peak-role-badge[data-role="partner"] {
   color: #2bc47d;
 }
+/* 닉네임 오른쪽 인증 마크(파트너·챌린저·공식, 치지직 채팅과 같은 그림) */
+.cheese-peak-role-mark {
+  flex: 0 0 auto;
+  height: 14px;
+  object-fit: contain;
+  vertical-align: -2px;
+  width: 14px;
+}
 
 /* 방장·매니저 채팅 본문의 치지직 이모티콘. */
 .cheese-peak-role-text img {

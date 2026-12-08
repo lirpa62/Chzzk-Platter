@@ -462,6 +462,31 @@ async function appendRows(rows) {
     }
   }
 
+  // 방장·매니저 채팅: 매니저가 아닌 파트너·챌린저 마크 시청자 채팅도 모으고, 닉네임 오른쪽에 달 마크 종류를 담는다.
+  {
+    const tracker = api.createVodRoleChatTracker({ bots: [] });
+    const chat = (name, profile, ms) => ({ content: `${name} 채팅`, playerMessageTime: ms, profile: JSON.stringify({ nickname: name, ...profile }) });
+    tracker.add(chat("가짜파트너", { userRoleCode: "common_user", verifiedMarkType: "PARTNER" }, 1000));
+    tracker.add(chat("가짜챌린저", { userRoleCode: "common_user", verifiedMarkType: "CHALLENGER" }, 2000));
+    tracker.add(chat("가짜매니저", { userRoleCode: "streaming_channel_manager", verifiedMarkType: "PARTNER" }, 3000));
+    tracker.add(chat("가짜시청자", { userRoleCode: "common_user" }, 4000));
+    const rows = tracker.finish();
+    assert.deepEqual(rows.map((row) => [row.nickname, row.kind, row.mark]), [
+      ["가짜파트너", "partner", "partner"],
+      ["가짜챌린저", "challenger", "challenger"],
+      ["가짜매니저", "manager", "partner"],
+    ]);
+    // 저장은 판 2. 마크를 담기 전(판 1) 기록은 다 모은 것으로 보지 않는다(챌린저가 빠져 있어 다시 모은다).
+    await api.saveVodRoleChats(storage, "777", rows);
+    const saved = await api.loadVodRoleChats(storage, "777");
+    assert.equal(saved.complete, true);
+    assert.equal(saved.items[1].mark, "challenger");
+    values["cheeseVodRoleChat:778"] = { v: 1, complete: true, items: [{ vMs: 1, kind: "partner", nickname: "옛파트너", text: "옛 채팅" }] };
+    const old = await api.loadVodRoleChats(storage, "778");
+    assert.equal(old.complete, false);
+    assert.equal(old.items[0].mark, "partner");
+  }
+
   console.log("chatRecapStore tests passed");
 })().catch((error) => {
   console.error(error);

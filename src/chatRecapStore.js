@@ -600,8 +600,10 @@
     ).toLowerCase();
     if (role.includes("streamer")) return "streamer";
     if (role.includes("manager")) return "manager";
-    // 파트너는 역할 코드가 아니라 인증 마크로 구분한다(일반 시청자여도 붙는다).
-    if (CheeseVerifiedMark.kind(profile) === "partner") return "partner";
+    // 파트너·챌린저는 역할 코드가 아니라 인증 마크로 구분한다(일반 시청자여도 붙는다).
+    // ⚠ 예전에는 파트너만 모아 챌린저 마크를 단 시청자 채팅은 빠졌다.
+    const mark = CheeseVerifiedMark.kind(profile);
+    if (mark === "partner" || mark === "challenger") return mark;
     return "";
   }
 
@@ -665,7 +667,7 @@
     return Object.freeze({
       add(message) {
         const kind = vodRoleChatKind(message);
-        if (!kind) return; // 방장·매니저·파트너만
+        if (!kind) return; // 방장·매니저·파트너·챌린저만
         const text = String(message?.content || "").trim();
         if (!text) return;
         const nickname = vodRoleChatNickname(message);
@@ -684,6 +686,8 @@
           badge: vodRoleChatBadgeUrl(profile),
           titleName: String(profile?.title?.name || "").trim().slice(0, 20),
           titleColor: vodRoleChatTitleColor(profile),
+          // 인증 마크 종류(partner|challenger|official|"") — 치지직 채팅처럼 닉네임 오른쪽에 마크 그림을 단다.
+          mark: CheeseVerifiedMark.kind(profile),
           emojis: vodRoleChatEmojis(message),
           // 너무 긴 채팅은 목록에서 의미가 없다. 화면에서도 잘린다.
           text: text.replace(/\s+/g, " ").slice(0, 200),
@@ -759,6 +763,10 @@
     return id ? `cheeseVodRoleChat:${id}` : "";
   }
 
+  const VOD_ROLE_CHAT_MARKS = ["partner", "challenger", "official"];
+  // 저장 모양 판. 2 부터 챌린저 채팅과 인증 마크(mark)를 담는다 → 1 로 다 모은 기록은 한 번 다시 모은다
+  //   (예전 기록에는 챌린저 채팅이 빠져 있다).
+  const VOD_ROLE_CHAT_VERSION = 2;
   function normalizeVodRoleChats(value) {
     const items = Array.isArray(value?.items) ? value.items : [];
     return items
@@ -769,6 +777,8 @@
         badge: String(row?.badge || ""),
         titleName: String(row?.titleName || ""),
         titleColor: String(row?.titleColor || ""),
+        // 인증 마크. 마크를 담기 전 저장값의 파트너 줄은 파트너 마크로 본다.
+        mark: VOD_ROLE_CHAT_MARKS.includes(row?.mark) ? row.mark : row?.kind === "partner" ? "partner" : "",
         emojis:
           row?.emojis && typeof row.emojis === "object" ? row.emojis : null,
         text: String(row?.text || ""),
@@ -782,7 +792,7 @@
     if (!key) return { complete: false, items: [] };
     const value = (await storage.get(key))?.[key];
     return {
-      complete: value?.complete === true,
+      complete: value?.complete === true && Number(value?.v) >= VOD_ROLE_CHAT_VERSION,
       items: normalizeVodRoleChats(value),
     };
   }
@@ -792,7 +802,7 @@
     if (!key) return false;
     await storage.set({
       [key]: {
-        v: 1,
+        v: VOD_ROLE_CHAT_VERSION,
         at: Date.now(),
         complete: true,
         items: normalizeVodRoleChats({ items }),

@@ -12338,7 +12338,18 @@
     streamer: { icon: "★", label: "방장" },
     manager: { icon: "◆", label: "매니저" },
     partner: { icon: "✓", label: "파트너" },
+    challenger: { icon: "✓", label: "챌린저" },
   };
+  // 왼쪽 역할 표시: 치지직 배지 그림 → 없으면 방장·매니저만 기호. 파트너·챌린저는 왼쪽에 아무것도 두지 않고
+  // 닉네임 오른쪽 인증 마크로 보인다(⚠ 예전에는 배지 그림이 없는 파트너에게 초록 ✓ 기호를 그렸다).
+  const roleChatNeedsSymbol = (row) => !row?.badge && (row?.kind === "streamer" || row?.kind === "manager");
+  // 닉네임 오른쪽 인증 마크 그림(치지직 채팅과 같은 그림). 마크가 없으면 빈 값.
+  function roleChatMarkHtml(row) {
+    const url = CheeseVerifiedMark.icon(row?.mark || "");
+    if (!url) return "";
+    const label = `${CheeseVerifiedMark.label(row.mark)} 인증 마크`;
+    return `<img class="cheese-peak-role-mark" src="${escapeAttribute(url)}" alt="${escapeAttribute(label)}" title="${escapeAttribute(label)}" loading="lazy" decoding="async">`;
+  }
 
   // 방장·매니저·파트너 채팅 타임라인. 공지·진행 안내가 대부분이라 "그 방송에서
   //   무슨 일이 있었나"를 시간순으로 따라갈 수 있다.
@@ -12709,8 +12720,10 @@
         const badge = row?.badge
           ? `<img class="cheese-peak-role-badge" src="${escapeAttribute(row.badge)}" ` +
             `alt="" loading="lazy" decoding="async">`
-          : `<i class="cheese-peak-role-badge" data-role="${escapeAttribute(row?.kind || "")}" ` +
-            `aria-hidden="true">${fallback.icon}</i>`;
+          : roleChatNeedsSymbol(row)
+            ? `<i class="cheese-peak-role-badge" data-role="${escapeAttribute(row?.kind || "")}" ` +
+              `aria-hidden="true">${fallback.icon}</i>`
+            : "";
         // 타이틀 색을 닉네임에 입힌다(치지직 채팅과 같은 인상).
         const color = row?.titleColor
           ? ` style="color:${escapeAttribute(row.titleColor)}"`
@@ -12720,7 +12733,7 @@
           `<time>${escapeHtml(formatSeconds(sec))}</time>` +
           badge +
           `<span class="blind">${escapeHtml(label)}</span>` +
-          `<small${color}>${escapeHtml(String(row?.nickname || ""))}</small></button>` +
+          `<small${color}>${escapeHtml(String(row?.nickname || ""))}</small>${roleChatMarkHtml(row)}</button>` +
           // ⚠ {:d_42:} 는 그림으로. renderRecapMessageHtml 이 미구독 이모티콘
           //   처리(이름만 표시)까지 담당한다 — 내 채팅 기록과 같은 규칙.
           `<p class="cheese-peak-role-text">${renderRecapMessageHtml(row?.text, row?.emojis)}</p></li>`
@@ -15195,7 +15208,7 @@
         return !duration || sec <= duration + 5;
       });
     if (!visible.length) {
-      status("방장·매니저·파트너 채팅이 없습니다.");
+      status("방장·매니저·파트너·챌린저 채팅이 없습니다.");
       return;
     }
     const list = document.createElement("ol");
@@ -15220,7 +15233,7 @@
         img.alt = "";
         img.loading = "lazy";
         who.append(img);
-      } else {
+      } else if (roleChatNeedsSymbol(row)) {
         const icon = document.createElement("i");
         icon.className = "cheese-peak-role-badge";
         icon.dataset.role = String(row?.kind || "");
@@ -15232,6 +15245,8 @@
       name.textContent = String(row?.nickname || "");
       if (row?.titleColor) name.style.color = row.titleColor;
       who.append(name);
+      const mark = roleChatMarkHtml(row);
+      if (mark) who.insertAdjacentHTML("beforeend", mark);
       message.append(who);
       // ⚠ {:d_42:} 는 그림으로. 미구독 이모티콘 처리까지 이 함수가 담당한다.
       message.insertAdjacentHTML(
