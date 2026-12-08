@@ -73,12 +73,12 @@ console.log("[판별] 실측 데이터 기준");
 console.log("\n[배정] 이어 보는 동안 같은 표시, 겹치지 않음");
 {
   const ctx = makeCtx();
-  check(ctx.TOTAL === 48, `조합 ${ctx.TOTAL}가지(색 ${ctx.COLORS} × 모양 ${ctx.SHAPES.length})`);
+  check(ctx.TOTAL === 160 && ctx.SHAPES.length === 20, `조합 ${ctx.TOTAL}가지(색 ${ctx.COLORS} × 모양 ${ctx.SHAPES.length}, lucide 20개)`);
   const a = ctx.combo("room", "user-a");
   check(ctx.combo("room", "user-a") === a, "같은 사람은 같은 표시");
 
-  const combos = Array.from({ length: 47 }, (_, i) => ctx.combo("room", `user-${i}`));
-  check(new Set([a, ...combos]).size === 48, "48명까지는 다른 사람과 겹치지 않는다");
+  const combos = Array.from({ length: ctx.TOTAL - 1 }, (_, i) => ctx.combo("room", `user-${i}`));
+  check(new Set([a, ...combos]).size === ctx.TOTAL, `${ctx.TOTAL}명까지는 다른 사람과 겹치지 않는다`);
 
   // 새로고침: 저장값으로 복원한다(메모리 없는 새 문맥, 같은 저장소).
   const fresh = makeCtx({ store: ctx.data });
@@ -88,7 +88,7 @@ console.log("\n[배정] 이어 보는 동안 같은 표시, 겹치지 않음");
   check(!stored.includes("user-a") && !stored.includes("user-1"), "저장값에 사용자 해시를 남기지 않는다");
 
   const full = ctx.combo("room", "user-extra");
-  check(Number.isInteger(full) && full >= 0 && full < 48, "조합이 다 차면 겹치더라도 표시한다");
+  check(Number.isInteger(full) && full >= 0 && full < ctx.TOTAL, "조합이 다 차면 겹치더라도 표시한다");
 
   const rooms = Array.from({ length: 24 }, (_, i) => ctx.combo(`room-${i}`, "user-a"));
   check(new Set(rooms).size > 8, "다른 채널에서는 표시가 이어지지 않는다");

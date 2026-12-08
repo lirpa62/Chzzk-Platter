@@ -64,16 +64,18 @@ conditions of any kind. See the Apache License 2.0 text for details.
 This extension includes the following Lucide SVG icons: `apple`, `archive`,
 `armchair`, `arrow-big-up`, `arrow-left`, `arrow-up`, `arrow-up-down`,
 `book-open`, `bookmark`, `camera`, `cat`, `check`, `chevron-down`,
-`chevron-up`, `chevrons-down`, `chevrons-up`, `clock`, `coffee`, `crown`,
-`download`, `eye`, `eye-off`, `file-text`, `flame`, `folder`, `funnel-x`,
-`gamepad-2`, `ghost`, `gift`, `grip-vertical`, `heart`, `history`, `image`,
-`info`, `layout-grid`, `list`, `list-plus`, `list-video`, `loader-circle`,
-`maximize-2`, `mic`, `monitor`, `moon`, `move-diagonal-2`, `music-2`,
-`notebook-pen`, `palette`, `panels-top-left`, `pause`, `pencil`,
-`picture-in-picture-2`, `play`, `plus`, `rotate-ccw`, `rotate-cw`, `search`,
-`settings-2`, `shield`, `smartphone`, `smile`, `sparkles`, `square`, `star`,
-`sun`, `sword`, `trash-2`, `trophy`, `tv`, `tv-minimal-play`, `users`,
-`volume-2`, `volume-x`, `x`, and `zap`.
+`chevron-up`, `chevrons-down`, `chevrons-up`, `circle`, `clock`, `cloud`,
+`coffee`, `crown`, `diamond`, `download`, `eye`, `eye-off`, `file-text`,
+`flame`, `flask-round`, `flower`, `folder`, `funnel-x`, `gamepad-2`, `ghost`,
+`gift`, `grip-vertical`, `heart`, `history`, `hourglass`, `image`, `info`,
+`layout-grid`, `list`, `list-plus`, `list-video`, `loader-circle`,
+`maximize-2`, `mic`, `monitor`, `moon`, `mountain`, `move-diagonal-2`,
+`music-2`, `navigation`, `notebook-pen`, `palette`, `panels-top-left`, `pause`,
+`pencil`, `pickaxe`, `picture-in-picture-2`, `pill`, `play`, `plus`,
+`rotate-ccw`, `rotate-cw`, `search`, `settings-2`, `shield`, `smartphone`,
+`smile`, `sparkles`, `square`, `star`, `sun`, `sword`, `tag`, `ticket`,
+`trash-2`, `triangle`, `trophy`, `tv`, `tv-minimal-play`, `users`, `volume-2`,
+`volume-x`, `x`, and `zap`.
 
 - Project: https://github.com/lucide-icons/lucide
 - License: ISC License
