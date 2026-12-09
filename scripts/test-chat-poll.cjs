@@ -436,7 +436,7 @@ const TK = sandbox.CheeseChatTalkEngine;
 // ── 정적 ──
 const manifest = JSON.parse(read("manifest.json"));
 const entry = manifest.content_scripts.find((c) => (c.js || []).includes("src/chatPoll.js"));
-ok(entry && entry.js.join() === "src/chatPollEngine.js,src/chatRaffleEngine.js,src/chatTalkEngine.js,src/chatWheelEngine.js,src/chatPoll.js" && !entry.all_frames && entry.matches.join() === "https://chzzk.naver.com/*", "치지직 최상위 페이지에만 싣는다(엔진 먼저)");
+ok(entry && entry.js.join() === "src/chatPollEngine.js,src/chatRaffleEngine.js,src/chatTalkEngine.js,src/chatWheelEngine.js,src/chatLadderEngine.js,src/chatPoll.js" && !entry.all_frames && entry.matches.join() === "https://chzzk.naver.com/*", "치지직 최상위 페이지에만 싣는다(엔진 먼저)");
 ok(["scripts/build-chrome-package.sh", "scripts/build-firefox-package.sh"].every((p) => read(p).includes('copy_path "chatPoll.html"')), "두 패키지 빌드에 창 페이지를 넣는다");
 const block = read("src/commentBlock.js");
 ok(/if \(pollFeedOn\) \{[\s\S]{0,80}forwardPollChats\(data\)[\s\S]{0,80}if \(!chatBlockedHashes\.size\) return data;/.test(block), "차단 목록이 비어도 투표 중이면 채팅을 넘긴다");
@@ -530,7 +530,7 @@ const cleanup = () => {
     await ext.ev(`document.getElementById('cpObsPopButton').click(); 1`);
     ok(await ext.until(`(() => { const p = document.getElementById('cpObsPop'); if (p.hidden) return false; const r = p.getBoundingClientRect(), b = document.getElementById('cpObsPopButton').getBoundingClientRect(); return r.top >= b.bottom && r.right <= innerWidth + 1 && r.left >= -1 && document.getElementById('cpObsPopButton').getAttribute('aria-expanded') === 'true' && r.height > 100; })()`), "단추를 누르면 단추 아래로 창 안에 열린다");
     // 팝오버에 가로 스크롤이 없다(탭마다 보이는 칸이 다르다)
-    const popOverflow = await ext.ev(`(async () => { const out = []; for (const tab of ['poll', 'raffle', 'talk', 'wheel']) { document.querySelector('[data-kind-tab="' + tab + '"]').click(); await new Promise((r) => setTimeout(r, 150)); const pop = document.getElementById('cpObsPop'); const pr = pop.getBoundingClientRect(); const wide = [...pop.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().width > 0 && n.getBoundingClientRect().right > pr.right - 1).map((n) => n.className || n.tagName).slice(0, 4); out.push({ tab, over: pop.scrollWidth - pop.clientWidth, wide }); } document.querySelector('[data-kind-tab="poll"]').click(); return out; })()`);
+    const popOverflow = await ext.ev(`(async () => { const out = []; for (const tab of ['poll', 'raffle', 'talk', 'wheel', 'ladder']) { document.querySelector('[data-kind-tab="' + tab + '"]').click(); await new Promise((r) => setTimeout(r, 150)); const pop = document.getElementById('cpObsPop'); const pr = pop.getBoundingClientRect(); const wide = [...pop.querySelectorAll('*')].filter((n) => n.getBoundingClientRect().width > 0 && n.getBoundingClientRect().right > pr.right - 1).map((n) => n.className || n.tagName).slice(0, 4); out.push({ tab, over: pop.scrollWidth - pop.clientWidth, wide }); } document.querySelector('[data-kind-tab="poll"]').click(); return out; })()`);
     ok(popOverflow.every((t) => t.over <= 0), `OBS 결과 창 팝오버에 가로 스크롤 없음(${JSON.stringify(popOverflow)})`);
     await ext.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
     ok(await ext.until(`document.getElementById('cpObsPop').hidden`), "Esc 로 닫는다");
@@ -538,7 +538,7 @@ const cleanup = () => {
     await ext.ev(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); 1`);
     ok(await ext.until(`document.getElementById('cpObsPop').hidden`), "바깥을 누르면 닫는다");
     // 긴 설명은 늘 펼쳐 두지 않고 '?' 단추 말풍선으로 보인다(창이 길어져 스크롤하지 않게).
-    ok(await ext.ev(`[...document.querySelectorAll('#cpControl p.cp-help')].every((p) => p.id === 'cpModeHelp' || p.id === 'cpMatchHelp' || p.id === 'crEntryHelp' || p.classList.contains('cr-seq-note') || p.classList.contains('cr-redraw-early-count') || p.closest('.cp-obs-settings') || p.closest('.cp-tts-settings') || p.id === 'ctRecentEmpty' || p.id === 'ctVoiceNote')`), "펼쳐 둔 설명은 투표 방식·일치 방식·참여 방식·OBS 결과 창 안내(와 한 명씩 뽑기 잠김·켜기 전 당첨자 수)만 남는다");
+    ok(await ext.ev(`[...document.querySelectorAll('#cpControl p.cp-help')].every((p) => p.id === 'cpModeHelp' || p.id === 'cpMatchHelp' || p.id === 'crEntryHelp' || p.classList.contains('cr-seq-note') || p.classList.contains('cr-redraw-early-count') || p.closest('.cp-obs-settings') || p.closest('.cp-tts-settings') || p.id === 'ctRecentEmpty' || p.id === 'ctVoiceNote' || p.closest('#clGame, #clInputs'))`), "펼쳐 둔 설명은 투표 방식·일치 방식·참여 방식·OBS 결과 창 안내(와 한 명씩 뽑기 잠김·켜기 전 당첨자 수)만 남는다");
     // OBS 설정 고르기 단추에 마우스를 올리면 그 값의 OBS 모습을 작은 움직이는 그림 + 한 줄로.
     const previews = await ext.ev(`(() => { const out = []; const sels = ['data-obs-voters', 'data-obs-runner', 'data-obs-list', 'data-obs-tabs', 'data-raffle-reveal', 'data-winner-chats', 'data-card-chats']; for (const attr of sels) { for (const b of document.querySelectorAll('.cp-obs-settings [' + attr + ']')) { b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const tip = document.getElementById('cpOptionPreview'); const screen = tip.querySelector('.opv-screen'); out.push({ attr, v: b.getAttribute(attr), shown: !tip.hidden, screen: screen?.className || '', cap: tip.querySelector('.cp-opv-cap')?.textContent || '', anim: screen ? [...screen.querySelectorAll('*')].some((n) => getComputedStyle(n).animationName !== 'none') : false }); b.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); out[out.length - 1].hidden = tip.hidden; } } return out; })()`);
     ok(previews.length === 17 && previews.every((p) => p.shown && p.hidden && p.cap && p.anim && p.screen.includes('is-')) && new Set(previews.map((p) => p.screen)).size === 17, `OBS 설정 고르기 단추 미리보기(움직이는 그림 + 설명, 17개 — 조작 줄 보이기는 OBS 창에서 접기로 옮김): ${JSON.stringify(previews.filter((p) => !(p.shown && p.hidden && p.cap && p.anim)))}`);
@@ -641,6 +641,84 @@ const cleanup = () => {
     await ext.ev(`chrome.storage.local.set({ cheeseChatPollObsBg: 'dark', cheeseChatRaffleObsBg: 'dark', cheeseChatTalkObsBg: 'dark' }).then(() => 1)`);
     ok(await ext.until(`document.getElementById('cpLink').textContent === '내 방송 연결됨' && !document.getElementById('cpForm').hidden`), "조작 창: 내 방송 연결됨, 만들기 폼");
     ok(await ext.ev(`document.getElementById('cpOpenObsOnStart').checked`), "'투표 시작할 때 OBS 결과 창도 열기'는 처음부터 켜져 있다");
+    // 사다리 타기: A안 배치·정본 동기화·공개 시각·목록·OBS. 참가자와 결과는 지어낸 값만 쓴다.
+    {
+      const ladderViewport = await ext.ev(`({ width: innerWidth, height: innerHeight })`);
+      const clickLadder = async (selector, page = ext) => {
+        const point = await page.ev(`(() => { const n = document.querySelector(${JSON.stringify(selector)}); n.scrollIntoView({ block: 'center' }); const r = n.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+        await call("Input.dispatchMouseEvent", { type: "mousePressed", button: "left", clickCount: 1, ...point }, page.s);
+        await call("Input.dispatchMouseEvent", { type: "mouseReleased", button: "left", clickCount: 1, ...point }, page.s);
+      };
+      const ladderState = () => ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.ladder)`);
+      await clickLadder('[data-kind-tab="ladder"]');
+      ok(await ext.until(`!document.getElementById('clGame').hidden && !document.getElementById('clInputs').hidden && document.getElementById('clBuild').disabled && document.querySelectorAll('#clRows .cl-row').length === 2`), "사다리: 빈 두 줄과 만들기 잠금");
+      ok(await ext.ev(`(() => { const a = document.getElementById('clGame').getBoundingClientRect(), b = document.getElementById('clInputs').getBoundingClientRect(); return a.right < b.left && Math.abs(a.top - b.top) < 2 && document.querySelector('.cp-tts-settings').hidden && !document.querySelector('#clInputs select') && document.title.includes('사다리 타기'); })()`), "사다리 A안: 왼쪽 사다리·오른쪽 입력, 채팅 읽기 숨김·직접 그린 메뉴");
+      await clickLadder('#clAdd');
+      await ext.ev(`(() => { const names = ['가짜하늘', '가짜구름', '가짜별빛'], results = ['가짜1번 팀', '가짜2번 팀', '가짜쉬기']; document.querySelectorAll('#clRows .cl-row').forEach((row, i) => { for (const [field, value] of [['name', names[i]], ['result', results[i]]]) { const n = row.querySelector('[data-ladder-field="' + field + '"]'); n.value = value; n.dispatchEvent(new Event('input', { bubbles: true })); } }); const t = document.getElementById('clTitle'); t.value = '가짜 팀 정하기'; t.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+      ok(await ext.until(`!document.getElementById('clBuild').disabled && document.getElementById('clCount').textContent === '3/16명'`), "사다리: 참가자와 결과를 모두 적으면 생성 가능");
+      await clickLadder('#clBuild');
+      ok(await ext.until(`window.__cheeseChatPollPage.state.ladder?.board?.rows.length === 3 && !!document.querySelector('#clStage .cl-svg')`), "사다리: 치지직 탭이 가로줄·결과 짝을 정한다");
+      await clickLadder('#clOpenObs');
+      ok(await ext.until(`chrome.tabs.query({}).then((tabs) => tabs.some((t) => (t.url || '').endsWith('&view=obs&kind=ladder')))`), "사다리: 머리줄에서 전용 OBS 창 열기");
+      await ext.ev(`chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((t) => (t.url || '').endsWith('&view=obs&kind=ladder')).map((t) => chrome.tabs.remove(t.id)))).then(() => 1)`);
+      const firstBoard = await ladderState();
+      ok(firstBoard.board.exits.length === 3 && new Set(firstBoard.board.exits).size === 3 && !firstBoard.runs.length && !(await ext.ev(`document.getElementById('clStage').textContent.includes('가짜쉬기')`)), "사다리: 결과 짝은 일대일, 공개 전에는 결과 글자 없음");
+      const lobs = await attach();
+      await call("Page.navigate", { url: `chrome-extension://${extId}/chatPoll.html?tab=${tabId}&view=obs&kind=ladder` }, lobs.s);
+      ok(await lobs.until(`!!document.querySelector('.cl-obs-stage .cl-svg') && document.title.includes('사다리 타기 OBS') && document.body.dataset.obsKind === 'ladder'`), "사다리 OBS: 전용 종류·제목과 사다리");
+      ok(await lobs.ev(`JSON.stringify(window.__cheeseChatPollPage.state.ladder) === ${JSON.stringify(JSON.stringify(firstBoard))}`), "사다리: 리모컨·OBS는 같은 정본을 받는다");
+      const mirror = await attach();
+      await call("Page.navigate", { url: `chrome-extension://${extId}/chatPoll.html?tab=${tabId}` }, mirror.s);
+      ok(await mirror.until(`window.__cheeseChatPollPage?.state.tab === 'ladder' && document.querySelectorAll('#clRows input').length === 6 && document.querySelector('#clRows input').value === '가짜하늘' && window.__cheeseChatPollPage.state.ladder?.board?.id === ${firstBoard.board.id}`), "사다리: 다시 연 리모컨은 탭·입력을 기억하고 정본을 복원한다");
+      await call("Target.closeTarget", { targetId: mirror.targetId });
+      await clickLadder('#clNext');
+      ok(await ext.until(`window.__cheeseChatPollPage.state.ladder.runs.length === 1 && document.getElementById('clBuild').disabled && document.querySelector('#clRows input').disabled && document.getElementById('clAll').disabled`), "사다리: 한 명씩 시작하면 생성·입력·중복 공개 잠금");
+      const run = await ladderState();
+      const deniedBusy = await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'ladderAll' })`);
+      ok(deniedBusy?.ok === false && run.runs[0].at > 0, "사다리: 치지직 탭도 진행 중 중복 명령을 거절한다");
+      ok(await lobs.until(`window.__cheeseChatPollPage.state.ladder.runs[0]?.at === ${run.runs[0].at} && document.querySelectorAll('.cl-obs-results li').length === 0`), "사다리: OBS도 같은 시작 시각, 도착 전 결과를 가린다");
+      ok(await ext.until(`document.querySelectorAll('#clResults li').length === 1 && !document.getElementById('clAll').disabled`, 6000), "사다리: 도착한 한 명의 결과만 공개하고 잠금을 푼다");
+      ok(await lobs.until(`document.querySelectorAll('.cl-obs-results li').length === 1 && document.querySelectorAll('.cl-result.is-revealed').length === 1`), "사다리 OBS: 도착한 칸만 결과 공개");
+      await clickLadder('#cpObsControls [data-obs-ctl="ladderAll"]', lobs);
+      ok(await ext.until(`window.__cheeseChatPollPage.state.ladder.runs.length === 3`), "사다리: OBS 조작 줄에서 남은 사람 모두 내려가기");
+      const allRun = await ladderState();
+      ok(allRun.runs[1].at === allRun.runs[2].at && allRun.runs[0].at !== allRun.runs[1].at, "사다리: 이미 공개한 사람을 빼고 같은 시각에 출발");
+      ok(await ext.until(`document.querySelectorAll('#clResults li').length === 3 && !document.getElementById('clBuild').disabled && document.getElementById('clNext').disabled`, 6000), "사다리: 전원 공개 후 다음 공개 잠금, 새 사다리는 생성 가능");
+      const pairs = firstBoard.board.rows.map((row, i) => row.name + '→' + firstBoard.board.rows[firstBoard.board.exits[i]].result).join('|');
+      ok(await lobs.until(`[...document.querySelectorAll('.cl-obs-results li')].map((n) => n.textContent).join('|') === ${JSON.stringify(pairs)}`), "사다리: 모든 결과가 엔진의 경로 도착 칸과 일치");
+      const late = await attach();
+      await call("Page.navigate", { url: lobs.url || `chrome-extension://${extId}/chatPoll.html?tab=${tabId}&view=obs&kind=ladder` }, late.s);
+      ok(await late.until(`document.querySelectorAll('.cl-obs-results li').length === 3 && [...document.querySelectorAll('.cl-path')].every((p) => p.style.strokeDashoffset === '0')`), "사다리: 뒤늦게 연 OBS는 완료 위치와 결과를 바로 표시");
+      await call("Target.closeTarget", { targetId: late.targetId });
+      for (const bg of ['light', 'dark', 'chroma']) {
+        await ext.ev(`chrome.storage.local.set({ cheeseChatLadderObsBg: '${bg}' }).then(() => 1)`);
+        ok(await lobs.until(`document.body.dataset.obsBg === '${bg}' && document.querySelectorAll('.cl-obs-results li').length === 3 && !!document.querySelector('.cl-obs-stage svg')`), `사다리 OBS: ${bg} 배경에서도 결과 유지`);
+      }
+      await ext.ev(`document.getElementById('clListName').value = '가짜 팀 목록'; 1`);
+      await clickLadder('#clListSave');
+      ok(await ext.until(`chrome.storage.local.get('cheeseChatLadderLists').then((d) => d.cheeseChatLadderLists?.[0]?.rows.length === 3 && Object.keys(d.cheeseChatLadderLists[0]).sort().join() === 'name,rows,title')`), "사다리 목록: 입력만 저장하고 진행·공개 기록은 제외");
+      await ext.ev(`(() => { const input = document.querySelector('#clRows input'); input.value = '가짜수정'; input.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+      await clickLadder('#clListSelect .cp-select-button');
+      await clickLadder('#clListSelect .cp-select-item[data-value="0"]');
+      ok(await ext.until(`document.querySelector('#clRows input').value === '가짜하늘' && document.getElementById('clListStatus').textContent.includes('불러왔습니다')`), "사다리 목록: 펼침 메뉴로 참가자·결과·제목 불러오기");
+      await clickLadder('#clListDelete');
+      ok(await ext.ev(`document.getElementById('clListDelete').classList.contains('is-confirm') && window.__cheeseChatPollPage.state.ladderLists.length === 1`), "사다리 목록: 한 번 누르면 지우기 확인");
+      await clickLadder('#clListDelete');
+      ok(await ext.until(`window.__cheeseChatPollPage.state.ladderLists.length === 0 && document.querySelectorAll('#clRows input').length === 6`), "사다리 목록: 두 번 누르면 목록만 지우고 지금 입력은 유지");
+      await clickLadder('#clBuild');
+      ok(await lobs.until(`window.__cheeseChatPollPage.state.ladder.board.id === ${firstBoard.board.id + 1} && document.querySelectorAll('.cl-obs-results li').length === 0 && !document.querySelector('.cl-result.is-revealed')`), "사다리: 새로 만들면 모든 창의 공개 결과 초기화");
+      await call("Emulation.setDeviceMetricsOverride", { width: 520, height: 900, deviceScaleFactor: 1, mobile: false }, ext.s);
+      ok(await ext.ev(`(() => { const a = document.getElementById('clGame').getBoundingClientRect(), b = document.getElementById('clInputs').getBoundingClientRect(); return b.top >= a.bottom && document.documentElement.scrollWidth <= innerWidth; })()`), "사다리: 좁은 창은 세로 배치, 페이지 가로 넘침 없음");
+      // 헤드리스에서는 크기 흉내를 해제해도 520px로 남아, 다음 시험의 580px 폼이 넘쳤다. 시험 전 뷰포트를 명시해 복원한다.
+      await call("Emulation.setDeviceMetricsOverride", { ...ladderViewport, deviceScaleFactor: 1, mobile: false }, ext.s);
+      await ext.until(`innerWidth === ${ladderViewport.width}`);
+      await ext.ev(`window.scrollTo(0, 0); 1`);
+      await call("Target.closeTarget", { targetId: lobs.targetId });
+      await clickLadder('[data-kind-tab="poll"]');
+      await ext.ev(`window.scrollTo(0, 0); 1`);
+      ok(await ext.until(`document.getElementById('clGame').hidden && document.getElementById('clInputs').hidden && !document.getElementById('cpForm').hidden`), "사다리: 투표 탭으로 돌아가면 기존 만들기 화면");
+    }
+
     // 만들기 화면은 만들기만 가운데(머리줄 결과 가리기·보기 설정·OBS 결과 창은 숨김).
     const createLayout = await ext.ev(`(() => { const f = document.getElementById('cpForm').getBoundingClientRect(); const right = document.querySelector('.cp-columns > .cp-col:last-child'); return { create: document.getElementById('cpControl').classList.contains('is-create'), right: getComputedStyle(right).display, hide: getComputedStyle(document.querySelector('.cp-header-hide')).display, center: Math.abs((f.left + f.right) / 2 - innerWidth / 2) <= 12, w: Math.round(f.width) }; })()`);
     ok(createLayout.create && createLayout.right === "none" && createLayout.hide === "none" && createLayout.center && createLayout.w <= 580, `만들기 화면은 만들기만 가운데(결과 가리기·보기 설정·OBS 결과 창 숨김): ${JSON.stringify(createLayout)}`);
@@ -3300,6 +3378,8 @@ const cleanup = () => {
     ok(await live.ev(`!document.documentElement.hasAttribute('data-cheese-chat-poll-eligible')`), "남의 방송이면 채팅 메뉴 줄 표시도 없다");
     const denied = await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'start', def: { options: [{ label: 'a' }, { label: 'b' }] } }).catch((e) => ({ error: String(e) }))`);
     ok(denied && denied.ok === false, `남의 방송에서는 시작 명령을 거절한다(${JSON.stringify(denied).slice(0, 80)})`);
+    const deniedLadder = await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'ladderNext' })`);
+    ok(deniedLadder?.ok === false, "남의 방송에서는 사다리 명령도 거절한다");
 
 
     // 채팅창 버튼만 끄면(cheeseFeatureHidden.chatPollButton) 기능은 켠 채 버튼만 없다.

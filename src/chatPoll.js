@@ -13,6 +13,7 @@
   const RAFFLE = globalThis.CheeseChatRaffleEngine;
   const TALK = globalThis.CheeseChatTalkEngine;
   const WHEEL = globalThis.CheeseChatWheelEngine;
+  const LADDER = globalThis.CheeseChatLadderEngine;
   if (!ENGINE || !RAFFLE) return;
   const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
   const FEATURE = "chatPoll";
@@ -66,6 +67,8 @@
     talkBroadcastTimer: 0,
     // 항목 룰렛: 리모컨이 적은 항목(리모컨이 저장한다)과 돌린 결과·결과 기록. 채팅은 받지 않는다.
     wheel: WHEEL.createWheel(),
+    // 사다리·공개 시각은 이 탭 메모리에만 둔다. 채팅은 받지 않는다.
+    ladder: LADDER.createLadder(),
     // 지난 룰렛('새 룰렛'으로 넘긴 것): 제목·항목과 넓이·결과·들어온 후원·후원 설정. 이 탭 메모리에만(탭을 닫으면 사라진다).
     wheelArchive: [],
     // 이전 추첨 당첨자(uid). '이전 추첨 당첨자 제외'에 쓴다. 이 탭의 sessionStorage 에만 둔다(새로고침은 넘기고,
@@ -470,6 +473,7 @@
       raffle: RAFFLE.snapshot(state.raffle, state.previous),
       talk: TALK.snapshot(state.talk),
       wheel: WHEEL.snapshot(state.wheel),
+      ladder: LADDER.snapshot(state.ladder),
       wheelArchive: state.wheelArchive,
       active: state.active,
       bots: botNames(),
@@ -942,6 +946,7 @@
       }
       else if (String(message.cmd || "").startsWith("talk")) result = runTalkCommand(message);
       else if (String(message.cmd || "").startsWith("wheel")) result = runWheelCommand(message);
+      else if (String(message.cmd || "").startsWith("ladder")) result = runLadderCommand(message);
       else if (message.cmd === "closeAll") closeAll();
       else if (message.cmd === "closeFinished") {
         if (message.kind === "poll" || message.kind === "raffle") closeFinished(message.kind);
@@ -949,6 +954,24 @@
       else if (message.cmd === "skipClosePrompt") skipClosePromptUntil = Date.now() + 5000;
       respond({ ...result, ...payload() });
     });
+  }
+
+  // 사다리 생성·공개 시각은 치지직 탭이 한 번 정해 모든 창에 보낸다.
+  function runLadderCommand(message) {
+    const ladder = state.ladder;
+    if (LADDER.isRevealing(ladder)) return { ok: false, error: "사다리를 내려가는 중입니다." };
+    let changed = false;
+    if (message.cmd === "ladderBuild") {
+      const error = LADDER.configError(message.config);
+      if (error) return { ok: false, error };
+      changed = LADDER.build(ladder, message.config);
+    } else if (message.cmd === "ladderNext" || message.cmd === "ladderAll") {
+      changed = LADDER.reveal(ladder, message.cmd === "ladderAll");
+      if (!changed) return { ok: false, error: ladder.board ? "모든 참가자의 결과를 공개했습니다." : "사다리를 먼저 만들어 주세요." };
+    }
+    if (!changed) return { ok: false, error: "사다리 명령을 실행하지 못했습니다." };
+    broadcast();
+    return { ok: true };
   }
 
   // ── 항목 룰렛 ─────────────────────────────────────────────────────────

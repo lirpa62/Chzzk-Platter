@@ -8,13 +8,14 @@
   const ENGINE = globalThis.CheeseChatPollEngine;
   const RAFFLE = globalThis.CheeseChatRaffleEngine;
   const WHEEL = globalThis.CheeseChatWheelEngine;
+  const LADDER = globalThis.CheeseChatLadderEngine;
   const params = new URLSearchParams(location.search);
   const TAB_ID = Number(params.get("tab")) || 0;
   const VIEW = params.get("view") === "obs" ? "obs" : "control";
   // OBS 창 종류: poll(투표만) | raffle(추첨만) | ""(마지막에 시작한 쪽을 따라감 — 예전 창). 투표와 추첨을 동시에
   // 방송 화면에 올리려면 종류별로 창을 따로 띄워 각각 창 캡처한다.
   // talk(대화 1:1·1:N)·wheel(항목 룰렛)은 늘 종류를 붙여 연다.
-  const OBS_KIND = ["poll", "raffle", "talk", "wheel"].includes(params.get("kind")) ? params.get("kind") : "";
+  const OBS_KIND = ["poll", "raffle", "talk", "wheel", "ladder"].includes(params.get("kind")) ? params.get("kind") : "";
   // 룰렛 OBS 창을 나눠 띄우기: part = wheel(돌림판만) | items(항목만) | results(최근 결과만). 빈 값이면 모두(나눠 띄운 것은 뺀다).
   const OBS_WHEEL_PART = OBS_KIND === "wheel" && ["wheel", "items", "results"].includes(params.get("part")) ? params.get("part") : "";
   // 결과 가리기(항목별 비율·표 수·막대 채움·투표자): OBS·조작 창·채팅창 카드 각각. 투표 전에도 진행 중에도 바꾼다.
@@ -140,8 +141,9 @@
     talk: { bg: "cheeseChatTalkObsBg", scale: "cheeseChatTalkObsScale", size: "cheeseChatTalkObsSize", custom: "cheeseChatTalkObsCustomSize" },
     // 항목 룰렛 OBS 창: 배경·크기만 따로
     wheel: { bg: "cheeseChatWheelObsBg", scale: "cheeseChatWheelObsScale", size: "cheeseChatWheelObsSize", custom: "cheeseChatWheelObsCustomSize" },
+    ladder: { bg: "cheeseChatLadderObsBg", scale: "cheeseChatLadderObsScale", size: "cheeseChatLadderObsSize", custom: "cheeseChatLadderObsCustomSize" },
   };
-  const OBS_KINDS = ["poll", "raffle", "talk", "wheel"];
+  const OBS_KINDS = ["poll", "raffle", "talk", "wheel", "ladder"];
   // 대화 OBS 모양: room(한 대화방 — 상대 왼쪽·스트리머 오른쪽) | cards(사람별 칸)
   const TALK_LAYOUT_KEY = "cheeseChatTalkObsLayout";
   function readTalkLayout(value) {
@@ -227,7 +229,7 @@
     tab: (() => {
       try {
         const saved = localStorage.getItem(TAB_KEY);
-        return ["raffle", "talk", "speak", "wheel"].includes(saved) ? saved : "poll";
+        return ["raffle", "talk", "speak", "wheel", "ladder"].includes(saved) ? saved : "poll";
       } catch {
         return "poll";
       }
@@ -237,6 +239,10 @@
     speak: { order: "now", voice: "", phrases: [] },
     // 항목 룰렛: wheel = 치지직 탭이 보낸 상태(돌린 결과·뺀 항목·결과 기록), wheelEdit = 이 창에서 고치는 항목(저장값),
     // wheelLists = 저장한 목록.
+    ladder: null,
+    ladderEdit: { title: "", rows: [{ name: "", result: "" }, { name: "", result: "" }], list: "" },
+    ladderLists: [],
+    // 항목 룰렛: wheel = 치지직 탭의 결과, wheelEdit = 편집 중 항목, wheelLists = 저장한 목록.
     wheel: null,
     wheelEdit: { items: [], list: "" },
     wheelLists: [],
@@ -345,6 +351,7 @@
     state.obsShow = { poll: response.obsShow?.poll || null, raffle: response.obsShow?.raffle || null };
     state.previousCount = Number(response.previousCount) || 0;
     state.talk = response.talk || null;
+    state.ladder = response.ladder || null;
     state.wheel = response.wheel || null;
     state.wheelArchive = Array.isArray(response.wheelArchive) ? response.wheelArchive : [];
     if (VIEW === "control") {
@@ -368,8 +375,8 @@
   // OBS 조작 줄 '새 투표·새 추첨'(form)·'리모컨': 열린 리모컨이 그 탭으로 옮겨(새로 만들기면 만들기 화면) 앞으로 나온다.
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type !== "chatPoll:remoteNew" || VIEW !== "control" || Number(message.tab) !== TAB_ID) return;
-    const kind = message.kind === "raffle" ? "raffle" : message.kind === "wheel" ? "wheel" : "poll";
-    if (message.form === false || kind === "wheel") void showRemote(kind);
+    const kind = message.kind === "raffle" ? "raffle" : message.kind === "wheel" ? "wheel" : message.kind === "ladder" ? "ladder" : "poll";
+    if (message.form === false || kind === "wheel" || kind === "ladder") void showRemote(kind);
     else void openNewForm(kind, true);
     sendResponse({ ok: true });
   });
@@ -3612,6 +3619,10 @@
     const button = (action, label, extra = {}) => ({ type: "button", action, label, ...extra });
     // 읽어 주기 켜고 끄기(리모컨 '읽어 주기'의 이 종류 스위치와 같은 저장값 — 읽기는 리모컨 창이 맡는다)
     const ttsButton = (source) => button("tts", "읽어 주기", { pressed: state.tts.sources[source] === true, tone: "tts" });
+    if (kind === "ladder") {
+      ladderObsControls(group, button);
+      return groups;
+    }
     if (kind === "wheel") {
       wheelObsControls(group, button);
       return groups;
@@ -4203,7 +4214,9 @@
       return;
     }
     let message = null;
-    if (kind === "wheel") {
+    if (kind === "ladder") {
+      if (["ladderNext", "ladderAll"].includes(action)) message = { cmd: action };
+    } else if (kind === "wheel") {
       if (
         ["wheelSpin", "wheelSpinNext", "wheelRestore", "wheelRerollNext", "wheelRerollConfirm", "wheelRerollPause", "wheelRerollResume", "wheelRecruitStart", "wheelRecruitStop"].includes(action)
       )
@@ -4879,6 +4892,10 @@
       placeWheelColumns();
     }
     if (wheelTab) renderWheel();
+    const ladderTab = tab === "ladder";
+    $("clGame").hidden = !ladderTab;
+    $("clInputs").hidden = !ladderTab;
+    if (ladderTab) renderLadder();
     // 진행·결과 화면이면 넓은 창에서 세 열(결과 | 투표자·당첨자 | 설정).
     // 만들기 화면은 만들기만 가운데에(머리줄 결과 가리기·보기 설정·OBS 결과 창·지난 기록은 숨긴다 — 옵션 질문에서 정한다).
     document.querySelector(".cp-columns")?.classList.toggle("is-result", !$("cpResult").hidden || !$("crResult").hidden || !$("ctPick").hidden);
@@ -4897,7 +4914,7 @@
     if (document.activeElement !== $("cpObsCustomW")) $("cpObsCustomW").value = String(state.obsCustom.width);
     if (document.activeElement !== $("cpObsCustomH")) $("cpObsCustomH").value = String(state.obsCustom.height);
     for (const input of [$("cpObsCustomW"), $("cpObsCustomH")]) syncSpinButtons(input);
-    setText($("cpObsKind"), { raffle: "추첨용", talk: "대화용", wheel: "룰렛용" }[state.tab] || "투표용");
+    setText($("cpObsKind"), { raffle: "추첨용", talk: "대화용", wheel: "룰렛용", ladder: "사다리용" }[state.tab] || "투표용");
     for (const button of document.querySelectorAll("[data-obs-bg]")) {
       button.setAttribute("aria-pressed", String(button.dataset.obsBg === (state.obsBgSetting || state.obsBg)));
     }
@@ -4954,13 +4971,13 @@
       button.setAttribute("aria-pressed", String(button.dataset.raffleList === state.raffleList));
     }
     $("cpObsSplit")?.classList.toggle("is-on", state.raffleList === "split");
-    setText($("cpOpenObs"), state.tab === "talk" ? "대화 OBS 창 열기" : state.tab === "wheel" ? "룰렛 OBS 창 열기" : state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
+    setText($("cpOpenObs"), state.tab === "ladder" ? "사다리 OBS 창 열기" : state.tab === "talk" ? "대화 OBS 창 열기" : state.tab === "wheel" ? "룰렛 OBS 창 열기" : state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
     // 그 탭에서만 쓰는 설정(투표: 결과 가리기·OBS 모양·항목별 투표자 / 추첨: 추첨 연출).
     for (const field of document.querySelectorAll("[data-kind-only]")) field.hidden = field.dataset.kindOnly !== state.tab;
     // data-kind-not 은 빈칸으로 여럿을 적을 수 있다("talk speak").
     for (const field of document.querySelectorAll("[data-kind-not]")) field.hidden = field.dataset.kindNot.split(" ").includes(state.tab);
     // 머리 제목·창 제목도 탭을 따른다(대화 탭인데 '투표·추첨'으로 보였다).
-    const headTitle = state.tab === "talk" ? "채팅 대화" : state.tab === "speak" ? "TTS 말하기" : state.tab === "wheel" ? "돌림판 룰렛" : "채팅 투표·추첨";
+    const headTitle = state.tab === "talk" ? "채팅 대화" : state.tab === "speak" ? "TTS 말하기" : state.tab === "wheel" ? "돌림판 룰렛" : state.tab === "ladder" ? "사다리 타기" : "채팅 투표·추첨";
     setText(document.querySelector(".cp-header h1"), headTitle);
     if (VIEW !== "obs") {
       const pageTitle = `치즈 플래터 - ${headTitle} 리모컨`;
@@ -5074,7 +5091,7 @@
     const kids = [...header.children].filter((kid) => kid.getClientRects().length);
     const gap = parseFloat(getComputedStyle(header).columnGap) || 0;
     const width = kids.reduce((sum, kid) => sum + kid.getBoundingClientRect().width, 0) + gap * Math.max(0, kids.length - 1);
-    return Math.ceil(width + 32 + 8);
+    return Math.ceil((state.tab === "ladder" ? Math.max(...kids.map((kid) => kid.getBoundingClientRect().width), 0) : width) + 32 + 8);
   }
 
   let controlMinTimer = 0;
@@ -5857,6 +5874,10 @@
       renderObsTalk(card);
       return;
     }
+    if (OBS_KIND === "ladder") {
+      renderObsLadder(card);
+      return;
+    }
     if (OBS_KIND === "wheel") {
       renderObsWheel(card);
       return;
@@ -6098,7 +6119,7 @@
 
   // 지금 다루는 OBS 설정 종류: 조작 창은 보고 있는 탭, OBS 창은 그 창의 종류(종류 없는 예전 창은 보이는 쪽).
   function obsKindNow() {
-    if (VIEW !== "obs") return ["raffle", "talk", "wheel"].includes(state.tab) ? state.tab : "poll";
+    if (VIEW !== "obs") return ["raffle", "talk", "wheel", "ladder"].includes(state.tab) ? state.tab : "poll";
     if (OBS_KIND) return OBS_KIND;
     return state.raffle && (state.active === "raffle" || !state.snapshot) ? "raffle" : "poll";
   }
@@ -6179,7 +6200,7 @@
       return;
     }
     const fixed = kind === "raffle" && (list === "winners" || list === "entrants") ? `&list=${list}` : kind === "wheel" && ["wheel", "items", "results"].includes(part) ? `&part=${part}` : "";
-    const url = `${obsBaseUrl()}&kind=${["raffle", "talk", "wheel"].includes(kind) ? kind : "poll"}${fixed}`;
+    const url = `${obsBaseUrl()}&kind=${["raffle", "talk", "wheel", "ladder"].includes(kind) ? kind : "poll"}${fixed}`;
     const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
     const open = tabs.find((tab) => tab.url === url);
     if (open) {
@@ -6637,7 +6658,7 @@
   async function handleRaffleClick(target) {
     const tabButton = target.closest?.("[data-kind-tab]");
     if (tabButton) {
-      state.tab = ["raffle", "talk", "speak", "wheel"].includes(tabButton.dataset.kindTab) ? tabButton.dataset.kindTab : "poll";
+      state.tab = ["raffle", "talk", "speak", "wheel", "ladder"].includes(tabButton.dataset.kindTab) ? tabButton.dataset.kindTab : "poll";
       try {
         localStorage.setItem(TAB_KEY, state.tab);
       } catch {}
@@ -6998,6 +7019,11 @@
       }
       if (state.tab === "wheel") renderWheel();
     }
+    if (VIEW === "control" && (changes[LADDER_KEY] || changes[LADDER_LISTS_KEY])) {
+      if (changes[LADDER_KEY] && JSON.stringify(changes[LADDER_KEY].newValue) !== JSON.stringify(state.ladderEdit)) state.ladderEdit = readLadderEdit(changes[LADDER_KEY].newValue);
+      if (changes[LADDER_LISTS_KEY]) state.ladderLists = LADDER.normalizeLists(changes[LADDER_LISTS_KEY].newValue);
+      if (state.tab === "ladder") renderLadder();
+    }
     // 후원 연동 설정(다른 리모컨 창이나 설정 불러오기에서 바뀐 것)
     if (VIEW === "control" && changes[WHEEL_DONATION_KEY]) {
       state.wheelDonation = WHEEL.normalizeDonationSettings(changes[WHEEL_DONATION_KEY].newValue);
@@ -7035,6 +7061,10 @@
     // 자동 다시 뽑기 남은 시간: 글자만 바꾸고, 0초가 되면 치지직 탭에 알린다(숨은 탭은 타이머가 늦어진다).
     if (tickWaits() && VIEW === "control") void send({ type: "chatPoll:cmd", cmd: "raffleTick" });
     tickWheelTimers();
+    // 숨은 창은 프레임이 멈춰도 타이머로 도착을 반영한다. 실측: 엔진은 완료인데 목록 0명·단추 잠금이 남았다.
+    // 공개된 사람이 바뀌었을 때만 그려, 전원 공개 뒤에는 반복해서 그리지 않는다.
+    const ladderResults = VIEW === "obs" && OBS_KIND === "ladder" ? document.querySelector(".cl-obs-results") : VIEW === "control" && state.tab === "ladder" ? $("clResults") : null;
+    if (ladderResults && ladderResults.dataset.key !== ladderResultKey(state.ladder)) render();
   }, 1000);
 
 
@@ -9340,7 +9370,7 @@
     const speakTab = state.tab === "speak";
     const section = document.querySelector(".cp-tts-settings");
     // 항목 룰렛은 채팅을 받지 않아 읽을 것이 없다.
-    if (section) section.hidden = speakTab || state.tab === "wheel" || (source === "poll" && state.snapshot?.anonymous === true);
+    if (section) section.hidden = speakTab || state.tab === "wheel" || state.tab === "ladder" || (source === "poll" && state.snapshot?.anonymous === true);
     const onSwitch = $("cpTtsOn").closest(".cp-tts-switch");
     if (onSwitch) onSwitch.hidden = speakTab;
     $("cpTtsOn").checked = t.sources[source] === true;
@@ -9734,6 +9764,347 @@
     window.addEventListener("pagehide", () => {
       BUILTIN?.stop();
       globalThis.speechSynthesis?.cancel();
+    });
+  }
+
+  // ── 사다리 타기 ───────────────────────────────────────────────────────
+  const LADDER_KEY = "cheeseChatLadder";
+  const LADDER_LISTS_KEY = "cheeseChatLadderLists";
+  const LADDER_COLORS = ["#ed9e38", "#6a9df4", "#d780bf", "#a390ee", "#ed8876", "#d7ae45", "#779cdd", "#ca86e2"];
+  let ladderBusy = false;
+  let ladderLoaded = false;
+  let ladderFrame = 0;
+
+  function readLadderEdit(value) {
+    const config = LADDER.normalizeConfig(value);
+    if (config.rows.length < 2) config.rows = [{ name: "", result: "" }, { name: "", result: "" }];
+    return { ...config, list: LADDER.cleanText(value?.list, 20) };
+  }
+
+  function saveLadderEdit() {
+    void chrome.storage.local.set({ [LADDER_KEY]: state.ladderEdit }).catch(() => ladderStatus("입력을 저장하지 못했습니다. 저장 공간을 확인해 주세요."));
+  }
+
+  function ladderStatus(message) {
+    setText($("clStatus"), message);
+  }
+
+  async function ladderCommand(cmd) {
+    if (ladderBusy) return;
+    ladderBusy = true;
+    render();
+    try {
+      const response = await send({ type: "chatPoll:cmd", cmd, ...(cmd === "ladderBuild" ? { config: LADDER.normalizeConfig(state.ladderEdit) } : {}) });
+      if (response?.ok === false || !response) ladderStatus(response?.error || "치지직 탭에 연결하지 못했습니다.");
+      else { accept(response); ladderStatus(""); }
+    } finally {
+      ladderBusy = false;
+      render();
+    }
+  }
+
+  function ladderSvg(tag, attrs = {}) {
+    const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+    return node;
+  }
+
+  function ladderLabel(svg, text, x, y, cls) {
+    const node = ladderSvg("text", { x, y, class: cls, "text-anchor": "middle" });
+    const chars = Array.from(text);
+    const chunks = [];
+    for (let i = 0; i < chars.length; i += 5) chunks.push(chars.slice(i, i + 5).join(""));
+    chunks.slice(0, 6).forEach((part, i) => {
+      const line = ladderSvg("tspan", { x, dy: i ? 14 : 0 });
+      line.textContent = part;
+      node.append(line);
+    });
+    svg.append(node);
+    return node;
+  }
+
+  function renderLadderStage(host, ladder) {
+    const board = ladder?.board;
+    if (!board) {
+      if (host.dataset.key !== `empty:${state.obsBg}`) {
+        host.dataset.key = `empty:${state.obsBg}`;
+        host.replaceChildren(el("p", "cl-empty", VIEW === "obs" && state.obsBg === "chroma" ? "" : "이름과 결과를 적고 사다리를 만들어 주세요."));
+      }
+      return;
+    }
+    const key = JSON.stringify([board, ladder.runs]);
+    if (host.dataset.key !== key) {
+      host.dataset.key = key;
+      const width = Math.max(480, board.rows.length * 86);
+      const x = (lane) => 43 + lane * (width - 86) / (board.rows.length - 1);
+      const y = (row) => 108 + row * 310 / (board.rungs.length + 1);
+      const svg = ladderSvg("svg", { viewBox: `0 0 ${width} 516`, class: "cl-svg", role: "img", "aria-label": "사다리 경로와 공개된 결과" });
+      svg.style.setProperty("--cl-width", `${board.rows.length * 86}px`);
+      board.rows.forEach((row, i) => {
+        ladderLabel(svg, row.name, x(i), 94 - (Math.ceil(Array.from(row.name).length / 5) - 1) * 14, "cl-name");
+        svg.append(ladderSvg("line", { x1: x(i), x2: x(i), y1: y(0), y2: y(board.rungs.length + 1), class: "cl-rail" }));
+      });
+      board.rungs.forEach((row, i) => row.forEach((lane) => {
+        svg.append(ladderSvg("line", { x1: x(lane), x2: x(lane + 1), y1: y(i + 1), y2: y(i + 1), class: "cl-rail" }));
+      }));
+      for (const run of ladder.runs) {
+        const points = LADDER.trace(board, run.index).map((p) => ({ x: x(p.x), y: y(p.y) }));
+        const path = ladderSvg("path", { d: points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" "), class: "cl-path", pathLength: 1, "data-ladder-person": run.index });
+        path.style.setProperty("--cl-color", LADDER_COLORS[run.index % LADDER_COLORS.length]);
+        path.style.strokeDasharray = "1";
+        path.style.strokeDashoffset = "1";
+        const marker = ladderSvg("circle", { r: 5, class: "cl-marker", "data-ladder-marker": run.index });
+        marker.style.setProperty("--cl-color", LADDER_COLORS[run.index % LADDER_COLORS.length]);
+        svg.append(path, marker);
+      }
+      board.rows.forEach((_, i) => {
+        const label = ladderLabel(svg, "?", x(i), 448, "cl-result");
+        label.dataset.ladderExit = String(i);
+      });
+      host.replaceChildren(svg);
+    }
+    updateLadderStage(host, ladder);
+    if (LADDER.isRevealing(ladder)) queueLadderFrame();
+  }
+
+  function updateLadderStage(host, ladder, now = Date.now()) {
+    const board = ladder?.board;
+    if (!board) return;
+    for (const run of ladder.runs) {
+      const path = host.querySelector(`[data-ladder-person="${run.index}"]`);
+      if (!path) continue;
+      const progress = Math.max(0, Math.min(1, (now - run.at) / LADDER.REVEAL_MS));
+      path.style.strokeDashoffset = String(1 - progress);
+      path.style.opacity = now >= run.at ? "1" : "0";
+      const point = path.getPointAtLength(path.getTotalLength() * progress);
+      const marker = host.querySelector(`[data-ladder-marker="${run.index}"]`);
+      marker.setAttribute("cx", point.x);
+      marker.setAttribute("cy", point.y);
+      marker.style.opacity = now >= run.at ? "1" : "0";
+      if (progress >= 1) {
+        const exit = board.exits[run.index];
+        const label = host.querySelector(`[data-ladder-exit="${exit}"]`);
+        if (label && !label.dataset.revealed) {
+          const svg = label.parentElement;
+          const width = Math.max(480, board.rows.length * 86);
+          const next = ladderLabel(svg, board.rows[exit].result, 43 + exit * (width - 86) / (board.rows.length - 1), 438, "cl-result is-revealed");
+          next.dataset.ladderExit = String(exit);
+          next.dataset.revealed = "1";
+          label.replaceWith(next);
+        }
+      }
+    }
+  }
+
+  // 프레임 수를 더하지 않고 정본의 시작 시각으로 현재 위치를 구한다. 숨겼다 돌아온 창도 같은 곳을 그린다.
+  function queueLadderFrame() {
+    if (ladderFrame) return;
+    ladderFrame = requestAnimationFrame(() => {
+      ladderFrame = 0;
+      const host = VIEW === "obs" ? document.querySelector(".cl-obs-stage") : state.tab === "ladder" ? $("clStage") : null;
+      if (!host || !state.ladder?.board) return;
+      updateLadderStage(host, state.ladder);
+      if (LADDER.isRevealing(state.ladder)) queueLadderFrame();
+      else render();
+    });
+  }
+
+  function ladderResultKey(ladder) {
+    return JSON.stringify([ladder?.board?.id, LADDER.revealed(ladder), ladder?.board?.rows]);
+  }
+
+  function renderLadderResults(host, ladder) {
+    const done = LADDER.revealed(ladder);
+    const key = ladderResultKey(ladder);
+    if (host.dataset.key === key) return;
+    host.dataset.key = key;
+    host.replaceChildren(...done.map((index) => {
+      const board = ladder.board;
+      const li = el("li", "cl-pair");
+      li.append(el("b", "", board.rows[index].name), el("span", "", "→"), el("strong", "", board.rows[board.exits[index]].result));
+      return li;
+    }));
+  }
+
+  function renderLadder() {
+    const ladder = state.ladder;
+    const locked = ladderBusy || LADDER.isRevealing(ladder);
+    const usable = state.connected && state.allowed;
+    const board = ladder?.board;
+    const edit = state.ladderEdit;
+    const inputKey = JSON.stringify(edit.rows);
+    const rows = $("clRows");
+    if (rows.dataset.key !== inputKey) {
+      rows.dataset.key = inputKey;
+      rows.replaceChildren(...edit.rows.map((row, index) => {
+        const li = el("li", "cl-row");
+        li.append(el("span", "cl-number", String(index + 1)));
+        for (const field of ["name", "result"]) {
+          const input = el("input", "cp-step-input");
+          input.type = "text"; input.maxLength = LADDER.TEXT_MAX;
+          input.autocomplete = "off"; input.value = row[field];
+          input.dataset.ladderField = field; input.dataset.ladderRow = String(index);
+          input.setAttribute("aria-label", `${index + 1}번 ${field === "name" ? "참가자 이름" : "결과"}`);
+          li.append(input);
+        }
+        const remove = el("button", "cp-button is-danger");
+        remove.innerHTML = X_ICON;
+        remove.type = "button"; remove.dataset.ladderRemove = String(index);
+        remove.setAttribute("aria-label", `${index + 1}번 줄 지우기`);
+        li.append(remove);
+        return li;
+      }));
+    }
+    for (const input of rows.querySelectorAll("input")) input.disabled = locked;
+    for (const button of rows.querySelectorAll("button")) button.disabled = locked || edit.rows.length <= 2;
+    $("clAdd").disabled = locked || edit.rows.length >= LADDER.MAX_PLAYERS;
+    $("clTitle").disabled = locked;
+    if (document.activeElement !== $("clTitle")) $("clTitle").value = edit.title;
+    setText($("clCount"), `${edit.rows.length}/${LADDER.MAX_PLAYERS}명`);
+    $("clBuild").disabled = !usable || locked || !ladderLoaded || Boolean(LADDER.configError(edit));
+    setText($("clBuild"), board ? "새 사다리 만들기" : "사다리 만들기");
+    const left = (board?.rows.length || 0) - (ladder?.runs.length || 0);
+    $("clNext").disabled = !usable || locked || !left;
+    $("clAll").disabled = !usable || locked || !left;
+    setText($("clNext"), ladder?.runs.length ? "다음 한 명 내려가기" : "한 명씩 내려가기");
+    setText($("clGameTitle"), board?.title || "사다리 타기");
+    const changed = board && JSON.stringify(LADDER.normalizeConfig(board)) !== JSON.stringify(LADDER.normalizeConfig(edit));
+    setText($("clHint"), locked ? "사다리를 내려가는 중입니다." : changed ? "입력이 바뀌었습니다. 새 사다리를 만들면 반영됩니다." : board ? `${LADDER.revealed(ladder).length}/${board.rows.length}명 공개` : LADDER.configError(edit) || "사다리를 만들 준비가 됐습니다.");
+    renderLadderStage($("clStage"), ladder);
+    renderLadderResults($("clResults"), ladder);
+    $("clResultsSection").hidden = !LADDER.revealed(ladder).length;
+    renderLadderLists(locked);
+  }
+
+  function renderLadderLists(locked) {
+    const select = $("clListSelect");
+    const key = JSON.stringify(state.ladderLists);
+    if (select.dataset.key !== key) {
+      select.dataset.key = key;
+      const options = state.ladderLists.map((list, i) => {
+        const option = el("li", "cp-select-item");
+        option.setAttribute("role", "option"); option.dataset.value = String(i);
+        option.append(el("span", "", list.name), el("small", "", `${list.rows.length}명`));
+        return option;
+      });
+      if (!options.length) {
+        const empty = el("li", "cp-select-item", "저장한 목록이 없습니다");
+        empty.dataset.value = ""; empty.setAttribute("role", "option"); empty.setAttribute("aria-disabled", "true"); options.push(empty);
+      }
+      select.querySelector(".cp-select-list").replaceChildren(...options);
+    }
+    const current = state.ladderLists.findIndex((list) => list.name === state.ladderEdit.list);
+    select.dataset.value = current >= 0 ? String(current) : "";
+    syncSelect(select);
+    if (current < 0) setText(select.querySelector(".cp-select-label"), "목록 불러오기");
+    select.querySelector("button").disabled = locked;
+    if (locked) openSelect(select, false);
+    $("clListDelete").disabled = locked || current < 0;
+    $("clListSave").disabled = locked || Boolean(LADDER.configError(state.ladderEdit));
+    $("clListName").disabled = locked;
+  }
+
+  function renderObsLadder(card) {
+    document.body.dataset.obsKind = "ladder";
+    if (card.dataset.key !== "ladder") {
+      card.dataset.key = "ladder";
+      const title = el("h1", "cp-obs-title cl-obs-title");
+      const stage = el("div", "cl-stage cl-obs-stage");
+      const results = el("ol", "cl-results cl-obs-results");
+      card.replaceChildren(title, stage, results);
+    }
+    setText(card.querySelector(".cl-obs-title"), state.ladder?.board?.title || "사다리 타기");
+    renderLadderStage(card.querySelector(".cl-obs-stage"), state.ladder);
+    renderLadderResults(card.querySelector(".cl-obs-results"), state.ladder);
+    if (state.ladder?.board && !state.obsSized && state.obsOptsLoaded) {
+      state.obsSized = true;
+      requestAnimationFrame(sizeObsWindowOnce);
+    }
+  }
+
+  function ladderObsControls(group, button) {
+    group("is-make", "", [button("remote", "리모컨")]);
+    const ladder = state.ladder;
+    const left = (ladder?.board?.rows.length || 0) - (ladder?.runs.length || 0);
+    const disabled = !state.allowed || !left || LADDER.isRevealing(ladder);
+    group("is-act", "사다리", [button("ladderNext", "다음 한 명", { tone: "accent", disabled }), button("ladderAll", "모두 내려가기", { disabled })]);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && (state.tab === "ladder" || OBS_KIND === "ladder")) render();
+  });
+
+  function wireLadder() {
+    void chrome.storage.local.get([LADDER_KEY, LADDER_LISTS_KEY]).then((data) => {
+      state.ladderEdit = readLadderEdit(data[LADDER_KEY]);
+      state.ladderLists = LADDER.normalizeLists(data[LADDER_LISTS_KEY]);
+    }).catch(() => {}).finally(() => { ladderLoaded = true; render(); });
+    $("clRows").addEventListener("input", (event) => {
+      if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
+      const field = event.target.dataset.ladderField;
+      const row = state.ladderEdit.rows[Number(event.target.dataset.ladderRow)];
+      if (!row || !["name", "result"].includes(field)) return;
+      row[field] = event.target.value.slice(0, LADDER.TEXT_MAX);
+      state.ladderEdit.list = "";
+      // 입력 중인 줄을 다시 만들지 않아 초점과 선택 범위를 유지한다.
+      $("clRows").dataset.key = JSON.stringify(state.ladderEdit.rows);
+      saveLadderEdit(); renderLadder();
+    });
+    $("clTitle").addEventListener("input", (event) => {
+      if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
+      state.ladderEdit.title = event.target.value.slice(0, LADDER.TEXT_MAX);
+      state.ladderEdit.list = "";
+      saveLadderEdit(); renderLadder();
+    });
+    $("clInputs").addEventListener("click", (event) => {
+      if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
+      const remove = event.target.closest("[data-ladder-remove]");
+      if (remove && state.ladderEdit.rows.length > 2) state.ladderEdit.rows.splice(Number(remove.dataset.ladderRemove), 1);
+      else if (event.target.closest("#clAdd") && state.ladderEdit.rows.length < LADDER.MAX_PLAYERS) state.ladderEdit.rows.push({ name: "", result: "" });
+      else return;
+      state.ladderEdit.list = "";
+      saveLadderEdit(); renderLadder();
+    });
+    for (const [id, cmd] of [["clBuild", "ladderBuild"], ["clNext", "ladderNext"], ["clAll", "ladderAll"]]) {
+      $(id).addEventListener("click", () => void ladderCommand(cmd));
+    }
+    $("clOpenObs").addEventListener("click", () => void openObs("ladder"));
+    $("clListSelect").addEventListener("cp-select-change", () => {
+      if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
+      const value = $("clListSelect").dataset.value;
+      const list = value !== "" && state.ladderLists[Number(value)];
+      if (!list) return;
+      state.ladderEdit = { ...LADDER.normalizeConfig(list), list: list.name };
+      $("clListName").value = list.name;
+      saveLadderEdit(); renderLadder();
+      setText($("clListStatus"), `'${list.name}' 목록을 불러왔습니다.`);
+    });
+    $("clListSave").addEventListener("click", async () => {
+      if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
+      const name = LADDER.cleanText($("clListName").value, 20);
+      if (!name) { setText($("clListStatus"), "목록 이름을 적어 주세요."); return; }
+      if (LADDER.configError(state.ladderEdit)) return;
+      const at = state.ladderLists.findIndex((list) => list.name === name);
+      if (at < 0 && state.ladderLists.length >= 20) { setText($("clListStatus"), "목록은 20개까지 저장합니다."); return; }
+      const lists = [...state.ladderLists];
+      const entry = { name, ...LADDER.normalizeConfig(state.ladderEdit) };
+      if (at >= 0) lists[at] = entry; else lists.push(entry);
+      try {
+        await chrome.storage.local.set({ [LADDER_LISTS_KEY]: lists });
+        state.ladderLists = lists; state.ladderEdit.list = name;
+        saveLadderEdit(); renderLadder();
+        setText($("clListStatus"), `'${name}' 목록을 저장했습니다.`);
+      } catch { setText($("clListStatus"), "목록을 저장하지 못했습니다. 저장 공간을 확인해 주세요."); }
+    });
+    $("clListDelete").addEventListener("click", async () => {
+      if (ladderBusy || LADDER.isRevealing(state.ladder) || !state.ladderEdit.list || !confirmFirst($("clListDelete"))) return;
+      const lists = state.ladderLists.filter((list) => list.name !== state.ladderEdit.list);
+      try {
+        await chrome.storage.local.set({ [LADDER_LISTS_KEY]: lists });
+        state.ladderLists = lists; state.ladderEdit.list = "";
+        saveLadderEdit(); renderLadder();
+        setText($("clListStatus"), "목록을 지웠습니다. 지금 입력은 그대로 남습니다.");
+      } catch { setText($("clListStatus"), "목록을 지우지 못했습니다."); }
     });
   }
 
@@ -11551,6 +11922,7 @@
     wireTtsModal();
     wireSpeak();
     wireWheel();
+    wireLadder();
     wireObsPop();
     $("cpTtsVoice")?.addEventListener("cp-select-change", (event) => {
       state.tts.voice = event.currentTarget.dataset.value || "";
@@ -11723,6 +12095,13 @@
       url.searchParams.delete("new");
       history.replaceState(null, "", url.href);
     }
+    if (VIEW === "control" && params.get("new") === "ladder") {
+      state.tab = "ladder";
+      localStorage.setItem(TAB_KEY, "ladder");
+      const url = new URL(location.href);
+      url.searchParams.delete("new");
+      history.replaceState(null, "", url.href);
+    }
     if (VIEW !== "obs") await loadCreateData();
     if (VIEW !== "obs") watchControlBounds();
     // 저장된 창 크기('직접' 등)를 읽은 뒤에만 처음 창 크기를 맞춘다.
@@ -11731,6 +12110,7 @@
     document.title = VIEW === "obs"
       ? OBS_KIND === "wheel"
         ? `치즈 플래터 - 돌림판 룰렛 OBS${OBS_WHEEL_PART ? ` (${{ wheel: "돌림판", items: "항목", results: "결과" }[OBS_WHEEL_PART]})` : ""}`
+        : OBS_KIND === "ladder" ? "치즈 플래터 - 사다리 타기 OBS"
         : `치즈 플래터 - 채팅 ${OBS_KIND === "poll" ? "투표" : OBS_KIND === "raffle" ? "추첨" : OBS_KIND === "talk" ? "대화" : "투표·추첨"} OBS${OBS_LIST_FIXED ? ` (${RAFFLE_LIST_TEXT[OBS_LIST_FIXED]})` : ""}`
       : `치즈 플래터 - ${state.tab === "talk" ? "채팅 대화" : "채팅 투표·추첨"} 리모컨`;
     render();

@@ -61,6 +61,10 @@
     "cheeseChatWheelObsBg", // 항목 룰렛 OBS 창 배경(auto|dark|light|chroma)
     "cheeseChatWheelObsScale", // 항목 룰렛 OBS 창 내용 크기(%, 50~200)
     "cheeseChatWheelObsSize", // 항목 룰렛 OBS 창 크기(small|normal|large|custom)
+    "cheeseChatLadderObsBg", // 사다리 OBS 배경
+    "cheeseChatLadderObsScale", // 사다리 OBS 내용 크기
+    "cheeseChatLadderObsSize", // 사다리 OBS 창 크기
+    "cheeseChatLadderObsCustomSize", // 사다리 OBS 직접 정한 크기
     "cheeseChatWheelObsCustomSize", // 항목 룰렛 OBS 창 '직접' 크기 {width, height}
     "cheeseChatWheelDonation", // 항목 룰렛 후원 연동 설정 {unit, match, recruitSec, register, subtract, reroll:{on, amount, windowSec, needCommand, command, mode, limit}}
     "cheeseChatTalkRemotePeopleFold", // 채팅 대화 리모컨 단톡방 사람 줄 접기(boolean)
@@ -11851,6 +11855,9 @@
     // 항목 룰렛 지금 항목과 저장한 목록(20개까지)
     "cheeseChatWheel",
     "cheeseChatWheelLists",
+    // 직접 적은 사다리 입력·저장한 목록. 진행 중 사다리·공개 기록은 넣지 않는다.
+    "cheeseChatLadder",
+    "cheeseChatLadderLists",
   ]);
   const CHAT_RECAP_FULL_DATA_KEY_PATTERN =
     /^(?:chatRecap:[0-9a-f]{32}:[0-9a-f]{32}:\d{4}-\d{2}(?::part:\d+)?|chatRecapCatalog:[0-9a-f]{32}|chatRecapVodChatStatsV1:[0-9a-f]{32}:[0-9a-f]{32}|cheeseVodTitleChangesV1:\d+|cheeseWatchTime:\d{4}-\d{2}-\d{2})$/i;
@@ -12005,7 +12012,7 @@
     if (key === "cheeseChatPollObsLayout") {
       return value === "bars" || value === "strip" || value === "pie" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsBg" || key === "cheeseChatRaffleObsBg" || key === "cheeseChatTalkObsBg" || key === "cheeseChatWheelObsBg") {
+    if (key === "cheeseChatPollObsBg" || key === "cheeseChatRaffleObsBg" || key === "cheeseChatTalkObsBg" || key === "cheeseChatWheelObsBg" || key === "cheeseChatLadderObsBg") {
       return value === "auto" || value === "dark" || value === "chroma" || value === "light" ? value : undefined;
     }
     if (key === "cheeseChatRaffleObsCardChats") {
@@ -12016,14 +12023,14 @@
       if (value === false) return "hide";
       return value === "hide" || value === "card" || value === "chats" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsScale" || key === "cheeseChatRaffleObsScale" || key === "cheeseChatTalkObsScale" || key === "cheeseChatWheelObsScale") {
+    if (key === "cheeseChatPollObsScale" || key === "cheeseChatRaffleObsScale" || key === "cheeseChatTalkObsScale" || key === "cheeseChatWheelObsScale" || key === "cheeseChatLadderObsScale") {
       const n = Number(value);
       return Number.isFinite(n) && n >= 50 && n <= 200 && n % 10 === 0 ? n : undefined;
     }
-    if (key === "cheeseChatPollObsSize" || key === "cheeseChatRaffleObsSize" || key === "cheeseChatTalkObsSize" || key === "cheeseChatWheelObsSize") {
+    if (key === "cheeseChatPollObsSize" || key === "cheeseChatRaffleObsSize" || key === "cheeseChatTalkObsSize" || key === "cheeseChatWheelObsSize" || key === "cheeseChatLadderObsSize") {
       return value === "small" || value === "normal" || value === "large" || value === "custom" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsCustomSize" || key === "cheeseChatRaffleObsCustomSize" || key === "cheeseChatTalkObsCustomSize" || key === "cheeseChatWheelObsCustomSize") {
+    if (key === "cheeseChatPollObsCustomSize" || key === "cheeseChatRaffleObsCustomSize" || key === "cheeseChatTalkObsCustomSize" || key === "cheeseChatWheelObsCustomSize" || key === "cheeseChatLadderObsCustomSize") {
       const width = Math.round(Number(value?.width));
       const height = Math.round(Number(value?.height));
       return width >= 240 && width <= 3840 && height >= 160 && height <= 2160 ? { width, height } : undefined;
@@ -12471,7 +12478,34 @@
     return out;
   }
 
+  // 사다리 입력은 엔진과 같은 한도(16줄·30자), 목록 이름은 20자·20개까지 검사한다.
+  function normalizeChatLadderConfig(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value) || !Array.isArray(value.rows)) return undefined;
+    const text = (raw, max = 30) => typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, max) : "";
+    const rows = value.rows.slice(0, 16).map((row) => ({ name: text(row?.name), result: text(row?.result) }));
+    return rows.length ? { title: text(value.title), rows } : undefined;
+  }
+
   function normalizeWatchTimeFullData(key, value) {
+    if (key === "cheeseChatLadder") {
+      const config = normalizeChatLadderConfig(value);
+      if (!config) return undefined;
+      const list = typeof value.list === "string" ? value.list.replace(/\s+/g, " ").trim().slice(0, 20) : "";
+      return { ...config, list };
+    }
+    if (key === "cheeseChatLadderLists") {
+      if (!Array.isArray(value)) return undefined;
+      const lists = [];
+      for (const raw of value) {
+        const name = typeof raw?.name === "string" ? raw.name.replace(/\s+/g, " ").trim().slice(0, 20) : "";
+        const config = normalizeChatLadderConfig(raw);
+        if (!name || !config || config.rows.length < 2 || config.rows.some((row) => !row.name || !row.result) || lists.some((list) => list.name === name)) continue;
+        lists.push({ name, ...config });
+        if (lists.length >= 20) break;
+      }
+      return lists.length ? lists : undefined;
+    }
+
     if (key === "cheeseChannelMemo") {
       if (!value || typeof value !== "object" || Array.isArray(value) || !globalThis.CheeseChannelMemo) return undefined;
       const memo = globalThis.CheeseChannelMemo.normalize(value);

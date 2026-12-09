@@ -157,7 +157,7 @@ body {
   justify-content: space-between;
 }
 
-/* 탭이 다섯(투표·추첨·대화·직접 읽기·룰렛)이라 좁으면 머리줄이 창을 넘었다(1000px 투표 결과 화면에서 34px) →
+/* 탭이 여섯(투표·추첨·대화·TTS·룰렛·사다리)이라 좁으면 머리줄이 창을 넘었다(1000px 투표 결과 화면에서 34px) →
    제목이 먼저 줄어든다(…). 탭 이름이 같은 말을 하므로 잘려도 괜찮다. */
 .cp-header h1 {
   flex: 0 1 auto;
@@ -1490,7 +1490,7 @@ body[data-obs-hide="1"] .cp-obs-fill,
   cursor: pointer;
   font-size: 13px;
   font-weight: 800;
-  /* 탭 다섯(투표·추첨·대화·직접 읽기·룰렛)이 머리줄에 한 줄로 들어가게(머리줄은 줄을 바꾸지 않는다, 모자라면 제목이 줄어든다) */
+  /* 탭 여섯(투표·추첨·대화·TTS·룰렛·사다리)이 머리줄에 한 줄로 들어가게(머리줄은 줄을 바꾸지 않는다, 모자라면 제목이 줄어든다) */
   padding: 5px 9px;
   position: relative;
 }
@@ -11360,4 +11360,61 @@ body.cp-obs-body[data-obs-bg="chroma"] .cp-roulette {
 }
 body[data-obs-bg="chroma"] .cw-obs-recent-list li.is-latest {
   border-color: #ffd43b;
+}
+
+
+/* 사다리 타기: 두 열의 A안. 좁은 창에서는 사다리 다음에 입력을 쌓는다. */
+.cl-inputs, .cl-lists { display: grid; gap: 12px; min-width: 0; }
+.cl-input-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.cl-inputs h3, #clResultsSection h3 { font-size: 14px; margin: 0; }
+.cl-input-head small, .cl-number { color: var(--popup-muted); }
+.cl-rows, .cl-results { list-style: none; margin: 0; padding: 0; }
+.cl-rows { display: grid; gap: 8px; }
+.cl-row, .cl-grid-head { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 28px; gap: 6px; align-items: center; }
+.cl-grid-head { color: var(--popup-muted); font-size: 12px; }
+.cl-row input, .cl-list-row input { min-width: 0; width: 100%; box-sizing: border-box; }
+.cl-row .cp-button { padding: 4px; font-size: 18px; min-width: 0; }
+.cl-number { text-align: center; font-size: 12px; }
+.cl-list-row { display: flex; gap: 8px; min-width: 0; }
+.cl-list-row > .cp-select, .cl-list-row > input { flex: 1; min-width: 0; }
+.cl-list-row > button { flex-shrink: 0; }
+.cl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cl-status { margin: 0; font-size: 12px; color: var(--popup-danger, #e56c6c); }
+.cl-status:empty, #clListStatus:empty { display: none; }
+.cl-stage { overflow-x: auto; min-width: 0; border: 1px solid var(--popup-border); border-radius: 12px; }
+.cl-svg { display: block; width: 100%; height: 516px; min-width: var(--cl-width); }
+.cl-rail { stroke: currentColor; opacity: .24; stroke-width: 2.5; stroke-linecap: round; }
+.cl-path { fill: none; stroke: var(--cl-color); stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.cl-marker { fill: var(--cl-color); stroke: currentColor; stroke-width: 1; }
+.cl-name, .cl-result { fill: currentColor; font-family: inherit; font-size: 12px; font-weight: 650; }
+.cl-result:not(.is-revealed) { opacity: .5; font-size: 18px; }
+.cl-empty { text-align: center; color: var(--popup-muted); padding: 60px 16px; margin: 0; }
+.cl-results { display: grid; gap: 6px; }
+.cl-pair { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr); gap: 8px; align-items: center; padding: 9px 12px; border: 1px solid var(--popup-border); border-radius: 9px; font-size: 13px; }
+.cl-pair b, .cl-pair strong { overflow-wrap: anywhere; }
+.cl-pair > span { opacity: .55; }
+#clResultsSection { display: grid; gap: 12px; }
+body[data-obs-kind="ladder"] .cp-obs-card { display: grid; gap: 14px; }
+.cl-obs-title { margin: 0; }
+.cl-obs-stage { border-color: rgba(255, 255, 255, .18); overflow: hidden; }
+.cl-obs-stage .cl-svg { min-width: 0; height: 516px; }
+.cl-obs-results .cl-pair { border-color: rgba(255, 255, 255, .18); }
+body[data-obs-bg="light"] :is(.cl-obs-stage, .cl-obs-results .cl-pair) { border-color: rgba(0, 0, 0, .16); }
+body[data-obs-bg="chroma"] :is(.cl-obs-stage, .cl-obs-results .cl-pair) { border-color: transparent; }
+body[data-obs-bg="chroma"] .cl-obs-stage .cl-rail { stroke: #dbe2ef; opacity: .85; }
+body[data-obs-bg="chroma"] .cl-obs-stage :is(.cl-name, .cl-result) { paint-order: stroke fill; stroke: #10131a; stroke-width: 3px; stroke-linejoin: round; }
+body[data-obs-bg="chroma"] .cl-obs-stage .cl-path { filter: drop-shadow(0 1px 1px #10131a); }
+body[data-obs-bg="chroma"] .cl-obs-results .cl-pair { background: #141820; }
+body[data-obs-bg="chroma"] .cl-obs-title { text-shadow: 0 2px 4px #000; }
+
+/* 사다리 탭은 작은 창에서도 입력과 사다리를 세로로 볼 수 있도록 머리 묶음도 줄을 바꾼다. */
+.cp-shell:has(#clGame:not([hidden])) .cp-header { flex-wrap: wrap; }
+
+.cl-list-row > .cp-select .cp-select-button { width: 100%; max-width: none; justify-content: space-between; }
+.cl-list-row > .cp-button { flex: 0 0 auto; width: auto; }
+
+/* 탭 추가 뒤 1000px 창의 머리줄이 30px 넘쳤다. 좁은 창에서 탭 여백만 줄여 한 줄을 유지한다. */
+@media (max-width: 1080px) {
+  .cp-kind-tabs { gap: 0; padding: 2px; }
+  .cp-kind-tabs button { padding-inline: 6px; }
 }

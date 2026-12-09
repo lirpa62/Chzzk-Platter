@@ -126,6 +126,10 @@ for (const key of [
   'cheeseChatTalkObsCustomSize',
   'cheeseChatTalkObsLayout',
   'cheeseChatTalkObsPeopleFold',
+  'cheeseChatLadderObsBg',
+  'cheeseChatLadderObsScale',
+  'cheeseChatLadderObsSize',
+  'cheeseChatLadderObsCustomSize',
   'cheeseChatWheelObsBg',
   'cheeseChatWheelObsScale',
   'cheeseChatWheelObsSize',
@@ -160,6 +164,10 @@ for (const key of [
   'audioMixer:shareAcrossChannels',
 ]) {
   assert.match(settingsSource, new RegExp(`SETTINGS_STORAGE_KEYS[\\s\\S]*?"${key}"`));
+}
+// 사다리 입력·목록은 사용자 데이터 백업에만 포함한다.
+for (const key of ['cheeseChatLadder', 'cheeseChatLadderLists']) {
+  assert.match(settingsSource, new RegExp(`SETTINGS_FULL_DATA_KEYS[\\s\\S]*?"${key}"`));
 }
 assert.match(
   settingsSource,
