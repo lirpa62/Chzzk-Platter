@@ -1255,6 +1255,87 @@ body[data-obs-hide="1"] .cp-obs-fill,
   display: none;
 }
 
+/* 머리줄 'OBS 결과 창' 단추 + 팝오버(예전 오른쪽 열 칸을 그대로 옮겨 띄운다) */
+.cp-header-obs {
+  flex: none;
+  position: relative;
+}
+.cp-header-obs[hidden] {
+  display: none;
+}
+.cp-header-obs-button {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: var(--popup-text);
+  cursor: pointer;
+  display: inline-flex;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 5px;
+  height: 28px;
+  padding: 0 8px 0 10px;
+  white-space: nowrap;
+}
+.cp-header-obs-button[hidden] {
+  display: none;
+}
+.cp-header .cw-open-obs {
+  flex: none;
+  margin-left: 0;
+  padding: 0 10px;
+}
+.cp-header-obs-button:hover,
+.cp-header-obs-button[aria-expanded="true"] {
+  border-color: var(--popup-brand);
+}
+/* 좁은 창은 머리줄이 넘치지 않게 아이콘만(⚠ 1000px 투표 탭에서 글자까지 두면 42px 넘쳐 좌우 스크롤이 생겼다) */
+@media (max-width: 1179px) {
+  .cp-header-obs-button > span {
+    display: none;
+  }
+  .cp-header .cw-open-obs {
+    padding: 0 8px;
+  }
+}
+.cp-header-obs-chevron {
+  color: var(--popup-muted);
+  transition: transform 0.15s ease;
+}
+.cp-header-obs-button[aria-expanded="true"] .cp-header-obs-chevron {
+  transform: rotate(180deg);
+}
+.cp-obs-pop {
+  /* 머리줄 칸은 줄이 바뀌지 않게 white-space: nowrap 인데(.cp-header > *), 팝오버 글은 줄을 바꿔야 한다
+     (⚠ 물려받아 설명·제목이 한 줄로 늘어 가로 스크롤이 생겼다) */
+  white-space: normal;
+  overflow-x: hidden;
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
+  max-height: calc(100vh - 80px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  position: absolute;
+  right: 0;
+  scrollbar-width: thin;
+  top: calc(100% + 6px);
+  width: min(400px, calc(100vw - 24px));
+  z-index: 60;
+}
+.cp-obs-pop[hidden] {
+  display: none;
+}
+/* 팝오버 안에서는 칸 테두리를 겹쳐 그리지 않는다 */
+.cp-obs-pop > .cp-obs-settings {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
 .cp-close-window {
   background: transparent;
   border: 1px solid var(--popup-border);
@@ -2700,7 +2781,11 @@ body[data-obs-bg="chroma"] .cr-obs-chats p {
 }
 
 .cp-select-label {
+  /* 목록 이름이 짧아도 ▾ 는 단추 오른쪽 끝에(⚠ 예전에는 글자 바로 뒤라 넓은 단추에서 가운데쯤에 떠 있었다) */
+  flex: 1 1 auto;
+  min-width: 0;
   overflow: hidden;
+  text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -10014,6 +10099,124 @@ body[data-obs-bg="light"] .ct-jump-btn:hover {
 .cw-add-row > .cp-button {
   flex: none;
 }
+/* '+ 항목 추가'는 항목 표 폭 전체 */
+.cw-add-row > .cw-add {
+  flex: 1 1 auto;
+}
+/* '모두 지우기'(항목·들어온 후원)는 머리 오른쪽 끝(작게, 붉게, 두 번 눌러), '되돌리기'는 그 왼쪽 */
+.cw-items-head .cw-list-new,
+.cw-history-head .cw-list-new,
+.cw-items-head .cw-undo,
+.cw-history-head .cw-undo,
+.cw-new-round {
+  flex: none;
+  font-size: 12px;
+  padding: 4px 10px;
+}
+.cw-items-head .cw-list-new,
+.cw-history-head .cw-list-new {
+  margin-left: auto;
+}
+.cw-items-head .cw-undo:not([hidden]),
+.cw-history-head .cw-undo:not([hidden]) {
+  margin-left: auto;
+}
+.cw-items-head .cw-undo:not([hidden]) + .cw-list-new,
+.cw-history-head .cw-undo:not([hidden]) + .cw-list-new {
+  margin-left: 0;
+}
+.cw-undo[hidden],
+.cw-list-new[hidden] {
+  display: none;
+}
+.cw-new-round:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* 지난 룰렛 */
+.cw-archive {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.cw-archive-item details {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+}
+.cw-archive-item summary {
+  align-items: baseline;
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  padding: 7px 10px;
+}
+.cw-archive-item summary small {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.cw-archive-body {
+  border-top: 1px solid var(--popup-border);
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px 10px;
+}
+.cw-archive-label {
+  color: var(--popup-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  margin: 6px 0 0;
+}
+.cw-archive-label:first-child {
+  margin-top: 0;
+}
+.cw-archive-items,
+.cw-archive-log {
+  display: grid;
+  font-size: 12.5px;
+  gap: 2px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.cw-archive-items li,
+.cw-archive-log li {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+.cw-archive-items li.is-removed {
+  color: var(--popup-muted);
+  text-decoration: line-through;
+}
+.cw-archive-items em,
+.cw-archive-log em,
+.cw-archive-log time {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-style: normal;
+}
+.cw-archive-items b,
+.cw-archive-log b {
+  font-variant-numeric: tabular-nums;
+  margin-left: auto;
+  white-space: nowrap;
+}
+.cw-archive-log em {
+  white-space: nowrap;
+}
+.cw-archive-results {
+  font-size: 12.5px;
+  line-height: 1.6;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
 .cw-add-row > .cp-button:disabled {
   cursor: default;
   opacity: 0.45;
@@ -10094,6 +10297,71 @@ body[data-obs-bg="light"] .ct-jump-btn:hover {
 }
 .cw-list-status:empty {
   display: none;
+}
+
+/* 룰렛 탭 넓은 창(들어온 후원이 보일 때) 세 열: 칸을 열 상자(첫 열 · 가운데 열 .cw-mid-col · 오른쪽 열)로 옮겨 쌓는다
+   (chatPollPage.js placeWheelColumns). 열마다 따로 쌓여 접힌 칸 아래에 빈 자리 없이 gap 만 둔다.
+   ⚠ 예전에는 한 그리드 줄을 세 열이 나눠 써서, 접힌 칸이 옆 열 돌림판 높이만큼의 줄을 차지해 아래가 비었다.
+   - 기본: 돌림판·결과 기록 | 들어온 후원 | 후원 연동·항목 표
+   - 들어온 후원 접힘: 돌림판·결과 기록 | 들어온 후원·항목 표 | 후원 연동
+   - 둘 다 접힘: 돌림판·결과 기록 | 들어온 후원·후원 연동·항목 표(두 열)
+   - 후원 모집 전: 돌림판·들어온 후원·결과 기록 | 후원 연동 | 항목 표 */
+.cw-mid-col[hidden] {
+  display: none;
+}
+@media (min-width: 1180px) {
+  .cp-shell:has(.cp-columns.is-wheel3) {
+    max-width: 1640px;
+  }
+  .cp-columns.is-wheel3 {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.8fr) minmax(0, 1fr);
+  }
+  .cp-columns.is-wheel3.is-wheel-pre {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .cp-columns.is-wheel3.is-wheel-two {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  }
+  /* 두 열이면 오른쪽 열은 비어 있다(룰렛 탭에서 보이는 칸을 모두 가운데 열로 옮겼다) */
+  .cp-columns.is-wheel3.is-wheel-two > .cp-col:last-child {
+    display: none;
+  }
+  .cp-columns.is-wheel3 .cw-mid-col #cwDonationLogSection:not(.is-folded) .cw-donation-log {
+    max-height: calc(100vh - 140px);
+  }
+  .cp-columns.is-wheel3.is-wheel-pre #cwDonationLogSection .cw-donation-log {
+    max-height: 260px;
+  }
+}
+
+/* 룰렛 제목(머리줄 제목 자리에 바로 적는다) */
+.cw-title-wrap {
+  flex: 1 1 auto;
+  margin: 0;
+  min-width: 0;
+}
+.cp-shell .cw-title {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--popup-text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 800;
+  min-width: 0;
+  padding: 3px 8px;
+  width: 100%;
+}
+.cp-shell .cw-title:hover {
+  border-color: var(--popup-border);
+}
+.cp-shell .cw-title:focus-visible {
+  background: var(--popup-control-bg);
+  border-color: var(--popup-brand);
+}
+.cp-shell .cw-title::placeholder {
+  color: var(--popup-text);
+  opacity: 1;
 }
 
 /* ── 룰렛 후원 연동 ── */
@@ -10190,6 +10458,84 @@ body[data-obs-bg="light"] .ct-jump-btn:hover {
 .cw-reroll-body input:disabled {
   cursor: default;
 }
+/* '상관없이'를 고르면 리롤 명령어 칸은 잠긴 모양으로(흐리게·점선) */
+.cp-shell .cw-donation-section input:disabled {
+  background: transparent;
+  border-style: dashed;
+  color: var(--popup-muted);
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+/* 세는 방법 안내 */
+.cw-donation-rules {
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  color: var(--popup-muted);
+  display: grid;
+  font-size: 12px;
+  gap: 4px;
+  line-height: 1.5;
+  margin: 12px 0 0;
+  padding: 8px 10px 8px 24px;
+  word-break: keep-all;
+}
+.cw-donation-rules b {
+  color: var(--popup-text);
+}
+/* 후원 모집(돌림판 위) */
+.cw-recruit {
+  align-items: center;
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  justify-content: space-between;
+  padding: 8px 12px;
+}
+.cw-recruit[hidden] {
+  display: none;
+}
+.cw-recruit.is-on {
+  border-color: var(--popup-brand);
+  box-shadow: 0 0 0 3px var(--popup-focus-ring);
+}
+.cw-recruit-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.cw-recruit-info strong {
+  font-size: 13px;
+}
+.cw-recruit.is-on .cw-recruit-info strong {
+  color: var(--popup-brand-strong);
+}
+.cw-recruit-info span {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.cw-recruit.is-on .cw-recruit-info span {
+  color: var(--popup-text);
+  font-size: 15px;
+  font-weight: 800;
+}
+.cw-recruit-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.cw-recruit-actions .cp-button {
+  flex: none;
+  font-size: 12px;
+  padding: 5px 10px;
+}
+.cw-recruit-actions .cp-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
 .cw-donation-warn {
   color: #e8590c;
   font-size: 12px;
@@ -10260,7 +10606,27 @@ body[data-obs-bg="light"] .ct-jump-btn:hover {
 }
 .cw-reroll-wait.is-count {
   color: #e03131;
+  font-size: 15px;
   font-variant-numeric: tabular-nums;
+}
+.cw-reroll-wait.is-paused {
+  color: #e8590c;
+}
+.cw-reroll-wait.is-window {
+  color: #e03131;
+  font-variant-numeric: tabular-nums;
+}
+.cw-reroll-wait.is-confirmed {
+  color: var(--popup-brand-strong);
+}
+.cw-reroll-head {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+}
+.cw-donation-result em.is-sub {
+  border-color: #4dabf7;
+  color: #1c7ed6;
 }
 
 /* 들어온 후원 */
@@ -10331,28 +10697,349 @@ body[data-obs-bg="light"] .ct-jump-btn:hover {
 .cw-donation-msg {
   color: var(--popup-muted);
   font-size: 12px;
+  line-height: 1.5;
   margin: 0;
+  /* 후원 메시지는 다 보인다(줄을 바꿔) */
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+/* 들어온 후원 접힘: 최신 1개만 */
+.cw-donation-log-section.is-folded .cw-donation-log > li:nth-child(n + 2) {
+  display: none;
+}
+/* 접기 단추(들어온 후원·후원 연동) */
+.cw-fold {
+  align-items: center;
+  background: none;
+  border: 1px solid var(--popup-border);
+  border-radius: 6px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  width: 24px;
+}
+.cw-fold svg {
+  transition: transform 0.15s ease;
+}
+.cw-fold[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.cw-fold:hover,
+.cw-fold:focus-visible {
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+  outline: none;
+}
+.cw-donation-log-section .cw-fold {
+  margin-left: 4px;
+}
+.cw-donation-body[hidden] {
+  display: none;
+}
+/* 후원 모집 시간: 두 칸을 모두 써서 단추가 한 줄로 */
+.cw-donation-grid > .cp-field:has([data-recruit-sec]) {
+  grid-column: 1 / -1;
+}
+.cw-donation-grid .cp-chips:has([data-recruit-sec]) {
+  flex-wrap: nowrap;
+}
+/* 위쪽 알림(토스트) */
+.cp-toast {
+  background: #c92a2a;
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 25%);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  left: 50%;
+  line-height: 1.5;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 16px;
+  position: fixed;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 80;
+}
+.cp-toast[hidden] {
+  display: none;
+}
+
+/* OBS 제목줄: 룰렛 제목(투표·추첨 OBS 와 같은 머리) + 오른쪽 알약(후원 모집 남은 시간 · 리롤) */
+.cw-obs-top {
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+.cw-obs-top[hidden],
+.cw-obs-title[hidden],
+.cw-obs-pills[hidden] {
+  display: none;
+}
+.cw-obs-top .cw-obs-title {
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-/* OBS 리롤 알림: 돌림판 위 가운데 알약 */
+.cw-obs-pills {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-left: auto;
+}
+.cw-obs-recruit,
 .cw-obs-reroll {
-  background: rgba(224, 49, 49, 0.9);
   border-radius: 999px;
   color: #fff;
   font-size: 15px;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
-  justify-self: center;
-  margin: 0 auto 8px;
+  margin: 0;
   padding: 4px 14px;
-  text-align: center;
-  width: max-content;
+  white-space: nowrap;
 }
+.cw-obs-recruit[hidden],
 .cw-obs-reroll[hidden] {
   display: none;
+}
+.cw-obs-recruit {
+  background: rgba(0, 163, 110, 0.92);
+  transition: background-color 0.6s ease;
+}
+/* 남은 시간에 따라: 넉넉(초록) → 절반 아래(노랑) → 20% 아래(빨강), 마지막 10초는 깜빡임 */
+.cw-obs-recruit.is-half {
+  background: rgba(240, 160, 0, 0.95);
+}
+.cw-obs-recruit.is-low {
+  background: rgba(224, 49, 49, 0.95);
+}
+.cw-obs-recruit.is-ending {
+  animation: cw-recruit-blink 1s steps(2, start) infinite;
+}
+@keyframes cw-recruit-blink {
+  to {
+    opacity: 0.55;
+  }
+}
+.cw-obs-reroll {
+  background: rgba(224, 49, 49, 0.9);
+}
+.cw-obs-reroll.is-paused {
+  background: rgba(232, 89, 12, 0.92);
+}
+
+/* 룰렛 OBS 나눠 띄우기: 한 부분만 보이면 한 열(옆 칸을 돌림판 높이에 붙이지 않는다) */
+.cw-obs-roulette[hidden],
+.cw-obs-side[hidden],
+.cw-obs-items[hidden] {
+  display: none !important;
+}
+.cw-obs.is-solo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cw-obs.is-solo .cw-obs-side {
+  max-height: none;
+}
+.cw-obs.is-solo .cw-obs-side-inner {
+  position: static;
+}
+/* 따로 띄우기 단추(리모컨 머리·OBS 최근 결과·항목) */
+.cw-popout {
+  align-items: center;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--popup-muted);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  height: 24px;
+  justify-content: center;
+  padding: 0;
+  width: 24px;
+}
+.cw-popout:hover,
+.cw-popout:focus-visible {
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+  outline: none;
+}
+.cw-popout[hidden] {
+  display: none;
+}
+.cw-obs-popout {
+  color: inherit;
+  margin-left: auto;
+  opacity: 0.35;
+}
+.cw-obs-popout:hover,
+.cw-obs-popout:focus-visible {
+  border-color: currentColor;
+  color: inherit;
+  opacity: 1;
+}
+.cw-obs-popout.is-items {
+  align-self: flex-end;
+  margin: 0 0 -8px;
+}
+.cw-obs-reroll.is-window {
+  background: rgba(224, 49, 49, 0.9);
+}
+.cw-obs-reroll.is-confirmed {
+  background: rgba(0, 163, 110, 0.92);
+}
+.cw-obs-announce-add.is-sub {
+  color: #74c0fc;
+}
+body[data-obs-bg="light"] .cw-obs-announce-add.is-sub {
+  color: #1c7ed6;
+}
+
+/* OBS 리롤 숫자 타이머·일시정지: 창 가운데(돌림판 위) */
+.cw-obs-reroll-center {
+  align-items: center;
+  background: rgba(20, 22, 26, 0.88);
+  border: 2px solid rgba(255, 107, 107, 0.9);
+  border-radius: 20px;
+  box-shadow: 0 0 28px rgba(224, 49, 49, 0.55);
+  color: #fff;
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  left: 50%;
+  min-width: 140px;
+  padding: 12px 24px 14px;
+  pointer-events: none;
+  position: fixed;
+  text-align: center;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 45;
+}
+.cw-obs-reroll-center[hidden] {
+  display: none;
+}
+body[data-obs-bg="light"] .cw-obs-reroll-center {
+  background: rgba(255, 255, 255, 0.95);
+  color: #111;
+}
+.cw-obs-reroll-center small {
+  font-size: clamp(14px, 3.4vw, 20px);
+  font-weight: 800;
+}
+.cw-obs-reroll-center b {
+  font-size: clamp(44px, 14vw, 96px);
+  font-variant-numeric: tabular-nums;
+  font-weight: 900;
+  line-height: 1;
+}
+.cw-obs-reroll-center span {
+  font-size: clamp(12px, 3vw, 16px);
+  opacity: 0.75;
+}
+.cw-obs-reroll-center.is-paused {
+  border-color: rgba(255, 146, 43, 0.95);
+  box-shadow: 0 0 28px rgba(232, 89, 12, 0.5);
+}
+.cw-obs-reroll-center.is-paused b {
+  font-size: clamp(22px, 6vw, 40px);
+}
+
+/* OBS 후원 알림: 창 가운데에 항목 이름 · +N개 · 이전 비율 → 새 비율(숫자 증감) */
+.cw-obs-announce {
+  animation: cw-announce-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
+  background: rgba(20, 22, 26, 0.92);
+  border: 2px solid var(--c-dark, #00ffa3);
+  border-radius: 18px;
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.25), 0 0 32px var(--c-dark, #00ffa3);
+  color: #fff;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  left: 50%;
+  max-width: calc(100vw - 40px);
+  padding: 16px 26px 18px;
+  pointer-events: none;
+  position: fixed;
+  text-align: center;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 50;
+}
+body[data-obs-bg="light"] .cw-obs-announce {
+  background: rgba(255, 255, 255, 0.96);
+  border-color: var(--c-light, #00c389);
+  box-shadow: 0 0 0 4px rgba(0, 0, 0, 0.06), 0 0 28px var(--c-light, #00c389);
+  color: #111;
+}
+.cw-obs-announce.is-leaving {
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+.cw-obs-announce-name {
+  align-items: center;
+  display: flex;
+  font-size: clamp(18px, 5vw, 30px);
+  font-weight: 800;
+  gap: 10px;
+  max-width: 100%;
+}
+.cw-obs-announce-name i {
+  background: var(--c-dark, #00ffa3);
+  border-radius: 50%;
+  flex: none;
+  height: 0.6em;
+  width: 0.6em;
+}
+body[data-obs-bg="light"] .cw-obs-announce-name i {
+  background: var(--c-light, #00c389);
+}
+.cw-obs-announce-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cw-obs-announce-add {
+  color: #ffd43b;
+  font-size: clamp(15px, 3.6vw, 22px);
+  font-weight: 800;
+}
+body[data-obs-bg="light"] .cw-obs-announce-add {
+  color: #e8590c;
+}
+.cw-obs-announce-pct {
+  align-items: baseline;
+  display: flex;
+  font-variant-numeric: tabular-nums;
+  gap: 10px;
+}
+.cw-obs-announce-pct small {
+  font-size: clamp(14px, 3.4vw, 20px);
+  opacity: 0.65;
+}
+.cw-obs-announce-arrow {
+  opacity: 0.65;
+}
+.cw-obs-announce-pct b {
+  font-size: clamp(30px, 9vw, 56px);
+  font-weight: 900;
+  line-height: 1;
+}
+@keyframes cw-announce-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
 }
 
 /* OBS 룰렛 창: 돌림판 | 옆 칸(최근 결과·항목별 넓이 비율). 카드가 좁으면 옆 칸은 돌림판 아래, 항목은 2열 그리드. */

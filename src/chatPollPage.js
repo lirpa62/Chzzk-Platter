@@ -15,6 +15,8 @@
   // 방송 화면에 올리려면 종류별로 창을 따로 띄워 각각 창 캡처한다.
   // talk(대화 1:1·1:N)·wheel(항목 룰렛)은 늘 종류를 붙여 연다.
   const OBS_KIND = ["poll", "raffle", "talk", "wheel"].includes(params.get("kind")) ? params.get("kind") : "";
+  // 룰렛 OBS 창을 나눠 띄우기: part = wheel(돌림판만) | items(항목만) | results(최근 결과만). 빈 값이면 모두(나눠 띄운 것은 뺀다).
+  const OBS_WHEEL_PART = OBS_KIND === "wheel" && ["wheel", "items", "results"].includes(params.get("part")) ? params.get("part") : "";
   // 결과 가리기(항목별 비율·표 수·막대 채움·투표자): OBS·조작 창·채팅창 카드 각각. 투표 전에도 진행 중에도 바꾼다.
   const OBS_HIDE_KEY = "cheeseChatPollObsHide";
   const HIDE_CONTROL_KEY = "cheeseChatPollHideControl";
@@ -344,7 +346,11 @@
     state.previousCount = Number(response.previousCount) || 0;
     state.talk = response.talk || null;
     state.wheel = response.wheel || null;
-    if (VIEW === "control") wheelSyncToTab();
+    state.wheelArchive = Array.isArray(response.wheelArchive) ? response.wheelArchive : [];
+    if (VIEW === "control") {
+      adoptRegisteredItems();
+      wheelSyncToTab();
+    }
     // 읽기: 리모컨이 맡는다. 리모컨이 없으면 대화 OBS 창이 대화 채팅만 읽는다(아닐 때도 '본 것'으로 적어 두어, 넘겨받는
     // 순간 지난 채팅을 몰아 읽지 않게).
     if (VIEW === "control") ttsHear(response);
@@ -3913,9 +3919,11 @@
     let bar = $("cpObsControls");
     // ⚠ body 에 data-obs-controls 를 달면 리모컨 스위치([data-obs-controls]) 클릭 처리가 OBS 창의 아무 클릭이나 body 로 잡아
     //   '숨기기'로 저장했다 → 이름을 따로 쓴다.
-    document.body.dataset.obsBar = state.obsControls ? "1" : "";
+    // 룰렛 항목·결과만 띄운 창에는 조작 줄을 두지 않는다(돌림판 창·전체 창에서 조작한다).
+    const barOn = state.obsControls && OBS_WHEEL_PART !== "items" && OBS_WHEEL_PART !== "results";
+    document.body.dataset.obsBar = barOn ? "1" : "";
     renderObsCornerButtons();
-    if (!state.obsControls) {
+    if (!barOn) {
       if (bar) bar.hidden = true;
       document.body.style.removeProperty("--obs-bar-h");
       $("cpObs").style.removeProperty("--obs-bar-in");
@@ -4196,7 +4204,10 @@
     }
     let message = null;
     if (kind === "wheel") {
-      if (["wheelSpin", "wheelSpinNext", "wheelRestore", "wheelRerollNext", "wheelRerollConfirm"].includes(action)) message = { cmd: action };
+      if (
+        ["wheelSpin", "wheelSpinNext", "wheelRestore", "wheelRerollNext", "wheelRerollConfirm", "wheelRerollPause", "wheelRerollResume", "wheelRecruitStart", "wheelRecruitStop"].includes(action)
+      )
+        message = { cmd: action };
     } else if (kind === "talk") {
       if (action === "talkPick") message = { cmd: "talkPick", count: 1 };
       else if (action === "talkEnd") message = { cmd: "talkEnd" };
@@ -4785,14 +4796,9 @@
     return chips.length ? chips : ["기본"];
   }
 
+  // 접힌 묶음 요약 칩: 추첨 옵션. (OBS 결과 창 설정은 머리줄 팝오버로 옮겨 요약을 두지 않는다.)
   function renderFoldSummaries() {
     if (state.raffle) setSummary($("crOptionsSummary"), raffleOptionChips(state.raffle.filters, state.raffle.autoRedrawSec || 0, state.raffle.seq?.mode, state.raffle.redrawSkipEarly === true));
-    const size = state.obsSize === "custom" ? `${state.obsCustom.width}x${state.obsCustom.height}` : { small: "작게", normal: "보통", large: "크게" }[state.obsSize] || "보통";
-    // 배경·조작 줄·대화 모양은 OBS 창에서 바꾼다(요약에 넣지 않는다).
-    const obs = state.tab === "talk" ? [size] : state.tab === "raffle"
-      ? [size, state.raffleReveal === "instant" ? "바로 발표" : "한 명씩 슬롯", { hide: "닫은 카드 숨김", card: "닫은 카드 보이기", chats: "닫은 카드·채팅 보이기" }[state.obsWinnerChats] || "닫은 카드 숨김"]
-      : [{ bars: "막대", strip: "띠", pie: "파이" }[state.obsLayout] || "막대", size, { off: "투표자 숨기기", recent: "투표자 최근 6명", all: "투표자 모두" }[state.obsVoters] || "투표자 숨기기"];
-    setSummary($("cpObsSummary"), obs);
   }
 
   function renderControl() {
@@ -4866,7 +4872,12 @@
     $("cwHistorySection").hidden = !wheelTab;
     $("cwItemsSection").hidden = !wheelTab;
     $("cwDonationSection").hidden = !wheelTab;
-    if (!wheelTab) $("cwDonationLogSection").hidden = true;
+    if (!wheelTab) {
+      $("cwDonationLogSection").hidden = true;
+      $("cwArchiveSection").hidden = true;
+      document.querySelector(".cp-columns")?.classList.remove("is-wheel3", "is-wheel-pre", "is-log-folded", "is-donation-folded");
+      placeWheelColumns();
+    }
     if (wheelTab) renderWheel();
     // 진행·결과 화면이면 넓은 창에서 세 열(결과 | 투표자·당첨자 | 설정).
     // 만들기 화면은 만들기만 가운데에(머리줄 결과 가리기·보기 설정·OBS 결과 창·지난 기록은 숨긴다 — 옵션 질문에서 정한다).
@@ -6161,13 +6172,13 @@
     setInterval(save, 2000);
   }
 
-  async function openObs(kind, list = "") {
+  async function openObs(kind, list = "", part = "") {
     if (kind === "raffle" && !list && state.raffleList === "split") {
       await openObs("raffle", "winners");
       await openObs("raffle", "entrants");
       return;
     }
-    const fixed = kind === "raffle" && (list === "winners" || list === "entrants") ? `&list=${list}` : "";
+    const fixed = kind === "raffle" && (list === "winners" || list === "entrants") ? `&list=${list}` : kind === "wheel" && ["wheel", "items", "results"].includes(part) ? `&part=${part}` : "";
     const url = `${obsBaseUrl()}&kind=${["raffle", "talk", "wheel"].includes(kind) ? kind : "poll"}${fixed}`;
     const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
     const open = tabs.find((tab) => tab.url === url);
@@ -6175,7 +6186,9 @@
       await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
       return;
     }
-    await chrome.windows.create({ url, type: "popup", width: 600, height: 380, focused: true }).catch(() => {});
+    // 나눠 띄운 룰렛 창은 그 내용에 맞는 크기로(높이는 처음 그릴 때 내용에 맞춘다)
+    const size = { wheel: { width: 480, height: 540 }, items: { width: 320, height: 460 }, results: { width: 320, height: 360 } }[kind === "wheel" ? part : ""] || { width: 600, height: 380 };
+    await chrome.windows.create({ url, type: "popup", ...size, focused: true }).catch(() => {});
   }
 
   document.addEventListener("change", async (event) => {
@@ -6974,7 +6987,7 @@
       if (changes[WHEEL_LISTS_KEY]) state.wheelLists = readWheelLists(changes[WHEEL_LISTS_KEY].newValue);
       if (changes[WHEEL_KEY]) {
         const next = readWheelEdit(changes[WHEEL_KEY].newValue);
-        if (wheelItemsSig(next.items) !== wheelItemsSig(state.wheelEdit.items) || next.list !== state.wheelEdit.list) {
+        if (wheelItemsSig(next.items, next.title) !== wheelItemsSig(state.wheelEdit.items, state.wheelEdit.title) || next.list !== state.wheelEdit.list) {
           state.wheelEdit = next;
           wheelEditOwned = true;
           // 설정 불러오기처럼 리모컨이 아닌 곳에서 바꾼 항목도 치지직 탭에 보낸다(모든 창이 같은 저장값이라 서로 주고받지 않는다).
@@ -7021,7 +7034,7 @@
     if ((state.snapshot && isRunning(state.snapshot)) || (state.raffle && isCollecting(state.raffle))) render();
     // 자동 다시 뽑기 남은 시간: 글자만 바꾸고, 0초가 되면 치지직 탭에 알린다(숨은 탭은 타이머가 늦어진다).
     if (tickWaits() && VIEW === "control") void send({ type: "chatPoll:cmd", cmd: "raffleTick" });
-    tickWheelReroll();
+    tickWheelTimers();
   }, 1000);
 
 
@@ -9728,7 +9741,7 @@
   // 항목은 이 창이 고치고 저장한다(WHEEL_KEY). 고칠 때마다 치지직 탭에 보내고(wheelItems), 돌리기는 치지직 탭이 고른다
   // (리모컨·OBS 창이 같은 자리에 멈추게 — 투표 룰렛과 같은 그림·움직임을 쓴다). 돌린 때의 항목은 결과(spin)에 따로 있어
   // 돌린 뒤 항목을 고치면 돌림판은 새 항목으로 다시 그린다.
-  const WHEEL_KEY = "cheeseChatWheel"; // { items, list } — 지금 고치는 항목과 불러온 목록 이름
+  const WHEEL_KEY = "cheeseChatWheel"; // { items, list, title } — 지금 고치는 항목·불러온 목록 이름·룰렛 제목
   const WHEEL_LISTS_KEY = "cheeseChatWheelLists"; // [{ name, items }] 저장한 목록(20개까지)
   const WHEEL_LIST_MAX = 20;
   const WHEEL_LIST_NAME_MAX = 20;
@@ -9740,9 +9753,17 @@
     ];
   }
 
+  function cleanWheelTitle(value) {
+    return String(value ?? "").replace(/\s+/g, " ").trim().slice(0, WHEEL.TITLE_MAX);
+  }
+
   function readWheelEdit(value) {
     const items = WHEEL.normalizeItems(value?.items);
-    return { items: items.length ? items : wheelBlankItems(), list: String(value?.list || "").slice(0, WHEEL_LIST_NAME_MAX) };
+    return {
+      items: items.length ? items : wheelBlankItems(),
+      list: String(value?.list || "").slice(0, WHEEL_LIST_NAME_MAX),
+      title: cleanWheelTitle(value?.title),
+    };
   }
 
   function readWheelLists(value) {
@@ -9755,19 +9776,23 @@
       const items = WHEEL.normalizeItems(raw?.items).filter((item) => item.label);
       if (!items.length) continue;
       seen.add(name);
-      out.push({ name, items });
+      const title = cleanWheelTitle(raw?.title);
+      out.push({ name, items, ...(title ? { title } : {}) });
     }
     return out;
   }
 
   function saveWheelEdit() {
     wheelEditOwned = true;
-    void chrome.storage.local.set({ [WHEEL_KEY]: { items: state.wheelEdit.items, list: state.wheelEdit.list } }).catch(() => {});
+    void chrome.storage.local
+      .set({ [WHEEL_KEY]: { items: state.wheelEdit.items, list: state.wheelEdit.list, title: state.wheelEdit.title || "" } })
+      .catch(() => {});
   }
 
   // 치지직 탭에 보낼 항목 모양(이름이 빈 줄도 보낸다 — 줄 id 를 맞춰 두려고. 돌릴 때는 이름 있는 줄만 쓴다).
-  function wheelItemsSig(items) {
-    return JSON.stringify(WHEEL.normalizeItems(items).map((item) => [item.id, item.label, item.command, item.weight]));
+  // 제목도 함께 보낸다(OBS 창 제목줄).
+  function wheelItemsSig(items, title = "") {
+    return JSON.stringify([cleanWheelTitle(title), WHEEL.normalizeItems(items).map((item) => [item.id, item.label, item.command, item.weight])]);
   }
 
   let wheelPushTimer = 0;
@@ -9785,7 +9810,7 @@
     wheelPushTimer = 0;
     if (!state.connected || !state.allowed) return null;
     const items = WHEEL.normalizeItems(state.wheelEdit.items);
-    wheelPushing = send({ type: "chatPoll:cmd", cmd: "wheelItems", items });
+    wheelPushing = send({ type: "chatPoll:cmd", cmd: "wheelItems", items, title: state.wheelEdit.title || "" });
     const response = await wheelPushing;
     wheelPushing = null;
     if (response) {
@@ -9801,9 +9826,24 @@
   let wheelAutoPushAt = 0;
   function wheelSyncToTab() {
     if (!state.connected || !state.allowed || !state.wheel || wheelPushTimer || wheelPushing || !wheelEditLoaded || !wheelEditOwned) return;
-    if (wheelItemsSig(state.wheel.items) === wheelItemsSig(state.wheelEdit.items)) return;
+    if (wheelItemsSig(state.wheel.items, state.wheel.title) === wheelItemsSig(state.wheelEdit.items, state.wheelEdit.title)) return;
     if (Date.now() - wheelAutoPushAt < 1500) return;
     wheelAutoPushAt = Date.now();
+    scheduleWheelPush(0);
+  }
+
+  // 후원으로 등록한 항목(치지직 탭 donation.registered)을 이 창 항목 표에 받아 저장하고 다시 보낸다(받았다는 표시).
+  // 이 창에 없는 줄만 뒤에 붙인다(빈 줄이 있으면 그 자리를 쓴다).
+  function adoptRegisteredItems() {
+    const ids = state.wheel?.donation?.registered || [];
+    if (!ids.length || !wheelEditLoaded) return;
+    const have = new Set(state.wheelEdit.items.map((item) => item.id));
+    const fresh = ids.map((id) => state.wheel.items.find((item) => item.id === id)).filter((item) => item && !have.has(item.id));
+    if (!fresh.length) return;
+    let items = state.wheelEdit.items.filter((item) => item.label || item.command); // 빈 줄은 빼고
+    items = [...items, ...fresh.map((item) => ({ ...item }))].slice(0, WHEEL.ITEM_MAX);
+    state.wheelEdit = { ...state.wheelEdit, items: WHEEL.normalizeItems(items) };
+    saveWheelEdit();
     scheduleWheelPush(0);
   }
 
@@ -9891,18 +9931,90 @@
     else if (active.length < 2) status = "이름을 적은 항목이 두 개 이상이어야 돌릴 수 있습니다.";
     if (wheelStatusUntil > Date.now()) status = wheelStatusText;
     setText($("cwStatus"), status);
+    syncFieldValue($("cwTitle"), state.wheelEdit.title || "");
     renderWheelReroll(usable, spinning, active.length);
     renderWheelDonation(usable);
     renderWheelItems(spinning);
     renderWheelHistory();
     renderDonationLog();
     renderWheelLists();
+    $("cwItemsUndo").hidden = !itemsUndo;
+    $("cwDonationLogUndo").hidden = !state.wheel?.donation?.logUndo;
+    $("cwNewRound").disabled = !usable || spinning;
+    renderWheelArchive();
+  }
+
+  // 지난 룰렛(새 룰렛으로 넘긴 것): 눌러 펼치면 항목(넓이·+후원)·결과·들어온 후원·후원 설정.
+  function renderWheelArchive() {
+    const list = state.wheelArchive || [];
+    const section = $("cwArchiveSection");
+    section.hidden = state.tab !== "wheel" || !list.length;
+    if (section.hidden) return;
+    const box = $("cwArchive");
+    const sig = JSON.stringify(list.map((one) => one.at));
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig;
+    box.replaceChildren(...list.map((one) => {
+      const li = el("li", "cw-archive-item");
+      const details = el("details");
+      const summary = el("summary");
+      summary.append(
+        el("strong", "", one.title || "돌림판 룰렛"),
+        el("small", "", `${clockText(one.at)} · 항목 ${one.items.length}개 · 결과 ${one.history.length}번${one.log.length ? ` · 후원 ${one.log.length}건` : ""}`),
+      );
+      const body = el("div", "cw-archive-body");
+      const total = one.items.filter((item) => !item.removed).reduce((sum, item) => sum + item.weight + item.bonus, 0);
+      const items = el("ol", "cw-archive-items");
+      for (const item of one.items) {
+        const row = el("li", item.removed ? "is-removed" : "");
+        const width = Math.round((item.weight + item.bonus) * 100) / 100;
+        row.append(el("span", "", item.label));
+        if (item.command) row.append(el("em", "", item.command));
+        row.append(el("b", "", item.removed ? "빠짐" : `${width}${item.bonus ? ` (+${item.bonus})` : ""} · ${WHEEL.percentText(item.weight + item.bonus, total)}`));
+        items.append(row);
+      }
+      body.append(el("p", "cw-archive-label", "항목"), items);
+      if (one.history.length) {
+        body.append(el("p", "cw-archive-label", "결과"), el("p", "cw-archive-results", one.history.map((entry, index) => `${one.history.length - index}. ${entry.label}`).join("  ")));
+      }
+      if (one.log.length) {
+        const log = el("ol", "cw-archive-log");
+        for (const entry of one.log) {
+          const row = el("li");
+          row.append(el("time", "", clockText(entry.at)), el("span", "", entry.anon ? "익명" : entry.nick || "알 수 없음"), el("b", "", cheeseText(entry.amount)), el("em", "", donationLogTags(entry).map(([, text]) => text).join(" · ")));
+          log.append(row);
+        }
+        body.append(el("p", "cw-archive-label", "들어온 후원"), log);
+      }
+      if (one.settings) {
+        const set = one.settings;
+        const parts = [`${cheeseText(set.unit)} = 넓이 1`, `모집 ${recruitSecText(set.recruitSec)}`];
+        if (set.register?.on) parts.push(`등록 ${set.register.command} ${cheeseText(set.register.amount)}`);
+        if (set.subtract?.on) parts.push(`빼기 ${set.subtract.command}`);
+        if (set.reroll?.on) parts.push(rerollRuleText(set));
+        body.append(el("p", "cw-archive-label", one.donationOn ? "후원 연동(켜짐)" : "후원 연동(꺼짐)"), el("p", "cw-archive-results", parts.join(" · ")));
+      }
+      details.append(summary, body);
+      li.append(details);
+      return li;
+    }));
   }
 
   // ── 후원 연동 ──
   // 설정은 이 브라우저에 저장하고(치지직 탭이 저장값을 읽는다), 켜기·세기·리롤은 치지직 탭이 한다(snapshot.donation).
   const WHEEL_DONATION_KEY = "cheeseChatWheelDonation";
   let donationTurningOn = false; // 켜기를 보내고 답을 기다리는 중(후원 설정 확인)
+  let donationOpen = false; // 후원 연동 칸 펼침
+  let donationOpenFor = null; // 마지막으로 펼침을 맞춘 켜짐 상태(바뀌면 켜짐 = 펼침으로 맞춘다)
+  // 들어온 후원 접기(접으면 최신 1개만). 이 브라우저에 기억한다.
+  const WHEEL_FOLDS_KEY = "cheeseChatWheelFolds";
+  let donationLogFolded = (() => {
+    try {
+      return JSON.parse(localStorage.getItem(WHEEL_FOLDS_KEY) || "{}").log === true;
+    } catch {
+      return false;
+    }
+  })();
   let donationError = "";
 
   function wheelDonationSettings() {
@@ -9920,6 +10032,35 @@
     return `${Math.round(Number(n) || 0).toLocaleString("ko-KR")}치즈`;
   }
 
+  // 치즈 칸: 천 단위 쉼표(10,000). 적는 중에도 쉼표를 다시 넣고 커서는 같은 숫자 뒤에 둔다.
+  function cheeseComma(value) {
+    const digits = String(value ?? "").replace(/[^0-9]/g, "").replace(/^0+(?=\d)/, "");
+    return digits ? Number(digits).toLocaleString("ko-KR") : "";
+  }
+  function formatCheeseInput(input) {
+    const caret = input.selectionStart ?? input.value.length;
+    const before = input.value.slice(0, caret).replace(/[^0-9]/g, "").length;
+    const next = cheeseComma(input.value);
+    if (next === input.value) return;
+    input.value = next;
+    let pos = 0;
+    for (let seen = 0; pos < next.length && seen < before; pos += 1) if (/[0-9]/.test(next[pos])) seen += 1;
+    try {
+      input.setSelectionRange(pos, pos);
+    } catch {}
+  }
+
+  // 위쪽 알림(몇 초 뒤 사라진다).
+  let toastTimer = 0;
+  function showToast(text, ms = 6000) {
+    const toast = $("cpToast");
+    if (!toast) return;
+    setText(toast, text);
+    toast.hidden = !text;
+    clearTimeout(toastTimer);
+    if (text) toastTimer = setTimeout(() => (toast.hidden = true), ms);
+  }
+
   // 입력 중인 칸은 건드리지 않는다.
   function syncFieldValue(input, value) {
     if (document.activeElement === input) return;
@@ -9930,8 +10071,61 @@
   function rerollRuleText(set) {
     const r = set.reroll;
     if (!r.on) return "";
-    const amount = `${cheeseText(r.amount)} ${r.amountMode === "exact" ? "정확히" : "이상"}`;
-    return `리롤 ${amount}${r.needCommand ? ` + ${r.command || "(명령어 없음)"}` : ""}`;
+    return `리롤 ${cheeseText(r.amount)}마다 1회${r.needCommand ? ` + ${r.command || "(명령어 없음)"}` : ""}`;
+  }
+
+  function clockLeft(ms) {
+    const sec = Math.max(0, Math.ceil(ms / 1000));
+    return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}`;
+  }
+
+  function recruitSecText(sec) {
+    return sec >= 60 ? `${sec / 60}분` : `${sec}초`;
+  }
+
+  // '?' 설명(지금 적은 금액·시간으로): 후원 연동(넓이·모집) · 후원으로 리롤(리롤 규칙). 각자 필요한 것만.
+  function donationHelpText(set) {
+    return [
+      "채팅 후원으로 룰렛 항목의 넓이(당첨 확률)를 늘리거나 다시 돌립니다.",
+      "",
+      `- 넓이: '후원 모집'을 시작한 뒤 ${recruitSecText(set.recruitSec)} 동안 항목 명령어와 맞는 후원만 ${cheeseText(set.unit)}당 넓이 1을 더합니다(항목 표 '+후원').`,
+      "- 모집이 끝나면 더하지 않습니다. 돌림판 위 '추가 모집'으로 다시 받습니다. 더한 넓이는 직접 비울 때까지 쌓입니다.",
+      "- 채팅 후원만 셉니다(영상·미션 후원은 세지 않음). 같은 후원은 한 번만 셉니다.",
+      "- 후원은 내 방송 라이브 화면(치지직 탭)이 열려 있는 동안만 셉니다.",
+      "- 후원 금액 숨김 설정이면 금액을 알 수 없어 쓸 수 없습니다.",
+    ].join("\n");
+  }
+  function registerHelpText(set) {
+    const g = set.register;
+    return [
+      `채팅 후원 메시지가 '${g.command || "!등록"} 이름'이고 ${cheeseText(g.amount)} 이상이면 그 이름으로 새 항목을 더합니다.`,
+      "",
+      `- '후원 모집' 시간에만 등록합니다. 새 항목의 넓이는 1, 명령어는 '!이름'(띄어쓰기 없이)입니다.`,
+      "- 같은 이름의 항목이 이미 있거나 항목이 30개면 등록하지 않습니다.",
+      "- 등록한 항목은 항목 표에 들어가 저장됩니다(지우려면 항목 표에서 지웁니다).",
+    ].join("\n");
+  }
+  function subtractHelpText(set) {
+    return [
+      `채팅 후원 메시지가 '${set.subtract.command || "!빼기"} 항목'이면 그 항목 넓이를 ${cheeseText(set.unit)}당 1씩 뺍니다.`,
+      "",
+      "- 항목은 명령어(!치킨)나 이름(치킨)으로 적습니다.",
+      "- 후원으로 더한 넓이만 뺍니다. 스트리머가 적은 기본 넓이 아래로는 빼지 않습니다.",
+      "- '후원 모집' 시간에만 뺍니다. 빼기 후원은 리롤로 세지 않습니다.",
+    ].join("\n");
+  }
+  function rerollHelpText(set) {
+    const r = set.reroll;
+    return [
+      `결과가 나온 뒤 ${r.windowSec >= 60 ? `${r.windowSec / 60}분` : `${r.windowSec}초`} 동안 조건에 맞는 후원이 오면 룰렛을 다시 돌립니다. 그동안 없으면 그 결과로 확정합니다.`,
+      "",
+      "- 첫 결과 전이나 확정 뒤에 들어온 리롤 후원은 세지 않습니다(후원 모집 시간과는 상관없음).",
+      `- 금액: ${cheeseText(r.amount)}의 배수만 셉니다(${cheeseText(r.amount * 2)} = 2회, ${cheeseText(Math.round(r.amount * 1.5))} = 0회).`,
+      r.needCommand
+        ? `- 리롤 명령어: 메시지가 '${r.command || "(명령어 없음)"}'일 때만 셉니다.`
+        : "- 상관없이: 메시지가 없거나 명령어가 맞지 않아도 금액만 맞으면 셉니다.",
+      "- 항목 명령어와 맞는 후원은 항목에만 더하고 리롤로 세지 않습니다(모집 시간이 아니어도).",
+    ].join("\n");
   }
 
   function renderWheelDonation(usable) {
@@ -9941,42 +10135,76 @@
     const toggle = $("cwDonationOn");
     toggle.checked = on || donationTurningOn;
     toggle.disabled = !usable || donationTurningOn;
-    const error = $("cwDonationError");
-    error.hidden = !donationError;
-    setText(error, donationError);
-    syncFieldValue($("cwDonationUnit"), String(set.unit));
+    // 접기·펼치기: 켜면 펼치고 끄면 접는다(켜기에 실패하면 접힌 채, 까닭은 위쪽 알림). 그 사이에는 누른 대로.
+    if (donationOpenFor !== on) {
+      donationOpenFor = on;
+      donationOpen = on;
+    }
+    $("cwDonationBody").hidden = !donationOpen;
+    const fold = $("cwDonationFold");
+    fold.setAttribute("aria-expanded", String(donationOpen));
+    fold.setAttribute("aria-label", donationOpen ? "후원 연동 설정 접기" : "후원 연동 설정 펼치기");
+    $("cwDonationSection").classList.toggle("is-folded", !donationOpen);
+    document.querySelector(".cp-columns")?.classList.toggle("is-donation-folded", !donationOpen);
+    syncFieldValue($("cwDonationUnit"), cheeseComma(set.unit));
     for (const button of document.querySelectorAll("[data-donation-match]")) {
       button.setAttribute("aria-pressed", String(button.dataset.donationMatch === set.match));
+    }
+    for (const button of document.querySelectorAll("[data-recruit-sec]")) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.recruitSec) === set.recruitSec));
     }
     const r = set.reroll;
     $("cwRerollOn").checked = r.on;
     const body = $("cwRerollBody");
     body.classList.toggle("is-off", !r.on);
     for (const node of body.querySelectorAll("button:not(.cp-info), input")) node.disabled = !r.on;
-    syncFieldValue($("cwRerollAmount"), String(r.amount));
+    syncFieldValue($("cwRerollAmount"), cheeseComma(r.amount));
     syncFieldValue($("cwRerollCommand"), r.command);
     $("cwRerollCommand").disabled = !r.on || !r.needCommand;
     syncFieldValue($("cwRerollLimit"), r.limit ? String(r.limit) : "");
     $("cwRerollLimitRow").hidden = r.mode !== "auto";
-    for (const button of document.querySelectorAll("[data-reroll-amount-mode]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.rerollAmountMode === r.amountMode));
-    }
     for (const button of document.querySelectorAll("[data-reroll-need-command]")) {
       button.setAttribute("aria-pressed", String((button.dataset.rerollNeedCommand === "1") === r.needCommand));
     }
     for (const button of document.querySelectorAll("[data-reroll-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.rerollMode === r.mode));
     }
+    // '?' 설명은 지금 설정으로
+    $("cwDonationHelp").dataset.help = donationHelpText(set);
+    $("cwRerollHelp").dataset.help = rerollHelpText(set);
+    $("cwRegisterHelp").dataset.help = registerHelpText(set);
+    $("cwSubtractHelp").dataset.help = subtractHelpText(set);
+    // 항목 등록·넓이 빼기
+    for (const [key, onId, bodyId] of [["register", "cwRegisterOn", "cwRegisterBody"], ["subtract", "cwSubtractOn", "cwSubtractBody"]]) {
+      const on = set[key].on;
+      $(onId).checked = on;
+      $(bodyId).classList.toggle("is-off", !on);
+      for (const node of $(bodyId).querySelectorAll("input")) node.disabled = !on;
+    }
+    syncFieldValue($("cwRegisterCommand"), set.register.command);
+    syncFieldValue($("cwRegisterAmount"), cheeseComma(set.register.amount));
+    syncFieldValue($("cwSubtractCommand"), set.subtract.command);
+    for (const button of document.querySelectorAll("[data-reroll-window]")) {
+      button.setAttribute("aria-pressed", String(Number(button.dataset.rerollWindow) === r.windowSec));
+    }
     // 겹치는 명령어 안내
     const items = WHEEL.normalizeItems(state.wheelEdit.items).filter((item) => item.label && item.command);
     const warns = [];
     if (r.on && r.needCommand && !WHEEL.compactText(r.command)) warns.push("리롤 명령어를 적어 주세요.");
-    const rerollKey = r.on && r.needCommand ? WHEEL.compactText(r.command) : "";
-    const same = rerollKey ? items.find((item) => WHEEL.compactText(item.command) === rerollKey) : null;
-    if (same) warns.push(`리롤 명령어가 '${same.label}' 항목 명령어와 같아 그 항목 넓이도 함께 늘어납니다.`);
     const keys = items.map((item) => WHEEL.compactText(item.command));
     if (keys.some((key, index) => keys.indexOf(key) !== index)) warns.push("명령어가 같은 항목이 있으면 위쪽 항목에만 더합니다.");
     if (on && !items.length) warns.push("명령어를 적은 항목이 없어 후원으로 넓이가 늘지 않습니다.");
+    const special = [
+      [set.register.on, set.register.command, "등록"],
+      [set.subtract.on, set.subtract.command, "빼기"],
+      [r.on && r.needCommand, r.command, "리롤"],
+    ].filter(([enabled, command]) => enabled && WHEEL.compactText(command));
+    for (const [, command, label] of special) {
+      const clash = items.find((item) => WHEEL.compactText(item.command) === WHEEL.compactText(command));
+      if (clash) warns.push(`${label} 명령어가 '${clash.label}' 항목 명령어와 같습니다.`);
+    }
+    const specialKeys = special.map(([, command]) => WHEEL.compactText(command));
+    if (specialKeys.some((key, index) => specialKeys.indexOf(key) !== index)) warns.push("등록·빼기·리롤 명령어는 서로 달라야 합니다.");
     const warn = $("cwDonationWarn");
     warn.hidden = !warns.length;
     setText(warn, warns.join(" "));
@@ -9996,12 +10224,43 @@
       const rule = [`${cheeseText(set.unit)} = 넓이 1`, rerollRuleText(set)].filter(Boolean).join(" · ");
       setText($("cwDonationLiveText"), dn.blocked || `후원으로 당첨 확률이 바뀝니다. 금전적 가치가 있는 결과를 걸지 마세요. (${rule})`);
     }
+    renderWheelRecruit(usable);
   }
 
-  // 남은 리롤: 자동이면 숫자 타이머, 기다리면 '리롤 돌리기'·'확정'.
+  // 후원 모집 상자: 모집 전·중·끝. 모집 중이면 남은 시간(1초마다 글자만 바꾼다).
+  function renderWheelRecruit(usable) {
+    const dn = state.wheel?.donation;
+    const box = $("cwRecruit");
+    box.hidden = !dn?.on;
+    if (box.hidden) return;
+    const set = wheelDonationSettings();
+    const left = (dn.recruitUntil || 0) - Date.now();
+    const recruiting = left > 0;
+    box.classList.toggle("is-on", recruiting);
+    setText($("cwRecruitTitle"), recruiting ? "후원 모집 중" : dn.recruitUntil ? "후원 모집 끝" : "후원 모집 전");
+    setText($("cwRecruitTime"), recruiting ? `${clockLeft(left)} 남음` : "항목 명령어 후원은 모집 중에만 넓이에 더합니다");
+    const start = $("cwRecruitStart");
+    // 모집이 한 번 끝났으면 '후원 추가 모집 시작'
+    setText(start, `${recruiting ? "추가 모집" : dn.recruitUntil ? "후원 추가 모집 시작" : "후원 모집 시작"} (${recruitSecText(set.recruitSec)})`);
+    start.dataset.help = recruiting ? `지금부터 ${recruitSecText(set.recruitSec)} 다시 셉니다` : `지금부터 ${recruitSecText(set.recruitSec)} 동안 항목 명령어 후원을 넓이에 더합니다`;
+    start.disabled = !usable || Boolean(dn.blocked);
+    const stop = $("cwRecruitStop");
+    stop.hidden = !recruiting;
+    stop.disabled = !usable;
+  }
+
+  // 남은 리롤: 자동이면 숫자 타이머, 멈췄거나 기다리면 그 상태.
   function rerollWaitText(dn, spinning) {
     const pending = dn?.pending || 0;
-    if (!pending) return "";
+    if (!pending) {
+      // 리롤 받는 시간 · 확정
+      const wheelState = state.wheel;
+      if (!wheelState || !dn?.on || !dn.settings?.reroll?.on || !wheelState.spin) return "";
+      if (WHEEL.isRerollOpen(wheelState)) return `리롤 받는 중 ${clockLeft(WHEEL.rerollWindowEnd(wheelState) - Date.now())} · 리롤 후원이 없으면 확정`;
+      if (WHEEL.isConfirmed(wheelState)) return "결과 확정";
+      return "";
+    }
+    if (dn.paused) return `자동 리롤 일시정지 · 남은 리롤 ${pending}개`;
     if (dn.nextAt) {
       if (spinning) return `남은 리롤 ${pending}개 · 멈추면 ${Math.round(WHEEL.REROLL_DELAY_MS / 1000)}초 뒤 다시 돌립니다`;
       const left = Math.max(0, Math.ceil((dn.nextAt - Date.now()) / 1000));
@@ -10010,20 +10269,38 @@
     return `남은 리롤 ${pending}개 · '리롤 돌리기' 또는 '확정'을 눌러 주세요`;
   }
 
+  // 리롤 단추: 자동 타이머 중 = 일시정지·확정, 일시정지 = 재개·확정, 기다림(수동·연속 상한) = 리롤 돌리기·확정.
+  function rerollButtons(dn) {
+    const pending = dn?.pending || 0;
+    // 리롤 받는 중이면 '확정'으로 바로 닫을 수 있다.
+    if (!pending) return state.wheel && WHEEL.isRerollOpen(state.wheel) ? ["wheelRerollConfirm"] : [];
+    if (dn.paused) return ["wheelRerollResume", "wheelRerollConfirm"];
+    if (dn.nextAt) return ["wheelRerollPause", "wheelRerollConfirm"];
+    return ["wheelRerollNext", "wheelRerollConfirm"];
+  }
+
   function renderWheelReroll(usable, spinning, activeCount) {
     const dn = state.wheel?.donation;
     const pending = dn?.pending || 0;
     const text = rerollWaitText(dn, spinning);
     const wait = $("cwRerollWait");
     wait.hidden = !text;
-    wait.classList.toggle("is-count", Boolean(dn?.nextAt && !spinning));
+    wait.classList.toggle("is-count", Boolean(dn?.pending && dn?.nextAt && !spinning && !dn.paused));
+    wait.classList.toggle("is-paused", Boolean(dn?.pending && dn?.paused));
+    wait.classList.toggle("is-window", Boolean(!dn?.pending && state.wheel && WHEEL.isRerollOpen(state.wheel)));
+    wait.classList.toggle("is-confirmed", text === "결과 확정");
     setText(wait, text);
+    const show = new Set(rerollButtons(dn));
     const next = $("cwRerollNext");
-    next.hidden = !pending || Boolean(dn.nextAt);
+    next.hidden = !show.has("wheelRerollNext");
     next.disabled = !usable || spinning || activeCount < 2;
     setText(next, `리롤 돌리기 (${pending})`);
+    $("cwRerollPause").hidden = !show.has("wheelRerollPause");
+    $("cwRerollPause").disabled = !usable;
+    $("cwRerollResume").hidden = !show.has("wheelRerollResume");
+    $("cwRerollResume").disabled = !usable;
     const confirm = $("cwRerollConfirm");
-    confirm.hidden = !pending;
+    confirm.hidden = !show.has("wheelRerollConfirm");
     confirm.disabled = !usable;
   }
 
@@ -10033,7 +10310,18 @@
     const log = dn?.log || [];
     const section = $("cwDonationLogSection");
     section.hidden = state.tab !== "wheel" || (!dn?.on && !log.length);
+    // 넓은 창이면 세 열: 돌림판 | 들어온 후원 | 후원 연동·항목 표(접힌 칸은 가운데 열로 모아 두 열이 된다)
+    const columns = document.querySelector(".cp-columns");
+    columns?.classList.toggle("is-wheel3", !section.hidden);
+    columns?.classList.toggle("is-log-folded", !section.hidden && donationLogFolded);
+    // 후원 모집을 한 번도 시작하지 않았으면(켠 직후·룰렛 시작 전) 들어온 후원은 돌림판 아래(결과 기록 위), 후원 연동은 가운데 열.
+    columns?.classList.toggle("is-wheel-pre", !section.hidden && Boolean(dn?.on) && !dn.recruitUntil);
+    placeWheelColumns();
     if (section.hidden) return;
+    section.classList.toggle("is-folded", donationLogFolded);
+    const logFold = $("cwDonationLogFold");
+    logFold.setAttribute("aria-expanded", String(!donationLogFolded));
+    logFold.setAttribute("aria-label", donationLogFolded ? "들어온 후원 펼치기" : "들어온 후원 접기");
     const list = $("cwDonationLog");
     const sig = JSON.stringify(log.map((entry) => entry.id));
     if (list.dataset.sig !== sig) {
@@ -10043,9 +10331,7 @@
         const head = el("div", "cw-donation-item-head");
         head.append(el("time", "", clockText(entry.at)), el("strong", entry.anon ? "is-anon" : "", entry.anon ? "익명" : entry.nick || "알 수 없음"), el("b", "", cheeseText(entry.amount)));
         const result = el("span", "cw-donation-result");
-        if (entry.itemLabel) result.append(el("em", "is-item", `${entry.itemLabel} +${entry.add}`));
-        if (entry.reroll) result.append(el("em", "is-reroll", "리롤"));
-        if (!entry.itemLabel && !entry.reroll) result.append(el("em", "is-none", "맞는 명령어 없음"));
+        for (const [cls, text] of donationLogTags(entry)) result.append(el("em", cls, text));
         head.append(result);
         li.append(head);
         if (entry.msg) {
@@ -10058,6 +10344,92 @@
     }
     $("cwDonationLogEmpty").hidden = log.length > 0;
     $("cwDonationLogClear").hidden = !log.length;
+  }
+
+  // 들어온 후원 한 줄의 꼬리표: [클래스, 글자]. 세지 않았으면 까닭.
+  const DONATION_REASON_TEXT = {
+    closed: "모집 시간 아님",
+    low: "등록 금액 모자람",
+    noname: "이름 없음",
+    exists: "이미 있는 항목",
+    full: "항목 30개 가득",
+    notarget: "맞는 항목 없음",
+    floor: "뺄 후원 넓이 없음",
+    rerollClosed: "리롤 받는 시간 아님",
+  };
+  function donationLogTags(entry) {
+    const label = entry.itemLabel || "";
+    const why = DONATION_REASON_TEXT[entry.reason];
+    const kind = entry.kind || (entry.reroll ? "reroll" : entry.itemLabel ? "add" : "none");
+    if (kind === "register") return why ? [["is-none", `${label ? `${label} · ` : ""}등록 안 함 · ${why}`]] : [["is-item", `새 항목 ${label}`]];
+    if (kind === "subtract") return why ? [["is-none", `${label ? `${label} · ` : ""}빼기 안 함 · ${why}`]] : [["is-sub", `${label} ${entry.add}`]];
+    if (kind === "add") return why ? [["is-none", `${label} · ${why}`]] : [["is-item", `${label} +${entry.add}`]];
+    if (kind === "reroll") return why ? [["is-none", `리롤 · ${why}`]] : [["is-reroll", entry.rerolls > 1 ? `리롤 ${entry.rerolls}회` : "리롤"]];
+    return [["is-none", "맞는 명령어 없음"]];
+  }
+
+  // 룰렛 탭 넓은 창 세 열: 칸을 열 상자에 옮겨 쌓는다(열마다 따로 쌓여 접힌 칸 아래가 비지 않는다). 넓지 않거나 다른 탭이면
+  // 제자리로 돌린다. 옮겨도 입력 중인 칸·도는 돌림판은 그대로다(같은 문서 안에서 옮김).
+  const wheelColHome = new Map();
+  const wideQuery = window.matchMedia?.("(min-width: 1180px)");
+  function placeWheelColumns() {
+    if (VIEW !== "control") return;
+    const columns = document.querySelector(".cp-columns");
+    const first = columns?.querySelector(":scope > .cp-col:first-child");
+    const mid = $("cwMidCol");
+    const right = columns?.querySelector(":scope > .cp-col:last-child");
+    if (!columns || !first || !mid || !right) return;
+    const ids = ["cwWheel", "cwDonationLogSection", "cwHistorySection", "cwDonationSection", "cwItemsSection"];
+    for (const id of ids) {
+      const node = $(id);
+      if (node && !wheelColHome.has(id)) wheelColHome.set(id, { parent: node.parentElement, next: node.nextElementSibling });
+    }
+    // CSS 의 (min-width: 1180px) 와 같은 너비(창 너비 = 스크롤 막대 포함). ⚠ matchMedia.matches 는 창 크기가 바뀐 직후 늦게 바뀌었다.
+    const wide = window.innerWidth >= 1180 && columns.classList.contains("is-wheel3");
+    let plan = null;
+    if (wide) {
+      const pre = columns.classList.contains("is-wheel-pre");
+      const logFolded = columns.classList.contains("is-log-folded");
+      const donationFolded = columns.classList.contains("is-donation-folded");
+      // 모집 전: 후원 연동이 접혀 있으면 그 아래에 항목 표(두 열), 펼치면 세 열
+      if (pre && donationFolded) plan = [["cwWheel", "cwDonationLogSection", "cwHistorySection"], ["cwDonationSection", "cwItemsSection"], []];
+      else if (pre) plan = [["cwWheel", "cwDonationLogSection", "cwHistorySection"], ["cwDonationSection"], ["cwItemsSection"]];
+      else if (logFolded && donationFolded) plan = [["cwWheel", "cwHistorySection"], ["cwDonationLogSection", "cwDonationSection", "cwItemsSection"], []];
+      else if (logFolded) plan = [["cwWheel", "cwHistorySection"], ["cwDonationLogSection", "cwItemsSection"], ["cwDonationSection"]];
+      else plan = [["cwWheel", "cwHistorySection"], ["cwDonationLogSection"], ["cwDonationSection", "cwItemsSection"]];
+      columns.classList.toggle("is-wheel-two", plan[2].length === 0);
+    } else columns.classList.remove("is-wheel-two");
+    mid.hidden = !plan;
+    if (plan) {
+      // 각 열 맨 앞에 차례대로(오른쪽 열은 다른 칸이 뒤에 있어도 그 앞에)
+      plan.forEach((list, index) => {
+        const box = [first, mid, right][index];
+        let anchor = box.firstElementChild;
+        for (const id of list) {
+          const node = $(id);
+          if (node.parentElement !== box || node !== anchor) box.insertBefore(node, anchor);
+          anchor = node.nextElementSibling;
+        }
+      });
+      return;
+    }
+    // 제자리로(처음 자리 차례대로: 다음 형제가 다른 곳으로 옮겨졌으면 그 집의 맨 뒤 대신 원래 다음 칸 앞에)
+    for (const id of [...ids].reverse()) {
+      const node = $(id);
+      const home = wheelColHome.get(id);
+      if (!node || !home) continue;
+      const next = home.next && home.next.parentElement === home.parent ? home.next : null;
+      if (node.parentElement !== home.parent || node.nextElementSibling !== next) home.parent.insertBefore(node, next);
+    }
+  }
+  if (VIEW === "control") {
+    // ⚠ 너비 조건이 바뀔 때 matchMedia 'change' 만으로는 옮기지 않은 채 남는 경우가 있었다(헤드리스 실측) → 창 크기가 바뀔 때도 본다.
+    wideQuery?.addEventListener?.("change", () => placeWheelColumns());
+    let placeTimer = 0;
+    window.addEventListener("resize", () => {
+      clearTimeout(placeTimer);
+      placeTimer = setTimeout(() => placeWheelColumns(), 100);
+    });
   }
 
   // 켜기: 매번 안내 창을 보이고(다시 보지 않기 없음), 확인하면 치지직 탭이 후원 설정(금액 숨김)을 읽고 켠다.
@@ -10097,26 +10469,34 @@
     donationTurningOn = false;
     if (!response) donationError = "치지직 탭에 연결되지 않았습니다.";
     else if (response.ok === false) donationError = response.error || "켜지 못했습니다.";
+    // 켜지 못한 까닭은 위쪽 알림으로(칸은 접힌 채)
+    if (donationError) showToast(donationError);
     accept(response);
     render();
   }
 
-  // 1초마다: 자동 리롤 숫자 타이머를 다시 쓰고, 시각이 지났으면 치지직 탭을 깨운다(숨은 탭은 타이머가 늦어진다).
+  // 1초마다: 모집 남은 시간·자동 리롤 숫자 타이머를 다시 쓰고, 리롤 시각이 지났으면 치지직 탭을 깨운다(숨은 탭은 타이머가 늦어진다).
   let wheelTickAt = 0;
-  function tickWheelReroll() {
-    const dn = state.wheel?.donation;
-    if (!dn?.pending || !dn.nextAt) return;
-    const spinning = Boolean(state.wheel && WHEEL.isSpinning(state.wheel));
+  function tickWheelTimers() {
+    const wheelState = state.wheel;
+    const dn = wheelState?.donation;
+    if (!dn?.on && !dn?.pending) return;
+    const now = Date.now();
+    const spinning = Boolean(wheelState && WHEEL.isSpinning(wheelState));
+    // 모집 중이거나 막 끝났으면(끝난 뒤 한 번 더 그려 '모집 끝'으로)
+    const recruitLive = dn.recruitUntil && now < dn.recruitUntil + 1500;
     if (VIEW === "control" && state.tab === "wheel") {
-      const text = rerollWaitText(dn, spinning);
-      setText($("cwRerollWait"), text);
+      // 숫자 타이머·리롤 받는 시간(끝나면 '결과 확정'과 단추도 바뀐다)
+      renderWheelReroll(state.connected && state.allowed, spinning, wheelActiveLocal().length);
+      if (recruitLive) renderWheelRecruit(state.connected && state.allowed);
     }
-    if (VIEW === "obs") {
-      const pill = document.querySelector(".cw-obs-reroll");
-      if (pill) setText(pill, obsRerollText(dn, spinning));
+    if (VIEW === "obs" && OBS_KIND === "wheel") {
+      renderObsWheelPills(wheelState);
+      // 모집이 막 끝났으면 조작 줄('추가 모집' → '후원 모집 시작')도
+      if (dn.recruitUntil && now >= dn.recruitUntil && now < dn.recruitUntil + 1500) renderObsControls();
     }
-    if (Date.now() >= dn.nextAt && state.connected && Date.now() - wheelTickAt >= 900) {
-      wheelTickAt = Date.now();
+    if (dn.pending && dn.nextAt && now >= dn.nextAt && state.connected && now - wheelTickAt >= 900) {
+      wheelTickAt = now;
       void send({ type: "chatPoll:cmd", cmd: "wheelTick" }).then((response) => {
         if (!response) return;
         accept(response);
@@ -10277,11 +10657,13 @@
     syncSelect(select);
     if (!current) setText(select.querySelector(".cp-select-label"), lists.length ? "목록 고르기" : "저장한 목록 없음");
     $("cwListDelete").disabled = !current;
+    // 목록 이름 칸: 불러온 목록 이름, 없으면 룰렛 제목을 미리 적어 둔다.
     const name = $("cwListName");
-    if (document.activeElement !== name && !name.dataset.touched) name.value = state.wheelEdit.list;
+    if (document.activeElement !== name && !name.dataset.touched) name.value = state.wheelEdit.list || state.wheelEdit.title || "";
   }
 
   let wheelUndo = null; // 목록을 불러오기 전 항목(되돌리기)
+  let itemsUndo = null; // '모두 지우기' 전 항목(머리 '되돌리기', 새 항목을 적기 전까지)
   function wheelListStatus(text, undo = false, where = "cwListStatus") {
     for (const id of ["cwListStatus", "cwItemsStatus"]) if (id !== where) $(id).replaceChildren();
     const node = $(where);
@@ -10299,8 +10681,8 @@
     }, undo ? 10000 : 4000);
   }
 
-  function setWheelItems(items, list = state.wheelEdit.list) {
-    state.wheelEdit = { items: WHEEL.normalizeItems(items), list };
+  function setWheelItems(items, list = state.wheelEdit.list, title = state.wheelEdit.title) {
+    state.wheelEdit = { items: WHEEL.normalizeItems(items), list, title: cleanWheelTitle(title) };
     if (!state.wheelEdit.items.length) state.wheelEdit.items = wheelBlankItems();
     saveWheelEdit();
     scheduleWheelPush(0);
@@ -10314,7 +10696,7 @@
   async function wheelCommand(cmd) {
     // 고친 항목을 먼저 보내고 돌린다(보내기 전 항목으로 돌지 않게).
     if (wheelPushTimer || wheelPushing) await (wheelPushing || pushWheelItems());
-    if (wheelItemsSig(state.wheel?.items || []) !== wheelItemsSig(state.wheelEdit.items)) await pushWheelItems();
+    if (wheelItemsSig(state.wheel?.items || [], state.wheel?.title) !== wheelItemsSig(state.wheelEdit.items, state.wheelEdit.title)) await pushWheelItems();
     const response = await send({ type: "chatPoll:cmd", cmd });
     if (response?.ok === false && response.error) wheelStatus(response.error);
     accept(response);
@@ -10369,6 +10751,8 @@
           if (!ok) return;
           item.weight = WHEEL.normalizeWeight(n);
         } else item[field] = input.value.slice(0, field === "label" ? WHEEL.LABEL_MAX : WHEEL.COMMAND_MAX);
+        // 새 목록을 적기 시작하면 '모두 지우기' 되돌리기는 없앤다
+        if (itemsUndo && input.value.trim()) itemsUndo = null;
         saveWheelEdit();
         scheduleWheelPush();
         updateWheelPercents();
@@ -10446,16 +10830,13 @@
         wheelUndo = null;
         $("cwListStatus").replaceChildren();
         $("cwItemsStatus").replaceChildren();
-        setWheelItems(undo.items, undo.list);
+        setWheelItems(undo.items, undo.list, undo.title);
         return;
       }
       const id = event.target.closest?.("button")?.id;
-      if (id === "cwOpenObs") {
-        void openObs("wheel");
-        return;
-      }
       if (id === "cwAdd") {
         if (state.wheelEdit.items.length >= WHEEL.ITEM_MAX) return;
+        itemsUndo = null;
         const item = { id: WHEEL.newId(new Set(state.wheelEdit.items.map((one) => one.id))), label: "", command: "", weight: 1 };
         setWheelItems([...state.wheelEdit.items, item]);
         $("cwItems").querySelector(`.cw-item[data-id="${item.id}"] .cw-label`)?.focus();
@@ -10476,8 +10857,10 @@
           wheelListStatus(`목록은 ${WHEEL_LIST_MAX}개까지 저장합니다. 안 쓰는 목록을 지운 뒤 저장해 주세요.`);
           return;
         }
-        if (at >= 0) state.wheelLists[at] = { name, items };
-        else state.wheelLists.push({ name, items });
+        const title = state.wheelEdit.title || "";
+        const entry = { name, items, ...(title ? { title } : {}) };
+        if (at >= 0) state.wheelLists[at] = entry;
+        else state.wheelLists.push(entry);
         saveWheelLists();
         delete $("cwListName").dataset.touched;
         state.wheelEdit.list = name;
@@ -10485,12 +10868,18 @@
         wheelListStatus(at >= 0 ? `'${name}' 목록에 덮어썼습니다.` : `'${name}' 목록을 저장했습니다.`);
         render();
       } else if (id === "cwListNew") {
-        wheelUndo = { items: state.wheelEdit.items, list: state.wheelEdit.list };
+        // 두 번 눌러 지운다. '되돌리기'는 왼쪽에, 새 항목을 적기 전까지 남는다.
+        if (!confirmFirst(event.target.closest("button"))) return;
+        itemsUndo = { items: state.wheelEdit.items, list: state.wheelEdit.list, title: state.wheelEdit.title };
         delete $("cwListName").dataset.touched;
         $("cwListName").value = "";
         setWheelItems(wheelBlankItems(), "");
-        wheelListStatus("항목을 모두 지웠습니다.", true, "cwItemsStatus");
         $("cwItems").querySelector(".cw-label")?.focus();
+      } else if (id === "cwItemsUndo") {
+        if (!itemsUndo) return;
+        const undo = itemsUndo;
+        itemsUndo = null;
+        setWheelItems(undo.items, undo.list, undo.title);
       } else if (id === "cwListDelete") {
         const name = state.wheelEdit.list;
         if (!name || !state.wheelLists.some((list) => list.name === name)) return;
@@ -10509,7 +10898,8 @@
       const list = state.wheelLists.find((one) => one.name === name);
       if (!list) return;
       // 되돌리기는 처음 불러오기 전 항목으로(방향키로 목록을 훑어 여러 번 불러와도).
-      if (!wheelUndo) wheelUndo = { items: state.wheelEdit.items, list: state.wheelEdit.list };
+      if (!wheelUndo) wheelUndo = { items: state.wheelEdit.items, list: state.wheelEdit.list, title: state.wheelEdit.title };
+      itemsUndo = null;
       delete $("cwListName").dataset.touched;
       $("cwListName").value = name;
       // 불러온 항목은 새 줄 id 로(같은 목록을 두 번 불러도 결과 기록·뺀 항목과 섞이지 않게)
@@ -10519,7 +10909,8 @@
         used.add(id);
         return { ...item, id };
       });
-      setWheelItems(items, name);
+      // 룰렛 제목은 목록에 저장한 제목(없으면 목록 이름)으로
+      setWheelItems(items, name, list.title || name);
       wheelListStatus(`'${name}' 목록을 불러왔습니다.`, true);
     });
     $("cwWheel").addEventListener("click", (event) => {
@@ -10529,6 +10920,23 @@
       else if (id === "cwRestore") void wheelCommand("wheelRestore");
       else if (id === "cwRerollNext") void wheelCommand("wheelRerollNext");
       else if (id === "cwRerollConfirm") void wheelCommand("wheelRerollConfirm");
+      else if (id === "cwRerollPause") void wheelCommand("wheelRerollPause");
+      else if (id === "cwRerollResume") void wheelCommand("wheelRerollResume");
+      else if (id === "cwRecruitStart") void wheelCommand("wheelRecruitStart");
+      else if (id === "cwRecruitStop") void wheelCommand("wheelRecruitStop");
+    });
+    // 룰렛 제목: 적는 대로 저장하고 치지직 탭(OBS 창 제목)에 보낸다. 목록 이름 칸 기본값도 바뀐다.
+    $("cwTitle").addEventListener("input", (event) => {
+      state.wheelEdit.title = cleanWheelTitle(event.target.value);
+      saveWheelEdit();
+      scheduleWheelPush();
+      renderWheelLists();
+    });
+    $("cwTitle").addEventListener("focusout", (event) => {
+      event.target.value = state.wheelEdit.title || "";
+    });
+    $("cwTitle").addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.isComposing) event.target.blur();
     });
     wireWheelDonation();
     $("cwHistoryClear").dataset.confirmText = "한 번 더 누르면 모두 지워요";
@@ -10540,11 +10948,53 @@
 
   function wireWheelDonation() {
     const box = $("cwDonationSection");
+    $("cwDonationFold").addEventListener("click", () => {
+      donationOpen = !donationOpen;
+      renderWheel();
+    });
+    $("cwDonationLogFold").addEventListener("click", () => {
+      donationLogFolded = !donationLogFolded;
+      try {
+        localStorage.setItem(WHEEL_FOLDS_KEY, JSON.stringify({ log: donationLogFolded }));
+      } catch {}
+      renderWheel();
+    });
+    $("cwOpenObs").addEventListener("click", () => void openObs("wheel"));
+    $("cwDonationLogUndo").addEventListener("click", () => void wheelCommand("wheelDonationLogUndo"));
+    // 새 룰렛: 두 번 눌러. 치지직 탭이 지금 룰렛을 지난 기록으로 넘기고 비우면, 이 창 항목·제목도 비운다.
+    $("cwNewRound").addEventListener("click", async (event) => {
+      if (!confirmFirst(event.currentTarget)) return;
+      if (wheelPushTimer || wheelPushing) await (wheelPushing || pushWheelItems());
+      const response = await send({ type: "chatPoll:cmd", cmd: "wheelNew" });
+      if (response?.ok === false) {
+        if (response.error) wheelStatus(response.error);
+        return;
+      }
+      accept(response);
+      itemsUndo = null;
+      wheelUndo = null;
+      delete $("cwListName").dataset.touched;
+      $("cwListName").value = "";
+      setWheelItems(wheelBlankItems(), "", "");
+    });
     $("cwDonationOn").addEventListener("change", (event) => {
       const want = event.target.checked;
       event.target.checked = Boolean(state.wheel?.donation?.on); // 답을 받은 뒤 그린다
       void setDonationOn(want);
     });
+    for (const [id, key] of [["cwRegisterOn", "register"], ["cwSubtractOn", "subtract"]]) {
+      $(id).addEventListener("change", (event) => {
+        const set = wheelDonationSettings();
+        saveWheelDonation({ ...set, [key]: { ...set[key], on: event.target.checked } });
+      });
+    }
+    for (const [id, key] of [["cwRegisterCommand", "register"], ["cwSubtractCommand", "subtract"]]) {
+      $(id).addEventListener("input", (event) => {
+        const set = wheelDonationSettings();
+        saveWheelDonation({ ...set, [key]: { ...set[key], command: event.target.value } });
+      });
+      $(id).addEventListener("focusout", () => renderWheel());
+    }
     $("cwRerollOn").addEventListener("change", (event) => {
       const set = wheelDonationSettings();
       saveWheelDonation({ ...set, reroll: { ...set.reroll, on: event.target.checked } });
@@ -10554,7 +11004,8 @@
       const button = event.target.closest?.("button");
       if (!button) return;
       if (button.dataset.donationMatch) saveWheelDonation({ ...set, match: button.dataset.donationMatch });
-      else if (button.dataset.rerollAmountMode) saveWheelDonation({ ...set, reroll: { ...set.reroll, amountMode: button.dataset.rerollAmountMode } });
+      else if (button.dataset.recruitSec) saveWheelDonation({ ...set, recruitSec: Number(button.dataset.recruitSec) });
+      else if (button.dataset.rerollWindow) saveWheelDonation({ ...set, reroll: { ...set.reroll, windowSec: Number(button.dataset.rerollWindow) } });
       else if (button.dataset.rerollNeedCommand) {
         saveWheelDonation({ ...set, reroll: { ...set.reroll, needCommand: button.dataset.rerollNeedCommand === "1" } });
         if (button.dataset.rerollNeedCommand === "1") $("cwRerollCommand").focus();
@@ -10565,12 +11016,13 @@
       }
     });
     $("cwBonusClear").dataset.confirmText = "한 번 더 누르면 비워요";
-    // 치즈 칸: 1 이상 정수(쉼표 허용). 틀리면 붉은 테두리, 칸을 떠나면 저장값으로 되돌린다.
+    // 치즈 칸: 1,000 이상 정수(쉼표 허용, 치지직 채팅 후원 최소 금액). 틀리면 붉은 테두리, 칸을 떠나면 저장값으로 되돌린다.
     const cheeseField = (id, apply) => {
       const input = $(id);
       input.addEventListener("input", () => {
+        formatCheeseInput(input);
         const n = Math.round(Number(input.value.replace(/,/g, "").trim()));
-        const ok = input.value.trim() !== "" && Number.isFinite(n) && n >= 1 && n <= 10000000;
+        const ok = input.value.trim() !== "" && Number.isFinite(n) && n >= WHEEL.CHEESE_MIN && n <= 10000000;
         input.classList.toggle("is-invalid", !ok);
         if (ok) saveWheelDonation(apply(wheelDonationSettings(), n));
       });
@@ -10578,6 +11030,7 @@
     };
     cheeseField("cwDonationUnit", (set, n) => ({ ...set, unit: n }));
     cheeseField("cwRerollAmount", (set, n) => ({ ...set, reroll: { ...set.reroll, amount: n } }));
+    cheeseField("cwRegisterAmount", (set, n) => ({ ...set, register: { ...set.register, amount: n } }));
     $("cwRerollCommand").addEventListener("input", (event) => {
       const set = wheelDonationSettings();
       saveWheelDonation({ ...set, reroll: { ...set.reroll, command: event.target.value } });
@@ -10608,12 +11061,186 @@
     });
   }
 
+  // 머리줄 'OBS 결과 창' 팝오버: 단추로 열고 닫는다. 밖을 누르거나 Esc 면 닫는다(말풍선·미리보기·설명 단추는 팝오버 안으로 본다).
+  function setObsPop(open) {
+    const pop = $("cpObsPop");
+    const button = $("cpObsPopButton");
+    if (!pop || pop.hidden === !open) return;
+    pop.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    if (!open) document.getElementById("cpOptionPreview")?.setAttribute("hidden", "");
+  }
+  function wireObsPop() {
+    const button = $("cpObsPopButton");
+    if (!button) return;
+    button.addEventListener("click", () => setObsPop($("cpObsPop").hidden));
+    document.addEventListener("pointerdown", (event) => {
+      if ($("cpObsPop").hidden) return;
+      const target = event.target;
+      if (target.closest?.("#cpObsPop, #cpObsPopButton, .cp-tooltip, #cpOptionPreview, .cp-opv")) return;
+      setObsPop(false);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || $("cpObsPop").hidden) return;
+      setObsPop(false);
+      button.focus();
+    });
+  }
+
   // OBS 창 리롤 알림(시청자에게도 보인다): 남은 리롤과 숫자 타이머.
   function obsRerollText(dn, spinning) {
     const pending = dn?.pending || 0;
     if (!pending) return "";
-    if (dn.nextAt && !spinning) return `${Math.max(0, Math.ceil((dn.nextAt - Date.now()) / 1000))}초 뒤 리롤`;
+    const more = pending > 1 ? ` · 남은 리롤 ${pending}` : "";
+    if (dn.paused) return `리롤 잠시 멈춤${more}`;
+    if (dn.nextAt && !spinning) return `${Math.max(0, Math.ceil((dn.nextAt - Date.now()) / 1000))}초 뒤 리롤${more}`;
     return pending > 1 ? `리롤 ${pending}번 남음` : "리롤 대기";
+  }
+
+  // OBS 제목줄 아래 알약: 후원 모집 남은 시간 · 리롤. 1초마다 글자만 바꾼다.
+  function renderObsWheelPills(wheelState) {
+    const card = document.querySelector(".cp-obs-card");
+    const recruitPill = card?.querySelector(".cw-obs-recruit");
+    const rerollPill = card?.querySelector(".cw-obs-reroll");
+    if (!recruitPill || !rerollPill) return;
+    const dn = wheelState?.donation;
+    const left = (dn?.recruitUntil || 0) - Date.now();
+    recruitPill.hidden = !dn?.on || left <= 0;
+    if (!recruitPill.hidden) {
+      setText(recruitPill, `후원 모집 ${clockLeft(left)}`);
+      // 남은 시간에 따라 색: 절반 넘게 초록 → 20% 넘게 노랑 → 그 아래 빨강(마지막 10초는 깜빡임)
+      const total = (dn.settings?.recruitSec || 180) * 1000;
+      const ratio = left / total;
+      const tone = ratio > 0.5 ? "is-plenty" : ratio > 0.2 ? "is-half" : "is-low";
+      for (const cls of ["is-plenty", "is-half", "is-low"]) recruitPill.classList.toggle(cls, cls === tone);
+      recruitPill.classList.toggle("is-ending", left <= 10000);
+    }
+    const spinning = Boolean(wheelState && WHEEL.isSpinning(wheelState));
+    // 숫자 타이머·일시정지는 창 가운데에 크게, 그 밖(도는 중에 쌓인 리롤·수동 기다림)은 제목줄 알약으로.
+    const center = Boolean(wheelState && obsShowsWheelPart("wheel") && dn?.pending && !spinning && (dn.nextAt || dn.paused));
+    renderObsRerollCenter(center ? dn : null);
+    let text = wheelState && !center ? obsRerollText(dn, spinning) : "";
+    let tone = dn?.paused ? "is-paused" : "";
+    // 남은 리롤이 없으면 리롤 받는 시간(남은 초) · 결과 확정
+    if (wheelState && !text && !dn?.pending) {
+      if (WHEEL.isRerollOpen(wheelState)) {
+        text = `리롤 받는 중 ${Math.max(0, Math.ceil((WHEEL.rerollWindowEnd(wheelState) - Date.now()) / 1000))}초`;
+        tone = "is-window";
+      } else if (WHEEL.isConfirmed(wheelState)) {
+        text = "결과 확정";
+        tone = "is-confirmed";
+      }
+    }
+    rerollPill.hidden = !text;
+    for (const cls of ["is-paused", "is-window", "is-confirmed"]) rerollPill.classList.toggle(cls, cls === tone);
+    setText(rerollPill, text);
+    recruitPill.parentElement.hidden = recruitPill.hidden && rerollPill.hidden;
+  }
+
+  // 창 가운데 리롤 타이머: '리롤' + 큰 숫자(남은 초) + 남은 리롤 수. 일시정지면 '잠시 멈춤'.
+  function renderObsRerollCenter(dn) {
+    let box = document.querySelector(".cw-obs-reroll-center");
+    if (!dn) {
+      if (box) box.hidden = true;
+      return;
+    }
+    if (!box) {
+      box = el("div", "cw-obs-reroll-center");
+      box.setAttribute("role", "status");
+      box.append(el("small"), el("b"), el("span"));
+      document.body.append(box);
+    }
+    box.hidden = false;
+    box.classList.toggle("is-paused", Boolean(dn.paused));
+    const [label, big, more] = box.children;
+    setText(label, "리롤");
+    setText(big, dn.paused ? "잠시 멈춤" : String(Math.max(0, Math.ceil((dn.nextAt - Date.now()) / 1000))));
+    setText(more, dn.pending > 1 ? `남은 리롤 ${dn.pending}개` : "");
+    more.hidden = dn.pending <= 1;
+  }
+
+  // ── OBS 후원 알림: 후원으로 항목 넓이가 늘면 창 가운데에 '항목 +N개'와 이전 비율 → 새 비율(숫자가 늘어나는 움직임) ──
+  // 들어온 후원 기록(donation.log)의 새 줄을 보고 안다. 처음 받은 상태의 기록은 지난 것이라 알리지 않는다.
+  const wheelAnnounce = { lastId: -1, pct: new Map(), queue: [], showing: false };
+  function wheelPercentMap(wheelState) {
+    const active = WHEEL.activeItems({ items: WHEEL.normalizeItems(wheelState.items), removed: wheelState.removed || [], donation: wheelState.donation });
+    const total = active.reduce((sum, item) => sum + item.weight, 0);
+    const colors = wheelColors(active.length, state.obsBg === "chroma");
+    return new Map(active.map((item, index) => [item.id, { pct: total ? (item.weight / total) * 100 : 0, color: colors[index] }]));
+  }
+  function collectWheelAnnounce(wheelState) {
+    const log = wheelState?.donation?.log || [];
+    const newest = log[0]?.id || 0;
+    const now = wheelPercentMap(wheelState);
+    if (wheelAnnounce.lastId < 0 || newest < wheelAnnounce.lastId) {
+      wheelAnnounce.lastId = newest; // 처음이거나 치지직 탭을 새로 열어 번호가 처음부터
+      wheelAnnounce.pct = now;
+      return;
+    }
+    // 넓이가 바뀐 후원(더하기·빼기)과 새로 등록한 항목만. 같은 항목은 한 번에 묶는다.
+    const fresh = log
+      .filter((entry) => entry.id > wheelAnnounce.lastId && entry.itemId && !entry.reason && (entry.add || entry.kind === "register"))
+      .reverse();
+    wheelAnnounce.lastId = newest;
+    const byItem = new Map();
+    for (const entry of fresh) {
+      const one = byItem.get(entry.itemId) || { label: entry.itemLabel, add: 0, register: false };
+      one.add = Math.round((one.add + (entry.add || 0)) * 100) / 100;
+      if (entry.kind === "register") one.register = true;
+      byItem.set(entry.itemId, one);
+    }
+    // 나눠 띄운 창에서는 돌림판을 보이는 창만 알린다(항목·결과만 띄운 창은 알리지 않는다).
+    if (!obsShowsWheelPart("wheel")) byItem.clear();
+    for (const [id, one] of byItem) {
+      const to = now.get(id);
+      if (!to || (!one.add && !one.register)) continue; // 뺀 항목 등 돌림판에 없는 항목
+      wheelAnnounce.queue.push({ ...one, from: one.register ? 0 : wheelAnnounce.pct.get(id)?.pct ?? 0, to: to.pct, color: to.color });
+    }
+    wheelAnnounce.pct = now;
+    if (wheelAnnounce.queue.length > 6) wheelAnnounce.queue.splice(0, wheelAnnounce.queue.length - 6);
+    if (!wheelAnnounce.showing) showNextWheelAnnounce();
+  }
+  function pctText(value) {
+    return value > 0 && value < 1 ? `${value.toFixed(2)}%` : `${value.toFixed(1)}%`;
+  }
+  const ANNOUNCE_COUNT_MS = 1200;
+  const ANNOUNCE_SHOW_MS = 3400;
+  function showNextWheelAnnounce() {
+    const item = wheelAnnounce.queue.shift();
+    if (!item) {
+      wheelAnnounce.showing = false;
+      return;
+    }
+    wheelAnnounce.showing = true;
+    document.querySelector(".cw-obs-announce")?.remove();
+    const box = el("div", "cw-obs-announce");
+    box.setAttribute("role", "status");
+    box.style.setProperty("--c-dark", item.color.dark);
+    box.style.setProperty("--c-light", item.color.light);
+    const name = el("div", "cw-obs-announce-name");
+    name.append(el("i"), el("span", "", item.label));
+    const add = el("div", `cw-obs-announce-add${item.add < 0 ? " is-sub" : ""}`, item.register ? "새 항목 등록" : item.add < 0 ? `${item.add}개 빼기` : `+${item.add}개 추가`);
+    const pct = el("div", "cw-obs-announce-pct");
+    const from = el("small", "", pctText(item.from));
+    const value = el("b", "", pctText(item.from));
+    pct.append(from, el("span", "cw-obs-announce-arrow", "→"), value);
+    box.append(name, add, pct);
+    document.body.append(box);
+    // 숫자 증감: 처음엔 빠르게, 끝에서 천천히(easeOutCubic). 가려진 창은 rAF 가 멈추므로 끝에서 최종 값을 꼭 적는다.
+    const start = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - start) / ANNOUNCE_COUNT_MS);
+      const eased = 1 - Math.pow(1 - k, 3);
+      setText(value, pctText(item.from + (item.to - item.from) * eased));
+      if (k < 1 && box.isConnected) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    setTimeout(() => setText(value, pctText(item.to)), ANNOUNCE_COUNT_MS + 50);
+    setTimeout(() => box.classList.add("is-leaving"), ANNOUNCE_SHOW_MS - 300);
+    setTimeout(() => {
+      box.remove();
+      showNextWheelAnnounce();
+    }, ANNOUNCE_SHOW_MS);
   }
 
   // ── OBS 창 ──
@@ -10629,32 +11256,61 @@
       card.dataset.key = "wheel";
       const wrap = el("div", "cw-obs");
       const host = el("div", "cp-obs-roulette cw-obs-roulette");
-      const pill = el("p", "cw-obs-reroll");
-      pill.hidden = true;
+      // 제목줄: 투표·추첨 OBS 와 같은 머리(cp-obs-top · h1.cp-obs-title) + 오른쪽 알약(후원 모집 남은 시간 · 리롤)
+      const top = el("div", "cp-obs-top cw-obs-top");
+      const title = el("h1", "cp-obs-title cw-obs-title");
+      const pills = el("div", "cw-obs-pills");
+      const recruit = el("p", "cw-obs-recruit");
+      const reroll = el("p", "cw-obs-reroll");
+      recruit.hidden = true;
+      reroll.hidden = true;
+      pills.append(recruit, reroll);
+      top.append(title, pills);
       const side = el("div", "cw-obs-side");
       // 넓을 때 옆 칸은 돌림판 칸 높이에 맞춘다(안쪽 상자를 그 높이에 붙이고 항목은 그 안에서 스크롤).
       const inner = el("div", "cw-obs-side-inner");
       inner.append(el("div", "cw-obs-recent"), el("ol", "cw-obs-items"));
       side.append(inner);
       wrap.append(host, side);
-      card.replaceChildren(el("p", "cp-obs-idle"), pill, wrap);
+      card.replaceChildren(el("p", "cp-obs-idle"), top, wrap);
     }
     const wrap = card.querySelector(".cw-obs");
     const host = wrap.querySelector(".cw-obs-roulette");
-    const drawn = wheelState ? renderWheelStage(host, wheelState, wheelState.items, chroma, false) : false;
+    // 나눠 띄우기: 이 창에 보일 부분(돌림판·항목·결과). 전체 창은 따로 띄운 부분을 뺀다(따로 띄운 창을 닫으면 돌아온다).
+    const showWheel = obsShowsWheelPart("wheel");
+    const showItems = obsShowsWheelPart("items");
+    const showResults = obsShowsWheelPart("results");
+    document.body.dataset.obsPart = OBS_WHEEL_PART;
+    const hasItems = Boolean(wheelState && WHEEL.activeItems(wheelState).length);
+    const drawn = wheelState && showWheel ? renderWheelStage(host, wheelState, wheelState.items, chroma, false) : hasItems;
+    host.hidden = !showWheel;
+    const side = wrap.querySelector(".cw-obs-side");
+    side.hidden = !showItems && !showResults;
+    wrap.classList.toggle("is-solo", !showWheel || side.hidden);
     card.classList.toggle("is-wheel", drawn);
-    wrap.hidden = !drawn;
+    const nothing = !showWheel && side.hidden;
+    wrap.hidden = !drawn || nothing;
     const idle = card.querySelector(":scope > .cp-obs-idle");
-    idle.hidden = drawn;
-    setText(idle, chroma ? "" : "리모컨 '룰렛' 탭에 항목을 적으면 여기에 보입니다");
-    const pill = card.querySelector(":scope > .cw-obs-reroll");
-    const pillText = drawn ? obsRerollText(wheelState.donation, WHEEL.isSpinning(wheelState)) : "";
-    pill.hidden = !pillText;
-    setText(pill, pillText);
-    if (drawn) {
-      renderObsWheelItems(wrap.querySelector(".cw-obs-items"), wheelState, chroma);
-      renderObsWheelRecent(wrap.querySelector(".cw-obs-recent"), wheelState);
+    idle.hidden = drawn && !nothing;
+    setText(idle, nothing ? "돌림판·항목·결과를 모두 따로 띄운 창에 보이고 있습니다" : chroma ? "" : "리모컨 '룰렛' 탭에 항목을 적으면 여기에 보입니다");
+    const top = card.querySelector(":scope > .cw-obs-top");
+    const titleNode = top.querySelector(".cw-obs-title");
+    // 룰렛 제목은 나눠 띄운 창까지 모든 룰렛 OBS 창 머리에(비우면 '돌림판 룰렛'). 알약은 돌림판이 있는 창에만.
+    setText(titleNode, wheelState?.title || "돌림판 룰렛");
+    titleNode.hidden = !wheelState;
+    renderObsWheelPills(drawn && showWheel ? wheelState : null);
+    top.hidden = titleNode.hidden && top.querySelector(".cw-obs-pills").hidden;
+    if (wheelState) collectWheelAnnounce(wheelState);
+    const itemsList = wrap.querySelector(".cw-obs-items");
+    const recentBox = wrap.querySelector(".cw-obs-recent");
+    itemsList.hidden = !showItems;
+    if (drawn && showItems) renderObsWheelItems(itemsList, wheelState, chroma);
+    if (drawn && showResults) renderObsWheelRecent(recentBox, wheelState);
+    else {
+      recentBox.hidden = true;
+      recentBox.dataset.sig = ""; // 다시 보일 때 새로 그린다
     }
+    renderObsPopoutButtons(wrap);
     // 처음 창 높이는 돌림판을 그린 뒤에 맞춘다(빈 카드로 재면 창이 작게 맞춰졌다).
     if (drawn && !state.obsSized && state.obsOptsLoaded) {
       state.obsSized = true;
@@ -10702,7 +11358,8 @@
       const name = el("span", "cw-obs-item-name");
       if (item.command) name.append(el("em", "", item.command));
       name.append(el("span", "", item.label));
-      li.append(el("i"), name, el("b", "", index === undefined ? "빠짐" : WHEEL.percentText(item.weight, total)));
+      // 비율은 돌림판에 오른 넓이(후원으로 더한 것까지)로. ⚠ 예전에는 기본 넓이로 나눠 후원 비율이 OBS 에 보이지 않았다.
+      li.append(el("i"), name, el("b", "", index === undefined ? "빠짐" : WHEEL.percentText(shown.items[index].weight, total)));
       return li;
     }));
     // 항목이 많아 목록이 스크롤되면 당첨 항목이 보이게 목록 안에서만 옮긴다(페이지는 움직이지 않는다).
@@ -10715,24 +11372,100 @@
     }
   }
 
-  // 최근 결과 3개(다 돈 것만, 최근 것부터) + 그보다 많으면 '+N개' → 팝오버에 전체 기록.
+  // 이 창에 그 부분을 보이는가: 나눠 띄운 창은 그 부분만, 전체 창은 따로 띄운 부분을 뺀다.
+  const wheelPartsOpen = new Set();
+  function obsShowsWheelPart(part) {
+    if (OBS_WHEEL_PART) return OBS_WHEEL_PART === part;
+    return !wheelPartsOpen.has(part);
+  }
+  // 전체 룰렛 OBS 창: 따로 띄운 창(같은 치지직 탭의 &part=)이 열려 있는지 본다. 창을 열고 닫을 때마다 다시 본다.
+  let wheelPartsTimer = 0;
+  async function refreshWheelParts() {
+    if (VIEW !== "obs" || OBS_KIND !== "wheel" || OBS_WHEEL_PART) return;
+    const base = `${obsBaseUrl()}&kind=wheel&part=`;
+    const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
+    const open = new Set(tabs.map((tab) => String(tab.url || "")).filter((url) => url.startsWith(base)).map((url) => url.slice(base.length)));
+    const before = [...wheelPartsOpen].sort().join();
+    wheelPartsOpen.clear();
+    for (const part of open) if (["wheel", "items", "results"].includes(part)) wheelPartsOpen.add(part);
+    if ([...wheelPartsOpen].sort().join() !== before) render();
+  }
+  function scheduleWheelParts() {
+    clearTimeout(wheelPartsTimer);
+    wheelPartsTimer = setTimeout(() => void refreshWheelParts(), 150);
+  }
+  if (VIEW === "obs" && OBS_KIND === "wheel" && !OBS_WHEEL_PART) {
+    void refreshWheelParts();
+    chrome.tabs?.onCreated?.addListener(scheduleWheelParts);
+    chrome.tabs?.onRemoved?.addListener(scheduleWheelParts);
+    chrome.tabs?.onUpdated?.addListener((_id, info) => {
+      if (info.url || info.status === "complete") scheduleWheelParts();
+    });
+  }
+  // 높이가 모자라면 최근 결과는 하나만 보이고 항목을 더 보인다(창 크기를 바꾸면 다시 그린다).
+  const WHEEL_OBS_SHORT_HEIGHT = 600;
+  if (VIEW === "obs" && OBS_KIND === "wheel") {
+    let resizeTimer = 0;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => render(), 120);
+    });
+  }
+  function wheelRecentCount() {
+    if (OBS_WHEEL_PART === "results") return 10;
+    return window.innerHeight < WHEEL_OBS_SHORT_HEIGHT ? 1 : WHEEL_OBS_RECENT;
+  }
+
+  // OBS 창 '따로 띄우기' 단추(최근 결과·항목 머리). 전체 창에서만, 마우스를 올리면 또렷하게.
+  const POPOUT_ICON = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/><path d="m21 3-9 9"/><path d="M15 3h6v6"/></svg>';
+  function renderObsPopoutButtons(wrap) {
+    for (const [part, holder] of [["results", wrap.querySelector(".cw-obs-recent-head")], ["items", wrap.querySelector(".cw-obs-side-inner")]]) {
+      if (!holder) continue;
+      let button = holder.querySelector(`:scope > [data-wheel-popout="${part}"]`);
+      if (OBS_WHEEL_PART) {
+        button?.remove();
+        continue;
+      }
+      if (!button) {
+        button = el("button", `cw-popout cw-obs-popout is-${part}`);
+        button.type = "button";
+        button.dataset.wheelPopout = part;
+        const what = part === "items" ? "항목" : "최근 결과";
+        button.setAttribute("aria-label", `${what}만 따로 OBS 창으로 열기`);
+        button.dataset.help = `${what}만 따로 OBS 창으로 엽니다(그 창을 닫으면 여기에 다시 보입니다)`;
+        button.innerHTML = POPOUT_ICON;
+        // 결과는 머리 오른쪽, 항목은 목록 바로 위 오른쪽
+        if (part === "items") holder.insertBefore(button, holder.querySelector(".cw-obs-items"));
+        else holder.append(button);
+      }
+      button.hidden = part === "items" ? !obsShowsWheelPart("items") : false;
+    }
+  }
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-wheel-popout]");
+    if (!button) return;
+    void openObs("wheel", "", button.dataset.wheelPopout);
+  });
+
+  // 최근 결과 3개(다 돈 것만, 최근 것부터, 높이가 모자라면 1개) + 그보다 많으면 '+N개' → 팝오버에 전체 기록.
   function renderObsWheelRecent(box, wheelState) {
     const now = Date.now();
     const entries = (wheelState.history || []).filter((entry) => now - entry.at >= WHEEL.SPIN_MS);
-    const sig = JSON.stringify(entries.map((entry) => entry.id));
+    const shown = wheelRecentCount();
+    const sig = JSON.stringify([shown, entries.map((entry) => entry.id)]);
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     box.hidden = !entries.length;
     const head = el("div", "cw-obs-recent-head");
     head.append(el("b", "", "최근 결과"));
     const list = el("ol", "cw-obs-recent-list");
-    entries.slice(0, WHEEL_OBS_RECENT).forEach((entry, index) => {
+    entries.slice(0, shown).forEach((entry, index) => {
       const li = el("li", index === 0 ? "is-latest" : "");
       li.append(el("small", "", `${entries.length - index}`), el("span", "", entry.label));
       list.append(li);
     });
     const parts = [head, list];
-    const more = entries.length - WHEEL_OBS_RECENT;
+    const more = entries.length - shown;
     if (more > 0) {
       // 상자 아래쪽 오른편(⚠ 머리 오른쪽에 두었더니 창 오른쪽 위 배경·닫기 단추와 붙어 잘못 누르기 쉬웠다)
       const button = el("button", "cw-obs-more", `+${more}개`);
@@ -10787,13 +11520,22 @@
     }
     if (wheelState?.removed?.length) items.push(button("wheelRestore", `뺀 항목 되돌리기(${wheelState.removed.length})`, { disabled: spinning }));
     group("is-act", "룰렛", items);
-    // 후원 리롤: 기다리는 리롤이 있으면 '리롤 돌리기'(자동 타이머가 없을 때)·'확정'
+    // 후원: 모집 시작·추가 모집·마감, 리롤(자동 타이머 중 일시정지·확정 / 일시정지 중 재개·확정 / 기다림 리롤 돌리기·확정)
     const dn = wheelState?.donation;
+    if (dn?.on) {
+      const recruiting = (dn.recruitUntil || 0) > Date.now();
+      const recruit = [button("wheelRecruitStart", recruiting ? "추가 모집" : dn.recruitUntil ? "후원 추가 모집 시작" : "후원 모집 시작", { tone: recruiting ? "" : "accent", disabled: Boolean(dn.blocked) })];
+      if (recruiting) recruit.push(button("wheelRecruitStop", "모집 마감"));
+      group("is-act", "후원 모집", recruit);
+    }
     if (dn?.pending) {
-      const reroll = [];
-      if (!dn.nextAt) reroll.push(button("wheelRerollNext", `리롤 돌리기(${dn.pending})`, { tone: "accent", disabled: spinning || active.length < 2 }));
-      reroll.push(button("wheelRerollConfirm", "확정"));
-      group("is-act", "후원 리롤", reroll);
+      const labels = {
+        wheelRerollNext: [`리롤 돌리기(${dn.pending})`, { tone: "accent", disabled: spinning || active.length < 2 }],
+        wheelRerollPause: ["일시정지", {}],
+        wheelRerollResume: ["재개", { tone: "accent" }],
+        wheelRerollConfirm: ["확정", {}],
+      };
+      group("is-act", "후원 리롤", rerollButtons(dn).map((action) => button(action, labels[action][0], labels[action][1])));
     }
   }
 
@@ -10809,6 +11551,7 @@
     wireTtsModal();
     wireSpeak();
     wireWheel();
+    wireObsPop();
     $("cpTtsVoice")?.addEventListener("cp-select-change", (event) => {
       state.tts.voice = event.currentTarget.dataset.value || "";
       saveTts();
@@ -10987,7 +11730,7 @@
     // OBS 의 '창 캡처'에서 고를 때 구분되게 종류를 제목에 넣는다.
     document.title = VIEW === "obs"
       ? OBS_KIND === "wheel"
-        ? "치즈 플래터 - 돌림판 룰렛 OBS"
+        ? `치즈 플래터 - 돌림판 룰렛 OBS${OBS_WHEEL_PART ? ` (${{ wheel: "돌림판", items: "항목", results: "결과" }[OBS_WHEEL_PART]})` : ""}`
         : `치즈 플래터 - 채팅 ${OBS_KIND === "poll" ? "투표" : OBS_KIND === "raffle" ? "추첨" : OBS_KIND === "talk" ? "대화" : "투표·추첨"} OBS${OBS_LIST_FIXED ? ` (${RAFFLE_LIST_TEXT[OBS_LIST_FIXED]})` : ""}`
       : `치즈 플래터 - ${state.tab === "talk" ? "채팅 대화" : "채팅 투표·추첨"} 리모컨`;
     render();

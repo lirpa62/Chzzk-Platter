@@ -13,6 +13,8 @@
     <link rel="stylesheet" href="src/chatPollPage.css" />
   </head>
   <body>
+    <!-- 리모컨 위쪽 알림(예: 후원 연동을 켜지 못한 까닭). 몇 초 뒤 사라진다. -->
+    <div class="cp-toast" id="cpToast" role="alert" hidden></div>
     <!-- 리모컨(스트리머가 쓰는 창) -->
     <main class="cp-shell" id="cpControl" hidden>
       <header class="cp-header">
@@ -38,6 +40,136 @@
           <div class="cp-chips" role="group" aria-label="채팅창 카드">
             <button type="button" data-card-show="on" aria-pressed="true">보이기</button>
             <button type="button" data-card-show="off" aria-pressed="false">숨기기</button>
+          </div>
+        </div>
+        <!-- 룰렛 OBS 창 열기(룰렛 탭에서만, 'OBS 결과 창' 단추 왼쪽 — 예전에는 항목 칸 머리에 있었다) -->
+        <button type="button" class="cp-header-obs-button cw-open-obs" data-kind-only="wheel" id="cwOpenObs" data-help="룰렛 OBS 결과 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
+        <!-- OBS 결과 창 설정: 머리줄 단추로 여는 팝오버(예전에는 오른쪽 열 'OBS 결과 창' 칸). 직접 읽기 탭에서는 숨긴다. -->
+        <div class="cp-header-obs" data-kind-not="speak">
+          <button type="button" class="cp-header-obs-button" id="cpObsPopButton" aria-haspopup="dialog" aria-expanded="false" aria-controls="cpObsPop" aria-label="OBS 결과 창 설정" data-help="OBS 결과 창 설정(창 크기·내용 크기·모양 등)과 OBS 창 열기">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
+            <span>OBS 결과 창</span>
+            <svg class="cp-header-obs-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <div class="cp-obs-pop" id="cpObsPop" role="dialog" aria-label="OBS 결과 창 설정" hidden>
+              <section class="cp-obs-settings" aria-label="OBS 결과 창">
+                <h3>OBS 결과 창 <button type="button" class="cp-info" data-help="- OBS·XSplit 같은 방송 프로그램에서 '창 캡처'로 이 창을 잡습니다.&#10;- 송출 컴퓨터 화면 전체를 잡는 '화면 캡처'를 쓴다면 이 창을 화면에 띄워 두고 그 부분만 잘라 쓰면 됩니다.&#10;- 캡처는 투명 배경을 못 잡습니다. 크로마키 배경을 고르면 방송 프로그램의 크로마 키 필터로 초록을 빼면 됩니다.&#10;- 배경(치지직 따라가기·어두운·밝은·크로마키)은 OBS 창 오른쪽 위 단추로, 조작 줄은 줄 오른쪽 위 단추로 접고 폅니다.&#10;- 투표·추첨·대화 탭에서 각각 열면 종류마다 창이 따로 떠서 함께 올릴 수 있습니다." aria-label="OBS 결과 창 설명">?</button> <small class="cp-obs-kind" id="cpObsKind">투표용</small></h3>
+                <p class="cp-help">방송 프로그램(OBS·XSplit)에서 <strong>'창 캡처'</strong>로 이 창을 잡으세요. 자세한 방법은 위 <strong>?</strong> 에서 볼 수 있습니다.</p>
+                <div class="cp-field" data-kind-only="poll">
+                  <span>모양</span>
+                  <div class="cp-chips" role="group" aria-label="OBS 모양">
+                    <button type="button" data-obs-layout="bars" aria-pressed="true">막대</button>
+                    <button type="button" data-obs-layout="strip" aria-pressed="false">띠</button>
+                    <button type="button" data-obs-layout="pie" aria-pressed="false">파이</button>
+                  </div>
+                </div>
+                <div class="cp-field">
+                  <span>창 크기 <button type="button" class="cp-info" data-help="OBS 결과 창의 너비와 내용 크기를 함께 바꿉니다. 높이는 내용에 맞춥니다.&#10;- 작게: 너비 480px, 내용 80%&#10;- 보통: 너비 600px, 내용 100%&#10;- 크게: 너비 900px, 내용 150%&#10;- 직접: 방송에 잡히는 너비·높이(px)를 적습니다. 내용 크기는 그대로이고, 넘치면 내용을 줄여 맞춥니다.&#10;&#10;열려 있는 OBS 창에 바로 적용되고, 다음에 여는 창도 이 크기로 열립니다. 방송 프로그램의 캡처 소스 크기도 바뀌니 장면에서 한 번 맞춰 주세요.&#10;&#10;OBS 결과 창 설정은 투표와 추첨이 따로 기억합니다." aria-label="설명 보기">?</button></span>
+                  <div class="cp-chips" role="group" aria-label="OBS 창 크기">
+                    <button type="button" data-obs-size="small" aria-pressed="false">작게</button>
+                    <button type="button" data-obs-size="normal" aria-pressed="true">보통</button>
+                    <button type="button" data-obs-size="large" aria-pressed="false">크게</button>
+                    <button type="button" data-obs-size="custom" aria-pressed="false">직접</button>
+                  </div>
+                  <div class="cp-obs-custom" id="cpObsCustom" role="group" aria-label="OBS 창 크기 직접 정하기" hidden>
+                    <label class="cp-spin-field"><span>너비(px)</span>
+                      <span class="cp-spin">
+                        <input type="text" id="cpObsCustomW" inputmode="numeric" autocomplete="off" data-spin-min="240" data-spin-max="3840" data-spin-step="10" aria-label="너비(px)" />
+                        <span class="cp-spin-btns">
+                          <button type="button" data-spin="up" data-spin-for="cpObsCustomW" aria-label="너비(px) 늘리기"><svg class="is-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                          <button type="button" data-spin="down" data-spin-for="cpObsCustomW" aria-label="너비(px) 줄이기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                        </span>
+                      </span>
+                    </label>
+                    <label class="cp-spin-field"><span>높이(px)</span>
+                      <span class="cp-spin">
+                        <input type="text" id="cpObsCustomH" inputmode="numeric" autocomplete="off" data-spin-min="160" data-spin-max="2160" data-spin-step="10" aria-label="높이(px)" />
+                        <span class="cp-spin-btns">
+                          <button type="button" data-spin="up" data-spin-for="cpObsCustomH" aria-label="높이(px) 늘리기"><svg class="is-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                          <button type="button" data-spin="down" data-spin-for="cpObsCustomH" aria-label="높이(px) 줄이기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                </div>
+                <div class="cp-field">
+                  <span>내용 크기 <button type="button" class="cp-info" data-help="OBS 결과 창 안의 내용을 줄이거나 키웁니다(50%~200%). 가운데 숫자를 누르면 100%로, 묶음 위에서 휠을 돌려도 바뀝니다.&#10;&#10;참여자가 늘어 창에 다 들어가지 않으면 창 크기는 그대로 두고 내용을 알아서 줄여 맞춥니다(방송 화면 배치가 흔들리지 않게)." aria-label="설명 보기">?</button></span>
+                  <div class="cp-stepper" data-obs-scale-group role="group" aria-label="OBS 내용 크기">
+                    <button type="button" data-obs-scale="down" aria-label="OBS 내용 작게" data-help="작게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+                    <button type="button" data-obs-scale="reset" id="cpObsScaleValue" aria-label="OBS 내용 크기 100%로 되돌리기" data-help="100%로 되돌리기">100%</button>
+                    <button type="button" data-obs-scale="up" aria-label="OBS 내용 크게" data-help="크게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+                  </div>
+                </div>
+                <div class="cp-field" data-kind-only="poll">
+                  <span>항목별 투표자 <button type="button" class="cp-info" data-help="막대 모양에서 항목 아래에 투표자(배지·닉네임)를 최근 표부터 보입니다. '모두'는 항목마다 300명까지 보이고 나머지는 '외 N명'으로 줄입니다." aria-label="설명 보기">?</button></span>
+                  <div class="cp-chips" role="group" aria-label="OBS 항목별 투표자">
+                    <button type="button" data-obs-voters="off" aria-pressed="true">숨기기</button>
+                    <button type="button" data-obs-voters="recent" aria-pressed="false">최근 6명</button>
+                    <button type="button" data-obs-voters="all" aria-pressed="false">모두</button>
+                  </div>
+                </div>
+                <div class="cp-field" data-kind-only="poll">
+                  <span>진행 바 동물 <button type="button" class="cp-info" data-help="시간을 정한 투표에서 OBS 결과 창 제목 아래에 남은 시간 진행 바를 보입니다. 시간이 지날수록 차오르고, 색은 남은 시간 글자처럼 초록 → 주황 → 빨강으로 바뀝니다.&#10;&#10;차오르는 끝에서 고른 동물이 달립니다(남은 시간이 적을수록 빨리). '없음'이면 바만 보입니다. 제한 없는 투표에는 바를 그리지 않습니다." aria-label="진행 바 동물 설명">?</button></span>
+                  <div class="cp-chips" role="group" aria-label="진행 바 동물">
+                    <button type="button" data-obs-runner="cat" aria-pressed="true">고양이</button>
+                    <button type="button" data-obs-runner="dog" aria-pressed="false">강아지</button>
+                    <button type="button" data-obs-runner="off" aria-pressed="false">없음</button>
+                  </div>
+                </div>
+                <div class="cp-field" data-kind-not="talk wheel">
+                  <span>참여자가 많을 때 <button type="button" class="cp-info" data-help="투표자(항목별 투표자 '모두')·추첨 참여자 닉네임 칩이 많아질 때 OBS 결과 창을 어떻게 보일지 고릅니다.&#10;- 작게 줄이기: 창에 다 들어가도록 내용 전체를 줄입니다(많을수록 작아짐).&#10;- 스크롤로 보기: 목록 높이를 정해 두고 넘치면 그 안에서 스크롤합니다. 크기는 그대로이고, 추첨 참여자는 새로 들어온 사람이 보이게 맨 아래를 따라갑니다." aria-label="참여자가 많을 때 설명">?</button></span>
+                  <div class="cp-chips" role="group" aria-label="참여자가 많을 때">
+                    <button type="button" data-obs-list="shrink" aria-pressed="true">작게 줄이기</button>
+                    <button type="button" data-obs-list="scroll" aria-pressed="false">스크롤로 보기</button>
+                  </div>
+                </div>
+                <div class="cp-field" data-kind-not="talk wheel">
+                  <span><span id="cpObsTabsLabel">지난 투표 탭</span> <button type="button" class="cp-info" data-help="OBS 결과 창 위쪽에 지금 것과 지난 투표·추첨 제목을 탭으로 보이고, 눌러서 바꿀 수 있습니다. 탭도 방송에 보입니다.&#10;&#10;지난 투표·추첨이 없으면 탭 줄은 보이지 않습니다." aria-label="설명 보기">?</button></span>
+                  <div class="cp-chips" role="group" aria-label="OBS 지난 투표/추첨 탭">
+                    <button type="button" data-obs-tabs="off" aria-pressed="true">숨기기</button>
+                    <button type="button" data-obs-tabs="on" aria-pressed="false">보이기</button>
+                  </div>
+                </div>
+                <div class="cp-field" data-kind-only="raffle">
+                  <span>추첨 연출(2명 이상) <button type="button" class="cp-info" data-help="한 번에 두 명 이상 뽑을 때 OBS 창에서 한 명씩 슬롯을 돌릴지, 슬롯 없이 당첨자를 바로 보일지 고릅니다. 한 명을 뽑을 때는 늘 슬롯을 돌립니다. 당첨자가 나오면 꽃가루가 날립니다." aria-label="설명 보기">?</button></span>
+                  <div class="cp-chips" role="group" aria-label="추첨 연출">
+                    <button type="button" data-raffle-reveal="slot" aria-pressed="true">한 명씩 슬롯</button>
+                    <button type="button" data-raffle-reveal="instant" aria-pressed="false">바로 발표</button>
+                  </div>
+                </div>
+                <div class="cp-field" data-kind-only="raffle">
+                  <span>OBS 창 목록 <button type="button" class="cp-info" data-help="추첨 OBS 결과 창 안에 무엇을 보일지 고릅니다.&#10;- 모두: 창 안 당첨자 카드와 참여자 명단을 함께 보입니다.&#10;- 당첨자만: 참여자 명단을 숨기고, 당첨자를 모두 창 안 카드로 남깁니다('닫은 당첨자 카드'가 '카드 숨김'이어도 닉네임 카드로 남음).&#10;- 참여자만: 창 안 당첨자 카드를 숨깁니다. 당첨자는 명단에 노란 테두리로 보이고, 당첨 순간 카드는 그대로 뜹니다.&#10;- 두 창으로 따로: 'OBS 창 열기'와 시작할 때 열기가 당첨자 창과 참여자 창을 함께 엽니다.&#10;&#10;따로 띄우기: 방송 화면에 당첨자·참여자를 다른 소스로 놓으려면 아래 단추로 당첨자 창과 참여자 창을 따로 엽니다. 따로 연 창은 이 설정과 상관없이 그 목록만 보이고, 크기도 따로 둡니다(참여자 창에는 뽑기 연출이 없습니다)." aria-label="OBS 창 목록 설명">?</button></span>
+                  <div class="cp-chips" role="group" aria-label="추첨 OBS 창 목록">
+                    <button type="button" data-raffle-list="all" aria-pressed="true">모두</button>
+                    <button type="button" data-raffle-list="winners" aria-pressed="false">당첨자만</button>
+                    <button type="button" data-raffle-list="entrants" aria-pressed="false">참여자만</button>
+                    <button type="button" data-raffle-list="split" aria-pressed="false">두 창으로 따로</button>
+                  </div>
+                  <div class="cp-obs-split" id="cpObsSplit">
+                    <p class="cp-obs-split-head"><b>OBS 창 따로 띄우기</b><small>당첨자·참여자를 방송 화면에 다른 소스로 놓을 때</small></p>
+                    <div class="cp-obs-split-buttons">
+                      <button type="button" class="cp-button" data-open-obs-list="winners"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg><span>당첨자 창 열기</span></button>
+                      <button type="button" class="cp-button" data-open-obs-list="entrants"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg><span>참여자 창 열기</span></button>
+                    </div>
+                  </div>
+                </div>
+                <div class="cp-field" data-kind-only="raffle">
+                  <span>닫은 당첨자 카드 <button type="button" class="cp-info" data-help="당첨되면 OBS 창에 당첨자 카드가 뜹니다. 리모컨의 'OBS 카드 닫기'나 카드의 닫기 단추로 내린 뒤 어떻게 할지 고릅니다.&#10;&#10;카드 숨김: 닫은 당첨자는 OBS 창에서 내려갑니다(참여자 목록의 노란 테두리만 남음).&#10;&#10;카드 보이기: 닫은 당첨자 카드를 창 안에 닉네임만 남깁니다.&#10;&#10;채팅도 같이 보이기: 닫은 당첨자 카드를 창 안에 채팅과 함께 남깁니다." aria-label="설명 보기">?</button></span>
+                  <div class="cp-chips" role="group" aria-label="OBS 당첨자 채팅">
+                    <button type="button" data-winner-chats="hide" aria-pressed="true">카드 숨김</button>
+                    <button type="button" data-winner-chats="card" aria-pressed="false">카드 보이기</button>
+                    <button type="button" data-winner-chats="chats" aria-pressed="false">채팅도 같이 보이기</button>
+                  </div>
+                </div>
+                <div class="cp-field" data-kind-only="raffle">
+                  <span>당첨 시 카드에 채팅 <button type="button" class="cp-info" data-help="당첨 순간 뜨는 OBS 당첨자 카드 아래에 그 사람의 최근 채팅을 보일지 고릅니다. '카드만'이면 닉네임만 보입니다(OBS 창에서 카드를 눌러 크게 보면 채팅이 보입니다).&#10;&#10;닫은 뒤 창 안에 남기는 카드의 채팅은 '닫은 당첨자 카드'에서 고릅니다." aria-label="설명 보기">?</button></span>
+                  <div class="cp-chips" role="group" aria-label="당첨 시 OBS 당첨자 카드에 채팅">
+                    <button type="button" data-card-chats="on" aria-pressed="true">보이기</button>
+                    <button type="button" data-card-chats="off" aria-pressed="false">카드만</button>
+                  </div>
+                </div>
+                <button type="button" class="cp-button" id="cpOpenObs">OBS 창 열기</button>
+              </section>
           </div>
         </div>
         <span class="cp-header-side">
@@ -814,13 +946,27 @@
                리모컨·OBS 창이 같은 자리에 멈춘다. 항목 표는 오른쪽 열(#cwItemsSection). -->
           <section class="cp-result cw-wheel" id="cwWheel" hidden>
             <div class="cp-result-head">
-              <h2>돌림판 룰렛</h2>
+              <!-- 룰렛 제목(OBS 창 제목줄·저장한 목록 이름 기본값). 비우면 '돌림판 룰렛'. -->
+              <h2 class="cw-title-wrap"><input type="text" class="cw-title" id="cwTitle" maxlength="30" placeholder="돌림판 룰렛" autocomplete="off" aria-label="룰렛 제목" data-help="룰렛 제목(OBS 창에 보입니다)" /></h2>
+              <button type="button" class="cw-popout" data-wheel-popout="wheel" aria-label="돌림판만 따로 OBS 창으로 열기" data-help="돌림판만 따로 OBS 창으로 엽니다(룰렛 OBS 창에서는 그동안 돌림판이 빠집니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/><path d="m21 3-9 9"/><path d="M15 3h6v6"/></svg></button>
+              <button type="button" class="cp-button cw-new-round" id="cwNewRound" data-confirm-text="한 번 더 누르면 새로 시작" data-help="새 룰렛을 시작합니다: 제목·항목·결과 기록·들어온 후원·후원으로 더한 넓이를 비웁니다(후원 연동 켜짐과 설정은 그대로). 지금 룰렛은 아래 '지난 룰렛'에 남습니다(치지직 탭을 닫으면 사라짐).">새 룰렛</button>
               <button type="button" class="cp-info" data-help="직접 적은 항목(점심 메뉴·미션·게임 등)을 돌림판에 올려 하나를 고릅니다.&#10;&#10;- 넓이: 항목마다 숫자를 적으면 전체 합에 대한 비율로 칸 넓이(뽑힐 확률)를 나눕니다. 1 : 99 면 1% : 99% 입니다.&#10;- 당첨 항목 빼고 다시: 방금 뽑힌 항목을 빼고 남은 항목으로 다시 돌립니다(순서 정하기·하나씩 지우기). '뺀 항목 되돌리기'로 되살립니다.&#10;- 명령어: 후원 연동을 켜면 채팅 후원 메시지가 명령어와 맞는 항목에 넓이를 더합니다(오른쪽 '후원 연동').&#10;- 결과는 치지직 탭이 정해 리모컨과 OBS 결과 창이 같은 자리에 멈춥니다." aria-label="돌림판 룰렛 설명">?</button>
             </div>
             <!-- 후원 연동을 켠 동안 늘 보이는 붉은 안내(끌 수 없다) -->
             <div class="cw-donation-live" id="cwDonationLive" role="status" hidden>
               <strong id="cwDonationLiveTitle"></strong>
               <span id="cwDonationLiveText"></span>
+            </div>
+            <!-- 후원 모집: 이 시간 동안만 항목 명령어 후원을 넓이에 더한다(스트리머가 시작·추가 모집·마감) -->
+            <div class="cw-recruit" id="cwRecruit" hidden>
+              <div class="cw-recruit-info">
+                <strong id="cwRecruitTitle"></strong>
+                <span id="cwRecruitTime"></span>
+              </div>
+              <div class="cw-recruit-actions">
+                <button type="button" class="cp-button is-primary" id="cwRecruitStart"></button>
+                <button type="button" class="cp-button" id="cwRecruitStop" hidden>모집 마감</button>
+              </div>
             </div>
             <div class="cw-stage" id="cwStage"></div>
             <p class="cw-reroll-wait" id="cwRerollWait" role="status" hidden></p>
@@ -829,6 +975,8 @@
               <button type="button" class="cp-button" id="cwSpinNext" data-help="방금 뽑힌 항목을 빼고 남은 항목으로 다시 돌립니다" hidden>당첨 항목 빼고 다시</button>
               <button type="button" class="cp-button" id="cwRestore" hidden>뺀 항목 되돌리기</button>
               <button type="button" class="cp-button is-primary" id="cwRerollNext" data-help="후원으로 쌓인 리롤 하나로 다시 돌립니다" hidden>리롤 돌리기</button>
+              <button type="button" class="cp-button" id="cwRerollPause" data-help="자동 리롤을 잠시 멈춥니다(남은 리롤은 그대로)" hidden>일시정지</button>
+              <button type="button" class="cp-button is-primary" id="cwRerollResume" data-help="자동 리롤을 다시 셉니다(3초 뒤 돌림)" hidden>재개</button>
               <button type="button" class="cp-button" id="cwRerollConfirm" data-help="지금 결과로 정하고 남은 리롤을 버립니다" hidden>확정</button>
             </div>
             <p class="cw-status" id="cwStatus" role="status"></p>
@@ -839,7 +987,10 @@
             <div class="cw-history-head">
               <h3>들어온 후원</h3>
               <small>후원 연동을 켠 뒤</small>
-              <button type="button" class="cp-text-button" id="cwDonationLogClear">모두 지우기</button>
+              <button type="button" class="cp-button cw-undo" id="cwDonationLogUndo" data-help="지운 들어온 후원을 되돌립니다(새 후원이 들어오면 사라집니다)" hidden>되돌리기</button>
+              <button type="button" class="cp-button is-danger cw-list-new" id="cwDonationLogClear">모두 지우기</button>
+              <!-- 접으면 최신 1개만 -->
+              <button type="button" class="cw-fold" id="cwDonationLogFold" aria-expanded="true" aria-controls="cwDonationLog" aria-label="들어온 후원 접기" data-help="접으면 최신 후원 1개만 보입니다"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             </div>
             <p class="cs-empty" id="cwDonationLogEmpty">아직 들어온 채팅 후원이 없습니다.</p>
             <ol class="cw-history cw-donation-log" id="cwDonationLog"></ol>
@@ -849,10 +1000,20 @@
             <div class="cw-history-head">
               <h3>결과 기록</h3>
               <small>이 치지직 탭을 연 동안</small>
+              <button type="button" class="cw-popout" data-wheel-popout="results" aria-label="결과만 따로 OBS 창으로 열기" data-help="최근 결과만 따로 OBS 창으로 엽니다(룰렛 OBS 창에서는 그동안 최근 결과가 빠집니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/><path d="m21 3-9 9"/><path d="M15 3h6v6"/></svg></button>
               <button type="button" class="cp-text-button" id="cwHistoryClear">모두 지우기</button>
             </div>
             <p class="cs-empty" id="cwHistoryEmpty">아직 돌린 결과가 없습니다.</p>
             <ol class="cw-history" id="cwHistory"></ol>
+          </section>
+
+          <!-- 지난 룰렛('새 룰렛'으로 넘긴 것): 치지직 탭 메모리에만(탭을 닫으면 사라진다). 눌러서 펼쳐 본다. -->
+          <section class="cp-voters cw-archive-section" id="cwArchiveSection" aria-label="지난 룰렛" hidden>
+            <div class="cw-history-head">
+              <h3>지난 룰렛</h3>
+              <small>이 치지직 탭을 연 동안</small>
+            </div>
+            <ol class="cw-archive" id="cwArchive"></ol>
           </section>
 
           <section class="cp-result ct-pick" id="ctPick" hidden>
@@ -932,18 +1093,22 @@
             <ul class="cp-history-list" id="cpHistoryList"></ul>
           </section>
         </div>
+        <!-- 룰렛 탭 넓은 창 세 열의 가운데 열(들어온 후원·후원 연동·항목 표를 옮겨 놓는다, chatPollPage.js placeWheelColumns) -->
+        <div class="cp-col cw-mid-col" id="cwMidCol" hidden></div>
         <div class="cp-col">
           <!-- 룰렛 후원 연동(룰렛 탭에서만, 항목 표 위): 채팅 후원 메시지가 항목 명령어와 맞으면 그 항목 넓이를 더하고(치즈 ÷ 단위),
                리롤 조건에 맞으면 다시 돌린다. 설정은 이 브라우저(cheeseChatWheelDonation), 켜기·세기는 치지직 탭(chatPoll.js)이 한다. -->
           <section class="cp-voters cw-donation-section" id="cwDonationSection" aria-label="후원 연동" hidden>
             <div class="cw-donation-head">
-              <h3>후원 연동 <button type="button" class="cp-info" data-help="채팅 후원으로 룰렛 항목의 넓이(당첨 확률)를 늘리거나 다시 돌립니다.&#10;&#10;- 넓이: 후원 메시지가 항목 명령어와 맞으면 그 항목에 '후원 치즈 ÷ 넓이 1 치즈'만큼 더합니다(항목 표 '+후원'). 직접 비울 때까지 쌓입니다.&#10;- 리롤: 금액·메시지 조건에 맞는 후원이 오면 룰렛을 다시 돌립니다. 자동은 결과를 3초 보인 뒤 돌리고, 수동은 '리롤 돌리기'·'확정'으로 정합니다.&#10;- 채팅 후원만 셉니다(영상·미션 후원은 세지 않음). 같은 후원은 한 번만 셉니다.&#10;- 후원은 내 방송 라이브 화면(치지직 탭)이 열려 있는 동안만 셉니다.&#10;- 후원 금액 숨김 설정이면 금액을 알 수 없어 쓸 수 없습니다." aria-label="후원 연동 설명">?</button></h3>
+              <h3>후원 연동 <button type="button" class="cp-info" id="cwDonationHelp" data-help="채팅 후원으로 룰렛 항목의 넓이(당첨 확률)를 늘리거나 다시 돌립니다.&#10;&#10;- 넓이: '후원 모집' 시간 동안 후원 메시지가 항목 명령어와 맞으면 그 항목에 '후원 치즈 ÷ 넓이 1 치즈'만큼 더합니다(항목 표 '+후원'). 직접 비울 때까지 쌓입니다.&#10;- 리롤: 리롤 금액의 배수 후원이 오면 배수만큼 다시 돌립니다(항목 명령어 후원은 리롤로 세지 않음). 자동은 결과를 3초 보인 뒤 돌리고, 수동은 '리롤 돌리기'·'확정'으로 정합니다.&#10;- 채팅 후원만 셉니다(영상·미션 후원은 세지 않음). 같은 후원은 한 번만 셉니다.&#10;- 후원은 내 방송 라이브 화면(치지직 탭)이 열려 있는 동안만 셉니다.&#10;- 후원 금액 숨김 설정이면 금액을 알 수 없어 쓸 수 없습니다." aria-label="후원 연동 설명">?</button></h3>
               <label class="cp-switch-row cw-donation-switch">
                 <input type="checkbox" role="switch" class="cp-switch" id="cwDonationOn" />
                 <span>켜기</span>
               </label>
+              <!-- 접기·펼치기: 켜면 펼치고 끄면 접는다(누르면 그때그때 바꾼다) -->
+              <button type="button" class="cw-fold" id="cwDonationFold" aria-expanded="false" aria-controls="cwDonationBody" aria-label="후원 연동 설정 펼치기" data-help="후원 연동 설정 펼치기·접기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
             </div>
-            <p class="cw-donation-error" id="cwDonationError" role="alert" hidden></p>
+            <div class="cw-donation-body" id="cwDonationBody" hidden>
             <div class="cw-donation-grid">
               <div class="cp-field">
                 <span>넓이 1 =</span>
@@ -959,24 +1124,76 @@
                   <button type="button" data-donation-match="contains" aria-pressed="false">포함</button>
                 </div>
               </div>
+              <div class="cp-field">
+                <span>후원 모집 시간 <button type="button" class="cp-info" data-help="항목 명령어 후원은 '후원 모집'을 시작한 뒤 이 시간 동안만 넓이에 더합니다. 시간이 끝나면 더하지 않고, 돌림판 위 '추가 모집'으로 다시 받을 수 있습니다." aria-label="후원 모집 시간 설명">?</button></span>
+                <div class="cp-chips" role="group" aria-label="후원 모집 시간">
+                  <button type="button" data-recruit-sec="30" aria-pressed="false">30초</button>
+                  <button type="button" data-recruit-sec="60" aria-pressed="false">1분</button>
+                  <button type="button" data-recruit-sec="180" aria-pressed="true">3분</button>
+                  <button type="button" data-recruit-sec="300" aria-pressed="false">5분</button>
+                  <button type="button" data-recruit-sec="600" aria-pressed="false">10분</button>
+                </div>
+              </div>
+            </div>
+            <!-- 후원으로 항목 등록('!등록 이름' + 등록 금액 이상)·넓이 빼기('!빼기 항목'). 모집 중에만. -->
+            <div class="cw-reroll cw-register">
+              <div class="cw-reroll-head">
+                <label class="cp-switch-row">
+                  <input type="checkbox" role="switch" class="cp-switch" id="cwRegisterOn" />
+                  <span>후원으로 항목 등록</span>
+                </label>
+                <button type="button" class="cp-info" id="cwRegisterHelp" data-help="" aria-label="후원으로 항목 등록 설명">?</button>
+              </div>
+              <div class="cw-reroll-body" id="cwRegisterBody">
+                <div class="cw-reroll-row">
+                  <input type="text" class="cp-step-input cw-reroll-command" id="cwRegisterCommand" maxlength="20" placeholder="!등록" autocomplete="off" aria-label="등록 명령어" />
+                  <label class="cw-cheese-input">
+                    <input type="text" class="cp-step-input" id="cwRegisterAmount" inputmode="numeric" autocomplete="off" aria-label="등록 후원 금액" />
+                    <span>치즈 이상</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+            <div class="cw-reroll cw-subtract">
+              <div class="cw-reroll-head">
+                <label class="cp-switch-row">
+                  <input type="checkbox" role="switch" class="cp-switch" id="cwSubtractOn" />
+                  <span>후원으로 넓이 빼기</span>
+                </label>
+                <button type="button" class="cp-info" id="cwSubtractHelp" data-help="" aria-label="후원으로 넓이 빼기 설명">?</button>
+              </div>
+              <div class="cw-reroll-body" id="cwSubtractBody">
+                <div class="cw-reroll-row">
+                  <input type="text" class="cp-step-input cw-reroll-command" id="cwSubtractCommand" maxlength="20" placeholder="!빼기" autocomplete="off" aria-label="빼기 명령어" />
+                </div>
+              </div>
             </div>
             <div class="cw-reroll">
-              <label class="cp-switch-row">
-                <input type="checkbox" role="switch" class="cp-switch" id="cwRerollOn" />
-                <span>후원으로 리롤(다시 돌리기)</span>
-              </label>
+              <!-- ? 는 스위치(label) 밖에 둔다(안에 두면 눌렀을 때 스위치가 바뀐다). 설명은 지금 설정으로 다시 쓴다. -->
+              <div class="cw-reroll-head">
+                <label class="cp-switch-row">
+                  <input type="checkbox" role="switch" class="cp-switch" id="cwRerollOn" />
+                  <span>후원으로 리롤(다시 돌리기)</span>
+                </label>
+                <button type="button" class="cp-info" id="cwRerollHelp" data-help="" aria-label="후원으로 리롤 설명">?</button>
+              </div>
               <div class="cw-reroll-body" id="cwRerollBody">
                 <div class="cp-field">
                   <span>금액</span>
                   <div class="cw-reroll-row">
                     <label class="cw-cheese-input">
-                      <input type="text" class="cp-step-input" id="cwRerollAmount" inputmode="numeric" autocomplete="off" aria-label="리롤 후원 금액" />
-                      <span>치즈</span>
+                      <input type="text" class="cp-step-input" id="cwRerollAmount" inputmode="numeric" autocomplete="off" aria-label="리롤 1회 후원 금액" />
+                      <span>치즈 = 리롤 1회</span>
                     </label>
-                    <div class="cp-chips" role="group" aria-label="리롤 금액 조건">
-                      <button type="button" data-reroll-amount-mode="atLeast" aria-pressed="true">이상</button>
-                      <button type="button" data-reroll-amount-mode="exact" aria-pressed="false">정확히</button>
-                    </div>
+                  </div>
+                </div>
+                <div class="cp-field">
+                  <span>리롤 받는 시간 <button type="button" class="cp-info" data-help="결과가 나온 뒤(돌기 시작부터 멈춘 뒤 이 시간까지) 리롤 후원을 받습니다. 그동안 리롤 후원이 없으면 그 결과로 확정합니다. 첫 결과 전이나 확정 뒤에 들어온 리롤 후원은 세지 않습니다." aria-label="리롤 받는 시간 설명">?</button></span>
+                  <div class="cp-chips" role="group" aria-label="리롤 받는 시간">
+                    <button type="button" data-reroll-window="10" aria-pressed="false">10초</button>
+                    <button type="button" data-reroll-window="20" aria-pressed="false">20초</button>
+                    <button type="button" data-reroll-window="30" aria-pressed="true">30초</button>
+                    <button type="button" data-reroll-window="60" aria-pressed="false">1분</button>
                   </div>
                 </div>
                 <div class="cp-field">
@@ -1010,6 +1227,7 @@
               <span class="cw-bonus-summary" id="cwBonusSummary"></span>
               <button type="button" class="cp-button is-danger" id="cwBonusClear" data-help="항목마다 후원으로 더한 넓이(+후원)를 0 으로 되돌립니다(두 번 눌러 비움)">+후원 비우기</button>
             </div>
+            </div>
           </section>
 
           <!-- 항목 룰렛의 항목 표(룰렛 탭에서만). 이름·명령어·넓이(숫자 비율)와 차지하는 %. 저장한 목록은 이 브라우저에 둔다. -->
@@ -1017,8 +1235,9 @@
             <div class="cw-items-head">
               <h3>항목</h3>
               <small id="cwItemCount"></small>
-              <!-- 항목이 많아 아래 'OBS 결과 창'까지 내려가지 않아도 바로 열게 -->
-              <button type="button" class="cp-button cw-open-obs" id="cwOpenObs" data-help="룰렛 OBS 결과 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>OBS 창 열기</button>
+              <button type="button" class="cw-popout" data-wheel-popout="items" aria-label="항목만 따로 OBS 창으로 열기" data-help="항목 목록(넓이 비율)만 따로 OBS 창으로 엽니다(룰렛 OBS 창에서는 그동안 항목이 빠집니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/><path d="m21 3-9 9"/><path d="M15 3h6v6"/></svg></button>
+              <button type="button" class="cp-button cw-undo" id="cwItemsUndo" data-help="지운 항목을 되돌립니다(새 항목을 적으면 사라집니다)" hidden>되돌리기</button>
+              <button type="button" class="cp-button is-danger cw-list-new" id="cwListNew" data-confirm-text="한 번 더 누르면 모두 지워요" data-help="항목을 모두 비웁니다(두 번 눌러 지움, 왼쪽 '되돌리기'로 되돌릴 수 있습니다)">모두 지우기</button>
             </div>
             <div class="cw-grid-head" aria-hidden="true">
               <span></span><span>이름</span><span>명령어</span><span>넓이</span><span class="cw-bonus-head">+후원</span><span>비율</span><span></span>
@@ -1026,7 +1245,6 @@
             <ol class="cw-items" id="cwItems" aria-label="룰렛 항목"></ol>
             <div class="cw-add-row">
               <button type="button" class="cp-button cw-add" id="cwAdd">+ 항목 추가</button>
-              <button type="button" class="cp-button" id="cwListNew" data-help="항목을 모두 비웁니다(바로 아래 '되돌리기'로 되돌릴 수 있습니다)">모두 지우기</button>
             </div>
             <p class="cw-list-status" id="cwItemsStatus" role="status"></p>
             <p class="cw-cmd-note">명령어는 후원 연동에서 채팅 후원 메시지로 그 항목 넓이를 더할 때 씁니다. 넓이 칸은 마우스 휠로도 바꿉니다.</p>
@@ -1051,129 +1269,6 @@
           </section>
 
           <!-- OBS -->
-          <section class="cp-obs-settings" aria-label="OBS 결과 창" data-kind-not="speak">
-            <h3>OBS 결과 창 <button type="button" class="cp-info" data-help="- OBS·XSplit 같은 방송 프로그램에서 '창 캡처'로 이 창을 잡습니다.&#10;- 송출 컴퓨터 화면 전체를 잡는 '화면 캡처'를 쓴다면 이 창을 화면에 띄워 두고 그 부분만 잘라 쓰면 됩니다.&#10;- 캡처는 투명 배경을 못 잡습니다. 크로마키 배경을 고르면 방송 프로그램의 크로마 키 필터로 초록을 빼면 됩니다.&#10;- 배경(치지직 따라가기·어두운·밝은·크로마키)은 OBS 창 오른쪽 위 단추로, 조작 줄은 줄 오른쪽 위 단추로 접고 폅니다.&#10;- 투표·추첨·대화 탭에서 각각 열면 종류마다 창이 따로 떠서 함께 올릴 수 있습니다." aria-label="OBS 결과 창 설명">?</button> <small class="cp-obs-kind" id="cpObsKind">투표용</small></h3>
-            <div class="cp-fold" data-fold="obsSettings">
-              <button type="button" class="cp-fold-toggle" aria-expanded="false"><span class="cp-fold-label">모양 설정</span><span class="cp-fold-summary" id="cpObsSummary"></span></button>
-              <div class="cp-fold-body" hidden>
-            <p class="cp-help">방송 프로그램(OBS·XSplit)에서 <strong>'창 캡처'</strong>로 이 창을 잡으세요. 자세한 방법은 위 <strong>?</strong> 에서 볼 수 있습니다.</p>
-            <div class="cp-field" data-kind-only="poll">
-              <span>모양</span>
-              <div class="cp-chips" role="group" aria-label="OBS 모양">
-                <button type="button" data-obs-layout="bars" aria-pressed="true">막대</button>
-                <button type="button" data-obs-layout="strip" aria-pressed="false">띠</button>
-                <button type="button" data-obs-layout="pie" aria-pressed="false">파이</button>
-              </div>
-            </div>
-            <div class="cp-field">
-              <span>창 크기 <button type="button" class="cp-info" data-help="OBS 결과 창의 너비와 내용 크기를 함께 바꿉니다. 높이는 내용에 맞춥니다.&#10;- 작게: 너비 480px, 내용 80%&#10;- 보통: 너비 600px, 내용 100%&#10;- 크게: 너비 900px, 내용 150%&#10;- 직접: 방송에 잡히는 너비·높이(px)를 적습니다. 내용 크기는 그대로이고, 넘치면 내용을 줄여 맞춥니다.&#10;&#10;열려 있는 OBS 창에 바로 적용되고, 다음에 여는 창도 이 크기로 열립니다. 방송 프로그램의 캡처 소스 크기도 바뀌니 장면에서 한 번 맞춰 주세요.&#10;&#10;OBS 결과 창 설정은 투표와 추첨이 따로 기억합니다." aria-label="설명 보기">?</button></span>
-              <div class="cp-chips" role="group" aria-label="OBS 창 크기">
-                <button type="button" data-obs-size="small" aria-pressed="false">작게</button>
-                <button type="button" data-obs-size="normal" aria-pressed="true">보통</button>
-                <button type="button" data-obs-size="large" aria-pressed="false">크게</button>
-                <button type="button" data-obs-size="custom" aria-pressed="false">직접</button>
-              </div>
-              <div class="cp-obs-custom" id="cpObsCustom" role="group" aria-label="OBS 창 크기 직접 정하기" hidden>
-                <label class="cp-spin-field"><span>너비(px)</span>
-                  <span class="cp-spin">
-                    <input type="text" id="cpObsCustomW" inputmode="numeric" autocomplete="off" data-spin-min="240" data-spin-max="3840" data-spin-step="10" aria-label="너비(px)" />
-                    <span class="cp-spin-btns">
-                      <button type="button" data-spin="up" data-spin-for="cpObsCustomW" aria-label="너비(px) 늘리기"><svg class="is-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-                      <button type="button" data-spin="down" data-spin-for="cpObsCustomW" aria-label="너비(px) 줄이기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-                    </span>
-                  </span>
-                </label>
-                <label class="cp-spin-field"><span>높이(px)</span>
-                  <span class="cp-spin">
-                    <input type="text" id="cpObsCustomH" inputmode="numeric" autocomplete="off" data-spin-min="160" data-spin-max="2160" data-spin-step="10" aria-label="높이(px)" />
-                    <span class="cp-spin-btns">
-                      <button type="button" data-spin="up" data-spin-for="cpObsCustomH" aria-label="높이(px) 늘리기"><svg class="is-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-                      <button type="button" data-spin="down" data-spin-for="cpObsCustomH" aria-label="높이(px) 줄이기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-                    </span>
-                  </span>
-                </label>
-              </div>
-            </div>
-            <div class="cp-field">
-              <span>내용 크기 <button type="button" class="cp-info" data-help="OBS 결과 창 안의 내용을 줄이거나 키웁니다(50%~200%). 가운데 숫자를 누르면 100%로, 묶음 위에서 휠을 돌려도 바뀝니다.&#10;&#10;참여자가 늘어 창에 다 들어가지 않으면 창 크기는 그대로 두고 내용을 알아서 줄여 맞춥니다(방송 화면 배치가 흔들리지 않게)." aria-label="설명 보기">?</button></span>
-              <div class="cp-stepper" data-obs-scale-group role="group" aria-label="OBS 내용 크기">
-                <button type="button" data-obs-scale="down" aria-label="OBS 내용 작게" data-help="작게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
-                <button type="button" data-obs-scale="reset" id="cpObsScaleValue" aria-label="OBS 내용 크기 100%로 되돌리기" data-help="100%로 되돌리기">100%</button>
-                <button type="button" data-obs-scale="up" aria-label="OBS 내용 크게" data-help="크게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
-              </div>
-            </div>
-            <div class="cp-field" data-kind-only="poll">
-              <span>항목별 투표자 <button type="button" class="cp-info" data-help="막대 모양에서 항목 아래에 투표자(배지·닉네임)를 최근 표부터 보입니다. '모두'는 항목마다 300명까지 보이고 나머지는 '외 N명'으로 줄입니다." aria-label="설명 보기">?</button></span>
-              <div class="cp-chips" role="group" aria-label="OBS 항목별 투표자">
-                <button type="button" data-obs-voters="off" aria-pressed="true">숨기기</button>
-                <button type="button" data-obs-voters="recent" aria-pressed="false">최근 6명</button>
-                <button type="button" data-obs-voters="all" aria-pressed="false">모두</button>
-              </div>
-            </div>
-            <div class="cp-field" data-kind-only="poll">
-              <span>진행 바 동물 <button type="button" class="cp-info" data-help="시간을 정한 투표에서 OBS 결과 창 제목 아래에 남은 시간 진행 바를 보입니다. 시간이 지날수록 차오르고, 색은 남은 시간 글자처럼 초록 → 주황 → 빨강으로 바뀝니다.&#10;&#10;차오르는 끝에서 고른 동물이 달립니다(남은 시간이 적을수록 빨리). '없음'이면 바만 보입니다. 제한 없는 투표에는 바를 그리지 않습니다." aria-label="진행 바 동물 설명">?</button></span>
-              <div class="cp-chips" role="group" aria-label="진행 바 동물">
-                <button type="button" data-obs-runner="cat" aria-pressed="true">고양이</button>
-                <button type="button" data-obs-runner="dog" aria-pressed="false">강아지</button>
-                <button type="button" data-obs-runner="off" aria-pressed="false">없음</button>
-              </div>
-            </div>
-            <div class="cp-field" data-kind-not="talk wheel">
-              <span>참여자가 많을 때 <button type="button" class="cp-info" data-help="투표자(항목별 투표자 '모두')·추첨 참여자 닉네임 칩이 많아질 때 OBS 결과 창을 어떻게 보일지 고릅니다.&#10;- 작게 줄이기: 창에 다 들어가도록 내용 전체를 줄입니다(많을수록 작아짐).&#10;- 스크롤로 보기: 목록 높이를 정해 두고 넘치면 그 안에서 스크롤합니다. 크기는 그대로이고, 추첨 참여자는 새로 들어온 사람이 보이게 맨 아래를 따라갑니다." aria-label="참여자가 많을 때 설명">?</button></span>
-              <div class="cp-chips" role="group" aria-label="참여자가 많을 때">
-                <button type="button" data-obs-list="shrink" aria-pressed="true">작게 줄이기</button>
-                <button type="button" data-obs-list="scroll" aria-pressed="false">스크롤로 보기</button>
-              </div>
-            </div>
-            <div class="cp-field" data-kind-not="talk wheel">
-              <span><span id="cpObsTabsLabel">지난 투표 탭</span> <button type="button" class="cp-info" data-help="OBS 결과 창 위쪽에 지금 것과 지난 투표·추첨 제목을 탭으로 보이고, 눌러서 바꿀 수 있습니다. 탭도 방송에 보입니다.&#10;&#10;지난 투표·추첨이 없으면 탭 줄은 보이지 않습니다." aria-label="설명 보기">?</button></span>
-              <div class="cp-chips" role="group" aria-label="OBS 지난 투표/추첨 탭">
-                <button type="button" data-obs-tabs="off" aria-pressed="true">숨기기</button>
-                <button type="button" data-obs-tabs="on" aria-pressed="false">보이기</button>
-              </div>
-            </div>
-            <div class="cp-field" data-kind-only="raffle">
-              <span>추첨 연출(2명 이상) <button type="button" class="cp-info" data-help="한 번에 두 명 이상 뽑을 때 OBS 창에서 한 명씩 슬롯을 돌릴지, 슬롯 없이 당첨자를 바로 보일지 고릅니다. 한 명을 뽑을 때는 늘 슬롯을 돌립니다. 당첨자가 나오면 꽃가루가 날립니다." aria-label="설명 보기">?</button></span>
-              <div class="cp-chips" role="group" aria-label="추첨 연출">
-                <button type="button" data-raffle-reveal="slot" aria-pressed="true">한 명씩 슬롯</button>
-                <button type="button" data-raffle-reveal="instant" aria-pressed="false">바로 발표</button>
-              </div>
-            </div>
-            <div class="cp-field" data-kind-only="raffle">
-              <span>OBS 창 목록 <button type="button" class="cp-info" data-help="추첨 OBS 결과 창 안에 무엇을 보일지 고릅니다.&#10;- 모두: 창 안 당첨자 카드와 참여자 명단을 함께 보입니다.&#10;- 당첨자만: 참여자 명단을 숨기고, 당첨자를 모두 창 안 카드로 남깁니다('닫은 당첨자 카드'가 '카드 숨김'이어도 닉네임 카드로 남음).&#10;- 참여자만: 창 안 당첨자 카드를 숨깁니다. 당첨자는 명단에 노란 테두리로 보이고, 당첨 순간 카드는 그대로 뜹니다.&#10;- 두 창으로 따로: 'OBS 창 열기'와 시작할 때 열기가 당첨자 창과 참여자 창을 함께 엽니다.&#10;&#10;따로 띄우기: 방송 화면에 당첨자·참여자를 다른 소스로 놓으려면 아래 단추로 당첨자 창과 참여자 창을 따로 엽니다. 따로 연 창은 이 설정과 상관없이 그 목록만 보이고, 크기도 따로 둡니다(참여자 창에는 뽑기 연출이 없습니다)." aria-label="OBS 창 목록 설명">?</button></span>
-              <div class="cp-chips" role="group" aria-label="추첨 OBS 창 목록">
-                <button type="button" data-raffle-list="all" aria-pressed="true">모두</button>
-                <button type="button" data-raffle-list="winners" aria-pressed="false">당첨자만</button>
-                <button type="button" data-raffle-list="entrants" aria-pressed="false">참여자만</button>
-                <button type="button" data-raffle-list="split" aria-pressed="false">두 창으로 따로</button>
-              </div>
-              <div class="cp-obs-split" id="cpObsSplit">
-                <p class="cp-obs-split-head"><b>OBS 창 따로 띄우기</b><small>당첨자·참여자를 방송 화면에 다른 소스로 놓을 때</small></p>
-                <div class="cp-obs-split-buttons">
-                  <button type="button" class="cp-button" data-open-obs-list="winners"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg><span>당첨자 창 열기</span></button>
-                  <button type="button" class="cp-button" data-open-obs-list="entrants"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg><span>참여자 창 열기</span></button>
-                </div>
-              </div>
-            </div>
-            <div class="cp-field" data-kind-only="raffle">
-              <span>닫은 당첨자 카드 <button type="button" class="cp-info" data-help="당첨되면 OBS 창에 당첨자 카드가 뜹니다. 리모컨의 'OBS 카드 닫기'나 카드의 닫기 단추로 내린 뒤 어떻게 할지 고릅니다.&#10;&#10;카드 숨김: 닫은 당첨자는 OBS 창에서 내려갑니다(참여자 목록의 노란 테두리만 남음).&#10;&#10;카드 보이기: 닫은 당첨자 카드를 창 안에 닉네임만 남깁니다.&#10;&#10;채팅도 같이 보이기: 닫은 당첨자 카드를 창 안에 채팅과 함께 남깁니다." aria-label="설명 보기">?</button></span>
-              <div class="cp-chips" role="group" aria-label="OBS 당첨자 채팅">
-                <button type="button" data-winner-chats="hide" aria-pressed="true">카드 숨김</button>
-                <button type="button" data-winner-chats="card" aria-pressed="false">카드 보이기</button>
-                <button type="button" data-winner-chats="chats" aria-pressed="false">채팅도 같이 보이기</button>
-              </div>
-            </div>
-            <div class="cp-field" data-kind-only="raffle">
-              <span>당첨 시 카드에 채팅 <button type="button" class="cp-info" data-help="당첨 순간 뜨는 OBS 당첨자 카드 아래에 그 사람의 최근 채팅을 보일지 고릅니다. '카드만'이면 닉네임만 보입니다(OBS 창에서 카드를 눌러 크게 보면 채팅이 보입니다).&#10;&#10;닫은 뒤 창 안에 남기는 카드의 채팅은 '닫은 당첨자 카드'에서 고릅니다." aria-label="설명 보기">?</button></span>
-              <div class="cp-chips" role="group" aria-label="당첨 시 OBS 당첨자 카드에 채팅">
-                <button type="button" data-card-chats="on" aria-pressed="true">보이기</button>
-                <button type="button" data-card-chats="off" aria-pressed="false">카드만</button>
-              </div>
-            </div>
-              </div>
-            </div>
-            <button type="button" class="cp-button" id="cpOpenObs">OBS 창 열기</button>
-          </section>
 
           <!-- 읽어 주기(TTS): 브라우저 내장 음성으로 이 리모컨 창에서 읽는다(리모컨을 닫으면 멈춤). 켜고 끄기는 투표·추첨·대화 탭마다 따로 -->
           <section class="cp-tts-settings" aria-label="읽어 주기">
@@ -1314,7 +1409,7 @@
       <div class="cp-modal-panel cr-sub-modal">
         <strong id="cwDonationModalTitle">후원 연동을 켜기 전에 확인해 주세요</strong>
         <ul class="cr-sub-modal-points" id="cwDonationModalText">
-          <li>채팅 후원 금액에 따라 항목의 <b>넓이(당첨 확률)</b>가 바뀌고, 조건에 맞는 후원으로 <b>리롤</b>합니다.</li>
+          <li>'후원 모집' 시간 동안 채팅 후원 금액에 따라 항목의 <b>넓이(당첨 확률)</b>가 바뀌고, 리롤 금액에 맞는 후원으로 <b>리롤</b>합니다.</li>
           <li>금전적 가치가 있는 결과(상품권·현금·유료 아이템·실물 상품 등)를 걸고 후원으로 확률을 높이게 하면 <b>사행성</b>으로 보여 치지직 운영정책이나 관련 법령에 어긋날 수 있습니다. <b>방송 진행(메뉴·미션·벌칙 등)</b>에만 쓰기를 권합니다.</li>
           <li>후원은 <b>내 방송 라이브 화면(치지직 탭)이 열려 있는 동안</b>만 셉니다. 켜기 전에 들어온 후원, 영상·미션 후원은 세지 않습니다.</li>
           <li>후원 금액 숨김 설정이면 금액을 알 수 없어 켤 수 없고, 켠 동안 숨기면 세기를 멈춥니다.</li>

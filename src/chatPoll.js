@@ -66,6 +66,8 @@
     talkBroadcastTimer: 0,
     // 항목 룰렛: 리모컨이 적은 항목(리모컨이 저장한다)과 돌린 결과·결과 기록. 채팅은 받지 않는다.
     wheel: WHEEL.createWheel(),
+    // 지난 룰렛('새 룰렛'으로 넘긴 것): 제목·항목과 넓이·결과·들어온 후원·후원 설정. 이 탭 메모리에만(탭을 닫으면 사라진다).
+    wheelArchive: [],
     // 이전 추첨 당첨자(uid). '이전 추첨 당첨자 제외'에 쓴다. 이 탭의 sessionStorage 에만 둔다(새로고침은 넘기고,
     // 탭을 닫거나 브라우저를 끄면 사라진다). 사람 해시만 둔다.
     previous: loadPrevious(),
@@ -468,6 +470,7 @@
       raffle: RAFFLE.snapshot(state.raffle, state.previous),
       talk: TALK.snapshot(state.talk),
       wheel: WHEEL.snapshot(state.wheel),
+      wheelArchive: state.wheelArchive,
       active: state.active,
       bots: botNames(),
       history: { poll: historyMeta("poll"), raffle: historyMeta("raffle") },
@@ -953,7 +956,10 @@
   function runWheelCommand(message) {
     const wheel = state.wheel;
     let changed = false;
-    if (message.cmd === "wheelItems") changed = WHEEL.setItems(wheel, message.items);
+    if (message.cmd === "wheelItems") {
+      changed = WHEEL.setItems(wheel, message.items);
+      if (typeof message.title === "string" && WHEEL.setTitle(wheel, message.title)) changed = true;
+    }
     else if (message.cmd === "wheelSpin" || message.cmd === "wheelSpinNext") {
       if (WHEEL.isSpinning(wheel)) return { ok: false, error: "룰렛이 도는 중입니다." };
       changed = message.cmd === "wheelSpinNext" ? WHEEL.spinWithoutPick(wheel) : WHEEL.spinWheel(wheel);
@@ -972,8 +978,25 @@
       changed = WHEEL.rerollNext(wheel);
       if (!changed) return { ok: false, error: wheel.donation.pending ? "이름을 적은 항목이 두 개 이상이어야 돌릴 수 있습니다." : "남은 리롤이 없습니다." };
     } else if (message.cmd === "wheelRerollConfirm") changed = WHEEL.rerollConfirm(wheel);
+    else if (message.cmd === "wheelRerollPause") changed = WHEEL.rerollPause(wheel);
+    else if (message.cmd === "wheelRerollResume") changed = WHEEL.rerollResume(wheel);
+    else if (message.cmd === "wheelRecruitStart") {
+      changed = WHEEL.startRecruit(wheel);
+      if (!changed) return { ok: false, error: "후원 연동을 먼저 켜 주세요." };
+    } else if (message.cmd === "wheelRecruitStop") changed = WHEEL.stopRecruit(wheel);
     else if (message.cmd === "wheelBonusClear") changed = WHEEL.clearBonus(wheel);
     else if (message.cmd === "wheelDonationLogClear") changed = WHEEL.clearDonationLog(wheel);
+    else if (message.cmd === "wheelDonationLogUndo") changed = WHEEL.undoDonationLog(wheel);
+    else if (message.cmd === "wheelNew") {
+      if (WHEEL.isSpinning(wheel)) return { ok: false, error: "룰렛이 도는 중입니다." };
+      const archive = WHEEL.newRound(wheel);
+      // 아무것도 없던 룰렛은 남기지 않는다
+      if (archive && (archive.items.length || archive.history.length || archive.log.length)) {
+        state.wheelArchive.unshift(archive);
+        if (state.wheelArchive.length > 10) state.wheelArchive.length = 10;
+      }
+      changed = true;
+    }
     else if (message.cmd === "wheelTick") {
       runWheelReroll();
       return { ok: true };
@@ -1003,8 +1026,8 @@
   }
 
   function donationBlockReason(setting) {
-    if (!setting.active) return "채팅 후원을 받지 않는 방송이라 후원을 셀 수 없습니다.";
-    if (!setting.exposure) return "후원 금액 숨김 설정이라 금액을 알 수 없어 후원을 세지 않습니다. 치지직 스튜디오에서 후원 금액을 보이게 하면 다시 셉니다.";
+    if (!setting.active) return "채팅 후원을 받지 않는 방송이라 사용할 수 없습니다.";
+    if (!setting.exposure) return "후원 금액 숨김 설정이라 금액을 알 수 없어 사용할 수 없습니다. 치지직 스튜디오에서 후원 금액을 보이게 하면 다시 사용할 수 있습니다.";
     return "";
   }
 
@@ -1074,7 +1097,16 @@
     try {
       sessionStorage.setItem(
         WHEEL_DONATION_SESSION_KEY,
-        JSON.stringify({ channelId: state.channelId, on: dn.on, bonus: dn.bonus, seen: dn.seen.slice(-200), pending: dn.pending, autoUsed: dn.autoUsed }),
+        JSON.stringify({
+          channelId: state.channelId,
+          on: dn.on,
+          bonus: dn.bonus,
+          seen: dn.seen.slice(-200),
+          recruitUntil: dn.recruitUntil,
+          pending: dn.pending,
+          autoUsed: dn.autoUsed,
+          paused: dn.paused,
+        }),
       );
     } catch {}
   }
@@ -1098,7 +1130,11 @@
     if (saved.on === true) {
       dn.pending = Math.max(0, Math.min(999, Math.round(Number(saved.pending) || 0)));
       dn.autoUsed = Math.max(0, Math.round(Number(saved.autoUsed) || 0));
+      dn.paused = saved.paused === true && dn.pending > 0;
+      const recruitUntil = Number(saved.recruitUntil) || 0;
       void setWheelDonationOn(true).then((result) => {
+        // 켜면 모집은 처음부터라(setDonationOn) 새로고침 전 모집 시각은 켠 뒤에 되살린다(지났으면 0).
+        if (result.ok && recruitUntil > Date.now()) dn.recruitUntil = recruitUntil;
         if (!result.ok) {
           // 켜지 못했으면(금액 숨김 등) 꺼진 채로 둔다(리모컨에서 다시 켜면 까닭이 보인다).
           dn.pending = 0;
