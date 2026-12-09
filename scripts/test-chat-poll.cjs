@@ -458,7 +458,9 @@ const FAKE_PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>가�
 
 const CHROME = process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const prof = fs.mkdtempSync(path.join(os.tmpdir(), "cheese-poll-"));
-const b = spawn(CHROME, ["--headless=new", "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", `--user-data-dir=${prof}`, "--no-first-run", "--window-size=1200,900", "--screen-info={1600x1400}"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+// ⚠ IntensiveWakeUpThrottling 끔: 시험이 길어 숨은 리모컨 창이 5분을 넘기면 이어진 타이머가 1분에 한 번으로 늦춰져, 가짜 음성의
+//   끝 알림(setTimeout)이 오지 않아 읽기가 멈춘 채 TTS 시험이 실패했다(실측: 1초 간격으로 읽다가 멈춤, 이 플래그면 통과).
+const b = spawn(CHROME, ["--headless=new", "--remote-debugging-pipe", "--enable-unsafe-extension-debugging", `--user-data-dir=${prof}`, "--no-first-run", "--disable-features=IntensiveWakeUpThrottling", "--window-size=1200,900", "--screen-info={1600x1400}"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
 let buf = "", seq = 0;
 const pend = new Map();
 const listeners = [];
