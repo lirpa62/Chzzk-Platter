@@ -209,7 +209,37 @@
       return null;
     }
   }
+  // 채팅 후원(룰렛 후원 연동): cmd 93102, msgTypeCode 10, extras(JSON 글자)에 donationId·payAmount·donationType·isAnonymous·
+  //   nickname(익명이 아닐 때). ⚠ 실측(2026-12-09): 다시 연결될 때 지난 채팅(cmd 15101)에 몇 초 전 후원이 다시 실려 온다 →
+  //   93102 만 넘기고 같은 후원은 donationId 로 거른다(chatWheelEngine). 후원 금액 숨김 방송은 payAmount 가 0 으로 온다.
+  //   영상·미션·파티 후원은 넘기지 않는다(채팅 후원만 쓴다).
+  function forwardPollDonations(data) {
+    const items = [];
+    for (const m of data.bdy) {
+      if (Number(m?.msgTypeCode ?? m?.messageTypeCode) !== 10) continue;
+      const ex = pollProfile(m?.extras);
+      if (!ex || String(ex.donationType || "") !== "CHAT") continue;
+      const id = String(ex.donationId || "").slice(0, 80);
+      if (!id) continue;
+      const anon = ex.isAnonymous === true || m?.uid === "anonymous";
+      items.push({
+        id,
+        amount: Number(ex.payAmount) || 0,
+        msg: String(m?.msg ?? m?.content ?? "").slice(0, 200),
+        nick: anon ? "" : String(ex.nickname || pollProfile(m?.profile)?.nickname || "").slice(0, 40),
+        anon,
+        time: Number(m?.msgTime ?? m?.messageTime) || Date.now(),
+      });
+    }
+    if (items.length) {
+      window.postMessage({ source: "cheese-chat-poll-main", type: "donations", items }, location.origin);
+    }
+  }
   function forwardPollChats(data) {
+    if (data?.cmd === 93102 && Array.isArray(data.bdy)) {
+      forwardPollDonations(data);
+      return;
+    }
     if (!data || data.cmd !== 93101 || !Array.isArray(data.bdy)) return;
     const items = [];
     for (const m of data.bdy) {

@@ -62,6 +62,7 @@
     "cheeseChatWheelObsScale", // 항목 룰렛 OBS 창 내용 크기(%, 50~200)
     "cheeseChatWheelObsSize", // 항목 룰렛 OBS 창 크기(small|normal|large|custom)
     "cheeseChatWheelObsCustomSize", // 항목 룰렛 OBS 창 '직접' 크기 {width, height}
+    "cheeseChatWheelDonation", // 항목 룰렛 후원 연동 설정 {unit, match, reroll:{on, amount, amountMode, needCommand, command, mode, limit}}
     "cheeseChatTalkRemotePeopleFold", // 채팅 대화 리모컨 단톡방 사람 줄 접기(boolean)
     "cheeseChatTalkObsOnPick", // 채팅 대화: 처음 상대를 고를 때 OBS 창도 열기(boolean)
     "cheeseChatTalkRecentHeight", // 채팅 대화 리모컨 대화 후보 목록 높이(px, 80~1600)
@@ -12486,6 +12487,29 @@
       if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
       const items = normalizeChatWheelItems(value.items, false);
       return items.length ? { items, list: String(value.list ?? "").trim().slice(0, 20) } : undefined;
+    }
+    // 항목 룰렛 후원 연동 설정: chatWheelEngine.js normalizeDonationSettings 와 같게(치즈는 1~10,000,000 정수).
+    if (key === "cheeseChatWheelDonation") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+      const cheese = (raw, fallback) => {
+        const n = Math.round(Number(String(raw ?? "").replace(/,/g, "")));
+        return Number.isFinite(n) && n >= 1 ? Math.min(10000000, n) : fallback;
+      };
+      const rr = value.reroll && typeof value.reroll === "object" ? value.reroll : {};
+      const limit = Math.round(Number(rr.limit));
+      return {
+        unit: cheese(value.unit, 1000),
+        match: value.match === "contains" ? "contains" : "exact",
+        reroll: {
+          on: rr.on === true,
+          amount: cheese(rr.amount, 5000),
+          amountMode: rr.amountMode === "exact" ? "exact" : "atLeast",
+          needCommand: rr.needCommand !== false,
+          command: String(rr.command ?? "!리롤").replace(/\s+/g, " ").trim().slice(0, 20),
+          mode: rr.mode === "manual" ? "manual" : "auto",
+          limit: Number.isFinite(limit) && limit > 0 ? Math.min(99, limit) : 0,
+        },
+      };
     }
     // 저장한 목록: 이름(20자, 겹침 없이) + 이름 있는 항목, 20개까지.
     if (key === "cheeseChatWheelLists") {

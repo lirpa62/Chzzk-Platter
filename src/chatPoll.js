@@ -38,6 +38,12 @@
   const BOTS_KEY = "cheeseVodRoleChatBots";
   // OBS 추첨 연출(두 명 이상): slot | instant. 자동 다시 뽑기를 언제부터 셀지(카드가 다 뜬 뒤) 정하는 데 쓴다.
   const REVEAL_KEY = "cheeseChatRaffleReveal";
+  // 룰렛 후원 연동 설정(리모컨이 저장한다, 설정 백업에 들어감). 켜기·쌓인 넓이·센 후원 id·남은 리롤은 이 탭의 sessionStorage
+  // (새로고침은 넘기고 탭을 닫으면 사라진다). 들어온 후원 기록(닉네임·메시지)은 메모리에만 둔다.
+  const WHEEL_DONATION_KEY = "cheeseChatWheelDonation";
+  const WHEEL_DONATION_SESSION_KEY = "cheesePlatterWheelDonationSession";
+  // 후원 금액 숨김이 바뀌었는지 켜 둔 동안 이만큼마다 다시 본다(금액 0 후원이 오면 바로).
+  const DONATION_SETTING_RECHECK_MS = 60 * 1000;
 
   const PREVIOUS_KEY = "cheesePlatterRafflePreviousWinners";
   const PREVIOUS_MAX = 1000;
@@ -148,6 +154,9 @@
       if (!own && state.poll) stopPoll(); // 다른 방송으로 옮기면 진행 중인 투표는 끝낸다
       if (!own && state.raffle) clearRaffle();
       if (!own) state.talk = TALK.createTalk(); // 다른 방송으로 옮기면 최근 채팅한 사람·대화 상대를 비운다
+      // 룰렛 후원 연동: 다른 방송으로 옮기면 끈다(그 방송 후원을 세지 않게). 내 방송이면 새로고침 전 상태를 되살린다.
+      if (!own && WHEEL.setDonationOn(state.wheel, false)) saveDonationSession();
+      if (own) restoreDonationSession();
       updateFeed();
       postWinners();
       // 채팅 프로필 팝업 '대화하기' 단추를 켜고 끈다(content.js 옵저버).
@@ -168,7 +177,8 @@
         (state.poll ||
           (state.raffle && (RAFFLE.isCollecting(state.raffle) || state.raffle.winners.length)) ||
           controlPorts.size ||
-          state.talk.partners.length),
+          state.talk.partners.length ||
+          state.wheel.donation.on),
     );
     if (on === feedOn) return;
     feedOn = on;
@@ -206,6 +216,25 @@
   }
 
   window.addEventListener("message", (event) => {
+    if (event.source !== window || event.data?.source !== "cheese-chat-poll-main" || event.data.type !== "donations") return;
+    if (!state.own || !state.wheel.donation.on) return;
+    let changed = false;
+    for (const item of event.data.items || []) {
+      // 금액 0 = 후원 금액 숨김 방송(실측). 설정을 바로 다시 읽어 막는다.
+      if (!(Number(item?.amount) > 0)) {
+        void recheckDonationSetting(true);
+        continue;
+      }
+      if (WHEEL.applyDonation(state.wheel, item)) changed = true;
+    }
+    if (changed) {
+      saveDonationSession();
+      runWheelReroll(false);
+      broadcast();
+    }
+  });
+
+  window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.source !== "cheese-chat-poll-main" || event.data.type !== "chats") return;
     if (!state.own) return;
     const items = event.data.items;
@@ -219,6 +248,8 @@
       else scheduleTalkBroadcast();
     }
     if (changed) scheduleBroadcast();
+    // 룰렛 자동 리롤도 채팅이 올 때마다 차례인지 본다(숨은 탭은 타이머가 늦어진다).
+    if (state.wheel.donation.nextAt && Date.now() >= state.wheel.donation.nextAt) runWheelReroll();
     // 채팅이 올 때마다(숨은 탭에서도 바로 오는 이벤트) 자동 다시 뽑기 차례인지 본다.
     if (state.raffle?.def.autoRedrawSec) {
       if (changed) armRedrawTimer();
@@ -778,6 +809,11 @@
         respond({ ok: false, error: "내 방송 화면에서만 쓸 수 있습니다." });
         return;
       }
+      // 후원 연동 켜기: 후원 설정(금액 숨김)을 먼저 읽어야 해서 답을 늦게 보낸다.
+      if (message.cmd === "wheelDonationOn") {
+        void setWheelDonationOn(message.on === true).then((result) => respond({ ...result, ...payload() }));
+        return true;
+      }
       let result = { ok: true };
       if (message.cmd === "start") result = startPoll(message.def);
       else if (message.cmd === "stop") stopPoll();
@@ -927,10 +963,158 @@
           error: message.cmd === "wheelSpinNext" ? "당첨 항목을 빼면 두 개보다 적어 돌릴 수 없습니다." : "이름을 적은 항목이 두 개 이상이어야 돌릴 수 있습니다.",
         };
       }
+      // 스트리머가 직접 돌리면 연속 자동 리롤 수를 0 으로(상한에 닿아 기다리던 리롤이 다시 자동으로 돈다).
+      wheel.donation.autoUsed = 0;
     } else if (message.cmd === "wheelRestore") changed = WHEEL.restoreRemoved(wheel);
     else if (message.cmd === "wheelHistoryClear") changed = WHEEL.clearHistory(wheel);
-    if (changed) broadcast();
+    else if (message.cmd === "wheelRerollNext") {
+      if (WHEEL.isSpinning(wheel)) return { ok: false, error: "룰렛이 도는 중입니다." };
+      changed = WHEEL.rerollNext(wheel);
+      if (!changed) return { ok: false, error: wheel.donation.pending ? "이름을 적은 항목이 두 개 이상이어야 돌릴 수 있습니다." : "남은 리롤이 없습니다." };
+    } else if (message.cmd === "wheelRerollConfirm") changed = WHEEL.rerollConfirm(wheel);
+    else if (message.cmd === "wheelBonusClear") changed = WHEEL.clearBonus(wheel);
+    else if (message.cmd === "wheelDonationLogClear") changed = WHEEL.clearDonationLog(wheel);
+    else if (message.cmd === "wheelTick") {
+      runWheelReroll();
+      return { ok: true };
+    }
+    if (changed) {
+      saveDonationSession();
+      runWheelReroll(false);
+      broadcast();
+    }
     return { ok: true };
+  }
+
+  // ── 룰렛 후원 연동 ──────────────────────────────────────────────────────
+  // 후원 설정: donationActive(채팅 후원 받기), exposureDonationAmount(후원 금액 공개). 금액을 숨기면 소켓의 payAmount 가
+  // 0 으로 와(실측) 금액을 셀 수 없다 → 켜지 않고, 켠 동안 숨기면 세기를 멈춘다(막힘). 읽지 못하면 null.
+  async function fetchDonationSetting(channelId) {
+    try {
+      const res = await fetch(`https://api.chzzk.naver.com/service/v1/channels/${encodeURIComponent(channelId)}/donations/chat-setting`, {
+        credentials: "include",
+      });
+      const content = (await res.json())?.content;
+      if (!content || typeof content !== "object") return null;
+      return { active: content.donationActive !== false, exposure: content.exposureDonationAmount === true };
+    } catch {
+      return null;
+    }
+  }
+
+  function donationBlockReason(setting) {
+    if (!setting.active) return "채팅 후원을 받지 않는 방송이라 후원을 셀 수 없습니다.";
+    if (!setting.exposure) return "후원 금액 숨김 설정이라 금액을 알 수 없어 후원을 세지 않습니다. 치지직 스튜디오에서 후원 금액을 보이게 하면 다시 셉니다.";
+    return "";
+  }
+
+  async function setWheelDonationOn(on) {
+    const wheel = state.wheel;
+    if (!on) {
+      if (WHEEL.setDonationOn(wheel, false)) {
+        saveDonationSession();
+        runWheelReroll(false);
+        updateFeed();
+        broadcast();
+      }
+      return { ok: true };
+    }
+    if (wheel.donation.on) return { ok: true };
+    const channelId = state.channelId;
+    const setting = await fetchDonationSetting(channelId);
+    if (!state.own || state.channelId !== channelId) return { ok: false, error: "내 방송 화면에서만 쓸 수 있습니다." };
+    if (!setting) return { ok: false, error: "치지직 후원 설정을 읽지 못했습니다. 잠시 뒤 다시 켜 주세요." };
+    const reason = donationBlockReason(setting);
+    if (reason) return { ok: false, error: reason };
+    donationCheckedAt = Date.now();
+    WHEEL.setDonationOn(wheel, true);
+    saveDonationSession();
+    updateFeed();
+    broadcast();
+    return { ok: true };
+  }
+
+  // 켜 둔 동안 후원 설정을 다시 본다(1분마다, 금액 0 후원이 오면 바로 — 10초에 한 번까지). 읽지 못하면 그대로 둔다.
+  let donationCheckedAt = 0;
+  let donationChecking = false;
+  async function recheckDonationSetting(now = false) {
+    const wheel = state.wheel;
+    if (!state.own || !wheel.donation.on || donationChecking) return;
+    const gap = now ? 10 * 1000 : DONATION_SETTING_RECHECK_MS;
+    if (Date.now() - donationCheckedAt < gap) return;
+    donationChecking = true;
+    donationCheckedAt = Date.now();
+    const channelId = state.channelId;
+    try {
+      const setting = await fetchDonationSetting(channelId);
+      if (!setting || state.channelId !== channelId || !wheel.donation.on) return;
+      if (WHEEL.setDonationBlocked(wheel, donationBlockReason(setting))) broadcast();
+    } finally {
+      donationChecking = false;
+    }
+  }
+
+  // 자동 리롤 차례 보기. 정한 시각(nextAt)에 맞춰 다시 부르고, 숨은 탭에서는 1초 점검·채팅·리모컨 'wheelTick' 이 깨운다.
+  let rerollTimer = 0;
+  function runWheelReroll(send = true) {
+    clearTimeout(rerollTimer);
+    rerollTimer = 0;
+    if (!state.own) return;
+    const wheel = state.wheel;
+    if (WHEEL.tickReroll(wheel)) {
+      saveDonationSession();
+      if (send) broadcast();
+    }
+    const at = wheel.donation.nextAt;
+    if (at) rerollTimer = setTimeout(() => runWheelReroll(), Math.max(0, at - Date.now()) + 20);
+  }
+
+  function saveDonationSession() {
+    const dn = state.wheel.donation;
+    try {
+      sessionStorage.setItem(
+        WHEEL_DONATION_SESSION_KEY,
+        JSON.stringify({ channelId: state.channelId, on: dn.on, bonus: dn.bonus, seen: dn.seen.slice(-200), pending: dn.pending, autoUsed: dn.autoUsed }),
+      );
+    } catch {}
+  }
+
+  // 새로고침 전 상태 되살리기(같은 방송일 때만). 켜져 있었으면 후원 설정을 다시 확인한다.
+  let donationRestored = false;
+  function restoreDonationSession() {
+    if (donationRestored) return;
+    donationRestored = true;
+    let saved = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(WHEEL_DONATION_SESSION_KEY) || "null");
+    } catch {}
+    if (!saved || saved.channelId !== state.channelId) return;
+    const dn = state.wheel.donation;
+    for (const [id, cheese] of Object.entries(saved.bonus && typeof saved.bonus === "object" ? saved.bonus : {})) {
+      const n = Number(cheese);
+      if (/^[\w-]{1,24}$/.test(id) && Number.isFinite(n) && n > 0) dn.bonus[id] = n;
+    }
+    if (Array.isArray(saved.seen)) dn.seen = saved.seen.filter((id) => typeof id === "string").slice(-200);
+    if (saved.on === true) {
+      dn.pending = Math.max(0, Math.min(999, Math.round(Number(saved.pending) || 0)));
+      dn.autoUsed = Math.max(0, Math.round(Number(saved.autoUsed) || 0));
+      void setWheelDonationOn(true).then((result) => {
+        if (!result.ok) {
+          // 켜지 못했으면(금액 숨김 등) 꺼진 채로 둔다(리모컨에서 다시 켜면 까닭이 보인다).
+          dn.pending = 0;
+          dn.autoUsed = 0;
+          saveDonationSession();
+          broadcast();
+        } else runWheelReroll();
+      });
+    }
+  }
+
+  function readDonationSettings(value) {
+    if (WHEEL.setDonationSettings(state.wheel, value)) {
+      runWheelReroll(false);
+      if (state.own) broadcast();
+    }
   }
 
   // ── 채팅창 버튼·상태 카드 ───────────────────────────────────────────────
@@ -1492,7 +1676,8 @@
   async function loadEnabled() {
     if (!alive()) return;
     try {
-      const data = await chrome.storage.local.get([FEATURE_HIDDEN_KEY, CARD_SHOW_KEY, HIDE_CARD_KEY, BOTS_KEY, REVEAL_KEY]);
+      const data = await chrome.storage.local.get([FEATURE_HIDDEN_KEY, CARD_SHOW_KEY, HIDE_CARD_KEY, BOTS_KEY, REVEAL_KEY, WHEEL_DONATION_KEY]);
+      readDonationSettings(data?.[WHEEL_DONATION_KEY]);
       state.revealMode = data?.[REVEAL_KEY] === "instant" ? "instant" : "slot";
       readBots(data?.[BOTS_KEY]);
       state.enabled = data?.[FEATURE_HIDDEN_KEY]?.[FEATURE] === true;
@@ -1514,6 +1699,7 @@
       if (area !== "local") return;
       if (changes[FEATURE_HIDDEN_KEY]) void loadEnabled();
       if (changes[BOTS_KEY]) readBots(changes[BOTS_KEY].newValue);
+      if (changes[WHEEL_DONATION_KEY]) readDonationSettings(changes[WHEEL_DONATION_KEY].newValue);
       if (changes[REVEAL_KEY]) state.revealMode = changes[REVEAL_KEY].newValue === "instant" ? "instant" : "slot";
       if (changes[CARD_SHOW_KEY] || changes[HIDE_CARD_KEY]) {
         if (changes[CARD_SHOW_KEY]) state.cardShow = changes[CARD_SHOW_KEY].newValue !== false;
@@ -1534,6 +1720,10 @@
     }
     if (state.own) {
       runAutoRedraws();
+      if (state.wheel.donation.on) {
+        if (state.wheel.donation.pending) runWheelReroll();
+        void recheckDonationSetting();
+      }
       render();
     }
   }, 1000);

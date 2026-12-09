@@ -815,15 +815,34 @@
           <section class="cp-result cw-wheel" id="cwWheel" hidden>
             <div class="cp-result-head">
               <h2>돌림판 룰렛</h2>
-              <button type="button" class="cp-info" data-help="직접 적은 항목(점심 메뉴·미션·게임 등)을 돌림판에 올려 하나를 고릅니다.&#10;&#10;- 넓이: 항목마다 숫자를 적으면 전체 합에 대한 비율로 칸 넓이(뽑힐 확률)를 나눕니다. 1 : 99 면 1% : 99% 입니다.&#10;- 당첨 항목 빼고 다시: 방금 뽑힌 항목을 빼고 남은 항목으로 다시 돌립니다(순서 정하기·하나씩 지우기). '뺀 항목 되돌리기'로 되살립니다.&#10;- 명령어: 후원 연동(준비 중)에서 후원 메시지로 그 항목 넓이를 더할 때 씁니다.&#10;- 결과는 치지직 탭이 정해 리모컨과 OBS 결과 창이 같은 자리에 멈춥니다." aria-label="돌림판 룰렛 설명">?</button>
+              <button type="button" class="cp-info" data-help="직접 적은 항목(점심 메뉴·미션·게임 등)을 돌림판에 올려 하나를 고릅니다.&#10;&#10;- 넓이: 항목마다 숫자를 적으면 전체 합에 대한 비율로 칸 넓이(뽑힐 확률)를 나눕니다. 1 : 99 면 1% : 99% 입니다.&#10;- 당첨 항목 빼고 다시: 방금 뽑힌 항목을 빼고 남은 항목으로 다시 돌립니다(순서 정하기·하나씩 지우기). '뺀 항목 되돌리기'로 되살립니다.&#10;- 명령어: 후원 연동을 켜면 채팅 후원 메시지가 명령어와 맞는 항목에 넓이를 더합니다(오른쪽 '후원 연동').&#10;- 결과는 치지직 탭이 정해 리모컨과 OBS 결과 창이 같은 자리에 멈춥니다." aria-label="돌림판 룰렛 설명">?</button>
+            </div>
+            <!-- 후원 연동을 켠 동안 늘 보이는 붉은 안내(끌 수 없다) -->
+            <div class="cw-donation-live" id="cwDonationLive" role="status" hidden>
+              <strong id="cwDonationLiveTitle"></strong>
+              <span id="cwDonationLiveText"></span>
             </div>
             <div class="cw-stage" id="cwStage"></div>
+            <p class="cw-reroll-wait" id="cwRerollWait" role="status" hidden></p>
             <div class="cw-actions">
               <button type="button" class="cp-button is-primary cw-spin" id="cwSpin"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.5v15a1 1 0 0 0 1.52.85l12-7.5a1 1 0 0 0 0-1.7l-12-7.5A1 1 0 0 0 6 4.5Z"/></svg><span id="cwSpinLabel">룰렛 돌리기</span></button>
               <button type="button" class="cp-button" id="cwSpinNext" data-help="방금 뽑힌 항목을 빼고 남은 항목으로 다시 돌립니다" hidden>당첨 항목 빼고 다시</button>
               <button type="button" class="cp-button" id="cwRestore" hidden>뺀 항목 되돌리기</button>
+              <button type="button" class="cp-button is-primary" id="cwRerollNext" data-help="후원으로 쌓인 리롤 하나로 다시 돌립니다" hidden>리롤 돌리기</button>
+              <button type="button" class="cp-button" id="cwRerollConfirm" data-help="지금 결과로 정하고 남은 리롤을 버립니다" hidden>확정</button>
             </div>
             <p class="cw-status" id="cwStatus" role="status"></p>
+          </section>
+
+          <!-- 들어온 채팅 후원(후원 연동을 켠 뒤, 이 치지직 탭을 연 동안 메모리에만): 어느 항목에 더했는지·리롤인지 -->
+          <section class="cp-voters cw-donation-log-section" id="cwDonationLogSection" aria-label="들어온 후원" hidden>
+            <div class="cw-history-head">
+              <h3>들어온 후원</h3>
+              <small>후원 연동을 켠 뒤</small>
+              <button type="button" class="cp-text-button" id="cwDonationLogClear">모두 지우기</button>
+            </div>
+            <p class="cs-empty" id="cwDonationLogEmpty">아직 들어온 채팅 후원이 없습니다.</p>
+            <ol class="cw-history cw-donation-log" id="cwDonationLog"></ol>
           </section>
 
           <section class="cp-voters cw-history-section" id="cwHistorySection" aria-label="결과 기록" hidden>
@@ -914,6 +933,85 @@
           </section>
         </div>
         <div class="cp-col">
+          <!-- 룰렛 후원 연동(룰렛 탭에서만, 항목 표 위): 채팅 후원 메시지가 항목 명령어와 맞으면 그 항목 넓이를 더하고(치즈 ÷ 단위),
+               리롤 조건에 맞으면 다시 돌린다. 설정은 이 브라우저(cheeseChatWheelDonation), 켜기·세기는 치지직 탭(chatPoll.js)이 한다. -->
+          <section class="cp-voters cw-donation-section" id="cwDonationSection" aria-label="후원 연동" hidden>
+            <div class="cw-donation-head">
+              <h3>후원 연동 <button type="button" class="cp-info" data-help="채팅 후원으로 룰렛 항목의 넓이(당첨 확률)를 늘리거나 다시 돌립니다.&#10;&#10;- 넓이: 후원 메시지가 항목 명령어와 맞으면 그 항목에 '후원 치즈 ÷ 넓이 1 치즈'만큼 더합니다(항목 표 '+후원'). 직접 비울 때까지 쌓입니다.&#10;- 리롤: 금액·메시지 조건에 맞는 후원이 오면 룰렛을 다시 돌립니다. 자동은 결과를 3초 보인 뒤 돌리고, 수동은 '리롤 돌리기'·'확정'으로 정합니다.&#10;- 채팅 후원만 셉니다(영상·미션 후원은 세지 않음). 같은 후원은 한 번만 셉니다.&#10;- 후원은 내 방송 라이브 화면(치지직 탭)이 열려 있는 동안만 셉니다.&#10;- 후원 금액 숨김 설정이면 금액을 알 수 없어 쓸 수 없습니다." aria-label="후원 연동 설명">?</button></h3>
+              <label class="cp-switch-row cw-donation-switch">
+                <input type="checkbox" role="switch" class="cp-switch" id="cwDonationOn" />
+                <span>켜기</span>
+              </label>
+            </div>
+            <p class="cw-donation-error" id="cwDonationError" role="alert" hidden></p>
+            <div class="cw-donation-grid">
+              <div class="cp-field">
+                <span>넓이 1 =</span>
+                <label class="cw-cheese-input">
+                  <input type="text" class="cp-step-input" id="cwDonationUnit" inputmode="numeric" autocomplete="off" aria-label="넓이 1 이 되는 후원 치즈" />
+                  <span>치즈</span>
+                </label>
+              </div>
+              <div class="cp-field">
+                <span>명령어 맞추기 <button type="button" class="cp-info" data-help="완전 일치: 후원 메시지가 명령어 그대로일 때만(띄어쓰기·대소문자는 무시).&#10;포함: 메시지 안에 명령어가 있으면. 두 항목이 맞으면 명령어가 긴 쪽에 더합니다." aria-label="명령어 맞추기 설명">?</button></span>
+                <div class="cp-chips" role="group" aria-label="명령어 맞추기">
+                  <button type="button" data-donation-match="exact" aria-pressed="true">완전 일치</button>
+                  <button type="button" data-donation-match="contains" aria-pressed="false">포함</button>
+                </div>
+              </div>
+            </div>
+            <div class="cw-reroll">
+              <label class="cp-switch-row">
+                <input type="checkbox" role="switch" class="cp-switch" id="cwRerollOn" />
+                <span>후원으로 리롤(다시 돌리기)</span>
+              </label>
+              <div class="cw-reroll-body" id="cwRerollBody">
+                <div class="cp-field">
+                  <span>금액</span>
+                  <div class="cw-reroll-row">
+                    <label class="cw-cheese-input">
+                      <input type="text" class="cp-step-input" id="cwRerollAmount" inputmode="numeric" autocomplete="off" aria-label="리롤 후원 금액" />
+                      <span>치즈</span>
+                    </label>
+                    <div class="cp-chips" role="group" aria-label="리롤 금액 조건">
+                      <button type="button" data-reroll-amount-mode="atLeast" aria-pressed="true">이상</button>
+                      <button type="button" data-reroll-amount-mode="exact" aria-pressed="false">정확히</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="cp-field">
+                  <span>메시지</span>
+                  <div class="cw-reroll-row">
+                    <div class="cp-chips" role="group" aria-label="리롤 메시지 조건">
+                      <button type="button" data-reroll-need-command="1" aria-pressed="true">리롤 명령어</button>
+                      <button type="button" data-reroll-need-command="0" aria-pressed="false">상관없이</button>
+                    </div>
+                    <input type="text" class="cp-step-input cw-reroll-command" id="cwRerollCommand" maxlength="20" placeholder="!리롤" autocomplete="off" aria-label="리롤 명령어" />
+                  </div>
+                </div>
+                <div class="cp-field">
+                  <span>리롤 돌리기 <button type="button" class="cp-info" data-help="자동: 결과를 보인 뒤 3초 숫자를 세고 다시 돌립니다(도는 중에 들어온 리롤은 멈춘 뒤 차례로).&#10;연속 자동 최대: 자동으로 이어 돌릴 횟수(비우면 제한 없음). 넘으면 남은 리롤은 '리롤 돌리기'·'확정'을 기다립니다. 직접 돌리거나 확정하면 다시 셉니다.&#10;수동: 남은 리롤 수만 보이고, '리롤 돌리기'(하나 쓰기)·'확정'(지금 결과로 정하고 남은 리롤 버리기)으로 정합니다." aria-label="리롤 돌리기 설명">?</button></span>
+                  <div class="cw-reroll-row">
+                    <div class="cp-chips" role="group" aria-label="리롤 돌리기">
+                      <button type="button" data-reroll-mode="auto" aria-pressed="true">자동</button>
+                      <button type="button" data-reroll-mode="manual" aria-pressed="false">수동</button>
+                    </div>
+                    <label class="cw-reroll-limit" id="cwRerollLimitRow">
+                      <span>연속 자동 최대</span>
+                      <input type="text" class="cp-step-input" id="cwRerollLimit" inputmode="numeric" maxlength="2" placeholder="제한 없음" autocomplete="off" aria-label="연속 자동 리롤 최대 횟수(비우면 제한 없음)" />
+                      <span>회</span>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <p class="cw-donation-warn" id="cwDonationWarn" hidden></p>
+            <div class="cw-donation-foot">
+              <span class="cw-bonus-summary" id="cwBonusSummary"></span>
+              <button type="button" class="cp-button is-danger" id="cwBonusClear" data-help="항목마다 후원으로 더한 넓이(+후원)를 0 으로 되돌립니다(두 번 눌러 비움)">+후원 비우기</button>
+            </div>
+          </section>
+
           <!-- 항목 룰렛의 항목 표(룰렛 탭에서만). 이름·명령어·넓이(숫자 비율)와 차지하는 %. 저장한 목록은 이 브라우저에 둔다. -->
           <section class="cp-voters cw-items-section" id="cwItemsSection" aria-label="룰렛 항목" hidden>
             <div class="cw-items-head">
@@ -923,7 +1021,7 @@
               <button type="button" class="cp-button cw-open-obs" id="cwOpenObs" data-help="룰렛 OBS 결과 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>OBS 창 열기</button>
             </div>
             <div class="cw-grid-head" aria-hidden="true">
-              <span></span><span>이름</span><span>명령어</span><span>넓이</span><span>비율</span><span></span>
+              <span></span><span>이름</span><span>명령어</span><span>넓이</span><span class="cw-bonus-head">+후원</span><span>비율</span><span></span>
             </div>
             <ol class="cw-items" id="cwItems" aria-label="룰렛 항목"></ol>
             <div class="cw-add-row">
@@ -931,7 +1029,7 @@
               <button type="button" class="cp-button" id="cwListNew" data-help="항목을 모두 비웁니다(바로 아래 '되돌리기'로 되돌릴 수 있습니다)">모두 지우기</button>
             </div>
             <p class="cw-list-status" id="cwItemsStatus" role="status"></p>
-            <p class="cw-cmd-note">명령어는 후원 연동(준비 중)에서 후원 메시지로 그 항목 넓이를 더할 때 씁니다. 넓이 칸은 마우스 휠로도 바꿉니다.</p>
+            <p class="cw-cmd-note">명령어는 후원 연동에서 채팅 후원 메시지로 그 항목 넓이를 더할 때 씁니다. 넓이 칸은 마우스 휠로도 바꿉니다.</p>
             <div class="cw-lists">
               <span class="cw-lists-label">저장한 목록 <button type="button" class="cp-info" data-help="지금 항목을 이름을 붙여 저장해 두고 방송마다 불러 씁니다(20개까지). 저장한 목록은 이 브라우저에 두며 설정 백업에 들어갑니다.&#10;- 목록을 고르면 지금 항목을 그 목록으로 바꿉니다(바로 아래 '되돌리기'로 되돌릴 수 있습니다).&#10;- 같은 이름으로 저장하면 덮어씁니다." aria-label="저장한 목록 설명">?</button></span>
               <div class="cw-lists-row">
@@ -1208,6 +1306,23 @@
       <div class="ct-talk-notice-actions">
         <button type="button" class="cp-button" data-talk-notice="ok">알겠어요</button>
         <button type="button" class="cp-button" data-talk-notice="hide">다시 보지 않기</button>
+      </div>
+    </div>
+
+    <!-- 룰렛 후원 연동을 켤 때마다 보이는 안내(다시 보지 않기 없음): 후원으로 확률이 바뀌는 룰렛의 주의점 -->
+    <div class="cp-modal" id="cwDonationModal" role="dialog" aria-modal="true" aria-labelledby="cwDonationModalTitle" aria-describedby="cwDonationModalText" hidden>
+      <div class="cp-modal-panel cr-sub-modal">
+        <strong id="cwDonationModalTitle">후원 연동을 켜기 전에 확인해 주세요</strong>
+        <ul class="cr-sub-modal-points" id="cwDonationModalText">
+          <li>채팅 후원 금액에 따라 항목의 <b>넓이(당첨 확률)</b>가 바뀌고, 조건에 맞는 후원으로 <b>리롤</b>합니다.</li>
+          <li>금전적 가치가 있는 결과(상품권·현금·유료 아이템·실물 상품 등)를 걸고 후원으로 확률을 높이게 하면 <b>사행성</b>으로 보여 치지직 운영정책이나 관련 법령에 어긋날 수 있습니다. <b>방송 진행(메뉴·미션·벌칙 등)</b>에만 쓰기를 권합니다.</li>
+          <li>후원은 <b>내 방송 라이브 화면(치지직 탭)이 열려 있는 동안</b>만 셉니다. 켜기 전에 들어온 후원, 영상·미션 후원은 세지 않습니다.</li>
+          <li>후원 금액 숨김 설정이면 금액을 알 수 없어 켤 수 없고, 켠 동안 숨기면 세기를 멈춥니다.</li>
+        </ul>
+        <div class="cp-actions">
+          <button type="button" class="cp-button" data-donation-modal="cancel">취소</button>
+          <button type="button" class="cp-button is-primary" data-donation-modal="ok">후원 연동 켜기</button>
+        </div>
       </div>
     </div>
 

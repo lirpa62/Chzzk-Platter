@@ -529,7 +529,7 @@ const cleanup = () => {
     const previews = await ext.ev(`(() => { const out = []; const sels = ['data-obs-voters', 'data-obs-runner', 'data-obs-list', 'data-obs-tabs', 'data-raffle-reveal', 'data-winner-chats', 'data-card-chats']; for (const attr of sels) { for (const b of document.querySelectorAll('.cp-obs-settings [' + attr + ']')) { b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const tip = document.getElementById('cpOptionPreview'); const screen = tip.querySelector('.opv-screen'); out.push({ attr, v: b.getAttribute(attr), shown: !tip.hidden, screen: screen?.className || '', cap: tip.querySelector('.cp-opv-cap')?.textContent || '', anim: screen ? [...screen.querySelectorAll('*')].some((n) => getComputedStyle(n).animationName !== 'none') : false }); b.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); out[out.length - 1].hidden = tip.hidden; } } return out; })()`);
     ok(previews.length === 17 && previews.every((p) => p.shown && p.hidden && p.cap && p.anim && p.screen.includes('is-')) && new Set(previews.map((p) => p.screen)).size === 17, `OBS 설정 고르기 단추 미리보기(움직이는 그림 + 설명, 17개 — 조작 줄 보이기는 OBS 창에서 접기로 옮김): ${JSON.stringify(previews.filter((p) => !(p.shown && p.hidden && p.cap && p.anim)))}`);
     const infos = await ext.ev(`[...document.querySelectorAll('.cp-info')].map((b) => b.closest('.cp-field')?.querySelector(':scope > span')?.firstChild?.textContent.trim() || b.closest('h3')?.firstChild?.textContent.trim() || b.getAttribute('aria-label'))`);
-    ok(infos.length === 37 && ["결과 가리기 설명", "채팅창 카드 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "채팅 없으면 다시 뽑기", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "저장한 목록 설명", "OBS 결과 창", "창 크기", "내용 크기", "항목별 투표자", "진행 바 동물", "참여자가 많을 때", "지난 투표 탭", "추첨 연출(2명 이상)", "OBS 창 목록", "닫은 당첨자 카드", "당첨 시 카드에 채팅", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
+    ok(infos.length === 40 && ["결과 가리기 설명", "채팅창 카드 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "채팅 없으면 다시 뽑기", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "후원 연동", "명령어 맞추기", "리롤 돌리기", "저장한 목록 설명", "OBS 결과 창", "창 크기", "내용 크기", "항목별 투표자", "진행 바 동물", "참여자가 많을 때", "지난 투표 탭", "추첨 연출(2명 이상)", "OBS 창 목록", "닫은 당첨자 카드", "당첨 시 카드에 채팅", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
     ok(await ext.ev(`(() => { const p = document.querySelector('.cp-obs-settings p.cp-help'); return !!p && [...p.querySelectorAll('strong')].map((x) => x.textContent).join('|') === "'창 캡처'|?" && /화면 캡처/.test(document.querySelector('.cp-obs-settings h3 .cp-info').dataset.help); })()`), "OBS 결과 창 설명은 펼친 채로, 핵심어는 굵게");
     ok(await ext.ev(`/치지직 채팅창 위에 뜨는/.test(document.querySelector('.cp-header-card .cp-info').dataset.help)`), "채팅창 카드 설명");
     // 말풍선은 창 안에 들어오게 띄운다(오른쪽 열 끝 단추도).
@@ -552,6 +552,7 @@ const cleanup = () => {
     // 가짜 치지직 페이지: 문서와 API 응답을 대신 준다.
     const live = await attach();
     let myId = MY;
+    let donationExposure = true; // 후원 금액 공개(chat-setting exposureDonationAmount)
     await call("Fetch.enable", { patterns: [{ urlPattern: "https://chzzk.naver.com/*", requestStage: "Request" }, { urlPattern: "*comm-api.game.naver.com/*" }, { urlPattern: "*api.chzzk.naver.com/*" }] }, live.s);
     listeners.push((m) => {
       if (m.sessionId !== live.s || m.method !== "Fetch.requestPaused") return;
@@ -559,6 +560,7 @@ const cleanup = () => {
       let body = JSON.stringify({ code: 200, content: {} });
       let type = "application/json";
       if (/getUserStatus/.test(u)) body = JSON.stringify({ code: 200, content: { userIdHash: myId, loggedIn: true } });
+      else if (/\/donations\/chat-setting/.test(u)) body = JSON.stringify({ code: 200, content: { donationActive: true, minCurrencyPayAmount: 1000, exposureDonationAmount: donationExposure } });
       else if (/^https:\/\/chzzk\.naver\.com\/live\//.test(u) && m.params.resourceType === "Document") {
         body = FAKE_PAGE;
         type = "text/html; charset=utf-8";
@@ -1940,11 +1942,60 @@ const cleanup = () => {
       await ext.ev(`chrome.storage.local.remove('cheeseChatWheelObsBg').then(() => 1)`);
       await call("Target.closeTarget", { targetId: mobs.targetId }).catch(() => {});
     }
-    // 넓은 창: 돌림판 | 항목 표 두 열
+    // 넓은 창: 돌림판 | (후원 연동 · 항목 표) 두 열
     await call("Emulation.setDeviceMetricsOverride", { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false }, ext.s);
     await wait(200);
-    const wheelCols = await ext.ev(`(() => { const a = document.getElementById('cwWheel').getBoundingClientRect(), b = document.getElementById('cwItemsSection').getBoundingClientRect(); return { side: b.left >= a.right - 1, top: Math.abs(a.top - b.top) < 2, overflowX: document.documentElement.scrollWidth > innerWidth }; })()`);
-    ok(wheelCols.side && wheelCols.top && !wheelCols.overflowX, `넓은 창: 돌림판 | 항목 표(${JSON.stringify(wheelCols)})`);
+    const wheelCols = await ext.ev(`(() => { const a = document.getElementById('cwWheel').getBoundingClientRect(), d = document.getElementById('cwDonationSection').getBoundingClientRect(), b = document.getElementById('cwItemsSection').getBoundingClientRect(); return { side: b.left >= a.right - 1 && d.left >= a.right - 1, top: Math.abs(a.top - d.top) < 2, below: b.top >= d.bottom - 1, overflowX: document.documentElement.scrollWidth > innerWidth }; })()`);
+    ok(wheelCols.side && wheelCols.top && wheelCols.below && !wheelCols.overflowX, `넓은 창: 돌림판 | 후원 연동 위·항목 표 아래(${JSON.stringify(wheelCols)})`);
+
+    // ── 룰렛 후원 연동: 채팅 후원(cmd 93102) 메시지 명령어로 넓이 더하기 · 리롤 · 금액 숨김이면 켜지 않음 ──
+    {
+      await ext.ev(`chrome.storage.local.set({ cheeseChatWheel: { items: [{ id: 'dn1', label: '가짜치킨', command: '!치킨', weight: 1 }, { id: 'dn2', label: '가짜피자', command: '!피자', weight: 1 }], list: '' }, cheeseChatWheelDonation: { unit: 1000, match: 'exact', reroll: { on: false } } }).then(() => 1)`);
+      ok(await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.items.map((i) => i.id).join() === 'dn1,dn2')`), "후원 연동 시험 항목");
+      ok(await ext.ev(`!document.getElementById('cwDonationSection').hidden && document.getElementById('cwDonationLive').hidden && document.getElementById('cwDonationLogSection').hidden && !document.getElementById('cwItemsSection').classList.contains('has-bonus') && getComputedStyle(document.querySelector('#cwItems .cw-bonus')).display === 'none'`), "꺼져 있으면: 붉은 안내·들어온 후원·+후원 열 없음");
+      const donate = (d) => live.ev(`(() => { JSON.parse(JSON.stringify({ cmd: ${d.history ? 15101 : 93102}, ${d.history ? "bdy: { messageList: [" : "bdy: ["}{ ${d.history ? "userId" : "uid"}: ${JSON.stringify(d.anon ? "anonymous" : "fakeuid000")}, ${d.history ? "content" : "msg"}: ${JSON.stringify(d.msg)}, ${d.history ? "messageTypeCode" : "msgTypeCode"}: 10, profile: null, extras: JSON.stringify({ donationId: ${JSON.stringify(d.id)}, donationType: ${JSON.stringify(d.type || "CHAT")}, payType: 'CURRENCY', payAmount: ${d.amount}, isAnonymous: ${d.anon ? "true" : "false"}${d.anon ? "" : ", nickname: '가짜후원자'"} }), ${d.history ? "messageTime" : "msgTime"}: Date.now() }${d.history ? "] }" : "]"} })); return 1; })()`);
+      // 금액 숨김이면 켜지 않는다(안내 창은 켤 때마다)
+      donationExposure = false;
+      await ext.ev(`document.getElementById('cwDonationOn').click(); 1`);
+      ok(await ext.until(`!document.getElementById('cwDonationModal').hidden && !document.getElementById('cwDonationOn').checked`), "켜기: 안내 창부터(스위치는 아직 꺼짐)");
+      await ext.ev(`document.querySelector('[data-donation-modal="ok"]').click(); 1`);
+      ok(await ext.until(`!document.getElementById('cwDonationError').hidden && /금액 숨김/.test(document.getElementById('cwDonationError').textContent) && !document.getElementById('cwDonationOn').checked`), "후원 금액 숨김 설정이면 켜지 않고 까닭을 보인다");
+      donationExposure = true;
+      await ext.ev(`document.getElementById('cwDonationOn').click(); 1`);
+      ok(await ext.until(`!document.getElementById('cwDonationModal').hidden && !document.getElementById('cwDonationModal').querySelector('input[type=checkbox]')`), "안내 창은 다시 켤 때도(다시 보지 않기 없음)");
+      await ext.ev(`document.querySelector('[data-donation-modal="ok"]').click(); 1`);
+      ok(await ext.until(`document.getElementById('cwDonationOn').checked && document.getElementById('cwDonationError').hidden && !document.getElementById('cwDonationLive').hidden && /후원 연동 중/.test(document.getElementById('cwDonationLiveTitle').textContent) && document.getElementById('cwItemsSection').classList.contains('has-bonus') && !document.getElementById('cwDonationLogSection').hidden`), "켜면: 돌림판 위 붉은 안내·+후원 열·들어온 후원");
+      // 익명 2,000치즈 '!치킨' → 가짜치킨 +2. 같은 후원(같은 donationId)·지난 채팅(15101)으로 다시 와도 한 번만. 영상 후원은 세지 않는다.
+      await donate({ id: "fake-don-1", amount: 2000, msg: " !치킨 ", anon: true });
+      await donate({ id: "fake-don-1", amount: 2000, msg: " !치킨 ", anon: true });
+      await donate({ id: "fake-don-1", amount: 2000, msg: " !치킨 ", anon: true, history: true });
+      await donate({ id: "fake-don-v", amount: 5000, msg: "!피자", anon: true, type: "VIDEO" });
+      ok(await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.donation.bonus.dn1 === 2000 && !r.wheel.donation.bonus.dn2 && r.wheel.donation.log.length === 1)`), "후원 2,000치즈 → 가짜치킨에 쌓임(같은 후원·지난 채팅·영상 후원은 세지 않음)");
+      const bonusCells = `[...document.querySelectorAll('#cwItems .cw-bonus')].map((n) => n.textContent).join() + '|' + [...document.querySelectorAll('#cwItems .cw-pct')].map((n) => n.textContent).join()`;
+      ok(await ext.until(`${bonusCells} === '+2,|75%,25%'`), `항목 표: +후원 +2, 비율 3 : 1(${await ext.ev(bonusCells)})`);
+      ok(await ext.until(`(() => { const li = document.querySelector('#cwDonationLog li'); return !!li && li.querySelector('strong').textContent === '익명' && li.querySelector('b').textContent === '2,000치즈' && li.querySelector('em.is-item').textContent === '가짜치킨 +2'; })()`), "들어온 후원: 익명 · 2,000치즈 · 가짜치킨 +2");
+      ok(await ext.ev(`[...document.querySelectorAll('#cwStage .cp-roulette-slice')].map((n) => n.getAttribute('data-help')).join('|') === '가짜치킨 · 75%|가짜피자 · 25%'`), "돌림판도 후원 넓이를 더한 비율");
+      // 리롤(수동): 1,000치즈 이상·메시지 상관없이 → 남은 리롤 1, '리롤 돌리기'로 돌린다
+      await ext.ev(`chrome.storage.local.set({ cheeseChatWheelDonation: { unit: 1000, match: 'exact', reroll: { on: true, amount: 1000, amountMode: 'atLeast', needCommand: false, mode: 'manual' } } }).then(() => 1)`);
+      ok(await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.donation.settings.reroll.on === true && r.wheel.donation.settings.reroll.mode === 'manual') && document.querySelector('[data-reroll-mode="manual"]').getAttribute('aria-pressed') === 'true' && document.getElementById('cwRerollLimitRow').hidden`), "리롤 설정은 저장값으로 치지직 탭·리모컨에(수동이면 연속 자동 칸 숨김)");
+      await donate({ id: "fake-don-2", amount: 1000, msg: "가짜 응원", anon: false });
+      ok(await ext.until(`!document.getElementById('cwRerollNext').hidden && document.getElementById('cwRerollNext').textContent === '리롤 돌리기 (1)' && !document.getElementById('cwRerollConfirm').hidden && /남은 리롤 1개/.test(document.getElementById('cwRerollWait').textContent)`), "리롤 후원 → 남은 리롤 1 · 리롤 돌리기·확정");
+      ok(await ext.ev(`(() => { const li = document.querySelector('#cwDonationLog li'); return li.querySelector('strong').textContent === '가짜후원자' && !!li.querySelector('em.is-reroll') && li.querySelector('.cw-donation-msg').textContent === '가짜 응원'; })()`), "들어온 후원: 닉네임·리롤·메시지");
+      await ext.ev(`document.getElementById('cwRerollNext').click(); 1`);
+      ok(await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.donation.pending === 0 && !!r.wheel.spin && Date.now() - r.wheel.spin.at < 3000) && document.getElementById('cwRerollNext').hidden`), "리롤 돌리기 → 돌고 남은 리롤 0");
+      // 자동: 결과를 보인 뒤 숫자 타이머
+      await ext.ev(`chrome.storage.local.set({ cheeseChatWheelDonation: { unit: 1000, match: 'exact', reroll: { on: true, amount: 1000, amountMode: 'atLeast', needCommand: false, mode: 'auto' } } }).then(() => 1)`);
+      await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.donation.settings.reroll.mode === 'auto')`);
+      await donate({ id: "fake-don-3", amount: 3000, msg: "", anon: true });
+      ok(await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.donation.pending === 1 && r.wheel.donation.nextAt > 0)`), "자동 리롤: 다음 시각을 잡는다");
+      ok(await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.donation.pending === 0 && r.wheel.history.length >= 2)`, 20000), "자동 리롤: 멈춘 뒤 3초 타이머가 끝나면 다시 돈다");
+      // 끄기: 안내 없이 바로, 쌓인 넓이는 남고 '+후원 비우기'(두 번)로 비운다
+      await ext.ev(`document.getElementById('cwDonationOn').click(); 1`);
+      ok(await ext.until(`!document.getElementById('cwDonationOn').checked && document.getElementById('cwDonationModal').hidden && document.getElementById('cwDonationLive').hidden && document.getElementById('cwItemsSection').classList.contains('has-bonus')`), "끄면: 붉은 안내 사라짐, 쌓인 +후원은 남는다");
+      await ext.ev(`document.getElementById('cwBonusClear').click(); document.getElementById('cwBonusClear').click(); 1`);
+      ok(await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => Object.keys(r.wheel.donation.bonus).length === 0) && !document.getElementById('cwItemsSection').classList.contains('has-bonus')`), "+후원 비우기(두 번 눌러)");
+      await ext.ev(`chrome.storage.local.remove('cheeseChatWheelDonation').then(() => 1)`);
+    }
     await call("Emulation.clearDeviceMetricsOverride", {}, ext.s);
     await ext.ev(`document.querySelector('[data-kind-tab="talk"]').click(); window.__spoken.length = 1; 1`);
     await ext.until(`!document.getElementById('ctPick').hidden`);
