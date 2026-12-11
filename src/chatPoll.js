@@ -965,7 +965,12 @@
       const error = LADDER.configError(message.config);
       if (error) return { ok: false, error };
       changed = LADDER.build(ladder, message.config);
-    } else if (message.cmd === "ladderNext" || message.cmd === "ladderAll") {
+    } else if (message.cmd === "ladderReset") changed = LADDER.reset(ladder);
+    else if (message.cmd === "ladderShuffle") {
+      changed = LADDER.shuffleParticipants(ladder);
+      if (!changed) return { ok: false, error: ladder.board ? "새 사다리를 만든 뒤 시작 전에 섞어 주세요." : "사다리를 먼저 만들어 주세요." };
+    }
+    else if (message.cmd === "ladderNext" || message.cmd === "ladderAll") {
       changed = LADDER.reveal(ladder, message.cmd === "ladderAll");
       if (!changed) return { ok: false, error: ladder.board ? "모든 참가자의 결과를 공개했습니다." : "사다리를 먼저 만들어 주세요." };
     }

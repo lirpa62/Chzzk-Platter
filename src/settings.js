@@ -65,6 +65,7 @@
     "cheeseChatLadderObsScale", // 사다리 OBS 내용 크기
     "cheeseChatLadderObsSize", // 사다리 OBS 창 크기
     "cheeseChatLadderObsCustomSize", // 사다리 OBS 직접 정한 크기
+    "cheeseChatLadderObsResultsWidth", // 사다리 OBS 공개 결과 너비(%, 15~45)
     "cheeseChatWheelObsCustomSize", // 항목 룰렛 OBS 창 '직접' 크기 {width, height}
     "cheeseChatWheelDonation", // 항목 룰렛 후원 연동 설정 {unit, match, recruitSec, register, subtract, reroll:{on, amount, windowSec, needCommand, command, mode, limit}}
     "cheeseChatTalkRemotePeopleFold", // 채팅 대화 리모컨 단톡방 사람 줄 접기(boolean)
@@ -12009,6 +12010,9 @@
   }
 
   function normalizeImportedSettingValue(key, value) {
+    if (key === "cheeseChatLadderObsResultsWidth") {
+      return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 15 && value <= 45 ? value : undefined;
+    }
     if (key === "cheeseChatPollObsLayout") {
       return value === "bars" || value === "strip" || value === "pie" ? value : undefined;
     }
@@ -12478,12 +12482,21 @@
     return out;
   }
 
-  // 사다리 입력은 엔진과 같은 한도(16줄·30자), 목록 이름은 20자·20개까지 검사한다.
+  // 사다리 입력은 엔진과 같은 한도(48줄·30자), 목록 이름은 20자·20개까지 검사한다.
   function normalizeChatLadderConfig(value) {
     if (!value || typeof value !== "object" || Array.isArray(value) || !Array.isArray(value.rows)) return undefined;
     const text = (raw, max = 30) => typeof raw === "string" ? raw.replace(/\s+/g, " ").trim().slice(0, max) : "";
-    const rows = value.rows.slice(0, 16).map((row) => ({ name: text(row?.name), result: text(row?.result) }));
-    return rows.length ? { title: text(value.title), rows } : undefined;
+    const rows = value.rows.slice(0, 48).map((row) => ({ name: text(row?.name), result: text(row?.result) }));
+    let preset = null;
+    if (["order", "teams", "winner", "penalty"].includes(value.preset?.type)) {
+      const type = value.preset.type;
+      const min = type === "teams" ? 2 : 1;
+      const n = Math.round(Number(value.preset.count));
+      const count = type === "order" ? 1 : Math.max(min, Math.min(Math.max(min, rows.length), Number.isFinite(n) ? n : min));
+      preset = { type, count };
+      rows.forEach((row, i) => { row.result = type === "order" ? `${i + 1}번` : type === "teams" ? `${i % count + 1}팀` : type === "winner" ? i < count ? "당첨" : "미당첨" : i < count ? "벌칙" : "통과"; });
+    }
+    return rows.length ? { title: text(value.title), rows, ...(preset ? { preset } : {}) } : undefined;
   }
 
   function normalizeWatchTimeFullData(key, value) {

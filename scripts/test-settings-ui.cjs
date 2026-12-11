@@ -130,6 +130,7 @@ for (const key of [
   'cheeseChatLadderObsScale',
   'cheeseChatLadderObsSize',
   'cheeseChatLadderObsCustomSize',
+  'cheeseChatLadderObsResultsWidth',
   'cheeseChatWheelObsBg',
   'cheeseChatWheelObsScale',
   'cheeseChatWheelObsSize',

@@ -17,6 +17,7 @@
   // talk(대화 1:1·1:N)·wheel(항목 룰렛)은 늘 종류를 붙여 연다.
   const OBS_KIND = ["poll", "raffle", "talk", "wheel", "ladder"].includes(params.get("kind")) ? params.get("kind") : "";
   // 룰렛 OBS 창을 나눠 띄우기: part = wheel(돌림판만) | items(항목만) | results(최근 결과만). 빈 값이면 모두(나눠 띄운 것은 뺀다).
+  const OBS_LADDER_PART = OBS_KIND === "ladder" && params.get("part") === "results" ? "results" : "";
   const OBS_WHEEL_PART = OBS_KIND === "wheel" && ["wheel", "items", "results"].includes(params.get("part")) ? params.get("part") : "";
   // 결과 가리기(항목별 비율·표 수·막대 채움·투표자): OBS·조작 창·채팅창 카드 각각. 투표 전에도 진행 중에도 바꾼다.
   const OBS_HIDE_KEY = "cheeseChatPollObsHide";
@@ -352,6 +353,7 @@
     state.previousCount = Number(response.previousCount) || 0;
     state.talk = response.talk || null;
     state.ladder = response.ladder || null;
+    watchLadderReveal(state.ladder);
     state.wheel = response.wheel || null;
     state.wheelArchive = Array.isArray(response.wheelArchive) ? response.wheelArchive : [];
     if (VIEW === "control") {
@@ -3408,6 +3410,7 @@
   const WINNER_CARD_MIN = 380;
   // OBS 창 실제 배율: 사용자가 고른 크기에 넘칠 때 줄이는 비율을 곱한 값.
   function obsZoom() {
+    if (OBS_KIND === "ladder") return 1;
     return (state.obsScale / 100) * state.obsFit;
   }
 
@@ -3422,7 +3425,7 @@
   // 흔들림을 막은 뒤의 상한: 같은 크기·같은 내용에서는 이 배율보다 키우지 않는다(줄이기는 한다).
   const obsFitCap = { sig: "", max: 1 };
   function scheduleObsFit() {
-    if (VIEW !== "obs" || obsFitFrame) return;
+    if (VIEW !== "obs" || OBS_KIND === "ladder" || obsFitFrame) return;
     obsFitFrame = requestAnimationFrame(() => {
       obsFitFrame = 0;
       fitObsContent();
@@ -3931,7 +3934,7 @@
     // ⚠ body 에 data-obs-controls 를 달면 리모컨 스위치([data-obs-controls]) 클릭 처리가 OBS 창의 아무 클릭이나 body 로 잡아
     //   '숨기기'로 저장했다 → 이름을 따로 쓴다.
     // 룰렛 항목·결과만 띄운 창에는 조작 줄을 두지 않는다(돌림판 창·전체 창에서 조작한다).
-    const barOn = state.obsControls && OBS_WHEEL_PART !== "items" && OBS_WHEEL_PART !== "results";
+    const barOn = state.obsControls && OBS_WHEEL_PART !== "items" && OBS_WHEEL_PART !== "results" && !OBS_LADDER_PART;
     document.body.dataset.obsBar = barOn ? "1" : "";
     renderObsCornerButtons();
     if (!barOn) {
@@ -4016,7 +4019,7 @@
       unfold.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8"/><path d="M3 12h8"/><path d="M3 19h8"/><path d="m15 8 3-3 3 3"/><path d="m15 16 3 3 3-3"/></svg>';
       document.body.append(unfold);
     }
-    unfold.hidden = state.obsControls;
+    unfold.hidden = state.obsControls || Boolean(OBS_LADDER_PART);
     // 오른쪽 위 창 닫기(lucide x): 배경 단추처럼 마우스를 올린 동안만 보인다(방송에 잡히지 않게).
     // 대화 OBS 창이고 대화 중이면 창 안에서 대화도 끝낼지 묻는다(창 제목 줄 X 로 닫으면 치지직 채팅창 위에서 묻는다).
     if (!$("cpObsClose")) {
@@ -4213,9 +4216,13 @@
       render();
       return;
     }
+    if (kind === "ladder" && ["ladderScaleDown", "ladderScaleReset", "ladderScaleUp"].includes(action)) {
+      setObsScale(action === "ladderScaleReset" ? 100 : state.obsScale + (action === "ladderScaleUp" ? 10 : -10));
+      return;
+    }
     let message = null;
     if (kind === "ladder") {
-      if (["ladderNext", "ladderAll"].includes(action)) message = { cmd: action };
+      if (["ladderNext", "ladderAll", "ladderShuffle"].includes(action)) message = { cmd: action };
     } else if (kind === "wheel") {
       if (
         ["wheelSpin", "wheelSpinNext", "wheelRestore", "wheelRerollNext", "wheelRerollConfirm", "wheelRerollPause", "wheelRerollResume", "wheelRecruitStart", "wheelRecruitStop"].includes(action)
@@ -4289,6 +4296,7 @@
   }
 
   function fitObsContent() {
+    if (OBS_KIND === "ladder") { state.obsFit = 1; return; }
     const main = $("cpObs");
     if (!main || main.hidden || !window.innerHeight) return;
     const key = obsFitMeasureKey();
@@ -4895,7 +4903,8 @@
     const ladderTab = tab === "ladder";
     $("clGame").hidden = !ladderTab;
     $("clInputs").hidden = !ladderTab;
-    if (ladderTab) renderLadder();
+    if (ladderTab) { setObsPop(false); renderLadder(); }
+    else clearLadderNotice();
     // 진행·결과 화면이면 넓은 창에서 세 열(결과 | 투표자·당첨자 | 설정).
     // 만들기 화면은 만들기만 가운데에(머리줄 결과 가리기·보기 설정·OBS 결과 창·지난 기록은 숨긴다 — 옵션 질문에서 정한다).
     document.querySelector(".cp-columns")?.classList.toggle("is-result", !$("cpResult").hidden || !$("crResult").hidden || !$("ctPick").hidden);
@@ -5950,6 +5959,7 @@
   // OBS 창 높이를 내용(항목 수·투표자 옵션)에 맞춘다. 처음 결과를 그릴 때 한 번만 — 방송 중에 창 크기가 바뀌면 OBS
   // 캡처 범위가 흔들린다. 팝업 창일 때만(일반 탭이면 건드리지 않는다), 화면 높이의 90%를 넘지 않게.
   async function fitObsWindowHeight() {
+    if (OBS_KIND === "ladder") return;
     try {
       const win = await chrome.windows.getCurrent();
       if (!win || win.type !== "popup" || win.state !== "normal") return;
@@ -6033,7 +6043,7 @@
   // 처음 그릴 때 창 크기: '직접'이면 적어 둔 크기, 아니면 높이를 내용에 맞춘다.
   function sizeObsWindowOnce() {
     if (state.obsSize === "custom") void applyCustomObsSize();
-    else void fitObsWindowHeight();
+    else if (OBS_KIND !== "ladder") void fitObsWindowHeight();
   }
 
   // ── '창 닫기': 창 안에서 묻고 닫는다(X 로 닫으면 브라우저가 창 안 팝업을 허락하지 않아 치지직 채팅창 위에서 묻는다) ──
@@ -6199,7 +6209,7 @@
       await openObs("raffle", "entrants");
       return;
     }
-    const fixed = kind === "raffle" && (list === "winners" || list === "entrants") ? `&list=${list}` : kind === "wheel" && ["wheel", "items", "results"].includes(part) ? `&part=${part}` : "";
+    const fixed = kind === "raffle" && (list === "winners" || list === "entrants") ? `&list=${list}` : kind === "wheel" && ["wheel", "items", "results"].includes(part) ? `&part=${part}` : kind === "ladder" && part === "results" ? "&part=results" : "";
     const url = `${obsBaseUrl()}&kind=${["raffle", "talk", "wheel", "ladder"].includes(kind) ? kind : "poll"}${fixed}`;
     const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
     const open = tabs.find((tab) => tab.url === url);
@@ -6208,7 +6218,7 @@
       return;
     }
     // 나눠 띄운 룰렛 창은 그 내용에 맞는 크기로(높이는 처음 그릴 때 내용에 맞춘다)
-    const size = { wheel: { width: 480, height: 540 }, items: { width: 320, height: 460 }, results: { width: 320, height: 360 } }[kind === "wheel" ? part : ""] || { width: 600, height: 380 };
+    const size = { wheel: { width: 480, height: 540 }, items: { width: 320, height: 460 }, results: { width: 320, height: 360 } }[kind === "wheel" ? part : ""] || (kind === "ladder" ? part === "results" ? { width: 360, height: 620 } : { width: 600, height: 620 } : { width: 600, height: 380 });
     await chrome.windows.create({ url, type: "popup", ...size, focused: true }).catch(() => {});
   }
 
@@ -7024,6 +7034,10 @@
       if (changes[LADDER_LISTS_KEY]) state.ladderLists = LADDER.normalizeLists(changes[LADDER_LISTS_KEY].newValue);
       if (state.tab === "ladder") renderLadder();
     }
+    if (changes[LADDER_WIDTH_KEY]) {
+      ladderResultsWidth = readLadderWidth(changes[LADDER_WIDTH_KEY].newValue ?? 24);
+      if (VIEW === "obs" && OBS_KIND === "ladder") render();
+    }
     // 후원 연동 설정(다른 리모컨 창이나 설정 불러오기에서 바뀐 것)
     if (VIEW === "control" && changes[WHEEL_DONATION_KEY]) {
       state.wheelDonation = WHEEL.normalizeDonationSettings(changes[WHEEL_DONATION_KEY].newValue);
@@ -7064,7 +7078,7 @@
     // 숨은 창은 프레임이 멈춰도 타이머로 도착을 반영한다. 실측: 엔진은 완료인데 목록 0명·단추 잠금이 남았다.
     // 공개된 사람이 바뀌었을 때만 그려, 전원 공개 뒤에는 반복해서 그리지 않는다.
     const ladderResults = VIEW === "obs" && OBS_KIND === "ladder" ? document.querySelector(".cl-obs-results") : VIEW === "control" && state.tab === "ladder" ? $("clResults") : null;
-    if (ladderResults && ladderResults.dataset.key !== ladderResultKey(state.ladder)) render();
+    if (ladderResults && (ladderResults.dataset.key !== ladderResultKey(state.ladder) || ladderNoticeUntil && Date.now() >= ladderNoticeUntil)) render();
   }, 1000);
 
 
@@ -9770,8 +9784,12 @@
   // ── 사다리 타기 ───────────────────────────────────────────────────────
   const LADDER_KEY = "cheeseChatLadder";
   const LADDER_LISTS_KEY = "cheeseChatLadderLists";
-  const LADDER_COLORS = ["#ed9e38", "#6a9df4", "#d780bf", "#a390ee", "#ed8876", "#d7ae45", "#779cdd", "#ca86e2"];
-  let ladderBusy = false;
+  const LADDER_WIDTH_KEY = "cheeseChatLadderObsResultsWidth";
+  let ladderResultsWidth = 24;
+  let ladderResultsDetached = false;
+  let ladderPartsTimer = 0;
+  const readLadderWidth = (value) => Number.isFinite(Number(value)) ? Math.min(45, Math.max(15, Math.round(Number(value)))) : 24;
+  let ladderBusy = "";
   let ladderLoaded = false;
   let ladderFrame = 0;
 
@@ -9785,21 +9803,26 @@
     void chrome.storage.local.set({ [LADDER_KEY]: state.ladderEdit }).catch(() => ladderStatus("입력을 저장하지 못했습니다. 저장 공간을 확인해 주세요."));
   }
 
+  function ladderLocked() {
+    // 생성·섞기는 진행 상태를 기다릴 뿐이라 입력 전체를 잠갔다 풀어 화면을 깜빡이게 하지 않는다.
+    return Boolean(ladderBusy && !["ladderBuild", "ladderShuffle"].includes(ladderBusy) || LADDER.isRevealing(state.ladder));
+  }
+
   function ladderStatus(message) {
     setText($("clStatus"), message);
   }
 
   async function ladderCommand(cmd) {
     if (ladderBusy) return;
-    ladderBusy = true;
-    render();
+    ladderBusy = cmd;
+    renderLadder();
     try {
       const response = await send({ type: "chatPoll:cmd", cmd, ...(cmd === "ladderBuild" ? { config: LADDER.normalizeConfig(state.ladderEdit) } : {}) });
       if (response?.ok === false || !response) ladderStatus(response?.error || "치지직 탭에 연결하지 못했습니다.");
       else { accept(response); ladderStatus(""); }
     } finally {
-      ladderBusy = false;
-      render();
+      ladderBusy = "";
+      renderLadder();
     }
   }
 
@@ -9809,94 +9832,266 @@
     return node;
   }
 
-  function ladderLabel(svg, text, x, y, cls) {
-    const node = ladderSvg("text", { x, y, class: cls, "text-anchor": "middle" });
-    const chars = Array.from(text);
-    const chunks = [];
-    for (let i = 0; i < chars.length; i += 5) chunks.push(chars.slice(i, i + 5).join(""));
-    chunks.slice(0, 6).forEach((part, i) => {
-      const line = ladderSvg("tspan", { x, dy: i ? 14 : 0 });
-      line.textContent = part;
-      node.append(line);
+  const LADDER_QUESTION_ICON = lucide('<path d="M12 15c0-2.48 5-2.99 5-6.5a5 4.5 0 0 0-10 0"/><path d="M12 20h.01"/>');
+  let ladderResizeObserver = null;
+  const ladderGeometry = new WeakMap();
+  let ladderNoticeBoard = "";
+  const ladderNoticed = new Set();
+  let ladderNoticeTimer = 0;
+  let ladderNoticeUntil = 0;
+
+  function clearLadderNotice() {
+    clearTimeout(ladderNoticeTimer);
+    ladderNoticeUntil = 0;
+    document.querySelector(".cl-celebration")?.remove();
+    for (const canvas of document.querySelectorAll(".cp-confetti[data-ladder-confetti]")) canvas.remove();
+  }
+
+  function watchLadderReveal(ladder) {
+    const board = ladder?.board;
+    const key = board ? JSON.stringify([board.id, board.rows, board.rungs, board.order, board.resultOrder, board.slants]) : "";
+    if (key !== ladderNoticeBoard) {
+      ladderNoticeBoard = key;
+      ladderNoticed.clear();
+      clearLadderNotice();
+      // 처음부터 완료된 상태로 받은 창에서는 지난 결과의 축하를 다시 띄우지 않는다.
+      for (const run of ladder?.runs || []) if (Date.now() >= run.at + LADDER.REVEAL_MS) ladderNoticed.add(`${run.index}:${run.at}`);
+    }
+    if (LADDER.isRevealing(ladder)) clearLadderNotice();
+  }
+
+  function setLadderResultBackground(node, board, exit) {
+    delete node.dataset.ladderTone; delete node.dataset.ladderTeam;
+    node.style.removeProperty("--cl-team-hue");
+    const preset = board?.preset;
+    const index = board?.resultOrder?.[exit] ?? exit;
+    if (preset?.type === "teams") {
+      const team = index % preset.count;
+      node.dataset.ladderTone = "team"; node.dataset.ladderTeam = String(team + 1);
+      // 크로마키의 초록 계열을 피하고, 참가자 경로색과 독립적으로 같은 팀에 같은 배경을 쓴다.
+      node.style.setProperty("--cl-team-hue", (((team * 137.508) % 220 + 200) % 360).toFixed(2));
+    } else if (["winner", "penalty"].includes(preset?.type) && index < preset.count) node.dataset.ladderTone = preset.type;
+  }
+
+  function appendLadderPairs(host, board, indices, celebration = false) {
+    host.replaceChildren(...LADDER.resultGroups(board, indices).map((group) => {
+      const pairs = group.indices.map((index) => {
+        const pair = el("li", celebration ? "cl-celebration-pair" : "cl-pair");
+        setLadderPersonColor(pair, board, index);
+        setLadderResultBackground(pair, board, board.exits[index]);
+        pair.append(el("b", "", LADDER.nameAt(board, index)), el("span", "", "→"), el("strong", "", LADDER.resultFor(board, index)));
+        return pair;
+      });
+      if (!group.label) return pairs;
+      const team = el("li", "cl-team"), members = el("ol", "cl-team-members");
+      setLadderResultBackground(team, board, board.exits[group.indices[0]]);
+      members.append(...pairs);
+      team.append(el("h4", "cl-team-title", group.label), members);
+      return team;
+    }).flat());
+  }
+
+  function showLadderNotice(ladder) {
+    if (!ladder?.board) { clearLadderNotice(); return; }
+    const now = Date.now();
+    if (ladderNoticeUntil && now >= ladderNoticeUntil) clearLadderNotice();
+    const fresh = [];
+    for (const run of ladder.runs) {
+      const key = `${run.index}:${run.at}`;
+      if (now < run.at + LADDER.REVEAL_MS || ladderNoticed.has(key)) continue;
+      ladderNoticed.add(key);
+      if (now - run.at - LADDER.REVEAL_MS < 4000) fresh.push(run.index);
+    }
+    if (!fresh.length || OBS_LADDER_PART || VIEW === "control" && state.tab !== "ladder") return;
+    clearLadderNotice();
+    const overlay = el("div", "cl-celebration");
+    overlay.setAttribute("role", "status");
+    // 숨은 창에서 늦게 도착을 그려도 두 창의 축하 카드가 같은 시각에 끝난다.
+    ladderNoticeUntil = Math.max(...ladder.runs.filter((run) => fresh.includes(run.index)).map((run) => run.at + LADDER.REVEAL_MS + 4000));
+    overlay.dataset.until = String(ladderNoticeUntil);
+    const card = el("div", "cl-celebration-card");
+    card.append(el("h2", "", fresh.length === 1 ? "사다리 결과" : `${fresh.length}명의 사다리 결과`));
+    const list = el("ol", "cl-celebration-list");
+    appendLadderPairs(list, ladder.board, fresh, true);
+    card.append(list); overlay.append(card);
+    const host = VIEW === "control" ? $("clGame").querySelector(".cl-play-area") : document.body;
+    host.append(overlay);
+    const before = new Set(document.querySelectorAll(".cp-confetti"));
+    launchConfetti(card, CONFETTI_COLORS);
+    for (const canvas of document.querySelectorAll(".cp-confetti")) if (!before.has(canvas)) canvas.dataset.ladderConfetti = "1";
+    ladderNoticeTimer = setTimeout(clearLadderNotice, Math.max(0, ladderNoticeUntil - Date.now()));
+  }
+
+  function ladderIsLight() {
+    return VIEW === "obs" ? state.obsBg === "light" : document.documentElement.dataset.theme !== "dark";
+  }
+
+  function ladderColor(board, slot) {
+    const identity = board?.order?.[slot] ?? slot;
+    const hue = ((identity * 137.508) % 220 + 200) % 360;
+    return `hsl(${hue.toFixed(2)} 72% ${ladderIsLight() ? 39 : 70}%)`;
+  }
+
+  function setLadderPersonColor(node, board, slot) {
+    node.style.setProperty("--cl-person-color", ladderColor(board, slot));
+    node.dataset.ladderPerson = String(slot);
+  }
+
+  function ladderNodes(label, board, panel, isResult) {
+    const group = el("div", `cl-node-group ${isResult ? "cl-result-group" : "cl-name-group"}`);
+    group.setAttribute("role", "group"); group.setAttribute("aria-label", label);
+    group.append(el("span", "cl-group-label", label));
+    for (let local = 0; local < panel.count; local += 1) {
+      const index = panel.start + local;
+      const node = el("div", `cl-node ${isResult ? "cl-result" : "cl-name"}`);
+      if (isResult) {
+        node.append(el("span", "cl-result-text", "?"));
+        node.dataset.ladderExit = String(index);
+      } else {
+        const name = LADDER.nameAt(board, index);
+        node.append(el("span", "cl-name-text", name)); node.dataset.help = name;
+        setLadderPersonColor(node, board, index);
+      }
+      group.append(node);
+    }
+    return group;
+  }
+
+  function observeLadderStage(host, plot) {
+    if (!ladderResizeObserver) ladderResizeObserver = new ResizeObserver((entries) => {
+      const hosts = new Set(entries.map((entry) => entry.target.closest(".cl-stage")).filter(Boolean));
+      for (const node of hosts) if (node.isConnected) renderLadderStage(node, state.ladder);
     });
-    svg.append(node);
-    return node;
+    ladderResizeObserver.observe(host);
+    if (plot) ladderResizeObserver.observe(plot);
   }
 
   function renderLadderStage(host, ladder) {
     const board = ladder?.board;
     if (!board) {
       if (host.dataset.key !== `empty:${state.obsBg}`) {
+        for (const old of host.querySelectorAll(".cl-plot")) ladderResizeObserver?.unobserve(old);
         host.dataset.key = `empty:${state.obsBg}`;
-        host.replaceChildren(el("p", "cl-empty", VIEW === "obs" && state.obsBg === "chroma" ? "" : "이름과 결과를 적고 사다리를 만들어 주세요."));
+        delete host.dataset.structure;
+        host.classList.remove("has-board", "is-folded", "is-concealed");
+        host.replaceChildren(el("p", "cl-empty", VIEW === "obs" && state.obsBg === "chroma" ? "" : "참가자와 결과를 정하고 사다리를 만들어 주세요."));
       }
       return;
     }
-    const key = JSON.stringify([board, ladder.runs]);
+    const panels = board.panels || LADDER.panelsFor(board.rows.length);
+    const key = JSON.stringify([board, ladder.runs, ladderIsLight()]);
+    const structure = JSON.stringify(panels);
+    if (host.dataset.structure !== structure) {
+      for (const old of host.querySelectorAll(".cl-plot")) ladderResizeObserver?.unobserve(old);
+      host.dataset.structure = structure;
+      host.classList.add("has-board"); host.classList.toggle("is-folded", panels.length > 1);
+      const nodes = panels.map((panel, index) => {
+        const node = el("section", `cl-panel${panel.reverse ? " is-reversed" : ""}`);
+        node.dataset.ladderPanel = String(index);
+        node.style.setProperty("--cl-count", panel.count);
+        const plot = el("div", "cl-plot");
+        const cover = el("div", "cl-cover"), message = el("div", "cl-cover-panel"), icon = el("span", "cl-cover-icon");
+        icon.innerHTML = LADDER_QUESTION_ICON;
+        message.append(icon, el("p", "", "시작하기를 클릭하면 사다리가 공개돼요")); cover.append(message);
+        plot.append(ladderSvg("svg", { class: "cl-svg", role: "img", "aria-label": "가로줄과 대각선 사다리 경로", preserveAspectRatio: "none" }), cover);
+        const names = ladderNodes("참가자", board, panel, false), results = ladderNodes("결과", board, panel, true);
+        node.append(...(panel.reverse ? [results, plot, names] : [names, plot, results]));
+        return node;
+      });
+      host.replaceChildren(...nodes);
+      ladderGeometry.set(host, new Map());
+      nodes.forEach((node) => observeLadderStage(host, node.querySelector(".cl-plot")));
+    }
     if (host.dataset.key !== key) {
       host.dataset.key = key;
-      const width = Math.max(480, board.rows.length * 86);
-      const x = (lane) => 43 + lane * (width - 86) / (board.rows.length - 1);
-      const y = (row) => 108 + row * 310 / (board.rungs.length + 1);
-      const svg = ladderSvg("svg", { viewBox: `0 0 ${width} 516`, class: "cl-svg", role: "img", "aria-label": "사다리 경로와 공개된 결과" });
-      svg.style.setProperty("--cl-width", `${board.rows.length * 86}px`);
-      board.rows.forEach((row, i) => {
-        ladderLabel(svg, row.name, x(i), 94 - (Math.ceil(Array.from(row.name).length / 5) - 1) * 14, "cl-name");
-        svg.append(ladderSvg("line", { x1: x(i), x2: x(i), y1: y(0), y2: y(board.rungs.length + 1), class: "cl-rail" }));
-      });
-      board.rungs.forEach((row, i) => row.forEach((lane) => {
-        svg.append(ladderSvg("line", { x1: x(lane), x2: x(lane + 1), y1: y(i + 1), y2: y(i + 1), class: "cl-rail" }));
-      }));
-      for (const run of ladder.runs) {
-        const points = LADDER.trace(board, run.index).map((p) => ({ x: x(p.x), y: y(p.y) }));
-        const path = ladderSvg("path", { d: points.map((p, i) => `${i ? "L" : "M"}${p.x},${p.y}`).join(" "), class: "cl-path", pathLength: 1, "data-ladder-person": run.index });
-        path.style.setProperty("--cl-color", LADDER_COLORS[run.index % LADDER_COLORS.length]);
-        path.style.strokeDasharray = "1";
-        path.style.strokeDashoffset = "1";
-        const marker = ladderSvg("circle", { r: 5, class: "cl-marker", "data-ladder-marker": run.index });
-        marker.style.setProperty("--cl-color", LADDER_COLORS[run.index % LADDER_COLORS.length]);
-        svg.append(path, marker);
+      for (const name of host.querySelectorAll(".cl-name")) {
+        const index = Number(name.dataset.ladderPerson), text = LADDER.nameAt(board, index);
+        setText(name.querySelector(".cl-name-text"), text); name.dataset.help = text;
+        setLadderPersonColor(name, board, index);
       }
-      board.rows.forEach((_, i) => {
-        const label = ladderLabel(svg, "?", x(i), 448, "cl-result");
-        label.dataset.ladderExit = String(i);
-      });
-      host.replaceChildren(svg);
+      for (const result of host.querySelectorAll(".cl-result")) {
+        setText(result.querySelector(".cl-result-text"), "?");
+        result.classList.remove("is-revealed");
+        delete result.dataset.revealed; delete result.dataset.help; delete result.dataset.ladderPerson;
+        result.style.removeProperty("--cl-person-color");
+        setLadderResultBackground(result, null, null);
+      }
+      for (const svg of host.querySelectorAll(".cl-svg")) svg.removeAttribute("data-geometry");
     }
+    const geometries = ladderGeometry.get(host);
+    for (const [panelIndex, panel] of panels.entries()) {
+      const node = host.querySelector(`[data-ladder-panel="${panelIndex}"]`), plot = node.querySelector(".cl-plot");
+      const width = plot.clientWidth;
+      const panelFont = `${Math.max(10, Math.min(VIEW === "obs" ? Math.max(11, Math.min(28, window.innerWidth * .011)) : 12, width / panel.count * .32)).toFixed(2)}px`;
+      if (node.style.getPropertyValue("--cl-panel-font") !== panelFont) node.style.setProperty("--cl-panel-font", panelFont);
+      const font = parseFloat(getComputedStyle(node.querySelector(".cl-result")).fontSize) || 13;
+      const chars = Math.max(1, Math.floor((width / panel.count - 18) / font));
+      const lines = Math.max(1, ...Array.from({ length: panel.count }, (_, i) => Math.ceil(Array.from(LADDER.resultAt(board, panel.start + i)).length / chars)));
+      const resultHeight = `${Math.ceil((panels.length > 1 ? Math.min(3, lines) : lines) * font * 1.25 + 16)}px`;
+      if (node.style.getPropertyValue("--cl-result-height") !== resultHeight) node.style.setProperty("--cl-result-height", resultHeight);
+      const height = plot.clientHeight;
+      if (!width || !height) continue;
+      const svg = plot.querySelector("svg"), geometryKey = `${width}:${height}`;
+      if (svg.dataset.geometry !== geometryKey) {
+        svg.dataset.geometry = geometryKey; svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+        const x = (lane) => (lane - panel.start + .5) * width / panel.count;
+        const y = (row) => panel.reverse ? height - 8 - row * Math.max(1, height - 16) / (board.rungs.length + 1) : 8 + row * Math.max(1, height - 16) / (board.rungs.length + 1);
+        const line = (x1, y1, x2, y2, cls = "") => ladderSvg("line", { x1: x(x1), x2: x(x2), y1: y(y1), y2: y(y2), class: `cl-rail ${cls}` });
+        const straight = Array.from({ length: panel.count }, (_, local) => line(panel.start + local, 0, panel.start + local, board.rungs.length + 1, "cl-straight-rail"));
+        const network = ladderSvg("g", { class: "cl-rungs" });
+        for (let lane = panel.start; lane < panel.start + panel.count; lane += 1) network.append(line(lane, 0, lane, board.rungs.length + 1));
+        for (const [row, edges] of board.rungs.entries()) for (const edge of edges) {
+          if (edge < panel.start || edge + 1 >= panel.start + panel.count) continue;
+          const [from, to] = LADDER.rungEndpoints(board, row, edge);
+          network.append(line(from.x, from.y, to.x, to.y, board.slants?.[row]?.includes(edge) ? "cl-slant" : ""));
+        }
+        const paths = new Map();
+        for (const run of ladder.runs) {
+          if (run.index < panel.start || run.index >= panel.start + panel.count) continue;
+          const path = ladderSvg("path", { class: "cl-path", "data-ladder-person": run.index });
+          path.style.setProperty("--cl-color", ladderColor(board, run.index)); path.style.strokeDashoffset = "0";
+          const marker = ladderSvg("circle", { r: 5, class: "cl-marker", "data-ladder-marker": run.index }); marker.style.setProperty("--cl-color", ladderColor(board, run.index));
+          paths.set(run.index, { path, marker });
+        }
+        svg.replaceChildren(...straight, network, ...[...paths.values()].flatMap((item) => [item.path, item.marker]));
+        geometries.set(panel.start, { x, y, paths });
+      }
+      const started = ladder.runs.length > 0;
+      plot.querySelector(".cl-cover").hidden = started;
+      plot.querySelector(".cl-rungs").style.visibility = started ? "visible" : "hidden";
+      for (const rail of plot.querySelectorAll(".cl-straight-rail")) rail.style.visibility = started ? "hidden" : "visible";
+    }
+    host.classList.toggle("is-concealed", !ladder.runs.length);
     updateLadderStage(host, ladder);
     if (LADDER.isRevealing(ladder)) queueLadderFrame();
   }
 
   function updateLadderStage(host, ladder, now = Date.now()) {
-    const board = ladder?.board;
-    if (!board) return;
+    const board = ladder?.board, geometries = ladderGeometry.get(host);
+    if (!board || !geometries) return;
     for (const run of ladder.runs) {
-      const path = host.querySelector(`[data-ladder-person="${run.index}"]`);
-      if (!path) continue;
-      const progress = Math.max(0, Math.min(1, (now - run.at) / LADDER.REVEAL_MS));
-      path.style.strokeDashoffset = String(1 - progress);
-      path.style.opacity = now >= run.at ? "1" : "0";
-      const point = path.getPointAtLength(path.getTotalLength() * progress);
-      const marker = host.querySelector(`[data-ladder-marker="${run.index}"]`);
-      marker.setAttribute("cx", point.x);
-      marker.setAttribute("cy", point.y);
-      marker.style.opacity = now >= run.at ? "1" : "0";
+      const geometry = [...geometries.values()].find((value) => value.paths.has(run.index));
+      if (!geometry) continue;
+      const item = geometry.paths.get(run.index), progress = Math.max(0, Math.min(1, (now - run.at) / LADDER.REVEAL_MS));
+      const points = LADDER.pathProgress(board, run.index, progress);
+      item.path.setAttribute("d", points.map((point, i) => `${i ? "L" : "M"}${geometry.x(point.x)},${geometry.y(point.y)}`).join(" "));
+      item.path.dataset.progress = String(progress); item.path.style.opacity = now >= run.at ? "1" : "0";
+      const point = points.at(-1);
+      item.marker.setAttribute("cx", geometry.x(point.x)); item.marker.setAttribute("cy", geometry.y(point.y)); item.marker.style.opacity = now >= run.at ? "1" : "0";
       if (progress >= 1) {
-        const exit = board.exits[run.index];
-        const label = host.querySelector(`[data-ladder-exit="${exit}"]`);
+        const exit = board.exits[run.index], label = host.querySelector(`[data-ladder-exit="${exit}"]`);
         if (label && !label.dataset.revealed) {
-          const svg = label.parentElement;
-          const width = Math.max(480, board.rows.length * 86);
-          const next = ladderLabel(svg, board.rows[exit].result, 43 + exit * (width - 86) / (board.rows.length - 1), 438, "cl-result is-revealed");
-          next.dataset.ladderExit = String(exit);
-          next.dataset.revealed = "1";
-          label.replaceWith(next);
+          const text = LADDER.resultAt(board, exit);
+          setText(label.querySelector(".cl-result-text"), text); label.dataset.help = text;
+          setLadderPersonColor(label, board, run.index);
+          setLadderResultBackground(label, board, exit);
+          label.classList.add("is-revealed"); label.dataset.revealed = "1";
         }
       }
     }
   }
 
-  // 프레임 수를 더하지 않고 정본의 시작 시각으로 현재 위치를 구한다. 숨겼다 돌아온 창도 같은 곳을 그린다.
+  // 각 창이 받은 시작 시각으로 위치를 계산해 숨겼다 돌아와도 같은 구간을 그린다.
   function queueLadderFrame() {
     if (ladderFrame) return;
     ladderFrame = requestAnimationFrame(() => {
@@ -9910,7 +10105,7 @@
   }
 
   function ladderResultKey(ladder) {
-    return JSON.stringify([ladder?.board?.id, LADDER.revealed(ladder), ladder?.board?.rows]);
+    return JSON.stringify([ladder?.board?.id, LADDER.revealed(ladder), ladder?.board?.rows, ladder?.board?.order, ladder?.board?.resultOrder, ladderIsLight()]);
   }
 
   function renderLadderResults(host, ladder) {
@@ -9918,17 +10113,13 @@
     const key = ladderResultKey(ladder);
     if (host.dataset.key === key) return;
     host.dataset.key = key;
-    host.replaceChildren(...done.map((index) => {
-      const board = ladder.board;
-      const li = el("li", "cl-pair");
-      li.append(el("b", "", board.rows[index].name), el("span", "", "→"), el("strong", "", board.rows[board.exits[index]].result));
-      return li;
-    }));
+    appendLadderPairs(host, ladder?.board, done);
   }
 
   function renderLadder() {
+    $("clGame").setAttribute("aria-busy", String(Boolean(ladderBusy)));
     const ladder = state.ladder;
-    const locked = ladderBusy || LADDER.isRevealing(ladder);
+    const locked = ladderLocked();
     const usable = state.connected && state.allowed;
     const board = ladder?.board;
     const edit = state.ladderEdit;
@@ -9944,7 +10135,8 @@
           input.type = "text"; input.maxLength = LADDER.TEXT_MAX;
           input.autocomplete = "off"; input.value = row[field];
           input.dataset.ladderField = field; input.dataset.ladderRow = String(index);
-          input.setAttribute("aria-label", `${index + 1}번 ${field === "name" ? "참가자 이름" : "결과"}`);
+          if (field === "name") input.style.color = ladderColor(null, index);
+          input.setAttribute("aria-label", `${index + 1}번 ${field === "name" ? "참가자" : "결과"}`);
           li.append(input);
         }
         const remove = el("button", "cp-button is-danger");
@@ -9955,9 +10147,18 @@
         return li;
       }));
     }
-    for (const input of rows.querySelectorAll("input")) input.disabled = locked;
+    for (const input of rows.querySelectorAll("input")) {
+      input.disabled = locked;
+      if (input.dataset.ladderField === "name") input.style.color = ladderColor(null, Number(input.dataset.ladderRow));
+    }
     for (const button of rows.querySelectorAll("button")) button.disabled = locked || edit.rows.length <= 2;
     $("clAdd").disabled = locked || edit.rows.length >= LADDER.MAX_PLAYERS;
+    $("clAddMany").disabled = locked || edit.rows.length >= LADDER.MAX_PLAYERS;
+    $("clAddCount").disabled = locked;
+    setText($("clAddMany"), `${Math.max(1, Math.min(LADDER.MAX_PLAYERS, Math.round(Number($("clAddCount").value)) || 1))}행 추가`);
+    syncSpinButtons($("clAddCount"));
+    for (const button of document.querySelectorAll('[data-spin-for="clAddCount"]')) button.disabled ||= locked;
+    $("clShuffle").disabled = !usable || locked || !board || Boolean(ladder.runs.length);
     $("clTitle").disabled = locked;
     if (document.activeElement !== $("clTitle")) $("clTitle").value = edit.title;
     setText($("clCount"), `${edit.rows.length}/${LADDER.MAX_PLAYERS}명`);
@@ -9966,14 +10167,73 @@
     const left = (board?.rows.length || 0) - (ladder?.runs.length || 0);
     $("clNext").disabled = !usable || locked || !left;
     $("clAll").disabled = !usable || locked || !left;
-    setText($("clNext"), ladder?.runs.length ? "다음 한 명 내려가기" : "한 명씩 내려가기");
+    setText($("clNext"), ladder?.runs.length ? "다음 한 명" : "시작하기");
+    $("clReset").disabled = locked;
     setText($("clGameTitle"), board?.title || "사다리 타기");
     const changed = board && JSON.stringify(LADDER.normalizeConfig(board)) !== JSON.stringify(LADDER.normalizeConfig(edit));
     setText($("clHint"), locked ? "사다리를 내려가는 중입니다." : changed ? "입력이 바뀌었습니다. 새 사다리를 만들면 반영됩니다." : board ? `${LADDER.revealed(ladder).length}/${board.rows.length}명 공개` : LADDER.configError(edit) || "사다리를 만들 준비가 됐습니다.");
     renderLadderStage($("clStage"), ladder);
     renderLadderResults($("clResults"), ladder);
-    $("clResultsSection").hidden = !LADDER.revealed(ladder).length;
+    $("clResultsEmpty").hidden = LADDER.revealed(ladder).length > 0;
+    renderLadderPresets(locked);
     renderLadderLists(locked);
+    showLadderNotice(ladder);
+    for (const node of document.querySelectorAll(".cl-celebration [data-ladder-person]")) setLadderPersonColor(node, board, Number(node.dataset.ladderPerson));
+  }
+
+  function applyLadderPreset(type = state.ladderEdit.preset?.type, count = state.ladderEdit.preset?.count) {
+    const preset = LADDER.normalizePreset({ type, count }, state.ladderEdit.rows.length);
+    if (!preset) { delete state.ladderEdit.preset; return; }
+    state.ladderEdit.preset = preset;
+    const results = LADDER.presetResults(preset, state.ladderEdit.rows.length);
+    state.ladderEdit.rows.forEach((row, i) => { row.result = results[i]; });
+  }
+
+  function renderLadderPresets(locked) {
+    const preset = state.ladderEdit.preset;
+    for (const button of document.querySelectorAll("[data-ladder-preset]")) {
+      button.disabled = locked;
+      button.setAttribute("aria-pressed", String(button.dataset.ladderPreset === preset?.type));
+    }
+    const options = $("clPresetOptions");
+    options.hidden = !preset || preset.type === "order";
+    if (options.hidden) return;
+    setText($("clPresetCountLabel"), preset.type === "teams" ? "팀 수" : preset.type === "winner" ? "당첨 인원" : "벌칙 인원");
+    const select = $("clPresetCount");
+    const key = `${preset.type}:${state.ladderEdit.rows.length}`;
+    if (select.dataset.key !== key) {
+      select.dataset.key = key;
+      const start = preset.type === "teams" ? 2 : 1;
+      select.querySelector(".cp-select-list").replaceChildren(...Array.from({ length: state.ladderEdit.rows.length - start + 1 }, (_, i) => {
+        const option = el("li", "cp-select-item");
+        option.dataset.value = String(i + start); option.setAttribute("role", "option");
+        option.append(el("span", "", `${i + start}${preset.type === "teams" ? "팀" : "명"}`));
+        return option;
+      }));
+    }
+    select.dataset.value = String(preset.count);
+    select.querySelector("button").disabled = locked;
+    if (locked) openSelect(select, false);
+    syncSelect(select);
+  }
+
+  async function resetLadder() {
+    if (ladderBusy || LADDER.isRevealing(state.ladder) || !confirmFirst($("clReset"))) return;
+    ladderBusy = "ladderReset"; render();
+    try {
+      if (state.connected && state.allowed) {
+        const response = await send({ type: "chatPoll:cmd", cmd: "ladderReset" });
+        if (!response || response.ok === false) { ladderStatus(response?.error || "치지직 탭에 연결하지 못했습니다."); return; }
+        accept(response);
+      } else state.ladder = null;
+      clearLadderNotice();
+      state.ladderEdit = readLadderEdit(null);
+      $("clListName").value = "";
+      $("clAddCount").value = "5";
+      setText($("clListStatus"), "");
+      ladderStatus("");
+      saveLadderEdit();
+    } finally { ladderBusy = ""; render(); }
   }
 
   function renderLadderLists(locked) {
@@ -10004,21 +10264,95 @@
     $("clListName").disabled = locked;
   }
 
+  function wireLadderWidth(grip, layout) {
+    let drag = false;
+    const apply = (value) => {
+      ladderResultsWidth = readLadderWidth(value);
+      layout.style.setProperty("--cl-side-width", `${ladderResultsWidth}%`);
+      grip.setAttribute("aria-valuenow", String(ladderResultsWidth));
+    };
+    const save = () => void chrome.storage.local.set({ [LADDER_WIDTH_KEY]: ladderResultsWidth }).catch(() => {});
+    grip.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      drag = true; grip.setPointerCapture(event.pointerId); event.preventDefault();
+    });
+    grip.addEventListener("pointermove", (event) => {
+      if (!drag) return;
+      const rect = layout.getBoundingClientRect();
+      if (rect.width) apply((rect.right - event.clientX) / rect.width * 100);
+    });
+    const finish = () => { if (drag) { drag = false; save(); } };
+    grip.addEventListener("pointerup", finish); grip.addEventListener("lostpointercapture", finish);
+    grip.addEventListener("keydown", (event) => {
+      if (!["ArrowLeft", "ArrowRight", "Home"].includes(event.key)) return;
+      event.preventDefault();
+      apply(event.key === "Home" ? 24 : ladderResultsWidth + (event.key === "ArrowLeft" ? 1 : -1) * (event.shiftKey ? 5 : 1)); save();
+    });
+    grip.addEventListener("dblclick", () => { apply(24); save(); });
+  }
+
+  async function refreshLadderParts() {
+    if (VIEW !== "obs" || OBS_KIND !== "ladder" || OBS_LADDER_PART) return;
+    const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
+    const detached = tabs.some((tab) => {
+      try {
+        const url = new URL(tab.url || "");
+        return Number(url.searchParams.get("tab")) === TAB_ID && url.searchParams.get("view") === "obs" && url.searchParams.get("kind") === "ladder" && url.searchParams.get("part") === "results";
+      } catch { return false; }
+    });
+    if (detached !== ladderResultsDetached) { ladderResultsDetached = detached; render(); }
+  }
+
+  function scheduleLadderParts() {
+    clearTimeout(ladderPartsTimer); ladderPartsTimer = setTimeout(() => void refreshLadderParts(), 100);
+  }
+
+  if (VIEW === "obs" && OBS_KIND === "ladder" && !OBS_LADDER_PART) {
+    void refreshLadderParts();
+    chrome.tabs?.onCreated?.addListener(scheduleLadderParts);
+    chrome.tabs?.onRemoved?.addListener(scheduleLadderParts);
+    chrome.tabs?.onUpdated?.addListener((_id, info) => { if (info.url || info.status === "complete") scheduleLadderParts(); });
+  }
+
   function renderObsLadder(card) {
     document.body.dataset.obsKind = "ladder";
+    document.body.dataset.ladderPart = OBS_LADDER_PART;
+    document.body.style.setProperty("--cl-content-scale", state.obsScale / 100);
     if (card.dataset.key !== "ladder") {
       card.dataset.key = "ladder";
-      const title = el("h1", "cp-obs-title cl-obs-title");
-      const stage = el("div", "cl-stage cl-obs-stage");
-      const results = el("ol", "cl-results cl-obs-results");
-      card.replaceChildren(title, stage, results);
+      const title = el("h1", "cp-obs-title cl-obs-title"), layout = el("div", "cl-play-area cl-obs-layout");
+      const stage = el("div", "cl-stage cl-obs-stage"), side = el("section", "cl-result-side");
+      const head = el("div", "cl-result-head"), popout = el("button", "cw-popout cl-results-popout");
+      popout.type = "button"; popout.innerHTML = POPOUT_ICON;
+      popout.setAttribute("aria-label", "공개된 결과만 별도 OBS 창으로 열기");
+      popout.dataset.help = "공개된 결과만 따로 엽니다. 그 창을 닫으면 이 자리에 다시 보입니다.";
+      popout.addEventListener("click", () => void openObs("ladder", "", "results"));
+      popout.hidden = Boolean(OBS_LADDER_PART);
+      head.append(el("h3", "", "공개된 결과"), popout);
+      side.append(head, el("p", "cl-results-empty", "결과를 공개하면 여기에 쌓입니다."), el("ol", "cl-results cl-obs-results"));
+      const grip = el("div", "cl-side-grip");
+      grip.tabIndex = 0; grip.setAttribute("role", "separator"); grip.setAttribute("aria-orientation", "vertical");
+      grip.setAttribute("aria-label", "공개된 결과 너비 조절"); grip.setAttribute("aria-valuemin", "15"); grip.setAttribute("aria-valuemax", "45");
+      grip.dataset.help = "끌거나 좌우 방향키로 결과 너비를 바꿉니다. 두 번 누르면 원래 너비로 돌아갑니다.";
+      grip.append(el("span", "", "⋮"));
+      wireLadderWidth(grip, layout);
+      layout.append(stage, grip, side); card.replaceChildren(title, layout);
     }
+    const layout = card.querySelector(".cl-obs-layout"), stage = layout.querySelector(".cl-obs-stage"), side = layout.querySelector(".cl-result-side"), grip = layout.querySelector(".cl-side-grip");
+    layout.style.setProperty("--cl-side-width", `${ladderResultsWidth}%`);
+    grip.setAttribute("aria-valuenow", String(ladderResultsWidth));
+    const resultsOnly = Boolean(OBS_LADDER_PART), detached = !resultsOnly && ladderResultsDetached;
+    layout.classList.toggle("is-solo", resultsOnly || detached);
+    stage.hidden = resultsOnly; side.hidden = detached; grip.hidden = resultsOnly || detached;
     setText(card.querySelector(".cl-obs-title"), state.ladder?.board?.title || "사다리 타기");
-    renderLadderStage(card.querySelector(".cl-obs-stage"), state.ladder);
-    renderLadderResults(card.querySelector(".cl-obs-results"), state.ladder);
-    if (state.ladder?.board && !state.obsSized && state.obsOptsLoaded) {
+    if (!resultsOnly) renderLadderStage(stage, state.ladder);
+    renderLadderResults(layout.querySelector(".cl-obs-results"), state.ladder);
+    layout.querySelector(".cl-results-empty").hidden = LADDER.revealed(state.ladder).length > 0;
+    showLadderNotice(state.ladder);
+    for (const node of document.querySelectorAll(".cl-celebration [data-ladder-person]")) setLadderPersonColor(node, state.ladder?.board, Number(node.dataset.ladderPerson));
+    if (!state.obsSized && state.obsOptsLoaded) {
       state.obsSized = true;
-      requestAnimationFrame(sizeObsWindowOnce);
+      if (state.obsSize === "custom" && !resultsOnly) requestAnimationFrame(sizeObsWindowOnce);
     }
   }
 
@@ -10027,7 +10361,8 @@
     const ladder = state.ladder;
     const left = (ladder?.board?.rows.length || 0) - (ladder?.runs.length || 0);
     const disabled = !state.allowed || !left || LADDER.isRevealing(ladder);
-    group("is-act", "사다리", [button("ladderNext", "다음 한 명", { tone: "accent", disabled }), button("ladderAll", "모두 내려가기", { disabled })]);
+    group("is-act", "사다리", [button("ladderShuffle", "섞기", { disabled: !state.allowed || !ladder?.board || Boolean(ladder?.runs.length) }), button("ladderNext", ladder?.runs.length ? "다음 한 명" : "시작하기", { tone: "accent", disabled }), button("ladderAll", "모두 내려가기", { disabled })]);
+    group("is-view", "내용 크기", [button("ladderScaleDown", "−", { disabled: state.obsScale <= OBS_SCALE_MIN }), button("ladderScaleReset", `${state.obsScale}%`), button("ladderScaleUp", "+", { disabled: state.obsScale >= OBS_SCALE_MAX })]);
   }
 
   document.addEventListener("visibilitychange", () => {
@@ -10039,36 +10374,82 @@
       state.ladderEdit = readLadderEdit(data[LADDER_KEY]);
       state.ladderLists = LADDER.normalizeLists(data[LADDER_LISTS_KEY]);
     }).catch(() => {}).finally(() => { ladderLoaded = true; render(); });
+    $("clRows").addEventListener("keydown", (event) => {
+      const field = event.target.dataset.ladderField;
+      if (!field || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
+      const row = Number(event.target.dataset.ladderRow);
+      let target = null;
+      if (event.key === "Enter" && field === "name") {
+        event.preventDefault();
+        target = $("clRows").querySelector(`[data-ladder-row="${row + 1}"][data-ladder-field="name"]`);
+      } else if (event.key === "Tab") {
+        const fields = [...$("clRows").querySelectorAll("input:not(:disabled)")];
+        target = fields[fields.indexOf(event.target) + (event.shiftKey ? -1 : 1)];
+        if (target) event.preventDefault();
+      }
+      if (target) { target.focus(); target.scrollIntoView({ block: "nearest" }); }
+    });
+    const addCount = $("clAddCount");
+    const syncAddCount = (commit = false) => {
+      const count = Math.max(1, Math.min(LADDER.MAX_PLAYERS, Math.round(Number(addCount.value)) || 1));
+      if (commit) addCount.value = String(count);
+      setText($("clAddMany"), `${count}행 추가`); syncSpinButtons(addCount);
+    };
+    addCount.addEventListener("input", () => syncAddCount());
+    addCount.addEventListener("change", () => syncAddCount(true));
+    addCount.addEventListener("keydown", (event) => {
+      if (!["ArrowUp", "ArrowDown"].includes(event.key)) return;
+      event.preventDefault(); stepSpin(addCount, event.key === "ArrowUp" ? 1 : -1, event.shiftKey);
+    });
     $("clRows").addEventListener("input", (event) => {
-      if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
+      if (ladderLocked()) return;
       const field = event.target.dataset.ladderField;
       const row = state.ladderEdit.rows[Number(event.target.dataset.ladderRow)];
       if (!row || !["name", "result"].includes(field)) return;
       row[field] = event.target.value.slice(0, LADDER.TEXT_MAX);
+      if (field === "result") delete state.ladderEdit.preset;
       state.ladderEdit.list = "";
       // 입력 중인 줄을 다시 만들지 않아 초점과 선택 범위를 유지한다.
       $("clRows").dataset.key = JSON.stringify(state.ladderEdit.rows);
       saveLadderEdit(); renderLadder();
     });
     $("clTitle").addEventListener("input", (event) => {
-      if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
+      if (ladderLocked()) return;
       state.ladderEdit.title = event.target.value.slice(0, LADDER.TEXT_MAX);
       state.ladderEdit.list = "";
       saveLadderEdit(); renderLadder();
     });
     $("clInputs").addEventListener("click", (event) => {
-      if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
+      if (ladderLocked()) return;
       const remove = event.target.closest("[data-ladder-remove]");
       if (remove && state.ladderEdit.rows.length > 2) state.ladderEdit.rows.splice(Number(remove.dataset.ladderRemove), 1);
-      else if (event.target.closest("#clAdd") && state.ladderEdit.rows.length < LADDER.MAX_PLAYERS) state.ladderEdit.rows.push({ name: "", result: "" });
+      else if (event.target.closest("#clAdd, #clAddMany") && state.ladderEdit.rows.length < LADDER.MAX_PLAYERS) {
+        const count = event.target.closest("#clAddMany") ? Math.max(1, Math.min(48, Math.round(Number($("clAddCount").value)) || 1)) : 1;
+        const add = Math.min(count, LADDER.MAX_PLAYERS - state.ladderEdit.rows.length);
+        for (let i = 0; i < add; i += 1) state.ladderEdit.rows.push({ name: "", result: "" });
+      }
       else return;
+      applyLadderPreset();
       state.ladderEdit.list = "";
       saveLadderEdit(); renderLadder();
     });
-    for (const [id, cmd] of [["clBuild", "ladderBuild"], ["clNext", "ladderNext"], ["clAll", "ladderAll"]]) {
+    for (const [id, cmd] of [["clBuild", "ladderBuild"], ["clNext", "ladderNext"], ["clAll", "ladderAll"], ["clShuffle", "ladderShuffle"]]) {
       $(id).addEventListener("click", () => void ladderCommand(cmd));
     }
     $("clOpenObs").addEventListener("click", () => void openObs("ladder"));
+    $("clReset").addEventListener("click", () => void resetLadder());
+    for (const button of document.querySelectorAll("[data-ladder-preset]")) button.addEventListener("click", () => {
+      if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
+      applyLadderPreset(button.dataset.ladderPreset, button.dataset.ladderPreset === "teams" ? 2 : 1);
+      state.ladderEdit.list = "";
+      saveLadderEdit(); renderLadder();
+    });
+    $("clPresetCount").addEventListener("cp-select-change", () => {
+      if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
+      applyLadderPreset(state.ladderEdit.preset?.type, Number($("clPresetCount").dataset.value));
+      state.ladderEdit.list = "";
+      saveLadderEdit(); renderLadder();
+    });
     $("clListSelect").addEventListener("cp-select-change", () => {
       if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
       const value = $("clListSelect").dataset.value;
@@ -12056,7 +12437,8 @@
   void (async () => {
     try {
       const optKeys = OBS_KINDS.flatMap((kind) => Object.values(OBS_OPT_KEYS[kind]));
-      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, HIDE_CARD_KEY, CARD_SHOW_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys]);
+      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, HIDE_CARD_KEY, CARD_SHOW_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys, LADDER_WIDTH_KEY]);
+      ladderResultsWidth = readLadderWidth(data?.[LADDER_WIDTH_KEY] ?? 24);
       // 종류별 OBS 설정: 추첨 쪽 값이 아직 없으면 투표 쪽(예전에 함께 쓰던 값)을 물려받는다.
       for (const kind of OBS_KINDS) {
         const opts = obsOptsOf(kind);
@@ -12110,7 +12492,7 @@
     document.title = VIEW === "obs"
       ? OBS_KIND === "wheel"
         ? `치즈 플래터 - 돌림판 룰렛 OBS${OBS_WHEEL_PART ? ` (${{ wheel: "돌림판", items: "항목", results: "결과" }[OBS_WHEEL_PART]})` : ""}`
-        : OBS_KIND === "ladder" ? "치즈 플래터 - 사다리 타기 OBS"
+        : OBS_KIND === "ladder" ? `치즈 플래터 - 사다리 타기 OBS${OBS_LADDER_PART ? " (공개된 결과)" : ""}`
         : `치즈 플래터 - 채팅 ${OBS_KIND === "poll" ? "투표" : OBS_KIND === "raffle" ? "추첨" : OBS_KIND === "talk" ? "대화" : "투표·추첨"} OBS${OBS_LIST_FIXED ? ` (${RAFFLE_LIST_TEXT[OBS_LIST_FIXED]})` : ""}`
       : `치즈 플래터 - ${state.tab === "talk" ? "채팅 대화" : "채팅 투표·추첨"} 리모컨`;
     render();
