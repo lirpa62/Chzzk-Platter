@@ -11217,7 +11217,9 @@
       else if (logFolded) plan = [["cwWheel", "cwHistorySection"], ["cwDonationLogSection", "cwItemsSection"], ["cwDonationSection"]];
       else plan = [["cwWheel", "cwHistorySection"], ["cwDonationLogSection"], ["cwDonationSection", "cwItemsSection"]];
       columns.classList.toggle("is-wheel-two", plan[2].length === 0);
-    } else columns.classList.remove("is-wheel-two");
+      // 항목 표가 가운데 열이고 오른쪽 열에 후원 연동만 있으면: 가운데를 넓히고 오른쪽은 깨지지 않는 만큼만 좁힌다.
+      columns.classList.toggle("is-items-mid", plan[1].includes("cwItemsSection") && plan[2].length > 0);
+    } else columns.classList.remove("is-wheel-two", "is-items-mid");
     mid.hidden = !plan;
     if (plan) {
       // 각 열 맨 앞에 차례대로(오른쪽 열은 다른 칸이 뒤에 있어도 그 앞에)

@@ -10322,6 +10322,11 @@ body[data-obs-bg="light"] .ct-jump-btn:hover {
   .cp-columns.is-wheel3.is-wheel-two {
     grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   }
+  /* 모집 중·마감에 들어온 후원을 접으면 항목 표가 가운데 열: 가운데를 넓히고 오른쪽(후원 연동)은 줄이 바뀌지 않는 폭까지만 좁힌다
+     (실측: 후원 연동 칸은 410px 아래에서 설정 칸이 한 줄에 하나로 쌓이고, 300px 아래부터 글자·칩이 줄을 바꾼다 → 310px). */
+  .cp-columns.is-wheel3.is-items-mid {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(310px, 0.7fr);
+  }
   /* 두 열이면 오른쪽 열은 비어 있다(룰렛 탭에서 보이는 칸을 모두 가운데 열로 옮겼다) */
   .cp-columns.is-wheel3.is-wheel-two > .cp-col:last-child {
     display: none;
