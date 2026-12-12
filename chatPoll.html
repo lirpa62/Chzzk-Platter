@@ -1499,6 +1499,19 @@
       </div>
     </div>
 
+    <!-- 룰렛 후원 모집 중에 돌리기를 누르면: 모집을 마감하고 돌릴지, 모집은 그대로 두고 돌릴지 묻는다 -->
+    <div class="cp-modal" id="cwSpinAskModal" role="dialog" aria-modal="true" aria-labelledby="cwSpinAskTitle" aria-describedby="cwSpinAskText" hidden>
+      <div class="cp-modal-panel cr-sub-modal">
+        <strong id="cwSpinAskTitle">후원 모집 중이에요</strong>
+        <p id="cwSpinAskText">모집을 마감하고 돌릴까요? 마감 없이 돌리면 도는 동안과 그 뒤에도 후원이 넓이에 더해집니다.</p>
+        <div class="cp-actions">
+          <button type="button" class="cp-button" data-spin-ask="cancel">취소</button>
+          <button type="button" class="cp-button" data-spin-ask="keep">마감 없이 돌리기</button>
+          <button type="button" class="cp-button is-primary" data-spin-ask="close">모집 마감하고 돌리기</button>
+        </div>
+      </div>
+    </div>
+
     <!-- 추첨 '구독자만'을 켜기 전 확인 창: 경품 추첨을 구독 조건으로 하면 유료 결제(구독) 유도로 보일 수 있음을 알린다 -->
     <div class="cp-modal" id="crSubModal" role="dialog" aria-modal="true" aria-labelledby="crSubModalTitle" aria-describedby="crSubModalText" hidden>
       <div class="cp-modal-panel cr-sub-modal">

@@ -2398,7 +2398,19 @@ const cleanup = () => {
       await ext.ev(`(() => { const i = document.getElementById('cwRerollAmount'); i.value = '999'; i.dispatchEvent(new Event('input', { bubbles: true })); return i.classList.contains('is-invalid'); })()`);
       ok(await ext.ev(`document.getElementById('cwRerollAmount').classList.contains('is-invalid')`) && (await ext.ev(getWheel(`r.wheel.donation.settings.reroll.amount === 1000`))), "리롤 금액은 1,000치즈 이상만(999 는 붉은 테두리, 저장하지 않음)");
       await ext.ev(`document.getElementById('cwRerollAmount').blur(); 1`);
+      // 후원 모집 중에 돌리기: 리모컨은 확인 창(모집 마감하고 돌리기 / 마감 없이 돌리기 / 취소), OBS 조작 줄은 위로 펼치는 단추.
+      const spinBefore = await ext.ev(getWheel(`r.wheel.spin?.at || 0`));
+      ok(await dobs.until(`!!document.querySelector('[data-obs-menu="wheelSpinAsk"]')`), "OBS 조작 줄: 후원 모집 중이면 돌리기 단추가 고르기를 펼친다");
+      await dobs.ev(`document.querySelector('[data-obs-menu="wheelSpinAsk"]').click(); 1`);
+      ok(await dobs.until(`[...document.querySelectorAll('.cp-obs-ctl-ask .cp-obs-ctl-list [data-obs-ctl]')].map((b) => b.textContent).join() === '모집 마감하고 돌리기,마감 없이 돌리기'`), "펼치면 '모집 마감하고 돌리기 · 마감 없이 돌리기'");
+      await dobs.ev(`document.querySelector('[data-obs-menu="wheelSpinAsk"]').click(); 1`);
       await ext.ev(`document.getElementById('cwSpin').click(); 1`);
+      ok(await ext.until(`!document.getElementById('cwSpinAskModal').hidden`), "리모컨: 후원 모집 중에 돌리기를 누르면 확인 창");
+      await ext.ev(`document.querySelector('[data-spin-ask="cancel"]').click(); 1`);
+      ok(await ext.until(`document.getElementById('cwSpinAskModal').hidden`) && (await ext.ev(getWheel(`(r.wheel.spin?.at || 0) === ${spinBefore}`))), "취소하면 돌리지 않는다");
+      await ext.ev(`document.getElementById('cwSpin').click(); 1`);
+      await ext.until(`!document.getElementById('cwSpinAskModal').hidden`);
+      await ext.ev(`document.querySelector('[data-spin-ask="keep"]').click(); 1`);
       ok(await ext.until(getWheel(`!!r.wheel.spin && Date.now() - r.wheel.spin.at < 3000`)), "결과를 내고(돌리기) 리롤 받는 시간을 연다");
       await donate({ id: "fake-don-2", amount: 2000, msg: "", anon: false });
       await donate({ id: "fake-don-2b", amount: 2000, msg: "!피자", anon: true });
@@ -2419,6 +2431,8 @@ const cleanup = () => {
       await ext.ev(`chrome.storage.local.set({ cheeseChatWheelDonation: { unit: 1000, match: 'exact', recruitSec: 180, reroll: { on: true, amount: 1000, needCommand: false, mode: 'auto', windowSec: 30 } } }).then(() => 1)`);
       await ext.until(getWheel(`r.wheel.donation.settings.reroll.mode === 'auto'`));
       await ext.ev(`document.getElementById('cwSpin').click(); 1`);
+      await ext.until(`!document.getElementById('cwSpinAskModal').hidden`);
+      await ext.ev(`document.querySelector('[data-spin-ask="keep"]').click(); 1`);
       ok(await ext.until(`/리롤 받는 중/.test(document.getElementById('cwRerollWait').textContent) && !document.getElementById('cwRerollConfirm').hidden`), "돌리면 '리롤 받는 중' 남은 시간 + 확정 단추");
       await donate({ id: "fake-don-3", amount: 1000, msg: "", anon: true });
       ok(await ext.until(`/초 뒤 리롤/.test(document.getElementById('cwRerollWait').textContent) && !document.getElementById('cwRerollPause').hidden && !document.getElementById('cwRerollConfirm').hidden && document.getElementById('cwRerollNext').hidden`, 12000), "자동 리롤: 숫자 타이머 + 일시정지·확정");

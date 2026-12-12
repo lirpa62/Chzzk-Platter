@@ -3904,6 +3904,32 @@
       wrap.append(input, el("output", "", `${item.value}${item.unit || ""}`));
       return wrap;
     }
+    if (item.type === "ask") {
+      // 누르면 위로 고를 것을 펼치는 단추(룰렛 후원 모집 중 돌리기). 펼친 목록은 고르는 칸과 같은 모양.
+      const wrap = el("div", "cp-obs-ctl-menu cp-obs-ctl-ask");
+      const open = state.obsMenuOpen === item.action && !item.disabled;
+      const toggle = el("button", `cp-obs-ctl${item.tone ? ` is-${item.tone}` : ""}`, item.label);
+      toggle.type = "button";
+      toggle.dataset.obsMenu = item.action;
+      toggle.disabled = Boolean(item.disabled);
+      toggle.setAttribute("aria-haspopup", "listbox");
+      toggle.setAttribute("aria-expanded", String(open));
+      wrap.append(toggle);
+      if (open) {
+        const list = el("div", "cp-obs-ctl-list");
+        list.setAttribute("role", "listbox");
+        list.setAttribute("aria-label", item.label);
+        for (const [value, text] of item.options) {
+          const option = el("button", "", text);
+          option.type = "button";
+          option.setAttribute("role", "option");
+          option.dataset.obsCtl = `pick:${item.action}:${value}`;
+          list.append(option);
+        }
+        wrap.append(list);
+      }
+      return wrap;
+    }
     if (item.type === "menu") {
       // 고르는 칸: 이름 + 지금 값 단추, 누르면 위로 목록이 펼쳐진다(OBS 창 맨 아래라 위로). 브라우저 기본 목록 대신 직접 그린다.
       const wrap = el("div", "cp-obs-ctl-menu");
@@ -4240,6 +4266,14 @@
     if (action === "cardChats") {
       state.obsCardChats = value !== "off";
       void chrome.storage.local.set({ [RAFFLE_CARD_CHATS_KEY]: state.obsCardChats });
+      render();
+      return;
+    }
+    if (action === "wheelSpinAsk" || action === "wheelSpinNextAsk") {
+      if (value !== "close" && value !== "keep") return;
+      if (value === "close") await send({ type: "chatPoll:cmd", cmd: "wheelRecruitStop" });
+      const response = await send({ type: "chatPoll:cmd", cmd: action === "wheelSpinAsk" ? "wheelSpin" : "wheelSpinNext" });
+      accept(response);
       render();
       return;
     }
@@ -11217,6 +11251,50 @@
     });
   }
 
+  // 후원 모집 중인가(모집 마감 시각 전)
+  function wheelRecruiting() {
+    const dn = state.wheel?.donation;
+    return Boolean(dn?.on && (dn.recruitUntil || 0) > Date.now());
+  }
+  // 후원 모집 중에 돌리기·당첨 빼고 다시: 모집을 마감하고 돌릴지, 그대로 두고 돌릴지 묻는다.
+  let spinAskResolve = null;
+  function askSpinWhileRecruit() {
+    const modal = $("cwSpinAskModal");
+    if (!modal) return Promise.resolve("keep");
+    spinAskResolve?.(false);
+    modal.hidden = false;
+    modal.querySelector('[data-spin-ask="close"]').focus();
+    return new Promise((resolve) => {
+      spinAskResolve = resolve;
+    });
+  }
+  function closeSpinAsk(answer) {
+    const modal = $("cwSpinAskModal");
+    if (!modal || modal.hidden) return;
+    modal.hidden = true;
+    const resolve = spinAskResolve;
+    spinAskResolve = null;
+    resolve?.(answer);
+  }
+  if (VIEW !== "obs") {
+    document.addEventListener("click", (event) => {
+      const choice = event.target.closest?.("[data-spin-ask]")?.dataset.spinAsk;
+      if (choice) closeSpinAsk(choice === "cancel" ? false : choice);
+      else if (event.target.id === "cwSpinAskModal") closeSpinAsk(false);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !$("cwSpinAskModal")?.hidden) closeSpinAsk(false);
+    });
+  }
+  async function wheelSpinCommand(cmd) {
+    if (wheelRecruiting()) {
+      const answer = await askSpinWhileRecruit();
+      if (!answer) return;
+      if (answer === "close") await wheelCommand("wheelRecruitStop");
+    }
+    await wheelCommand(cmd);
+  }
+
   // 켜기: 매번 안내 창을 보이고(다시 보지 않기 없음), 확인하면 치지직 탭이 후원 설정(금액 숨김)을 읽고 켠다.
   let donationModalResolve = null;
   function confirmDonationOn() {
@@ -11700,8 +11778,8 @@
     });
     $("cwWheel").addEventListener("click", (event) => {
       const id = event.target.closest?.("button")?.id;
-      if (id === "cwSpin") void wheelCommand("wheelSpin");
-      else if (id === "cwSpinNext") void wheelCommand("wheelSpinNext");
+      if (id === "cwSpin") void wheelSpinCommand("wheelSpin");
+      else if (id === "cwSpinNext") void wheelSpinCommand("wheelSpinNext");
       else if (id === "cwRestore") void wheelCommand("wheelRestore");
       else if (id === "cwRerollNext") void wheelCommand("wheelRerollNext");
       else if (id === "cwRerollConfirm") void wheelCommand("wheelRerollConfirm");
@@ -12298,10 +12376,16 @@
     const spinning = Boolean(wheelState && WHEEL.isSpinning(wheelState));
     const active = wheelState ? WHEEL.activeItems(wheelState) : [];
     const spin = wheelState?.spin;
-    const items = [button("wheelSpin", spin ? "다시 돌리기" : "룰렛 돌리기", { tone: "accent", disabled: spinning || active.length < 2 })];
+    // 후원 모집 중이면 돌리기 단추가 위로 '모집 마감하고 돌리기 / 마감 없이 돌리기'를 펼친다(리모컨은 확인 창).
+    const recruiting = Boolean(wheelState?.donation?.on && (wheelState.donation.recruitUntil || 0) > Date.now());
+    const spinButton = (action, label, extra) =>
+      recruiting
+        ? { type: "ask", action: `${action}Ask`, label, ...extra, options: [["close", "모집 마감하고 돌리기"], ["keep", "마감 없이 돌리기"]] }
+        : button(action, label, extra);
+    const items = [spinButton("wheelSpin", spin ? "다시 돌리기" : "룰렛 돌리기", { tone: "accent", disabled: spinning || active.length < 2 })];
     const picked = spin?.items[spin.pick];
     if (picked && active.some((item) => item.id === picked.id)) {
-      items.push(button("wheelSpinNext", "당첨 빼고 다시", { disabled: spinning || active.length - 1 < 2 }));
+      items.push(spinButton("wheelSpinNext", "당첨 빼고 다시", { disabled: spinning || active.length - 1 < 2 }));
     }
     if (wheelState?.removed?.length) items.push(button("wheelRestore", `뺀 항목 되돌리기(${wheelState.removed.length})`, { disabled: spinning }));
     group("is-act", "룰렛", items);
