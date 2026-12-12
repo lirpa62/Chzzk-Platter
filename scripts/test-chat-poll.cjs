@@ -208,6 +208,18 @@ const R = sandbox.CheeseChatRaffleEngine;
     ok(R.snapshot(months, new Set(), T0 + 3000).winners[0].subMonths === 7, "당첨자 구독 개월(가장 최근 채팅 값)");
     const nf = R.normalizeFilters({ subMonthMode: "weird", subMonths: 99999 });
     ok(nf.subMonthMode === "any" && nf.subMonths === 999 && R.SUB_MONTHS_MAX === 999 && R.normalizeFilters({ subMonths: -3 }).subMonths === 1 && R.normalizeFilters({}).subMonths === 6, "구독 개월 값 검사(모양·1~999)");
+    // 구독 티어: 상관없음 | 1티어 | 2티어(정확히 그 티어). 티어를 모르면(0) 티어를 고를 때 빠진다.
+    const tiers = R.createRaffle(def, T0);
+    R.applyChats(tiers, [c("t1", "!참여", { subscribed: true, subMonths: 3, subTier: 1 }), c("t2", "!참여", { subscribed: true, subMonths: 3, subTier: 2 }), c("t0", "!참여", { subscribed: true, subMonths: 3 }), c("tn", "!참여")], { channelId: CH, isBot }, T0 + 1000);
+    const tierIds = (filters) => {
+      R.setFilters(tiers, filters);
+      return R.eligibleIds(tiers, new Set()).join();
+    };
+    ok(tierIds({ subscribersOnly: true, subTier: "any" }) === "t1,t2,t0" && tierIds({ subTier: "1" }) === "t1" && tierIds({ subTier: "2" }) === "t2" && tierIds({ subscribersOnly: false, subTier: "2" }) === "t1,t2,t0,tn", "구독 티어: 상관없음·1티어·2티어, 구독자만을 끄면 티어 조건도 안 쓴다");
+    R.setFilters(tiers, { subscribersOnly: true, subTier: "2" });
+    const ts = R.snapshot(tiers, new Set(), T0 + 2000);
+    ok(ts.excluded.subTier === 2 && ts.entrants.find((p) => p.n === "가짜t1").o === "subTier" && ts.entrants.find((p) => p.n === "가짜t2").k === 2, `빠진 이유 '구독 티어 조건'과 참여자 티어(${JSON.stringify(ts.excluded)})`);
+    ok(R.normalizeFilters({ subTier: "3" }).subTier === "any" && R.normalizeFilters({ subTier: 2 }).subTier === "2" && R.normalizeFilters({}).subTier === "any", "구독 티어 값 검사");
   }
   ok(!R.applyChats(raffle, [c("late", "!참여", { time: T0 + 61000 })], { channelId: CH, isBot }, T0 + 30000), "마감 시각 뒤에 보낸 채팅은 참여가 아니다");
   const drawn = new Set(); // 이전 추첨 당첨자(이번 추첨에는 없다)
@@ -1932,6 +1944,11 @@ const cleanup = () => {
     ok(await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.subMonths === ${subBefore + 1}`) && (await obs.until(`document.querySelector('[data-obs-count="subMonths"] b').textContent === '${subBefore + 1}개월'`)), "구독 개월도 휠로 한 달씩");
     await obs.ev(`document.querySelector('[data-obs-ctl="subMode:any"]').click(); 1`);
     await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.subMonthMode === 'any'`);
+    // 구독 티어(상관없음·1티어·2티어): 같은 팝오버, 리모컨 '구독 티어' 줄과 같은 값.
+    await obs.ev(`document.querySelector('[data-obs-ctl="subTier:2"]').click(); 1`);
+    ok(await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.subTier === '2' && document.querySelector('[data-raffle-filters="result"] [data-sub-tier="2"]').getAttribute('aria-pressed') === 'true'`) && (await obs.until(`document.querySelector('[data-obs-ctl="filter:subscribersOnly"]').textContent === '구독자만(2티어)'`)), "OBS 조작 줄 구독 티어 '2티어' → 이 추첨에 적용, 리모컨 칩도 눌림, 단추 글자에 조건");
+    await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-sub-tier="any"]').click(); 1`);
+    ok(await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.subTier === 'any'`) && (await obs.until(`document.querySelector('[data-obs-ctl="filter:subscribersOnly"]').textContent === '구독자만'`)), "리모컨 구독 티어 '상관없음'");
     await obs.ev(`document.querySelector('.cp-obs-card').click(); 1`);
     ok(await obs.until(`!document.querySelector('#cpObsControls .cp-obs-ctl-pop')`), "바깥을 누르면 구독 개월 팝오버가 닫힌다");
     // 채팅 없으면 다시 뽑기·한 명씩을 조작 줄에서(다시 뽑기를 켜야 한 명씩이 풀린다).

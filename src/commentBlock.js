@@ -259,6 +259,7 @@
         role: String(profile?.userRoleCode || ""),
         subscribed: Boolean(profile?.streamingProperty?.subscription),
         subMonths: Number(profile?.streamingProperty?.subscription?.accumulativeMonth) || 0,
+        subTier: Number(String(profile?.streamingProperty?.subscription?.tier ?? "").replace(/\D/g, "")) || 0,
         transparent,
         nick: String(profile?.nickname || "").slice(0, 40),
         badges: pollBadges(profile),

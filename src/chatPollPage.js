@@ -2472,12 +2472,32 @@
 
   // 구독 개월 조건 글자(구독자만일 때). 상관없음이면 '구독자만'.
   const SUB_MONTH_MODES = [["any", "상관없음"], ["min", "이상"], ["max", "이하"], ["exact", "정확히"]];
+  // 구독 티어 조건(구독자만일 때): 상관없음 | 1티어 | 2티어
+  const SUB_TIERS = [["any", "상관없음"], ["1", "1티어"], ["2", "2티어"]];
   function subMonthText(filters) {
     const f = RAFFLE.normalizeFilters(filters);
-    if (f.subMonthMode === "min") return `구독 ${f.subMonths}개월 이상`;
-    if (f.subMonthMode === "max") return `구독 ${f.subMonths}개월 이하`;
-    if (f.subMonthMode === "exact") return `구독 정확히 ${f.subMonths}개월`;
-    return "구독자만";
+    const tier = f.subTier === "any" ? "" : ` · ${f.subTier}티어`;
+    if (f.subMonthMode === "min") return `구독 ${f.subMonths}개월 이상${tier}`;
+    if (f.subMonthMode === "max") return `구독 ${f.subMonths}개월 이하${tier}`;
+    if (f.subMonthMode === "exact") return `구독 정확히 ${f.subMonths}개월${tier}`;
+    return f.subTier === "any" ? "구독자만" : `구독자만(${f.subTier}티어)`;
+  }
+
+  // '구독 개월' 줄 아래 한 줄: 구독 티어 [상관없음 | 1티어 | 2티어]. 구독자만을 켰을 때만 보인다.
+  function buildSubTierRow() {
+    const row = el("div", "cr-submonth cr-subtier");
+    row.append(el("span", "cr-submonth-label", "구독 티어"));
+    const chips = el("div", "cp-chips");
+    chips.setAttribute("role", "group");
+    chips.setAttribute("aria-label", "구독 티어 조건");
+    for (const [tier, label] of SUB_TIERS) {
+      const chip = el("button", "", label);
+      chip.type = "button";
+      chip.dataset.subTier = tier;
+      chips.append(chip);
+    }
+    row.append(chips);
+    return row;
   }
 
   // '구독자만' 아래 한 줄: 구독 개월 [상관없음 | 이상 | 이하 | 정확히] [− N개월 +]. 구독자만을 켰을 때만 보인다.
@@ -2580,7 +2600,7 @@
         }
         container.append(group);
       }
-      container.append(buildSubMonthRow(container));
+      container.append(buildSubMonthRow(container), buildSubTierRow());
       // 구독자만을 켠 동안 보이는 안내 줄
       const note = el("p", "cr-sub-note");
       note.append(el("b", "", "구독자 전용 추첨"), document.createTextNode(" 금전적 가치가 있는 경품은 구독자 전원에게 확정 지급할 때만 쓰세요. 뽑을 인원은 모인 구독자 전원으로 맞춥니다."));
@@ -2591,8 +2611,14 @@
       if (chip.getAttribute("aria-pressed") !== on) chip.setAttribute("aria-pressed", on);
     }
     const f = RAFFLE.normalizeFilters(filters);
-    const subRow = container.querySelector(".cr-submonth");
+    const subRow = container.querySelector(".cr-submonth:not(.cr-subtier)");
     if (subRow.hidden === f.subscribersOnly) subRow.hidden = !f.subscribersOnly;
+    const tierRow = container.querySelector(".cr-subtier");
+    if (tierRow.hidden === f.subscribersOnly) tierRow.hidden = !f.subscribersOnly;
+    for (const chip of tierRow.querySelectorAll("[data-sub-tier]")) {
+      const on = String(chip.dataset.subTier === f.subTier);
+      if (chip.getAttribute("aria-pressed") !== on) chip.setAttribute("aria-pressed", on);
+    }
     const subNote = container.querySelector(".cr-sub-note");
     if (subNote && subNote.hidden === f.subscribersOnly) subNote.hidden = !f.subscribersOnly;
     for (const chip of subRow.querySelectorAll("[data-sub-mode]")) {
@@ -2884,7 +2910,7 @@
     return timer;
   }
 
-  const EXCLUDE_LABELS = { streamer: "스트리머", manager: "매니저", bot: "채팅봇", notSub: "구독 안 함", subMonths: "구독 개월 조건", removed: "다시 뽑기로 뺌", previous: "이전 추첨 당첨", won: "당첨" };
+  const EXCLUDE_LABELS = { streamer: "스트리머", manager: "매니저", bot: "채팅봇", notSub: "구독 안 함", subMonths: "구독 개월 조건", subTier: "구독 티어 조건", removed: "다시 뽑기로 뺌", previous: "이전 추첨 당첨", won: "당첨" };
 
   function renderRaffleResult() {
     const snap = state.raffle;
@@ -3695,7 +3721,7 @@
     const f = RAFFLE.normalizeFilters(raffle.filters);
     group("is-collect", "모집", [collecting ? button("close", "모집 마감", { tone: "danger" }) : button("reopen", "추가 모집")]);
     group("is-target", "대상", [
-      { type: "subpick", on: f.subscribersOnly, label: f.subscribersOnly ? subMonthText(f) : "구독자만", mode: f.subMonthMode, months: f.subMonths },
+      { type: "subpick", on: f.subscribersOnly, label: f.subscribersOnly ? subMonthText(f) : "구독자만", mode: f.subMonthMode, months: f.subMonths, tier: f.subTier },
       button("filter:excludeDrawn", "이미 뽑힌 사람 제외", { pressed: f.excludeDrawn }),
       button("filter:excludePrevious", "이전 추첨 당첨자 제외", { pressed: f.excludePrevious }),
     ]);
@@ -3856,6 +3882,7 @@
         pop.setAttribute("aria-label", "구독 개월 조건");
         pop.append(el("span", "cp-obs-ctl-label", "구독 개월"), obsControlNode({ type: "seg", action: "subMode", value: item.mode, options: SUB_MONTH_MODES }));
         if (item.mode !== "any") pop.append(obsControlNode({ type: "count", action: "subMonths", value: item.months, unit: "개월" }));
+        pop.append(el("span", "cp-obs-ctl-label", "구독 티어"), obsControlNode({ type: "seg", action: "subTier", value: item.tier, options: SUB_TIERS }));
         if (!item.on) pop.append(el("small", "cp-obs-ctl-pop-note", "'구독자만'을 켜면 적용돼요"));
         wrap.append(pop);
       }
@@ -4256,6 +4283,7 @@
         message = { cmd: "raffleFilters", filters: { [key]: !f[key] } };
       }
       else if (action.startsWith("subMode:")) message = { cmd: "raffleFilters", filters: { subMonthMode: action.slice(8) } };
+      else if (action.startsWith("subTier:")) message = { cmd: "raffleFilters", filters: { subTier: action.slice(8) } };
       else if (action === "subMonths-1" || action === "subMonths+1") message = { cmd: "raffleFilters", filters: { subMonths: RAFFLE.clampSubMonths(f.subMonths + (action.endsWith("+1") ? 1 : -1)) } };
       else if (action === "autoRedraw") message = { cmd: "raffleAutoRedraw", seconds: Number(value) || 0 };
       else if (action === "seq") message = { cmd: "raffleSequential", mode: RAFFLE.SEQ_MODES.includes(value) ? value : "off" };
@@ -6662,7 +6690,7 @@
   );
 
   const RAFFLE_CLICK_SELECTOR =
-    "[data-kind-tab], [data-entry], [data-raffle-duration], [data-count-step], [data-filter], [data-sub-mode], [data-sub-step], [data-raffle-reveal], #crStart, #crClose, [data-raffle-extend], #crDraw, [data-redraw], #crNew, #crClear, #crWinnersToggle, [data-winner-fold], [data-obs-scale], [data-obs-size], [data-winner-card], #crCardsToggle, [data-winner-chats], [data-auto-redraw], [data-redraw-early-skip], [data-raffle-seq], #crSeqNext, #crSeqCancel, #crDrawClose, #crReopen, [data-prev-clear], [data-raffle-reopen], [data-card-chats], [data-copy-marker], #crCopyWinners, [data-wait-action], [data-remove-winner], [data-raffle-list], [data-open-obs-list]";
+    "[data-kind-tab], [data-entry], [data-raffle-duration], [data-count-step], [data-filter], [data-sub-mode], [data-sub-step], [data-sub-tier], [data-raffle-reveal], #crStart, #crClose, [data-raffle-extend], #crDraw, [data-redraw], #crNew, #crClear, #crWinnersToggle, [data-winner-fold], [data-winner-card], #crCardsToggle, [data-winner-chats], [data-auto-redraw], [data-redraw-early-skip], [data-raffle-seq], #crSeqNext, #crSeqCancel, #crDrawClose, #crReopen, [data-prev-clear], [data-raffle-reopen], [data-card-chats], [data-copy-marker], #crCopyWinners, [data-wait-action], [data-remove-winner], [data-raffle-list], [data-open-obs-list]";
 
   // 추첨 탭의 단추들. 처리했으면 true.
   async function handleRaffleClick(target) {
@@ -6704,6 +6732,11 @@
       return true;
     }
     // 구독 개월 조건: 만들기(form)는 다음 추첨 값, 결과 화면(result)은 이 추첨에도 바로.
+    const subTier = target.closest?.("[data-sub-tier]");
+    if (subTier) {
+      await applySubMonths(subTier.closest("[data-raffle-filters]")?.dataset.raffleFilters, { subTier: subTier.dataset.subTier });
+      return true;
+    }
     const subMode = target.closest?.("[data-sub-mode]");
     const subStep = target.closest?.("[data-sub-step]");
     if (subMode || subStep) {

@@ -26,10 +26,13 @@
     // 개월은 채팅 profile.streamingProperty.subscription.accumulativeMonth(실측: {accumulativeMonth, tier, tierName, badge}).
     subMonthMode: "any",
     subMonths: 6,
+    // 구독자만일 때 구독 티어: any(상관없음) | 1(1티어) | 2(2티어). 티어는 subscription.tier(모르면 0 → 티어를 고르면 빠짐).
+    subTier: "any",
     excludeDrawn: true,
     excludePrevious: false,
   });
   const SUB_MONTH_MODES = ["any", "min", "max", "exact"];
+  const SUB_TIERS = ["any", "1", "2"];
   const SUB_MONTHS_MAX = 999;
 
   function clampSubMonths(value) {
@@ -57,6 +60,7 @@
     const out = {};
     for (const key of Object.keys(DEFAULT_FILTERS)) {
       if (key === "subMonthMode") out[key] = SUB_MONTH_MODES.includes(src[key]) ? src[key] : DEFAULT_FILTERS[key];
+      else if (key === "subTier") out[key] = SUB_TIERS.includes(String(src[key])) ? String(src[key]) : DEFAULT_FILTERS[key];
       else if (key === "subMonths") out[key] = src[key] === undefined ? DEFAULT_FILTERS[key] : clampSubMonths(src[key]);
       else out[key] = typeof src[key] === "boolean" ? src[key] : DEFAULT_FILTERS[key];
     }
@@ -272,7 +276,7 @@
       if (!isEntry(raffle.def, item.msg)) continue;
       let person = raffle.entrants.get(uid);
       if (!person) {
-        person = { nick: "", transparent: false, tIndex: 0, badges: [], role: "", subscribed: false, subMonths: 0, bot: false, at };
+        person = { nick: "", transparent: false, tIndex: 0, badges: [], role: "", subscribed: false, subMonths: 0, subTier: 0, bot: false, at };
         raffle.entrants.set(uid, person);
       }
       if (item.transparent && !person.tIndex) {
@@ -287,6 +291,8 @@
       // 누적 구독 개월은 가장 최근 채팅 값(모집 중에 한 달이 넘어가면 늘어난다).
       const months = Math.round(Number(item.subMonths));
       if (months > 0) person.subMonths = Math.min(9999, months);
+      const tier = Math.round(Number(item.subTier));
+      if (tier > 0) person.subTier = Math.min(9, tier);
       // ⚠ 투명 닉네임은 이름을 봇 목록과 비교하지 않는다(봇이 아닌 것으로 본다).
       person.bot = !person.transparent && typeof ctx.isBot === "function" ? Boolean(ctx.isBot(person.nick)) : false;
       changed = true;
@@ -347,6 +353,7 @@
     if (person.bot && !f.bots) return "bot";
     if (f.subscribersOnly && !person.subscribed) return "notSub";
     if (f.subscribersOnly && !subMonthsOk(f, person.subMonths || 0)) return "subMonths";
+    if (f.subscribersOnly && f.subTier !== "any" && String(person.subTier || 0) !== f.subTier) return "subTier";
     return "";
   }
 
@@ -564,7 +571,7 @@
   // 창·OBS 로 넘기는 모양(사람 해시는 넘기지 않는다).
   function snapshot(raffle, previous, now = Date.now()) {
     if (!raffle) return null;
-    const excluded = { streamer: 0, manager: 0, bot: 0, notSub: 0, subMonths: 0, removed: 0, previous: 0, won: 0 };
+    const excluded = { streamer: 0, manager: 0, bot: 0, notSub: 0, subMonths: 0, subTier: 0, removed: 0, previous: 0, won: 0 };
     let eligible = 0;
     // 참여자: 참여 순서. 줄인 모양 { n 이름, a 별칭, t 투명, o 빠진 이유, w 당첨, b 배지 번호들, r 역할, x 봇, s 구독, m 구독 개월 }.
     // 배지 주소는 badges 표에 한 번만 넣고 번호로 가리킨다(천 명이면 같은 주소가 수백 번 되풀이된다).
@@ -588,6 +595,7 @@
       if (person.bot) item.x = 1;
       if (person.subscribed) item.s = 1;
       if (person.subscribed && person.subMonths) item.m = person.subMonths;
+      if (person.subscribed && person.subTier) item.k = person.subTier;
       if (view.badges.length) {
         item.b = view.badges.map((url) => {
           let index = badgeIndex.get(url);
