@@ -598,7 +598,10 @@
     if (now < dn.nextAt || !spinWheel(wheel, now, random)) return false;
     dn.pending -= 1;
     dn.autoUsed += 1;
-    dn.nextAt = 0;
+    // 남은 리롤이 있으면 다음 차례를 바로 잡는다: 이 결과가 멈춘 뒤 REROLL_DELAY_MS.
+    // ⚠ 예전에는 0 으로 비워, 다음 후원·명령이 들어와 다시 볼 때까지 남은 리롤의 숫자 타이머가 시작되지 않았다
+    //   (그 사이에 들어온 리롤 후원 시각부터 세는 것처럼 보였다).
+    dn.nextAt = dn.pending && rerollAutoAllowed(dn) ? wheel.spin.at + SPIN_MS + REROLL_DELAY_MS : 0;
     return true;
   }
 

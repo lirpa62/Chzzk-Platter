@@ -330,6 +330,23 @@ const donAt = (id, amount, msg, at, extra = {}) => ({ id, amount, msg, nick: "�
   W.tickReroll(wheel, 11000);
   assert.equal(wheel.donation.nextAt, 10000 + W.SPIN_MS + W.REROLL_DELAY_MS, "도는 중이면 멈춘 뒤 3초");
 }
+// 리롤이 여럿 남았을 때: 자동으로 돌린 바로 그때 다음 차례를 '이 결과가 멈춘 뒤 3초'로 잡는다
+// (다른 후원·명령이 들어오지 않아도 숫자 타이머가 멈춘 뒤에 시작한다).
+{
+  const wheel = spun(donationWheel({ reroll: { on: true, amount: 1000, needCommand: false, mode: "auto" } }));
+  W.applyDonation(wheel, donAt("d1", 3000, "", AFTER), AFTER);
+  assert.equal(wheel.donation.pending, 3);
+  W.tickReroll(wheel, AFTER);
+  assert.ok(W.tickReroll(wheel, AFTER + W.REROLL_DELAY_MS, () => 0.1));
+  assert.equal(wheel.donation.pending, 2);
+  assert.equal(wheel.donation.nextAt, AFTER + W.REROLL_DELAY_MS + W.SPIN_MS + W.REROLL_DELAY_MS, "돌린 결과가 멈춘 뒤 3초");
+  assert.equal(W.tickReroll(wheel, AFTER + W.REROLL_DELAY_MS + 1000), false, "도는 동안에는 차례를 바꾸지 않는다");
+  assert.ok(W.tickReroll(wheel, wheel.donation.nextAt, () => 0.2), "멈춘 뒤 3초에 다음 리롤");
+  assert.equal(wheel.donation.pending, 1);
+  assert.ok(W.tickReroll(wheel, wheel.donation.nextAt, () => 0.3), "마지막 리롤");
+  assert.equal(wheel.donation.pending, 0);
+  assert.equal(wheel.donation.nextAt, 0, "남은 리롤이 없으면 비운다");
+}
 // 일시정지: 숫자 타이머를 멈추고 돌지 않는다. 재개하면 다시 3초부터. 확정은 남은 리롤을 버리고 일시정지도 푼다.
 {
   const wheel = spun(donationWheel({ reroll: { on: true, amount: 1000, needCommand: false, mode: "auto" } }));
