@@ -1255,14 +1255,7 @@ body[data-obs-hide="1"] .cp-obs-fill,
   display: none;
 }
 
-/* 머리줄 'OBS 결과 창' 단추 + 팝오버(예전 오른쪽 열 칸을 그대로 옮겨 띄운다) */
-.cp-header-obs {
-  flex: none;
-  position: relative;
-}
-.cp-header-obs[hidden] {
-  display: none;
-}
+/* 머리줄 'OBS 창 열기' 단추(투표·추첨·대화는 #cpOpenObs, 룰렛은 .cw-open-obs) */
 .cp-header-obs-button {
   align-items: center;
   background: transparent;
@@ -1282,7 +1275,8 @@ body[data-obs-hide="1"] .cp-obs-fill,
 .cp-header-obs-button[hidden] {
   display: none;
 }
-.cp-header .cw-open-obs {
+.cp-header .cw-open-obs,
+.cp-header #cpOpenObs {
   flex: none;
   margin-left: 0;
   padding: 0 10px;
@@ -1296,46 +1290,11 @@ body[data-obs-hide="1"] .cp-obs-fill,
   .cp-header-obs-button > span {
     display: none;
   }
-  .cp-header .cw-open-obs {
+  .cp-header .cw-open-obs,
+  .cp-header #cpOpenObs {
     padding: 0 8px;
   }
 }
-.cp-header-obs-chevron {
-  color: var(--popup-muted);
-  transition: transform 0.15s ease;
-}
-.cp-header-obs-button[aria-expanded="true"] .cp-header-obs-chevron {
-  transform: rotate(180deg);
-}
-.cp-obs-pop {
-  /* 머리줄 칸은 줄이 바뀌지 않게 white-space: nowrap 인데(.cp-header > *), 팝오버 글은 줄을 바꿔야 한다
-     (⚠ 물려받아 설명·제목이 한 줄로 늘어 가로 스크롤이 생겼다) */
-  white-space: normal;
-  overflow-x: hidden;
-  background: var(--popup-surface);
-  border: 1px solid var(--popup-border);
-  border-radius: 12px;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
-  max-height: calc(100vh - 80px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  position: absolute;
-  right: 0;
-  scrollbar-width: thin;
-  top: calc(100% + 6px);
-  width: min(400px, calc(100vw - 24px));
-  z-index: 60;
-}
-.cp-obs-pop[hidden] {
-  display: none;
-}
-/* 팝오버 안에서는 칸 테두리를 겹쳐 그리지 않는다 */
-.cp-obs-pop > .cp-obs-settings {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
 .cp-close-window {
   background: transparent;
   border: 1px solid var(--popup-border);
@@ -10240,13 +10199,32 @@ body[data-obs-bg="light"] .ct-jump-btn:hover {
   margin: 8px 0 0;
 }
 
-/* 저장한 목록 */
+/* 저장한 목록: 머리줄 단추로 여는 팝오버(룰렛 탭) */
+.cw-lists-wrap {
+  flex: none;
+  position: relative;
+}
+.cw-lists-wrap[hidden],
+.cw-lists-pop[hidden] {
+  display: none;
+}
+.cw-lists-pop {
+  /* 머리줄 칸은 nowrap 이라 팝오버 글은 줄을 바꾸게 되돌린다. 펼친 목록 메뉴가 잘리지 않게 overflow 는 그대로 둔다. */
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 22%);
+  padding: 12px;
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  white-space: normal;
+  width: min(380px, calc(100vw - 24px));
+  z-index: 60;
+}
 .cw-lists {
-  border-top: 1px solid var(--popup-border);
   display: grid;
   gap: 8px;
-  margin-top: 12px;
-  padding-top: 12px;
 }
 .cw-lists-label {
   color: var(--popup-muted);

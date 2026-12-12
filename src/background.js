@@ -7095,21 +7095,9 @@ async function openChatPollWindow(tabId, view, kind = "", newKind = "", { focus 
     return false;
   }
   const newParam = view !== "obs" && (newKind === "poll" || newKind === "raffle" || newKind === "ladder") ? `&new=${newKind}` : "";
-  // OBS 창은 조작 창에서 고른 'OBS 창 크기'(작게·보통·크게·직접) 너비로 연다(높이는 창이 처음 그릴 때 내용에 맞추고,
-  // '직접'은 창이 테두리만큼 더해 방송에 잡히는 크기를 맞춘다). 투표·추첨이 따로 기억한다(추첨 값이 없으면 투표 값).
-  // chatPollPage.js OBS_SIZES 와 같은 값.
-  let obsSize = { width: 600, height: 380 };
-  if (view === "obs") {
-    const prefix = kind === "raffle" ? "cheeseChatRaffle" : "cheeseChatPoll";
-    const stored = await chrome.storage.local.get([`${prefix}ObsSize`, `${prefix}ObsCustomSize`, "cheeseChatPollObsSize", "cheeseChatPollObsCustomSize"]).catch(() => ({}));
-    const size = stored?.[`${prefix}ObsSize`] ?? stored?.cheeseChatPollObsSize;
-    const custom = stored?.[`${prefix}ObsCustomSize`] ?? stored?.cheeseChatPollObsCustomSize;
-    if (size === "custom" && Number(custom?.width) > 0 && Number(custom?.height) > 0) {
-      obsSize = { width: Math.min(3840, Math.max(240, Math.round(custom.width))), height: Math.min(2160, Math.max(160, Math.round(custom.height))) };
-    } else {
-      obsSize = { small: { width: 480, height: 320 }, large: { width: 900, height: 560 } }[size] || obsSize;
-    }
-  }
+  // OBS 창 높이는 창이 처음 그릴 때 내용에 맞춘다.
+  // 창 크기 고르기(작게·크게·직접)는 리모컨에서 뺐다: 늘 '보통' 너비로 열고, 내용 크기는 OBS 조작 줄에서 바꾼다.
+  const obsSize = { width: 600, height: 380 };
   // 리모컨: 지난번에 닫을 때의 크기·자리(리모컨 창이 기록)로 연다. 화면 밖이면 브라우저가 화면 안으로 옮긴다.
   // 기록이 없으면 넉넉하게(1100×880 — 넓으면 세 열), 화면이 작으면 지금 브라우저 창 크기를 넘지 않게 줄인다.
   let controlBounds = { width: 1100, height: 880 };

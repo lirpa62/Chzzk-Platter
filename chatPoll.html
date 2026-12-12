@@ -44,137 +44,35 @@
             <button type="button" data-card-show="off" aria-pressed="false">숨기기</button>
           </div>
         </div>
-        <!-- 룰렛 OBS 창 열기(룰렛 탭에서만, 'OBS 결과 창' 단추 왼쪽 — 예전에는 항목 칸 머리에 있었다) -->
-        <button type="button" class="cp-header-obs-button cw-open-obs" data-kind-only="wheel" id="cwOpenObs" data-help="룰렛 OBS 결과 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
-        <!-- OBS 결과 창 설정: 머리줄 단추로 여는 팝오버(예전에는 오른쪽 열 'OBS 결과 창' 칸). 직접 읽기 탭에서는 숨긴다. -->
-        <!-- 공통 OBS 설정은 다른 탭에서도 쓴다. 사다리에서는 숨기며, 버튼 전체 제거는 별도 정리가 필요하다. -->
-        <div class="cp-header-obs" data-kind-not="speak ladder">
-          <button type="button" class="cp-header-obs-button" id="cpObsPopButton" aria-haspopup="dialog" aria-expanded="false" aria-controls="cpObsPop" aria-label="OBS 결과 창 설정" data-help="OBS 결과 창 설정(창 크기·내용 크기·모양 등)과 OBS 창 열기">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg>
-            <span>OBS 결과 창</span>
-            <svg class="cp-header-obs-chevron" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <div class="cp-obs-pop" id="cpObsPop" role="dialog" aria-label="OBS 결과 창 설정" hidden>
-              <section class="cp-obs-settings" aria-label="OBS 결과 창">
-                <h3>OBS 결과 창 <button type="button" class="cp-info" data-help="- OBS·XSplit 같은 방송 프로그램에서 '창 캡처'로 이 창을 잡습니다.&#10;- 송출 컴퓨터 화면 전체를 잡는 '화면 캡처'를 쓴다면 이 창을 화면에 띄워 두고 그 부분만 잘라 쓰면 됩니다.&#10;- 캡처는 투명 배경을 못 잡습니다. 크로마키 배경을 고르면 방송 프로그램의 크로마 키 필터로 초록을 빼면 됩니다.&#10;- 배경(치지직 따라가기·어두운·밝은·크로마키)은 OBS 창 오른쪽 위 단추로, 조작 줄은 줄 오른쪽 위 단추로 접고 폅니다.&#10;- 투표·추첨·대화 탭에서 각각 열면 종류마다 창이 따로 떠서 함께 올릴 수 있습니다." aria-label="OBS 결과 창 설명">?</button> <small class="cp-obs-kind" id="cpObsKind">투표용</small></h3>
-                <p class="cp-help">방송 프로그램(OBS·XSplit)에서 <strong>'창 캡처'</strong>로 이 창을 잡으세요. 자세한 방법은 위 <strong>?</strong> 에서 볼 수 있습니다.</p>
-                <div class="cp-field" data-kind-only="poll">
-                  <span>모양</span>
-                  <div class="cp-chips" role="group" aria-label="OBS 모양">
-                    <button type="button" data-obs-layout="bars" aria-pressed="true">막대</button>
-                    <button type="button" data-obs-layout="strip" aria-pressed="false">띠</button>
-                    <button type="button" data-obs-layout="pie" aria-pressed="false">파이</button>
-                  </div>
+        <!-- 룰렛 저장한 목록(고르기·저장·지우기): 'OBS 창 열기' 왼쪽 단추로 여는 팝오버(예전에는 항목 칸 아래) -->
+        <div class="cw-lists-wrap" data-kind-only="wheel">
+          <button type="button" class="cp-header-obs-button" id="cwListsButton" aria-haspopup="dialog" aria-expanded="false" aria-controls="cwListsPop" data-help="항목 목록 저장·불러오기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg><span>저장한 목록</span></button>
+          <div class="cw-lists-pop" id="cwListsPop" role="dialog" aria-label="저장한 목록" hidden>
+            <div class="cw-lists">
+              <span class="cw-lists-label">저장한 목록 <button type="button" class="cp-info" data-help="지금 항목을 이름을 붙여 저장해 두고 방송마다 불러 씁니다(20개까지). 저장한 목록은 이 브라우저에 두며 설정 백업에 들어갑니다.&#10;- 목록을 고르면 지금 항목을 그 목록으로 바꿉니다(아래 '되돌리기'로 되돌릴 수 있습니다).&#10;- 같은 이름으로 저장하면 덮어씁니다." aria-label="저장한 목록 설명">?</button></span>
+              <div class="cw-lists-row">
+                <div class="cp-select cw-list-select" id="cwListSelect" data-value="">
+                  <button type="button" class="cp-select-button" aria-haspopup="listbox" aria-expanded="false" aria-label="저장한 목록 고르기">
+                    <span class="cp-select-label">목록 고르기</span>
+                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <ul class="cp-select-list" role="listbox" aria-label="저장한 목록" hidden></ul>
                 </div>
-                <div class="cp-field">
-                  <span>창 크기 <button type="button" class="cp-info" data-help="OBS 결과 창의 너비와 내용 크기를 함께 바꿉니다. 높이는 내용에 맞춥니다.&#10;- 작게: 너비 480px, 내용 80%&#10;- 보통: 너비 600px, 내용 100%&#10;- 크게: 너비 900px, 내용 150%&#10;- 직접: 방송에 잡히는 너비·높이(px)를 적습니다. 내용 크기는 그대로이고, 넘치면 내용을 줄여 맞춥니다.&#10;&#10;열려 있는 OBS 창에 바로 적용되고, 다음에 여는 창도 이 크기로 열립니다. 방송 프로그램의 캡처 소스 크기도 바뀌니 장면에서 한 번 맞춰 주세요.&#10;&#10;OBS 결과 창 설정은 투표와 추첨이 따로 기억합니다." aria-label="설명 보기">?</button></span>
-                  <div class="cp-chips" role="group" aria-label="OBS 창 크기">
-                    <button type="button" data-obs-size="small" aria-pressed="false">작게</button>
-                    <button type="button" data-obs-size="normal" aria-pressed="true">보통</button>
-                    <button type="button" data-obs-size="large" aria-pressed="false">크게</button>
-                    <button type="button" data-obs-size="custom" aria-pressed="false">직접</button>
-                  </div>
-                  <div class="cp-obs-custom" id="cpObsCustom" role="group" aria-label="OBS 창 크기 직접 정하기" hidden>
-                    <label class="cp-spin-field"><span>너비(px)</span>
-                      <span class="cp-spin">
-                        <input type="text" id="cpObsCustomW" inputmode="numeric" autocomplete="off" data-spin-min="240" data-spin-max="3840" data-spin-step="10" aria-label="너비(px)" />
-                        <span class="cp-spin-btns">
-                          <button type="button" data-spin="up" data-spin-for="cpObsCustomW" aria-label="너비(px) 늘리기"><svg class="is-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-                          <button type="button" data-spin="down" data-spin-for="cpObsCustomW" aria-label="너비(px) 줄이기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-                        </span>
-                      </span>
-                    </label>
-                    <label class="cp-spin-field"><span>높이(px)</span>
-                      <span class="cp-spin">
-                        <input type="text" id="cpObsCustomH" inputmode="numeric" autocomplete="off" data-spin-min="160" data-spin-max="2160" data-spin-step="10" aria-label="높이(px)" />
-                        <span class="cp-spin-btns">
-                          <button type="button" data-spin="up" data-spin-for="cpObsCustomH" aria-label="높이(px) 늘리기"><svg class="is-up" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-                          <button type="button" data-spin="down" data-spin-for="cpObsCustomH" aria-label="높이(px) 줄이기"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-                        </span>
-                      </span>
-                    </label>
-                  </div>
-                </div>
-                <div class="cp-field">
-                  <span>내용 크기 <button type="button" class="cp-info" data-help="OBS 결과 창 안의 내용을 줄이거나 키웁니다(50%~200%). 가운데 숫자를 누르면 100%로, 묶음 위에서 휠을 돌려도 바뀝니다.&#10;&#10;참여자가 늘어 창에 다 들어가지 않으면 창 크기는 그대로 두고 내용을 알아서 줄여 맞춥니다(방송 화면 배치가 흔들리지 않게)." aria-label="설명 보기">?</button></span>
-                  <div class="cp-stepper" data-obs-scale-group role="group" aria-label="OBS 내용 크기">
-                    <button type="button" data-obs-scale="down" aria-label="OBS 내용 작게" data-help="작게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
-                    <button type="button" data-obs-scale="reset" id="cpObsScaleValue" aria-label="OBS 내용 크기 100%로 되돌리기" data-help="100%로 되돌리기">100%</button>
-                    <button type="button" data-obs-scale="up" aria-label="OBS 내용 크게" data-help="크게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
-                  </div>
-                </div>
-                <div class="cp-field" data-kind-only="poll">
-                  <span>항목별 투표자 <button type="button" class="cp-info" data-help="막대 모양에서 항목 아래에 투표자(배지·닉네임)를 최근 표부터 보입니다. '모두'는 항목마다 300명까지 보이고 나머지는 '외 N명'으로 줄입니다." aria-label="설명 보기">?</button></span>
-                  <div class="cp-chips" role="group" aria-label="OBS 항목별 투표자">
-                    <button type="button" data-obs-voters="off" aria-pressed="true">숨기기</button>
-                    <button type="button" data-obs-voters="recent" aria-pressed="false">최근 6명</button>
-                    <button type="button" data-obs-voters="all" aria-pressed="false">모두</button>
-                  </div>
-                </div>
-                <div class="cp-field" data-kind-only="poll">
-                  <span>진행 바 동물 <button type="button" class="cp-info" data-help="시간을 정한 투표에서 OBS 결과 창 제목 아래에 남은 시간 진행 바를 보입니다. 시간이 지날수록 차오르고, 색은 남은 시간 글자처럼 초록 → 주황 → 빨강으로 바뀝니다.&#10;&#10;차오르는 끝에서 고른 동물이 달립니다(남은 시간이 적을수록 빨리). '없음'이면 바만 보입니다. 제한 없는 투표에는 바를 그리지 않습니다." aria-label="진행 바 동물 설명">?</button></span>
-                  <div class="cp-chips" role="group" aria-label="진행 바 동물">
-                    <button type="button" data-obs-runner="cat" aria-pressed="true">고양이</button>
-                    <button type="button" data-obs-runner="dog" aria-pressed="false">강아지</button>
-                    <button type="button" data-obs-runner="off" aria-pressed="false">없음</button>
-                  </div>
-                </div>
-                <div class="cp-field" data-kind-not="talk wheel ladder">
-                  <span>참여자가 많을 때 <button type="button" class="cp-info" data-help="투표자(항목별 투표자 '모두')·추첨 참여자 닉네임 칩이 많아질 때 OBS 결과 창을 어떻게 보일지 고릅니다.&#10;- 작게 줄이기: 창에 다 들어가도록 내용 전체를 줄입니다(많을수록 작아짐).&#10;- 스크롤로 보기: 목록 높이를 정해 두고 넘치면 그 안에서 스크롤합니다. 크기는 그대로이고, 추첨 참여자는 새로 들어온 사람이 보이게 맨 아래를 따라갑니다." aria-label="참여자가 많을 때 설명">?</button></span>
-                  <div class="cp-chips" role="group" aria-label="참여자가 많을 때">
-                    <button type="button" data-obs-list="shrink" aria-pressed="true">작게 줄이기</button>
-                    <button type="button" data-obs-list="scroll" aria-pressed="false">스크롤로 보기</button>
-                  </div>
-                </div>
-                <div class="cp-field" data-kind-not="talk wheel ladder">
-                  <span><span id="cpObsTabsLabel">지난 투표 탭</span> <button type="button" class="cp-info" data-help="OBS 결과 창 위쪽에 지금 것과 지난 투표·추첨 제목을 탭으로 보이고, 눌러서 바꿀 수 있습니다. 탭도 방송에 보입니다.&#10;&#10;지난 투표·추첨이 없으면 탭 줄은 보이지 않습니다." aria-label="설명 보기">?</button></span>
-                  <div class="cp-chips" role="group" aria-label="OBS 지난 투표/추첨 탭">
-                    <button type="button" data-obs-tabs="off" aria-pressed="true">숨기기</button>
-                    <button type="button" data-obs-tabs="on" aria-pressed="false">보이기</button>
-                  </div>
-                </div>
-                <div class="cp-field" data-kind-only="raffle">
-                  <span>추첨 연출(2명 이상) <button type="button" class="cp-info" data-help="한 번에 두 명 이상 뽑을 때 OBS 창에서 한 명씩 슬롯을 돌릴지, 슬롯 없이 당첨자를 바로 보일지 고릅니다. 한 명을 뽑을 때는 늘 슬롯을 돌립니다. 당첨자가 나오면 꽃가루가 날립니다." aria-label="설명 보기">?</button></span>
-                  <div class="cp-chips" role="group" aria-label="추첨 연출">
-                    <button type="button" data-raffle-reveal="slot" aria-pressed="true">한 명씩 슬롯</button>
-                    <button type="button" data-raffle-reveal="instant" aria-pressed="false">바로 발표</button>
-                  </div>
-                </div>
-                <div class="cp-field" data-kind-only="raffle">
-                  <span>OBS 창 목록 <button type="button" class="cp-info" data-help="추첨 OBS 결과 창 안에 무엇을 보일지 고릅니다.&#10;- 모두: 창 안 당첨자 카드와 참여자 명단을 함께 보입니다.&#10;- 당첨자만: 참여자 명단을 숨기고, 당첨자를 모두 창 안 카드로 남깁니다('닫은 당첨자 카드'가 '카드 숨김'이어도 닉네임 카드로 남음).&#10;- 참여자만: 창 안 당첨자 카드를 숨깁니다. 당첨자는 명단에 노란 테두리로 보이고, 당첨 순간 카드는 그대로 뜹니다.&#10;- 두 창으로 따로: 'OBS 창 열기'와 시작할 때 열기가 당첨자 창과 참여자 창을 함께 엽니다.&#10;&#10;따로 띄우기: 방송 화면에 당첨자·참여자를 다른 소스로 놓으려면 아래 단추로 당첨자 창과 참여자 창을 따로 엽니다. 따로 연 창은 이 설정과 상관없이 그 목록만 보이고, 크기도 따로 둡니다(참여자 창에는 뽑기 연출이 없습니다)." aria-label="OBS 창 목록 설명">?</button></span>
-                  <div class="cp-chips" role="group" aria-label="추첨 OBS 창 목록">
-                    <button type="button" data-raffle-list="all" aria-pressed="true">모두</button>
-                    <button type="button" data-raffle-list="winners" aria-pressed="false">당첨자만</button>
-                    <button type="button" data-raffle-list="entrants" aria-pressed="false">참여자만</button>
-                    <button type="button" data-raffle-list="split" aria-pressed="false">두 창으로 따로</button>
-                  </div>
-                  <div class="cp-obs-split" id="cpObsSplit">
-                    <p class="cp-obs-split-head"><b>OBS 창 따로 띄우기</b><small>당첨자·참여자를 방송 화면에 다른 소스로 놓을 때</small></p>
-                    <div class="cp-obs-split-buttons">
-                      <button type="button" class="cp-button" data-open-obs-list="winners"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg><span>당첨자 창 열기</span></button>
-                      <button type="button" class="cp-button" data-open-obs-list="entrants"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M10 4v4"/><path d="M2 8h20"/><path d="M6 4v4"/></svg><span>참여자 창 열기</span></button>
-                    </div>
-                  </div>
-                </div>
-                <div class="cp-field" data-kind-only="raffle">
-                  <span>닫은 당첨자 카드 <button type="button" class="cp-info" data-help="당첨되면 OBS 창에 당첨자 카드가 뜹니다. 리모컨의 'OBS 카드 닫기'나 카드의 닫기 단추로 내린 뒤 어떻게 할지 고릅니다.&#10;&#10;카드 숨김: 닫은 당첨자는 OBS 창에서 내려갑니다(참여자 목록의 노란 테두리만 남음).&#10;&#10;카드 보이기: 닫은 당첨자 카드를 창 안에 닉네임만 남깁니다.&#10;&#10;채팅도 같이 보이기: 닫은 당첨자 카드를 창 안에 채팅과 함께 남깁니다." aria-label="설명 보기">?</button></span>
-                  <div class="cp-chips" role="group" aria-label="OBS 당첨자 채팅">
-                    <button type="button" data-winner-chats="hide" aria-pressed="true">카드 숨김</button>
-                    <button type="button" data-winner-chats="card" aria-pressed="false">카드 보이기</button>
-                    <button type="button" data-winner-chats="chats" aria-pressed="false">채팅도 같이 보이기</button>
-                  </div>
-                </div>
-                <div class="cp-field" data-kind-only="raffle">
-                  <span>당첨 시 카드에 채팅 <button type="button" class="cp-info" data-help="당첨 순간 뜨는 OBS 당첨자 카드 아래에 그 사람의 최근 채팅을 보일지 고릅니다. '카드만'이면 닉네임만 보입니다(OBS 창에서 카드를 눌러 크게 보면 채팅이 보입니다).&#10;&#10;닫은 뒤 창 안에 남기는 카드의 채팅은 '닫은 당첨자 카드'에서 고릅니다." aria-label="설명 보기">?</button></span>
-                  <div class="cp-chips" role="group" aria-label="당첨 시 OBS 당첨자 카드에 채팅">
-                    <button type="button" data-card-chats="on" aria-pressed="true">보이기</button>
-                    <button type="button" data-card-chats="off" aria-pressed="false">카드만</button>
-                  </div>
-                </div>
-                <button type="button" class="cp-button" id="cpOpenObs">OBS 창 열기</button>
-              </section>
+                <button type="button" class="cp-button is-danger" id="cwListDelete" disabled>목록 지우기</button>
+              </div>
+              <div class="cw-lists-row">
+                <input type="text" class="cp-step-input cw-list-name" id="cwListName" maxlength="20" placeholder="목록 이름(예: 점심 메뉴)" aria-label="저장할 목록 이름" />
+                <button type="button" class="cp-button" id="cwListSave">저장</button>
+              </div>
+              <p class="cw-list-status" id="cwListStatus" role="status"></p>
+            </div>
           </div>
         </div>
+        <!-- 룰렛 OBS 창 열기(룰렛 탭에서만 — 예전에는 항목 칸 머리에 있었다) -->
+        <button type="button" class="cp-header-obs-button cw-open-obs" data-kind-only="wheel" id="cwOpenObs" data-help="룰렛 OBS 결과 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
+        <!-- OBS 창 열기(투표·추첨·대화). 예전 'OBS 결과 창' 설정 팝오버는 뺐다: 내용 크기·보기는 OBS 창 아래 조작 줄에서,
+             배경은 OBS 창 오른쪽 위 단추로 바꾼다. 룰렛·사다리는 각자 단추를 쓴다. -->
+        <button type="button" class="cp-header-obs-button" id="cpOpenObs" data-kind-not="speak wheel ladder" data-help="OBS 결과 창을 엽니다.&#10;- OBS·XSplit 같은 방송 프로그램에서 '창 캡처'로 이 창을 잡습니다.&#10;- 내용 크기와 보기 설정은 OBS 창 아래 조작 줄에서, 배경은 OBS 창 오른쪽 위 단추로 바꿉니다.&#10;- 캡처는 투명 배경을 못 잡습니다. 크로마키 배경을 고르면 방송 프로그램의 크로마 키 필터로 초록을 빼면 됩니다."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
         <span class="cp-header-side">
           <span class="cp-link" id="cpLink">연결 확인 중</span>
           <button type="button" class="cp-close-window" id="cpCloseWindow">창 닫기</button>
@@ -350,7 +248,7 @@
                   <button type="button" data-obs-layout="strip" aria-pressed="false"><b>띠</b><small>한 줄 띠에 비율대로</small></button>
                   <button type="button" data-obs-layout="pie" aria-pressed="false"><b>파이</b><small>도넛 모양 그래프</small></button>
                 </div>
-                <p class="cp-step-hint">마우스를 올리면 그 모양을 미리 보여 줘요. 시작한 뒤에도 오른쪽 'OBS 결과 창'에서 바꿀 수 있어요.</p>
+                <p class="cp-step-hint">마우스를 올리면 그 모양을 미리 보여 줘요. 시작한 뒤에도 OBS 창 아래 조작 줄에서 바꿀 수 있어요.</p>
                 <p class="cp-step-error" role="alert" hidden></p>
                 <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
               </div>
@@ -379,20 +277,6 @@
                   <button type="button" data-obs-list="scroll" aria-pressed="false"><b>스크롤로 보기</b><small>크기는 그대로, 항목마다 투표자 목록 안에서 넘겨 봐요</small></button>
                 </div>
                 <p class="cp-step-hint">투표자를 '모두' 보일 때만 쓰여요. 추첨 참여자 목록에도 같은 설정이 쓰여요.</p>
-                <p class="cp-step-error" role="alert" hidden></p>
-                <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
-              </div>
-            </div>
-            <div class="cp-step" data-step="obsSize">
-              <button type="button" class="cp-step-sum" data-step-goto="obsSize"><span class="cp-step-sum-label">OBS 창 크기</span><b class="cp-step-sum-value"></b><span class="cp-step-sum-edit">고치기</span></button>
-              <div class="cp-step-body">
-                <h3 class="cp-step-q">OBS 결과 창 크기는요?</h3>
-                <div class="cp-choices" role="group" aria-label="OBS 창 크기" data-auto-next>
-                  <button type="button" data-obs-size="small" aria-pressed="false"><b>작게</b><small>너비 480px · 내용 80%</small></button>
-                  <button type="button" data-obs-size="normal" aria-pressed="true"><b>보통</b><small>너비 600px · 내용 100%</small></button>
-                  <button type="button" data-obs-size="large" aria-pressed="false"><b>크게</b><small>너비 900px · 내용 150%</small></button>
-                </div>
-                <p class="cp-step-hint">직접 크기는 시작한 뒤 오른쪽 'OBS 결과 창'에서 정할 수 있어요.</p>
                 <p class="cp-step-error" role="alert" hidden></p>
                 <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
               </div>
@@ -665,7 +549,7 @@
                   <button type="button" data-card-chats="on" aria-pressed="true"><b>채팅도 보이기</b><small>당첨 카드 아래에 당첨자 채팅이 올라와요</small></button>
                   <button type="button" data-card-chats="off" aria-pressed="false"><b>카드만</b><small>닉네임만 보여요(OBS 창에서 카드를 눌러 크게 보면 채팅이 보여요)</small></button>
                 </div>
-                <p class="cp-step-hint">시작한 뒤에도 오른쪽 'OBS 결과 창'의 '당첨 시 카드에 채팅'에서 바꿀 수 있어요.</p>
+                <p class="cp-step-hint">시작한 뒤에도 OBS 창 아래 조작 줄의 '카드 채팅'에서 바꿀 수 있어요.</p>
                 <p class="cp-step-error" role="alert" hidden></p>
                 <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
               </div>
@@ -695,20 +579,6 @@
                   <button type="button" data-obs-list="scroll" aria-pressed="false"><b>스크롤로 보기</b><small>크기는 그대로, 목록 안에서 새로 들어온 사람 쪽으로 넘어가요</small></button>
                 </div>
                 <p class="cp-step-hint">투표의 '항목별 투표자: 모두'에도 같은 설정이 쓰여요.</p>
-                <p class="cp-step-error" role="alert" hidden></p>
-                <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
-              </div>
-            </div>
-            <div class="cp-step" data-step="obsSize">
-              <button type="button" class="cp-step-sum" data-step-goto="obsSize"><span class="cp-step-sum-label">OBS 창 크기</span><b class="cp-step-sum-value"></b><span class="cp-step-sum-edit">고치기</span></button>
-              <div class="cp-step-body">
-                <h3 class="cp-step-q">OBS 결과 창 크기는요?</h3>
-                <div class="cp-choices" role="group" aria-label="OBS 창 크기" data-auto-next>
-                  <button type="button" data-obs-size="small" aria-pressed="false"><b>작게</b><small>너비 480px · 내용 80%</small></button>
-                  <button type="button" data-obs-size="normal" aria-pressed="true"><b>보통</b><small>너비 600px · 내용 100%</small></button>
-                  <button type="button" data-obs-size="large" aria-pressed="false"><b>크게</b><small>너비 900px · 내용 150%</small></button>
-                </div>
-                <p class="cp-step-hint">직접 크기는 시작한 뒤 오른쪽 'OBS 결과 창'에서 정할 수 있어요.</p>
                 <p class="cp-step-error" role="alert" hidden></p>
                 <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
               </div>
@@ -1326,24 +1196,6 @@
             </div>
             <p class="cw-list-status" id="cwItemsStatus" role="status"></p>
             <p class="cw-cmd-note">명령어는 후원 연동에서 채팅 후원 메시지로 그 항목 넓이를 더할 때 씁니다. 넓이 칸은 마우스 휠로도 바꿉니다.</p>
-            <div class="cw-lists">
-              <span class="cw-lists-label">저장한 목록 <button type="button" class="cp-info" data-help="지금 항목을 이름을 붙여 저장해 두고 방송마다 불러 씁니다(20개까지). 저장한 목록은 이 브라우저에 두며 설정 백업에 들어갑니다.&#10;- 목록을 고르면 지금 항목을 그 목록으로 바꿉니다(바로 아래 '되돌리기'로 되돌릴 수 있습니다).&#10;- 같은 이름으로 저장하면 덮어씁니다." aria-label="저장한 목록 설명">?</button></span>
-              <div class="cw-lists-row">
-                <div class="cp-select cw-list-select" id="cwListSelect" data-value="">
-                  <button type="button" class="cp-select-button" aria-haspopup="listbox" aria-expanded="false" aria-label="저장한 목록 고르기">
-                    <span class="cp-select-label">목록 고르기</span>
-                    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-                  </button>
-                  <ul class="cp-select-list" role="listbox" aria-label="저장한 목록" hidden></ul>
-                </div>
-                <button type="button" class="cp-button is-danger" id="cwListDelete" disabled>목록 지우기</button>
-              </div>
-              <div class="cw-lists-row">
-                <input type="text" class="cp-step-input cw-list-name" id="cwListName" maxlength="20" placeholder="목록 이름(예: 점심 메뉴)" aria-label="저장할 목록 이름" />
-                <button type="button" class="cp-button" id="cwListSave">저장</button>
-              </div>
-              <p class="cw-list-status" id="cwListStatus" role="status"></p>
-            </div>
           </section>
 
           <!-- OBS -->

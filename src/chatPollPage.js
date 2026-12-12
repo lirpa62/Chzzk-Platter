@@ -120,8 +120,9 @@
     normal: { width: 600, scale: 100 },
     large: { width: 900, scale: 150 },
   };
-  function readObsSize(value) {
-    return value === "custom" || Object.hasOwn(OBS_SIZES, value) ? value : "normal";
+  // 창 크기 고르기(작게·크게·직접)는 리모컨에서 뺐다: 예전에 고른 값이 있어도 늘 '보통'으로 연다.
+  function readObsSize() {
+    return "normal";
   }
   // '직접' 크기: 방송에 잡히는 창 안쪽 크기(px).
   const OBS_CUSTOM_DEFAULT = { width: 600, height: 400 };
@@ -680,8 +681,8 @@
   // step·reached 는 질문 이름이다(추첨 '한 명씩'처럼 조건에 따라 빠지는 질문이 있어 번호로 두지 않는다).
   const WIZARDS = {
     // load: 지난 설정이 있을 때만 묻는 첫 질문(새로 만들기 | 만들던 것 이어서 | 지난 설정 불러오기). loaded 는 고른 것.
-    poll: { base: ["load", "title", "how", "options", "time"], more: ["anon", "match", "hide", "card", "obsLayout", "obsVoters", "obsList", "obsSize", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
-    raffle: { base: ["load", "title", "entry", "count", "time"], more: ["filters", "redraw", "seq", "reveal", "obsShow", "cardChats", "closedCards", "obsList", "obsSize", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
+    poll: { base: ["load", "title", "how", "options", "time"], more: ["anon", "match", "hide", "card", "obsLayout", "obsVoters", "obsList", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
+    raffle: { base: ["load", "title", "entry", "count", "time"], more: ["filters", "redraw", "seq", "reveal", "obsShow", "cardChats", "closedCards", "obsList", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
   };
 
   function resetWizard(kind) {
@@ -3642,7 +3643,24 @@
   // 항목: button(action, label, tone, pressed, disabled) | count | menu(action, label, value, options) | seg(action, value, options) |
   // label | subpick(구독자만 + ▾ 구독 개월 팝오버) | wait | group(cls, name, items). 줄 하나에 묶음(group)들을 차례로 놓고,
   // 창이 좁으면 묶음째 다음 줄로 넘긴다(넓으면 뒤 묶음이 앞줄로 올라온다). 이름(name)이 있는 묶음은 옅은 상자 + 작은 이름.
+  // 내용 크기(OBS 창 안 내용 배율, 50~200%): 모든 종류의 조작 줄 끝에 둔다(리모컨의 'OBS 결과 창' 설정을 뺐다).
   function obsControlSpec(kind) {
+    const groups = obsControlSpecOf(kind);
+    const button = (action, label, extra = {}) => ({ type: "button", action, label, ...extra });
+    groups.push({
+      type: "group",
+      cls: "is-view is-scale",
+      name: "내용 크기",
+      items: [
+        button("obsScaleDown", "−", { title: "내용 작게(휠로도 바꿈)", disabled: state.obsScale <= OBS_SCALE_MIN }),
+        button("obsScaleReset", `${state.obsScale}%`, { title: "100%로 되돌리기" }),
+        button("obsScaleUp", "+", { title: "내용 크게(휠로도 바꿈)", disabled: state.obsScale >= OBS_SCALE_MAX }),
+      ],
+    });
+    return groups;
+  }
+
+  function obsControlSpecOf(kind) {
     const groups = [];
     const group = (cls, name, items) => groups.push({ type: "group", cls, name, items });
     const button = (action, label, extra = {}) => ({ type: "button", action, label, ...extra });
@@ -3707,6 +3725,9 @@
         const view = [{ type: "seg", action: "layout", value: state.obsLayout, options: Object.entries(OBS_LAYOUT_TEXT) }];
         if (!snap?.anonymous) view.push({ type: "menu", action: "voters", label: "투표자", value: state.obsVoters, options: [["off", "숨기기"], ["recent", "최근 6명"], ["all", "모두"]] });
         view.push(button("hide", "결과 가리기", { pressed: state.obsHide }));
+        // 진행 바 동물·지난 투표 탭(리모컨 'OBS 결과 창' 설정에서 옮김). 진행 바는 시간을 정한 투표에만.
+        if (snap?.endsAt) view.push({ type: "menu", action: "runner", label: "진행 바", value: state.obsRunner, options: [["cat", "고양이"], ["dog", "강아지"], ["off", "없음"]] });
+        view.push({ type: "menu", action: "obsTabs", label: "지난 투표 탭", value: state.obsTabs ? "on" : "off", options: [["off", "숨기기"], ["on", "보이기"]] });
         group("is-view", "보기", view);
       }
       if (!snap?.anonymous) group("is-tts", "", [ttsButton("poll")]);
@@ -3776,6 +3797,9 @@
       { type: "menu", action: "obsList", label: "참여자 많을 때", value: state.obsListMode, options: [["shrink", "작게 줄이기"], ["scroll", "스크롤"]] },
       { type: "menu", action: "winnerChats", label: "닫은 카드", value: state.obsWinnerChats, options: [["hide", "숨김"], ["card", "닉네임만"], ["chats", "채팅도"]] },
       { type: "menu", action: "cardChats", label: "카드 채팅", value: state.obsCardChats ? "on" : "off", options: [["on", "보이기"], ["off", "카드만"]] },
+      { type: "menu", action: "obsTabs", label: "지난 추첨 탭", value: state.obsTabs ? "on" : "off", options: [["off", "숨기기"], ["on", "보이기"]] },
+      // 당첨자·참여자를 방송 화면에 다른 소스로 놓을 때(리모컨 'OBS 결과 창'의 '따로 띄우기'에서 옮김)
+      ...(OBS_LIST_FIXED ? [] : [{ type: "menu", action: "openList", label: "따로 열기", value: "", placeholder: "창 고르기", options: [["winners", "당첨자 창"], ["entrants", "참여자 창"]] }]),
     ]);
     group("is-tts", "", [ttsButton("raffle")]);
     return groups;
@@ -3942,8 +3966,8 @@
       toggle.disabled = Boolean(item.disabled);
       toggle.setAttribute("aria-haspopup", "listbox");
       toggle.setAttribute("aria-expanded", String(open));
-      toggle.setAttribute("aria-label", `${item.label}: ${current ? current[1] : ""}`);
-      toggle.append(el("span", "", current ? current[1] : ""));
+      toggle.setAttribute("aria-label", `${item.label}: ${current ? current[1] : item.placeholder || ""}`);
+      toggle.append(el("span", "", current ? current[1] : item.placeholder || ""));
       toggle.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>');
       wrap.append(toggle);
       if (open) {
@@ -3972,6 +3996,7 @@
       node.dataset.help = item.soft ? `${item.title} — 읽는 채팅이 있을 때 누를 수 있어요` : item.title || "";
       node.setAttribute("aria-label", item.title || "");
     }
+    else if (item.title) node.dataset.help = item.title;
     if (item.soft) node.setAttribute("aria-disabled", "true");
     if (item.tone === "tts") {
       node.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>');
@@ -4257,6 +4282,21 @@
       render();
       return;
     }
+    if (action === "runner") {
+      state.obsRunner = readObsRunner(value);
+      void chrome.storage.local.set({ [OBS_RUNNER_KEY]: state.obsRunner });
+      render();
+      return;
+    }
+    if (action === "obsTabs") {
+      setObsOpt("tabs", value === "on");
+      render();
+      return;
+    }
+    if (action === "openList") {
+      if (value === "winners" || value === "entrants") void openObs("raffle", value);
+      return;
+    }
     if (action === "winnerChats") {
       state.obsWinnerChats = readClosedCards(value);
       void chrome.storage.local.set({ [RAFFLE_WINNER_CHATS_KEY]: state.obsWinnerChats });
@@ -4277,8 +4317,8 @@
       render();
       return;
     }
-    if (kind === "ladder" && ["ladderScaleDown", "ladderScaleReset", "ladderScaleUp"].includes(action)) {
-      setObsScale(action === "ladderScaleReset" ? 100 : state.obsScale + (action === "ladderScaleUp" ? 10 : -10));
+    if (["obsScaleDown", "obsScaleReset", "obsScaleUp"].includes(action)) {
+      setObsScale(action === "obsScaleReset" ? 100 : state.obsScale + (action === "obsScaleUp" ? 10 : -10));
       return;
     }
     let message = null;
@@ -4965,7 +5005,7 @@
     const ladderTab = tab === "ladder";
     $("clGame").hidden = !ladderTab;
     $("clInputs").hidden = !ladderTab;
-    if (ladderTab) { setObsPop(false); renderLadder(); }
+    if (ladderTab) renderLadder();
     else clearLadderNotice();
     // 진행·결과 화면이면 넓은 창에서 세 열(결과 | 투표자·당첨자 | 설정).
     // 만들기 화면은 만들기만 가운데에(머리줄 결과 가리기·보기 설정·OBS 결과 창·지난 기록은 숨긴다 — 옵션 질문에서 정한다).
@@ -4977,15 +5017,6 @@
     for (const button of document.querySelectorAll("[data-obs-layout]")) {
       button.setAttribute("aria-pressed", String(button.dataset.obsLayout === state.obsLayout));
     }
-    for (const button of document.querySelectorAll("[data-obs-size]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.obsSize === state.obsSize));
-    }
-    // '직접' 창 크기 칸과 지금 다루는 종류(OBS 결과 창 설정은 투표·추첨이 따로).
-    $("cpObsCustom").hidden = state.obsSize !== "custom";
-    if (document.activeElement !== $("cpObsCustomW")) $("cpObsCustomW").value = String(state.obsCustom.width);
-    if (document.activeElement !== $("cpObsCustomH")) $("cpObsCustomH").value = String(state.obsCustom.height);
-    for (const input of [$("cpObsCustomW"), $("cpObsCustomH")]) syncSpinButtons(input);
-    setText($("cpObsKind"), { raffle: "추첨용", talk: "대화용", wheel: "룰렛용", ladder: "사다리용" }[state.tab] || "투표용");
     for (const button of document.querySelectorAll("[data-obs-bg]")) {
       button.setAttribute("aria-pressed", String(button.dataset.obsBg === (state.obsBgSetting || state.obsBg)));
     }
@@ -5000,7 +5031,6 @@
       button.setAttribute("aria-pressed", String((button.dataset.obsTabs === "on") === state.obsTabs));
     }
     renderHistory();
-    setText($("cpObsTabsLabel"), state.tab === "raffle" ? "지난 추첨 탭" : "지난 투표 탭");
     // 이전 추첨 당첨자 기억 지우기: 기억해 둔 사람이 있을 때만. 한 번 누르면 '한 번 더 누르면 지웁니다'로 묻는다.
     for (const button of document.querySelectorAll("[data-prev-clear]")) {
       button.hidden = !state.previousCount;
@@ -5041,8 +5071,9 @@
     for (const button of document.querySelectorAll("[data-raffle-list]")) {
       button.setAttribute("aria-pressed", String(button.dataset.raffleList === state.raffleList));
     }
-    $("cpObsSplit")?.classList.toggle("is-on", state.raffleList === "split");
-    setText($("cpOpenObs"), state.tab === "ladder" ? "사다리 OBS 창 열기" : state.tab === "talk" ? "대화 OBS 창 열기" : state.tab === "wheel" ? "룰렛 OBS 창 열기" : state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
+    // 머리줄 'OBS 창 열기': 추첨을 '두 창으로 따로' 보이면 당첨자 창·참여자 창을 함께 연다.
+    setText($("cpOpenObs").querySelector("span"), state.tab === "raffle" && state.raffleList === "split" ? "OBS 창 두 개 열기" : "OBS 창 열기");
+    $("cpOpenObs").setAttribute("aria-label", state.tab === "talk" ? "대화 OBS 창 열기" : state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
     // 그 탭에서만 쓰는 설정(투표: 결과 가리기·OBS 모양·항목별 투표자 / 추첨: 추첨 연출).
     for (const field of document.querySelectorAll("[data-kind-only]")) field.hidden = field.dataset.kindOnly !== state.tab;
     // data-kind-not 은 빈칸으로 여럿을 적을 수 있다("talk speak").
@@ -5055,9 +5086,6 @@
       if (document.title !== pageTitle) document.title = pageTitle;
     }
     renderTts();
-    setText($("cpObsScaleValue"), `${state.obsScale}%`);
-    document.querySelector('[data-obs-scale="down"]').disabled = state.obsScale <= OBS_SCALE_MIN;
-    document.querySelector('[data-obs-scale="up"]').disabled = state.obsScale >= OBS_SCALE_MAX;
     scheduleControlFit();
   }
 
@@ -6041,13 +6069,6 @@
     } catch {}
   }
 
-  // 조작 창 → 열린 OBS 창(지금 탭 종류): 창 크기를 맞추라고 알린다. 값도 함께 보낸다(저장소 알림보다 먼저 올 수 있다).
-  function sendObsWindowSize() {
-    const kind = obsKindNow();
-    const opts = obsOptsOf(kind);
-    void chrome.runtime.sendMessage({ type: "chatPoll:obsWindowSize", tab: TAB_ID, kind, size: opts.size, scale: opts.scale, custom: opts.custom }).catch(() => {});
-  }
-
   // 창을 화면 안에 두는 위치(넓히거나 늘려 화면 오른쪽·아래를 넘으면 당긴다).
   function keepOnScreen(win, update) {
     const availLeft = screen.availLeft ?? 0;
@@ -6313,15 +6334,6 @@
     }
     if (event.target.id === "crCount") {
       readRaffleForm();
-      return;
-    }
-    if (event.target.id === "cpObsCustomW" || event.target.id === "cpObsCustomH") {
-      // '직접' 창 크기: 적으면 범위 안으로 맞추고 열린 OBS 창에 바로 적용한다.
-      setObsOpt("custom", { width: $("cpObsCustomW").value, height: $("cpObsCustomH").value });
-      $("cpObsCustomW").value = String(state.obsCustom.width);
-      $("cpObsCustomH").value = String(state.obsCustom.height);
-      sendObsWindowSize();
-      render();
       return;
     }
     if (event.target.id === "crEntrantsBox") return;
@@ -6684,6 +6696,12 @@
   // OBS 조작 줄: 뽑기 인원·구독 개월도 휠로.
   if (VIEW === "obs") {
     document.addEventListener("wheel", (event) => {
+      // 내용 크기 묶음 위 휠: 10%씩(위로 = 크게)
+      if (event.deltaY && event.target.closest?.(".cp-obs-ctl-group.is-scale")) {
+        event.preventDefault();
+        void runObsControl(event.deltaY < 0 ? "obsScaleUp" : "obsScaleDown");
+        return;
+      }
       const group = event.target.closest?.(".cp-obs-ctl-count");
       if (!group || !event.deltaY) return;
       event.preventDefault();
@@ -6714,10 +6732,6 @@
       if (Math.abs(stepperWheelAcc) < 40) return;
       const up = stepperWheelAcc < 0;
       stepperWheelAcc = 0;
-      if (group.hasAttribute("data-obs-scale-group")) {
-        setObsScale(state.obsScale + (up ? 10 : -10));
-        return;
-      }
       (group.querySelector(`[data-count-step="${up ? 1 : -1}"]`) || group.querySelector(`[data-sub-step="${up ? 1 : -1}"]`))?.click();
     },
     { passive: false },
@@ -7014,21 +7028,6 @@
       state.obsWinnerChats = readClosedCards(winnerChats.dataset.winnerChats);
       void chrome.storage.local.set({ [RAFFLE_WINNER_CHATS_KEY]: state.obsWinnerChats });
       render();
-      return true;
-    }
-    const size = target.closest?.("[data-obs-size]");
-    if (size) {
-      // 창 크기 단계: 내용 크기를 그 단계 값으로 맞추고, 열린 OBS 창(투표·추첨)에 너비·높이를 맞추라고 알린다.
-      // '직접'은 내용 크기를 그대로 두고 적어 둔 너비·높이로 바꾼다.
-      setObsOpt("size", size.dataset.obsSize);
-      if (state.obsSize !== "custom") setObsOpt("scale", OBS_SIZES[state.obsSize].scale);
-      sendObsWindowSize();
-      render();
-      return true;
-    }
-    const scale = target.closest?.("[data-obs-scale]");
-    if (scale) {
-      setObsScale(scale.dataset.obsScale === "reset" ? 100 : state.obsScale + (scale.dataset.obsScale === "up" ? 10 : -10));
       return true;
     }
     if (target.closest?.("#crNew")) {
@@ -10429,7 +10428,6 @@
     const left = (ladder?.board?.rows.length || 0) - (ladder?.runs.length || 0);
     const disabled = !state.allowed || !left || LADDER.isRevealing(ladder);
     group("is-act", "사다리", [button("ladderShuffle", "섞기", { disabled: !state.allowed || !ladder?.board || Boolean(ladder?.runs.length) }), button("ladderNext", ladder?.runs.length ? "다음 한 명" : "시작하기", { tone: "accent", disabled }), button("ladderAll", "모두 내려가기", { disabled })]);
-    group("is-view", "내용 크기", [button("ladderScaleDown", "−", { disabled: state.obsScale <= OBS_SCALE_MIN }), button("ladderScaleReset", `${state.obsScale}%`), button("ladderScaleUp", "+", { disabled: state.obsScale >= OBS_SCALE_MAX })]);
   }
 
   document.addEventListener("visibilitychange", () => {
@@ -11599,7 +11597,8 @@
   }
 
   function wireWheel() {
-    const box = $("cwItemsSection");
+    // 항목 칸과 머리줄 '저장한 목록' 팝오버(목록 이름·저장·되돌리기)에 같은 처리를 건다.
+    const box = { addEventListener: (type, fn, opts) => { for (const node of [$("cwItemsSection"), $("cwListsPop")]) node.addEventListener(type, fn, opts); } };
     if (!box) return;
     void loadWheel();
     // 이름·명령어·넓이 적기: 값만 고치고 비율 칸만 다시 쓴다(줄은 다시 만들지 않는다).
@@ -11926,29 +11925,24 @@
     });
   }
 
-  // 머리줄 'OBS 결과 창' 팝오버: 단추로 열고 닫는다. 밖을 누르거나 Esc 면 닫는다(말풍선·미리보기·설명 단추는 팝오버 안으로 본다).
-  function setObsPop(open) {
-    const pop = $("cpObsPop");
-    const button = $("cpObsPopButton");
+  // 머리줄 '저장한 목록' 팝오버(룰렛): 단추로 열고 닫는다. 밖을 누르거나 Esc 면 닫는다(말풍선·펼친 메뉴는 팝오버 안으로 본다).
+  function setWheelListsPop(open) {
+    const pop = $("cwListsPop");
     if (!pop || pop.hidden === !open) return;
     pop.hidden = !open;
-    button.setAttribute("aria-expanded", String(open));
-    if (!open) document.getElementById("cpOptionPreview")?.setAttribute("hidden", "");
+    $("cwListsButton").setAttribute("aria-expanded", String(open));
   }
-  function wireObsPop() {
-    const button = $("cpObsPopButton");
-    if (!button) return;
-    button.addEventListener("click", () => setObsPop($("cpObsPop").hidden));
+  if (VIEW !== "obs" && $("cwListsButton")) {
+    $("cwListsButton").addEventListener("click", () => setWheelListsPop($("cwListsPop").hidden));
     document.addEventListener("pointerdown", (event) => {
-      if ($("cpObsPop").hidden) return;
-      const target = event.target;
-      if (target.closest?.("#cpObsPop, #cpObsPopButton, .cp-tooltip, #cpOptionPreview, .cp-opv")) return;
-      setObsPop(false);
+      if ($("cwListsPop").hidden || event.target.closest?.("#cwListsPop, #cwListsButton, .cp-tooltip")) return;
+      setWheelListsPop(false);
     });
     document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || $("cpObsPop").hidden) return;
-      setObsPop(false);
-      button.focus();
+      if (event.key !== "Escape" || $("cwListsPop").hidden) return;
+      if ($("cwListsPop").querySelector(".cp-select-list:not([hidden])")) return; // 펼친 메뉴가 먼저 닫힌다
+      setWheelListsPop(false);
+      $("cwListsButton").focus();
     });
   }
 
@@ -12423,7 +12417,6 @@
     wireSpeak();
     wireWheel();
     wireLadder();
-    wireObsPop();
     $("cpTtsVoice")?.addEventListener("cp-select-change", (event) => {
       state.tts.voice = event.currentTarget.dataset.value || "";
       saveTts();
@@ -12564,6 +12557,12 @@
         for (const [name, key] of Object.entries(OBS_OPT_KEYS[kind])) {
           const value = data?.[key] !== undefined ? data[key] : data?.[OBS_OPT_KEYS.poll[name]];
           opts[name] = readObsOpt(name, value);
+        }
+        // 예전에 '작게·크게'를 골랐으면 그 단계가 정한 내용 크기(80·150%)도 '보통'의 100%로 되돌린다(한 번).
+        const oldSize = data?.[OBS_OPT_KEYS[kind].size];
+        if (VIEW !== "obs" && (oldSize === "small" || oldSize === "large" || oldSize === "custom")) {
+          if (oldSize !== "custom") opts.scale = 100;
+          void chrome.storage.local.set({ [OBS_OPT_KEYS[kind].size]: "normal", [OBS_OPT_KEYS[kind].scale]: opts.scale }).catch(() => {});
         }
       }
       state.obsCardChats = data?.[RAFFLE_CARD_CHATS_KEY] !== false;
