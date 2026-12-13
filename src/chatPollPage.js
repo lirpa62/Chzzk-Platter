@@ -5217,6 +5217,42 @@
   }
   if (VIEW !== "obs") window.addEventListener("resize", scheduleControlMinWidth);
 
+  // ── OBS 창 최소 너비 ────────────────────────────────────────────────────
+  // 창을 끝까지 좁히면(브라우저 최소 너비) 카드·결과가 눌려 글자가 꺾이고 조작 줄 묶음이 창 밖으로 나가 제대로 보이지 않았다.
+  // 종류마다 내용이 보이는 너비(100% 기준)를 정하고 내용 크기만큼 줄여 쓴다(50%면 절반, 240px 아래로는 내리지 않음).
+  // 조작 줄이 있으면 가장 넓은 묶음 하나가 들어가는 너비도 지킨다. 그보다 좁아지면 창을 그 너비로 되돌린다(팝업 창일 때만).
+  const OBS_MIN_WIDTH = { poll: 360, raffle: 360, talk: 320, wheel: 360, ladder: 400 };
+  const OBS_MIN_WIDTH_PART = 240; // 따로 띄운 목록·결과 창(룰렛 항목·결과, 사다리 결과, 추첨 당첨자·참여자 목록)
+  function obsMinWidth() {
+    if (VIEW !== "obs") return 0;
+    const part = OBS_LIST_FIXED || OBS_LADDER_PART || (OBS_WHEEL_PART && OBS_WHEEL_PART !== "wheel");
+    const base = part ? OBS_MIN_WIDTH_PART : OBS_MIN_WIDTH[obsKindNow()] || 360;
+    let need = Math.max(OBS_MIN_WIDTH_PART, Math.round((base * Math.min(100, state.obsScale)) / 100));
+    const bar = $("cpObsControls");
+    if (bar && !bar.hidden) {
+      const pad = parseFloat(getComputedStyle(bar).paddingLeft) + parseFloat(getComputedStyle(bar).paddingRight);
+      const widest = Math.max(0, ...[...bar.querySelectorAll(".cp-obs-ctl-group")].map((group) => group.scrollWidth));
+      need = Math.max(need, Math.ceil(widest + pad + 4));
+    }
+    return need;
+  }
+  let obsMinTimer = 0;
+  async function keepObsMinWidth() {
+    const need = obsMinWidth();
+    if (!need || window.innerWidth >= need || obsScaleResize.busy) return;
+    try {
+      const win = await chrome.windows.getCurrent();
+      if (!win || win.type !== "popup" || win.state !== "normal") return;
+      await chrome.windows.update(win.id, keepOnScreen(win, { width: window.outerWidth + (need - window.innerWidth) }));
+    } catch {}
+  }
+  if (VIEW === "obs") {
+    window.addEventListener("resize", () => {
+      clearTimeout(obsMinTimer);
+      obsMinTimer = setTimeout(() => void keepObsMinWidth(), 250);
+    });
+  }
+
   if (VIEW !== "obs" && typeof ResizeObserver === "function") {
     const observer = new ResizeObserver(() => scheduleControlFit());
     observer.observe($("cpForm"));
@@ -6711,7 +6747,7 @@
         }
         const frameW = obsScaleResize.frame.width;
         const frameH = obsScaleResize.frame.height;
-        const width = Math.max(320, Math.min(screen.availWidth, want.width + frameW));
+        const width = Math.max(Math.max(320, obsMinWidth()) + frameW, Math.min(screen.availWidth, want.width + frameW));
         // 새 너비에서 조작 줄이 몇 줄이 되는지(높이)와 '내용 크기' 묶음 자리를 미리 잰다.
         const at = obsScaleGroupAt(width - frameW);
         const barH = at ? at.bar : want.bar;
