@@ -481,6 +481,7 @@
     clearTimeout(state.broadcastTimer);
     state.broadcastTimer = 0;
     state.broadcastAt = Date.now();
+    syncButtonBusy();
     if (!alive()) return;
     try {
       chrome.runtime.sendMessage({ type: "chatPoll:state", ...payload() }).catch(() => {});
@@ -776,6 +777,7 @@
       }
       if (port.name !== "chatPollControl") return;
       controlPorts.add(port);
+      syncButtonBusy(); // 리모컨이 열려 있으면 '참여' 버튼의 진행 중 표시를 끈다
       updateFeed(); // 리모컨이 열려 있는 동안 '최근 채팅한 사람'을 모은다
       clearTimeout(controlClosedTimer);
       // '창 닫기'로 닫은 창에만 '다시 묻지 않기'를 쓴다. 새 조작 창이 붙으면 지운다(⚠ 예전에는 닫고 5초 안에 다시
@@ -784,6 +786,7 @@
       removeClosePrompt(); // 조작 창을 다시 열면 묻던 것을 걷는다
       port.onDisconnect.addListener(() => {
         controlPorts.delete(port);
+        syncButtonBusy();
         updateFeed();
         clearTimeout(controlClosedTimer);
         controlClosedTimer = setTimeout(() => void onControlClosed(), 800);
@@ -1366,6 +1369,7 @@
     }
     aside.classList.add(HOST_CLASS);
     if (existing && existing.parentElement === aside) {
+      syncButtonBusy(existing);
       placeButton(aside, existing);
       return;
     }
@@ -1395,7 +1399,35 @@
       openWindow("control");
     });
     aside.append(button);
+    syncButtonBusy(button);
     placeButton(aside, button);
+  }
+
+  // 리모컨을 닫았는데 진행 중인 것(투표 진행 · 추첨 모집 · 룰렛 후원 모집)이 남아 있으면 '참여' 버튼을 빨간 테두리·빛 번짐으로
+  // 알린다(말풍선에 무엇이 진행 중인지). 리모컨이 열려 있으면 그 창에서 보이므로 표시하지 않는다.
+  // 시간이 다 되어 끝나는 것(투표 시간·모집 시간)은 신호가 없을 수 있어, 표시하는 동안 2초마다 다시 본다.
+  let buttonBusyTimer = 0;
+  function busyKinds() {
+    const kinds = [];
+    if (state.poll && ENGINE.isOpen(state.poll)) kinds.push("투표 진행 중");
+    if (state.raffle && RAFFLE.isCollecting(state.raffle)) kinds.push("추첨 모집 중");
+    if (state.wheel && WHEEL.isRecruiting(state.wheel)) kinds.push("룰렛 후원 모집 중");
+    return kinds;
+  }
+  function syncButtonBusy(button = document.querySelector(`.${BUTTON_CLASS}`)) {
+    clearTimeout(buttonBusyTimer);
+    if (!button) return;
+    const kinds = controlPorts.size ? [] : busyKinds();
+    const busy = kinds.length > 0;
+    button.classList.toggle("is-busy", busy);
+    const tip = busy ? `${kinds.join(" · ")} — 리모컨 열기` : "시청자 참여 리모컨 열기(투표·추첨·대화)";
+    if (button.dataset.cheeseTip !== tip) {
+      button.dataset.cheeseTip = tip;
+      button.setAttribute("aria-label", busy ? `시청자 참여(${kinds.join(", ")})` : "시청자 참여");
+      const shown = document.querySelector(".cheese-chat-poll-tip");
+      if (shown && !shown.hidden && button.matches(":hover")) showButtonTip(button);
+    }
+    if (busy) buttonBusyTimer = setTimeout(() => syncButtonBusy(), 2000);
   }
 
   function showButtonTip(button) {

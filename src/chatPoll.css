@@ -46,6 +46,38 @@ html.theme_dark .cheese-chat-poll-button:hover {
   color: #00ffa3;
 }
 
+/* 리모컨을 닫았는데 진행 중(투표·추첨 모집·룰렛 후원 모집): 빨간 테두리 + 옅은 빨간 바탕 + 빛 번짐(천천히 숨쉬기) */
+.cheese-chat-poll-button.is-busy,
+html.theme_dark .cheese-chat-poll-button.is-busy {
+  animation: cheese-chat-poll-busy 2s ease-in-out infinite;
+  background-color: rgba(255, 236, 236, 0.96);
+  border-color: #fa5252;
+  color: #e03131;
+}
+
+html.theme_dark .cheese-chat-poll-button.is-busy {
+  background-color: rgba(70, 24, 26, 0.94);
+  color: #ff8787;
+}
+
+.cheese-chat-poll-button.is-busy:hover,
+html.theme_dark .cheese-chat-poll-button.is-busy:hover {
+  border-color: #ff6b6b;
+}
+
+@keyframes cheese-chat-poll-busy {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(250, 82, 82, 0.35); }
+  50% { box-shadow: 0 0 0 3px rgba(250, 82, 82, 0.22), 0 0 10px rgba(250, 82, 82, 0.45); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cheese-chat-poll-button.is-busy,
+  html.theme_dark .cheese-chat-poll-button.is-busy {
+    animation: none;
+    box-shadow: 0 0 0 2px rgba(250, 82, 82, 0.25);
+  }
+}
+
 aside#aside-chatting.cheese-chat-poll-host {
   position: relative;
 }

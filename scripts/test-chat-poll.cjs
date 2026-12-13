@@ -3645,7 +3645,10 @@ const cleanup = () => {
     ok(await live.until(`(() => { const p = document.querySelector('.cheese-chat-poll-prompt'); return p && p.dataset.finished === 'poll' && /추첨은 아직 진행 중/.test(p.textContent) && [...p.querySelectorAll('button')].some((b) => b.textContent === '투표 닫기'); })()`, 4000), "추첨이 진행 중이면 끝난 투표만 닫을지 묻는다(X 로 닫을 때)");
     await live.ev(`document.querySelector('[data-close-choice="all"]').click(); 1`);
     ok(await live.until(`!${prompt}`, 3000) && (await tabUntil(`!r.snapshot && r.raffle?.title === '가짜 진행 추첨'`, 3000)), "끝난 투표 닫기: 투표만 정리하고 진행 중인 추첨은 그대로");
+    // 리모컨을 닫았는데 진행 중(추첨 모집)이면 채팅창 '참여' 버튼이 빨간 테두리·바탕으로 알린다(말풍선에 무엇이 진행 중인지).
+    ok(await live.until(`(() => { const b = document.querySelector('.cheese-chat-poll-button'); return !!b && b.classList.contains('is-busy') && /추첨 모집 중/.test(b.dataset.cheeseTip) && getComputedStyle(b).borderTopColor === 'rgb(250, 82, 82)'; })()`, 4000), "리모컨을 닫았는데 추첨 모집 중이면 '참여' 버튼에 진행 중 표시");
     await openControl();
+    ok(await live.until(`!document.querySelector('.cheese-chat-poll-button').classList.contains('is-busy')`, 4000), "리모컨을 열면 '참여' 버튼 진행 중 표시를 끈다");
     ok(await ext.until(`!window.__cheeseChatPollPage.state.snapshot && !!window.__cheeseChatPollPage.state.raffle`), "투표는 정리되고 추첨은 남는다");
     // '창 닫기' 버튼(조작 창 안): 투표 진행 중 + 추첨 끝남 → 끝난 추첨만 닫기.
     await cmd({ cmd: "raffleClose" });
