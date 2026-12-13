@@ -3624,21 +3624,9 @@
   // 항목: button(action, label, tone, pressed, disabled) | count | menu(action, label, value, options) | seg(action, value, options) |
   // label | subpick(구독자만 + ▾ 구독 개월 팝오버) | wait | group(cls, name, items). 줄 하나에 묶음(group)들을 차례로 놓고,
   // 창이 좁으면 묶음째 다음 줄로 넘긴다(넓으면 뒤 묶음이 앞줄로 올라온다). 이름(name)이 있는 묶음은 옅은 상자 + 작은 이름.
-  // 내용 크기(OBS 창 안 내용 배율, 50~200%): 모든 종류의 조작 줄 끝에 둔다(리모컨의 'OBS 결과 창' 설정을 뺐다).
+  // ⚠ 내용 크기(50~200%)는 예전에 모든 종류의 조작 줄 끝 [−][100%][+]였다 → 리모컨 머리줄 'OBS 내용 크기'로 옮겼다.
   function obsControlSpec(kind) {
-    const groups = obsControlSpecOf(kind);
-    const button = (action, label, extra = {}) => ({ type: "button", action, label, ...extra });
-    groups.push({
-      type: "group",
-      cls: "is-view is-scale",
-      name: "내용 크기",
-      items: [
-        button("obsScaleDown", "−", { title: "내용 작게(휠로도 바꿈)", disabled: state.obsScale <= OBS_SCALE_MIN }),
-        button("obsScaleReset", `${state.obsScale}%`, { title: "100%로 되돌리기" }),
-        button("obsScaleUp", "+", { title: "내용 크게(휠로도 바꿈)", disabled: state.obsScale >= OBS_SCALE_MAX }),
-      ],
-    });
-    return groups;
+    return obsControlSpecOf(kind);
   }
 
   function obsControlSpecOf(kind) {
@@ -4318,10 +4306,6 @@
       const response = await send({ type: "chatPoll:cmd", cmd: action === "wheelSpinAsk" ? "wheelSpin" : "wheelSpinNext" });
       accept(response);
       render();
-      return;
-    }
-    if (["obsScaleDown", "obsScaleReset", "obsScaleUp"].includes(action)) {
-      setObsScale(action === "obsScaleReset" ? 100 : state.obsScale + (action === "obsScaleUp" ? 10 : -10));
       return;
     }
     let message = null;
@@ -5084,6 +5068,7 @@
     for (const field of document.querySelectorAll("[data-kind-only]")) field.hidden = field.dataset.kindOnly !== state.tab;
     // data-kind-not 은 빈칸으로 여럿을 적을 수 있다("talk speak").
     for (const field of document.querySelectorAll("[data-kind-not]")) field.hidden = field.dataset.kindNot.split(" ").includes(state.tab);
+    renderObsScaleSelect();
     // 머리 제목·창 제목도 탭을 따른다(대화 탭인데 '투표·추첨'으로 보였다).
     const headTitle = state.tab === "talk" ? "채팅 대화" : state.tab === "speak" ? "TTS 말하기" : state.tab === "wheel" ? "돌림판 룰렛" : state.tab === "ladder" ? "사다리 타기" : "채팅 투표·추첨";
     setText(document.querySelector(".cp-header h1"), headTitle);
@@ -6670,46 +6655,19 @@
     if (target.closest?.("#cpOpenObs")) void openObs(state.tab);
   });
 
-  function setObsScale(value) {
-    const next = readObsScale(Math.min(OBS_SCALE_MAX, Math.max(OBS_SCALE_MIN, value)));
-    if (next === state.obsScale) return;
-    const prev = state.obsScale;
-    setObsOpt("scale", next);
-    render();
-    resizeObsWindowForScale(prev, next);
-  }
-
-  // 내용 크기를 바꾸면 OBS 창도 같은 비율로 늘리고 줄인다(조작 줄 높이는 그대로). 창이 그대로면 내용이 창보다 커질 때
-  // 자동 축소가 다시 줄여, '+'를 눌러도 더 커지지 않았다. 화면보다 커지지는 않는다(그 뒤로는 자동 축소가 맡는다).
+  // 내용 크기(리모컨 머리줄 'OBS 내용 크기')가 바뀌면 이 OBS 창도 같은 비율로 늘리고 줄인다(조작 줄 높이는 그대로). 창이 그대로면
+  // 내용이 창보다 커질 때 자동 축소가 다시 줄여 크기를 올려도 커지지 않았다. 화면보다 커지지는 않는다(그 뒤로는 자동 축소가 맡는다).
   // 기준은 '100%일 때 창 안쪽 크기'(base)다. 화면 끝에 막혀 덜 커진 뒤 되돌려도 원래 크기로 돌아오게 한다.
   // ⚠ 바로 앞 크기에 비율을 곱하면, 막힌 크기에서 되돌릴 때 처음보다 작아졌다(헤드리스 실측: 1200 → 140%에서 1600 막힘 → 100% 1143).
-  // 사람이 창 크기를 직접 바꿨으면(우리가 맞춘 크기와 다르면) 그 크기에서 기준을 다시 잡는다.
-  // 이 창(누른 창)만 바꾼다. 같은 종류의 다른 OBS 창은 크기를 그대로 두고 내용만 맞춘다(따로 놓은 방송 소스 크기를 지킨다).
+  // 사람이 창 크기를 직접 바꿨으면(우리가 맞춘 크기와 다르면) 그 크기에서 기준을 다시 잡는다. 창 왼쪽 위는 그대로 둔다(화면 밖으로 나가면 당김).
+  // 따로 띄운 목록·부분 창(&list=·&part=)은 사람이 정한 크기를 그대로 두고 내용만 맞춘다(따로 놓은 방송 소스 크기를 지킨다).
   // frame: 창 테두리(바깥 − 안쪽). 바꾸기 시작할 때 한 번만 잰다.
   // ⚠ 빠르게 여러 번 바꾸는 동안 매번 재면, 안쪽 크기가 창 크기를 늦게 따라와 테두리가 틀려 높이가 더 커졌다(실측 1220 대신 1300).
-  // anchor: '내용 크기' 묶음(−·100%·+)의 화면 자리. 창을 키우고 줄여도 이 묶음이 마우스 밑에 그대로 있게 창을 옮긴다.
-  // ⚠ 왼쪽 위를 그대로 두고 키우면 아래 조작 줄(과 묶음)이 창 크기만큼 내려가고 옆으로 밀려, 연달아 누르거나 휠을 굴리기 어려웠다.
-  const obsScaleResize = { base: null, expect: null, frame: null, anchor: null, anchorIn: null, at: 0, busy: false, want: null };
-  function obsScaleGroup() {
-    return document.querySelector("#cpObsControls .cp-obs-ctl-group.is-scale");
-  }
-  // 창 안쪽 너비가 width 일 때 조작 줄의 높이와, 그 안 '내용 크기' 묶음 자리(가운데 x, 창 아래에서 위쪽 끝까지 거리).
-  // 조작 줄은 창 아래에 붙은 fixed 라, 잠깐 그 너비로 놓고 재면 창을 바꾸기 전에 바뀐 뒤 자리를 알 수 있다(그리지는 않는다).
-  function obsScaleGroupAt(width) {
-    const bar = $("cpObsControls");
-    const group = obsScaleGroup();
-    if (!bar || bar.hidden || !group) return null;
-    const keep = { right: bar.style.right, width: bar.style.width };
-    bar.style.right = "auto";
-    bar.style.width = `${width}px`;
-    const barRect = bar.getBoundingClientRect();
-    const rect = group.getBoundingClientRect();
-    bar.style.right = keep.right;
-    bar.style.width = keep.width;
-    return { x: rect.left - barRect.left + rect.width / 2, fromBottom: barRect.bottom - rect.top, bar: barRect.height };
-  }
+  // ⚠ 예전에는 OBS 창 조작 줄 끝 [−][100%][+]로 바꾸고 그 묶음이 마우스 밑에 있게 창을 옮겼는데, 조작 줄 줄 수가 바뀌거나
+  //   창이 화면 끝에 막히면 어긋났다(실기기 로그) → 리모컨으로 옮겼다.
+  const obsScaleResize = { base: null, expect: null, frame: null, at: 0, busy: false, want: null };
   function resizeObsWindowForScale(prev, next) {
-    if (VIEW !== "obs") return;
+    if (VIEW !== "obs" || OBS_LIST_FIXED || OBS_WHEEL_PART || OBS_LADDER_PART || prev === next) return;
     const bar = obsControlsHeight();
     const cur = { width: window.innerWidth, height: Math.max(0, window.innerHeight - bar) };
     const expect = obsScaleResize.expect;
@@ -6718,13 +6676,7 @@
     if (!obsScaleResize.base || (settled && moved)) {
       obsScaleResize.base = { width: (cur.width * 100) / prev, height: (cur.height * 100) / prev };
     }
-    if (settled) {
-      obsScaleResize.frame = null;
-      // 바꾸기 시작할 때의 묶음 자리(창 안 좌표). 화면 자리는 처음 창 위치(windows API)를 받은 뒤 더한다.
-      const rect = obsScaleGroup()?.getBoundingClientRect();
-      obsScaleResize.anchor = null;
-      obsScaleResize.anchorIn = rect ? { x: rect.left + rect.width / 2, y: rect.top } : null;
-    }
+    if (settled) obsScaleResize.frame = null;
     obsScaleResize.at = Date.now();
     const base = obsScaleResize.base;
     obsScaleResize.want = { width: Math.round((base.width * next) / 100), height: Math.round((base.height * next) / 100), bar };
@@ -6749,30 +6701,10 @@
         const frameW = obsScaleResize.frame.width;
         const frameH = obsScaleResize.frame.height;
         const width = Math.max(Math.max(320, obsMinWidth()) + frameW, Math.min(screen.availWidth, want.width + frameW));
-        // 새 너비에서 조작 줄이 몇 줄이 되는지(높이)와 '내용 크기' 묶음 자리를 미리 잰다.
-        const at = obsScaleGroupAt(width - frameW);
-        const barH = at ? at.bar : want.bar;
-        const height = Math.max(160, Math.min(screen.availHeight, want.height + barH + frameH));
-        obsScaleResize.expect = { width: width - frameW, height: height - frameH - barH };
-        const update = { width, height };
-        const hasPos = typeof win.left === "number" && typeof win.top === "number";
-        // 처음 한 번: 창 바깥 왼쪽 위(windows API) + 창 안 자리. 창 테두리·제목 줄 두께는 옮길 때도 같아 빼지 않는다.
-        if (!obsScaleResize.anchor && obsScaleResize.anchorIn && hasPos) {
-          obsScaleResize.anchor = { x: win.left + obsScaleResize.anchorIn.x, y: win.top + obsScaleResize.anchorIn.y };
-        }
-        const anchor = obsScaleResize.anchor;
-        if (anchor && at && hasPos) {
-          // 묶음이 처음 자리에 오게: 왼쪽 = 처음 x − 새 창 안 x, 위 = 처음 y − (새 안쪽 높이 − 아래에서 묶음까지).
-          const availLeft = screen.availLeft ?? 0;
-          const availTop = screen.availTop ?? 0;
-          const left = Math.round(anchor.x - at.x);
-          const top = Math.round(anchor.y - (height - frameH - at.fromBottom));
-          update.left = Math.min(Math.max(availLeft, left), availLeft + screen.availWidth - width);
-          update.top = Math.min(Math.max(availTop, top), availTop + screen.availHeight - height);
-          if (Math.abs(update.left - win.left) <= 1) delete update.left;
-          if (Math.abs(update.top - win.top) <= 1) delete update.top;
-        } else keepOnScreen(win, update);
-        if (Math.abs(width - (win.width || 0)) <= 2 && Math.abs(height - (win.height || 0)) <= 2 && update.left === undefined && update.top === undefined) continue;
+        const height = Math.max(160, Math.min(screen.availHeight, want.height + want.bar + frameH));
+        obsScaleResize.expect = { width: width - frameW, height: height - frameH - want.bar };
+        const update = keepOnScreen(win, { width, height });
+        if (Math.abs(width - (win.width || 0)) <= 2 && Math.abs(height - (win.height || 0)) <= 2) continue;
         await chrome.windows.update(win.id, update);
       }
     } catch {}
@@ -6780,6 +6712,28 @@
     obsScaleResize.at = Date.now();
   }
 
+  // 리모컨 머리줄 'OBS 내용 크기'(직접 그린 펼침 메뉴): 지금 탭 종류의 OBS 내용 크기(50~200%, 10씩). 직접 읽기 탭에는 없다.
+  function renderObsScaleSelect() {
+    const select = $("cpObsScale");
+    if (!select || select.hidden) return;
+    const list = select.querySelector(".cp-select-list");
+    if (!list.children.length) {
+      for (let value = OBS_SCALE_MIN; value <= OBS_SCALE_MAX; value += 10) {
+        const item = el("li", "cp-select-item");
+        item.setAttribute("role", "option");
+        item.dataset.value = String(value);
+        item.append(el("span", "", `${value}%`));
+        list.append(item);
+      }
+    }
+    const value = String(obsOptsOf(obsKindNow()).scale);
+    if (select.dataset.value !== value) select.dataset.value = value;
+    syncSelect(select);
+  }
+  $("cpObsScale")?.addEventListener("cp-select-change", (event) => {
+    if (VIEW === "obs") return;
+    setObsOpt("scale", Number(event.currentTarget.dataset.value) || 100, obsKindNow());
+  });
 
   // ── 숫자 칸 + 오른쪽 ▲▼(통나무파워 '직접 추가'의 획득량 칸과 같은 모양): OBS 창 크기 '직접' 너비·높이 ──
   // ▲▼ 는 data-spin-step 씩(Shift 10배), 칸 위에서 휠로도 바꾼다. 바꾸면 change 를 보내 적용한다.
@@ -6846,12 +6800,6 @@
   // OBS 조작 줄: 뽑기 인원·구독 개월도 휠로.
   if (VIEW === "obs") {
     document.addEventListener("wheel", (event) => {
-      // 내용 크기 묶음 위 휠: 10%씩(위로 = 크게)
-      if (event.deltaY && event.target.closest?.(".cp-obs-ctl-group.is-scale")) {
-        event.preventDefault();
-        void runObsControl(event.deltaY < 0 ? "obsScaleUp" : "obsScaleDown");
-        return;
-      }
       const group = event.target.closest?.(".cp-obs-ctl-count");
       if (!group || !event.deltaY) return;
       event.preventDefault();
@@ -7196,8 +7144,11 @@
     for (const kind of OBS_KINDS) {
       for (const [name, key] of Object.entries(OBS_OPT_KEYS[kind])) {
         if (!changes[key]) continue;
+        const before = obsOptsOf(kind)[name];
         obsOptsOf(kind)[name] = readObsOpt(name, changes[key].newValue);
         obsOptChanged = true;
+        // 리모컨에서 내용 크기를 바꾸면 이 종류 OBS 창도 같은 비율로(resizeObsWindowForScale)
+        if (VIEW === "obs" && name === "scale" && kind === obsKindNow()) resizeObsWindowForScale(before, obsOptsOf(kind).scale);
       }
     }
     if (changes[OBS_VOTERS_KEY]) state.obsVoters = readObsVoters(changes[OBS_VOTERS_KEY].newValue);

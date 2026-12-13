@@ -59,11 +59,22 @@
             </div>
           </div>
         </div>
+        <!-- OBS 내용 크기(지금 탭 종류의 OBS 창 글자·카드 크기, 창 크기도 같은 비율로). 직접 그린 펼침 메뉴.
+             예전에는 OBS 창 아래 조작 줄 끝 [−][100%][+]였다. -->
+        <div class="cp-select cp-obs-scale-select" id="cpObsScale" data-value="100" data-kind-not="speak">
+          <button type="button" class="cp-select-button" aria-haspopup="listbox" aria-expanded="false" aria-label="OBS 내용 크기" data-help="OBS 내용 크기&#10;이 탭 종류(투표·추첨·대화·룰렛·사다리)의 OBS 창 글자·카드 크기입니다. 바꾸면 열려 있는 OBS 창도 같은 비율로 커지고 작아집니다.">
+            <svg class="cp-obs-scale-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M14 15H9v-5"/><path d="M16 3h5v5"/><path d="M21 3 9 15"/></svg>
+            <span class="cp-obs-scale-name">OBS 내용 크기</span>
+            <span class="cp-select-label">100%</span>
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <ul class="cp-select-list" role="listbox" aria-label="OBS 내용 크기" hidden></ul>
+        </div>
         <!-- 룰렛 OBS 창 열기(룰렛 탭에서만 — 예전에는 항목 칸 머리에 있었다) -->
         <button type="button" class="cp-header-obs-button cw-open-obs" data-kind-only="wheel" id="cwOpenObs" data-help="룰렛 OBS 결과 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
-        <!-- OBS 창 열기(투표·추첨·대화). 예전 'OBS 결과 창' 설정 팝오버는 뺐다: 내용 크기·보기는 OBS 창 아래 조작 줄에서,
-             배경은 OBS 창 오른쪽 위 단추로 바꾼다. 룰렛·사다리는 각자 단추를 쓴다. -->
-        <button type="button" class="cp-header-obs-button" id="cpOpenObs" data-kind-not="speak wheel ladder" data-help="OBS 결과 창을 엽니다.&#10;- OBS 같은 방송 프로그램에서 '창 캡처'로 이 창을 잡습니다.&#10;- 내용 크기와 보기 설정은 OBS 창 아래 조작 줄에서, 배경은 OBS 창 오른쪽 위 단추로 바꿉니다.&#10;- 캡처는 투명 배경을 못 잡습니다. 크로마키 배경을 고르면 방송 프로그램의 크로마 키 필터로 초록을 빼면 됩니다."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
+        <!-- OBS 창 열기(투표·추첨·대화). 예전 'OBS 결과 창' 설정 팝오버는 뺐다: 내용 크기는 왼쪽 메뉴, 보기는 OBS 창 아래 조작 줄,
+             배경은 OBS 창 위쪽 단추로 바꾼다. 룰렛·사다리는 각자 단추를 쓴다. -->
+        <button type="button" class="cp-header-obs-button" id="cpOpenObs" data-kind-not="speak wheel ladder" data-help="OBS 결과 창을 엽니다.&#10;- OBS 같은 방송 프로그램에서 '창 캡처'로 이 창을 잡습니다.&#10;- 내용 크기는 왼쪽 'OBS 내용 크기'에서, 보기 설정은 OBS 창 아래 조작 줄에서, 배경은 OBS 창 오른쪽 위 단추로 바꿉니다.&#10;- 캡처는 투명 배경을 못 잡습니다. 크로마키 배경을 고르면 방송 프로그램의 크로마 키 필터로 초록을 빼면 됩니다."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
         <span class="cp-header-side">
           <span class="cp-link" id="cpLink">연결 확인 중</span>
           <button type="button" class="cp-close-window" id="cpCloseWindow">창 닫기</button>

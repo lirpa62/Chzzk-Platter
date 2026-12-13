@@ -1295,6 +1295,51 @@ body[data-obs-hide="1"] .cp-obs-fill,
     padding: 0 8px;
   }
 }
+/* 머리줄 'OBS 내용 크기'(직접 그린 펼침 메뉴): OBS 창 열기 단추와 같은 높이·테두리, 좁으면 이름은 숨기고 아이콘 + 값만 */
+.cp-header .cp-obs-scale-select {
+  flex: none;
+  margin-left: auto;
+}
+
+.cp-header .cp-obs-scale-select[hidden] {
+  display: none;
+}
+
+.cp-header .cp-obs-scale-select .cp-select-button {
+  background: transparent;
+  gap: 5px;
+  height: 28px;
+  max-width: none;
+  padding: 0 8px 0 10px;
+}
+
+.cp-header .cp-obs-scale-select .cp-select-label {
+  font-variant-numeric: tabular-nums;
+  min-width: 3.2em;
+  text-align: right;
+}
+
+.cp-obs-scale-name {
+  white-space: nowrap;
+}
+
+.cp-header .cp-obs-scale-select .cp-select-list {
+  max-height: 320px;
+  min-width: 96px;
+  z-index: 40;
+}
+
+.cp-header .cp-obs-scale-select .cp-select-item {
+  justify-content: flex-end;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 1179px) {
+  .cp-obs-scale-name {
+    display: none;
+  }
+}
+
 .cp-close-window {
   background: transparent;
   border: 1px solid var(--popup-border);
