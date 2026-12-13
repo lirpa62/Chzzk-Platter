@@ -300,8 +300,9 @@
     state.history[kind] = list.slice(0, HISTORY_MAX);
   }
 
+  // tabClosed: OBS 창 위쪽 탭 줄에서 닫은 것(리모컨 목록에는 남는다).
   function historyMeta(kind) {
-    return state.history[kind].map(({ id, title, at, summary }) => ({ id, title, at, summary }));
+    return state.history[kind].map(({ id, title, at, summary, tabClosed }) => ({ id, title, at, summary, tabClosed: tabClosed === true }));
   }
 
   function historySnap(kind) {
@@ -861,9 +862,23 @@
       else if (message.cmd === "obsShowHistory") {
         // 지난 투표·추첨을 OBS 에 다시 띄우기(id 가 비면 지금 것으로 돌아간다).
         const kind = message.kind === "raffle" ? "raffle" : "poll";
-        const id = state.history[kind].some((item) => item.id === message.id) ? String(message.id) : "";
-        if (state.obsShow[kind] !== id) {
+        const item = state.history[kind].find((entry) => entry.id === message.id);
+        const id = item ? String(message.id) : "";
+        // OBS 탭 줄에서 닫았던 것을 다시 띄우면 탭도 돌아온다.
+        const reopened = Boolean(item?.tabClosed);
+        if (item) item.tabClosed = false;
+        if (state.obsShow[kind] !== id || reopened) {
           state.obsShow[kind] = id;
+          broadcast();
+        }
+      }
+      else if (message.cmd === "obsTabClose") {
+        // OBS 창 위쪽 탭 닫기: 탭 줄에서만 뺀다. 그것을 보이던 중이면 지금 것으로 돌아간다.
+        const kind = message.kind === "raffle" ? "raffle" : "poll";
+        const item = state.history[kind].find((entry) => entry.id === String(message.id));
+        if (item && !item.tabClosed) {
+          item.tabClosed = true;
+          if (state.obsShow[kind] === item.id) state.obsShow[kind] = "";
           broadcast();
         }
       }

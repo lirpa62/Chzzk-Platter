@@ -155,8 +155,6 @@ for (const key of [
   'cheeseChatRaffleObsSize',
   'cheeseChatRaffleObsCustomSize',
   'cheeseChatRaffleObsShowTransparent',
-  'cheeseChatPollObsTabs',
-  'cheeseChatRaffleObsTabs',
   'cheeseChatRaffleObsWinnerChats',
   'cheeseChatRaffleObsCardChats',
   'cheeseChatPollObsShowTransparent',

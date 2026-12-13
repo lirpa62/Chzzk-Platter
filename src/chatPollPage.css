@@ -3906,6 +3906,73 @@ body[data-obs-bg="light"] .cp-obs-tab[aria-selected="true"] em {
   color: #69db7c;
 }
 
+/* 지난 탭 닫기(X): 알약 안 오른쪽 끝. 탭 줄에서만 빠지고 리모컨 목록에는 남는다. */
+.cp-obs-tab-wrap {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  position: relative;
+}
+
+.cp-obs-tab-wrap .cp-obs-tab {
+  flex: 1 1 auto;
+}
+
+.cp-obs-tab-wrap.has-close .cp-obs-tab {
+  padding-right: 30px;
+}
+
+.cp-obs-tab-close {
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: #ced4da;
+  cursor: pointer;
+  display: inline-grid;
+  height: 20px;
+  opacity: 0.6;
+  padding: 0;
+  place-items: center;
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+}
+
+.cp-obs-tab-close:hover,
+.cp-obs-tab-close:focus-visible {
+  background: rgba(255, 255, 255, 0.14);
+  opacity: 1;
+}
+
+.cp-obs-tab-wrap.is-active .cp-obs-tab-close {
+  color: #141517;
+}
+
+.cp-obs-tab-wrap.is-active .cp-obs-tab-close:hover,
+.cp-obs-tab-wrap.is-active .cp-obs-tab-close:focus-visible {
+  background: rgba(0, 0, 0, 0.1);
+}
+
+body[data-obs-bg="light"] .cp-obs-tab-close {
+  color: #495057;
+}
+
+body[data-obs-bg="light"] .cp-obs-tab-close:hover,
+body[data-obs-bg="light"] .cp-obs-tab-close:focus-visible {
+  background: rgba(0, 0, 0, 0.08);
+}
+
+body[data-obs-bg="light"] .cp-obs-tab-wrap.is-active .cp-obs-tab-close {
+  color: #fff;
+}
+
+body[data-obs-bg="light"] .cp-obs-tab-wrap.is-active .cp-obs-tab-close:hover,
+body[data-obs-bg="light"] .cp-obs-tab-wrap.is-active .cp-obs-tab-close:focus-visible {
+  background: rgba(255, 255, 255, 0.18);
+}
+
 /* 지난 탭에서 돌아와 다시 붙인 당첨자 카드 묶음은 떠오르는 효과 없이 */
 .cr-obs-pop.no-rise {
   animation: none;
@@ -8935,6 +9002,58 @@ body:hover :is(.cp-obs-bg-button, .cp-obs-close-button) {
 /* ⚠ 위 'body:hover …'(특이도 0,2,1)보다 세게 — 예전에는 단추에 올려도 0.55 그대로였다. */
 body :is(.cp-obs-bg-button, .cp-obs-close-button):is(:hover, :focus-visible) {
   opacity: 1;
+}
+
+/* 추첨 OBS 창 '따로 열기'(배경 단추 왼쪽): 배경·닫기처럼 마우스를 올린 동안만 보인다. 펼친 동안은 또렷하게. */
+.cp-obs-popout-button {
+  opacity: 0;
+  right: 76px;
+  top: 8px;
+}
+
+body:hover .cp-obs-popout-button {
+  opacity: 0.55;
+}
+
+body .cp-obs-popout-button:is(:hover, :focus-visible),
+body.is-popout-open .cp-obs-popout-button {
+  opacity: 1;
+}
+
+.cp-obs-popout-menu {
+  background: rgb(22 23 26 / 96%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
+  display: grid;
+  gap: 2px;
+  padding: 4px;
+  position: fixed;
+  right: 76px;
+  top: 42px;
+  z-index: 2147482501;
+}
+
+.cp-obs-popout-menu[hidden] {
+  display: none;
+}
+
+.cp-obs-popout-menu button {
+  background: transparent;
+  border: 0;
+  border-radius: 7px;
+  color: #f1f3f5;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 7px 12px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.cp-obs-popout-menu button:is(:hover, :focus-visible) {
+  background: rgb(255 255 255 / 12%);
 }
 
 .cp-obs-close-button:hover {
