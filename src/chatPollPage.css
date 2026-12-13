@@ -1888,17 +1888,18 @@ body.is-resizing-entrants #cpTooltip {
   font-weight: 800;
 }
 
+/* 닉네임: 카드 안에서 조금 작게(실기기에서 커 보였다 — 예전 clamp(20px, 6.4vw, 34px)) */
 .cr-obs-winner-name {
   align-items: center;
   display: flex;
-  font-size: clamp(20px, 6.4vw, 34px);
+  font-size: clamp(18px, 5.4vw, 28px);
   font-weight: 900;
   gap: 8px;
   overflow-wrap: anywhere;
 }
 
 .cr-obs-winners[style*="--cols: 3"] .cr-obs-winner-name {
-  font-size: clamp(15px, 4.2vw, 22px);
+  font-size: clamp(14px, 3.8vw, 20px);
 }
 
 .cr-obs-winner-name .cp-badge {
@@ -2860,6 +2861,23 @@ body[data-obs-bg="chroma"] .cr-obs-chats p {
 .cr-wait-tool:hover {
   background: var(--popup-soft-bg);
   color: var(--popup-text);
+}
+
+/* 당첨 확정(리모컨 아이콘): 확정 느낌의 옅은 초록 바탕·초록 테두리, 올리면 진한 초록 */
+.cr-wait-tool[data-wait-action="clear"] {
+  background: rgb(47 158 68 / 14%);
+  border-color: rgb(47 158 68 / 55%);
+  color: #2b8a3e;
+}
+
+:root[data-theme="dark"] .cr-wait-tool[data-wait-action="clear"] {
+  color: #69db7c;
+}
+
+.cr-wait-tool[data-wait-action="clear"]:hover {
+  background: #2f9e44;
+  border-color: #2f9e44;
+  color: #fff;
 }
 
 .cr-wait-tool[data-remove-winner]:hover {
@@ -6284,6 +6302,25 @@ body[data-obs-bg="chroma"] .cp-obs-ctl.is-next.is-ready {
   background: #fab005;
   border-color: #fab005;
   color: #1d1a10;
+}
+
+/* 당첨 확정: 확정 느낌의 초록 바탕(흰 글자). 크로마키 줄(초록)에서는 섞이지 않게 어두운 바탕 + 초록 테두리·글자. */
+.cp-obs-ctl.is-confirm {
+  background: #2b8a3e;
+  border-color: #2f9e44;
+  color: #fff;
+}
+
+.cp-obs-ctl.is-confirm:hover:not(:disabled) {
+  background: #37b24d;
+  border-color: #37b24d;
+  color: #fff;
+}
+
+body[data-obs-bg="chroma"] .cp-obs-ctl.is-confirm {
+  background: #1e1f23;
+  border-color: #8ce99a;
+  color: #8ce99a;
 }
 
 /* 투표 마감·모집 마감: 평소에도 붉은 테두리·글자, 올리면 붉은 바탕 */

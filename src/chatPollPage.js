@@ -3785,7 +3785,7 @@
           more: waiting.length - 1,
         },
         button(`wait:${winner.pausedAt ? "resume" : "pause"}:${index}`, winner.pausedAt ? "타이머 이어서" : "타이머 멈추기", { tone: "warn" }),
-        button(`wait:clear:${index}`, "당첨 확정", { tone: "warn" }),
+        button(`wait:clear:${index}`, "당첨 확정", { tone: "confirm" }),
         button(`removeWinner:${index}`, "당첨 취소", { tone: "danger" }),
       ]);
     }
