@@ -4996,14 +4996,8 @@
     for (const button of document.querySelectorAll("[data-kind-tab]")) {
       const selected = button.dataset.kindTab === tab;
       button.setAttribute("aria-selected", String(selected));
-      // 다른 탭에서 진행 중인 것이 있으면 점으로 알린다.
-      // ⚠ 예전에는 투표가 아닌 탭 모두에 추첨 모집 중 점을 찍어 대화·직접 읽기 탭에도 점이 보였다.
-      const kind = button.dataset.kindTab;
-      const live = kind === "poll" ? Boolean(state.snapshot && isRunning(state.snapshot))
-        : kind === "raffle" ? Boolean(state.raffle && isCollecting(state.raffle))
-          : kind === "wheel" ? Boolean(state.wheel && WHEEL.isSpinning(state.wheel)) : false;
-      button.classList.toggle("is-live", live);
     }
+    syncKindTabDots();
     const pollTab = tab === "poll";
     const showForm = pollTab && usable && (!state.snapshot || state.showForm);
     $("cpForm").hidden = !showForm;
@@ -5996,6 +5990,19 @@
         return wrap;
       }),
     );
+  }
+
+  // 리모컨 위쪽 종류 탭: 진행 중인 것이 있으면 빨간 점(투표 진행 · 추첨 모집 · 룰렛 돌림 또는 후원 모집).
+  // ⚠ 예전에는 투표가 아닌 탭 모두에 추첨 모집 중 점을 찍어 대화·직접 읽기 탭에도 점이 보였다.
+  // ⚠ 룰렛은 도는 동안만 찍어 후원 모집 중에는 점이 없었다. 모집이 시간으로 끝나면 1초 타이머(tickWheelTimers)가 다시 맞춘다.
+  function syncKindTabDots() {
+    for (const button of document.querySelectorAll("[data-kind-tab]")) {
+      const kind = button.dataset.kindTab;
+      const live = kind === "poll" ? Boolean(state.snapshot && isRunning(state.snapshot))
+        : kind === "raffle" ? Boolean(state.raffle && isCollecting(state.raffle))
+          : kind === "wheel" ? Boolean(state.wheel && (WHEEL.isSpinning(state.wheel) || wheelRecruiting())) : false;
+      button.classList.toggle("is-live", live);
+    }
   }
 
   // OBS 창이 지난 것을 보이는 중인지(그때는 지금 투표·추첨을 바꾸는 명령을 보내지 않는다).
@@ -11482,6 +11489,8 @@
     const spinning = Boolean(wheelState && WHEEL.isSpinning(wheelState));
     // 모집 중이거나 막 끝났으면(끝난 뒤 한 번 더 그려 '모집 끝'으로)
     const recruitLive = dn.recruitUntil && now < dn.recruitUntil + 1500;
+    // 모집이 시간으로 끝나면 위쪽 룰렛 탭 빨간 점도 끈다.
+    if (VIEW === "control" && recruitLive) syncKindTabDots();
     if (VIEW === "control" && state.tab === "wheel") {
       // 숫자 타이머·리롤 받는 시간(끝나면 '결과 확정'과 단추도 바뀐다)
       renderWheelReroll(state.connected && state.allowed, spinning, wheelActiveLocal().length);
