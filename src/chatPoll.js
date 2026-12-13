@@ -1390,7 +1390,7 @@
     placeButton(aside, button);
   }
 
-  // 리모컨을 닫았는데 진행 중인 것(투표 진행 · 추첨 모집 · 룰렛 후원 모집)이 남아 있으면 '참여' 버튼을 빨간 테두리·빛 번짐으로
+  // 리모컨을 닫았는데 진행 중인 것(투표 진행 · 추첨 모집 · 룰렛 후원 모집 · 대화 끝내기 전)이 남아 있으면 '참여' 버튼을 빨간 테두리·빛 번짐으로
   // 알린다(말풍선에 무엇이 진행 중인지). 리모컨이 열려 있으면 그 창에서 보이므로 표시하지 않는다.
   // 시간이 다 되어 끝나는 것(투표 시간·모집 시간)은 신호가 없을 수 있어, 표시하는 동안 2초마다 다시 본다.
   let buttonBusyTimer = 0;
@@ -1399,6 +1399,7 @@
     if (state.poll && ENGINE.isOpen(state.poll)) kinds.push("투표 진행 중");
     if (state.raffle && RAFFLE.isCollecting(state.raffle)) kinds.push("추첨 모집 중");
     if (state.wheel && WHEEL.isRecruiting(state.wheel)) kinds.push("룰렛 후원 모집 중");
+    if (state.own && state.talk.partners.length) kinds.push("대화 중");
     return kinds;
   }
   function syncButtonBusy(button = document.querySelector(`.${BUTTON_CLASS}`)) {

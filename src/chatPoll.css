@@ -46,7 +46,7 @@ html.theme_dark .cheese-chat-poll-button:hover {
   color: #00ffa3;
 }
 
-/* 리모컨을 닫았는데 진행 중(투표·추첨 모집·룰렛 후원 모집): 빨간 테두리 + 옅은 빨간 바탕 + 빛 번짐(천천히 숨쉬기) */
+/* 리모컨을 닫았는데 진행 중(투표·추첨 모집·룰렛 후원 모집·대화): 빨간 테두리 + 옅은 빨간 바탕 + 빛 번짐(천천히 숨쉬기) */
 .cheese-chat-poll-button.is-busy,
 html.theme_dark .cheese-chat-poll-button.is-busy {
   animation: cheese-chat-poll-busy 2s ease-in-out infinite;

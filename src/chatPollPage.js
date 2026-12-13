@@ -6007,7 +6007,8 @@
       const kind = button.dataset.kindTab;
       const live = kind === "poll" ? Boolean(state.snapshot && isRunning(state.snapshot))
         : kind === "raffle" ? Boolean(state.raffle && isCollecting(state.raffle))
-          : kind === "wheel" ? Boolean(state.wheel && (WHEEL.isSpinning(state.wheel) || wheelRecruiting())) : false;
+          : kind === "wheel" ? Boolean(state.wheel && (WHEEL.isSpinning(state.wheel) || wheelRecruiting()))
+            : kind === "talk" ? Boolean(state.talk?.partners?.length) : false; // 대화: 상대가 있는 동안(대화 끝내기 전)
       button.classList.toggle("is-live", live);
     }
   }

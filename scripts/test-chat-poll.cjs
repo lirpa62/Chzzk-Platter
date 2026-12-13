@@ -2024,6 +2024,7 @@ const cleanup = () => {
     })()`);
     await sock([msg("k1", "켜기 전 채팅", "가짜대화하나")]);
     ok(await ext.until(`[...document.querySelectorAll('#ctPartners .ct-chats li')].some((li) => li.textContent.includes('켜기 전 채팅'))`), "상대 채팅이 대화 칸에 모인다");
+    ok(await ext.ev(`document.querySelector('[data-kind-tab="talk"]').classList.contains('is-live')`), "대화 중이면(상대가 있으면) 리모컨 대화 탭에 빨간 점");
     const voiceMenu = await ext.ev(`(() => { const s = document.getElementById('cpTtsVoice'); return { tag: s.tagName, cls: s.className, items: [...s.querySelectorAll('.cp-select-list li')].map((li) => li.classList.contains('cp-select-divider') ? '|' : li.querySelector('span').textContent).join(','), label: s.querySelector('.cp-select-label').textContent, native: document.querySelectorAll('.cp-tts-settings select').length }; })()`);
     ok(voiceMenu.tag === "DIV" && voiceMenu.native === 0 && voiceMenu.items === "자동 (유나),Yuna,Eddy (한국어(대한민국)),|,Grandma (한국어(대한민국))" && voiceMenu.label === "자동 (유나)", `목소리는 직접 그린 펼침 메뉴: 이 컴퓨터 안 한국어 목소리만(온라인 Google 빼고) 발음 나은 순서, 그 밖의 목소리는 구분 줄 아래(${JSON.stringify(voiceMenu)})`);
     ok(await ext.ev(`!document.querySelector('[data-tts-source], [data-tts-name]') && document.getElementById('cpTtsFor').textContent === '대화 상대 채팅' && document.getElementById('cpTtsOn').getAttribute('aria-label') === '대화 상대 채팅 읽어 주기' && !document.getElementById('cpTtsOn').checked`), "읽을 채팅 칩·닉네임 읽기는 없고, 스위치는 지금 탭(대화) 것");
@@ -2172,7 +2173,7 @@ const cleanup = () => {
     // 돌리기: 치지직 탭이 고르고 다 돌면 결과·꽃가루, 결과 기록
     await ext.ev(`document.getElementById('cwSpin').click(); 1`);
     ok(await ext.until(`!!document.querySelector('#cwStage .cp-roulette:not(.is-preview)') && document.getElementById('cwSpin').disabled && document.querySelector('[data-kind-tab="wheel"]').classList.contains('is-live')`), "돌리는 동안: 돌리기 잠김, 룰렛 탭에 진행 점");
-    ok(await ext.ev(`!document.querySelector('[data-kind-tab="talk"]').classList.contains('is-live') && !document.querySelector('[data-kind-tab="speak"]').classList.contains('is-live')`), "대화·직접 읽기 탭에는 진행 점을 찍지 않는다");
+    ok(await ext.ev(`document.querySelector('[data-kind-tab="talk"]').classList.contains('is-live') === (window.__cheeseChatPollPage.state.talk?.partners?.length > 0) && !document.querySelector('[data-kind-tab="speak"]').classList.contains('is-live')`), "대화 탭 진행 점은 대화 중(상대가 있을 때)만, 직접 읽기 탭에는 찍지 않는다");
     ok(await ext.until(`document.querySelector('#cwStage .cp-roulette.is-done') && document.querySelectorAll('#cwHistory li').length === 1 && !document.getElementById('cwSpinNext').hidden && document.getElementById('cwSpinLabel').textContent === '다시 돌리기'`, 9000), "다 돌면 결과·결과 기록 1, 당첨 항목 빼고 다시");
     const wheelFirst = await ext.ev(`document.querySelector('#cwStage .cp-roulette-name').textContent`);
     ok((await ext.ev(`document.querySelector('#cwStage .cp-roulette-hub-text').textContent`)) === wheelFirst, "가운데 단추에는 당첨 항목 이름 전체(줄여서라도)");
