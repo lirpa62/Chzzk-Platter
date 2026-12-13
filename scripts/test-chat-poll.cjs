@@ -1288,7 +1288,7 @@ const cleanup = () => {
     await obs.ev(`(() => { Date.now = window.__realNow; return 1; })()`);
     // OBS 조작 줄: 창 맨 아래 52px, 진행 중 투표는 [+30초][투표 마감][새 투표]. 카드는 줄 위에 들어간다.
     const ctl0 = await obs.ev(`(() => { const bar = document.getElementById('cpObsControls'); const r = bar.getBoundingClientRect(); const card = document.getElementById('cpObsCard').getBoundingClientRect(); return { shown: !bar.hidden, h: Math.round(r.height), bottom: Math.round(r.bottom) === innerHeight, fixed: getComputedStyle(bar).position, labels: [...bar.querySelectorAll('[data-obs-ctl]:not([data-obs-ctl="foldBar"])')].map((b) => b.textContent), above: card.bottom <= r.top + 1, danger: (() => { const d = getComputedStyle(bar.querySelector('[data-obs-ctl="stop"]')); return d.borderTopColor === 'rgb(240, 62, 62)' && d.color === 'rgb(255, 135, 135)'; })(), order: [...bar.querySelectorAll('[data-obs-ctl="hide"], [data-obs-menu="voters"]')].map((b) => b.dataset.obsCtl || b.dataset.obsMenu).join() }; })()`);
-    ok(ctl0.shown && ctl0.h >= 52 && ctl0.bottom && ctl0.fixed === "fixed" && ctl0.labels.join() === "새 투표,리모컨,+30초,투표 마감,막대,띠,파이,결과 가리기,읽어 주기,−,100%,+" && ctl0.danger && ctl0.order === "voters,hide" && ctl0.above, `OBS 조작 줄(진행 중 투표): 새 투표·리모컨이 앞, 투표 마감은 평소에도 붉게, 투표자 다음 결과 가리기(${JSON.stringify(ctl0)})`);
+    ok(ctl0.shown && ctl0.h >= 52 && ctl0.bottom && ctl0.fixed === "fixed" && ctl0.labels.join() === "새 투표,리모컨,+30초,투표 마감,막대,띠,파이,결과 가리기,−,100%,+" && ctl0.danger && ctl0.order === "voters,hide" && ctl0.above, `OBS 조작 줄(진행 중 투표): 새 투표·리모컨이 앞, 투표 마감은 평소에도 붉게, 투표자 다음 결과 가리기(${JSON.stringify(ctl0)})`);
     ok(await obs.ev(`!!document.querySelector('#cpObsControls [data-obs-menu="voters"]') && !document.querySelector('.cp-obs-controls-crop') && !/자르기/.test(document.getElementById('cpObsControls').textContent)`), "투표자 보기 칸이 있고 자르기 안내는 없다");
     // 그래프 모양을 조작 줄에서 바꾼다(리모컨 저장값도 같이).
     const layoutNow = await obs.ev(`window.__cheeseChatPollPage.state.obsLayout`);
@@ -1345,6 +1345,13 @@ const cleanup = () => {
     await obs.ev(`document.querySelector('.cr-obs-pop.is-poll .cp-obs-spot').click(); 1`);
     await wait(300);
     ok(await obs.ev(`!document.querySelector('.is-focus') && !!document.querySelector('.cr-obs-pop.is-poll .cp-obs-spot .cr-obs-close svg')`) && (await ext.ev(`document.querySelectorAll('#cpSpotlight .cp-spot-card').length === 1`)), "OBS 채팅 카드를 눌러도 크게 보지 않는다(카드 그대로, lucide x 닫기 단추)");
+    // 닉네임 옆 읽어 주기 스피커(기본 켬). 누르면 꺼지고 카드는 그대로(카드를 닫거나 다른 동작을 하지 않는다).
+    const spotSpk = `document.querySelector('.cr-obs-pop.is-poll .cp-obs-spot .cr-obs-winner-name > [data-obs-tts]')`;
+    ok(await obs.ev(`${spotSpk}?.getAttribute('aria-pressed') === 'true' && !document.querySelector('#cpObsControls [data-obs-ctl="tts"]')`), "투표자 OBS 카드 닉네임 옆 스피커(기본 켬), 조작 줄 '읽어 주기' 단추는 없다");
+    await obs.ev(`${spotSpk}.click(); 1`);
+    ok(await obs.until(`${spotSpk}?.getAttribute('aria-pressed') === 'false'`) && (await obs.ev(`!!document.querySelector('.cr-obs-pop.is-poll .cp-obs-spot')`)), "투표자 카드 스피커를 누르면 꺼지고 카드는 그대로");
+    await obs.ev(`${spotSpk}.click(); 1`);
+    await obs.until(`${spotSpk}?.getAttribute('aria-pressed') === 'true'`);
     ok(await obs.ev(`(() => { const c = document.querySelector('.cp-obs-spot'); const b = c.querySelector('.cr-obs-close'); return getComputedStyle(c).cursor !== 'zoom-in' && getComputedStyle(b).cursor === 'pointer' && !b.dataset.help; })()`), "카드는 돋보기 모양이 아니고, 닫기 단추는 손가락(말풍선 없음)");
     await obs.ev(`document.querySelector('.cr-obs-pop.is-poll [data-close-spot]').click(); 1`);
     ok(await obs.until(`!document.querySelector('.cr-obs-pop.is-poll')`) && (await ext.until(`!document.querySelector('#cpSpotlight .cp-spot-card')`)), "닫기 단추를 누르면 그 사람 채팅 보기를 닫는다");
@@ -1353,7 +1360,8 @@ const cleanup = () => {
     await obs.ev(`[...document.querySelectorAll('.cp-obs-voters > span[data-vid]')].find((c) => c.textContent.includes('가짜하나')).click(); 1`);
     ok(await obs.until(`(() => { const box = document.querySelector('.cr-obs-pop.is-poll .cp-obs-spot .cr-obs-chats'); if (!box) return false; return box.querySelector('.ct-typing i') ? !box.querySelector('.ct-bubble:not(.ct-typing)') : !!box.querySelector('.ct-msg > .ct-bubble'); })()`), "투표자 카드: 채팅이 없으면 점 세 개, 있으면 대화 OBS 와 같은 말풍선");
     for (let i = 1; i <= 12; i += 1) await sock([msg("u1", `가짜 카드 채팅 ${i}번`, "가짜하나")]);
-    ok(await obs.until(`/가짜 카드 채팅 12번/.test(document.querySelector('.cr-obs-pop.is-poll .cr-obs-chats')?.textContent || '')`) && (await ext.until(`/가짜 카드 채팅 12번/.test(document.querySelector('#cpSpotlight .cr-winner-chats')?.textContent || '')`)), "10개가 찬 뒤 새 채팅도 OBS·리모컨 카드에 바로 보인다");
+    // ⚠ 헤드리스에서 채팅 12개를 잇달아 보내면 마지막 것이 8초를 넘겨 그려진 적이 있다(전체 실행 중 부하) → 15초까지 본다.
+    ok(await obs.until(`/가짜 카드 채팅 12번/.test(document.querySelector('.cr-obs-pop.is-poll .cr-obs-chats')?.textContent || '')`, 15000) && (await ext.until(`/가짜 카드 채팅 12번/.test(document.querySelector('#cpSpotlight .cr-winner-chats')?.textContent || '')`, 15000)), "10개가 찬 뒤 새 채팅도 OBS·리모컨 카드에 바로 보인다");
     const spotList = `document.querySelector('.cr-obs-pop.is-poll .cr-obs-chats')`;
     ok(await obs.until(`(() => { const l = ${spotList}; return l.scrollHeight > l.clientHeight && l.scrollHeight - l.scrollTop - l.clientHeight < 4 && !!l.querySelector('.ct-msg > .ct-bubble[data-tts-key]'); })()`), "OBS 채팅 카드는 맨 아래(최신)에서 시작하고 말풍선은 대화 카드와 같은 .ct-bubble");
     await obs.ev(`(() => { const l = ${spotList}; l.scrollTop = 0; l.dispatchEvent(new Event('scroll')); return 1; })()`);
@@ -1555,7 +1563,7 @@ const cleanup = () => {
     ok(await obs.ev(`(() => { const r = document.querySelector('.cp-obs-roulette .cp-roulette'); const s = window.__cheeseChatPollPage.state.snapshot; return r.classList.contains('is-reveal') && !!document.querySelector('canvas.cp-confetti') && r.querySelector('.cp-roulette-hub').textContent === String(s.roulette.pick + 1); })()`), "멈추면 꽃가루, 가운데 단추에 고른 번호");
     ok(await ext.until(`!!document.querySelector('#cpRouletteHost .cp-roulette.is-done')`), "리모컨 돌림판도 멈춤");
     const ctlLabels = `[...document.querySelectorAll('#cpObsControls [data-obs-ctl]:not([data-obs-ctl="foldBar"])')].map((b) => b.textContent + (b.disabled ? '(잠김)' : '')).join()`;
-    ok(await obs.until(`${ctlLabels} === '새 투표,리모컨,다시 돌리기,룰렛 닫기,같은 투표 다시,읽어 주기,−,100%,+' && !document.querySelector('#cpObsControls [data-obs-menu="voters"]') && document.querySelector('[data-obs-ctl="roulette"]').classList.contains('is-accent')`), `룰렛을 띄운 동안 OBS 조작 줄에는 모양·결과 가리기·투표자 없이 새 투표·리모컨·다시 돌리기·룰렛 닫기·같은 투표 다시(${await obs.ev(ctlLabels)})`);
+    ok(await obs.until(`${ctlLabels} === '새 투표,리모컨,다시 돌리기,룰렛 닫기,같은 투표 다시,−,100%,+' && !document.querySelector('#cpObsControls [data-obs-menu="voters"]') && document.querySelector('[data-obs-ctl="roulette"]').classList.contains('is-accent')`), `룰렛을 띄운 동안 OBS 조작 줄에는 모양·결과 가리기·투표자 없이 새 투표·리모컨·다시 돌리기·룰렛 닫기·같은 투표 다시(${await obs.ev(ctlLabels)})`);
     await wait(800);
     const pinCode = read("src/chatPollPage.js").slice(read("src/chatPollPage.js").indexOf("  const BULB_GAP = 30;"), read("src/chatPollPage.js").indexOf("  function setPinAngle("));
     const pinEnd = await obs.ev(`(() => { ${pinCode}; const r = document.querySelector('.cp-obs-roulette .cp-roulette'); const rot = parseFloat(r.querySelector('.cp-roulette-spinner').style.getPropertyValue('--rot')); const rel = ((((rot % 30) + 30) % 30) + 15) % 30 - 15; const m = new DOMMatrix(getComputedStyle(r.querySelector('.cp-roulette-pointer')).transform); const pin = r.querySelector('.cp-roulette-pointer').getBoundingClientRect(); const stage = r.querySelector('.cp-roulette-dial').getBoundingClientRect(); const bulb = r.querySelector('.cp-roulette-bulb').getBoundingClientRect(); return { rel, deg: Math.atan2(m.b, m.a) * 180 / Math.PI, want: -pinNeed(rel), okRest: pinRestOk(rel), headAbove: pin.top + pin.height * 0.36 < stage.top + stage.height * 0.5 * (1 - 45.6 / 50) - 1, ticking: !!r._ticking }; })()`);
@@ -1838,7 +1846,7 @@ const cleanup = () => {
     ok(await ext.until(`!document.getElementById('crResult').hidden && document.getElementById('crTime').textContent === '모집 중' && document.getElementById('crResultTitle').textContent === '가짜 선물 추첨'`), "모집 시작 → 모집 중");
     ok(await ext.ev(`[...document.querySelectorAll('#crOpenActions [data-raffle-extend]')].every((b) => b.hidden) && !document.getElementById('crClose').hidden`), "직접 마감 모집은 연장 버튼 없이 '모집 마감'만");
     ok(await obs.until(`document.body.dataset.obsKind === 'raffle' && /가짜 선물 추첨/.test(document.body.textContent) && /!참여/.test(document.body.textContent)`), "OBS 창도 추첨: 참여 방법");
-    ok(await obs.until(`[...document.querySelectorAll('#cpObsControls [data-obs-ctl]:not([data-obs-ctl="foldBar"])')].map((b) => b.textContent).join() === '새 추첨,리모컨,모집 마감,구독자만,이미 뽑힌 사람 제외,이전 추첨 당첨자 제외,−,+,뽑기,모두,당첨자,참여자,읽어 주기,−,100%,+' && document.querySelector('#cpObsControls .cp-obs-ctl-count b').textContent === '1명' && [...document.querySelectorAll('#cpObsControls [data-obs-menu]')].map((s) => s.dataset.obsMenu + (s.disabled ? '(잠김)' : '')).join() === 'sub,autoRedraw,seq(잠김),reveal,obsList,cardChats' && !document.querySelector('#cpObsControls select') && [...document.querySelectorAll('#cpObsControls .cp-obs-ctl-group')].map((g) => g.classList[1] + ':' + (g.querySelector('.cp-obs-ctl-name')?.textContent || '')).join() === 'is-make:,is-collect:모집,is-target:대상,is-draw:뽑기,is-settings:설정,is-view:보기,is-tts:,is-view:내용 크기'`), `모집 중 추첨 OBS 조작 줄: 새 추첨·리모컨 · [모집] · [대상] · [뽑기] · [설정] · [보기] 상자(${await obs.ev(`[...document.querySelectorAll('#cpObsControls [data-obs-ctl]:not([data-obs-ctl="foldBar"])')].map((b) => b.textContent).join() + ' / ' + document.querySelector('#cpObsControls .cp-obs-ctl-count b')?.textContent`)})`);
+    ok(await obs.until(`[...document.querySelectorAll('#cpObsControls [data-obs-ctl]:not([data-obs-ctl="foldBar"])')].map((b) => b.textContent).join() === '새 추첨,리모컨,모집 마감,구독자만,이미 뽑힌 사람 제외,이전 추첨 당첨자 제외,−,+,뽑기,모두,당첨자,참여자,−,100%,+' && document.querySelector('#cpObsControls .cp-obs-ctl-count b').textContent === '1명' && [...document.querySelectorAll('#cpObsControls [data-obs-menu]')].map((s) => s.dataset.obsMenu + (s.disabled ? '(잠김)' : '')).join() === 'sub,autoRedraw,seq(잠김),reveal,obsList,cardChats' && !document.querySelector('#cpObsControls select') && [...document.querySelectorAll('#cpObsControls .cp-obs-ctl-group')].map((g) => g.classList[1] + ':' + (g.querySelector('.cp-obs-ctl-name')?.textContent || '')).join() === 'is-make:,is-collect:모집,is-target:대상,is-draw:뽑기,is-settings:설정,is-view:보기,is-view:내용 크기'`), `모집 중 추첨 OBS 조작 줄: 새 추첨·리모컨 · [모집] · [대상] · [뽑기] · [설정] · [보기] 상자(${await obs.ev(`[...document.querySelectorAll('#cpObsControls [data-obs-ctl]:not([data-obs-ctl="foldBar"])')].map((b) => b.textContent).join() + ' / ' + document.querySelector('#cpObsControls .cp-obs-ctl-count b')?.textContent`)})`);
     await obs.ev(`document.querySelector('[data-obs-ctl="filter:subscribersOnly"]').click(); 1`);
     ok(await obs.until(`!document.getElementById('crSubModal').hidden`), "OBS 조작 줄 '구독자만'도 켜기 전 확인 창");
     ok(await obs.ev(`(() => { const okBtn = document.querySelector('[data-sub-modal="ok"]').getBoundingClientRect(); const hit = document.elementFromPoint(okBtn.left + okBtn.width / 2, okBtn.top + okBtn.height / 2); return Number(getComputedStyle(document.getElementById('crSubModal')).zIndex) > Number(getComputedStyle(document.getElementById('cpObsControls')).zIndex) && !!hit?.closest('[data-sub-modal="ok"]'); })()`), "OBS 확인 창은 조작 줄 위에(가려지지 않는다)");
@@ -3070,10 +3078,10 @@ const cleanup = () => {
     await sock([msg("r1", "가짜 소감 r1", "가짜참여하나"), msg("r2", "가짜 소감 r2", "가짜참여둘"), msg("t9", "가짜 소감 t9", "숨은참여", true), msg("r5", "!참여", "가짜늦은참여")]);
     ok(await ext.until(`(() => { const t = document.getElementById('crWinners').textContent; return t.includes('가짜 소감 ${markedUid}') && (t.match(/가짜 소감/g) || []).length === 1; })()`), `조작 창: 당첨자 채팅만 모은다(${markedUid})`);
     ok(await obs.until(`/가짜 소감 ${markedUid}/.test(document.querySelector('.cr-obs-chats')?.textContent || '')`), "OBS 당첨자 카드 아래 당첨자 채팅");
-    // 추첨 읽어 주기: 스위치를 켜면 OBS 창에 띄운 당첨자 카드의 채팅을 읽고, 카드를 닫으면 읽지 않는다(크게 보기는 없앴다).
-    // 리모컨 스피커로 켠 당첨자는 늘 읽는다.
-    await ext.ev(`chrome.storage.local.get('cheeseChatTts').then((d) => chrome.storage.local.set({ cheeseChatTts: { ...(d.cheeseChatTts || {}), sources: { talk: false, raffle: true, poll: false } } })).then(() => 1)`);
-    await ext.until(`window.__cheeseChatPollPage.state.tts.sources.raffle === true`);
+    // 추첨 읽어 주기: 스위치 없이(기본 켬) OBS 창에 띄운 당첨자 카드의 채팅을 읽고, 카드를 닫거나 카드 스피커를 끄면 읽지 않는다.
+    // 리모컨 스피커로 켠 당첨자는 늘 읽는다. ⚠ 예전에는 리모컨·OBS 조작 줄의 추첨 스위치(기본 끔)를 켜야 읽었다.
+    ok(await ext.ev(`!window.__cheeseChatPollPage.state.tts.sources.raffle`), "추첨 스위치는 꺼진 그대로(기본) — 그래도 OBS 카드 채팅은 읽는다(아래)");
+    ok(await ext.ev(`window.__cheeseChatPollPage.state.tab !== 'raffle' || (document.getElementById('cpTtsOn').closest('.cp-tts-switch').hidden && /카드 스피커로 끄기/.test(document.getElementById('cpTtsFor').textContent))`), "리모컨 추첨 탭에는 읽어 주기 켜고 끄기 스위치가 없다(카드 스피커로 끔)");
     const winnerNick = await ext.ev(`window.__cheeseChatPollPage.state.raffle.winners[0].name`);
     const sayAndWait = async (text) => {
       await sock([msg(markedUid, text, winnerNick)]);
@@ -3100,15 +3108,29 @@ const cleanup = () => {
     ok(await ext.ev(`getComputedStyle(document.querySelector('#crWinners .cr-winner-chats li[data-tts-key] > span')).cursor === 'pointer' && getComputedStyle(document.querySelector('#crWinners .cr-winner-chats li[data-tts-key]')).cursor !== 'pointer'`), "다시 읽을 수 있는 채팅은 말풍선 글자 칸만 손가락 모양");
     await ext.ev(`document.querySelector('[data-winner-card="0"]').click(); 1`);
     await obs.until(`!!document.querySelector('.cr-obs-pop .cr-obs-winner[data-index="0"]')`);
+    // OBS 카드 닉네임 옆 스피커(기본 켬): 끄면 그 사람 채팅을 읽지 않는다(카드는 그대로).
+    const obsSpk = `document.querySelector('.cr-obs-pop .cr-obs-winner[data-index="0"] .cr-obs-winner-name > [data-obs-tts]')`;
+    const obsSpkLook = `(() => { const b = ${obsSpk}; if (!b) return 'none'; const shown = (sel) => getComputedStyle(b.querySelector(sel)).display !== 'none'; return [b.getAttribute('aria-pressed'), shown('.is-off'), shown('.is-on'), getComputedStyle(b).cursor].join(); })()`;
+    ok(await obs.until(`${obsSpkLook} === 'true,false,true,pointer'`), `OBS 당첨자 카드 닉네임 옆에 읽어 주기 스피커(기본 켬, volume-2)(${await obs.ev(obsSpkLook)})`);
+    ok(await obs.ev(`!document.querySelector('#cpObsControls [data-obs-ctl="tts"]')`), "추첨 OBS 조작 줄에는 '읽어 주기' 단추가 없다(카드 스피커로 옮김)");
+    await obs.ev(`${obsSpk}.click(); 1`);
+    ok(await obs.until(`${obsSpkLook}.startsWith('false,true,false,')`) && (await obs.ev(`chrome.storage.session.get('cheeseChatObsTtsMute').then((d) => (d.cheeseChatObsTtsMute?.raffle || []).length === 1)`)) && (await obs.ev(`!!document.querySelector('.cr-obs-pop .cr-obs-winner[data-index="0"]')`)), `OBS 카드 스피커를 누르면 꺼진다(volume-off, 카드는 그대로)(${await obs.ev(obsSpkLook)})`);
+    await wait(2300);
+    await sayAndWait("카드 스피커 끈 뒤 소감");
+    ok((await spokenLast()) !== "카드 스피커 끈 뒤 소감", "OBS 카드 스피커를 끈 당첨자 채팅은 읽지 않는다");
     const speakerLook = `(() => { const b = document.querySelector('#crWinners [data-tts-person]'); const shown = (sel) => getComputedStyle(b.querySelector(sel)).display !== 'none'; return [b.getAttribute('aria-pressed'), shown('.is-off'), shown('.is-on'), getComputedStyle(b).color].join(); })()`;
     ok(await ext.ev(`(() => { const b = document.querySelector('#crWinners [data-tts-person]'); return !!b && b.getAttribute('aria-pressed') === 'false' && /읽어 주기/.test(b.dataset.help); })()`) && (await ext.ev(speakerLook)) === "false,true,false,rgb(224, 49, 49)", `리모컨 당첨자 카드에 스피커 단추: 꺼지면 volume-off·붉은색(${await ext.ev(speakerLook)})`);
     await ext.ev(`document.querySelector('#crWinners [data-tts-person]').click(); 1`);
     ok(await ext.until(`document.querySelector('#crWinners [data-tts-person]').getAttribute('aria-pressed') === 'true'`) && (await ext.ev(speakerLook)).startsWith("true,false,true,"), `스피커를 누르면 켜진다(volume-2)(${await ext.ev(speakerLook)})`);
-    await ext.ev(`chrome.storage.local.get('cheeseChatTts').then((d) => chrome.storage.local.set({ cheeseChatTts: { ...d.cheeseChatTts, sources: { talk: false, raffle: false, poll: false } } })).then(() => 1)`);
-    await ext.until(`window.__cheeseChatPollPage.state.tts.sources.raffle === false`);
     await sayAndWait("스피커 켠 뒤 소감");
-    ok(await ext.until(`window.__spoken.length && window.__spoken.at(-1).text === '스피커 켠 뒤 소감'`), `리모컨 스피커로 켠 당첨자는 스위치·OBS 와 상관없이 읽는다(${await spokenLast()})`);
+    ok(await ext.until(`window.__spoken.length && window.__spoken.at(-1).text === '스피커 켠 뒤 소감'`), `리모컨 스피커로 켠 당첨자는 OBS 카드 스피커와 상관없이 읽는다(${await spokenLast()})`);
     await ext.ev(`document.querySelector('#crWinners [data-tts-person]').click(); 1`);
+    // OBS 카드 스피커를 다시 켜면 다시 읽는다.
+    await obs.ev(`${obsSpk}.click(); 1`);
+    await obs.until(`${obsSpkLook}.startsWith('true,')`);
+    await wait(2300);
+    await sayAndWait("카드 스피커 다시 켠 소감");
+    ok(await ext.until(`window.__spoken.length && window.__spoken.at(-1).text === '카드 스피커 다시 켠 소감'`), `OBS 카드 스피커를 다시 켜면 읽는다(${await spokenLast()})`);
     await ext.ev(`chrome.storage.local.remove('cheeseChatTts').then(() => 1)`);
     // OBS '카드에 채팅: 카드만' → 카드 아래 채팅을 숨긴다.
     await ext.ev(`document.querySelector('[data-card-chats="off"]').click(); 1`);

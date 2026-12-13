@@ -8950,6 +8950,77 @@ body[data-obs-bg="chroma"] .ct-typing {
   border-color: #e03131;
 }
 
+/* OBS 투표자·당첨자 카드 닉네임 옆 스피커(이 사람 채팅 읽어 주기, 기본 켬): 닉네임 글자 크기를 따라가는 원.
+   켜면 민트 테두리·volume-2, 끄면 빨간 테두리·volume-off. 닉네임 줄(flex, gap 8px) 끝에 붙는다. */
+.cr-obs-tts {
+  align-items: center;
+  background: rgb(0 0 0 / 28%);
+  border: 2px solid rgb(0 255 163 / 70%);
+  border-radius: 50%;
+  color: #00ffa3;
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font: inherit;
+  height: 1.3em;
+  justify-content: center;
+  padding: 0;
+  width: 1.3em;
+}
+
+.cr-obs-tts svg {
+  height: 62%;
+  width: 62%;
+}
+
+.cr-obs-tts .is-on,
+.cr-obs-tts[aria-pressed="true"] .is-off {
+  display: none;
+}
+
+.cr-obs-tts[aria-pressed="true"] .is-on {
+  display: inline;
+}
+
+.cr-obs-tts[aria-pressed="false"] {
+  background: rgb(224 49 49 / 22%);
+  border-color: #ff6b6b;
+  color: #ff8787;
+}
+
+.cr-obs-tts:hover {
+  filter: brightness(1.2);
+}
+
+body[data-obs-bg="light"] .cr-obs-tts {
+  background: rgb(0 0 0 / 5%);
+  border-color: #0ca678;
+  color: #087f5b;
+}
+
+body[data-obs-bg="light"] .cr-obs-tts[aria-pressed="false"] {
+  background: rgb(224 49 49 / 9%);
+  border-color: #e03131;
+  color: #e03131;
+}
+
+/* 크로마키(초록) 배경: 초록에 섞이지 않게 어두운 바탕 + 흰 테두리(끄면 빨강) */
+body[data-obs-bg="chroma"] .cr-obs-tts {
+  background: #16171a;
+  border-color: #fff;
+  color: #fff;
+}
+
+body[data-obs-bg="chroma"] .cr-obs-tts[aria-pressed="false"] {
+  border-color: #ff6b6b;
+  color: #ff8787;
+}
+
+/* 아주 많이 뽑아 이름 칩으로 보일 때는 달지 않는다 */
+.cr-obs-winners.is-compact .cr-obs-tts {
+  display: none;
+}
+
 /* OBS 창 모서리 단추: 오른쪽 위 배경(마우스를 올린 동안만 또렷), 오른쪽 아래 조작 줄 펼치기 */
 .cp-obs-corner {
   align-items: center;
