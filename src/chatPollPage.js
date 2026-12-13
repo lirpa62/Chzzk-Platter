@@ -8420,7 +8420,7 @@
     // e스포츠 대회·팀
     "lcs", "ewc", "vct", "gsl", "asl", "pcs", "hle", "dk", "ns", "bnk",
     // 게임 용어·이름
-    "aos", "rts", "tps", "mmorpg", "mmo", "pvp", "pve", "dps", "kda", "afk", "dlc", "hp", "mp", "cc", "gta", "hsr", "tft", "ff(?=\\d)", "d4(?!\\d)",
+    "poe", "aos", "rts", "tps", "mmorpg", "mmo", "pvp", "pve", "dps", "kda", "afk", "dlc", "hp", "mp", "cc", "gta", "hsr", "tft", "ff(?=\\d)", "d4(?!\\d)",
     // 방송
     "bj", "pd", "mc", "dj", "vod", "obs", "tts", "asmr", "ost", "ott", "mr(?!\\.)", "irl", "dm",
     // 서브컬처
@@ -8502,7 +8502,11 @@
         return `${letters.length === 1 ? TTS_LETTER[letters] : letters}${TTS_EN_DIGIT_KO[d]}`;
       })
       .replace(TTS_EN_NUMBERED_WORD, (all, word, space, d, offset, whole) =>
-        TTS_NATIVE_COUNTER.test(whole.slice(offset + all.length)) ? all : `${word}${space}${TTS_EN_DIGIT_KO[d]}`);
+        TTS_NATIVE_COUNTER.test(whole.slice(offset + all.length)) ? all : `${word}${space}${TTS_EN_DIGIT_KO[d]}`)
+      // 영어 낱말(소문자가 든) 뒤 한 자리 숫자는 영어 낱말로(path of exile2 → path of exile two — 영어 발음으로 이어 읽는다).
+      //   ⚠ 한국어 '이'로 바꾸면 'exile이'처럼 조사로 들렸고, '투'(한글)로 바꾸면 영어 사이에서 어색했다.
+      //   3번·2개처럼 한글이 붙은 숫자는 그대로 둔다.
+      .replace(/(?<![A-Za-z\d])([A-Za-z]*[a-z][A-Za-z]*)( ?)(\d)(?!\d|[.,:]\d|[A-Za-z가-힣])/g, (all, word, space, d) => `${word} ${TTS_EN_ONES[d]}`);
   }
 
   // 소리 나는 대로 적어 넘기는 말(목소리가 글자대로 읽으면 어색한 된소리). 급(級)은 낱말마다 달라(고급·초급은 [급]) 정한 말만.

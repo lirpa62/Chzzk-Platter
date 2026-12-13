@@ -136,6 +136,12 @@ const cases = [
   ["레벨 +1", "레벨 플러스 일"],
   ["1+1 행사", "일 플러스 일 행사"],
   ["level+1", "level plus one"],
+  // 영어 낱말 뒤 한 자리 숫자는 영어 낱말로(한국어 '이'는 조사처럼, 한글 '투'는 영어 사이에서 어색하게 들림)
+  ["새봄님 path of exile2 언제 해주시나요?", "새봄님 path of exile two 언제 해주시나요?"],
+  ["path of exile 2 언제", "path of exile two 언제"],
+  ["poe2 해요", "피오이투 해요"],
+  ["I have 2 cats", "I have two cats"],
+  ["game 3판 했어", "game 세 판 했어"],
   ["it was -5 degrees", "it was minus five degrees"],
   // 영어 문장 안 숫자는 영어로
   ["You can transfer to line number 3.", "You can transfer to line number three."],
