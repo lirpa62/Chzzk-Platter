@@ -2910,16 +2910,26 @@ const cleanup = () => {
         const bg = read("src/background.js");
         const talkOpen = bg.slice(bg.indexOf('if (message.type === "chatPoll:talkOpen")'), bg.indexOf('if (message.type === "chatPoll:open")'));
         ok(talkOpen.includes('openChatPollWindow(sender.tab.id, "obs", "talk")') && !talkOpen.includes('"control"'), "채팅 프로필 팝업 '대화하기'는 대화 OBS 창만 연다(리모컨은 열지 않는다)");
+        // 리모컨 창을 연 채로 '리모컨 없음'을 흉내 낸다: '리모컨 열림' 잠금을 놓는다(AI 목소리 받기 안내는 이것을 본다).
+        await ext.ev(`navigator.locks.request('cheese-chat-remote-open:${tabId}', { steal: true }, () => Promise.resolve()).then(() => 1)`);
         await addByPopover();
         os = await talkObsReady();
-        await obsEv(os, `(() => {
+        const fakeObsSpeech = `(() => {
           window.__spoken = [];
           const voice = (name, voiceURI) => ({ name, voiceURI, lang: 'ko-KR', localService: true });
           const voices = [voice('Yuna', 'yuna'), voice('Eddy (한국어(대한민국))', 'eddy')];
           window.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
-          Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 5); }, cancel() {}, getVoices() { return voices; }, addEventListener() {} }, configurable: true });
+          try { Object.defineProperty(window, 'speechSynthesis', { value: { speak(u) { window.__spoken.push(u.text); setTimeout(() => u.onend && u.onend(), 5); }, cancel() {}, getVoices() { return voices; }, addEventListener() {} }, configurable: true }); } catch {}
           return 1;
-        })()`);
+        })()`;
+        await obsEv(os, fakeObsSpeech);
+        // 리모컨이 없으면 열려 있는 OBS 창(대화·투표·추첨) 가운데 잠금을 먼저 기다린 창이 읽는다 → 모든 OBS 창에 같은 가짜 음성을 둔다.
+        const obsReaderSessions = [];
+        for (const t of (await call("Target.getTargets")).targetInfos.filter((x) => x.type === "page" && /chatPoll\.html\?.*view=obs/.test(x.url))) {
+          const { sessionId } = await call("Target.attachToTarget", { targetId: t.targetId, flatten: true });
+          obsReaderSessions.push(sessionId);
+          await obsEv(sessionId, fakeObsSpeech).catch(() => null);
+        }
         const lockName = `cheese-chat-tts-reader:${tabId}`;
         await ext.ev(`navigator.locks.request('${lockName}', { steal: true }, () => Promise.resolve()).then(() => 1)`);
         let offer = false;
@@ -2945,13 +2955,16 @@ const cleanup = () => {
         ok(await obsEv(os, `parseFloat(getComputedStyle(document.querySelector('.cp-obs-title')).fontSize) <= 20`), "대화 OBS 제목 글자는 20px 까지");
         ok(tipLayer.shown && tipLayer.z > tipLayer.barZ && tipLayer.z > tipLayer.cornerZ, `OBS 조작 줄 단추 말풍선이 줄·모서리 단추에 가리지 않는다(${JSON.stringify(tipLayer)})`);
         await sock([msg(POP_UID, "OBS 창이 읽어요", "가짜팝업손님")]);
+        // 읽는 창은 리모컨 없을 때 잠금을 먼저 기다린 OBS 창 하나다(대화·투표·추첨 OBS 창 모두 읽을 수 있다 — 여기서는 앞서 연 추첨 OBS 창일 수 있다).
         let heard = false;
+        const spokeIn = async (ev) => (await ev(`(window.__spoken || []).some((t) => String(t?.text ?? t).endsWith('창이 읽어요'))`).catch(() => false)) === true;
         for (let i = 0; i < 60 && !heard; i += 1) {
-          heard = await obsEv(os, `window.__spoken.some((t) => t.endsWith('창이 읽어요'))`);
+          for (const sid of [os, ...obsReaderSessions]) if (!heard) heard = await spokeIn((e) => obsEv(sid, e));
           if (!heard) await wait(100);
         }
-        ok(heard, `리모컨이 잠금을 놓으면 대화 OBS 창이 대화 채팅을 읽는다(${JSON.stringify(await obsEv(os, `window.__spoken`))})`);
+        ok(heard, `리모컨이 잠금을 놓으면 OBS 창(대화·투표·추첨 중 하나)이 대화 채팅을 읽는다(${JSON.stringify(await obsEv(os, `window.__spoken`))})`);
         await ext.ev(`(navigator.locks.request('${lockName}', { steal: true }, () => new Promise(() => {})).catch(() => {}), 1)`);
+        await ext.ev(`(navigator.locks.request('cheese-chat-remote-open:${tabId}', { steal: true }, () => new Promise(() => {})).catch(() => {}), 1)`);
         await wait(500);
         await sock([msg(POP_UID, "리모컨이 다시 읽어요", "가짜팝업손님")]);
         ok(await ext.until(`window.__spoken.some((s) => s.text === '리모컨이 다시 읽어요')`, 5000), "리모컨이 잠금을 다시 쥐면 리모컨이 읽는다");

@@ -1185,13 +1185,13 @@
 
           <!-- 읽어 주기(TTS): 브라우저 내장 음성으로 이 리모컨 창에서 읽는다(리모컨을 닫으면 멈춤). 켜고 끄기는 투표·추첨·대화 탭마다 따로 -->
           <section class="cp-tts-settings" aria-label="읽어 주기">
-            <h3>읽어 주기 <button type="button" class="cp-info" data-help="- 채팅 글자를 밖으로 보내지 않고 이 컴퓨터에서 소리를 만듭니다(닉네임은 읽지 않음).&#10;- 켜고 끄기는 투표·추첨·대화 탭마다 따로이고, OBS 창 조작 줄에서도 바꿀 수 있습니다.&#10;- 대화: 상대와 스트리머 채팅을 읽습니다(스트리머 채팅은 주황 빛). 말풍선을 누르면 다시 읽습니다.&#10;- 투표·추첨: OBS 창에서 크게 본 카드의 채팅만 읽습니다(OBS 창을 열지 않았거나 카드를 작게·닫으면 읽지 않음). 리모컨 당첨자·투표자 카드의 스피커 단추로 켠 사람은 늘 읽습니다.&#10;- 리모컨을 닫아 두면 대화 OBS 창이 대화 상대·스트리머 채팅을 대신 읽습니다(리모컨을 열면 다시 리모컨이 읽음 — 두 창이 함께 읽지 않음).&#10;- 방송에 소리 넣기: 창 캡처·화면 캡처는 소리를 잡지 않으니 데스크톱(시스템) 오디오나 이 창 소리만 잡는 오디오 소스(OBS '응용 프로그램 오디오 캡처')로 잡으세요." aria-label="읽어 주기 설명">?</button> <small id="cpTtsFor">대화 상대 채팅</small>
+            <h3>읽어 주기 <button type="button" class="cp-info" data-help="- 채팅 글자를 밖으로 보내지 않고 이 컴퓨터에서 소리를 만듭니다(닉네임은 읽지 않음).&#10;- 켜고 끄기는 투표·추첨·대화 탭마다 따로이고, OBS 창 조작 줄에서도 바꿀 수 있습니다.&#10;- 대화: 상대와 스트리머 채팅을 읽습니다(스트리머 채팅은 주황 빛). 말풍선을 누르면 다시 읽습니다.&#10;- 투표·추첨: OBS 창에 띄운 카드의 채팅만 읽습니다(OBS 창을 열지 않았거나 카드를 닫으면 읽지 않음). 리모컨 당첨자·투표자 카드의 스피커 단추로 켠 사람은 늘 읽습니다(리모컨이 열려 있을 때).&#10;- 리모컨을 닫아 두면 열려 있는 OBS 창(대화·투표·추첨) 하나가 대신 읽습니다(리모컨을 열면 다시 리모컨이 읽음 — 두 창이 함께 읽지 않음).&#10;- 방송에 소리 넣기: 창 캡처·화면 캡처는 소리를 잡지 않으니 데스크톱(시스템) 오디오나 이 창 소리만 잡는 오디오 소스(OBS '응용 프로그램 오디오 캡처')로 잡으세요." aria-label="읽어 주기 설명">?</button> <small id="cpTtsFor">대화 상대 채팅</small>
               <label class="cp-tts-switch"><input type="checkbox" role="switch" class="cp-switch" id="cpTtsOn" aria-label="대화 상대 채팅 읽어 주기" /></label>
             </h3>
             <div class="cp-fold" data-fold="ttsSettings">
               <button type="button" class="cp-fold-toggle" aria-expanded="false"><span class="cp-fold-label">읽기 설정</span><span class="cp-fold-summary" id="cpTtsSummary"></span></button>
               <div class="cp-fold-body" hidden>
-            <p class="cp-help">이 컴퓨터에서 만든 음성으로 <strong>이 리모컨 창에서</strong> 채팅만 읽습니다(리모컨을 닫으면 <strong>대화 OBS 창</strong>이 대화 채팅을 대신 읽습니다). 자세한 규칙은 위 <strong>?</strong> 에서 볼 수 있습니다.</p>
+            <p class="cp-help">이 컴퓨터에서 만든 음성으로 <strong>이 리모컨 창에서</strong> 채팅만 읽습니다(리모컨을 닫으면 <strong>OBS 창</strong>(대화·투표·추첨)이 대신 읽습니다). 자세한 규칙은 위 <strong>?</strong> 에서 볼 수 있습니다.</p>
             <div class="cp-field cp-tts-builtin">
               <span>AI 목소리 <button type="button" class="cp-info" data-help="Supertonic 3 음성 모델로 만드는 목소리 10개(여성 5·남성 5)입니다. 운영 체제·브라우저와 상관없이 같은 목소리로 읽고, 발음이 컴퓨터 기본 목소리보다 자연스럽습니다.&#10;&#10;- 처음 한 번 Hugging Face 에서 모델(약 100MB)을 받아 이 브라우저에 둡니다. 받기 전에 받는 곳·용량·라이선스를 보여 주고 동의를 받습니다.&#10;- 받을 때는 여느 웹사이트에 접속할 때처럼 일반적인 접속 기록(IP 주소 등)이 Hugging Face 서버에 남을 수 있습니다. 채팅·계정 정보는 보내지 않습니다.&#10;- 읽을 채팅 글자는 밖으로 보내지 않고 이 컴퓨터에서 소리를 만듭니다.&#10;- 그래픽 가속(WebGPU)이 되면 한 문장에 1초 안쪽, 안 되면 CPU 로 만들어 몇 초 늦을 수 있습니다.&#10;&#10;모델 라이선스(OpenRAIL-M)에 따라 실제 사람을 사칭하거나 남을 괴롭히는 데 쓸 수 없습니다." aria-label="AI 목소리 설명">?</button></span>
               <div class="cp-tts-builtin-row">

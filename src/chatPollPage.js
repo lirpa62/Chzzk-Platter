@@ -16,6 +16,8 @@
   // 방송 화면에 올리려면 종류별로 창을 따로 띄워 각각 창 캡처한다.
   // talk(대화 1:1·1:N)·wheel(항목 룰렛)은 늘 종류를 붙여 연다.
   const OBS_KIND = ["poll", "raffle", "talk", "wheel", "ladder"].includes(params.get("kind")) ? params.get("kind") : "";
+  // 리모컨 없이 읽어 주기를 맡을 수 있는 OBS 창(대화·투표·추첨, 종류를 정하지 않은 예전 창). ⚠ 예전에는 대화 OBS 창만 읽었다.
+  const OBS_TTS_READ = VIEW === "obs" && ["talk", "poll", "raffle", ""].includes(OBS_KIND);
   // 룰렛 OBS 창을 나눠 띄우기: part = wheel(돌림판만) | items(항목만) | results(최근 결과만). 빈 값이면 모두(나눠 띄운 것은 뺀다).
   const OBS_LADDER_PART = OBS_KIND === "ladder" && params.get("part") === "results" ? "results" : "";
   const OBS_WHEEL_PART = OBS_KIND === "wheel" && ["wheel", "items", "results"].includes(params.get("part")) ? params.get("part") : "";
@@ -350,11 +352,11 @@
       adoptRegisteredItems();
       wheelSyncToTab();
     }
-    // 읽기: 리모컨이 맡는다. 리모컨이 없으면 대화 OBS 창이 대화 채팅만 읽는다(아닐 때도 '본 것'으로 적어 두어, 넘겨받는
-    // 순간 지난 채팅을 몰아 읽지 않게).
+    // 읽기: 리모컨이 맡는다. 리모컨이 없으면 OBS 창(대화·투표·추첨) 하나가 '읽는 창' 잠금을 받아 리모컨처럼 읽는다
+    // (아닐 때도 '본 것'으로 적어 두어, 넘겨받는 순간 지난 채팅을 몰아 읽지 않게).
     if (VIEW === "control") ttsHear(response);
-    else if (OBS_KIND === "talk") {
-      if (obsTtsReader()) ttsHear(response, "talk");
+    else if (OBS_TTS_READ) {
+      if (obsTtsReader()) ttsHear(response);
       else ttsMarkSeen(response);
     }
   }
@@ -3674,7 +3676,7 @@
     const groups = [];
     const group = (cls, name, items) => groups.push({ type: "group", cls, name, items });
     const button = (action, label, extra = {}) => ({ type: "button", action, label, ...extra });
-    // 읽어 주기 켜고 끄기(리모컨 '읽어 주기'의 이 종류 스위치와 같은 저장값 — 읽기는 리모컨 창이 맡는다)
+    // 읽어 주기 켜고 끄기(리모컨 '읽어 주기'의 이 종류 스위치와 같은 저장값 — 읽기는 리모컨 창, 없으면 OBS 창 하나가 맡는다)
     const ttsButton = (source) => button("tts", "읽어 주기", { pressed: state.tts.sources[source] === true, tone: "tts" });
     if (kind === "ladder") {
       ladderObsControls(group, button);
@@ -8759,15 +8761,25 @@
     tts.primed = true;
   }
 
-  // ── 리모컨 없이 대화 OBS 창이 읽기 ────────────────────────────────────────
-  // 리모컨이 열려 있으면 리모컨이 읽고, 닫혀 있으면 대화 OBS 창이 대신 대화 상대·스트리머 채팅을 읽는다(설정은 저장값 그대로).
+  // ── 리모컨 없이 OBS 창이 읽기 ────────────────────────────────────────────
+  // 리모컨이 열려 있으면 리모컨이 읽고, 닫혀 있으면 OBS 창(대화·투표·추첨) 하나가 리모컨처럼 모든 종류를 읽는다(설정은 저장값 그대로).
+  // 투표·추첨은 OBS 창들이 알리는 '띄운 카드'(focus)를 이 창도 받아 쓴다. 🔊 로 켠 사람(리모컨 메모리)은 리모컨이 없으면 없다.
   // 늘 한 창만 읽게 Web Locks 로 '읽는 창' 잠금 하나를 쓴다: 리모컨은 열리면 잠금을 빼앗아(steal) 쥐고, 대화 OBS 창은 잠금을
   // 기다렸다가 받으면 읽고, 빼앗기면 읽던 것을 멈추고 다시 기다린다. 창이 닫히면 브라우저가 잠금을 풀어 준다.
   // ⚠ 처음에는 리모컨이 1.5초마다 신호를 보내게 했는데, 가려진 창은 타이머가 1분에 한 번으로 늦춰져 두 창이 함께 읽었다.
   const TTS_READER_LOCK = `cheese-chat-tts-reader:${TAB_ID}`;
+  const REMOTE_OPEN_LOCK = `cheese-chat-remote-open:${TAB_ID}`;
+  async function remoteOpen() {
+    try {
+      return Boolean((await navigator.locks?.query?.())?.held?.some((lock) => lock.name === REMOTE_OPEN_LOCK));
+    } catch {
+      return false;
+    }
+  }
+  // 리모컨 없이 읽을 수 있는 OBS 창: 대화·투표·추첨(종류를 정하지 않은 예전 창 포함). 룰렛·사다리는 읽을 채팅이 없다.
   const ttsObsLock = { reading: false };
   function obsTtsReader() {
-    return VIEW === "obs" && OBS_KIND === "talk" && ttsObsLock.reading;
+    return OBS_TTS_READ && ttsObsLock.reading;
   }
   function claimObsTtsReader() {
     if (!navigator.locks) return;
@@ -8822,6 +8834,8 @@
     const key = obsFocusKey(kind);
     if (!force && `${kind}|${key}` === obsFocusSent) return;
     obsFocusSent = `${kind}|${key}`;
+    // 이 창이 읽는 창일 수도 있어 제 것도 적어 둔다(BroadcastChannel 은 보낸 창에는 오지 않는다).
+    tts.focus[kind] = { key, at: Date.now() };
     try {
       ttsChannel.postMessage({ type: "focus", tab: TAB_ID, kind, key });
     } catch {}
@@ -8831,6 +8845,19 @@
     ttsChannel.onmessage = (event) => {
       const data = event.data;
       if (String(data?.tab) !== String(TAB_ID)) return;
+      // 다른 OBS 창이 띄운 카드(이 창이 읽는 창이면 그 카드 채팅도 읽는다)
+      if (data.type === "focus" && (data.kind === "raffle" || data.kind === "poll")) {
+        tts.focus[data.kind] = { key: String(data.key || ""), at: Date.now() };
+        return;
+      }
+      // 다른 OBS 창의 멈추기·다음으로·다시 읽기: 이 창이 읽는 창일 때만
+      if (data.type === "control") {
+        if (!obsTtsReader()) return;
+        if (data.action === "stop") ttsStop();
+        else if (data.action === "skip") ttsSkip();
+        else if (data.action === "replay") ttsReplay(String(data.key || ""));
+        return;
+      }
       if (data.type !== "speaking") return;
       tts.current = typeof data.key === "string" ? data.key : "";
       markSpeaking(tts.current);
@@ -8845,6 +8872,8 @@
   // 리모컨: '읽는 창' 잠금을 빼앗아 쥔다(대화 OBS 창은 읽기를 멈추고 기다린다). 창이 닫히면 브라우저가 풀어 준다.
   if (VIEW === "control" && TAB_ID) {
     navigator.locks?.request(TTS_READER_LOCK, { steal: true }, () => new Promise(() => {})).catch(() => {});
+    // '리모컨이 열려 있다' 표시 잠금(읽는 창 잠금은 OBS 창이 쥘 수도 있어 따로 둔다). OBS 창의 AI 목소리 받기 안내가 본다.
+    navigator.locks?.request(REMOTE_OPEN_LOCK, () => new Promise(() => {})).catch(() => {});
   }
   if (ttsChannel && VIEW === "control") {
     ttsChannel.onmessage = (event) => {
@@ -9952,19 +9981,22 @@
   // 한 번 띄운다(채팅 프로필 팝업 '대화하기'로 처음 연 경우 등). 다 받으면 대화 읽어 주기도 켠다. '나중에'를 누르면 하루 동안
   // 창을 열 때 다시 띄우지 않는다(조작 줄 '읽어 주기'를 켤 때는 띄운다).
   const TTS_OBS_OFFER_LATER_KEY = "cheeseChatTtsObsOfferLater";
-  if (VIEW === "obs" && OBS_KIND === "talk" && TAB_ID) {
+  if (OBS_TTS_READ && TAB_ID) {
     claimObsTtsReader();
     wireTtsModal();
     globalThis.speechSynthesis?.getVoices?.();
     if (BUILTIN) {
       BUILTIN.subscribe(() => renderTtsModal());
       void BUILTIN.refresh().then(() => {
-        setTimeout(() => {
+        // AI 목소리 받기 안내는 대화 OBS 창에서만(채팅 프로필 '대화하기'로 리모컨 없이 처음 여는 경우).
+        if (OBS_KIND !== "talk") return;
+        setTimeout(async () => {
           let laterAt = 0;
           try {
             laterAt = Number(localStorage.getItem(TTS_OBS_OFFER_LATER_KEY)) || 0;
           } catch {}
-          if (!obsTtsReader() || !ttsNeedsBuiltin() || Date.now() - laterAt < 86400000) return;
+          // 리모컨 없이 열렸을 때만(읽는 창은 이 창이 아니라 먼저 열린 다른 OBS 창일 수도 있다 — AI 목소리는 함께 쓴다).
+          if ((await remoteOpen()) || !ttsNeedsBuiltin() || Date.now() - laterAt < 86400000) return;
           openTtsModal({
             later: () => {
               try {
