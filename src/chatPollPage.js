@@ -259,14 +259,7 @@
     tts: readTts(null), // 읽어 주기 설정(저장값은 처음 읽을 때)
     drawCountFor: "", // 결과 화면 '뽑을 인원'을 어느 추첨 기준으로 채웠는지
     drawWanted: 1, // 결과 화면에서 고른 뽑을 인원(보이는 값은 추첨 대상 수를 넘지 않게 줄인다)
-    // 구독자만을 켜면 뽑을 인원은 '대상 전원'을 따른다(drawWanted 는 그대로 두어 끄면 돌아간다).
-    // 켠 동안 직접 바꾸면 그 값(drawSubWanted)을 쓴다. OBS 조작 줄도 같은 규칙(obsSub*).
-    drawSubSeen: "",
-    drawSubManual: false,
-    drawSubWanted: 1,
-    obsSubSeen: "",
-    obsSubManual: false,
-    obsSubWanted: 1,
+    // 구독자만이어도 뽑을 인원은 고른 그대로다(예전에는 '대상 전원'으로 맞췄다 — 확인 창·안내 줄로 알리는 것으로 바꿈).
     raffleReveal: "slot",
     // OBS: 추첨마다 마지막으로 연출한 뽑기 번호. 창을 연 뒤 처음 받은 추첨은 그때까지의 뽑기를 다시 돌리지 않고,
     // 창이 열려 있는 동안 시작된 추첨은 0부터 센다(⚠ 예전에는 OBS 가 추첨을 처음 그릴 때 세기 시작해, 투표를
@@ -2596,10 +2589,8 @@
         container.append(group);
       }
       container.append(buildSubMonthRow(container), buildSubTierRow());
-      // 구독자만을 켠 동안 보이는 안내 줄
-      const note = el("p", "cr-sub-note");
-      note.append(el("b", "", "구독자 전용 추첨"), document.createTextNode(" 금전적 가치가 있는 경품은 구독자 전원에게 확정 지급할 때만 쓰세요. 뽑을 인원은 모인 구독자 전원으로 맞춥니다."));
-      container.append(note);
+      // 구독자만을 켠 동안 보이는 안내 줄(글자는 아래에서 티어에 맞춰 채운다)
+      container.append(el("p", "cr-sub-note"));
     }
     for (const chip of container.querySelectorAll("[data-filter]")) {
       const on = String(filters?.[chip.dataset.filter] === true);
@@ -2616,6 +2607,16 @@
     }
     const subNote = container.querySelector(".cr-sub-note");
     if (subNote && subNote.hidden === f.subscribersOnly) subNote.hidden = !f.subscribersOnly;
+    // 안내: 치지직은 우연한 방법으로 현물을 주는 방송을 금액과 상관없이 제한할 수 있다고 공지했다(구독자만이어도 같다).
+    // 2티어만이면 더 비싼 구독을 해야 응모할 수 있는 모양이 되므로 한 줄 더 알린다.
+    if (subNote && subNote.dataset.tier !== f.subTier) {
+      subNote.dataset.tier = f.subTier;
+      subNote.replaceChildren(
+        el("b", "", "구독자 전용 추첨"),
+        document.createTextNode(" 우연한 방법으로 현물·기프티콘·굿즈를 주면 금액과 상관없이 치지직 이용 제한 대상이 될 수 있어요. '구독하면 당첨 기회'처럼 구독을 내세우지 마세요."),
+      );
+      if (f.subTier === "2") subNote.append(el("span", "cr-sub-note-tier", "2티어만 대상이면 더 비싼 구독을 해야 응모할 수 있는 모양이 되니 특히 조심해 주세요."));
+    }
     for (const chip of subRow.querySelectorAll("[data-sub-mode]")) {
       const on = String(chip.dataset.subMode === f.subMonthMode);
       if (chip.getAttribute("aria-pressed") !== on) chip.setAttribute("aria-pressed", on);
@@ -2934,18 +2935,7 @@
     // 줄어 보였다가 참여자가 늘면 다시 고른 수로 돌아온다.
     const maxDraw = Math.max(1, Math.min(RAFFLE.MAX_WINNERS, snap.eligible));
     $("crDrawCount").max = String(maxDraw);
-    // 구독자만: 뽑을 인원 = 추첨 대상(구독자) 전원, 빨간 테두리로 알린다. 끄면 고른 인원(drawWanted)으로 돌아간다.
-    const subOn = RAFFLE.normalizeFilters(snap.filters).subscribersOnly;
-    if (state.drawSubSeen !== `${snap.id}:${subOn}`) {
-      state.drawSubSeen = `${snap.id}:${subOn}`;
-      state.drawSubManual = false;
-    }
-    const subAll = subOn && !state.drawSubManual;
-    const drawStepper = $("crDrawCount").closest(".cr-count");
-    drawStepper.classList.toggle("is-sub-all", subAll);
-    if (subAll) drawStepper.dataset.help = `구독자만: 뽑을 인원을 추첨 대상 구독자 전원(${snap.eligible}명)으로 맞췄습니다. 구독자만을 끄면 원래 인원으로 돌아갑니다.`;
-    else delete drawStepper.dataset.help;
-    const shown = String(subAll ? maxDraw : Math.min(subOn ? state.drawSubWanted : state.drawWanted, maxDraw));
+    const shown = String(Math.min(state.drawWanted, maxDraw));
     if (document.activeElement !== $("crDrawCount") && $("crDrawCount").value !== shown) $("crDrawCount").value = shown;
     // 한 명씩 확인하며 뽑기면 단추에 '(한 명씩)'을 붙인다(두 명 이상 뽑을 때).
     const oneByOne = snap.seq?.active && Number($("crDrawCount").value) > 1;
@@ -3068,12 +3058,9 @@
     return lines.join("\n");
   }
 
-  // 결과 화면 뽑을 인원을 직접 바꿈: 구독자만이면 켠 동안의 값으로(끄면 원래 인원으로 돌아가게).
+  // 결과 화면 뽑을 인원을 직접 바꿈
   function setDrawWanted(value) {
-    if (RAFFLE.normalizeFilters(state.raffle?.filters).subscribersOnly) {
-      state.drawSubManual = true;
-      state.drawSubWanted = value;
-    } else state.drawWanted = value;
+    state.drawWanted = value;
     render();
   }
 
@@ -3767,8 +3754,8 @@
       button("filter:excludeDrawn", "이미 뽑힌 사람 제외", { pressed: f.excludeDrawn }),
       button("filter:excludePrevious", "이전 추첨 당첨자 제외", { pressed: f.excludePrevious }),
     ]);
-    const draw = [{ type: "count", value: obsDrawShown(raffle), subAll: obsDrawSubAll(raffle) }, button("draw", "뽑기", { tone: "primary", disabled: !raffle.eligible })];
-    if (raffle.winners.length) draw.push(button("redrawLast", "마지막 당첨자 다시 뽑기"));
+    const draw = [{ type: "count", value: obsDrawShown(raffle) }, button("draw", "뽑기", { tone: "primary", disabled: !raffle.eligible })];
+    // (예전 '마지막 당첨자 다시 뽑기'는 뺐다 — 누구를 다시 뽑는지 헷갈려, 다시 뽑기는 리모컨 당첨자 카드마다 있는 단추로 한다.)
     group("is-draw", "뽑기", draw);
     // 한 명씩 뽑는 중: 남은 수와 '남은 뽑기 그만'(리모컨과 같다). '직접 누르기'면 '다음 한 명 뽑기'를 늘 강조해 두고,
     // 지금 당첨자가 확정되면 채운 단추로 바꿔 누를 때임을 알린다.
@@ -3831,16 +3818,8 @@
       state.obsDrawCount = RAFFLE.clampWinners(raffle.winnersWanted || 1);
     }
     const max = Math.max(1, Math.min(RAFFLE.MAX_WINNERS, raffle.eligible || 0));
-    // 구독자만: 대상 전원(리모컨과 같은 규칙). 켠 동안 직접 바꾸면 그 값, 끄면 원래 인원.
-    const subOn = RAFFLE.normalizeFilters(raffle.filters).subscribersOnly;
-    if (state.obsSubSeen !== `${raffle.id}:${subOn}`) {
-      state.obsSubSeen = `${raffle.id}:${subOn}`;
-      state.obsSubManual = false;
-    }
-    if (subOn && !state.obsSubManual) return max;
-    return Math.min(subOn ? state.obsSubWanted : state.obsDrawCount, max);
+    return Math.min(state.obsDrawCount, max);
   }
-  const obsDrawSubAll = (raffle) => RAFFLE.normalizeFilters(raffle.filters).subscribersOnly && !state.obsSubManual;
 
   function obsControlNode(item) {
     if (item.type === "gap") return el("span", "cp-obs-ctl-gap");
@@ -3867,11 +3846,6 @@
       const group = el("div", "cp-obs-ctl-count");
       group.dataset.obsCount = action;
       group.dataset.help = action === "count" ? "뽑을 인원(휠로도 바꿈)" : "구독 개월(휠로도 바꿈)";
-      if (item.subAll) {
-        // 구독자만: 대상 전원으로 맞춘 인원(빨간 테두리)
-        group.classList.add("is-sub-all");
-        group.dataset.help = "구독자만: 뽑을 인원을 추첨 대상 구독자 전원으로 맞췄습니다. 구독자만을 끄면 원래 인원으로 돌아갑니다.";
-      }
       const minus = el("button", "", "−");
       minus.type = "button";
       minus.dataset.obsCtl = `${action}-1`;
@@ -4252,10 +4226,7 @@
     if (action === "count-1" || action === "count+1") {
       const max = Math.max(1, Math.min(RAFFLE.MAX_WINNERS, raffle?.eligible || 0));
       const next = Math.min(max, RAFFLE.clampWinners((raffle ? obsDrawShown(raffle) : state.obsDrawCount) + (action === "count+1" ? 1 : -1)));
-      if (raffle && RAFFLE.normalizeFilters(raffle.filters).subscribersOnly) {
-        state.obsSubManual = true;
-        state.obsSubWanted = next;
-      } else state.obsDrawCount = next;
+      state.obsDrawCount = next;
       renderObsControls();
       return;
     }
@@ -4412,7 +4383,6 @@
       if (action === "close") message = { cmd: "raffleClose" };
       else if (action === "reopen") message = { cmd: "raffleReopen", seconds: 0 };
       else if (action === "draw") message = { cmd: "raffleDraw", count: obsDrawShown(raffle), close: false };
-      else if (action === "redrawLast" && raffle.winners.length) message = { cmd: "raffleRedraw", index: raffle.winners.length - 1 };
       else if (action === "seqNext") message = { cmd: "raffleSeqNext" };
       else if (action === "seqCancel") message = { cmd: "raffleSeqCancel" };
       else if (action.startsWith("wait:")) {

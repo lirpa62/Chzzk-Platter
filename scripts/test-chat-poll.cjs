@@ -1747,14 +1747,14 @@ const cleanup = () => {
     // '구독자만'을 켜면 확인 창(경품 추첨을 구독 조건으로 하면 유료 결제 유도로 보일 수 있음). 취소하면 켜지지 않는다.
     const subChip = `document.querySelector('[data-raffle-filters="form"] [data-filter="subscribersOnly"]')`;
     await ext.ev(`${subChip}.click(); 1`);
-    ok(await ext.until(`!document.getElementById('crSubModal').hidden && /구독자 전원에게 확정 지급/.test(document.getElementById('crSubModalText').textContent) && /유료 결제/.test(document.getElementById('crSubModalText').textContent)`), "'구독자만'을 켜면 확인 창(유료 결제 유도 안내·전원 확정 지급 권장)");
+    ok(await ext.until(`!document.getElementById('crSubModal').hidden && /우연한 방법으로 현물/.test(document.getElementById('crSubModalText').textContent) && /유료 결제/.test(document.getElementById('crSubModalText').textContent) && /한 사람당 한 번/.test(document.getElementById('crSubModalText').textContent) && !/구독자 전원/.test(document.getElementById('crSubModalText').textContent)`), "'구독자만'을 켜면 확인 창(치지직 현물 공지·구독 유도 주의·한 사람당 한 번, 전원 뽑기 강제 안내는 없음)");
     await ext.ev(`document.querySelector('[data-sub-modal="cancel"]').click(); 1`);
     ok(await ext.until(`document.getElementById('crSubModal').hidden && ${subChip}.getAttribute('aria-pressed') === 'false'`), "확인 창에서 취소하면 켜지지 않는다");
     await ext.ev(`${subChip}.click(); 1`);
     await ext.until(`!document.getElementById('crSubModal').hidden`);
     await ext.ev(`document.querySelector('[data-sub-modal="ok"]').click(); 1`);
     ok(await ext.until(`${fpList("in")} === 'sub1,sub2' && document.querySelector('[data-fp-count="out"]').textContent === '6명'`), "'구독자만'을 켜면 구독자만 남는다");
-    ok(await ext.ev(`(() => { const n = document.querySelector('[data-raffle-filters="form"] .cr-sub-note'); return !!n && !n.hidden && /확정 지급/.test(n.textContent); })()`), "구독자만을 켠 동안 안내 줄");
+    ok(await ext.ev(`(() => { const n = document.querySelector('[data-raffle-filters="form"] .cr-sub-note'); return !!n && !n.hidden && /이용 제한/.test(n.textContent) && !/확정 지급/.test(n.textContent) && !n.querySelector('.cr-sub-note-tier'); })()`), "구독자만을 켠 동안 안내 줄(치지직 현물 제한·구독 유도 주의)");
     // 구독 개월 줄: 구독자만일 때만, 상관없음이면 개월 칸 숨김. 6개월 이상 → '구독 3개월'은 빠진다.
     const sub0 = await ext.ev(`(() => { const row = document.querySelector('[data-raffle-filters="form"] .cr-submonth'); return { shown: !row.hidden && row.getBoundingClientRect().height > 0, modes: [...row.querySelectorAll('[data-sub-mode]')].map((b) => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')), stepper: row.querySelector('.cr-sub-stepper').hidden }; })()`);
     ok(sub0.shown && sub0.modes.join() === "상관없음*,이상,이하,정확히" && sub0.stepper, `구독자만을 켜면 구독 개월 줄(상관없음이면 개월 칸 숨김)(${JSON.stringify(sub0)})`);
@@ -1876,8 +1876,10 @@ const cleanup = () => {
     // 구독 티어(상관없음·1티어·2티어): 같은 팝오버, 리모컨 '구독 티어' 줄과 같은 값.
     await obs.ev(`document.querySelector('[data-obs-ctl="subTier:2"]').click(); 1`);
     ok(await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.subTier === '2' && document.querySelector('[data-raffle-filters="result"] [data-sub-tier="2"]').getAttribute('aria-pressed') === 'true'`) && (await obs.until(`document.querySelector('[data-obs-ctl="filter:subscribersOnly"]').textContent === '구독자만(2티어)'`)), "OBS 조작 줄 구독 티어 '2티어' → 이 추첨에 적용, 리모컨 칩도 눌림, 단추 글자에 조건");
+    ok(await ext.until(`/더 비싼 구독/.test(document.querySelector('[data-raffle-filters="result"] .cr-sub-note .cr-sub-note-tier')?.textContent || '')`), "2티어만이면 안내 줄에 한 줄 더(더 비싼 구독을 해야 응모하는 모양)");
     await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-sub-tier="any"]').click(); 1`);
     ok(await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.subTier === 'any'`) && (await obs.until(`document.querySelector('[data-obs-ctl="filter:subscribersOnly"]').textContent === '구독자만'`)), "리모컨 구독 티어 '상관없음'");
+    ok(await ext.ev(`!document.querySelector('[data-raffle-filters="result"] .cr-sub-note .cr-sub-note-tier')`), "상관없음으로 돌리면 2티어 안내 줄이 빠진다");
     await obs.ev(`document.querySelector('.cp-obs-card').click(); 1`);
     ok(await obs.until(`!document.querySelector('#cpObsControls .cp-obs-ctl-pop')`), "바깥을 누르면 구독 개월 팝오버가 닫힌다");
     // 채팅 없으면 다시 뽑기·한 명씩을 조작 줄에서(다시 뽑기를 켜야 한 명씩이 풀린다).
@@ -3470,9 +3472,10 @@ const cleanup = () => {
     // 구독자만: OBS 에 '구독자만 · 추첨 대상 N명'(모집 중에도).
     const drawBefore = await ext.ev(`document.getElementById('crDrawCount').value`);
     await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-filter="subscribersOnly"]').click(); 1`);
-    // 뽑을 인원은 추첨 대상(구독자) 전원으로 맞추고 빨간 테두리. OBS 조작 줄도 같다.
-    ok(await ext.until(`(() => { const i = document.getElementById('crDrawCount'); const s = i.closest('.cr-count'); return s.classList.contains('is-sub-all') && i.value === i.max && getComputedStyle(s).boxShadow.includes('250, 82, 82'); })()`), `구독자만: 뽑을 인원 = 대상 구독자 전원(빨간 테두리)(${await ext.ev(`[document.getElementById('crDrawCount').value, document.getElementById('crDrawCount').max].join('/')`)})`);
-    ok(await obs.until(`(() => { const c = document.querySelector('#cpObsControls .cp-obs-ctl-count'); return c.classList.contains('is-sub-all') && c.querySelector('b').textContent === Math.max(1, Math.min(5000, window.__cheeseChatPollPage.state.raffle.eligible || 0)) + '명'; })()`), "OBS 조작 줄 뽑을 인원도 구독자 전원(빨간 테두리)");
+    // 뽑을 인원은 고른 그대로(예전에는 대상 구독자 전원으로 맞추고 빨간 테두리). OBS 조작 줄도 같다.
+    await wait(400);
+    ok(await ext.ev(`(() => { const i = document.getElementById('crDrawCount'); return !document.querySelector('.is-sub-all') && i.value === ${JSON.stringify(drawBefore)}; })()`), `구독자만이어도 뽑을 인원은 고른 그대로(${await ext.ev(`document.getElementById('crDrawCount').value`)})`);
+    ok(await obs.ev(`!document.querySelector('#cpObsControls .cp-obs-ctl-count.is-sub-all')`), "OBS 조작 줄 뽑을 인원도 빨간 테두리 없이 고른 그대로");
     ok(await obs.until(`(() => { const chips = [...document.querySelectorAll('.cp-obs-how .cr-obs-chip')].map((c) => c.textContent); return document.querySelector('.cp-obs-how .cr-obs-entry').textContent === '채팅에 !참여 치면 참여' && chips[0] === '구독자만' && chips.includes('추첨 대상 0명'); })()`), "구독자만이면 OBS 에 [구독자만] [추첨 대상 N명] 칩");
     // 개월 조건을 고르면 OBS 조건 칩도 '구독 N개월 이상'. 소켓 채팅의 누적 구독 개월(accumulativeMonth)을 넘긴다.
     await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-sub-mode="min"]').click(); 1`);
@@ -3483,7 +3486,7 @@ const cleanup = () => {
     await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-sub-mode="any"]').click(); 1`);
     await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-filter="subscribersOnly"]').click(); 1`);
     await obs.until(`!/구독자만/.test(document.querySelector('.cp-obs-how').textContent)`);
-    ok(await ext.until(`document.getElementById('crDrawCount').value === ${JSON.stringify(drawBefore)} && !document.getElementById('crDrawCount').closest('.cr-count').classList.contains('is-sub-all')`), `구독자만을 끄면 원래 뽑을 인원(${drawBefore})으로 돌아간다`);
+    ok(await ext.until(`document.getElementById('crDrawCount').value === ${JSON.stringify(drawBefore)}`), `구독자만을 꺼도 뽑을 인원(${drawBefore}) 그대로`);
     // OBS 크기를 줄인 채로 뽑아도 슬롯은 실제 당첨자에서 멈춘다(⚠ 예전에는 zoom 때문에 다른 칸에서 멈췄다).
     await obs.ev(`(() => { for (let i = 0; i < 5; i += 1) document.querySelector('[data-obs-ctl="obsScaleDown"]').click(); return 1; })()`);
     await obs.until(`document.getElementById('cpObs').style.zoom === '0.5'`);
