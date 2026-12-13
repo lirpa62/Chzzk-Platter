@@ -20,13 +20,10 @@
   const LIVE_PATH_RE = /^\/live\/([0-9a-f]{32})(?:\/chat)?\/?$/i;
   const HOST_CLASS = "cheese-chat-poll-host";
   const BUTTON_CLASS = "cheese-chat-poll-button";
-  const CARD_CLASS = "cheese-chat-poll-card";
   const BUTTON_COMPACT_CLASS = "is-compact";
   const BROADCAST_GAP_MS = 300;
-  // 조작 창 '보기 설정': 채팅창 카드 보이기(기본 보임), 채팅창 카드 결과 가리기.
-  const CARD_SHOW_KEY = "cheeseChatPollCard";
-  const HIDE_CARD_KEY = "cheeseChatPollHideCard";
-  // 조작 창을 닫았을 때(투표가 끝났거나 없을 때) OBS 결과 창·채팅창 카드: ask(묻기, 기본) | close(묻지 않고 모두 닫기).
+  // 조작 창을 닫았을 때(투표가 끝났거나 없을 때) OBS 결과 창: ask(묻기, 기본) | close(묻지 않고 모두 닫기).
+  // (채팅창 위 진행 카드는 뺐다 — 진행 상황은 리모컨·OBS 창에서 본다.)
   const CLOSE_MODE_KEY = "cheeseChatPollCloseMode";
   const PROMPT_CLASS = "cheese-chat-poll-prompt";
   // 묻는 카드 제목 아이콘(lucide message-circle-warning)
@@ -74,7 +71,7 @@
     // 이전 추첨 당첨자(uid). '이전 추첨 당첨자 제외'에 쓴다. 이 탭의 sessionStorage 에만 둔다(새로고침은 넘기고,
     // 탭을 닫거나 브라우저를 끄면 사라진다). 사람 해시만 둔다.
     previous: loadPrevious(),
-    // 채팅창 카드·OBS 창이 보일 것: 마지막에 시작한 쪽(poll | raffle).
+    // OBS 창이 보일 것: 마지막에 시작한 쪽(poll | raffle).
     active: "poll",
     bots: null, // 봇 이름(띄어쓰기 없앤 소문자) 집합. null 이면 기본 목록
     revealMode: "slot",
@@ -82,10 +79,7 @@
     redrawTimer: 0,
     broadcastTimer: 0,
     broadcastAt: 0,
-    collapsed: { poll: false, raffle: false }, // 채팅창 카드 접기(카드마다)
     checkedPath: "",
-    cardShow: true,
-    hideCard: true,
   };
 
   function loadPrevious() {
@@ -324,7 +318,6 @@
     state.obsShow.poll = "";
     state.poll = ENGINE.createPoll(normalized);
     state.active = "poll";
-    state.collapsed.poll = false;
     updateFeed();
     armEndTimer();
     broadcast();
@@ -390,7 +383,6 @@
     state.obsShow.raffle = "";
     state.raffle = RAFFLE.createRaffle(normalized);
     state.active = "raffle";
-    state.collapsed.raffle = false;
     armRaffleTimer();
     afterRaffleChange();
     return { ok: true };
@@ -523,7 +515,7 @@
   // ── 조작 창을 닫으면 ───────────────────────────────────────────────────
   // 조작 창은 열려 있는 동안 이 탭과 연결(port)을 유지한다. 끊기면(창을 닫음) 잠깐 기다려 새로고침처럼 바로 다시
   // 붙는 경우를 거른다. 투표가 진행 중이면 그대로 둔다(집계는 이 탭에서 계속되고, 방송 중 실수로 닫아 OBS 창이
-  // 사라지면 안 된다). 끝났거나 투표가 없고 OBS 창·채팅창 카드가 남아 있으면 묻거나(기본) 모두 닫는다.
+  // 사라지면 안 된다). 끝났거나 투표가 없고 OBS 창이 남아 있으면 묻거나(기본) 모두 닫는다.
   const controlPorts = new Set();
   let controlClosedTimer = 0;
 
@@ -554,11 +546,7 @@
     const finished = finishedKind();
     if (finished === "busy") return;
     const obsOpen = await obsWindowOpen(finished);
-    // 채팅창 카드는 투표·추첨 카드가 따로 뜬다: 끝난 쪽만 닫을 때는 그쪽 카드를 센다.
-    const cardOpen = finished
-      ? Boolean(state.cardShow && (finished === "poll" ? state.poll : state.raffle))
-      : Boolean((state.poll || state.raffle) && state.cardShow);
-    if ((!obsOpen && !cardOpen) || controlPorts.size) return;
+    if (!obsOpen || controlPorts.size) return;
     let mode = "ask";
     try {
       mode = (await chrome.storage.local.get(CLOSE_MODE_KEY))?.[CLOSE_MODE_KEY] === "close" ? "close" : "ask";
@@ -566,10 +554,10 @@
     if (mode === "close") {
       if (finished) closeFinished(finished);
       else closeAll();
-    } else showClosePrompt({ obsOpen, cardOpen, finished });
+    } else showClosePrompt({ finished });
   }
 
-  // 끝난 쪽만 닫는다: 그 종류 OBS 창을 닫고, 그 투표·추첨을 정리한다(카드는 진행 중인 쪽으로 넘어간다).
+  // 끝난 쪽만 닫는다: 그 종류 OBS 창을 닫고, 그 투표·추첨을 정리한다.
   function closeFinished(kind) {
     removeClosePrompt();
     try {
@@ -592,24 +580,21 @@
     document.querySelector(`.${PROMPT_CLASS}:not([data-talk-prompt])`)?.remove();
   }
 
-  // 묻는 카드를 채팅창 카드 아래(카드가 없으면 카드 자리)에 띄운다.
+  // 묻는 카드를 채팅 목록 위쪽(떠 있는 고정 메시지 등 아래)에 띄운다.
   function placePrompt(aside, box) {
     aside.classList.add(HOST_CLASS);
     aside.append(box);
     const list = chatListElement(aside);
     const host = aside.getBoundingClientRect();
-    const cards = [...aside.querySelectorAll(`:scope > .${CARD_CLASS}`)];
-    const anchor = cards.length
-      ? Math.max(...cards.map((card) => card.getBoundingClientRect().bottom))
-      : list ? belowFloatingTop(list) : headerBox(aside)?.bottom ?? host.top;
+    const anchor = list ? belowFloatingTop(list) : headerBox(aside)?.bottom ?? host.top;
     box.style.top = `${Math.max(0, Math.round(anchor - host.top)) + 6}px`;
   }
 
-  function showClosePrompt({ obsOpen, cardOpen, finished }) {
+  function showClosePrompt({ finished }) {
     const aside = chatAside();
     if (!aside) return;
     removeClosePrompt();
-    const what = obsOpen && cardOpen ? "OBS 결과 창과 채팅창 카드를" : obsOpen ? "OBS 결과 창을" : "채팅창 카드를";
+    const what = "OBS 결과 창을";
     const done = finished === "poll" ? "투표" : "추첨";
     const running = finished === "poll" ? "추첨은" : "투표는";
     const box = el("section", PROMPT_CLASS);
@@ -832,12 +817,10 @@
         }
       } else if (message.cmd === "clear") clearPoll();
       else if (message.cmd === "pollRoulette") {
-        // 룰렛: 마감한 투표에서 표 수 비례로 한 항목. 다 돌면 채팅창 카드에 결과 한 줄을 보이게 다시 그린다.
+        // 룰렛: 마감한 투표에서 표 수 비례로 한 항목.
         if (state.poll && ENGINE.spinRoulette(state.poll)) {
           broadcast();
           render();
-          clearTimeout(state.rouletteTimer);
-          state.rouletteTimer = setTimeout(render, ENGINE.ROULETTE_MS + 80);
         } else result = { ok: false, error: "마감한 투표에 표가 있어야 룰렛을 돌릴 수 있습니다." };
       } else if (message.cmd === "pollRouletteClose") {
         if (state.poll && ENGINE.closeRoulette(state.poll)) {
@@ -936,7 +919,7 @@
         if (state.raffle && RAFFLE.setFilters(state.raffle, message.filters)) afterRaffleChange();
       } else if (message.cmd === "raffleClear") clearRaffle();
       else if (message.cmd === "show") {
-        // 조작 창 탭을 바꾸면 채팅창 카드·OBS 창도 그쪽을 보인다(그쪽이 있을 때만).
+        // 조작 창 탭을 바꾸면 OBS 창도 그쪽을 보인다(그쪽이 있을 때만).
         const want = message.kind === "raffle" ? "raffle" : message.kind === "poll" ? "poll" : "";
         if ((want === "raffle" && state.raffle) || (want === "poll" && state.poll)) {
           state.active = want;
@@ -1181,7 +1164,6 @@
     }
   }
 
-  // ── 채팅창 버튼·상태 카드 ───────────────────────────────────────────────
   // ── 대화(1:1·1:N) ─────────────────────────────────────────────────────
   function afterTalkChange() {
     if (!state.talk.partners.length) {
@@ -1196,7 +1178,7 @@
   function runTalkCommand(message) {
     const talk = state.talk;
     let changed = false;
-    // 대화 OBS 창 X 의 답: 창만 닫기(이 끊김에는 묻지 않음) · 대화 끝내기(채팅창 카드의 '대화 끝내기'와 같다)
+    // 대화 OBS 창 X 의 답: 창만 닫기(이 끊김에는 묻지 않음) · 대화 끝내기(채팅창 위 묻는 카드의 '대화 끝내기'와 같다)
     if (message.cmd === "talkObsKeep" || message.cmd === "talkObsEnd") {
       skipTalkPromptUntil = Date.now() + 5000;
       if (message.cmd === "talkObsEnd") endTalkFromPrompt();
@@ -1300,7 +1282,7 @@
     if (!text.width) return null;
     const header = headerElement(aside, heading);
     const others = [...header.querySelectorAll("button, [role='button'], a[href]")]
-      .filter((node) => !node.closest(`.${BUTTON_CLASS}, .${CARD_CLASS}`))
+      .filter((node) => !node.closest(`.${BUTTON_CLASS}, .${PROMPT_CLASS}`))
       .map((node) => node.getBoundingClientRect())
       .filter((rect) => rect.width && rect.height && rect.bottom > text.top - 6 && rect.top < text.bottom + 6);
     return { text, others, bottom: header.getBoundingClientRect().bottom };
@@ -1422,40 +1404,6 @@
     if (tip) tip.hidden = true;
   }
 
-  // 카드는 투표마다(항목 수가 같으면) 한 번 만들고, 그 뒤로는 글자·막대 폭만 바꾼다(막대가 부드럽게 움직이고,
-  // 매번 새 요소를 만들지 않는다).
-  function buildCard(card, snap) {
-    card.dataset.pollId = snap.id;
-    card.dataset.optionCount = String(snap.options.length);
-    const head = el("div", "cheese-chat-poll-card-head");
-    head.append(el("span", "cheese-chat-poll-dot"), el("strong", ""), el("span", "cheese-chat-poll-time"));
-    for (const action of ["toggle", "control", "obs", "end"]) {
-      const button = el("button", "cheese-chat-poll-mini");
-      button.type = "button";
-      button.dataset.pollAction = action;
-      head.append(button);
-    }
-    const body = el("div", "cheese-chat-poll-card-body");
-    snap.options.forEach((option, index) => {
-      const row = el("div", "cheese-chat-poll-opt");
-      row.style.setProperty("--poll-color", ENGINE.optionColor(index));
-      const track = el("span", "cheese-chat-poll-track");
-      track.append(el("span", "cheese-chat-poll-fill"));
-      row.append(el("span", "cheese-chat-poll-key"), el("span", "cheese-chat-poll-label"), el("span", "cheese-chat-poll-num"), track);
-      body.append(row);
-    });
-    const meta = el("div", "cheese-chat-poll-meta");
-    meta.append(el("span"), el("span"));
-    const roulette = el("div", "cheese-chat-poll-roulette");
-    roulette.hidden = true;
-    body.append(roulette, meta);
-    card.replaceChildren(head, body);
-  }
-
-  const setText = (node, text) => {
-    if (node && node.textContent !== text) node.textContent = text;
-  };
-
   // 채팅 줄이 들어 있는 스크롤 상자(목록 맨 아래 표식에서 가장 가까운, 세로로 스크롤되는 조상).
   function chatScroller(list) {
     const marker = list.querySelector('[class*="_list_bottom_"]');
@@ -1466,7 +1414,7 @@
     return null;
   }
 
-  // 채팅 목록 위쪽에 떠 있는 치지직 요소(고정 메시지·진행 중 미션 등) 아래 끝. 그 아래에 카드를 둔다.
+  // 채팅 목록 위쪽에 떠 있는 치지직 요소(고정 메시지·진행 중 미션 등) 아래 끝. 그 아래에 묻는 카드를 둔다.
   // ⚠ 목록 위쪽에 띄우기만 하면 이런 요소에 카드 머리가 가려졌다(실기기). 클래스 이름에 기대지 않으려고 목록 위쪽
   //   가운데 지점에 실제로 겹쳐 있는 요소를 본다. 채팅 줄은 가상 스크롤이라 위치 지정일 수 있어 그 기준으로는
   //   못 가른다 → '채팅 줄이 든 스크롤 상자 밖에서 목록 위에 겹친 것'을 떠 있는 것으로 본다. 겹친 것이 여럿이면
@@ -1482,7 +1430,7 @@
       if (probe >= rect.bottom - 40) break;
       const hit = document
         .elementsFromPoint(x, probe)
-        .find((node) => !node.closest(`.${BUTTON_CLASS}, .${CARD_CLASS}, .${PROMPT_CLASS}`));
+        .find((node) => !node.closest(`.${BUTTON_CLASS}, .${PROMPT_CLASS}`));
       if (!hit || scroller.contains(hit) || hit.contains(scroller)) break;
       // 스크롤 상자를 품지 않는 가장 바깥 조상 = 떠 있는 요소 덩어리(접기 버튼·본문을 함께 품은 상자).
       let root = hit;
@@ -1496,176 +1444,10 @@
     return y;
   }
 
-  function updateCard(card, snap) {
-    const timer = ENGINE.timerState(snap);
-    card.classList.toggle("is-ended", !timer.running);
-    const collapsed = state.collapsed.poll;
-    card.classList.toggle("is-collapsed", collapsed);
-    card.querySelector(".cheese-chat-poll-dot").classList.toggle("is-live", timer.running);
-    setText(card.querySelector(".cheese-chat-poll-card-head strong"), snap.title);
-    const time = card.querySelector(".cheese-chat-poll-time");
-    setText(time, timer.text);
-    time.dataset.tone = timer.tone;
-    time.classList.toggle("is-shake", timer.shake);
-    const labels = { toggle: collapsed ? "펼치기" : "접기", control: "리모컨", obs: "OBS", end: timer.running ? "종료" : "닫기" };
-    for (const button of card.querySelectorAll("[data-poll-action]")) {
-      setText(button, labels[button.dataset.pollAction]);
-      button.classList.toggle("is-stop", button.dataset.pollAction === "end" && timer.running);
-    }
-    card.querySelector(".cheese-chat-poll-card-body").hidden = collapsed;
-    const lead = Math.max(0, ...snap.options.map((option) => option.votes));
-    const rows = card.querySelectorAll(".cheese-chat-poll-opt");
-    // 결과 가리기(조작 창 '보기 설정'): 막대 틀만 남기고 채우지 않으며 수치는 ?.
-    const hide = state.hideCard;
-    card.classList.toggle("is-hidden-results", hide);
-    snap.options.forEach((option, index) => {
-      const row = rows[index];
-      row.classList.toggle("is-lead", !hide && Boolean(option.votes) && option.votes === lead);
-      setText(row.querySelector(".cheese-chat-poll-key"), snap.mode === "keyword" ? option.keyword : String(index + 1));
-      setText(row.querySelector(".cheese-chat-poll-label"), option.label);
-      setText(row.querySelector(".cheese-chat-poll-num"), hide ? "?명 · ?%" : `${option.votes}표 · ${option.percent}%`);
-      const width = `${hide ? 0 : option.percent}%`;
-      const fill = row.querySelector(".cheese-chat-poll-fill");
-      if (fill.style.width !== width) fill.style.width = width;
-    });
-    // 룰렛 결과(다 돈 뒤에만 — 카드에는 돌림판 없이 한 줄)
-    const roulette = card.querySelector(".cheese-chat-poll-roulette");
-    if (roulette) {
-      const spin = snap.roulette;
-      const done = Boolean(spin && Date.now() >= spin.at + ENGINE.ROULETTE_MS);
-      roulette.hidden = !done;
-      if (done) {
-        const option = snap.options[spin.pick];
-        roulette.style.setProperty("--poll-color", ENGINE.optionColor(spin.pick));
-        setText(roulette, `룰렛 결과 · ${snap.mode === "keyword" ? option.keyword : `${spin.pick + 1}번`} ${option.label}`);
-      }
-    }
-    const meta = card.querySelector(".cheese-chat-poll-meta").children;
-    setText(meta[0], `참여 ${snap.total}명`);
-    setText(meta[1], `${ENGINE.howToVote(state.poll.def)}${state.poll.def.match === "contains" ? " 포함" : ""} · 마지막 표로${snap.anonymous ? " · 익명" : ""}`);
-  }
-
-  // 추첨 카드: 머리(제목·모집 남은 시간·버튼) · 당첨자 · 참여 수와 참여 방법. 투명 닉네임은 번호 별칭만 쓴다.
-  function buildRaffleCard(card, snap) {
-    card.dataset.pollId = snap.id;
-    card.dataset.optionCount = "raffle";
-    const head = el("div", "cheese-chat-poll-card-head");
-    head.append(el("span", "cheese-chat-poll-dot"), el("strong", ""), el("span", "cheese-chat-poll-time"));
-    for (const action of ["toggle", "control", "obs", "end"]) {
-      const button = el("button", "cheese-chat-poll-mini");
-      button.type = "button";
-      button.dataset.pollAction = action;
-      head.append(button);
-    }
-    const body = el("div", "cheese-chat-poll-card-body");
-    const winners = el("div", "cheese-chat-raffle-winners");
-    const meta = el("div", "cheese-chat-poll-meta");
-    meta.append(el("span"), el("span"));
-    body.append(winners, meta);
-    card.replaceChildren(head, body);
-  }
-
-  function updateRaffleCard(card, snap) {
-    const timer = RAFFLE.timerState(snap);
-    card.classList.toggle("is-ended", !timer.running);
-    const collapsed = state.collapsed.raffle;
-    card.classList.toggle("is-collapsed", collapsed);
-    card.classList.remove("is-hidden-results");
-    card.querySelector(".cheese-chat-poll-dot").classList.toggle("is-live", timer.running);
-    setText(card.querySelector(".cheese-chat-poll-card-head strong"), snap.title);
-    const time = card.querySelector(".cheese-chat-poll-time");
-    setText(time, timer.text);
-    time.dataset.tone = timer.tone;
-    time.classList.toggle("is-shake", timer.shake);
-    const labels = { toggle: collapsed ? "펼치기" : "접기", control: "리모컨", obs: "OBS", end: timer.running ? "마감" : "닫기" };
-    for (const button of card.querySelectorAll("[data-poll-action]")) {
-      setText(button, labels[button.dataset.pollAction]);
-      button.classList.toggle("is-stop", button.dataset.pollAction === "end" && timer.running);
-    }
-    card.querySelector(".cheese-chat-poll-card-body").hidden = collapsed;
-    const box = card.querySelector(".cheese-chat-raffle-winners");
-    // 투명 닉네임도 실제 닉네임 그대로(투명인지 드러내지 않는다 — 조작 창·OBS 창과 같다, 2026-12-03 사용자 결정).
-    const names = snap.winners.map((winner) => winner.name);
-    const sig = names.join("|");
-    if (box.dataset.sig !== sig) {
-      box.dataset.sig = sig;
-      box.replaceChildren(
-        ...(names.length ? [el("em", "", `당첨 ${names.length}명`), ...names.map((name) => el("span", "", name))] : []),
-      );
-    }
-    box.hidden = !names.length;
-    const meta = card.querySelector(".cheese-chat-poll-meta").children;
-    setText(meta[0], `참여 ${snap.total}명 · 추첨 대상 ${snap.eligible}명`);
-    setText(meta[1], snap.entry === "chat" ? "모집 중 채팅한 사람 모두 참여" : `채팅에 '${snap.command}' 치면 참여`);
-  }
-
-  // 채팅창 카드: 투표와 추첨이 함께 있으면 둘 다 띄운다(투표 카드 아래에 추첨 카드). ⚠ 예전에는 마지막에 시작한
-  // 하나만 보였다(실기기). 접기는 카드마다.
-  function makeCard(aside, kind) {
-    const card = el("section", CARD_CLASS);
-    card.dataset.kind = kind;
-    card.setAttribute("aria-label", kind === "raffle" ? "채팅 추첨 진행 상황" : "채팅 투표 진행 상황");
-    card.addEventListener("click", (event) => {
-      const action = event.target.closest?.("[data-poll-action]")?.dataset.pollAction;
-      if (!action) return;
-      event.preventDefault();
-      if (action === "control") openWindow("control");
-      else if (action === "obs") openWindow("obs", kind);
-      else if (action === "end") {
-        if (kind === "raffle") {
-          if (state.raffle && RAFFLE.isCollecting(state.raffle)) closeRaffleNow();
-          else clearRaffle();
-        } else if (state.poll && ENGINE.isOpen(state.poll)) stopPoll();
-        else clearPoll();
-      } else if (action === "toggle") {
-        state.collapsed[kind] = !state.collapsed[kind];
-        render();
-      }
-    });
-    aside.append(card);
-    return card;
-  }
-
-  function renderCard(aside) {
-    const wanted = [];
-    if (state.own && state.cardShow && aside) {
-      if (state.poll) wanted.push(["poll", ENGINE.snapshot(state.poll)]);
-      if (state.raffle) wanted.push(["raffle", RAFFLE.snapshot(state.raffle, state.previous)]);
-    }
-    const kinds = new Set(wanted.map(([kind]) => kind));
-    for (const card of document.querySelectorAll(`.${CARD_CLASS}`)) {
-      if (!kinds.has(card.dataset.kind) || card.parentElement !== aside) card.remove();
-    }
-    if (!wanted.length) {
-      if (!state.own) aside?.classList.remove(HOST_CLASS);
-      return;
-    }
-    aside.classList.add(HOST_CLASS);
-    // 채팅 목록 상자의 위쪽 끝에 띄운다(채팅 목록 흐름에 끼우지 않아 배지 채팅·이전 채팅 패널과 자리를 다투지 않고,
-    // 채팅이 흘러도 움직이지 않는다). 목록을 못 찾으면 머리줄 아래. 두 장이면 위 카드 바로 아래에 이어 놓는다.
-    const host = aside.getBoundingClientRect();
-    const list = chatListElement(aside);
-    const anchor = list ? belowFloatingTop(list) : headerBox(aside)?.bottom ?? host.top;
-    let top = Math.max(0, Math.round(anchor - host.top)) + 6;
-    for (const [kind, snap] of wanted) {
-      const card = aside.querySelector(`:scope > .${CARD_CLASS}[data-kind="${kind}"]`) || makeCard(aside, kind);
-      if (kind === "raffle") {
-        if (card.dataset.pollId !== snap.id || card.dataset.optionCount !== "raffle") buildRaffleCard(card, snap);
-        updateRaffleCard(card, snap);
-      } else {
-        if (card.dataset.pollId !== snap.id || card.dataset.optionCount !== String(snap.options.length)) buildCard(card, snap);
-        updateCard(card, snap);
-      }
-      const px = `${top}px`;
-      if (card.style.top !== px) card.style.top = px;
-      top += card.offsetHeight + 6;
-    }
-  }
-
   function render() {
     const aside = chatAside();
     ensureButton(aside);
-    renderCard(aside);
+    if (!state.own && !aside?.querySelector(`:scope > .${PROMPT_CLASS}`)) aside?.classList.remove(HOST_CLASS);
     syncAnonBlur(aside);
   }
 
@@ -1740,7 +1522,7 @@
   async function loadEnabled() {
     if (!alive()) return;
     try {
-      const data = await chrome.storage.local.get([FEATURE_HIDDEN_KEY, CARD_SHOW_KEY, HIDE_CARD_KEY, BOTS_KEY, REVEAL_KEY, WHEEL_DONATION_KEY]);
+      const data = await chrome.storage.local.get([FEATURE_HIDDEN_KEY, BOTS_KEY, REVEAL_KEY, WHEEL_DONATION_KEY]);
       readDonationSettings(data?.[WHEEL_DONATION_KEY]);
       state.revealMode = data?.[REVEAL_KEY] === "instant" ? "instant" : "slot";
       readBots(data?.[BOTS_KEY]);
@@ -1749,9 +1531,6 @@
       state.buttonHidden = data?.[FEATURE_HIDDEN_KEY]?.chatPollButton === true;
       // cheeseFeatureHidden.chatPollButtonIcon: true 면 채팅창 버튼을 아이콘만(글자 '참여' 없이)
       state.buttonIconOnly = data?.[FEATURE_HIDDEN_KEY]?.chatPollButtonIcon === true;
-      state.cardShow = data?.[CARD_SHOW_KEY] !== false;
-      // 채팅창 카드는 기본으로 결과를 가린다(저장값이 false 일 때만 보인다).
-      state.hideCard = data?.[HIDE_CARD_KEY] !== false;
     } catch {
       state.enabled = false;
     }
@@ -1765,11 +1544,6 @@
       if (changes[BOTS_KEY]) readBots(changes[BOTS_KEY].newValue);
       if (changes[WHEEL_DONATION_KEY]) readDonationSettings(changes[WHEEL_DONATION_KEY].newValue);
       if (changes[REVEAL_KEY]) state.revealMode = changes[REVEAL_KEY].newValue === "instant" ? "instant" : "slot";
-      if (changes[CARD_SHOW_KEY] || changes[HIDE_CARD_KEY]) {
-        if (changes[CARD_SHOW_KEY]) state.cardShow = changes[CARD_SHOW_KEY].newValue !== false;
-        if (changes[HIDE_CARD_KEY]) state.hideCard = changes[HIDE_CARD_KEY].newValue !== false;
-        render();
-      }
     });
   }
 

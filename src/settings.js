@@ -77,9 +77,7 @@
     "cheeseChatSpeak", // 직접 읽기: 읽는 순서(now|queue)·목소리
     "cheeseChatPollObsHide", // 채팅 투표 OBS 창에서 항목별 결과 가리기
     "cheeseChatPollHideControl", // 채팅 투표 조작 창에서 항목별 결과 가리기
-    "cheeseChatPollHideCard", // 채팅 투표 채팅창 카드에서 항목별 결과 가리기
-    "cheeseChatPollCard", // 채팅 투표 채팅창 카드 보이기
-    "cheeseChatPollCloseMode", // 채팅 투표 조작 창을 닫을 때 OBS 창·채팅창 카드(ask|close)
+    "cheeseChatPollCloseMode", // 채팅 투표 조작 창을 닫을 때 OBS 창(ask|close)
     "cheeseChatTalkObsCloseMode", // 채팅 대화: 대화 중에 대화 OBS 창을 닫을 때(ask|end)
     "cheeseChatPollObsShowTransparent", // 채팅 투표 OBS 투표자에서 투명 닉네임 실제 이름
     "cheeseChatRaffleReveal", // 채팅 추첨 OBS 연출(두 명 이상): slot(한 명씩 슬롯) | instant(바로 발표)
@@ -12095,7 +12093,7 @@
       return value === "off" || value === "recent" || value === "all" ? value : undefined;
     }
     if (key === "cheeseChatPollShowTransparentNames" || key === "cheeseChatPollObsHide" || key === "cheeseChatPollObsControls" ||
-        key === "cheeseChatPollHideControl" || key === "cheeseChatPollHideCard" || key === "cheeseChatPollCard" ||
+        key === "cheeseChatPollHideControl" ||
         key === "cheeseChatPollObsShowTransparent" || key === "cheeseChatRaffleObsShowTransparent" ||
         key === "cheeseChatPollObsTabs" || key === "cheeseChatRaffleObsTabs" || key === "cheeseChatTalkObsPeopleFold" || key === "cheeseChatTalkRemotePeopleFold" || key === "cheeseChatTalkObsOnPick") {
       return typeof value === "boolean" ? value : undefined;

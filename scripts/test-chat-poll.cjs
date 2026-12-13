@@ -529,11 +529,11 @@ const cleanup = () => {
     await call("Page.navigate", { url: `chrome-extension://${extId}/chatPoll.html?tab=0` }, ext.s);
     await ext.until("!!window.__cheeseChatPollPage");
     ok(await ext.until(`document.getElementById('cpLink').textContent === '치지직 탭 없음' && !document.getElementById('cpNotice').hidden`), "연결된 탭이 없으면 알린다");
-    ok(await ext.ev(`['card', 'obs'].every((k) => document.querySelector('[data-hide-target="' + k + '"]').getAttribute('aria-pressed') === 'true') && document.querySelector('[data-hide-target="control"]').getAttribute('aria-pressed') === 'false'`), "결과 가리기 기본값: 채팅창 카드·OBS 는 가림, 조작 창은 보임");
+    ok(await ext.ev(`document.querySelector('[data-hide-target="obs"]').getAttribute('aria-pressed') === 'true' && document.querySelector('[data-hide-target="control"]').getAttribute('aria-pressed') === 'false' && !document.querySelector('[data-hide-target="card"]')`), "결과 가리기 기본값: OBS 는 가림, 조작 창은 보임(채팅창 카드는 없앰)");
     // 한 번 정하면 되는 설정은 접어 두고 요약 칩만: 추첨 옵션·보기 설정·OBS 모양 설정(만들기 옵션은 질문 하나씩).
     const folds0 = await ext.ev(`[...document.querySelectorAll('[data-fold]')].map((f) => ({ key: f.dataset.fold, hidden: f.querySelector('.cp-fold-body').hidden, chips: f.querySelectorAll('.cp-fold-summary .cp-fold-chip').length }))`);
     ok(folds0.length === 2 && !folds0.some((f) => f.key === "viewSettings" || f.key === "obsSettings") && folds0.every((f) => f.hidden) && folds0.filter((f) => f.key !== "raffleOptions").every((f) => f.chips > 0), `접기 묶음은 기본으로 접혀 있고 요약 칩이 보인다('보기 설정'은 없앰)(${JSON.stringify(folds0)})`);
-    ok(await ext.ev(`!!document.querySelector('.cp-header .cp-header-hide [data-hide-target="obs"]') && !document.querySelector('.cp-obs-settings [data-hide-target]') && !document.querySelector('[data-fold="viewSettings"], [data-close-mode]') && !!document.querySelector('.cp-header .cp-header-card [data-card-show="off"]')`), "결과 가리기·채팅창 카드는 머리줄, '보기 설정' 묶음은 없다");
+    ok(await ext.ev(`!!document.querySelector('.cp-header .cp-header-hide [data-hide-target="obs"]') && !document.querySelector('.cp-obs-settings [data-hide-target]') && !document.querySelector('[data-fold="viewSettings"], [data-close-mode]') && !document.querySelector('.cp-header-card, [data-card-show]')`), "결과 가리기는 머리줄, '보기 설정' 묶음·채팅창 카드 설정은 없다");
     ok(await ext.ev(`!document.getElementById('cpShowTransparent') && !document.getElementById('crShowTransparent') && !document.querySelector('[data-obs-transparent]')`), "투명 닉네임 보기 옵션은 없다(늘 실제 닉네임)");
     await ext.ev(`(() => { for (const t of document.querySelectorAll('.cp-fold-toggle')) t.click(); return 1; })()`);
     ok(await ext.until(`[...document.querySelectorAll('[data-fold]')].every((f) => !f.querySelector('.cp-fold-body').hidden && f.querySelector('.cp-fold-toggle').getAttribute('aria-expanded') === 'true') && JSON.parse(localStorage.getItem('cheeseChatPollFolds')).ttsSettings === true`), "접기 묶음을 누르면 펼쳐지고 펼침 상태를 기억한다");
@@ -542,8 +542,7 @@ const cleanup = () => {
     // 긴 설명은 늘 펼쳐 두지 않고 '?' 단추 말풍선으로 보인다(창이 길어져 스크롤하지 않게).
     ok(await ext.ev(`[...document.querySelectorAll('#cpControl p.cp-help')].every((p) => p.id === 'cpModeHelp' || p.id === 'cpMatchHelp' || p.id === 'crEntryHelp' || p.classList.contains('cr-seq-note') || p.classList.contains('cr-redraw-early-count') || p.closest('.cp-obs-settings') || p.closest('.cp-tts-settings') || p.id === 'ctRecentEmpty' || p.id === 'ctVoiceNote' || p.closest('#clGame, #clInputs'))`), "펼쳐 둔 설명은 투표 방식·일치 방식·참여 방식·OBS 결과 창 안내(와 한 명씩 뽑기 잠김·켜기 전 당첨자 수)만 남는다");
     const infos = await ext.ev(`[...document.querySelectorAll('.cp-info')].map((b) => b.closest('.cp-field')?.querySelector(':scope > span')?.firstChild?.textContent.trim() || b.closest('h3')?.firstChild?.textContent.trim() || b.getAttribute('aria-label'))`);
-    ok(infos.length === 34 && ["결과 가리기 설명", "채팅창 카드 설명", "저장한 목록 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "채팅 없으면 다시 뽑기", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "후원 연동", "명령어 맞추기", "후원 모집 시간", "후원으로 항목 등록 설명", "후원으로 넓이 빼기 설명", "후원으로 리롤 설명", "리롤 받는 시간", "리롤 돌리기", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
-    ok(await ext.ev(`/치지직 채팅창 위에 뜨는/.test(document.querySelector('.cp-header-card .cp-info').dataset.help)`), "채팅창 카드 설명");
+    ok(infos.length === 33 && ["결과 가리기 설명", "저장한 목록 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "채팅 없으면 다시 뽑기", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "후원 연동", "명령어 맞추기", "후원 모집 시간", "후원으로 항목 등록 설명", "후원으로 넓이 빼기 설명", "후원으로 리롤 설명", "리롤 받는 시간", "리롤 돌리기", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
     // 말풍선은 창 안에 들어오게 띄운다(오른쪽 열 끝 단추도).
     await call("Emulation.setDeviceMetricsOverride", { width: 920, height: 700, deviceScaleFactor: 1, mobile: false }, ext.s);
     await ext.ev(`(() => { document.getElementById('cpOpenObs').scrollIntoView({ block: 'center' }); return 1; })()`);
@@ -561,7 +560,7 @@ const cleanup = () => {
     await ext.ev(`document.activeElement.blur(); window.scrollTo(0, 0); 1`);
     await call("Emulation.clearDeviceMetricsOverride", {}, ext.s);
     // 이 아래 시험은 결과가 보이는 상태에서 확인한다.
-    await ext.ev(`chrome.storage.local.set({ cheeseFeatureHidden: { chatPoll: true }, cheeseChatPollHideCard: false, cheeseChatPollObsHide: false }).then(() => 1)`);
+    await ext.ev(`chrome.storage.local.set({ cheeseFeatureHidden: { chatPoll: true }, cheeseChatPollObsHide: false }).then(() => 1)`);
 
     // 가짜 치지직 페이지: 문서와 API 응답을 대신 준다.
     const live = await attach();
@@ -1050,11 +1049,9 @@ const cleanup = () => {
     await ext.ev(`document.querySelector('[data-step="match"] [data-match="contains"]').click(); 1`);
     ok(await ext.until(`document.querySelector('[data-wizard="poll"]').dataset.current === 'hide' && document.querySelector('[data-step="match"] .cp-step-sum-value').textContent === '포함되면'`), "고르면 바로 다음 옵션 질문(고른 것은 요약 줄로)");
     await ext.ev(`document.querySelector('[data-step="hide"] .cp-step-next').click(); 1`);
-    ok(await ext.until(`document.querySelector('[data-wizard="poll"]').dataset.current === 'card'`), "여러 개 고르는 질문(결과 가리기)은 '다음'으로");
+    ok(await ext.until(`document.querySelector('[data-wizard="poll"]').dataset.current === 'obsLayout'`) && (await ext.ev(`!document.querySelector('[data-step="card"]')`)), "여러 개 고르는 질문(결과 가리기)은 '다음'으로 → OBS 그래프 질문(채팅창 카드 질문은 없앰)");
     ok(await ext.ev(`document.querySelector('[data-step="hide"] .cp-step-q').textContent === '투표하는 동안 결과를 어디에서 숨길까요?' && document.querySelector('[data-step="hide"] .cp-step-sum-value').textContent === '숨기지 않기'`), "결과 가리기 질문은 '숨길까요'(고르기와 헷갈리지 않게), 안 고르면 '숨기지 않기'");
     // OBS 그래프 모양: 고르거나 마우스를 올리면 예시 그래프가 채워지는 움직임으로 보이고, 고른 뒤 바로 넘어가지 않는다.
-    await ext.ev(`document.querySelector('[data-step="card"] [data-card-show][aria-pressed="true"]').click(); 1`);
-    ok(await ext.until(`document.querySelector('[data-wizard="poll"]').dataset.current === 'obsLayout'`), "채팅창 카드를 고르면 OBS 그래프 질문");
     const layoutBefore = await ext.ev(`window.__cheeseChatPollPage.state.obsLayout`);
     const lp0 = await ext.ev(`(() => { const p = document.querySelector('[data-layout-preview]'); const r = p.getBoundingClientRect(); return { q: document.querySelector('[data-step="obsLayout"] .cp-step-q').textContent, layout: p.dataset.layoutPreview, play: p.classList.contains('is-play'), w: Math.round(r.width), h: Math.round(r.height), bars: getComputedStyle(p.querySelector('.cp-lp-bars')).display, anim: getComputedStyle(p.querySelector('.cp-lp-row i b')).animationName, color: getComputedStyle(p.querySelector('.cp-lp-row i b')).backgroundColor }; })()`);
     ok(lp0.q === "OBS 결과 창에 어떤 그래프로 보여 줄까요?" && lp0.layout === layoutBefore && lp0.play && lp0.w > 200 && lp0.h > 100 && (layoutBefore !== "bars" || (lp0.bars === "grid" && lp0.anim === "cp-lp-grow" && lp0.color !== "rgba(0, 0, 0, 0)")), `OBS 그래프 질문은 고른 모양의 예시 그래프를 채워지는 움직임으로 보인다(${JSON.stringify(lp0)})`);
@@ -1094,7 +1091,7 @@ const cleanup = () => {
     }
     await ext.ev(`document.querySelector('[data-wizard="poll"] [data-step="obsBg"] .cp-step-skip').click(); 1`);
     const more1 = await ext.ev(`(() => { const box = document.querySelector('[data-wizard="poll"]'); return { step: box.dataset.current, sums: [...box.querySelectorAll('.cp-step-sum')].filter((b) => !b.hidden && !b.closest('.cp-step').hidden).map((b) => b.querySelector('.cp-step-sum-label').textContent), more: box.querySelector('[data-wizard-more]').hidden }; })()`);
-    ok(more1.step === "finish" && ["익명", "일치 방식", "결과 가리기", "채팅창 카드", "OBS 모양", "OBS 투표자", "OBS 배경"].every((k) => more1.sums.includes(k)) && more1.more, `'나머지는 그대로 두기'는 마지막 질문으로(남은 옵션은 요약 줄로 고칠 수 있고, '옵션 더 정하기'는 숨김): ${JSON.stringify(more1)}`);
+    ok(more1.step === "finish" && ["익명", "일치 방식", "결과 가리기", "OBS 모양", "OBS 투표자", "OBS 배경"].every((k) => more1.sums.includes(k)) && more1.more, `'나머지는 그대로 두기'는 마지막 질문으로(남은 옵션은 요약 줄로 고칠 수 있고, '옵션 더 정하기'는 숨김): ${JSON.stringify(more1)}`);
     await ext.ev(`document.querySelector('[data-step="match"] [data-step-goto]').click(); document.querySelector('[data-step="match"] [data-match="exact"]').click(); 1`);
     ok(await ext.until(`document.querySelector('[data-wizard="poll"]').dataset.current === 'finish' && document.querySelector('[data-step="match"] .cp-step-sum-value').textContent === '정확히 일치'`), "요약 줄로 옵션을 고치면 마지막 질문으로 돌아온다");
 
@@ -1186,9 +1183,8 @@ const cleanup = () => {
     await wait(300);
     await ext.ev(`document.querySelector('[data-extend="60"]').click(); 1`);
     ok(await ext.until(`/^5:(0[0-9]|1[0-5])$/.test(document.getElementById('cpTime').textContent)`), "+10초와 +1분을 누르면 70초 늘어난다");
-    ok(await live.until(`!!document.querySelector('.cheese-chat-poll-card') && document.querySelector('.cheese-chat-poll-card strong').textContent === '가짜 저녁 메뉴'`), "치지직 채팅창 위에 진행 카드");
-    const metaLayout = await live.ev(`(() => { const m = document.querySelector('.cheese-chat-poll-card .cheese-chat-poll-meta'); const [a, b] = [...m.children].map((x) => x.getBoundingClientRect()); return { dir: getComputedStyle(m).flexDirection, stacked: b.top >= a.bottom - 1 }; })()`);
-    ok(metaLayout.dir === "column" && metaLayout.stacked, `카드의 참여 수와 투표 방법은 위아래로(${JSON.stringify(metaLayout)})`);
+    await wait(500);
+    ok(await live.ev(`!document.querySelector('.cheese-chat-poll-card')`), "치지직 채팅창 위에는 진행 카드를 띄우지 않는다(리모컨·OBS 창에서 본다)");
     ok(await ext.until(`chrome.tabs.query({}).then((tabs) => tabs.some((t) => (t.url || '').includes('chatPoll.html?tab=${tabId}&view=obs')))`, 5000), "'투표 시작할 때 OBS 결과 창도 열기'를 켜면 시작과 함께 OBS 창이 열린다");
     ok(await ext.ev(`localStorage.getItem('cheeseChatPollObsOnStart') === 'true'`), "그 선택을 기억한다(브라우저를 다시 열어도)");
     ok(await ext.ev(`chrome.tabs.query({}).then((tabs) => tabs.some((t) => (t.url || '').endsWith('chatPoll.html?tab=${tabId}&view=obs&kind=poll')))`), "투표 시작으로 연 OBS 창은 투표용(&kind=poll)");
@@ -1250,32 +1246,14 @@ const cleanup = () => {
     ok(await ext.ev(`!document.querySelector('.cp-voter-group[data-index="1"]').open && document.querySelector('.cp-voter-group[data-index="0"]').open`), "접은 항목은 새 표가 들어와도 접힌 채(예전엔 다시 펼쳐졌다)");
     await ext.ev(`document.querySelector('.cp-voter-group[data-index="1"] summary').click(); 1`); // 접어 둔 '피자'를 다시 펼친다
     await wait(100);
-    ok(await live.ev(`!/숨은이름/.test(document.querySelector('.cheese-chat-poll-card').textContent)`), "채팅창 카드에는 투표자 이름이 없다");
-    ok(await live.until(`document.querySelector('.cheese-chat-poll-card .cheese-chat-poll-meta').textContent.includes('참여 4명')`), "채팅창 카드도 같이 바뀐다");
-    // 막대는 다시 만들지 않고 폭만 바뀐다(부드럽게).
-    const sameFill = await live.ev(`(() => { window.__fill = document.querySelector('.cheese-chat-poll-fill'); return 1; })()`);
     await sock([msg("u6", "!투표 3", "가짜여섯")]);
-    await live.until(`document.querySelector('.cheese-chat-poll-card .cheese-chat-poll-meta').textContent.includes('참여 5명')`);
-    ok(sameFill && (await live.ev(`window.__fill === document.querySelector('.cheese-chat-poll-fill') && getComputedStyle(window.__fill).transitionProperty.includes('width')`)), "채팅창 카드 막대는 같은 요소의 폭만 바뀐다(부드러운 전환)");
-    // 채팅이 흘러도 카드·버튼이 움직이지 않는다: 위로 밀려 잘린 채팅 줄이 머리줄 높이에 걸쳐도.
-    const pos0 = await live.ev(`({ card: document.querySelector('.cheese-chat-poll-card').style.top, btn: document.querySelector('.cheese-chat-poll-button').style.top })`);
+    await ext.until(`document.getElementById('cpTotal').textContent.startsWith('참여 5명')`);
+    // 채팅이 흘러도 '참여' 버튼이 움직이지 않는다: 위로 밀려 잘린 채팅 줄이 머리줄 높이에 걸쳐도.
+    const pos0 = await live.ev(`({ btn: document.querySelector('.cheese-chat-poll-button').style.top })`);
     await live.ev(`(() => { const list = document.querySelector('._list_x'); for (let i = 0; i < 30; i++) { const row = document.createElement('div'); row.style.cssText = 'height:40px'; row.innerHTML = '<button type="button">닉' + i + '</button> 채팅'; list.prepend(row); } list.scrollTop = 0; const first = list.firstElementChild; first.style.marginTop = '-900px'; return 1; })()`);
     await wait(1300);
-    const pos1 = await live.ev(`({ card: document.querySelector('.cheese-chat-poll-card').style.top, btn: document.querySelector('.cheese-chat-poll-button').style.top })`);
-    ok(pos0.card === pos1.card && pos0.btn === pos1.btn, `잘린 채팅 줄이 머리줄 높이에 걸쳐도 카드·버튼이 그대로(${JSON.stringify(pos0)} → ${JSON.stringify(pos1)})`);
-    // 고정 메시지·미션처럼 목록 위쪽에 떠 있는 요소가 있으면 카드는 그 아래로.
-    await live.ev(`(() => { const aside = document.querySelector('aside#aside-chatting'); const list = document.querySelector('._list_x'); const r = list.getBoundingClientRect(), a = aside.getBoundingClientRect(); const pin = document.createElement('div'); pin.className = '_fixed_notice_x'; pin.style.cssText = 'position:absolute;left:8px;right:8px;height:56px;background:#eee;z-index:40;top:' + (r.top - a.top) + 'px'; pin.innerHTML = '<button type="button">고정 메시지</button>'; aside.append(pin); return 1; })()`);
-    ok(await live.until(`(() => { const c = document.querySelector('.cheese-chat-poll-card').getBoundingClientRect(); const p = document.querySelector('._fixed_notice_x').getBoundingClientRect(); return c.top >= p.bottom; })()`, 3000), "고정 메시지처럼 목록 위쪽에 떠 있는 요소가 있으면 카드는 그 아래에");
-    await live.ev(`document.querySelector('._fixed_notice_x').remove(); 1`);
-    ok(await live.until(`document.querySelector('.cheese-chat-poll-card').style.top === ${JSON.stringify(pos1.card)}`, 3000), "그 요소가 사라지면 원래 자리로");
-    // 채팅창 카드 결과 가리기·숨기기(조작 창 '보기 설정')
-    await ext.ev(`document.querySelector('[data-hide-target="card"]').click(); 1`);
-    ok(await live.until(`[...document.querySelectorAll('.cheese-chat-poll-num')].every((n) => n.textContent === '?명 · ?%') && [...document.querySelectorAll('.cheese-chat-poll-fill')].every((n) => n.style.width === '0%')`, 3000), "채팅창 카드 결과 가리기: '?명 · ?%', 막대 채우지 않음");
-    await ext.ev(`document.querySelector('[data-hide-target="card"]').click(); 1`);
-    await ext.ev(`document.querySelector('[data-card-show="off"]').click(); 1`);
-    ok(await live.until(`!document.querySelector('.cheese-chat-poll-card')`, 3000), "채팅창 카드 숨기기");
-    await ext.ev(`document.querySelector('[data-card-show="on"]').click(); 1`);
-    ok(await live.until(`!!document.querySelector('.cheese-chat-poll-card')`, 3000), "다시 보이기");
+    const pos1 = await live.ev(`({ btn: document.querySelector('.cheese-chat-poll-button').style.top })`);
+    ok(pos0.btn === pos1.btn && !(await live.ev(`!!document.querySelector('.cheese-chat-poll-card')`)), `잘린 채팅 줄이 머리줄 높이에 걸쳐도 버튼이 그대로, 진행 카드는 없다(${JSON.stringify(pos0)} → ${JSON.stringify(pos1)})`);
     // 조작 창 결과 가리기
     await ext.ev(`document.querySelector('[data-hide-target="control"]').click(); 1`);
     ok(await ext.until(`[...document.querySelectorAll('.cp-bar-num')].every((n) => n.textContent === '?명 ?%') && document.getElementById('cpVotersSection').hidden && /참여 \\d+명|참여 [0-9]+명/.test(document.getElementById('cpTotal').textContent)`), "조작 창 결과 가리기: '?명 | ?%', 투표자 숨김, 전체 참여자 수는 보임");
@@ -1538,7 +1516,6 @@ const cleanup = () => {
     await sock([msg("u9", "!투표 1", "늦은이")]);
     await wait(500);
     ok((await ext.ev(`document.getElementById('cpTotal').textContent.split(' · ')[0]`)) === totalAtEnd, `종료 뒤 채팅은 세지 않는다(${totalAtEnd})`);
-    ok(await live.until(`document.querySelector('.cheese-chat-poll-card').classList.contains('is-ended')`), "채팅창 카드도 종료 표시");
     // 룰렛: 마감 뒤 '룰렛 돌리기' → OBS 에 큰 돌림판(표 있는 항목만), 멈추면 결과, 채팅창 카드에 한 줄. 닫으면 원래대로.
     ok(await ext.ev(`!document.getElementById('cpRoulette').hidden && document.getElementById('cpRouletteBox').hidden`), "마감하면 '룰렛 돌리기'");
     // 바늘 튕김은 rAF 로 그리므로 OBS 창을 앞에 둔다(가려진 창은 rAF 가 멈춘다).
@@ -1597,7 +1574,6 @@ const cleanup = () => {
     ok(await obs.ev(`(() => { const r = document.querySelector('.cp-obs-roulette .cp-roulette'); const w = r.querySelector('.cp-roulette-spinner'); return w.getAnimations().length === 0 && r.classList.contains('is-done') && !r.classList.contains('is-reveal') && !document.querySelector('canvas.cp-confetti'); })()`), "OBS: 배경을 바꿨다 되돌려도 다시 돌지 않고 꽃가루도 다시 터지지 않는다");
     const spinEnd = await obs.ev(`(() => { const s = window.__cheeseChatPollPage.state.snapshot; const r = s.roulette; const total = r.counts.reduce((a, b) => a + b, 0); let start = 0; for (let i = 0; i < r.pick; i += 1) start += r.counts[i] / total * 360; const sweep = r.counts[r.pick] / total * 360; const rot = parseFloat(getComputedStyle(document.querySelector('.cp-obs-roulette .cp-roulette-spinner')).getPropertyValue('--rot')); const at = (((-rot) % 360) + 360) % 360; return { pick: r.pick, inSlice: at >= start && at <= start + sweep, name: document.querySelector('.cp-obs-roulette .cp-roulette-name').textContent, label: s.options[r.pick].label }; })()`);
     ok(spinEnd.inSlice && spinEnd.name === spinEnd.label, `바늘은 고른 칸 안에 멈추고 결과는 그 항목(${JSON.stringify(spinEnd)})`);
-    ok(await live.until(`/룰렛 결과 · \\d+번 /.test(document.querySelector('.cheese-chat-poll-roulette:not([hidden])')?.textContent || '')`), "채팅창 카드에 룰렛 결과 한 줄");
     // 띠 모양에서도 룰렛 머리줄은 막대·파이와 같다(제목 · 참여 수 알약 · 오른쪽 투표 마감, 한 줄).
     const headOf = `(() => { const card = document.querySelector('.cp-obs-card'); const t = card.querySelector('.cp-obs-title').getBoundingClientRect(); const c = card.querySelector('.cp-obs-count'); const cr = c.getBoundingClientRect(); const m = card.querySelector('.cp-obs-time').getBoundingClientRect(); return { oneLine: Math.abs(t.bottom - cr.bottom) < 12 && Math.abs(cr.bottom - m.bottom) < 12, order: t.right <= cr.left + 1 && cr.right <= m.left, right: Math.abs(m.right - (card.getBoundingClientRect().right - parseFloat(getComputedStyle(card).paddingRight))) < 2, pill: getComputedStyle(c).borderTopLeftRadius, time: card.querySelector('.cp-obs-time').textContent, fs: Math.round(parseFloat(getComputedStyle(card.querySelector('.cp-obs-title')).fontSize)) }; })()`;
     await ext.ev(`chrome.storage.local.set({ cheeseChatPollObsLayout: 'bars' }).then(() => 1)`);
@@ -1704,7 +1680,6 @@ const cleanup = () => {
       return 1;
     })()`);
     ok(await live.until(`(() => { const rows = [...document.querySelectorAll('.anon-test-row')]; return rows.length === 3 && rows[0].hasAttribute('data-cheese-poll-blur') && !rows[1].hasAttribute('data-cheese-poll-blur') && rows[2].hasAttribute('data-cheese-poll-blur') && /blur/.test(getComputedStyle(rows[0].firstElementChild).filter); })()`), "내 채팅창: 투표 채팅 줄(닉네임·내용)만 흐리게");
-    ok(await live.until(`/익명/.test(document.querySelector('.cheese-chat-poll-meta')?.textContent || '')`), "채팅창 카드에 '익명'");
     await ext.ev(`document.getElementById('cpStop').click(); 1`);
     await ext.until(`!document.getElementById('cpEndedActions').hidden`);
     await live.ev(`document.querySelectorAll('.anon-test-row').forEach((r) => r.remove()); 1`);
@@ -1715,8 +1690,8 @@ const cleanup = () => {
     ok(remoteNew?.ok === true, `OBS 조작 줄 '새 추첨' → 열린 리모컨이 받는다(${JSON.stringify(remoteNew)})`);
     ok(await ext.until(`!document.getElementById('crForm').hidden && document.getElementById('cpForm').hidden && document.getElementById('cpResult').hidden && document.querySelector('[data-kind-tab="raffle"]').getAttribute('aria-selected') === 'true'`), "추첨 탭: 추첨 만들기만");
     ok(await ext.ev(`document.getElementById('cpControl').classList.contains('is-create') && getComputedStyle(document.querySelector('.cp-columns > .cp-col:last-child')).display === 'none'`), "추첨 만들기도 만들기만 가운데(보기 설정·OBS 결과 창 숨김)");
-    const kindOnly = await ext.ev(`({ poll: [...document.querySelectorAll('[data-kind-only="poll"]')].map((f) => f.hidden), raffle: [...document.querySelectorAll('[data-kind-only="raffle"]')].map((f) => f.hidden), cardShown: !document.querySelector('.cp-header-card').hidden })`);
-    ok(kindOnly.poll.every(Boolean) && kindOnly.raffle.every((h) => !h) && kindOnly.cardShown, `추첨 탭에서는 결과 가리기·OBS 모양·항목별 투표자·진행 바 동물을 숨기고 추첨 연출을 보인다(채팅창 카드는 추첨 카드에도 쓰여 남김): ${JSON.stringify(kindOnly)}`);
+    const kindOnly = await ext.ev(`({ poll: [...document.querySelectorAll('[data-kind-only="poll"]')].map((f) => f.hidden), raffle: [...document.querySelectorAll('[data-kind-only="raffle"]')].map((f) => f.hidden) })`);
+    ok(kindOnly.poll.every(Boolean) && kindOnly.raffle.every((h) => !h), `추첨 탭에서는 결과 가리기·OBS 모양·항목별 투표자·진행 바 동물을 숨기고 추첨 연출을 보인다: ${JSON.stringify(kindOnly)}`);
     ok(await ext.ev(`(() => { const g = document.querySelector('[data-count-for="crCount"]'); return g.classList.contains('cp-stepper') && g.querySelectorAll('button svg').length === 2 && getComputedStyle(g).borderTopStyle === 'solid' && !!g.querySelector('.cp-stepper-value input'); })()`), "뽑을 인원은 [−][값 명][+] 묶음(채팅 보관함 글자 크기와 같은 모양)");
     const filters0 = await ext.ev(`Object.fromEntries([...document.querySelectorAll('[data-raffle-filters="form"] [data-filter]')].map((i) => [i.dataset.filter, i.getAttribute('aria-pressed') === 'true']))`);
     ok(JSON.stringify(filters0) === JSON.stringify({ streamer: false, managers: true, bots: true, subscribersOnly: false, excludeDrawn: true, excludePrevious: false }), `추첨 대상 칩 기본: 스트리머 본인만 뺌(${JSON.stringify(filters0)})`);
@@ -1856,12 +1831,6 @@ const cleanup = () => {
     await ext.ev(`document.getElementById('crStart').click(); 1`);
     ok(await ext.until(`!document.getElementById('crResult').hidden && document.getElementById('crTime').textContent === '모집 중' && document.getElementById('crResultTitle').textContent === '가짜 선물 추첨'`), "모집 시작 → 모집 중");
     ok(await ext.ev(`[...document.querySelectorAll('#crOpenActions [data-raffle-extend]')].every((b) => b.hidden) && !document.getElementById('crClose').hidden`), "직접 마감 모집은 연장 버튼 없이 '모집 마감'만");
-    ok(await live.until(`(() => { const c = document.querySelector('.cheese-chat-poll-card[data-kind="raffle"]'); return c && c.querySelector('strong').textContent === '가짜 선물 추첨' && /모집 중/.test(c.textContent) && [...c.querySelectorAll('[data-poll-action]')].some((b) => b.textContent === '마감'); })()`), "채팅창에 추첨 카드(모집 중, '마감' 단추)");
-    const both = await live.ev(`(() => { const p = document.querySelector('.cheese-chat-poll-card[data-kind="poll"]'), r = document.querySelector('.cheese-chat-poll-card[data-kind="raffle"]'); if (!p || !r) return null; const a = p.getBoundingClientRect(), b = r.getBoundingClientRect(); return { order: b.top >= a.bottom, gap: Math.round(b.top - a.bottom) }; })()`);
-    ok(both && both.order && both.gap >= 0 && both.gap <= 10, `투표와 추첨이 함께 있으면 카드 두 장(투표 아래 추첨, 겹치지 않음): ${JSON.stringify(both)}`);
-    await live.ev(`document.querySelector('.cheese-chat-poll-card[data-kind="poll"] [data-poll-action="toggle"]').click(); 1`);
-    ok(await live.until(`(() => { const p = document.querySelector('.cheese-chat-poll-card[data-kind="poll"]'), r = document.querySelector('.cheese-chat-poll-card[data-kind="raffle"]'); return p.classList.contains('is-collapsed') && !r.classList.contains('is-collapsed') && r.getBoundingClientRect().top - p.getBoundingClientRect().bottom <= 10; })()`), "접기는 카드마다(투표 카드를 접으면 추첨 카드가 바로 아래로 올라온다)");
-    await live.ev(`document.querySelector('.cheese-chat-poll-card[data-kind="poll"] [data-poll-action="toggle"]').click(); 1`);
     ok(await obs.until(`document.body.dataset.obsKind === 'raffle' && /가짜 선물 추첨/.test(document.body.textContent) && /!참여/.test(document.body.textContent)`), "OBS 창도 추첨: 참여 방법");
     ok(await obs.until(`[...document.querySelectorAll('#cpObsControls [data-obs-ctl]:not([data-obs-ctl="foldBar"])')].map((b) => b.textContent).join() === '새 추첨,리모컨,모집 마감,구독자만,이미 뽑힌 사람 제외,이전 추첨 당첨자 제외,−,+,뽑기,모두,당첨자,참여자,읽어 주기,−,100%,+' && document.querySelector('#cpObsControls .cp-obs-ctl-count b').textContent === '1명' && [...document.querySelectorAll('#cpObsControls [data-obs-menu]')].map((s) => s.dataset.obsMenu + (s.disabled ? '(잠김)' : '')).join() === 'sub,autoRedraw,seq(잠김),reveal,obsList,winnerChats,cardChats,obsTabs,openList' && !document.querySelector('#cpObsControls select') && [...document.querySelectorAll('#cpObsControls .cp-obs-ctl-group')].map((g) => g.classList[1] + ':' + (g.querySelector('.cp-obs-ctl-name')?.textContent || '')).join() === 'is-make:,is-collect:모집,is-target:대상,is-draw:뽑기,is-settings:설정,is-view:보기,is-tts:,is-view:내용 크기'`), `모집 중 추첨 OBS 조작 줄: 새 추첨·리모컨 · [모집] · [대상] · [뽑기] · [설정] · [보기] 상자(${await obs.ev(`[...document.querySelectorAll('#cpObsControls [data-obs-ctl]:not([data-obs-ctl="foldBar"])')].map((b) => b.textContent).join() + ' / ' + document.querySelector('#cpObsControls .cp-obs-ctl-count b')?.textContent`)})`);
     await obs.ev(`document.querySelector('[data-obs-ctl="filter:subscribersOnly"]').click(); 1`);
@@ -1993,7 +1962,7 @@ const cleanup = () => {
     })()`);
     await sock([msg("k1", "첫 인사", "가짜대화하나"), msg("k2", "반가워요", "가짜대화둘"), msg("k3", "ㅎㅇ", "가짜대화셋")]);
     ok(await ext.until(`['가짜대화하나', '가짜대화둘', '가짜대화셋'].every((n) => [...document.querySelectorAll('#ctRecent li')].some((li) => li.textContent.includes(n))) && /대화 후보 [0-9]+명\\(최근 5분 채팅\\)/.test(document.getElementById('ctCounts').textContent)`), "리모컨이 열려 있으면 대화 후보(최근 채팅한 사람)를 모은다");
-    ok(await ext.ev(`document.querySelector('.cp-header h1').textContent === '채팅 대화' && document.title === '치즈 플래터 - 채팅 대화 리모컨' && document.querySelector('.cp-header-card').hidden && document.querySelector('[data-kind-only="poll"].cp-header-hide').hidden`), "대화 탭: 머리 제목은 '채팅 대화', 채팅창 카드·결과 가리기는 숨김");
+    ok(await ext.ev(`document.querySelector('.cp-header h1').textContent === '채팅 대화' && document.title === '치즈 플래터 - 채팅 대화 리모컨' && document.querySelector('[data-kind-only="poll"].cp-header-hide').hidden`), "대화 탭: 머리 제목은 '채팅 대화', 결과 가리기는 숨김");
     {
       const counts = await ext.ev(`(() => { const p = document.getElementById('ctCounts'); const pills = [...p.querySelectorAll('.ct-count')]; const r = pills.map((x) => x.getBoundingClientRect()); const head = document.querySelector('#ctRecentSection h3'); return { n: pills.length, gap: r.length === 2 ? Math.round(r[1].left - r[0].right) : -1, nums: pills.map((x) => x.querySelector('strong')?.textContent), justify: getComputedStyle(p).justifyContent, sub: !!document.getElementById('ctRecentSub'), info: !!head.querySelector('.cp-info'), headText: head.firstChild.textContent.trim() }; })()`);
       ok(counts.n === 2 && counts.gap >= 0 && counts.gap <= 12 && counts.nums.every((x) => /^[0-9]+$/.test(x)) && !counts.sub && counts.info && counts.headText === '대화 후보', `대화 후보 수는 왼쪽에 모은 알약 두 개(숫자 굵게), 대화 후보 머리는 '?' 하나: ${JSON.stringify(counts)}`);
@@ -3067,7 +3036,6 @@ const cleanup = () => {
     const obsWinner = w0.name; // OBS 도 투명 닉네임은 실제 닉네임
     ok(await obs.until(`document.querySelector('.cr-slot-item.is-target')?.textContent === ${JSON.stringify(obsWinner)}`, 2000), `슬롯은 당첨자에서 멈춘다(${obsWinner})`);
     ok(await obs.until(`!!document.querySelector('.cr-obs-winner') && document.querySelector('.cr-obs-winner-name').textContent.includes(${JSON.stringify(obsWinner)})`, 6000), "슬롯 뒤 당첨자 카드");
-    ok(await live.until(`/당첨 1명/.test(document.querySelector('.cheese-chat-poll-card[data-kind="raffle"]').textContent) && !/투명 닉네임/.test(document.querySelector('.cheese-chat-poll-card[data-kind="raffle"]').textContent)`), "채팅창 카드에 당첨자(투명 닉네임도 실제 닉네임)");
     ok(await live.until(`document.querySelectorAll('[data-cheese-raffle-winner]').length === 1 && document.querySelector('[data-cheese-raffle-winner]').dataset.fakeUid !== '${MY}'`, 3000), "치지직 채팅창에서 당첨자 채팅 줄만 표시(보낸 사람 해시로)");
     const markedUid = await live.ev(`document.querySelector('[data-cheese-raffle-winner]').dataset.fakeUid`);
     await sock([msg("r1", "가짜 소감 r1", "가짜참여하나"), msg("r2", "가짜 소감 r2", "가짜참여둘"), msg("t9", "가짜 소감 t9", "숨은참여", true), msg("r5", "!참여", "가짜늦은참여")]);
@@ -3511,15 +3479,16 @@ const cleanup = () => {
     ok(await ext.until(`document.querySelector('#crResult [data-prev-clear]').textContent === '한 번 더 누르면 지웁니다'`), "한 번 누르면 '한 번 더 누르면 지웁니다'");
     await ext.ev(`document.querySelector('#crResult [data-prev-clear]').click(); 1`);
     ok(await ext.until(`window.__cheeseChatPollPage.state.previousCount === 0 && document.querySelector('#crResult [data-prev-clear]').hidden && !window.__cheeseChatPollPage.state.raffle.excluded.previous`), "한 번 더 누르면 이전 추첨 당첨자 기억을 지운다(추첨 대상에 다시 들어온다)");
-    // 투표 탭으로 돌아가면 채팅창 카드·OBS 도 투표를 보인다.
+    // 투표 탭으로 돌아가면 OBS 도 투표를 보인다.
     await ext.ev(`document.querySelector('[data-kind-tab="poll"]').click(); 1`);
-    ok(await obs.until(`document.body.dataset.obsKind === 'poll'`) && (await live.until(`!/추첨/.test(document.querySelector('.cheese-chat-poll-card strong').textContent)`)), "투표 탭으로 돌아가면 (종류를 정하지 않은) OBS 창도 투표로");
-    ok(await ext.ev(`[...document.querySelectorAll('[data-kind-only="poll"]')].every((f) => !f.hidden) && document.querySelector('[data-kind-only="raffle"]').hidden`), "투표 탭에서는 투표 설정을 보이고 추첨 연출을 숨긴다");
+    ok(await obs.until(`document.body.dataset.obsKind === 'poll'`), "투표 탭으로 돌아가면 (종류를 정하지 않은) OBS 창도 투표로");
+    ok(await ext.ev(`[...document.querySelectorAll('[data-kind-only="poll"]')].every((f) => !f.hidden) && [...document.querySelectorAll('[data-kind-only="raffle"]')].every((f) => f.hidden)`), "투표 탭에서는 투표 설정을 보이고 추첨 쪽 설정을 숨긴다");
     await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'raffleClear' }).then(() => 1)`);
     ok(await live.until(`!document.querySelector('[data-cheese-raffle-winner]')`, 3000), "추첨을 닫으면 채팅 줄 표시도 걷는다");
     await live.ev(`document.querySelectorAll('[data-fake-uid]').forEach((n) => n.remove()); 1`);
 
-    // 조작 창을 닫으면(투표가 끝났거나 없을 때) 채팅창 위 직접 그린 팝업으로 OBS 창·채팅창 카드를 함께 닫을지 묻는다.
+    // 조작 창을 닫으면(투표가 끝났거나 없을 때) 채팅창 위 직접 그린 팝업으로 OBS 창을 함께 닫을지 묻는다.
+    // (채팅창 위 진행 카드는 없앴다: OBS 창이 없으면 묻지 않는다.)
     const controlUrl = `chrome-extension://${extId}/chatPoll.html?tab=${tabId}`;
     const obsTabs = () => ext.ev(`chrome.tabs.query({}).then((tabs) => tabs.filter((t) => (t.url || '').includes('chatPoll.html?tab=${tabId}&view=obs')).length)`);
     const closeControl = async () => {
@@ -3531,42 +3500,62 @@ const cleanup = () => {
       await ext.until("!!window.__cheeseChatPollPage");
       await wait(600);
     };
-    ok((await obsTabs()) > 0 && (await live.ev(`!!document.querySelector('.cheese-chat-poll-card')`)), "닫기 전: OBS 창과 끝난 투표 카드가 있다");
+    // 치지직 탭 상태는 연결되지 않은 리모컨(tab=0) 창에서 묻는다(조작 창을 닫은 동안에도).
+    const probe = await attach();
+    await call("Page.navigate", { url: `chrome-extension://${extId}/chatPoll.html?tab=0` }, probe.s);
+    await probe.until("!!window.__cheeseChatPollPage");
+    const tabGet = (expr) => probe.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => ${expr})`);
+    const tabUntil = (expr, ms) => probe.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => ${expr})`, ms);
+    const openObsWin = async (kind) => {
+      await probe.ev(`chrome.windows.create({ url: chrome.runtime.getURL('chatPoll.html?tab=${tabId}&view=obs&kind=${kind}'), type: 'popup', width: 600, height: 380 }).then(() => 1)`);
+      await probe.until(`chrome.tabs.query({}).then((tabs) => tabs.some((t) => (t.url || '').endsWith('chatPoll.html?tab=${tabId}&view=obs&kind=${kind}')))`);
+    };
+    const prompt = `document.querySelector('.cheese-chat-poll-prompt')`;
+    ok((await obsTabs()) > 0 && (await tabGet(`!!r.snapshot`)), "닫기 전: OBS 창과 끝난 투표가 있다");
     await closeControl();
-    ok(await live.until(`!!document.querySelector('.cheese-chat-poll-prompt') && /OBS 결과 창과 채팅창 카드를/.test(document.querySelector('.cheese-chat-poll-prompt').textContent)`, 4000), "끝난 투표에서 조작 창을 닫으면 채팅창 위에 묻는 팝업");
+    ok(await live.until(`!!${prompt} && /OBS 결과 창을 함께 닫을까요/.test(${prompt}.textContent)`, 4000), "끝난 투표에서 조작 창을 닫으면 채팅창 위에 묻는 팝업(OBS 결과 창)");
     ok(await live.ev(`['모두 닫기', '그대로 두기', '다음부터 바로 닫기'].every((t) => [...document.querySelectorAll('.cheese-chat-poll-prompt button')].some((b) => b.textContent === t))`), "팝업 버튼: 모두 닫기 · 그대로 두기 · 다음부터 바로 닫기");
     // 대화 OBS 창 닫기 카드와 같은 모양: 주황 테두리·아이콘, '모두 닫기'는 붉은색, 단추 셋은 한 줄
     const pollPromptLook = await live.ev(`(() => { const p = document.querySelector('.cheese-chat-poll-prompt'); const bs = [...p.querySelectorAll('button')]; const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top)); const pr = p.getBoundingClientRect(); return { border: getComputedStyle(p).borderTopColor, icon: !!p.querySelector('strong svg'), allBg: getComputedStyle(p.querySelector('[data-close-choice="all"]')).backgroundColor, oneRow: new Set(tops).size === 1, inside: bs.every((b) => b.getBoundingClientRect().right <= pr.right - 2), w: Math.round(pr.width) }; })()`);
     ok(pollPromptLook.border === 'rgb(255, 146, 43)' && pollPromptLook.icon && pollPromptLook.allBg === 'rgb(224, 49, 49)' && pollPromptLook.oneRow && pollPromptLook.inside, `투표·추첨 닫기 카드: 대화 카드와 같은 모양, 붉은 '모두 닫기', 단추 한 줄(${JSON.stringify(pollPromptLook)})`);
     await live.ev(`document.querySelector('[data-close-choice="all"]').click(); 1`);
-    ok(await live.until(`!document.querySelector('.cheese-chat-poll-prompt') && !document.querySelector('.cheese-chat-poll-card')`, 3000), "모두 닫기: 채팅창 카드를 걷는다");
+    ok(await live.until(`!${prompt}`, 3000) && (await tabUntil(`!r.snapshot`, 3000)), "모두 닫기: 끝난 투표를 정리한다");
     await openControl();
     ok(await ext.until(`chrome.tabs.query({}).then((tabs) => !tabs.some((t) => (t.url || '').includes('chatPoll.html?tab=${tabId}&view=obs')))`, 3000), "모두 닫기: OBS 결과 창도 닫는다");
     // 진행 중이면 닫아도 그대로
     await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'start', def: { title: '가짜 진행', options: [{ label: '가' }, { label: '나' }] } }).then(() => 1)`);
-    await live.until(`!!document.querySelector('.cheese-chat-poll-card')`);
+    await tabUntil(`!!r.snapshot`);
+    await openObsWin("poll");
     await closeControl();
-    ok(await live.ev(`!document.querySelector('.cheese-chat-poll-prompt') && !!document.querySelector('.cheese-chat-poll-card')`), "진행 중이면 조작 창을 닫아도 묻지 않고 카드를 그대로 둔다");
-    // 다음부터 묻지 않고 모두 닫기
+    ok(await live.ev(`!${prompt}`) && (await tabGet(`!!r.snapshot && r.snapshot.status !== 'ended'`)), "진행 중이면 조작 창을 닫아도 묻지 않고 그대로 둔다");
+    // OBS 창이 없으면 묻지 않는다(채팅창 카드가 없어 닫을 것이 없다).
     await openControl();
     await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'stop' }).then(() => 1)`);
+    await probe.ev(`chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((t) => (t.url || '').includes('chatPoll.html?tab=${tabId}&view=obs')).map((t) => chrome.tabs.remove(t.id)))).then(() => 1)`);
     await closeControl();
-    ok(await live.until(`!!document.querySelector('.cheese-chat-poll-prompt') && /채팅창 카드를 함께/.test(document.querySelector('.cheese-chat-poll-prompt').textContent)`, 4000), "OBS 창이 없으면 채팅창 카드만 묻는다");
+    ok(await live.ev(`!${prompt}`) && (await tabGet(`!!r.snapshot`)), "OBS 창이 없으면 끝난 투표라도 묻지 않는다");
+    // 다음부터 묻지 않고 모두 닫기
+    await openControl();
+    await openObsWin("poll");
+    await closeControl();
+    ok(await live.until(`!!${prompt}`, 4000), "OBS 창이 있으면 묻는다");
     await live.ev(`document.querySelector('[data-close-choice="always"]').click(); 1`);
-    ok(await live.until(`!document.querySelector('.cheese-chat-poll-card')`, 3000), "다음부터 묻지 않고 모두 닫기: 지금도 닫는다");
+    ok(await tabUntil(`!r.snapshot`, 3000), "다음부터 묻지 않고 모두 닫기: 지금도 닫는다");
     await openControl();
     ok(await ext.ev(`chrome.storage.local.get('cheeseChatPollCloseMode').then((d) => d.cheeseChatPollCloseMode === 'close')`) && (await ext.ev(`!document.querySelector('[data-close-mode]')`)), "그 선택을 기억한다(리모컨 '보기 설정'은 없앰 — 설정 화면에서 되돌림)");
     await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'start', def: { title: '가짜 둘째', options: [{ label: '가' }, { label: '나' }] } }).then(() => chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'stop' })).then(() => 1)`);
-    await live.until(`!!document.querySelector('.cheese-chat-poll-card')`);
+    await tabUntil(`!!r.snapshot`);
+    await openObsWin("poll");
     await closeControl();
-    ok(await live.until(`!document.querySelector('.cheese-chat-poll-card') && !document.querySelector('.cheese-chat-poll-prompt')`, 3000), "묻지 않고 모두 닫기면 팝업 없이 바로 닫는다");
+    ok(await tabUntil(`!r.snapshot`, 3000) && (await live.ev(`!${prompt}`)), "묻지 않고 모두 닫기면 팝업 없이 바로 닫는다");
     await openControl();
     await ext.ev(`chrome.storage.local.set({ cheeseChatPollCloseMode: 'ask' }).then(() => 1)`);
     ok(await ext.until(`chrome.storage.local.get('cheeseChatPollCloseMode').then((d) => d.cheeseChatPollCloseMode === 'ask')`), "설정 화면 값으로 다시 '항상 물어보기'로");
     // '창 닫기' 버튼: 조작 창 안에서 묻는다(X 로 닫을 때만 채팅창 위에서 묻는다).
     const endedPoll = () => ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'start', def: { title: '가짜 닫기', options: [{ label: '가' }, { label: '나' }] } }).then(() => chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'stop' })).then(() => 1)`);
     await endedPoll();
-    await live.until(`!!document.querySelector('.cheese-chat-poll-card')`);
+    await tabUntil(`!!r.snapshot`);
+    await openObsWin("poll");
     await call("Page.navigate", { url: "about:blank" }, ext.s); // 연결된 조작 창을 하나만 남긴다
     await wait(1500);
     await live.ev(`document.querySelector('[data-close-choice="keep"]')?.click(); 1`);
@@ -3575,7 +3564,7 @@ const cleanup = () => {
     await ctrl2.until("!!window.__cheeseChatPollPage");
     await wait(600);
     await ctrl2.ev(`document.getElementById('cpCloseWindow').click(); 1`);
-    ok(await ctrl2.until(`!document.getElementById('cpCloseModal').hidden && /채팅창 카드를 함께/.test(document.getElementById('cpCloseModalText').textContent)`), "'창 닫기'를 누르면 조작 창 안에서 묻는다");
+    ok(await ctrl2.until(`!document.getElementById('cpCloseModal').hidden && /OBS 결과 창을 함께/.test(document.getElementById('cpCloseModalText').textContent)`), "'창 닫기'를 누르면 조작 창 안에서 묻는다");
     ok(await ctrl2.ev(`getComputedStyle(document.querySelector('[data-close-window-choice="all"]')).backgroundColor === 'rgb(224, 49, 49)'`), "닫기 확인 창 '모두 닫기'는 붉은 단추");
     await ctrl2.ev(`document.querySelector('[data-close-window-choice="cancel"]').click(); 1`);
     ok(await ctrl2.until(`document.getElementById('cpCloseModal').hidden`), "닫지 않기: 창이 그대로");
@@ -3583,7 +3572,7 @@ const cleanup = () => {
     await ctrl2.until(`!document.getElementById('cpCloseModal').hidden`);
     await ctrl2.ev(`document.querySelector('[data-close-window-choice="keep"]').click(); 1`).catch(() => {});
     await wait(1800);
-    ok(await live.ev(`!!document.querySelector('.cheese-chat-poll-card') && !document.querySelector('.cheese-chat-poll-prompt')`), "그대로 두기: 카드는 남고, 채팅창 위에서 다시 묻지 않는다");
+    ok(await live.ev(`!${prompt}`) && (await tabGet(`!!r.snapshot`)) && (await probe.ev(`chrome.tabs.query({}).then((tabs) => tabs.some((t) => (t.url || '').includes('chatPoll.html?tab=${tabId}&view=obs')))`)), "그대로 두기: 투표·OBS 창은 남고, 채팅창 위에서 다시 묻지 않는다");
     const ctrl3 = await attach();
     await call("Page.navigate", { url: controlUrl }, ctrl3.s);
     await ctrl3.until("!!window.__cheeseChatPollPage");
@@ -3591,7 +3580,7 @@ const cleanup = () => {
     await ctrl3.ev(`document.getElementById('cpCloseWindow').click(); 1`);
     await ctrl3.until(`!document.getElementById('cpCloseModal').hidden`);
     await ctrl3.ev(`document.querySelector('[data-close-window-choice="all"]').click(); 1`).catch(() => {});
-    ok(await live.until(`!document.querySelector('.cheese-chat-poll-card') && !document.querySelector('.cheese-chat-poll-prompt')`, 4000), "모두 닫기: 카드를 걷고 채팅창 위에서 다시 묻지 않는다");
+    ok(await tabUntil(`!r.snapshot`, 4000) && (await live.ev(`!${prompt}`)), "모두 닫기: 투표를 정리하고 채팅창 위에서 다시 묻지 않는다");
     await openControl();
 
     // 한쪽이 진행 중이면: 진행 중인 쪽은 그대로 두고 끝난 쪽만 닫을지 묻는다.
@@ -3599,17 +3588,19 @@ const cleanup = () => {
     await endedPoll();
     await cmd({ cmd: "raffleStart", def: { title: "가짜 진행 추첨", entry: "chat", durationSec: 0 } });
     await cmd({ cmd: "show", kind: "poll" });
-    await live.until(`/가짜 닫기/.test(document.querySelector('.cheese-chat-poll-card strong')?.textContent || '')`);
+    await tabUntil(`r.snapshot?.title === '가짜 닫기' && !!r.raffle`);
+    await openObsWin("poll");
     await closeControl();
     ok(await live.until(`(() => { const p = document.querySelector('.cheese-chat-poll-prompt'); return p && p.dataset.finished === 'poll' && /추첨은 아직 진행 중/.test(p.textContent) && [...p.querySelectorAll('button')].some((b) => b.textContent === '투표 닫기'); })()`, 4000), "추첨이 진행 중이면 끝난 투표만 닫을지 묻는다(X 로 닫을 때)");
     await live.ev(`document.querySelector('[data-close-choice="all"]').click(); 1`);
-    ok(await live.until(`!document.querySelector('.cheese-chat-poll-prompt') && /가짜 진행 추첨/.test(document.querySelector('.cheese-chat-poll-card strong')?.textContent || '') && /모집 중/.test(document.querySelector('.cheese-chat-poll-card').textContent)`, 3000), "끝난 투표 닫기: 투표만 정리하고 진행 중인 추첨(카드)은 그대로");
+    ok(await live.until(`!${prompt}`, 3000) && (await tabUntil(`!r.snapshot && r.raffle?.title === '가짜 진행 추첨'`, 3000)), "끝난 투표 닫기: 투표만 정리하고 진행 중인 추첨은 그대로");
     await openControl();
     ok(await ext.until(`!window.__cheeseChatPollPage.state.snapshot && !!window.__cheeseChatPollPage.state.raffle`), "투표는 정리되고 추첨은 남는다");
     // '창 닫기' 버튼(조작 창 안): 투표 진행 중 + 추첨 끝남 → 끝난 추첨만 닫기.
     await cmd({ cmd: "raffleClose" });
     await cmd({ cmd: "start", def: { title: "가짜 진행 투표", options: [{ label: "가" }, { label: "나" }] } });
     await cmd({ cmd: "show", kind: "raffle" });
+    await openObsWin("raffle");
     await call("Page.navigate", { url: "about:blank" }, ext.s);
     await wait(1500);
     await live.ev(`document.querySelector('[data-close-choice="keep"]')?.click(); 1`);
@@ -3620,17 +3611,18 @@ const cleanup = () => {
     await ctrl4.ev(`document.getElementById('cpCloseWindow').click(); 1`);
     ok(await ctrl4.until(`!document.getElementById('cpCloseModal').hidden && /투표는 아직 진행 중/.test(document.getElementById('cpCloseModalText').textContent) && document.querySelector('[data-close-window-choice="all"]').textContent === '끝난 추첨 닫기'`), "'창 닫기'도 끝난 추첨만 닫을지 조작 창 안에서 묻는다");
     await ctrl4.ev(`document.querySelector('[data-close-window-choice="all"]').click(); 1`).catch(() => {});
-    ok(await live.until(`/가짜 진행 투표/.test(document.querySelector('.cheese-chat-poll-card strong')?.textContent || '') && !document.querySelector('.cheese-chat-poll-prompt')`, 4000), "끝난 추첨 닫기: 추첨만 정리하고 진행 중인 투표(카드)는 그대로");
+    ok(await tabUntil(`r.snapshot?.title === '가짜 진행 투표' && !r.raffle`, 4000) && (await live.ev(`!${prompt}`)), "끝난 추첨 닫기: 추첨만 정리하고 진행 중인 투표는 그대로");
     await openControl();
     ok(await ext.until(`!!window.__cheeseChatPollPage.state.snapshot && !window.__cheeseChatPollPage.state.raffle`), "추첨은 정리되고 투표는 남는다");
     await cmd({ cmd: "stop" });
     await cmd({ cmd: "clear" });
+    await call("Page.navigate", { url: "about:blank" }, probe.s);
 
     // 남의 방송: 버튼도 카드도 없고, 명령도 거절한다.
     myId = OTHER;
     await call("Page.navigate", { url: `https://chzzk.naver.com/live/${MY}?x=1` }, live.s);
     await wait(2500);
-    ok(await live.ev(`!document.querySelector('.cheese-chat-poll-button') && !document.querySelector('.cheese-chat-poll-card')`), "로그인 계정 채널과 라이브 채널이 다르면 버튼·카드가 없다");
+    ok(await live.ev(`!document.querySelector('.cheese-chat-poll-button')`), "로그인 계정 채널과 라이브 채널이 다르면 버튼이 없다");
     ok(await live.ev(`!document.documentElement.hasAttribute('data-cheese-chat-poll-eligible')`), "남의 방송이면 채팅 메뉴 줄 표시도 없다");
     const denied = await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'start', def: { options: [{ label: 'a' }, { label: 'b' }] } }).catch((e) => ({ error: String(e) }))`);
     ok(denied && denied.ok === false, `남의 방송에서는 시작 명령을 거절한다(${JSON.stringify(denied).slice(0, 80)})`);

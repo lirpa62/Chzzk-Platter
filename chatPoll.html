@@ -32,16 +32,7 @@
           <span>결과 가리기 <button type="button" class="cp-info" data-help="고른 곳에서 항목별 투표율·표 수·막대 채움·투표자를 가리고(막대 틀은 남김) 항목 이름과 전체 참여자 수만 보입니다. 결과를 발표할 때 다시 누르세요." aria-label="결과 가리기 설명">?</button></span>
           <div class="cp-chips" role="group" aria-label="결과 가리기">
             <button type="button" data-hide-target="control" aria-pressed="false">리모컨</button>
-            <button type="button" data-hide-target="card" aria-pressed="false">채팅창 카드</button>
             <button type="button" data-hide-target="obs" aria-pressed="false">OBS</button>
-          </div>
-        </div>
-        <!-- 채팅창 카드 보이기·숨기기(예전 '보기 설정' 묶음에서 머리줄로 옮김) -->
-        <div class="cp-header-hide cp-header-card" data-kind-not="talk speak wheel ladder">
-          <span>채팅창 카드 <button type="button" class="cp-info" data-help="치지직 채팅창 위에 뜨는 작은 진행 상황 창입니다. 제목·남은 시간·항목별 막대·참여 수와 접기·리모컨·OBS·종료 버튼이 있습니다. 방송 화면에 채팅창을 띄우면 시청자에게도 보일 수 있습니다." aria-label="채팅창 카드 설명">?</button></span>
-          <div class="cp-chips" role="group" aria-label="채팅창 카드">
-            <button type="button" data-card-show="on" aria-pressed="true">보이기</button>
-            <button type="button" data-card-show="off" aria-pressed="false">숨기기</button>
           </div>
         </div>
         <!-- 룰렛 저장한 목록(고르기·저장·지우기): 'OBS 창 열기' 왼쪽 단추로 여는 팝오버(예전에는 항목 칸 아래) -->
@@ -105,7 +96,7 @@
               <div class="cp-step-body">
                 <h3 class="cp-step-q">어떤 걸 물어볼까요?</h3>
                 <input type="text" id="cpTitle" class="cp-step-input" maxlength="60" placeholder="예: 오늘 저녁 메뉴" aria-label="투표 주제" />
-                <p class="cp-step-hint">OBS 창과 채팅창 카드 맨 위에 보여요. 비워 두면 '채팅 투표'로 할게요.</p>
+                <p class="cp-step-hint">OBS 창 맨 위에 보여요. 비워 두면 '채팅 투표'로 할게요.</p>
                 <p class="cp-step-error" role="alert" hidden></p>
                 <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button></div>
               </div>
@@ -206,22 +197,9 @@
                 <h3 class="cp-step-q">투표하는 동안 결과를 어디에서 숨길까요?</h3>
                 <div class="cp-choices" role="group" aria-label="결과 가리기">
                   <button type="button" data-hide-target="control" aria-pressed="false"><b>리모컨</b><small>이 창의 투표율·표 수·투표자</small></button>
-                  <button type="button" data-hide-target="card" aria-pressed="false"><b>채팅창 카드</b><small>채팅창 위 진행 카드</small></button>
                   <button type="button" data-hide-target="obs" aria-pressed="false"><b>OBS</b><small>방송에 나가는 결과 창</small></button>
                 </div>
                 <p class="cp-step-hint">여러 곳을 고를 수 있고, 하나도 고르지 않으면 숨기지 않아요. 발표할 때 머리줄의 '결과 가리기'를 다시 누르면 보여요.</p>
-                <p class="cp-step-error" role="alert" hidden></p>
-                <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
-              </div>
-            </div>
-            <div class="cp-step" data-step="card">
-              <button type="button" class="cp-step-sum" data-step-goto="card"><span class="cp-step-sum-label">채팅창 카드</span><b class="cp-step-sum-value"></b><span class="cp-step-sum-edit">고치기</span></button>
-              <div class="cp-step-body">
-                <h3 class="cp-step-q">채팅창 위에 진행 카드를 띄울까요?</h3>
-                <div class="cp-choices" role="group" aria-label="채팅창 카드" data-auto-next>
-                  <button type="button" data-card-show="on" aria-pressed="true"><b>보이기</b><small>제목·남은 시간·막대를 채팅창 위에 보여요</small></button>
-                  <button type="button" data-card-show="off" aria-pressed="false"><b>숨기기</b><small>채팅창에는 띄우지 않아요</small></button>
-                </div>
                 <p class="cp-step-error" role="alert" hidden></p>
                 <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
               </div>
@@ -337,7 +315,7 @@
             <div class="cp-actions" id="cpEndedActions" hidden>
               <button type="button" class="cp-button is-primary" id="cpAgain">같은 투표 다시</button>
               <button type="button" class="cp-button" id="cpNew">새 투표</button>
-              <button type="button" class="cp-button cp-roulette-button" id="cpRoulette" data-help="표 수에 비례한 면적의 돌림판을 돌려 항목 하나를 정합니다. OBS 결과 창에 크게 돌고, 멈추면 채팅창 카드에도 결과 한 줄이 보입니다. 표가 없는 항목은 돌림판에서 빠집니다."><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/><path d="M12 12 3.6 15.3"/></svg>룰렛 돌리기</button>
+              <button type="button" class="cp-button cp-roulette-button" id="cpRoulette" data-help="표 수에 비례한 면적의 돌림판을 돌려 항목 하나를 정합니다. OBS 결과 창에 크게 돕니다. 표가 없는 항목은 돌림판에서 빠집니다."><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4 6.4"/><path d="M12 12 3.6 15.3"/></svg>룰렛 돌리기</button>
             </div>
           </section>
           <!-- 룰렛: 돌림판(OBS 와 같은 각도로 돈다) · 다시 돌리기 · 닫기. 결과 상자 밖(형제)에 두어 넓은 창에서는 가운데 열 맨 위로 간다. -->
@@ -390,7 +368,7 @@
               <div class="cp-step-body">
                 <h3 class="cp-step-q">무엇을 추첨할까요?</h3>
                 <input type="text" id="crTitle" class="cp-step-input" maxlength="60" placeholder="예: 오늘의 선물 추첨" aria-label="추첨 제목" />
-                <p class="cp-step-hint">OBS 창과 채팅창 카드 맨 위에 보여요. 비워 두면 '채팅 추첨'으로 할게요.</p>
+                <p class="cp-step-hint">OBS 창 맨 위에 보여요. 비워 두면 '채팅 추첨'으로 할게요.</p>
                 <p class="cp-step-error" role="alert" hidden></p>
                 <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button></div>
               </div>
@@ -713,7 +691,7 @@
               <button type="button" class="cp-button" id="crReopen" aria-expanded="false" aria-controls="crReopenRow">추가 모집</button>
               <button type="button" class="cp-button" id="crNew">새 추첨 만들기</button>
               <button type="button" class="cp-button" id="crClear">추첨 닫기</button>
-              <button type="button" class="cp-info" data-help="추가 모집: 이 추첨을 다시 모집 중으로 돌려 참여를 더 받습니다. 지금까지의 참여자·당첨자·다시 뽑기로 뺀 사람은 그대로입니다.&#10;&#10;새 추첨 만들기: 지금 추첨은 그대로 둔 채 만들기 화면을 엽니다. 채팅창 카드·OBS 창·당첨자 채팅 모으기는 새 추첨을 시작할 때까지 그대로이고, 시작하면 새 추첨으로 바뀝니다.&#10;&#10;추첨 닫기: 이 추첨을 바로 끝내고 채팅창 카드·OBS 창에서 내립니다. 당첨자 채팅 모으기와 채팅창 노란 표시도 멈춥니다.&#10;&#10;어느 쪽이든 당첨자는 '이전 추첨 당첨자'로 기억됩니다." aria-label="추가 모집·새 추첨 만들기·추첨 닫기의 차이">?</button>
+              <button type="button" class="cp-info" data-help="추가 모집: 이 추첨을 다시 모집 중으로 돌려 참여를 더 받습니다. 지금까지의 참여자·당첨자·다시 뽑기로 뺀 사람은 그대로입니다.&#10;&#10;새 추첨 만들기: 지금 추첨은 그대로 둔 채 만들기 화면을 엽니다. OBS 창·당첨자 채팅 모으기는 새 추첨을 시작할 때까지 그대로이고, 시작하면 새 추첨으로 바뀝니다.&#10;&#10;추첨 닫기: 이 추첨을 바로 끝내고 OBS 창에서 내립니다. 당첨자 채팅 모으기와 채팅창 노란 표시도 멈춥니다.&#10;&#10;어느 쪽이든 당첨자는 '이전 추첨 당첨자'로 기억됩니다." aria-label="추가 모집·새 추첨 만들기·추첨 닫기의 차이">?</button>
             </div>
             <div class="cr-reopen-row" id="crReopenRow" hidden>
               <span>추가 모집 시간</span>

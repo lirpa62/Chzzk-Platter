@@ -144,8 +144,6 @@ for (const key of [
   'cheeseChatSpeak',
   'cheeseChatPollObsHide',
   'cheeseChatPollHideControl',
-  'cheeseChatPollHideCard',
-  'cheeseChatPollCard',
   'cheeseChatPollCloseMode',
   'cheeseChatTalkObsCloseMode',
   'cheeseChatRaffleReveal',

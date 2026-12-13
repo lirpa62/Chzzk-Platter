@@ -19,13 +19,11 @@
   // 룰렛 OBS 창을 나눠 띄우기: part = wheel(돌림판만) | items(항목만) | results(최근 결과만). 빈 값이면 모두(나눠 띄운 것은 뺀다).
   const OBS_LADDER_PART = OBS_KIND === "ladder" && params.get("part") === "results" ? "results" : "";
   const OBS_WHEEL_PART = OBS_KIND === "wheel" && ["wheel", "items", "results"].includes(params.get("part")) ? params.get("part") : "";
-  // 결과 가리기(항목별 비율·표 수·막대 채움·투표자): OBS·조작 창·채팅창 카드 각각. 투표 전에도 진행 중에도 바꾼다.
+  // 결과 가리기(항목별 비율·표 수·막대 채움·투표자): OBS·조작 창 각각. 투표 전에도 진행 중에도 바꾼다.
+  // (채팅창 위 진행 카드는 뺐다 — 그 카드의 보이기·결과 가리기 값은 더 읽지 않는다.)
   const OBS_HIDE_KEY = "cheeseChatPollObsHide";
   const HIDE_CONTROL_KEY = "cheeseChatPollHideControl";
-  const HIDE_CARD_KEY = "cheeseChatPollHideCard";
-  // 채팅창 위 진행 카드를 보일지(기본 보임).
-  const CARD_SHOW_KEY = "cheeseChatPollCard";
-  // 조작 창을 닫을 때(투표가 끝났거나 없을 때) OBS 창·채팅창 카드: ask | close. 묻는 상자는 치지직 탭(chatPoll.js)이 띄운다.
+  // 조작 창을 닫을 때(투표가 끝났거나 없을 때) OBS 창: ask | close. 묻는 상자는 치지직 탭(chatPoll.js)이 띄운다.
   const CLOSE_MODE_KEY = "cheeseChatPollCloseMode";
   // OBS 항목별 투표자에서 투명 닉네임을 실제 이름으로(기본 끔: 방송에 나가므로 번호 별칭).
   const OBS_TRANSPARENT_KEY = "cheeseChatPollObsShowTransparent";
@@ -209,8 +207,6 @@
     obsDrawFor: "", // 조작 줄 뽑을 인원을 맞춘 추첨 id
     obsHide: true,
     hideControl: false,
-    hideCard: true,
-    cardShow: true,
     closeMode: "ask",
     obsTransparent: true, // 투명 닉네임을 OBS 에도 늘 실제 닉네임으로(옵션 없음)
     obsSized: false, // OBS 창 높이를 내용에 맞췄는지(처음 결과를 그릴 때 한 번만)
@@ -227,7 +223,7 @@
     draft: defaultDraft(), // 처음 열 때 chrome.storage.session 에서 읽는다
     // 추첨
     raffle: null,
-    active: "poll", // 치지직 탭이 채팅창 카드·OBS 에 보이는 쪽
+    active: "poll", // 치지직 탭이 OBS 에 보이는 쪽
     tab: (() => {
       try {
         const saved = localStorage.getItem(TAB_KEY);
@@ -681,7 +677,7 @@
   // step·reached 는 질문 이름이다(추첨 '한 명씩'처럼 조건에 따라 빠지는 질문이 있어 번호로 두지 않는다).
   const WIZARDS = {
     // load: 지난 설정이 있을 때만 묻는 첫 질문(새로 만들기 | 만들던 것 이어서 | 지난 설정 불러오기). loaded 는 고른 것.
-    poll: { base: ["load", "title", "how", "options", "time"], more: ["anon", "match", "hide", "card", "obsLayout", "obsVoters", "obsList", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
+    poll: { base: ["load", "title", "how", "options", "time"], more: ["anon", "match", "hide", "obsLayout", "obsVoters", "obsList", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
     raffle: { base: ["load", "title", "entry", "count", "time"], more: ["filters", "redraw", "seq", "reveal", "obsShow", "cardChats", "closedCards", "obsList", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
   };
 
@@ -761,10 +757,9 @@
       if (key === "match") return draft.match === "contains" ? "포함되면" : "정확히 일치";
       if (key === "anon") return draft.anonymous ? "익명 투표" : "공개 투표";
       if (key === "hide") {
-        const hidden = [state.hideControl ? "리모컨" : "", state.hideCard ? "채팅창 카드" : "", state.obsHide ? "OBS" : ""].filter(Boolean);
+        const hidden = [state.hideControl ? "리모컨" : "", state.obsHide ? "OBS" : ""].filter(Boolean);
         return hidden.length ? hidden.join(", ") : "숨기지 않기";
       }
-      if (key === "card") return state.cardShow ? "보이기" : "숨기기";
       if (key === "obsLayout") return OBS_LAYOUT_TEXT[state.obsLayout] || "막대";
       if (key === "obsVoters") return { recent: "최근 6명", all: "모두" }[state.obsVoters] || "숨기기";
       if (key === "obsList") return state.obsListMode === "scroll" ? "스크롤로 보기" : "작게 줄이기";
@@ -3096,7 +3091,7 @@
         // 닉네임 아래 줄: 당첨 시각 · 채팅 기다리는 시간
         const meta = el("div", "cr-winner-meta");
         meta.append(el("small", "", `${clockText(winner.at)} 당첨`));
-        // 구독 개월은 리모컨에만(OBS·채팅창 카드에는 보이지 않는다).
+        // 구독 개월은 리모컨에만(OBS 에는 보이지 않는다).
         if (winner.subMonths > 0) meta.append(el("small", "cr-winner-sub", `구독 ${winner.subMonths}개월`));
         const wait = waitNode(snap, winner, "cr-winner-wait");
         if (wait) meta.append(wait);
@@ -4137,7 +4132,7 @@
     if (choice === "cancel") return;
     if (choice === "always") await chrome.storage.local.set({ [TALK_OBS_CLOSE_MODE_KEY]: "end" }).catch(() => {});
     // 창만 닫기: 치지직 탭이 끊김을 보고 채팅창 위에서 다시 묻지 않게 먼저 알린다.
-    // 끝내기: 치지직 탭이 대화를 끝낸다(채팅창 카드의 '대화 끝내기'와 같다 — 팝업이 연 리모컨도 닫는다).
+    // 끝내기: 치지직 탭이 대화를 끝낸다(채팅창 위 묻는 카드의 '대화 끝내기'와 같다 — 팝업이 연 리모컨도 닫는다).
     await send({ type: "chatPoll:cmd", cmd: choice === "keep" ? "talkObsKeep" : "talkObsEnd" });
     window.close();
   }
@@ -5020,15 +5015,9 @@
     for (const button of document.querySelectorAll("[data-obs-bg]")) {
       button.setAttribute("aria-pressed", String(button.dataset.obsBg === (state.obsBgSetting || state.obsBg)));
     }
-    const hideOf = { control: state.hideControl, card: state.hideCard, obs: state.obsHide };
+    const hideOf = { control: state.hideControl, obs: state.obsHide };
     for (const button of document.querySelectorAll("[data-hide-target]")) {
       button.setAttribute("aria-pressed", String(hideOf[button.dataset.hideTarget] === true));
-    }
-    for (const button of document.querySelectorAll("[data-card-show]")) {
-      button.setAttribute("aria-pressed", String((button.dataset.cardShow === "on") === state.cardShow));
-    }
-    for (const button of document.querySelectorAll("[data-obs-tabs]")) {
-      button.setAttribute("aria-pressed", String((button.dataset.obsTabs === "on") === state.obsTabs));
     }
     renderHistory();
     // 이전 추첨 당첨자 기억 지우기: 기억해 둔 사람이 있을 때만. 한 번 누르면 '한 번 더 누르면 지웁니다'로 묻는다.
@@ -6160,7 +6149,6 @@
   let closeFinishedKind = "";
 
   async function requestCloseWindow() {
-    const snap = state.snapshot;
     const finished = finishedKind();
     // 둘 다 진행 중이면 그냥 닫는다(투표·모집은 치지직 탭에서 계속된다).
     if (finished === "busy") {
@@ -6168,9 +6156,7 @@
       return;
     }
     const obsOpen = finished ? await kindObsWindowOpen(finished) : await obsWindowOpen();
-    // 채팅창 카드는 투표·추첨 카드가 따로 뜬다: 끝난 쪽만 닫을 때는 그쪽 카드를 센다.
-    const cardOpen = finished ? Boolean(state.cardShow && (finished === "poll" ? snap : state.raffle)) : Boolean((snap || state.raffle) && state.cardShow);
-    if (!state.connected || (!obsOpen && !cardOpen)) {
+    if (!state.connected || !obsOpen) {
       window.close();
       return;
     }
@@ -6179,7 +6165,7 @@
       await finishCloseWindow("all");
       return;
     }
-    const what = obsOpen && cardOpen ? "OBS 결과 창과 채팅창 카드를" : obsOpen ? "OBS 결과 창을" : "채팅창 카드를";
+    const what = "OBS 결과 창을";
     const done = finished === "poll" ? "투표" : "추첨";
     const running = finished === "poll" ? "추첨은" : "투표는";
     setText($("cpCloseModalText"), finished ? `${running} 아직 진행 중이라 그대로 둡니다. 끝난 ${done}의 ${what} 닫을까요?` : `${what} 함께 닫을까요?`);
@@ -6399,8 +6385,8 @@
     const hideTarget = target.closest?.("[data-hide-target]");
     if (hideTarget) {
       const which = hideTarget.dataset.hideTarget;
-      const key = which === "control" ? HIDE_CONTROL_KEY : which === "card" ? HIDE_CARD_KEY : OBS_HIDE_KEY;
-      const prop = which === "control" ? "hideControl" : which === "card" ? "hideCard" : "obsHide";
+      const key = which === "control" ? HIDE_CONTROL_KEY : OBS_HIDE_KEY;
+      const prop = which === "control" ? "hideControl" : "obsHide";
       state[prop] = !state[prop];
       void chrome.storage.local.set({ [key]: state[prop] });
       render();
@@ -6475,13 +6461,6 @@
     if (closeMode) {
       state.closeMode = closeMode.dataset.closeMode === "close" ? "close" : "ask";
       void chrome.storage.local.set({ [CLOSE_MODE_KEY]: state.closeMode });
-      render();
-      return;
-    }
-    const cardShow = target.closest?.("[data-card-show]");
-    if (cardShow) {
-      state.cardShow = cardShow.dataset.cardShow === "on";
-      void chrome.storage.local.set({ [CARD_SHOW_KEY]: state.cardShow });
       render();
       return;
     }
@@ -6748,7 +6727,7 @@
       try {
         localStorage.setItem(TAB_KEY, state.tab);
       } catch {}
-      // 채팅창 카드·OBS 창도 이 탭 쪽을 보인다(그쪽이 있을 때만 — 치지직 탭이 정한다). 대화는 따로 창을 쓴다.
+      // OBS 창도 이 탭 쪽을 보인다(그쪽이 있을 때만 — 치지직 탭이 정한다). 대화는 따로 창을 쓴다.
       if (state.tab === "poll" || state.tab === "raffle") accept(await send({ type: "chatPoll:cmd", cmd: "show", kind: state.tab }));
       render();
       return true;
@@ -7065,14 +7044,12 @@
     }
     if (changes[OBS_HIDE_KEY]) state.obsHide = changes[OBS_HIDE_KEY].newValue !== false;
     if (changes[HIDE_CONTROL_KEY]) state.hideControl = changes[HIDE_CONTROL_KEY].newValue === true;
-    if (changes[HIDE_CARD_KEY]) state.hideCard = changes[HIDE_CARD_KEY].newValue !== false;
-    if (changes[CARD_SHOW_KEY]) state.cardShow = changes[CARD_SHOW_KEY].newValue !== false;
     if (changes[CLOSE_MODE_KEY]) state.closeMode = changes[CLOSE_MODE_KEY].newValue === "close" ? "close" : "ask";
     if (changes[RAFFLE_CARD_CHATS_KEY]) state.obsCardChats = changes[RAFFLE_CARD_CHATS_KEY].newValue !== false;
     if (changes[RAFFLE_WINNER_CHATS_KEY]) state.obsWinnerChats = readClosedCards(changes[RAFFLE_WINNER_CHATS_KEY].newValue);
     if (changes[RAFFLE_LIST_KEY]) state.raffleList = readRaffleList(changes[RAFFLE_LIST_KEY].newValue);
     if (changes[RAFFLE_REVEAL_KEY]) state.raffleReveal = changes[RAFFLE_REVEAL_KEY].newValue === "instant" ? "instant" : "slot";
-    if (obsOptChanged || [OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, HIDE_CARD_KEY, CARD_SHOW_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY].some((key) => changes[key])) render();
+    if (obsOptChanged || [OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY].some((key) => changes[key])) render();
     // 직접 읽기 설정·저장한 문장(다른 리모컨 창이나 설정 불러오기에서 바뀐 것)
     if (changes[SPEAK_KEY] || changes[SPEAK_PHRASES_KEY]) {
       if (changes[SPEAK_KEY]) Object.assign(state.speak, readSpeak(changes[SPEAK_KEY].newValue));
@@ -12549,7 +12526,7 @@
   void (async () => {
     try {
       const optKeys = OBS_KINDS.flatMap((kind) => Object.values(OBS_OPT_KEYS[kind]));
-      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, HIDE_CARD_KEY, CARD_SHOW_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys, LADDER_WIDTH_KEY]);
+      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys, LADDER_WIDTH_KEY]);
       ladderResultsWidth = readLadderWidth(data?.[LADDER_WIDTH_KEY] ?? 24);
       // 종류별 OBS 설정: 추첨 쪽 값이 아직 없으면 투표 쪽(예전에 함께 쓰던 값)을 물려받는다.
       for (const kind of OBS_KINDS) {
@@ -12577,11 +12554,9 @@
       state.talkObsOnPick = data?.[TALK_OBS_ON_PICK_KEY] !== false;
       state.raffleReveal = data?.[RAFFLE_REVEAL_KEY] === "instant" ? "instant" : "slot";
       state.closeMode = data?.[CLOSE_MODE_KEY] === "close" ? "close" : "ask";
-      // 결과 가리기 기본값: 조작 창은 보임, 채팅창 카드·OBS 는 가림(방송에 나가는 곳). 저장값이 있으면 그것.
+      // 결과 가리기 기본값: 조작 창은 보임, OBS 는 가림(방송에 나가는 곳). 저장값이 있으면 그것.
       state.obsHide = data?.[OBS_HIDE_KEY] !== false;
       state.hideControl = data?.[HIDE_CONTROL_KEY] === true;
-      state.hideCard = data?.[HIDE_CARD_KEY] !== false;
-      state.cardShow = data?.[CARD_SHOW_KEY] !== false;
       state.obsVoters = readObsVoters(data?.[OBS_VOTERS_KEY]);
       state.obsRunner = readObsRunner(data?.[OBS_RUNNER_KEY]);
       state.obsControls = data?.[OBS_CONTROLS_KEY] !== false;
@@ -12660,7 +12635,7 @@
   }
 
   // 조작 창이 열려 있는 동안 치지직 탭과 연결을 유지한다. 창을 닫으면 끊기고, 탭(chatPoll.js)이 그걸 보고
-  // (투표가 끝났거나 없으면) OBS 창·채팅창 카드를 함께 닫을지 묻는다. 탭이 새로 읽히면 다시 붙는다.
+  // (투표가 끝났거나 없으면) OBS 창을 함께 닫을지 묻는다. 탭이 새로 읽히면 다시 붙는다.
   // 대화 OBS 창도 같은 식으로 붙는다: 대화 중에 닫으면 탭이 대화도 끝낼지 묻는다.
   function connectControlPort() {
     const name = VIEW === "control" ? "chatPollControl" : VIEW === "obs" && OBS_KIND === "talk" ? "chatPollTalkObs" : "";
