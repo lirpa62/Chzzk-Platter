@@ -1324,7 +1324,9 @@ const cleanup = () => {
     // 밝은 카드
     // 배경은 OBS 창 오른쪽 위 단추로 바꾼다(누를 때마다 어두운 → 밝은 → 크로마키). 리모컨에서는 뺐다.
     ok(await ext.ev(`!document.querySelector('#cpControl [data-obs-bg]:not(.cp-step [data-obs-bg]), [data-obs-controls]')`), "리모컨에는 배경·조작 줄 보이기가 없다");
-    ok(await obs.ev(`(() => { const b = document.getElementById('cpObsBgButton'); return !!b && getComputedStyle(b).position === 'fixed' && /배경: 다크 모드/.test(b.dataset.help) && !b.title; })()`), "OBS 창 오른쪽 위 배경 단추(직접 그린 말풍선)");
+    // 투표·추첨 OBS 창: 위쪽 탭 줄(늘 보임, 브라우저 탭처럼 카드와 이어짐) 오른쪽 끝에 배경·창 닫기 단추가 늘 보인다.
+    const tabBar = await obs.ev(`(() => { const bar = document.getElementById('cpObsTabs'); const b = document.getElementById('cpObsBgButton'), x = document.getElementById('cpObsClose'); if (!bar || !b || !x) return null; const tab = bar.querySelector('.cp-obs-tab[aria-selected="true"]'); const card = document.getElementById('cpObsCard'); const tr = tab.getBoundingClientRect(), cr = card.getBoundingClientRect(); return { shown: !bar.hidden && bar.getBoundingClientRect().height > 0, inTools: b.parentElement === x.parentElement && b.parentElement.classList.contains('cp-obs-tab-tools'), pos: getComputedStyle(b).position + ',' + getComputedStyle(x).position, opacity: getComputedStyle(b).opacity + ',' + getComputedStyle(x).opacity, joined: Math.abs(tr.bottom - cr.top) < 1.5, radius: getComputedStyle(tab).borderBottomLeftRadius + '/' + getComputedStyle(tab).borderTopLeftRadius, sameBg: getComputedStyle(tab).backgroundColor === getComputedStyle(card).backgroundColor, help: /배경: 다크 모드/.test(b.dataset.help) && !b.title }; })()`);
+    ok(tabBar && tabBar.shown && tabBar.inTools && tabBar.pos === "static,static" && tabBar.opacity === "1,1" && tabBar.joined && tabBar.radius.startsWith("0px/") && tabBar.sameBg && tabBar.help, `OBS 탭 줄: 늘 보이고 고른 탭은 카드와 같은 바탕으로 이어지며(아래 모서리 0), 오른쪽 끝 배경·창 닫기 단추가 늘 보인다(${JSON.stringify(tabBar)})`);
     await obs.ev(`document.getElementById('cpObsBgButton').click(); 1`);
     ok(await obs.until(`document.body.dataset.obsBg === 'light' && getComputedStyle(document.querySelector('.cp-obs-card')).backgroundColor === 'rgb(255, 255, 255)'`) && (await ext.until(`chrome.storage.local.get('cheeseChatPollObsBg').then((d) => d.cheeseChatPollObsBg === 'light')`)), "OBS 배경 단추: 밝은 카드(저장)");
     // 배경 단추 아이콘·색: 밝은 = sun(흰 단추), 크로마키 = wand-sparkles, 그다음 '치지직 따라가기'(치지직 테마대로 밝은·어두운 카드)
@@ -1494,10 +1496,11 @@ const cleanup = () => {
     ok(await obs.until(`!document.querySelector('.cp-obs-pie-voters').hidden && document.querySelectorAll('.cp-obs-pie-voters .cp-obs-voters > span[data-vid]').length >= 14 && !document.querySelector('.cp-obs-legend .cp-obs-voters:not([hidden])') && document.querySelector('.cp-obs-pie-voters').getBoundingClientRect().top >= document.querySelector('.cp-obs-pie').getBoundingClientRect().bottom`), "파이: 모두면 도넛 아래 항목마다 따로");
     ok(await obs.ev(`(() => { const g = getComputedStyle(document.querySelector('.cp-obs-pie-group:not([hidden])')); return parseFloat(g.borderTopWidth) > 0 && g.borderTopWidth === g.borderLeftWidth && parseFloat(g.paddingTop) >= 6 && parseFloat(getComputedStyle(document.querySelector('.cp-obs-pie-voters')).rowGap) >= 12; })()`), "파이 '모두' 투표자: 항목마다 테두리 상자로 나뉜다(간격 12px)");
     // '모두'면 범례가 낮으니 넓은 OBS 창에서는 도넛을 키우고 범례는 오른쪽(항목이 많아도).
-    // 높이 = 700 + 아래 조작 줄(방송에 잡히는 넓이는 700).
+    // 높이 = 700 + 아래 조작 줄 + 위 탭 줄.
     await call("Emulation.setDeviceMetricsOverride", { width: 900, height: 700, deviceScaleFactor: 1, mobile: false }, obs.s);
     await wait(300);
-    const pieBar = await obs.ev(`Math.ceil(document.getElementById('cpObsControls').getBoundingClientRect().height)`);
+    // 위쪽 탭 줄(늘 보임)도 더한다 — 카드가 쓰는 높이를 예전(700)과 같게.
+    const pieBar = await obs.ev(`Math.ceil(document.getElementById('cpObsControls').getBoundingClientRect().height + (document.getElementById('cpObsTabs')?.getBoundingClientRect().height || 0))`);
     await call("Emulation.setDeviceMetricsOverride", { width: 900, height: 700 + pieBar, deviceScaleFactor: 1, mobile: false }, obs.s);
     await wait(300);
     const pieWide = await obs.ev(`(() => { const body = document.querySelector('.cp-obs-pie-body'); const read = () => { const c = document.querySelector('.cp-obs-pie').getBoundingClientRect(); const l = document.querySelector('.cp-obs-legend').getBoundingClientRect(); return { chart: Math.round(c.width), side: l.left >= c.right - 1 }; }; const normal = read(); body.classList.add('is-many'); const many = read(); body.classList.remove('is-many'); return { all: body.classList.contains('is-all'), normal, many }; })()`);
@@ -1954,14 +1957,14 @@ const cleanup = () => {
     ok(await ext.until(`chrome.tabs.query({}).then((tabs) => ['winners', 'entrants'].every((v) => tabs.some((t) => (t.url || '').endsWith('&kind=raffle&list=' + v))))`), "'두 창으로 따로'면 'OBS 창 열기'가 당첨자 창·참여자 창을 연다");
     await ext.ev(`chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((t) => /&list=(winners|entrants)$/.test(t.url || '')).map((t) => chrome.tabs.remove(t.id)))).then(() => 1)`);
     await ext.ev(`chrome.storage.local.set({ cheeseChatRaffleObsList: 'all' }).then(() => 1)`);
-    // 조작 줄에는 '따로 열기'가 없다 → OBS 창 오른쪽 위 아이콘(배경 단추 왼쪽, 마우스를 올린 동안만)으로 연다.
-    const popout0 = await obs.ev(`(() => { const b = document.getElementById('cpObsPopout'), bg = document.getElementById('cpObsBgButton'); if (!b || !bg) return null; const r = b.getBoundingClientRect(), g = bg.getBoundingClientRect(); return { left: r.right <= g.left, top: Math.abs(r.top - g.top) < 2, hidden: getComputedStyle(b).opacity === '0', menu: document.getElementById('cpObsPopoutMenu').hidden, noMenu: !document.querySelector('[data-obs-menu="openList"]') }; })()`);
-    ok(popout0 && popout0.left && popout0.top && popout0.menu && popout0.noMenu, `추첨 OBS 창 '따로 열기' 아이콘: 배경 단추 왼쪽, 조작 줄 메뉴는 없앰(${JSON.stringify(popout0)})`);
-    await obs.ev(`document.getElementById('cpObsPopout').click(); 1`);
-    ok(await obs.until(`!document.getElementById('cpObsPopoutMenu').hidden && [...document.querySelectorAll('#cpObsPopoutMenu [data-obs-popout]')].map((b) => b.textContent).join() === '당첨자 창 따로 열기,참여자 창 따로 열기'`), "아이콘을 누르면 '당첨자 창 / 참여자 창 따로 열기'를 펼친다");
-    await obs.ev(`document.querySelector('[data-obs-popout="entrants"]').click(); 1`);
-    ok(await ext.until(`chrome.tabs.query({}).then((tabs) => tabs.some((t) => (t.url || '').endsWith('&kind=raffle&list=entrants')))`) && (await obs.ev(`document.getElementById('cpObsPopoutMenu').hidden`)), "'참여자 창 따로 열기'가 참여자 창을 열고 메뉴를 닫는다");
+    // '따로 열기': 참여 줄 오른쪽 끝 아이콘 둘(당첨자 창·참여자 창, 룰렛·사다리처럼 누르면 바로 열림). 조작 줄 메뉴·코너 아이콘은 없다.
+    const popout0 = await obs.ev(`(() => { const box = document.querySelector('.cp-obs-how > .cr-obs-popouts'); if (!box) return null; return { list: [...box.querySelectorAll('[data-raffle-popout]')].map((b) => b.dataset.rafflePopout + (b.hidden ? '(숨김)' : '')).join(), last: box === box.parentElement.lastElementChild, corner: !!document.getElementById('cpObsPopout'), noMenu: !document.querySelector('[data-obs-menu="openList"]') }; })()`);
+    ok(popout0 && popout0.list === "winners,entrants" && popout0.last && !popout0.corner && popout0.noMenu, `추첨 OBS 창 '따로 열기': 참여 줄 끝 아이콘 둘(당첨자·참여자), 코너 아이콘·메뉴 없음(${JSON.stringify(popout0)})`);
+    await obs.ev(`document.querySelector('[data-raffle-popout="entrants"]').click(); 1`);
+    ok(await ext.until(`chrome.tabs.query({}).then((tabs) => tabs.some((t) => (t.url || '').endsWith('&kind=raffle&list=entrants')))`), "참여자 아이콘을 누르면 참여자 창을 바로 연다(메뉴 없이)");
+    ok(await obs.until(`document.body.dataset.raffleShow === 'winners' && getComputedStyle(document.querySelector('.cr-obs-entrants')).display === 'none' && document.querySelector('[data-raffle-popout="entrants"]').hidden && !document.querySelector('[data-raffle-popout="winners"]').hidden`, 4000), "참여자 창이 열려 있는 동안 이 창에서는 참여자 명단과 그 아이콘을 뺀다");
     await ext.ev(`chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((t) => /&list=(winners|entrants)$/.test(t.url || '')).map((t) => chrome.tabs.remove(t.id)))).then(() => 1)`);
+    ok(await obs.until(`document.body.dataset.raffleShow === 'all' && !document.querySelector('[data-raffle-popout="entrants"]').hidden`, 4000), "따로 연 참여자 창을 닫으면 참여자 명단이 다시 보인다");
     // ── 대화(1:1·1:N) ──────────────────────────────────────────────────
     await ext.ev(`document.querySelector('[data-kind-tab="talk"]').click(); 1`);
     ok(await ext.until(`!document.getElementById('ctPick').hidden && !document.getElementById('ctRecentSection').hidden && document.getElementById('ctTalkSection').hidden && document.getElementById('crResult').hidden && document.getElementById('cpHistorySection').hidden && document.getElementById('cpOpenObs').getAttribute('aria-label') === '대화 OBS 창 열기'`), "대화 탭: 상대 고르기·최근 채팅한 사람(추첨·지난 기록은 숨김), OBS 설정은 대화용");
@@ -2985,11 +2988,9 @@ const cleanup = () => {
     await live.ev(`document.querySelectorAll('[data-fake-uid="k1"], [data-fake-uid="k2"]').forEach((n) => n.remove()); 1`);
     await ext.ev(`document.querySelector('[data-kind-tab="raffle"]').click(); 1`);
     await ext.until(`!document.getElementById('crResult').hidden`);
-    // 따로 띄우기: 당첨자 창·참여자 창(&list=)을 따로 연다(OBS 창 오른쪽 위 '따로 열기' 아이콘). 제목에 목록 이름(OBS 창 캡처에서 고를 때 구분).
-    await obs.until(`!!document.getElementById('cpObsPopout') && !document.getElementById('cpObsPopout').hidden`);
-    await obs.ev(`document.getElementById('cpObsPopout').click(); 1`);
-    await obs.until(`!document.getElementById('cpObsPopoutMenu').hidden`);
-    await obs.ev(`document.querySelector('[data-obs-popout="entrants"]').click(); 1`);
+    // 따로 띄우기: 당첨자 창·참여자 창(&list=)을 따로 연다(참여 줄 끝 '따로 열기' 아이콘). 제목에 목록 이름(OBS 창 캡처에서 고를 때 구분).
+    await obs.until(`!!document.querySelector('[data-raffle-popout="entrants"]') && !document.querySelector('[data-raffle-popout="entrants"]').hidden`);
+    await obs.ev(`document.querySelector('[data-raffle-popout="entrants"]').click(); 1`);
     const splitWin = await ext.until(`chrome.tabs.query({}).then((tabs) => tabs.some((t) => /&kind=raffle&list=entrants$/.test(t.url || '') && /\\(참여자만\\)$/.test(t.title || '')))`);
     ok(splitWin, `'참여자 창 열기' → &list=entrants 창(제목 '… OBS (참여자만)')(${JSON.stringify(await ext.ev(`chrome.tabs.query({}).then((tabs) => tabs.filter((t) => /view=obs/.test(t.url || '')).map((t) => t.url.replace(/^.*\?/, '') + ' / ' + t.title))`))})`);
     await ext.ev(`chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((t) => /&list=entrants$/.test(t.url || '')).map((t) => chrome.tabs.remove(t.id)))).then(() => 1)`);
@@ -3302,7 +3303,7 @@ const cleanup = () => {
     await obs.ev(`(() => { window.__keepList = document.querySelector('.cr-obs-entrant-list'); return 1; })()`);
     await ext.ev(`document.querySelector('#cpHistoryList [data-history-show]').click(); 1`);
     ok(await obs.until(`document.querySelector('.cp-obs-title')?.textContent === '가짜 선물 추첨' && !document.querySelector('.cr-slot') && !!document.querySelector('.cr-obs-stage .cr-obs-winner')`) && (await ext.until(`document.querySelector('#cpHistoryList [data-history-show]').textContent === 'OBS에서 내리기' && document.querySelector('#cpHistoryList .cp-history-item').classList.contains('is-shown')`)), "'OBS에 띄우기': 지난 추첨 결과를 OBS 에 다시(슬롯 없이, 당첨자는 창 안 카드로)");
-    // '지난 것 탭'은 지난 것이 있으면 늘 보인다(조작 줄 '지난 추첨 탭' 메뉴는 없앰).
+    // 탭 줄은 늘 보인다(지난 것이 없으면 '지금' 탭 하나, 조작 줄 '지난 추첨 탭' 메뉴는 없앰).
     ok(await obs.ev(`!document.querySelector('[data-obs-menu="obsTabs"]')`), "조작 줄에 '지난 추첨 탭' 메뉴가 없다");
     ok(await obs.until(`(() => { const bar = document.getElementById('cpObsTabs'); if (!bar || bar.hidden) return false; const tabs = [...bar.querySelectorAll('.cp-obs-tab')]; return tabs.length === 2 && tabs[0].querySelector('em')?.textContent === '지금' && tabs[1].getAttribute('aria-selected') === 'true'; })()`), "OBS '지난 것 탭'을 켜면 지금 것·지난 것 탭(지금 보이는 것이 선택)");
     await obs.ev(`document.querySelector('#cpObsTabs .cp-obs-tab').click(); 1`);
@@ -3336,7 +3337,7 @@ const cleanup = () => {
     ok(hd1.confirm && hd1.text !== "none" && hd1.svg === "none" && hd1.items === 1, `줄 끝 지우기는 한 번 누르면 '지우기' 확인으로(${JSON.stringify(hd1)})`);
     // 지우기는 OBS 지난 탭의 X 로 한다(리모컨 줄 끝 지우기 두 번째 누름과 같은 명령 historyDelete).
     await obs.ev(`(() => { const x = [...document.querySelectorAll('#cpObsTabs .cp-obs-tab-wrap')].find((w) => w.querySelector('.cp-obs-tab-close'))?.querySelector('.cp-obs-tab-close'); x.click(); return 1; })()`);
-    ok(await ext.until(`document.getElementById('cpHistorySection').hidden && window.__cheeseChatPollPage.state.history.raffle.length === 0`) && (await obs.until(`document.querySelector('.cp-obs-title')?.textContent === '가짜 둘째 추첨' && document.getElementById('cpObsTabs').hidden`)), "OBS 지난 탭 X 로 닫으면 그 기록도 지워지고(리모컨 목록에서도), 띄워 둔 것이었으면 지금 추첨으로 돌아간다");
+    ok(await ext.until(`document.getElementById('cpHistorySection').hidden && window.__cheeseChatPollPage.state.history.raffle.length === 0`) && (await obs.until(`document.querySelector('.cp-obs-title')?.textContent === '가짜 둘째 추첨' && !document.getElementById('cpObsTabs').hidden && document.querySelectorAll('#cpObsTabs .cp-obs-tab').length === 1`)), "OBS 지난 탭 X 로 닫으면 그 기록도 지워지고(리모컨 목록에서도), 띄워 둔 것이었으면 지금 추첨으로 돌아간다");
     ok(await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'historyClear', kind: 'raffle' }).then((r) => r && r.ok !== false)`), "historyClear 명령(모두 지우기)을 받는다");
     ok(await obs.until(`(() => { const chips = [...document.querySelectorAll('.cp-obs-how .cr-obs-chip')].map((c) => c.textContent); return chips[0] === '이전 추첨 당첨자 제외' && /^추첨 대상 \\d+명$/.test(chips[1]) && document.querySelector('.cp-obs-how .cr-obs-chip').classList.contains('is-note') && /치면 참여/.test(document.querySelector('.cp-obs-how .cr-obs-entry').textContent); })()`), "모집 중 '이전 추첨 당첨자 제외'면 OBS 에 [이전 추첨 당첨자 제외] [추첨 대상 N명] 칩 안내");
     const liveTag = await obs.ev(`(() => { const t = document.querySelector('.cp-obs-time'); const cs = getComputedStyle(t); return { text: t.textContent, tone: t.dataset.tone, border: cs.borderTopWidth, dot: getComputedStyle(t, '::before').animationName, gap: getComputedStyle(document.querySelector('.cr-obs-entrant-list')).rowGap }; })()`);

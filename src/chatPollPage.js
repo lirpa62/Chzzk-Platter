@@ -87,6 +87,17 @@
   function raffleListNow() {
     return OBS_LIST_FIXED || (state.raffleList === "split" ? "all" : state.raffleList);
   }
+  // 이 창에 실제로 보일 목록: 전체 추첨 OBS 창은 따로 연 창(&list=winners|entrants)이 열려 있는 동안 그 부분을 뺀다
+  // (룰렛·사다리 '따로 띄우기'와 같다 — 그 창을 닫으면 다시 보인다). 둘 다 따로 열었으면 "none"(머리·참여 줄만).
+  function raffleShowNow() {
+    const base = raffleListNow();
+    if (OBS_LIST_FIXED || VIEW !== "obs") return base;
+    const winners = raffleListsOpen.has("winners");
+    const entrants = raffleListsOpen.has("entrants");
+    if (base === "all") return winners && entrants ? "none" : winners ? "entrants" : entrants ? "winners" : "all";
+    if (base === "winners") return winners ? "none" : base;
+    return entrants ? "none" : base;
+  }
   // 당첨자 복사 양식(표시: number | dash | dot | custom, custom 글자). 이 브라우저 편의값이라 백업에 넣지 않는다.
   const COPY_KEY = "cheeseChatRaffleCopy";
   // lucide x(닫기·지우기 단추)
@@ -3250,6 +3261,7 @@
       if (chip.className !== className) chip.className = className;
       setRolling(chip, text);
     });
+    renderRafflePopouts(howBox);
     card.querySelector(".cr-obs-empty").hidden = snap.total > 0;
     const entrantList = card.querySelector(".cr-obs-entrant-list");
     syncEntrantList(entrantList, snap, (person) => voterNode("span", person, { allowReal: state.obsTransparent }));
@@ -3266,8 +3278,10 @@
       entrantList.classList.toggle("is-scrolled", entrantList.scrollTop > 2);
     }
     const stage = card.querySelector(".cr-obs-stage");
-    // 참여자만 따로 띄운 창(&list=entrants)은 뽑기 연출(슬롯·당첨자 카드·꽃가루)을 하지 않는다 — 당첨자 창이 맡는다.
-    if (OBS_LIST_FIXED === "entrants") {
+    // 참여자만 따로 띄운 창(&list=entrants)과, 당첨자 창을 따로 열어 둔 전체 창은 뽑기 연출(슬롯·당첨자 카드·꽃가루)을
+    // 하지 않는다 — 당첨자 창이 맡는다.
+    const winnersElsewhere = !OBS_LIST_FIXED && VIEW === "obs" && raffleListsOpen.has("winners");
+    if (OBS_LIST_FIXED === "entrants" || winnersElsewhere) {
       state.slotSeq = Math.max(state.slotSeq, snap.drawSeq || 0);
       stage.replaceChildren();
       stage.dataset.sig = "";
@@ -4035,6 +4049,7 @@
       bgButton.setAttribute("aria-label", `배경 바꾸기(지금 ${OBS_BG_NAME[now]})`);
       if (tooltipFor === bgButton) showHelp(bgButton);
     }
+    placeObsCornerButton(bgButton);
     let unfold = $("cpObsUnfold");
     if (!unfold) {
       unfold = el("button", "cp-obs-corner cp-obs-unfold");
@@ -4048,7 +4063,6 @@
       document.body.append(unfold);
     }
     unfold.hidden = state.obsControls || Boolean(OBS_LADDER_PART);
-    renderObsPopout();
     // 오른쪽 위 창 닫기(lucide x): 배경 단추처럼 마우스를 올린 동안만 보인다(방송에 잡히지 않게).
     // 대화 OBS 창이고 대화 중이면 창 안에서 대화도 끝낼지 묻는다(창 제목 줄 X 로 닫으면 치지직 채팅창 위에서 묻는다).
     if (!$("cpObsClose")) {
@@ -4061,64 +4075,84 @@
       close.addEventListener("click", () => void requestCloseObsWindow());
       document.body.append(close);
     }
+    placeObsCornerButton($("cpObsClose"));
   }
 
-  // 추첨 OBS 창 오른쪽 위 '따로 열기'(lucide picture-in-picture-2): 배경 단추 왼쪽, 마우스를 올린 동안만 보인다.
-  // 누르면 아래로 '당첨자 창 / 참여자 창'을 펼치고, 고르면 그 목록만 보이는 OBS 창을 따로 연다(방송 화면에 다른 소스로 놓을 때).
-  // 예전에는 조작 줄 '따로 열기' 메뉴였다. 목록을 따로 띄운 창(&list=)에는 두지 않는다.
-  const OBS_POPOUT_ICON = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 9V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h6"/><rect width="10" height="7" x="12" y="12" rx="2"/></svg>';
-  function renderObsPopout() {
-    // 종류를 정하지 않고 연 OBS 창(지금 진행 중인 쪽을 따라감)도 추첨을 보이는 동안에는 둔다.
-    const want = obsKindNow() === "raffle" && !OBS_LIST_FIXED;
-    let button = $("cpObsPopout");
-    if (button) {
-      button.hidden = !want;
-      if (!want) {
-        $("cpObsPopoutMenu").hidden = true;
-        button.setAttribute("aria-expanded", "false");
-        document.body.classList.remove("is-popout-open");
-      }
+  // 배경·창 닫기 단추 자리: 탭 줄이 있는 창(투표·추첨)은 탭 줄 오른쪽 끝에 늘 보이게, 그 밖의 창(대화·룰렛·사다리)은
+  // 예전처럼 창 오른쪽 위에 떠 있다가 마우스를 올린 동안만 보인다.
+  function placeObsCornerButton(button) {
+    if (!button) return;
+    const tools = document.querySelector("#cpObsTabs:not([hidden]) .cp-obs-tab-tools");
+    const parent = tools || document.body;
+    if (button.parentElement !== parent) parent.append(button);
+    button.classList.toggle("is-in-tabs", Boolean(tools));
+  }
+
+  // 추첨 OBS 창 '따로 열기': 참여 방법·칩 줄 오른쪽 끝 아이콘 둘(당첨자 창 · 참여자 창). 누르면 메뉴 없이 그 목록만 보이는
+  // OBS 창을 바로 연다(룰렛·사다리 '따로 띄우기'와 같은 방식, 방송 화면에 다른 소스로 놓을 때). 따로 연 창이 열려 있는 동안
+  // 이 창에서는 그 부분을 빼고(raffleShowNow) 그 아이콘도 숨긴다. 목록을 따로 띄운 창(&list=)에는 두지 않는다.
+  // ⚠ 예전에는 창 오른쪽 위 아이콘(마우스를 올린 동안만) → 아래로 '당첨자 창 / 참여자 창' 메뉴였다.
+  const RAFFLE_POPOUT_ICONS = {
+    // lucide trophy
+    winners: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>',
+    // lucide users
+    entrants: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+  };
+  function renderRafflePopouts(howBox) {
+    let box = howBox.querySelector(":scope > .cr-obs-popouts");
+    if (VIEW !== "obs" || OBS_LIST_FIXED) {
+      box?.remove();
       return;
     }
-    if (!want) return;
-    button = el("button", "cp-obs-corner cp-obs-popout-button");
-    button.id = "cpObsPopout";
-    button.type = "button";
-    button.dataset.help = "당첨자·참여자 창 따로 열기";
-    button.setAttribute("aria-label", "당첨자·참여자 창 따로 열기");
-    button.setAttribute("aria-haspopup", "menu");
-    button.setAttribute("aria-expanded", "false");
-    button.innerHTML = OBS_POPOUT_ICON;
-    const menu = el("div", "cp-obs-popout-menu");
-    menu.id = "cpObsPopoutMenu";
-    menu.setAttribute("role", "menu");
-    menu.hidden = true;
-    for (const [list, text] of [["winners", "당첨자 창 따로 열기"], ["entrants", "참여자 창 따로 열기"]]) {
-      const item = el("button", "", text);
-      item.type = "button";
-      item.setAttribute("role", "menuitem");
-      item.dataset.obsPopout = list;
-      menu.append(item);
+    if (!box) {
+      box = el("span", "cr-obs-popouts");
+      for (const [list, what] of [["winners", "당첨자"], ["entrants", "참여자"]]) {
+        const button = el("button", "cr-obs-popout");
+        button.type = "button";
+        button.dataset.rafflePopout = list;
+        button.setAttribute("aria-label", `${what}만 따로 OBS 창으로 열기`);
+        button.dataset.help = `${what}만 따로 OBS 창으로 엽니다(그 창을 닫으면 여기에 다시 보입니다)`;
+        button.innerHTML = RAFFLE_POPOUT_ICONS[list] + POPOUT_ICON;
+        box.append(button);
+      }
+      howBox.append(box);
     }
-    const setOpen = (open) => {
-      menu.hidden = !open;
-      button.setAttribute("aria-expanded", String(open));
-      document.body.classList.toggle("is-popout-open", open);
-    };
-    button.addEventListener("click", () => setOpen(menu.hidden));
-    menu.addEventListener("click", (event) => {
-      const list = event.target.closest?.("[data-obs-popout]")?.dataset.obsPopout;
-      if (!list) return;
-      setOpen(false);
-      void openObs("raffle", list);
+    for (const button of box.children) button.hidden = raffleListsOpen.has(button.dataset.rafflePopout);
+    box.hidden = [...box.children].every((button) => button.hidden);
+  }
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-raffle-popout]");
+    if (!button || VIEW !== "obs") return;
+    void openObs("raffle", button.dataset.rafflePopout);
+  });
+
+  // 전체 추첨 OBS 창: 따로 연 목록 창(같은 치지직 탭의 &kind=raffle&list=)이 열려 있는지 본다. 창을 열고 닫을 때마다 다시 본다.
+  const raffleListsOpen = new Set();
+  let raffleListsTimer = 0;
+  async function refreshRaffleLists() {
+    if (VIEW !== "obs" || OBS_LIST_FIXED || !["raffle", ""].includes(OBS_KIND)) return;
+    const base = `${obsBaseUrl()}&kind=raffle&list=`;
+    const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
+    const open = tabs.map((tab) => String(tab.url || "")).filter((url) => url.startsWith(base)).map((url) => url.slice(base.length));
+    const before = [...raffleListsOpen].sort().join();
+    raffleListsOpen.clear();
+    for (const list of open) if (list === "winners" || list === "entrants") raffleListsOpen.add(list);
+    if ([...raffleListsOpen].sort().join() !== before) {
+      $("cpObs")?.querySelector(".cr-obs-stage")?.removeAttribute("data-sig");
+      render();
+    }
+  }
+  function scheduleRaffleLists() {
+    clearTimeout(raffleListsTimer);
+    raffleListsTimer = setTimeout(() => void refreshRaffleLists(), 150);
+  }
+  if (VIEW === "obs" && !OBS_LIST_FIXED && ["raffle", ""].includes(OBS_KIND)) {
+    setTimeout(() => void refreshRaffleLists(), 0);
+    chrome.tabs?.onCreated?.addListener(scheduleRaffleLists);
+    chrome.tabs?.onRemoved?.addListener(scheduleRaffleLists);
+    chrome.tabs?.onUpdated?.addListener((_id, info) => {
+      if (info.url || info.status === "complete") scheduleRaffleLists();
     });
-    document.addEventListener("pointerdown", (event) => {
-      if (!menu.hidden && !event.target.closest?.("#cpObsPopout, #cpObsPopoutMenu")) setOpen(false);
-    });
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !menu.hidden) setOpen(false);
-    });
-    document.body.append(button, menu);
   }
 
   // OBS 창 X: 대화 중인 대화 OBS 창이면 묻고(또는 '묻지 않고 끝내기'면 바로 끝내고), 아니면 그냥 닫는다.
@@ -4508,7 +4542,7 @@
   // 당첨자: 당첨 순간 카드(팝오버)를 창 위에 띄우고 그 사람 채팅을 보인다. 조작 창에서 카드를 닫으면 내려가고,
   // 닫은 당첨자는 창 안(참여자 목록 위)에 닉네임만 남는다(누르면 카드를 다시 띄운다).
   function renderObsWinners(stage, snap) {
-    const show = raffleListNow();
+    const show = raffleShowNow();
     const sig = `${show}#${state.obsTransparent}#${winnerColumns(snap.winners.length)}#${state.obsCardChats}#${snap.autoRedrawSec}#${snap.winners.map((w) => `${obsName(w)}:${chatsSig(w.chats)}:${w.fresh}:${w.card}:${w.waitFrom}:${w.autoStopped}:${w.pausedAt}:${w.waitOff}`).join("|")}`;
     if (stage.dataset.sig === sig) return;
     stage.dataset.sig = sig;
@@ -5930,28 +5964,32 @@
     build();
   }
 
-  // OBS 창 위쪽 '지난 것 탭': 지금 것 + 지난 투표·추첨 제목. 누르면 그것을 OBS 에 띄운다(조작 창 목록과 같은 명령).
-  // 지난 것이 있으면 늘 보인다(예전 '지난 투표·추첨 탭' 보이기 설정은 뺐다). 지난 탭은 오른쪽 끝 X 로 닫고,
-  // 닫으면 그 기록도 지운다(리모컨 '지난 투표·추첨' 목록의 지우기와 같다 — X 에 올리면 말풍선으로 알린다).
+  // OBS 창(투표·추첨) 위쪽 탭 줄: 브라우저 탭처럼 아래 카드와 이어진 탭(지금 것 + 지난 투표·추첨 제목). 누르면 그것을 OBS 에
+  // 띄운다(조작 창 목록과 같은 명령). 늘 보인다 — 지금 것이 없으면 '지금 · 대기 중' 탭 하나. 오른쪽 끝에는 배경·창 닫기 단추를
+  // 늘 보이게 둔다(renderObsCornerButtons 가 이 줄로 옮긴다). 지난 탭은 X 로 닫고, 닫으면 그 기록도 지운다
+  // (리모컨 '지난 투표·추첨' 목록의 지우기와 같다 — X 에 올리면 말풍선으로 알린다).
+  // ⚠ 예전에는 지난 것이 있을 때만 알약 모양 탭을 카드 위에 띄웠고, 배경·닫기 단추는 마우스를 올린 동안만 창 오른쪽 위에 떴다.
   function renderObsTabs(kind) {
     let bar = $("cpObsTabs");
     const items = state.history[kind] || [];
-    const show = items.length > 0;
     if (!bar) {
       bar = el("div", "cp-obs-tabs");
       bar.id = "cpObsTabs";
-      bar.setAttribute("role", "tablist");
+      const list = el("div", "cp-obs-tab-list");
+      list.setAttribute("role", "tablist");
+      bar.append(list, el("div", "cp-obs-tab-tools"));
       $("cpObsCard").before(bar);
     }
-    bar.hidden = !show;
-    if (!show) return;
+    bar.hidden = false;
+    document.body.classList.add("has-obs-tabs");
     const current = kind === "raffle" ? state.raffle : state.snapshot;
     const shownId = state.obsShow[kind]?.id || "";
-    const tabs = [...(current ? [{ id: "", title: current.title, now: true }] : []), ...items.map((item) => ({ id: item.id, title: item.title }))];
+    const now = current ? { id: "", title: current.title, now: true } : { id: "", title: "대기 중", now: true, idle: true };
+    const tabs = [now, ...items.map((item) => ({ id: item.id, title: item.title }))];
     const sig = `${kind}#${shownId}#${tabs.map((tab) => `${tab.id}:${tab.title}`).join("|")}`;
     if (bar.dataset.sig === sig) return;
     bar.dataset.sig = sig;
-    bar.replaceChildren(
+    bar.querySelector(".cp-obs-tab-list").replaceChildren(
       ...tabs.map((tab) => {
         const wrap = el("div", "cp-obs-tab-wrap");
         const button = el("button", "cp-obs-tab");
@@ -5965,6 +6003,7 @@
         const active = tab.id === shownId || (!shownId && Boolean(tab.now));
         button.setAttribute("aria-selected", String(active));
         wrap.classList.toggle("is-active", active);
+        wrap.classList.toggle("is-idle", Boolean(tab.idle));
         if (tab.now) button.append(el("em", "", "지금"));
         button.append(el("span", "", tab.title));
         wrap.append(button);
@@ -6013,7 +6052,7 @@
     document.body.dataset.obsHide = state.obsHide ? "1" : "";
     // ⚠ 설정 단추 [data-obs-list] 와 다른 이름(같으면 리모컨 클릭 처리의 closest 가 body 를 잡는다).
     document.body.dataset.obsListScroll = state.obsListMode === "scroll" ? "1" : "";
-    document.body.dataset.raffleShow = raffleListNow();
+    document.body.dataset.raffleShow = raffleShowNow();
     const zoom = String(obsZoom());
     if ($("cpObs").style.zoom !== zoom) $("cpObs").style.zoom = zoom;
     scheduleObsFit();

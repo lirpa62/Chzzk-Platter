@@ -3851,33 +3851,79 @@ body[data-obs-bg="chroma"] .cp-obs-top .cp-obs-count .cp-roll {
   display: inline;
 }
 
-/* ── OBS '지난 것 탭' ───────────────────────────────────────────────────── */
+/* ── OBS 탭 줄(투표·추첨 창) ──────────────────────────────────────────────
+   브라우저 탭처럼 아래 카드와 이어진 탭: 고른 탭은 카드와 같은 바탕이고 아래 모서리가 안쪽으로 둥글게 이어진다(::before·::after).
+   고르지 않은 탭은 옅은 바탕. 늘 보이고(지금 것이 없으면 '지금 · 대기 중'), 오른쪽 끝에 배경·창 닫기 단추가 늘 보인다.
+   ⚠ 예전에는 지난 것이 있을 때만 카드 위에 알약 모양으로 떴고, 배경·닫기 단추는 마우스를 올린 동안만 창 오른쪽 위에 떴다.
+   --tab-on: 고른 탭(= 카드) 바탕, --tab-off: 고르지 않은 탭 바탕. */
 .cp-obs-tabs {
+  --tab-on: rgba(20, 21, 23, 0.92);
+  --tab-off: rgba(255, 255, 255, 0.07);
+  --tab-off-hover: rgba(255, 255, 255, 0.13);
+  --tab-on-text: #fff;
+  --tab-off-text: #adb5bd;
+  align-items: flex-end;
   display: flex;
-  gap: 6px;
-  margin-bottom: 8px;
-  overflow: hidden;
+  gap: 8px;
+  min-height: 34px;
 }
 
 .cp-obs-tabs[hidden] {
   display: none;
 }
 
-.cp-obs-tab {
-  align-items: center;
-  background: rgba(20, 21, 23, 0.85);
-  border: 0;
-  border-radius: 999px;
-  color: #ced4da;
-  cursor: pointer;
+body[data-obs-bg="light"] .cp-obs-tabs {
+  --tab-on: #fff;
+  --tab-off: #d9dde2;
+  --tab-off-hover: #e9ecef;
+  --tab-on-text: #141517;
+  --tab-off-text: #495057;
+}
+
+/* 크로마키: 카드는 투명이라 이어 보이지 않는다 → 어두운 탭(고른 탭은 진하게) */
+body[data-obs-bg="chroma"] .cp-obs-tabs {
+  --tab-on: #16171a;
+  --tab-off: rgba(22, 23, 26, 0.6);
+  --tab-off-hover: rgba(22, 23, 26, 0.8);
+}
+
+/* 탭은 카드 모서리(18px) 안쪽에서 시작한다(고른 첫 탭 왼쪽 아래 곡선이 카드 모서리에 걸리지 않게). */
+.cp-obs-tab-list {
+  align-items: flex-end;
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0 10px 0 16px;
+}
+
+.cp-obs-tab-wrap {
   display: inline-flex;
   flex: 0 1 auto;
+  min-width: 0;
+  position: relative;
+}
+
+.cp-obs-tab {
+  align-items: center;
+  background: var(--tab-off);
+  border: 0;
+  border-radius: 10px 10px 0 0;
+  color: var(--tab-off-text);
+  cursor: pointer;
+  display: inline-flex;
+  flex: 1 1 auto;
   font: inherit;
   font-size: clamp(11px, 2.8vw, 14px);
   font-weight: 800;
   gap: 6px;
   min-width: 0;
-  padding: 5px 12px;
+  padding: 7px 14px 6px;
+}
+
+.cp-obs-tab:hover {
+  background: var(--tab-off-hover);
 }
 
 .cp-obs-tab span {
@@ -3889,104 +3935,125 @@ body[data-obs-bg="chroma"] .cp-obs-top .cp-obs-count .cp-roll {
 
 .cp-obs-tab em {
   color: #69db7c;
-  font-style: normal;
   font-size: 0.85em;
+  font-style: normal;
 }
 
-.cp-obs-tab[aria-selected="true"] {
-  background: #fff;
-  color: #141517;
-}
-
-.cp-obs-tab[aria-selected="true"] em {
+body[data-obs-bg="light"] .cp-obs-tab em {
   color: #2b8a3e;
 }
 
-body[data-obs-bg="light"] .cp-obs-tab {
-  background: #fff;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
-  color: #495057;
+.cp-obs-tab[aria-selected="true"] {
+  background: var(--tab-on);
+  color: var(--tab-on-text);
+  padding-bottom: 8px;
 }
 
-body[data-obs-bg="light"] .cp-obs-tab[aria-selected="true"] {
-  background: #141517;
-  color: #fff;
+/* 지금 것이 없을 때의 '대기 중' 탭은 옅은 글자 */
+.cp-obs-tab-wrap.is-idle .cp-obs-tab span {
+  font-weight: 700;
+  opacity: 0.7;
 }
 
-body[data-obs-bg="light"] .cp-obs-tab[aria-selected="true"] em {
-  color: #69db7c;
+/* 고른 탭 아래 양쪽: 카드로 이어지는 안쪽 곡선(브라우저 탭) */
+.cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"])::before,
+.cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"])::after {
+  bottom: 0;
+  content: "";
+  height: 10px;
+  pointer-events: none;
+  position: absolute;
+  width: 10px;
 }
 
-/* 지난 탭 닫기(X): 알약 안 오른쪽 끝. 누르면 그 기록도 지운다. 고르지 않은 탭에서도 늘 또렷하게 보인다. */
-.cp-obs-tab-wrap {
-  display: inline-flex;
-  flex: 0 1 auto;
-  min-width: 0;
-  position: relative;
+.cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"])::before {
+  background: radial-gradient(circle at 0 0, transparent 9.5px, var(--tab-on) 10px);
+  left: -10px;
 }
 
-.cp-obs-tab-wrap .cp-obs-tab {
-  flex: 1 1 auto;
+.cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"])::after {
+  background: radial-gradient(circle at 100% 0, transparent 9.5px, var(--tab-on) 10px);
+  right: -10px;
 }
 
+/* 크로마키는 카드가 투명이라 곡선이 초록 위에 떠 보인다 → 곡선 없이 */
+body[data-obs-bg="chroma"] .cp-obs-tab-wrap::before,
+body[data-obs-bg="chroma"] .cp-obs-tab-wrap::after {
+  display: none;
+}
+
+/* 고른 탭 바로 앞뒤 탭과 곡선이 겹치지 않게 조금 띄운다 */
+.cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"]) {
+  margin: 0 6px;
+  z-index: 1;
+}
+
+.cp-obs-tab-wrap:first-child:has(> .cp-obs-tab[aria-selected="true"]) {
+  margin-left: 0;
+}
+
+/* 탭 줄 바로 아래 카드는 붙인다(사이 틈 없이) */
+.cp-obs-tabs:not([hidden]) + .cp-obs-card {
+  margin-top: 0;
+}
+
+/* 지난 탭 닫기(X): 탭 안 오른쪽 끝. 누르면 그 기록도 지운다. 고르지 않은 탭에서도 늘 또렷하게 보인다.
+   색은 탭 글자색을 따른다(옅은 원 바탕). ⚠ 예전에는 감싼 칸의 is-active 로 정해, 밝은 배경에서 흰 탭 위 X 가 흰색이라 안 보였다. */
 .cp-obs-tab-wrap.has-close .cp-obs-tab {
-  padding-right: 30px;
+  padding-right: 32px;
 }
 
 .cp-obs-tab-close {
-  background: rgba(255, 255, 255, 0.16);
+  background: color-mix(in srgb, currentColor 16%, transparent);
   border: 0;
   border-radius: 999px;
-  color: #f1f3f5;
+  color: var(--tab-off-text);
   cursor: pointer;
   display: inline-grid;
   height: 20px;
-  opacity: 1;
   padding: 0;
   place-items: center;
   position: absolute;
-  right: 6px;
-  z-index: 1;
+  right: 7px;
   top: 50%;
   transform: translateY(-50%);
   width: 20px;
+  z-index: 2;
+}
+
+.cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"]) .cp-obs-tab-close {
+  color: var(--tab-on-text);
 }
 
 .cp-obs-tab-close:hover,
 .cp-obs-tab-close:focus-visible {
-  background: rgba(255, 255, 255, 0.3);
+  background: color-mix(in srgb, currentColor 30%, transparent);
 }
 
-/* 색은 그 탭이 실제로 골라졌는지(단추 aria-selected)와 배경 테마로 정한다. 알약 색과 늘 반대(옅은 원 바탕 + 글자색).
-   ⚠ 예전에는 감싼 칸의 is-active 로 정해, 밝은 배경에서 고르지 않은 흰 알약 위 X 가 흰색이라 보이지 않았다(실기기). */
-.cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"]) .cp-obs-tab-close {
-  background: rgba(0, 0, 0, 0.1);
-  color: #141517;
+/* 탭 줄 오른쪽 끝: 배경 · 창 닫기(늘 보임, 내용 크기를 따라 커지고 작아진다) */
+.cp-obs-tab-tools {
+  align-items: center;
+  display: flex;
+  flex: none;
+  gap: 6px;
+  padding: 0 2px 5px;
 }
 
-.cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"]) .cp-obs-tab-close:hover,
-.cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"]) .cp-obs-tab-close:focus-visible {
-  background: rgba(0, 0, 0, 0.2);
+html body .cp-obs-corner.is-in-tabs {
+  opacity: 1;
+  position: static;
 }
 
-body[data-obs-bg="light"] .cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="false"]) .cp-obs-tab-close {
-  background: rgba(0, 0, 0, 0.08);
+body[data-obs-bg="light"] .cp-obs-close-button.is-in-tabs {
+  background: #fff;
+  border-color: #d5dade;
   color: #343a40;
 }
 
-body[data-obs-bg="light"] .cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="false"]) .cp-obs-tab-close:hover,
-body[data-obs-bg="light"] .cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="false"]) .cp-obs-tab-close:focus-visible {
-  background: rgba(0, 0, 0, 0.16);
-}
-
-body[data-obs-bg="light"] .cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"]) .cp-obs-tab-close {
-  background: rgba(255, 255, 255, 0.2);
+body[data-obs-bg="light"] .cp-obs-close-button.is-in-tabs:hover {
+  background: #e03131;
+  border-color: #e03131;
   color: #fff;
-}
-
-body[data-obs-bg="light"] .cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"]) .cp-obs-tab-close:hover,
-body[data-obs-bg="light"] .cp-obs-tab-wrap:has(> .cp-obs-tab[aria-selected="true"]) .cp-obs-tab-close:focus-visible {
-  background: rgba(255, 255, 255, 0.32);
 }
 
 /* 지난 탭에서 돌아와 다시 붙인 당첨자 카드 묶음은 떠오르는 효과 없이 */
@@ -4137,6 +4204,53 @@ body[data-obs-layout="raffle"] .cp-obs-how {
 
 .cr-obs-chips {
   display: contents;
+}
+
+/* 참여 줄 오른쪽 끝 '따로 열기' 아이콘 둘(당첨자 창 · 참여자 창, 누르면 바로 열림). 룰렛·사다리 '따로 띄우기'처럼 옅게, 올리면 또렷하게. */
+body[data-obs-layout="raffle"] .cp-obs-how {
+  flex: 1 1 auto;
+}
+
+.cr-obs-popouts {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.cr-obs-popouts[hidden],
+.cr-obs-popout[hidden] {
+  display: none;
+}
+
+.cr-obs-popout {
+  align-items: center;
+  background: rgb(255 255 255 / 8%);
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  gap: 3px;
+  height: 28px;
+  opacity: 0.6;
+  padding: 0 7px;
+}
+
+.cr-obs-popout:hover,
+.cr-obs-popout:focus-visible {
+  opacity: 1;
+}
+
+body[data-obs-bg="light"] .cr-obs-popout {
+  background: rgb(0 0 0 / 4%);
+  border-color: rgb(0 0 0 / 14%);
+}
+
+body[data-obs-bg="chroma"] .cr-obs-popout {
+  background: #16171a;
+  border-color: rgb(255 255 255 / 40%);
+  opacity: 0.85;
 }
 
 /* 투표 방법 줄 끝의 조건 칩(익명 투표) */
@@ -6624,7 +6738,8 @@ body[data-obs-bg="chroma"] .cp-obs-ctl.is-confirm {
 /* 추첨 OBS 창 목록: 당첨자만이면 참여자 명단을, 참여자만이면 창 안 당첨자 카드를 숨긴다
    (참여자만이어도 당첨 순간 화면 앞 카드는 뜬다 — 따로 띄운 참여자 창(&list=entrants)은 그것도 없다). */
 body[data-raffle-show="winners"] .cr-obs-entrants,
-body[data-raffle-show="entrants"] .cr-obs-stage {
+body[data-raffle-show="entrants"] .cr-obs-stage,
+body[data-raffle-show="none"] :is(.cr-obs-entrants, .cr-obs-stage) {
   display: none;
 }
 
@@ -9108,58 +9223,6 @@ body:hover :is(.cp-obs-bg-button, .cp-obs-close-button) {
 /* ⚠ 위 'body:hover …'(특이도 0,2,1)보다 세게 — 예전에는 단추에 올려도 0.55 그대로였다. */
 body :is(.cp-obs-bg-button, .cp-obs-close-button):is(:hover, :focus-visible) {
   opacity: 1;
-}
-
-/* 추첨 OBS 창 '따로 열기'(배경 단추 왼쪽): 배경·닫기처럼 마우스를 올린 동안만 보인다. 펼친 동안은 또렷하게. */
-.cp-obs-popout-button {
-  opacity: 0;
-  right: 76px;
-  top: 8px;
-}
-
-body:hover .cp-obs-popout-button {
-  opacity: 0.55;
-}
-
-body .cp-obs-popout-button:is(:hover, :focus-visible),
-body.is-popout-open .cp-obs-popout-button {
-  opacity: 1;
-}
-
-.cp-obs-popout-menu {
-  background: rgb(22 23 26 / 96%);
-  border: 1px solid rgb(255 255 255 / 18%);
-  border-radius: 10px;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 35%);
-  display: grid;
-  gap: 2px;
-  padding: 4px;
-  position: fixed;
-  right: 76px;
-  top: 42px;
-  z-index: 2147482501;
-}
-
-.cp-obs-popout-menu[hidden] {
-  display: none;
-}
-
-.cp-obs-popout-menu button {
-  background: transparent;
-  border: 0;
-  border-radius: 7px;
-  color: #f1f3f5;
-  cursor: pointer;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  padding: 7px 12px;
-  text-align: left;
-  white-space: nowrap;
-}
-
-.cp-obs-popout-menu button:is(:hover, :focus-visible) {
-  background: rgb(255 255 255 / 12%);
 }
 
 .cp-obs-close-button:hover {
