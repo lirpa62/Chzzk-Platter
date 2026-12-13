@@ -802,7 +802,12 @@
             <div class="cl-play-area">
               <div class="cl-stage" id="clStage"></div>
               <section class="cl-result-side" id="clResultsSection">
-                <h3>공개된 결과</h3>
+                <!-- 프리셋(순서·편·당첨자·벌칙자)으로 정한 결과는 글자로 복사한다(공개된 사람만) -->
+                <div class="cl-result-side-head">
+                  <h3>공개된 결과</h3>
+                  <span class="cr-copy-done" id="clCopyDone" role="status" hidden>복사했습니다</span>
+                  <button type="button" class="cp-button cl-copy-results" id="clCopyResults" data-help="프리셋으로 정한 결과를 글자로 복사합니다(공개된 사람만).&#10;- 순서 정하기: 한 줄에 한 명&#10;- 편 나누기: 팀마다 한 줄&#10;- 당첨자·벌칙자 뽑기: 뽑힌 사람" hidden><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg><span>결과 복사</span></button>
+                </div>
                 <p class="cl-results-empty" id="clResultsEmpty">결과를 공개하면 여기에 쌓입니다.</p>
                 <ol class="cl-results" id="clResults" aria-label="공개된 사다리 결과" aria-live="polite"></ol>
               </section>

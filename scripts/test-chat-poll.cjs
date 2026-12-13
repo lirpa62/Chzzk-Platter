@@ -918,11 +918,19 @@ const cleanup = () => {
         await ext.until(`window.__cheeseChatPollPage.state.ladder?.board?.id>${previousPresetId}`);
         const presetBoardId=(await ladderState()).board.id;
         ok(await ext.until(`window.__cheeseChatPollPage.state.ladder?.board?.id===${presetBoardId} && !document.querySelector('#clStage .cl-result[data-ladder-tone]')`) && await lobs.until(`window.__cheeseChatPollPage.state.ladder?.board?.id===${presetBoardId} && !document.querySelector('.cl-obs-stage .cl-result[data-ladder-tone]')`), `사다리 프리셋 ${preset}: 도착 전 결과 칸에는 강조 배경 없음`);
+        ok(await ext.ev(`document.getElementById('clCopyResults').hidden`), `사다리 프리셋 ${preset}: 공개 전에는 '결과 복사'가 없다`);
         await clickLadder('#clAll');
         ok(await ext.until(`document.querySelectorAll('#clResults .cl-pair').length===12 && document.querySelectorAll('.cl-celebration-pair').length===12`,7000) && await lobs.until(`document.querySelectorAll('.cl-obs-results .cl-pair').length===12 && document.querySelectorAll('.cl-celebration-pair').length===12`), `사다리 프리셋 ${preset}: 모두 내려가기 뒤 두 창에 12명 공개`);
         const expected=preset==='order'?Array.from({length:12},(_,i)=>(i+1)+'번'):preset==='teams'?[...Array(6).fill('1팀'),...Array(6).fill('2팀')]:[preset==='winner'?'당첨':'벌칙',...Array(11).fill(preset==='winner'?'미당첨':'통과')];
         const sortedCheck=`(()=>{const a=[...document.querySelectorAll('.cl-results .cl-pair strong')].map(n=>n.textContent),b=[...document.querySelectorAll('.cl-celebration-pair strong')].map(n=>n.textContent);return JSON.stringify(a)===${JSON.stringify(JSON.stringify(expected))} && JSON.stringify(b)===${JSON.stringify(JSON.stringify(expected))};})()`;
         ok(await ext.ev(sortedCheck) && await lobs.ev(sortedCheck), `사다리 프리셋 ${preset}: 공개 결과·축하 카드의 순번/팀/당첨/벌칙 우선 정렬`);
+        // 프리셋 결과 복사(공개된 사람만): 순서 = 한 줄에 한 명, 편 = 팀마다 한 줄, 당첨자·벌칙자 = 뽑힌 사람 한 줄.
+        await ext.ev(`document.getElementById('clCopyResults').click(); 1`);
+        const copied = await ext.until(`(window.__cheeseChatPollPage.lastCopy || '').includes(${JSON.stringify({ order: "순서 정하기", teams: "편 나누기", winner: "당첨자 뽑기", penalty: "벌칙자 뽑기" }[preset])}) && !document.getElementById('clCopyDone').hidden`) ? (await ext.ev(`window.__cheeseChatPollPage.lastCopy`)).split("\n") : [];
+        const copyOk = preset === "order" ? copied.length === 13 && /^1번 가짜참가\d+$/.test(copied[1]) && /^12번 가짜참가\d+$/.test(copied[12])
+          : preset === "teams" ? copied.length === 3 && /^1팀: (가짜참가\d+, ){5}가짜참가\d+$/.test(copied[1]) && /^2팀: /.test(copied[2])
+            : copied.length === 2 && new RegExp(`^${preset === "winner" ? "당첨" : "벌칙"}: 가짜참가\\d+$`).test(copied[1]);
+        ok(copyOk && (await ext.ev(`!document.getElementById('clCopyResults').hidden`)), `사다리 프리셋 ${preset}: '결과 복사'가 정한 결과를 글자로 복사한다(${JSON.stringify(copied)})`);
         const backgroundCheck=`(()=>{
           const mode=${JSON.stringify(preset)};
           const pairs=[...document.querySelectorAll('.cl-results .cl-pair')], cards=[...document.querySelectorAll('.cl-celebration-pair')], cells=[...document.querySelectorAll('.cl-result-group .cl-result')];

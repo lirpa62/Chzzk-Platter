@@ -3011,11 +3011,9 @@
     return [snap.title, ...lines].join("\n");
   }
 
-  let copyDoneTimer = 0;
-  async function copyWinners() {
-    const snap = state.raffle;
-    if (!snap?.winners.length) return;
-    const text = copyText(snap);
+  // 글자를 클립보드에 넣고 옆 알림 칸(doneId)에 결과를 2초 보인다.
+  const copyDoneTimers = new Map();
+  async function copyToClipboard(text, doneId) {
     let ok = false;
     try {
       await navigator.clipboard.writeText(text);
@@ -3032,13 +3030,43 @@
       } catch {}
       area.remove();
     }
-    setText($("crCopyDone"), ok ? "복사했습니다" : "복사하지 못했습니다");
-    $("crCopyDone").hidden = false;
-    clearTimeout(copyDoneTimer);
-    copyDoneTimer = setTimeout(() => {
-      $("crCopyDone").hidden = true;
-    }, 2000);
+    const done = $(doneId);
+    if (done) {
+      setText(done, ok ? "복사했습니다" : "복사하지 못했습니다");
+      done.hidden = false;
+      clearTimeout(copyDoneTimers.get(doneId));
+      copyDoneTimers.set(doneId, setTimeout(() => {
+        done.hidden = true;
+      }, 2000));
+    }
     window.__cheeseChatPollPage.lastCopy = text;
+    return ok;
+  }
+
+  async function copyWinners() {
+    const snap = state.raffle;
+    if (!snap?.winners.length) return;
+    await copyToClipboard(copyText(snap), "crCopyDone");
+  }
+
+  // 사다리 프리셋 결과 복사(공개된 사람만): 순서 = 한 줄에 한 명, 편 나누기 = 팀마다 한 줄, 당첨자·벌칙자 뽑기 = 뽑힌 사람 한 줄.
+  const LADDER_PRESET_NAMES = { order: "순서 정하기", teams: "편 나누기", winner: "당첨자 뽑기", penalty: "벌칙자 뽑기" };
+  function ladderCopyText(board, revealed) {
+    const preset = board?.preset;
+    if (!preset || !revealed.length) return "";
+    const lines = [`${board.title || "사다리 타기"} · ${LADDER_PRESET_NAMES[preset.type] || ""}`];
+    const groups = LADDER.resultGroups(board, revealed);
+    if (preset.type === "order") {
+      for (const index of groups[0].indices) lines.push(`${LADDER.resultFor(board, index)} ${LADDER.nameAt(board, index)}`);
+    } else if (preset.type === "teams") {
+      for (const group of groups) lines.push(`${group.label}: ${group.indices.map((index) => LADDER.nameAt(board, index)).join(", ")}`);
+    } else {
+      const mark = preset.type === "winner" ? "당첨" : "벌칙";
+      const picked = groups[0].indices.filter((index) => LADDER.resultFor(board, index) === mark);
+      lines.push(`${mark}: ${picked.length ? picked.map((index) => LADDER.nameAt(board, index)).join(", ") : "없음"}`);
+    }
+    if (revealed.length < board.rows.length) lines.push(`(공개 ${revealed.length}/${board.rows.length}명)`);
+    return lines.join("\n");
   }
 
   // 결과 화면 뽑을 인원을 직접 바꿈: 구독자만이면 켠 동안의 값으로(끄면 원래 인원으로 돌아가게).
@@ -10274,6 +10302,8 @@
     renderLadderStage($("clStage"), ladder);
     renderLadderResults($("clResults"), ladder);
     $("clResultsEmpty").hidden = LADDER.revealed(ladder).length > 0;
+    // 프리셋으로 정한 결과는 글자로 복사할 수 있다(공개된 사람이 있을 때).
+    $("clCopyResults").hidden = !board?.preset || !LADDER.revealed(ladder).length;
     renderLadderPresets(locked);
     renderLadderLists(locked);
     showLadderNotice(ladder);
@@ -10536,6 +10566,10 @@
     }
     $("clOpenObs").addEventListener("click", () => void openObs("ladder"));
     $("clReset").addEventListener("click", () => void resetLadder());
+    $("clCopyResults")?.addEventListener("click", () => {
+      const text = ladderCopyText(state.ladder?.board, LADDER.revealed(state.ladder));
+      if (text) void copyToClipboard(text, "clCopyDone");
+    });
     for (const button of document.querySelectorAll("[data-ladder-preset]")) button.addEventListener("click", () => {
       if (ladderBusy || LADDER.isRevealing(state.ladder)) return;
       applyLadderPreset(button.dataset.ladderPreset, button.dataset.ladderPreset === "teams" ? 2 : 1);
