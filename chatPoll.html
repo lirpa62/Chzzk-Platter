@@ -347,7 +347,7 @@
               </div>
               <button type="button" class="cp-button" id="cpSpotRandom">채팅 보기</button>
               <button type="button" class="cp-text-button" id="cpSpotClear" hidden>채팅 보기 모두 닫기</button>
-              <button type="button" class="cp-info" data-help="투표자의 채팅을 리모컨과 OBS 창에 카드로 보입니다(투표한 뒤 보낸 채팅, 사람마다 최근 10개).&#10;&#10;무작위: '모든 항목'이면 항목마다, 항목을 고르면(여러 개 가능) 고른 항목에서만 항목마다 고른 수만큼 무작위로 골라 보입니다. 투표한 사람이 없는 항목은 고를 수 없습니다.&#10;&#10;닉네임 누르기: 아래 투표자 목록이나 OBS 창의 닉네임을 누르면 그 사람 채팅을 보이고, 한 번 더 누르면 닫습니다.&#10;&#10;OBS 창의 카드를 누르면 크게 보고, 한 번 더 누르거나 카드 바깥을 누르면 원래 크기로 돌아갑니다. 카드의 닫기 단추를 누르면 닫습니다." aria-label="투표자 채팅 보기 설명">?</button>
+              <button type="button" class="cp-info" data-help="투표자의 채팅을 리모컨과 OBS 창에 카드로 보입니다(투표한 뒤 보낸 채팅, 사람마다 최근 10개).&#10;&#10;무작위: '모든 항목'이면 항목마다, 항목을 고르면(여러 개 가능) 고른 항목에서만 항목마다 고른 수만큼 무작위로 골라 보입니다. 투표한 사람이 없는 항목은 고를 수 없습니다.&#10;&#10;닉네임 누르기: 아래 투표자 목록이나 OBS 창의 닉네임을 누르면 그 사람 채팅을 보이고, 한 번 더 누르면 닫습니다.&#10;&#10;OBS 창의 카드는 채팅이 많으면 카드 안에서 스크롤됩니다(최근 채팅이 아래). 카드의 닫기 단추를 누르면 닫습니다. 리모컨 카드의 채팅 줄을 누르면 그 채팅을 다시 읽습니다." aria-label="투표자 채팅 보기 설명">?</button>
             </div>
             <div class="cp-spotlight" id="cpSpotlight"></div>
             <div id="cpVoters"></div>
@@ -525,24 +525,9 @@
                 <div class="cp-step-opv" data-step-opv="cardChats" aria-hidden="true"></div>
                 <div class="cp-choices" role="group" aria-label="당첨 시 카드에 채팅" data-auto-next data-opv-choices>
                   <button type="button" data-card-chats="on" aria-pressed="true"><b>채팅도 보이기</b><small>당첨 카드 아래에 당첨자 채팅이 올라와요</small></button>
-                  <button type="button" data-card-chats="off" aria-pressed="false"><b>카드만</b><small>닉네임만 보여요(OBS 창에서 카드를 눌러 크게 보면 채팅이 보여요)</small></button>
+                  <button type="button" data-card-chats="off" aria-pressed="false"><b>카드만</b><small>닉네임만 보여요</small></button>
                 </div>
                 <p class="cp-step-hint">시작한 뒤에도 OBS 창 아래 조작 줄의 '당첨자 카드 채팅'에서 바꿀 수 있어요.</p>
-                <p class="cp-step-error" role="alert" hidden></p>
-                <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
-              </div>
-            </div>
-            <div class="cp-step" data-step="closedCards">
-              <button type="button" class="cp-step-sum" data-step-goto="closedCards"><span class="cp-step-sum-label">닫은 당첨자 카드</span><b class="cp-step-sum-value"></b><span class="cp-step-sum-edit">고치기</span></button>
-              <div class="cp-step-body">
-                <h3 class="cp-step-q">당첨자 카드를 닫으면 OBS 창에 어떻게 남길까요?</h3>
-                <div class="cp-step-opv" data-step-opv="winnerChats" aria-hidden="true"></div>
-                <div class="cp-choices" role="group" aria-label="닫은 당첨자 카드" data-auto-next data-opv-choices>
-                  <button type="button" data-winner-chats="hide" aria-pressed="true"><b>카드 숨김</b><small>창에서 내려가요(참여자 명단의 노란 테두리만 남아요)</small></button>
-                  <button type="button" data-winner-chats="card" aria-pressed="false"><b>카드 보이기</b><small>참여자 명단 위에 닉네임만 남아요</small></button>
-                  <button type="button" data-winner-chats="chats" aria-pressed="false"><b>채팅도 같이 보이기</b><small>참여자 명단 위에 채팅과 함께 남아요</small></button>
-                </div>
-                <p class="cp-step-hint">카드는 리모컨의 'OBS 카드 닫기'나 OBS 창 카드의 닫기 단추로 내려요.</p>
                 <p class="cp-step-error" role="alert" hidden></p>
                 <div class="cp-step-actions"><button type="button" class="cp-button is-primary cp-step-next">다음</button><button type="button" class="cp-text-button cp-step-skip">나머지는 그대로 두기</button></div>
               </div>

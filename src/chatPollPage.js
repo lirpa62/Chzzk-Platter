@@ -72,14 +72,8 @@
   ];
   // OBS 추첨 연출(두 명 이상 뽑을 때): slot(한 명씩 슬롯) | instant(바로 발표).
   const RAFFLE_REVEAL_KEY = "cheeseChatRaffleReveal";
-  const RAFFLE_WINNER_CHATS_KEY = "cheeseChatRaffleObsWinnerChats";
-  // 닫은 당첨자 카드: hide(카드 숨김) | card(카드 보이기, 닉네임만) | chats(채팅도 같이 보이기).
-  //   예전 값 true(카드를 닫아도 보이기 — 채팅까지 보였다)는 chats, false 는 hide 로 읽는다.
-  function readClosedCards(value) {
-    if (value === true) return "chats";
-    return value === "card" || value === "chats" ? value : "hide";
-  }
-  // OBS 당첨자 카드 아래 채팅: true(기본) = 보이기, false = 카드만(크게 보기에서는 보인다).
+  // 닫은 당첨자 카드는 늘 OBS 창 안(참여자 명단 위)에 닉네임만 남긴다(예전 '당첨자 닫은 카드' 숨김·닉네임만·채팅도 설정은 뺐다).
+  // OBS 당첨자 카드 아래 채팅: true(기본) = 보이기, false = 카드만.
   const RAFFLE_CARD_CHATS_KEY = "cheeseChatRaffleObsCardChats";
   // 추첨 OBS 창 목록: all(당첨자 카드 + 참여자 명단) | winners(당첨자만) | entrants(참여자만) | split(두 창으로 따로).
   // 주소에 &list=winners|entrants 를 붙여 연 창은 저장값과 상관없이 그 목록만 보인다(OBS 창 두 개로 따로 띄우기).
@@ -275,7 +269,6 @@
     slotQueue: [], // 연출 중에 들어온 다음 뽑기들
     winnersShownSeq: {}, // 추첨 id → 나타나는 효과를 보인 뽑기 번호(지난 탭을 오가도 다시 돌지 않게)
     closedWinnerChats: new Set(), // 조작 창에서 채팅을 접은 당첨자(이름:뽑힌 시각)
-    obsFocus: -1, // OBS 창에서 크게 보는 당첨자 번호
     obsScale: 100, // OBS 창 크기(%)
     obsSize: "normal", // OBS 창 크기 단계(작게·보통·크게·직접)
     history: { poll: [], raffle: [] }, // 지난 투표·추첨 [{ id, title, at, summary }]
@@ -283,7 +276,6 @@
     obsCustom: { width: 600, height: 400 }, // '직접' 창 크기
     obsOpts: { poll: null, raffle: null }, // 종류별 OBS 설정(아래 obsKindNow 쪽을 state.obsBg 등에 옮겨 쓴다)
     obsFit: 1, // 내용이 창보다 크면 OBS 크기에 곱해 줄이는 비율(≤ 1, 창 크기는 그대로)
-    obsWinnerChats: "hide", // 닫은 당첨자 카드(readClosedCards)
     bots: [], // 봇으로 보는 닉네임(치지직 탭이 보내 줌)
     obsCardChats: true,
     raffleList: "all", // 추첨 OBS 창 목록(readRaffleList)
@@ -295,7 +287,6 @@
         return { marker: "number", custom: "" };
       }
     })(),
-    pollFocus: 0, // OBS 투표 창에서 크게 보는 투표자 번호
   };
 
   // ── 연결 ────────────────────────────────────────────────────────────────
@@ -673,7 +664,7 @@
   const WIZARDS = {
     // load: 지난 설정이 있을 때만 묻는 첫 질문(새로 만들기 | 만들던 것 이어서 | 지난 설정 불러오기). loaded 는 고른 것.
     poll: { base: ["load", "title", "how", "options", "time"], more: ["anon", "match", "hide", "obsLayout", "obsVoters", "obsList", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
-    raffle: { base: ["load", "title", "entry", "count", "time"], more: ["filters", "redraw", "seq", "reveal", "obsShow", "cardChats", "closedCards", "obsList", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
+    raffle: { base: ["load", "title", "entry", "count", "time"], more: ["filters", "redraw", "seq", "reveal", "obsShow", "cardChats", "obsList", "obsBg"], step: "load", reached: "load", moreOn: false, loaded: "" },
   };
 
   function resetWizard(kind) {
@@ -771,7 +762,6 @@
       if (key === "reveal") return state.raffleReveal === "instant" ? "바로 발표" : "한 명씩 슬롯";
       if (key === "obsShow") return RAFFLE_LIST_TEXT[state.raffleList];
       if (key === "cardChats") return state.obsCardChats ? "채팅도 보이기" : "카드만";
-      if (key === "closedCards") return { card: "카드 보이기", chats: "채팅도 같이 보이기" }[state.obsWinnerChats] || "카드 숨김";
       if (key === "obsList") return state.obsListMode === "scroll" ? "스크롤로 보기" : "작게 줄이기";
     }
     return "";
@@ -1009,7 +999,6 @@
     if (field === "raffleSeq") return ["auto", "manual"].includes(state.raffleDraft.sequential) ? state.raffleDraft.sequential : "off";
     if (field === "obsVoters") return readObsVoters(state.obsVoters);
     if (field === "cardChats") return state.obsCardChats ? "on" : "off";
-    if (field === "winnerChats") return readClosedCards(state.obsWinnerChats);
     if (field === "obsList") return state.obsListMode === "scroll" ? "scroll" : "shrink";
     return "";
   }
@@ -2289,7 +2278,7 @@
     const people = snap.spotlight || [];
     $("cpSpotClear").hidden = !people.length;
     const box = $("cpSpotlight");
-    const sig = `${state.showTransparent}#${people.map((p) => `${p.vid}:${p.option}:${p.chats.length}`).join("|")}`;
+    const sig = `${state.showTransparent}#${people.map((p) => `${p.vid}:${p.option}:${chatsSig(p.chats)}`).join("|")}`;
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     box.replaceChildren(
@@ -2310,21 +2299,12 @@
         remove.dataset.spotRemove = String(person.vid);
         remove.setAttribute("aria-label", "채팅 보기 닫기");
         head.append(who, ttsPersonButton("poll", ttsPollPerson(snap, person.vid)), remove);
-        const chats = el("ul", "cr-winner-chats");
-        if (person.chats.length) {
-          for (const chat of person.chats) {
-            const line = el("li");
-            const text = el("span");
-            text.append(...chatNodes(chat.msg, chat.emojis));
-            line.append(el("time", "", clockText(chat.time)), text);
-            chats.append(line);
-          }
-        } else chats.append(el("li", "is-empty", "아직 채팅이 없습니다"));
-        item.append(head, chats);
+        const ttsWho = ttsPollPerson(snap, person.vid);
+        item.append(head, personChatList("ul", "cr-winner-chats", `ctl|${ttsWho}`, person.chats, ttsWho, person.name || ""));
         return item;
       }),
     );
-    for (const list of box.querySelectorAll(".cr-winner-chats")) list.scrollTop = list.scrollHeight;
+    restoreChatLists(box);
   }
 
   // 고른 항목 번호들(여러 개 고르는 메뉴는 "0,2" 꼴, -1 = 모든 항목 → 빈 배열).
@@ -3081,7 +3061,7 @@
     const anyCard = snap.winners.some((winner) => winner.card);
     setText($("crCardsToggle"), anyCard ? "OBS 카드 모두 닫기" : "OBS 카드 모두 띄우기");
     // 기다리는 시간(autoRedrawSec)도 넣는다: 빼면 3분 → 1분처럼 켠 채로 시간만 바꿀 때 남은 시간이 예전 값 그대로였다.
-    const sig = `${state.showTransparent}#${snap.autoRedrawSec}#${[...state.closedWinnerChats].join(",")}#${snap.winners.map((w) => `${w.name}:${w.at}:${w.chats.length}:${w.card}:${redrawLeft(snap, w) >= 0}:${w.waitFrom}:${w.autoStopped}:${w.pausedAt}:${w.waitOff}`).join("|")}`;
+    const sig = `${state.showTransparent}#${snap.autoRedrawSec}#${[...state.closedWinnerChats].join(",")}#${snap.winners.map((w) => `${w.name}:${w.at}:${chatsSig(w.chats)}:${w.card}:${redrawLeft(snap, w) >= 0}:${w.waitFrom}:${w.autoStopped}:${w.pausedAt}:${w.waitOff}`).join("|")}`;
     if (box.dataset.sig === sig) return;
     box.dataset.sig = sig;
     box.replaceChildren(
@@ -3135,25 +3115,14 @@
         }
         item.append(head, meta);
         if (open) {
-          const chats = el("ul", "cr-winner-chats");
-          if (winner.chats.length) {
-            for (const chat of winner.chats) {
-              const line = el("li");
-              const text = el("span");
-              text.append(...chatNodes(chat.msg, chat.emojis));
-              line.append(el("time", "", clockText(chat.time)), text);
-              chats.append(line);
-            }
-          } else {
-            chats.append(el("li", "is-empty", "아직 채팅이 없습니다"));
-          }
-          item.append(chats);
+          const ttsWho = ttsRafflePerson(snap, winner);
+          item.append(personChatList("ul", "cr-winner-chats", `ctl|${ttsWho}`, winner.chats, ttsWho, winner.name || ""));
         }
         return item;
       }),
     );
-    // 새 채팅이 오면 각 목록을 맨 아래(최근)로.
-    for (const list of box.querySelectorAll(".cr-winner-chats")) list.scrollTop = list.scrollHeight;
+    // 새 채팅이 오면 맨 아래(최근)를 보던 목록은 따라가고, 올려 보던 목록은 그 자리 + '최신으로' 단추.
+    restoreChatLists(box);
   }
 
   const ROLE_TAGS = { streamer: "스트리머", manager: "매니저" };
@@ -3476,7 +3445,7 @@
   // ── OBS 카드 묶음(팝오버) 맞추기 ──────────────────────────────────────
   // 카드가 창보다 크면 묶음을 줄여 담는다. 줄인 만큼 한 줄에 카드를 더 놓고(칸 수), 그래도 넘치면 더 줄인다(40%까지).
   // ⚠ 예전에는 칸 수를 창 폭으로만 정해, 좁은 창(보통 600px)에서 여러 명을 뽑으면 카드가 한 줄에 하나씩 쌓여 아래가 잘렸다.
-  // 내용이 바뀌었거나(ver) 창 크기·배율이 바뀌었을 때만 다시 잰다. 크게 보기는 원래대로(창 안 알맞은 크기).
+  // 내용이 바뀌었거나(ver) 창 크기·배율이 바뀌었을 때만 다시 잰다.
   const POP_FIT_FLOOR = 0.4;
   const KEPT_COMPACT_MIN = 30;
   let obsPopVersion = 0;
@@ -3505,12 +3474,12 @@
     const content = pop.firstElementChild;
     if (!content) return;
     const zoom = state.obsScale / 100; // 화면 앞 상자의 실제 배율(본문 자동 축소를 되돌린 값)
-    const key = `${pop.dataset.ver || ""}|${window.innerWidth}x${window.innerHeight}|${zoom}|${state.obsFit}|${pop.classList.contains("is-focus")}|${obsControlsHeight()}`;
+    const key = `${pop.dataset.ver || ""}|${window.innerWidth}x${window.innerHeight}|${zoom}|${state.obsFit}|${obsControlsHeight()}`;
     if (pop.dataset.fitKey === key) return;
     pop.dataset.fitKey = key;
     content.style.zoom = "";
     const list = content.matches(".cr-obs-winners") ? content : content.querySelector(".cr-obs-winners");
-    if (!list || pop.classList.contains("is-focus")) {
+    if (!list) {
       pop.dataset.fit = "";
       return;
     }
@@ -3806,7 +3775,6 @@
         ? { type: "label", text: `이 창: ${RAFFLE_LIST_TEXT[OBS_LIST_FIXED]}` }
         : { type: "seg", action: "raffleShow", value: raffleListNow(), options: [["all", "모두"], ["winners", "당첨자"], ["entrants", "참여자"]] },
       { type: "menu", action: "obsList", label: "참여자 많을 때", value: state.obsListMode, options: [["shrink", "작게 줄이기"], ["scroll", "스크롤"]] },
-      { type: "menu", action: "winnerChats", label: "당첨자 닫은 카드", value: state.obsWinnerChats, options: [["hide", "숨김"], ["card", "닉네임만"], ["chats", "채팅도"]] },
       { type: "menu", action: "cardChats", label: "당첨자 카드 채팅", value: state.obsCardChats ? "on" : "off", options: [["on", "보이기"], ["off", "카드만"]] },
     ]);
     group("is-tts", "", [ttsButton("raffle")]);
@@ -4339,12 +4307,6 @@
       render();
       return;
     }
-    if (action === "winnerChats") {
-      state.obsWinnerChats = readClosedCards(value);
-      void chrome.storage.local.set({ [RAFFLE_WINNER_CHATS_KEY]: state.obsWinnerChats });
-      render();
-      return;
-    }
     if (action === "cardChats") {
       state.obsCardChats = value !== "off";
       void chrome.storage.local.set({ [RAFFLE_CARD_CHATS_KEY]: state.obsCardChats });
@@ -4513,14 +4475,14 @@
 
   // reuse: cardReuseMap 결과. 같은 카드를 다시 만들면 배지·이모티콘 그림을 새로 읽느라 순간 깜빡였다
   // (⚠ 기다리는 중에 카드 하나를 닫으면 남은 카드가 두 번 다시 그려져 OBS 화면이 깜빡였다).
-  function winnerCards(winners, { chats: chatLines, animate, all = false, closable = false, reuse = null }) {
-    const many = winners.length > 2 && !all;
+  function winnerCards(winners, { chats: chatLines, animate, closable = false, reuse = null, snap = null }) {
+    const many = winners.length > 2;
     // 칸 수는 당첨자 수로 정한다. ⚠ 예전에는 창 폭에 맞춰 칸을 채워(auto-fill) 배경(카드 여백)에 따라 카드 폭이
     //   달라지고 닉네임 줄바꿈이 어색해졌다(실기기: 크로마키에서 더 좁음).
     const list = el("div", `cr-obs-winners${winners.length === 1 ? " is-single" : ""}`);
     list.style.setProperty("--cols", String(winnerColumns(winners.length)));
     for (const winner of winners) {
-      const wsig = [winner.index, obsName(winner), winner.chats.length, Boolean(winner.fresh && animate), winner.waitFrom, winner.autoStopped, winner.pausedAt, winner.waitOff, Boolean(chatLines), all, closable, many, state.obsTransparent, state.raffle?.autoRedrawSec || 0].join("|");
+      const wsig = [winner.index, obsName(winner), chatsSig(winner.chats), Boolean(winner.fresh && animate), winner.waitFrom, winner.autoStopped, winner.pausedAt, winner.waitOff, Boolean(chatLines), closable, many, state.obsTransparent, state.raffle?.autoRedrawSec || 0].join("|");
       const reused = reuse?.get(wsig);
       if (reused) {
         reuse.delete(wsig);
@@ -4548,17 +4510,10 @@
       const wait = state.raffle ? waitNode(state.raffle, winner, "cr-obs-wait") : null;
       if (wait) item.append(wait);
       if (chatLines) {
-        // 당첨자 채팅: 둘까지는 최근 3줄, 더 많으면 최근 1줄. 크게 보기면 모두(창 높이만큼, 넘치면 스크롤).
-        const chats = all ? winner.chats : winner.chats.slice(many ? -1 : -3);
-        if (chats.length) {
-          const lines = el("div", "cr-obs-chats");
-          for (const chat of chats) {
-            const line = el("p");
-            line.append(...chatNodes(chat.msg, chat.emojis));
-            lines.append(line);
-          }
-          item.append(lines);
-        }
+        // 당첨자 채팅: 대화 OBS 카드와 같은 말풍선. 모두 넣고 카드 안에서 일정 높이(둘까지는 약 4개, 더 많으면 약 2개)까지만
+        // 보이고 넘치면 스크롤(맨 아래 = 최근, 위로 올려 보는 동안은 그 자리 + '최신으로' 단추). 채팅이 없으면 점 세 개.
+        const who = snap ? ttsRafflePerson(snap, winner) : `w:${winnerKey(winner)}`;
+        item.append(personChatList("div", `cr-obs-chats${many ? " is-short" : ""}`, `obs|${who}`, winner.chats, who, obsName(winner)));
       }
       list.append(item);
     }
@@ -4566,10 +4521,10 @@
   }
 
   // 당첨자: 당첨 순간 카드(팝오버)를 창 위에 띄우고 그 사람 채팅을 보인다. 조작 창에서 카드를 닫으면 내려가고,
-  // '닫은 당첨자 카드'가 '카드 보이기'·'채팅도 같이 보이기'면 닫은 당첨자도 창 안(참여자 목록 위)에 남는다.
+  // 닫은 당첨자는 창 안(참여자 목록 위)에 닉네임만 남는다(누르면 카드를 다시 띄운다).
   function renderObsWinners(stage, snap) {
     const show = raffleListNow();
-    const sig = `${show}#${state.obsTransparent}#${winnerColumns(snap.winners.length)}#${state.obsWinnerChats}#${state.obsCardChats}#${state.obsFocus}#${snap.autoRedrawSec}#${snap.winners.map((w) => `${obsName(w)}:${w.chats.length}:${w.fresh}:${w.card}:${w.waitFrom}:${w.autoStopped}:${w.pausedAt}:${w.waitOff}`).join("|")}`;
+    const sig = `${show}#${state.obsTransparent}#${winnerColumns(snap.winners.length)}#${state.obsCardChats}#${snap.autoRedrawSec}#${snap.winners.map((w) => `${obsName(w)}:${chatsSig(w.chats)}:${w.fresh}:${w.card}:${w.waitFrom}:${w.autoStopped}:${w.pausedAt}:${w.waitOff}`).join("|")}`;
     if (stage.dataset.sig === sig) return;
     stage.dataset.sig = sig;
     // 나타나는 효과는 뽑기마다 한 번만(당첨자 채팅이 올 때마다 다시 그려도 반복하지 않게).
@@ -4578,25 +4533,19 @@
     // 카드를 누르면 닫을 수 있게 당첨자 번호를 붙인다.
     const indexed = snap.winners.map((winner, index) => ({ ...winner, index }));
     const open = indexed.filter((winner) => winner.card);
-    // 닫은 당첨자 카드(창 안에 남긴 것)도 누르면 크게 볼 수 있게 번호를 붙인다.
-    // 닫은 당첨자 카드: 카드 숨김 | 카드 보이기(닉네임만) | 채팅도 같이 보이기.
-    // 지난 추첨을 다시 띄우면 당첨자를 늘 창 안 카드로 보인다(그 추첨의 팝오버는 띄우지 않는다).
-    // 목록 '당첨자만'이면 닫은 카드를 '카드 숨김'으로 두었어도 창 안에 남기고(당첨자 목록이 되게), '참여자만'이면 남기지 않는다.
-    const keepClosed = show === "winners" || (show === "all" && (state.obsWinnerChats !== "hide" || snap.isHistory));
+    // 닫은 당첨자 카드는 창 안에 닉네임만 남긴다(목록 '모두'·'당첨자만'). '참여자만'이면 남기지 않는다.
+    const keepClosed = show === "winners" || show === "all";
     const kept = keepClosed ? indexed.filter((winner) => !winner.card) : [];
     if (kept.length) {
       // 창 안에 남긴 당첨자가 많으면(30명 넘게) 카드 대신 이름 칩으로(본문이 너무 길어져 전체가 작게 줄지 않게).
       const many = kept.length > KEPT_COMPACT_MIN;
-      const keptList = winnerCards(kept, { chats: state.obsWinnerChats === "chats" && !many, animate: false, reuse: cardReuseMap(stage) });
+      const keptList = winnerCards(kept, { chats: false, animate: false, reuse: cardReuseMap(stage), snap });
       keptList.classList.toggle("is-compact", many);
       stage.replaceChildren(keptList);
     }
     else if (show === "winners" && !snap.winners.length) stage.replaceChildren(el("p", "cr-obs-empty", "아직 당첨자가 없습니다"));
     else stage.replaceChildren();
-    // 크게 보기는 닫은 당첨자도 된다(창 안 카드·참여자 칩을 눌렀을 때).
-    const focusedAny = indexed.find((winner) => winner.index === state.obsFocus);
-    if (!open.length && !focusedAny) {
-      state.obsFocus = -1;
+    if (!open.length) {
       removeObsPopover();
       return;
     }
@@ -4614,46 +4563,103 @@
       pop.dataset.raffleId = snap.id;
       $("cpObs").append(pop);
     }
-    // 크게 보기: 누른 카드 하나만 크게, 채팅은 모두(창 높이만큼, 넘치면 스크롤). 한 번 더 누르거나 바깥을 누르면 작게, 닫기 단추는 닫기.
-    const focused = focusedAny;
-    if (!focused) state.obsFocus = -1;
-    pop.classList.toggle("is-focus", Boolean(focused));
-    if (focused) {
-      const list = winnerCards([focused], { chats: true, animate: false, all: true });
-      const card = list.firstElementChild;
-      card.classList.add("is-focus");
-      const close = el("button", "cr-obs-close");
-      close.innerHTML = X_ICON;
-      close.type = "button";
-      close.dataset.closeCard = String(focused.index);
-      close.setAttribute("aria-label", "당첨자 카드 닫기");
-      card.append(close);
-      pop.replaceChildren(list);
-      const chats = card.querySelector(".cr-obs-chats");
-      if (chats) chats.scrollTop = chats.scrollHeight;
+    const cards = winnerCards(open, { chats: state.obsCardChats && open.length <= RAFFLE.SLOT_MAX, animate, closable: true, reuse: cardReuseMap(pop), snap });
+    // 한 번에 아주 많이 뽑으면(50명 넘게) 카드 대신 촘촘한 이름 칩으로 보인다.
+    cards.classList.toggle("is-compact", open.length > RAFFLE.SLOT_MAX);
+    // 두 장 이상이면 한꺼번에 내리는 '모두 닫기'.
+    if (open.length >= 2) {
+      const all = el("button", "cr-obs-close-all");
+      all.type = "button";
+      all.dataset.closeAllCards = "1";
+      all.innerHTML = `${X_ICON}<span>모두 닫기</span>`;
+      // 카드 묶음 바로 위 오른쪽에 둔다(창 구석에 두면 OBS 제목 줄과 겹친다).
+      const group = el("div", "cr-obs-pop-group");
+      group.append(all, cards);
+      pop.replaceChildren(group);
     } else {
-      const cards = winnerCards(open, { chats: state.obsCardChats && open.length <= RAFFLE.SLOT_MAX, animate, closable: true, reuse: cardReuseMap(pop) });
-      // 한 번에 아주 많이 뽑으면(50명 넘게) 카드 대신 촘촘한 이름 칩으로 보인다.
-      cards.classList.toggle("is-compact", open.length > RAFFLE.SLOT_MAX);
-      // 두 장 이상이면 한꺼번에 내리는 '모두 닫기'.
-      if (open.length >= 2) {
-        const all = el("button", "cr-obs-close-all");
-        all.type = "button";
-        all.dataset.closeAllCards = "1";
-        all.innerHTML = `${X_ICON}<span>모두 닫기</span>`;
-        // 카드 묶음 바로 위 오른쪽에 둔다(창 구석에 두면 OBS 제목 줄과 겹친다).
-        const group = el("div", "cr-obs-pop-group");
-        group.append(all, cards);
-        pop.replaceChildren(group);
-      } else {
-        pop.replaceChildren(cards);
-      }
+      pop.replaceChildren(cards);
     }
+    restoreChatLists(pop);
     markObsPopChanged(pop);
   }
 
-  // OBS 창에서 당첨자 카드를 누르면 그 카드만 크게(채팅 모두) 보인다. 크게 본 카드는 한 번 더 누르거나 바깥을 누르면
-  // 작게 돌아가고, 닫기 단추를 누르면 닫는다.
+  // ── 투표자·당첨자 채팅 목록(리모컨 카드·OBS 카드) ─────────────────────────────
+  // 대화 OBS 카드와 같은 말풍선·점 세 개·'최신으로' 단추. 카드는 채팅이 올 때마다 새로 그려지므로, 스크롤 상태는 사람마다
+  // (data-chats-key) 따로 기억한다: 맨 아래를 보던 중이면 새 채팅을 따라가고, 위로 올려 보는 동안은 그 자리 + 단추가 새 채팅을 미리 보인다.
+  // ⚠ 카드를 다시 그릴지 '채팅 수'로만 보면, 사람마다 최근 10개(추첨 당첨자는 WINNER_CHAT_MAX)까지만 남기는 탓에 꽉 찬 뒤
+  //   새 채팅이 와도 다시 그리지 않았다(읽어 주기는 읽는데 카드에는 안 보임) → 마지막 채팅 시각도 함께 본다(chatsSig).
+  function chatsSig(chats) {
+    const last = chats?.at?.(-1);
+    return `${chats?.length || 0}.${last ? last.time : 0}`;
+  }
+  // tag: "ul"(리모컨, 줄 = li > time + span) | "div"(OBS, 줄 = .ct-msg > .ct-bubble). person: 읽는 줄 표시 키(ttsPersonChatKey).
+  function personChatList(tag, cls, key, chats, person, name) {
+    const list = el(tag, cls);
+    list.dataset.chatsKey = key;
+    const rows = chats.map((chat) => {
+      if (tag === "ul") {
+        const line = el("li");
+        ttsLineKey(line, person, chat);
+        const text = el("span");
+        text.append(...chatNodes(chat.msg, chat.emojis));
+        line.append(el("time", "", clockText(chat.time)), text);
+        return line;
+      }
+      const row = el("div", "ct-msg");
+      const bubble = talkBubble(chat, ttsPersonChatKey(person, chat));
+      if (tts.current === bubble.dataset.ttsKey) bubble.classList.add("is-speaking");
+      row.append(bubble);
+      return row;
+    });
+    if (!rows.length) rows.push(tag === "ul" ? el("li", "is-empty", "아직 채팅이 없습니다") : talkTyping());
+    const last = chats.at(-1);
+    list.dataset.latestKey = last ? String(last.time) : "";
+    list._latest = last
+      ? { key: String(last.time), name, text: String(last.msg || "").replace(/\{:[^:{}\s]{1,40}:\}/g, " (이모티콘) ").replace(/\s+/g, " ").trim(), partner: null, chat: last }
+      : null;
+    list.append(...rows);
+    if (chats.length) list.append(talkJump(list));
+    return list;
+  }
+  const chatListState = new Map(); // data-chats-key → { stick, top, latestKey, jumpNew }
+  function restoreChatLists(root) {
+    const lists = [...root.querySelectorAll("[data-chats-key]")];
+    for (const list of lists) {
+      let saved = chatListState.get(list.dataset.chatsKey);
+      if (!saved) {
+        saved = { stick: true, top: 0, latestKey: "", jumpNew: null };
+        chatListState.set(list.dataset.chatsKey, saved);
+      }
+      const latestKey = list.dataset.latestKey || "";
+      if (saved.stick) {
+        saved.jumpNew = null;
+        list.dataset.stick = "1";
+        list.scrollTop = list.scrollHeight;
+      } else {
+        if (saved.latestKey && latestKey && latestKey !== saved.latestKey) saved.jumpNew = list._latest;
+        list.dataset.stick = "0";
+        list.scrollTop = saved.top;
+      }
+      list._jumpNew = saved.jumpNew;
+      saved.latestKey = latestKey;
+      syncTalkJump(list);
+    }
+    while (chatListState.size > 300) chatListState.delete(chatListState.keys().next().value);
+    // 배율 맞추기·그림(이모티콘·배지)이 늦게 그려져 높이가 바뀐 뒤에도 맨 아래를 지킨다(⚠ 처음에 어중간한 자리에서 시작했다).
+    const stickAgain = () => {
+      for (const list of lists) if (list.isConnected && list.dataset.stick !== "0") list.scrollTop = list.scrollHeight;
+    };
+    requestAnimationFrame(stickAgain);
+    setTimeout(stickAgain, 300);
+  }
+  document.addEventListener("load", (event) => {
+    if (event.target?.tagName !== "IMG") return;
+    const list = event.target.closest?.("[data-chats-key]");
+    if (list && list.dataset.stick !== "0") list.scrollTop = list.scrollHeight;
+  }, true);
+
+  // OBS 창 누르기: 조작 줄 · 대화 말풍선 다시 읽기 · 지난 탭 · 카드 닫기(닫기 단추·한 장일 때 바깥) · 닫은 당첨자 다시 띄우기.
+  // (예전 카드를 누르면 '크게 보기'로 키우던 것은 뺐다 — 채팅은 카드 안에서 스크롤한다.)
   if (VIEW === "obs") {
     document.addEventListener("click", async (event) => {
       // 조작 줄: 고르는 칸 열고 닫기, 바깥을 누르면 닫기
@@ -4700,11 +4706,10 @@
         render();
         return;
       }
-      // 지난 것을 보이는 중에는 크게 보기(이 창 안)만 하고, 지금 투표·추첨을 바꾸는 명령은 보내지 않는다.
-      if (obsViewingHistory() && event.target.closest?.(".cp-obs-voters > span[data-vid], [data-close-all-cards], [data-close-all-spots], [data-close-spot]")) return;
+      // 지난 것을 보이는 중에는 지금 투표·추첨을 바꾸는 명령은 보내지 않는다.
+      if (obsViewingHistory() && event.target.closest?.(".cp-obs-voters > span[data-vid], [data-close-all-cards], [data-close-all-spots], [data-close-spot], [data-close-card], .cr-obs-winner[data-index], .cr-obs-entrant-list > span[data-won]")) return;
       // 당첨자 카드 모두 닫기
       if (event.target.closest?.("[data-close-all-cards]")) {
-        state.obsFocus = -1;
         $("cpObs").querySelector(".cr-obs-pop:not(.is-poll)")?.remove();
         $("cpObs").querySelector(".cr-obs-stage")?.removeAttribute("data-sig");
         accept(await send({ type: "chatPoll:cmd", cmd: "raffleCard", index: -1, open: false }));
@@ -4713,42 +4718,33 @@
       }
       // 투표자 채팅 카드 모두 닫기
       if (event.target.closest?.("[data-close-all-spots]")) {
-        state.pollFocus = 0;
         $("cpObs").querySelector(".cr-obs-pop.is-poll")?.remove();
         accept(await send({ type: "chatPoll:cmd", cmd: "pollSpotlightClear" }));
         render();
         return;
       }
-      // 투표 채팅 카드가 한 장뿐이면(크게 보기 전) 카드 바깥을 누르면 닫는다(그 사람만 채팅 보기에서 뺀다).
-      const pollPop = event.target.closest?.(".cr-obs-pop.is-poll:not(.is-focus)");
+      // 투표 채팅 카드가 한 장뿐이면 카드 바깥을 누르면 닫는다(그 사람만 채팅 보기에서 뺀다).
+      const pollPop = event.target.closest?.(".cr-obs-pop.is-poll");
       if (pollPop && !event.target.closest(".cr-obs-winner, .cr-obs-close-all")) {
         const cards = pollPop.querySelectorAll(".cp-obs-spot[data-vid]");
         if (cards.length === 1) {
-          state.pollFocus = 0;
           accept(await send({ type: "chatPoll:cmd", cmd: "pollSpotlightRemove", vid: Number(cards[0].dataset.vid) }));
           render();
         }
         return;
       }
-      // 당첨자 카드가 한 장뿐이면(크게 보기 전) 카드 바깥을 누르면 그 카드를 내린다(투표 채팅 카드와 같이).
-      const rafflePop = event.target.closest?.(".cr-obs-pop:not(.is-poll):not(.is-focus)");
+      // 당첨자 카드가 한 장뿐이면 카드 바깥을 누르면 그 카드를 내린다(투표 채팅 카드와 같이).
+      const rafflePop = event.target.closest?.(".cr-obs-pop:not(.is-poll)");
       if (rafflePop && !event.target.closest(".cr-obs-winner, .cr-obs-close-all")) {
         const cards = rafflePop.querySelectorAll(".cr-obs-winner[data-index]");
         if (cards.length === 1) {
-          state.obsFocus = -1;
           $("cpObs").querySelector(".cr-obs-stage")?.removeAttribute("data-sig");
           accept(await send({ type: "chatPoll:cmd", cmd: "raffleCard", index: Number(cards[0].dataset.index), open: false }));
           render();
         }
         return;
       }
-      // 크게 보기에서 카드 바깥(어두운 막)을 누르면 크게 본 카드를 누른 것처럼 작게 돌린다.
-      const pop = event.target.closest?.(".cr-obs-pop.is-focus");
-      if (pop && !event.target.closest(".cr-obs-winner, .cr-obs-close-all")) {
-        pop.querySelector(".cr-obs-winner.is-focus")?.click();
-        return;
-      }
-      // 투표: 닉네임 칩 → 그 사람 채팅 카드 켜고 끄기, 카드 → 크게, 크게 본 카드·닫기 단추 → 닫기.
+      // 투표: 닉네임 칩 → 그 사람 채팅 카드 켜고 끄기, 카드 닫기 단추 → 닫기(카드 자체를 눌러도 아무것도 하지 않는다).
       const voterChip = event.target.closest?.(".cp-obs-voters > span[data-vid]");
       if (voterChip) {
         accept(await send({ type: "chatPoll:cmd", cmd: "pollSpotlight", vid: Number(voterChip.dataset.vid) }));
@@ -4756,77 +4752,54 @@
         return;
       }
       const spotClose = event.target.closest?.("[data-close-spot]");
-      const spotCard = event.target.closest?.(".cr-obs-pop .cp-obs-spot[data-vid]");
-      if (spotClose || spotCard) {
-        const vid = Number(spotClose ? spotClose.dataset.closeSpot : spotCard.dataset.vid);
-        if (!spotClose) {
-          // 카드 누르기: 작은 카드면 크게, 크게 본 카드면 다시 작게(닫지 않는다 — 닫기는 닫기 단추).
-          state.pollFocus = spotCard.classList.contains("is-focus") ? 0 : vid;
-          render();
-          return;
-        }
-        state.pollFocus = 0;
-        accept(await send({ type: "chatPoll:cmd", cmd: "pollSpotlightRemove", vid }));
+      if (spotClose) {
+        accept(await send({ type: "chatPoll:cmd", cmd: "pollSpotlightRemove", vid: Number(spotClose.dataset.closeSpot) }));
         render();
         return;
       }
+      // 당첨자: 닫기 단추 → 그 카드를 내린다. 창 안에 남은 닫은 당첨자(닉네임 카드)·참여자 목록의 당첨자 칩 → 카드를 다시 띄운다.
       const closeButton = event.target.closest?.("[data-close-card]");
-      // 당첨자 카드(팝오버·창 안에 남긴 카드) 또는 참여자 목록의 당첨자 칩
-      const item = event.target.closest?.(".cr-obs-winner[data-index]");
+      if (closeButton) {
+        const index = Number(closeButton.dataset.closeCard);
+        $("cpObs").querySelector(".cr-obs-stage")?.removeAttribute("data-sig");
+        if (state.raffle?.winners?.[index]?.card) accept(await send({ type: "chatPoll:cmd", cmd: "raffleCard", index, open: false }));
+        render();
+        return;
+      }
+      const kept = event.target.closest?.(".cr-obs-stage .cr-obs-winner[data-index]");
       const wonChip = event.target.closest?.(".cr-obs-entrant-list > span[data-won]");
-      if (!closeButton && !item && !wonChip) return;
-      const stage = $("cpObs").querySelector(".cr-obs-stage");
-      const index = closeButton ? Number(closeButton.dataset.closeCard) : item ? Number(item.dataset.index) : Number(wonChip.dataset.won) - 1;
-      const focusedNow = Boolean(item?.classList.contains("is-focus") || (closeButton && closeButton.closest(".is-focus")));
-      if (!closeButton && !focusedNow) {
-        // 크게 보기
-        state.obsFocus = index;
-        stage?.removeAttribute("data-sig");
-        render();
-        return;
+      if (kept || wonChip) {
+        const index = kept ? Number(kept.dataset.index) : Number(wonChip.dataset.won) - 1;
+        if (state.raffle?.winners?.[index] && !state.raffle.winners[index].card) {
+          $("cpObs").querySelector(".cr-obs-stage")?.removeAttribute("data-sig");
+          accept(await send({ type: "chatPoll:cmd", cmd: "raffleCard", index, open: true }));
+          render();
+        }
       }
-      // 크게 보던 카드를 한 번 더 누르면 작게 돌린다(닫지 않는다).
-      state.obsFocus = -1;
-      stage?.removeAttribute("data-sig");
-      if (!closeButton) {
-        render();
-        return;
-      }
-      // 닫기 단추: 띄워 둔 카드면 내리고, 이미 닫은 카드면 크게 보기만 끝낸다.
-      // 지난 추첨을 보이는 중이면 크게 보기만 끝낸다(지금 추첨의 카드를 건드리지 않는다).
-      const open = !obsViewingHistory() && state.raffle?.winners?.[index]?.card;
-      if (open) {
-        accept(await send({ type: "chatPoll:cmd", cmd: "raffleCard", index, open: false }));
-      }
-      render();
     });
   }
 
-  // OBS 투표 창: 고른 투표자 채팅 카드(팝오버). 결과를 가리면 항목은 숨긴다. 카드를 누르면 크게(채팅 모두),
-  // 크게 본 카드를 한 번 더 누르면 작게 돌아가고, 닫기 단추를 누르면 닫는다(그 사람만 채팅 보기에서 뺀다).
+  // OBS 투표 창: 고른 투표자 채팅 카드(팝오버). 결과를 가리면 항목은 숨긴다. 채팅은 카드 안에서 일정 높이까지만 보이고
+  // 넘치면 스크롤한다(최근 채팅이 아래). 닫기 단추를 누르면 닫는다(그 사람만 채팅 보기에서 뺀다).
   function renderPollSpotlight(snap) {
     const people = snap.spotlight || [];
     let pop = $("cpObs").querySelector(".cr-obs-pop.is-poll");
     if (!people.length) {
-      state.pollFocus = 0;
       pop?.remove();
       return;
     }
-    const focused = people.find((person) => person.vid === state.pollFocus);
-    if (!focused) state.pollFocus = 0;
-    const shown = focused ? [focused] : people;
-    const sig = `poll#${state.obsTransparent}#${state.obsHide}#${state.pollFocus}#${winnerColumns(shown.length)}#${shown.map((p) => `${p.vid}:${p.option}:${p.chats.length}`).join("|")}`;
+    const shown = people;
+    const sig = `poll#${state.obsTransparent}#${state.obsHide}#${winnerColumns(shown.length)}#${shown.map((p) => `${p.vid}:${p.option}:${chatsSig(p.chats)}`).join("|")}`;
     if (pop && pop.dataset.sig === sig) return;
     if (!pop) {
       pop = el("div", "cr-obs-pop is-poll");
       $("cpObs").append(pop);
     }
     pop.dataset.sig = sig;
-    pop.classList.toggle("is-focus", Boolean(focused));
     const list = el("div", `cr-obs-winners${shown.length === 1 ? " is-single" : ""}`);
     list.style.setProperty("--cols", String(winnerColumns(shown.length)));
     for (const person of shown) {
-      const item = el("div", `cr-obs-winner cp-obs-spot${focused ? " is-focus" : ""}`);
+      const item = el("div", "cr-obs-winner cp-obs-spot");
       item.dataset.vid = String(person.vid);
       const option = person.option >= 0 ? snap.options[person.option] : null;
       if (option && !state.obsHide) {
@@ -4837,18 +4810,11 @@
       const name = voterNode("div", person, { allowReal: state.obsTransparent });
       name.classList.add("cr-obs-winner-name");
       item.append(name);
-      const chats = focused ? person.chats : person.chats.slice(shown.length > 2 ? -1 : -3);
-      if (chats.length) {
-        const lines = el("div", "cr-obs-chats");
-        for (const chat of chats) {
-          const line = el("p");
-          line.append(...chatNodes(chat.msg, chat.emojis));
-          lines.append(line);
-        }
-        item.append(lines);
-      }
+      // 채팅: 대화 OBS 카드와 같은 말풍선(없으면 점 세 개), 일정 높이까지만 보이고 스크롤(restoreChatLists).
+      const who = ttsPollPerson(snap, person.vid);
+      item.append(personChatList("div", `cr-obs-chats${shown.length > 2 ? " is-short" : ""}`, `obs|${who}`, person.chats, who, obsName(person)));
       // 카드마다 닫기 단추(여러 장일 때도 바로 닫는다).
-      const close = el("button", `cr-obs-close${focused ? "" : " is-small"}`);
+      const close = el("button", "cr-obs-close is-small");
       close.type = "button";
       close.innerHTML = X_ICON;
       close.dataset.closeSpot = String(person.vid);
@@ -4857,7 +4823,7 @@
       list.append(item);
     }
     // 두 장 이상이면 한꺼번에 닫는 '모두 닫기'(추첨 당첨자 카드와 같은 자리: 카드 묶음 위 오른쪽).
-    if (!focused && shown.length >= 2) {
+    if (shown.length >= 2) {
       const all = el("button", "cr-obs-close-all");
       all.type = "button";
       all.dataset.closeAllSpots = "1";
@@ -4868,11 +4834,8 @@
     } else {
       pop.replaceChildren(list);
     }
+    restoreChatLists(pop);
     markObsPopChanged(pop);
-    if (focused) {
-      const chats = pop.querySelector(".cr-obs-chats");
-      if (chats) chats.scrollTop = chats.scrollHeight;
-    }
   }
 
   // 떼어 둔 당첨자 카드 묶음(추첨 id → 요소). 지난 탭과 지금 탭을 오갈 때 다시 만들지 않는다.
@@ -5098,9 +5061,6 @@
     }
     $("crCopyCustom").hidden = state.copy.marker !== "custom";
     if (document.activeElement !== $("crCopyCustom")) $("crCopyCustom").value = state.copy.custom;
-    for (const button of document.querySelectorAll("[data-winner-chats]")) {
-      button.setAttribute("aria-pressed", String(button.dataset.winnerChats === state.obsWinnerChats));
-    }
     for (const button of document.querySelectorAll("[data-talk-layout]")) {
       button.setAttribute("aria-pressed", String(button.dataset.talkLayout === state.talkLayout));
     }
@@ -5358,7 +5318,7 @@
   // 작은 화면(예시 그림, 3초쯤 되풀이하는 움직임)과 한 줄 설명을 단추 곁에 띄운다. 그림은 이름 없는 예시 칩만 쓴다.
   const OPV_SELECTOR = [
     "[data-obs-voters]", "[data-obs-runner]", "[data-obs-list]", "[data-obs-controls]",
-    "[data-raffle-reveal]", "[data-winner-chats]", "[data-card-chats]", "[data-raffle-list]",
+    "[data-raffle-reveal]", "[data-card-chats]", "[data-raffle-list]",
   ].map((sel) => `.cp-obs-settings ${sel}`).join(", ");
 
   const OPV_CAPTIONS = {
@@ -5367,7 +5327,6 @@
     obsList: { shrink: "사람이 늘면 창에 다 들어가게 전체가 작아져요", scroll: "크기는 그대로, 목록 안에서 새 사람 쪽으로 넘어가요" },
     obsControls: { on: "창 맨 아래에 조작 단추 줄이 있어요(방송 프로그램에서 잘라 낼 수 있어요)", off: "조작 단추 줄 없이 결과만 보여요" },
     raffleReveal: { slot: "슬롯이 돌다 한 명씩 멈춰요", instant: "슬롯 없이 당첨자 카드가 한 번에 떠요" },
-    winnerChats: { hide: "카드를 닫으면 창에서 사라져요", card: "닫은 카드는 참여자 명단 위에 닉네임만 남아요", chats: "닫은 카드도 명단 위에 채팅과 함께 남아요" },
     cardChats: { on: "당첨 카드 아래에 당첨자 채팅이 올라와요", off: "당첨 카드에 닉네임만 보여요" },
     // 만들기 '한 명씩' 질문에만 쓴다(리모컨 OBS 설정에는 없다).
     raffleList: {
@@ -5435,11 +5394,6 @@
       } else {
         screen.append(opvCard([opvNode("div", "opv-pops", [opvNode("div", "opv-win", [el("i", "opv-win-name")]), opvNode("div", "opv-win", [el("i", "opv-win-name")])]), opvNode("div", "opv-confetti", opvChips(8, "is-dot"))]));
       }
-    }
-    if (field === "winnerChats") {
-      const stage = opvNode("div", "opv-stage", value === "hide" ? [] : [opvNode("div", "opv-closed", [el("i", "opv-win-name"), ...(value === "chats" ? [el("i", "opv-line"), el("i", "opv-line is-short")] : [])])]);
-      const pop = opvNode("div", "opv-bigwin", [el("i", "opv-win-name"), el("i", "opv-line"), el("i", "opv-line is-short")]);
-      screen.append(opvCard([stage, opvNode("div", "opv-names", opvChips(8))]), pop);
     }
     if (field === "raffleList") {
       // 창 안 당첨자 카드(노란 상자)와 참여자 명단(칩, 당첨자는 노란 테두리). 두 창이면 창 두 개를 나란히.
@@ -6887,7 +6841,7 @@
   );
 
   const RAFFLE_CLICK_SELECTOR =
-    "[data-kind-tab], [data-entry], [data-raffle-duration], [data-count-step], [data-filter], [data-sub-mode], [data-sub-step], [data-sub-tier], [data-raffle-reveal], #crStart, #crClose, [data-raffle-extend], #crDraw, [data-redraw], #crNew, #crClear, #crWinnersToggle, [data-winner-fold], [data-winner-card], #crCardsToggle, [data-winner-chats], [data-auto-redraw], [data-redraw-early-skip], [data-raffle-seq], #crSeqNext, #crSeqCancel, #crDrawClose, #crReopen, [data-prev-clear], [data-raffle-reopen], [data-card-chats], [data-copy-marker], #crCopyWinners, [data-wait-action], [data-remove-winner], [data-raffle-list]";
+    "[data-kind-tab], [data-entry], [data-raffle-duration], [data-count-step], [data-filter], [data-sub-mode], [data-sub-step], [data-sub-tier], [data-raffle-reveal], #crStart, #crClose, [data-raffle-extend], #crDraw, [data-redraw], #crNew, #crClear, #crWinnersToggle, [data-winner-fold], [data-winner-card], #crCardsToggle, [data-auto-redraw], [data-redraw-early-skip], [data-raffle-seq], #crSeqNext, #crSeqCancel, #crDrawClose, #crReopen, [data-prev-clear], [data-raffle-reopen], [data-card-chats], [data-copy-marker], #crCopyWinners, [data-wait-action], [data-remove-winner], [data-raffle-list]";
 
   // 추첨 탭의 단추들. 처리했으면 true.
   async function handleRaffleClick(target) {
@@ -7167,13 +7121,6 @@
       render();
       return true;
     }
-    const winnerChats = target.closest?.("[data-winner-chats]");
-    if (winnerChats) {
-      state.obsWinnerChats = readClosedCards(winnerChats.dataset.winnerChats);
-      void chrome.storage.local.set({ [RAFFLE_WINNER_CHATS_KEY]: state.obsWinnerChats });
-      render();
-      return true;
-    }
     if (target.closest?.("#crNew")) {
       openNewForm("raffle", false);
       return true;
@@ -7211,10 +7158,9 @@
     if (changes[HIDE_CONTROL_KEY]) state.hideControl = changes[HIDE_CONTROL_KEY].newValue === true;
     if (changes[CLOSE_MODE_KEY]) state.closeMode = changes[CLOSE_MODE_KEY].newValue === "close" ? "close" : "ask";
     if (changes[RAFFLE_CARD_CHATS_KEY]) state.obsCardChats = changes[RAFFLE_CARD_CHATS_KEY].newValue !== false;
-    if (changes[RAFFLE_WINNER_CHATS_KEY]) state.obsWinnerChats = readClosedCards(changes[RAFFLE_WINNER_CHATS_KEY].newValue);
     if (changes[RAFFLE_LIST_KEY]) state.raffleList = readRaffleList(changes[RAFFLE_LIST_KEY].newValue);
     if (changes[RAFFLE_REVEAL_KEY]) state.raffleReveal = changes[RAFFLE_REVEAL_KEY].newValue === "instant" ? "instant" : "slot";
-    if (obsOptChanged || [OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY].some((key) => changes[key])) render();
+    if (obsOptChanged || [OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY].some((key) => changes[key])) render();
     // 직접 읽기 설정·저장한 문장(다른 리모컨 창이나 설정 불러오기에서 바뀐 것)
     if (changes[SPEAK_KEY] || changes[SPEAK_PHRASES_KEY]) {
       if (changes[SPEAK_KEY]) Object.assign(state.speak, readSpeak(changes[SPEAK_KEY].newValue));
@@ -7291,7 +7237,7 @@
 
 
   // ── 대화(1:1·1:N): 리모컨 ─────────────────────────────────────────────
-  const TALK_CLICK_SELECTOR = "[data-talk-window], [data-talk-filter], #ctTalkedClear, #ctPickButton, #ctEnd, [data-talk-remove], #ctRecent li[data-vid], [data-talk-layout], [data-talk-view], [data-tts-multi], [data-tts-beep], #cpTtsBeepAddButton, #cpTtsBeepFold, [data-beep-toggle], [data-beep-remove], [data-tts-slot], [data-tts-voice-of], [data-tts-adjust], #cpTtsTest, #cpTtsStop, #cpTtsSkip, #cpTtsBuiltinGet, #cpTtsBuiltinRemove, #ctVoiceShuffle, #ctPeopleFold, #ctPartners li[data-tts-key], #ctRoom [data-tts-key], [data-tts-person]";
+  const TALK_CLICK_SELECTOR = "[data-talk-window], [data-talk-filter], #ctTalkedClear, #ctPickButton, #ctEnd, [data-talk-remove], #ctRecent li[data-vid], [data-talk-layout], [data-talk-view], [data-tts-multi], [data-tts-beep], #cpTtsBeepAddButton, #cpTtsBeepFold, [data-beep-toggle], [data-beep-remove], [data-tts-slot], [data-tts-voice-of], [data-tts-adjust], #cpTtsTest, #cpTtsStop, #cpTtsSkip, #cpTtsBuiltinGet, #cpTtsBuiltinRemove, #ctVoiceShuffle, #ctPeopleFold, #ctPartners li[data-tts-key], #ctRoom [data-tts-key], [data-tts-person], #cpSpotlight .cr-winner-chats li[data-tts-key] > span, #crWinners .cr-winner-chats li[data-tts-key] > span";
   const TALK_REASON = { talked: "이미 대화함", manager: "매니저", bot: "채팅봇", notSub: "구독자 아님", subMonths: "구독 개월" };
   // 대화 상대 이름 색(OBS 대화방에서 누가 말했는지 구분). 상대를 정한 순서대로 비어 있는 가장 앞 색.
   const TALK_COLORS = ["#74c0fc", "#ffa94d", "#b197fc", "#63e6be", "#ff8787", "#ffd43b", "#f783ac", "#a9e34b", "#66d9e8", "#e599f7", "#ffc078", "#91a7ff"];
@@ -7754,8 +7700,16 @@
   // 대화 채팅 목록(리모컨 칸·OBS)이 맨 아래에 있는지 적어 둔다: 맨 아래면 새 채팅을 따라가고, 위로 올려 보는 동안은 그대로.
   document.addEventListener("scroll", (event) => {
     const list = event.target;
-    if (!(list instanceof Element) || !list.matches(".ct-obs-scroll, .ct-room")) return;
+    if (!(list instanceof Element) || !list.matches(".ct-obs-scroll, .ct-room, [data-chats-key]")) return;
+    if (!list.clientHeight) return; // 숨은 목록(접힘·떼어 둔 카드)은 자리를 재지 않는다
     list.dataset.stick = list.scrollHeight - list.scrollTop - list.clientHeight < 24 ? "1" : "0";
+    // 투표자·당첨자 채팅 목록: 다시 그려도 이어지게 사람마다 기억한다(restoreChatLists).
+    const saved = list.dataset.chatsKey ? chatListState.get(list.dataset.chatsKey) : null;
+    if (saved) {
+      saved.stick = list.dataset.stick === "1";
+      saved.top = list.scrollTop;
+      if (saved.stick) saved.jumpNew = null;
+    }
     syncTalkJump(list); // 단톡방 '최신으로' 단추
   }, true);
 
@@ -7865,10 +7819,12 @@
     if (!button) return;
     event.preventDefault();
     event.stopPropagation();
-    const list = button.closest(".ct-room, .ct-obs-room");
+    const list = button.closest(".ct-room, .ct-obs-room, [data-chats-key]");
     if (!list) return;
     list.dataset.stick = "1";
     list._jumpNew = null;
+    const saved = list.dataset.chatsKey ? chatListState.get(list.dataset.chatsKey) : null;
+    if (saved) Object.assign(saved, { stick: true, jumpNew: null });
     list.scrollTop = list.scrollHeight; // ⚠ 부드럽게 내리면 내려가는 동안 '위로 올려 봄'으로 읽혀 단추가 다시 깜빡였다
     syncTalkJump(list);
   }, true);
@@ -8068,8 +8024,8 @@
   const TTS_KEY = "cheeseChatTts";
   const TTS_QUEUE_MAX = 5;
   const TTS_TEXT_MAX = 120;
-  // 투표·추첨 스위치는 'OBS 창에서 크게 본 카드'를 읽는다. 리모컨 카드의 🔊 로 켠 사람은 스위치와 상관없이 읽는다.
-  const TTS_SOURCE_TEXT = { talk: "대화 상대 채팅", raffle: "OBS 에서 크게 본 당첨자 채팅", poll: "OBS 에서 크게 본 투표자 채팅" };
+  // 투표·추첨 스위치는 'OBS 창에 띄운 카드'의 채팅을 읽는다. 리모컨 카드의 🔊 로 켠 사람은 스위치와 상관없이 읽는다.
+  const TTS_SOURCE_TEXT = { talk: "대화 상대 채팅", raffle: "OBS 에 띄운 당첨자 카드 채팅", poll: "OBS 에 띄운 투표자 채팅 카드" };
   function readTts(value) {
     const src = value && typeof value === "object" ? value : {};
     const sources = src.sources && typeof src.sources === "object" ? src.sources : {};
@@ -8095,7 +8051,7 @@
   }
   // primed: 처음 받은 상태의 채팅은 읽지 않고 읽은 것으로 둔다(창을 열 때 지난 채팅을 몰아 읽지 않게).
   // people: 리모컨 당첨자·투표자 카드의 🔊 로 켠 사람(이 리모컨 창에서만, 저장하지 않음).
-  // focus: OBS 창에서 크게 본 카드(종류마다 키·받은 시각). OBS 창이 2초마다 알리고, 6초 넘게 없으면 닫힌 것으로 본다.
+  // focus: OBS 창에 띄운 카드의 사람들(종류마다 줄바꿈으로 이은 키·받은 시각). OBS 창이 2초마다 알리고, 6초 넘게 없으면 닫힌 것으로 본다.
   const tts = { primed: false, seen: new Set(), queue: [], speaking: false, preview: false, slotsOpen: false, current: "", run: 0,
     people: { raffle: new Set(), poll: new Set() }, focus: { raffle: { key: "", at: 0 }, poll: { key: "", at: 0 } } };
   const TTS_FOCUS_STALE_MS = 6000;
@@ -8242,7 +8198,11 @@
   // 다시 듣기: 그 채팅을 바로 읽는다(읽던 것은 넘기고, 기다리던 채팅은 그대로 뒤에). 대화 상대 목소리 그대로.
   function ttsReplay(key) {
     const talk = state.talk;
-    if (!talk || !key || !ttsHasVoice()) return false;
+    if (!key || !ttsHasVoice()) return false;
+    // 투표자·당첨자 카드 말풍선(키 = 사람@시각): 리모컨·OBS 카드에서 눌러 다시 읽는다.
+    const personChat = ttsFindPersonChat(key);
+    if (personChat) return ttsSayAgain(key, personChat.msg);
+    if (!talk) return false;
     const hostChat = (talk.host || []).find((item) => ttsChatKey(talk.id, "host", item.time) === key);
     if (hostChat) {
       const text = ttsCleanText(hostChat.msg, ttsBeepRules());
@@ -8689,19 +8649,61 @@
     }
     // 대화 중 스트리머 채팅도 읽는다(고른 기본 목소리, 말풍선은 주황 빛 번짐).
     if (talk?.partners?.length) take("talk", `t${talk.id}:host`, talk.host, (chat) => ({ vid: "host", host: true, key: ttsChatKey(talk.id, "host", chat.time) }));
-    if (response.raffle) response.raffle.winners.forEach((winner) => take("raffle", `r${response.raffle.id}:${winner.name}`, winner.chats, () => ({ person: ttsRafflePerson(response.raffle, winner) })));
-    if (response.snapshot) for (const person of response.snapshot.spotlight || []) take("poll", `p${response.snapshot.id}:${person.vid}`, person.chats, () => ({ person: ttsPollPerson(response.snapshot, person.vid) }));
+    if (response.raffle) response.raffle.winners.forEach((winner) => {
+      const who = ttsRafflePerson(response.raffle, winner);
+      take("raffle", `r${response.raffle.id}:${winner.name}`, winner.chats, (chat) => ({ person: who, key: ttsPersonChatKey(who, chat) }));
+    });
+    if (response.snapshot) for (const person of response.snapshot.spotlight || []) {
+      const who = ttsPollPerson(response.snapshot, person.vid);
+      take("poll", `p${response.snapshot.id}:${person.vid}`, person.chats, (chat) => ({ person: who, key: ttsPersonChatKey(who, chat) }));
+    }
     if (tts.seen.size > 4000) tts.seen = new Set([...tts.seen].slice(-2000));
     return found;
   }
 
-  // 읽을 채팅인지: 대화는 스위치. 투표·추첨은 리모컨에서 🔊 로 켠 사람, 또는 스위치를 켜 두었고 OBS 창에서 그 사람 카드를
-  // 크게 보는 중일 때만(OBS 창을 열지 않았거나 카드를 작게·닫으면 읽지 않는다).
+  // 읽을 채팅인지: 대화는 스위치. 투표·추첨은 리모컨에서 🔊 로 켠 사람, 또는 스위치를 켜 두었고 OBS 창에 그 사람 카드를
+  // 띄워 둔 동안만(OBS 창을 열지 않았거나 카드를 닫으면 읽지 않는다). ⚠ 예전에는 OBS 에서 '크게 본' 카드 하나만 읽었다(크게 보기는 뺐다).
   function ttsWants(item) {
     if (item.source === "talk") return state.tts.sources.talk === true;
     if (tts.people[item.source]?.has(item.person)) return true;
     const focus = tts.focus[item.source];
-    return state.tts.sources[item.source] === true && Boolean(focus?.key) && focus.key === item.person && Date.now() - focus.at < TTS_FOCUS_STALE_MS;
+    return state.tts.sources[item.source] === true && Boolean(focus?.key) && focus.key.split("\n").includes(item.person) && Date.now() - focus.at < TTS_FOCUS_STALE_MS;
+  }
+
+  // 리모컨 당첨자·투표자 카드의 채팅 줄: 읽는 줄 표시 키(자동으로 읽을 때도 같은 키로 빛 번짐)와 다시 읽을 글.
+  function ttsPersonChatKey(person, chat) {
+    return `${person}@${chat.time}`;
+  }
+  function ttsLineKey(line, person, chat) {
+    line.dataset.ttsKey = ttsPersonChatKey(person, chat);
+    line.dataset.ttsMsg = chat.msg;
+    line.classList.add("is-replayable");
+    if (tts.current === line.dataset.ttsKey) line.classList.add("is-speaking");
+  }
+  function ttsFindPersonChat(key) {
+    const raffle = state.raffle;
+    for (const winner of raffle?.winners || []) {
+      const who = ttsRafflePerson(raffle, winner);
+      const chat = winner.chats.find((item) => ttsPersonChatKey(who, item) === key);
+      if (chat) return chat;
+    }
+    const snap = state.snapshot;
+    for (const person of snap?.spotlight || []) {
+      const who = ttsPollPerson(snap, person.vid);
+      const chat = person.chats.find((item) => ttsPersonChatKey(who, item) === key);
+      if (chat) return chat;
+    }
+    return null;
+  }
+  // 채팅 줄을 누르면 그 채팅을 기본 목소리로 다시 읽는다(읽어 주기 스위치·🔊 와 상관없이 — 대화 말풍선 다시 읽기와 같다).
+  function ttsSayAgain(key, msg) {
+    if (!key || !ttsHasVoice()) return false;
+    const text = ttsCleanText(msg || "", ttsBeepRules());
+    if (!text) return false;
+    tts.queue.unshift({ text, voice: ttsBaseVoice(), pitch: 1, key });
+    if (tts.speaking) ttsSkip();
+    else ttsNext();
+    return true;
   }
 
   // 리모컨 당첨자·투표자 카드의 🔊 단추(이 사람 채팅 읽어 주기).
@@ -8718,7 +8720,7 @@
     const [source, person] = button.dataset.ttsPerson.split("|");
     const on = tts.people[source]?.has(person) === true;
     button.setAttribute("aria-pressed", String(on));
-    const help = on ? "이 사람 채팅 읽어 주기 끄기" : "이 사람 채팅 읽어 주기\n켜면 이 사람이 새로 보내는 채팅을 OBS 크게 보기와 상관없이 읽습니다.";
+    const help = on ? "이 사람 채팅 읽어 주기 끄기" : "이 사람 채팅 읽어 주기\n켜면 이 사람이 새로 보내는 채팅을 OBS 카드와 상관없이 읽습니다.";
     button.dataset.help = help;
     button.setAttribute("aria-label", help.split("\n")[0]);
   }
@@ -8814,15 +8816,18 @@
       renderObsControls();
     }
   }
-  // OBS 창: 크게 보는 카드를 리모컨에 알린다(바뀔 때 바로, 그리고 2초마다 — 창이 열려 있다는 신호도 겸한다).
+  // OBS 창: 띄운 카드의 사람들을 리모컨에 알린다(바뀔 때 바로, 그리고 2초마다 — 창이 열려 있다는 신호도 겸한다).
+  // 띄운 카드의 사람들(줄바꿈으로 잇는다): 추첨 = 띄워 둔 당첨자 카드(지난 추첨을 보이는 중이면 없음), 투표 = 채팅 카드를 띄운 투표자.
   function obsFocusKey(kind) {
     if (kind === "raffle") {
-      const winner = !obsViewingHistory() && state.obsFocus >= 0 ? state.raffle?.winners?.[state.obsFocus] : null;
-      return winner ? ttsRafflePerson(state.raffle, winner) : "";
+      const raffle = state.raffle;
+      if (!raffle || obsViewingHistory()) return "";
+      return raffle.winners.filter((winner) => winner.card).map((winner) => ttsRafflePerson(raffle, winner)).join("\n");
     }
     if (kind === "poll") {
       const snap = state.snapshot;
-      return snap && state.pollFocus && (snap.spotlight || []).some((person) => person.vid === state.pollFocus) ? ttsPollPerson(snap, state.pollFocus) : "";
+      if (!snap || obsViewingHistory()) return "";
+      return (snap.spotlight || []).map((person) => ttsPollPerson(snap, person.vid)).join("\n");
     }
     return "";
   }
@@ -8879,7 +8884,7 @@
     ttsChannel.onmessage = (event) => {
       const data = event.data;
       if (String(data?.tab) !== String(TAB_ID)) return;
-      // OBS 창이 크게 본 카드(투표·추첨 종류마다)
+      // OBS 창에 띄운 카드의 사람들(투표·추첨 종류마다)
       if (data.type === "focus" && (data.kind === "raffle" || data.kind === "poll")) {
         tts.focus[data.kind] = { key: String(data.key || ""), at: Date.now() };
         return;
@@ -9936,6 +9941,12 @@
     const again = target.closest("#ctPartners li[data-tts-key], #ctRoom [data-tts-key]");
     if (again) {
       ttsReplay(again.dataset.ttsKey);
+      return true;
+    }
+    // 투표자 채팅·추첨 당첨자 카드의 채팅 말풍선(줄 안 글자 칸 — 시각 칸은 빼고)을 누르면 다시 읽는다.
+    const sayAgain = target.closest("#cpSpotlight .cr-winner-chats li[data-tts-key] > span, #crWinners .cr-winner-chats li[data-tts-key] > span")?.closest("li");
+    if (sayAgain) {
+      ttsSayAgain(sayAgain.dataset.ttsKey, sayAgain.dataset.ttsMsg);
       return true;
     }
     if (target.closest("#cpTtsBuiltinGet") && BUILTIN) {
@@ -12729,7 +12740,7 @@
   void (async () => {
     try {
       const optKeys = OBS_KINDS.flatMap((kind) => Object.values(OBS_OPT_KEYS[kind]));
-      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_WINNER_CHATS_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys, LADDER_WIDTH_KEY]);
+      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys, LADDER_WIDTH_KEY]);
       ladderResultsWidth = readLadderWidth(data?.[LADDER_WIDTH_KEY] ?? 24);
       // 종류별 OBS 설정: 추첨 쪽 값이 아직 없으면 투표 쪽(예전에 함께 쓰던 값)을 물려받는다.
       for (const kind of OBS_KINDS) {
@@ -12746,7 +12757,6 @@
         }
       }
       state.obsCardChats = data?.[RAFFLE_CARD_CHATS_KEY] !== false;
-      state.obsWinnerChats = readClosedCards(data?.[RAFFLE_WINNER_CHATS_KEY]);
       state.raffleList = readRaffleList(data?.[RAFFLE_LIST_KEY]);
       state.tts = readTts(data?.[TTS_KEY]);
       state.speak = { ...readSpeak(data?.[SPEAK_KEY]), phrases: readSpeakPhrases(data?.[SPEAK_PHRASES_KEY]) };

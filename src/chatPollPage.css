@@ -1913,13 +1913,10 @@ body.is-resizing-entrants #cpTooltip {
   margin-top: 6px;
 }
 
-.cr-obs-chats p {
-  background: rgba(0, 0, 0, 0.28);
-  border-radius: 8px;
+/* 투표자·당첨자 OBS 카드 채팅은 대화 OBS 카드와 같은 말풍선(.ct-msg > .ct-bubble, 기다리는 동안 점 세 개 .ct-typing).
+   색·밝은 카드·크로마키는 대화 말풍선 규칙을 그대로 쓰고, 여기서는 글자 크기만 정한다. */
+.cr-obs-chats .ct-bubble {
   font-size: clamp(13px, 3.6vw, 18px);
-  margin: 0;
-  overflow-wrap: anywhere;
-  padding: 4px 10px;
 }
 
 /* 밝은 카드 */
@@ -1937,19 +1934,11 @@ body[data-obs-bg="light"] .cr-obs-winner > em {
   color: #e67700;
 }
 
-body[data-obs-bg="light"] .cr-obs-chats p {
-  background: rgba(0, 0, 0, 0.06);
-}
-
 /* 크로마키: 글자 테두리로 읽히게, 바탕은 비운다 */
 body[data-obs-bg="chroma"] :is(.cr-slot-item, .cr-obs-winner, .cr-obs-empty) {
   text-shadow:
     0 2px 0 #000,
     0 0 6px #000;
-}
-
-body[data-obs-bg="chroma"] .cr-obs-chats p {
-  background: rgba(0, 0, 0, 0.45);
 }
 
 body[data-obs-bg="chroma"] .cr-obs-winner {
@@ -2121,7 +2110,7 @@ body[data-obs-bg="chroma"] .cr-obs-revealed > span {
   gap: 0 2px;
 }
 
-.cr-obs-chats p {
+.cr-obs-chats .ct-bubble:not(.ct-typing) {
   align-items: center;
   display: flex;
   flex-wrap: wrap;
@@ -2421,41 +2410,6 @@ body[data-obs-bg="light"] .cr-obs-wait {
   color: #e67700;
 }
 
-/* OBS 크게 보기: 누른 카드 하나만, 창 높이만큼 채팅을 모두(넘치면 스크롤) */
-.cr-obs-pop.is-focus {
-  align-items: stretch;
-}
-
-.cr-obs-pop.is-focus .cr-obs-winners {
-  --cols: 1 !important;
-  height: 100%;
-}
-
-.cr-obs-winner.is-focus {
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  min-height: 0;
-  position: relative;
-}
-
-.cr-obs-winner.is-focus .cr-obs-winner-name {
-  font-size: clamp(24px, 7vw, 44px);
-  padding-right: 40px;
-}
-
-.cr-obs-winner.is-focus .cr-obs-chats {
-  align-content: start; /* 몇 줄뿐이면 위에서부터 쌓는다(가운데로 퍼지지 않게) */
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.cr-obs-winner.is-focus .cr-obs-chats p {
-  font-size: clamp(14px, 4vw, 22px);
-}
-
 .cr-obs-close {
   align-items: center;
   background: rgba(0, 0, 0, 0.35);
@@ -2627,29 +2581,33 @@ body[data-obs-bg="chroma"] .cp-obs-voters > span:not(.is-more) {
 }
 
 
-/* OBS 크게 보기: 창 가득이 아니라 알맞은 크기로 가운데 */
-.cr-obs-pop.is-focus {
-  align-items: center;
-}
-
-.cr-obs-pop.is-focus .cr-obs-winners {
-  height: min(560px, 100%);
+/* 카드가 한 장뿐이면 창 너비 가득이 아니라 알맞은 폭으로 가운데 */
+.cr-obs-pop .cr-obs-winners.is-single {
   width: min(720px, 100%);
 }
 
-/* 카드가 한 장뿐이면(크게 보기 전) 창 너비 가득이 아니라 크게 보기와 같은 폭으로 가운데 */
-.cr-obs-pop:not(.is-focus) .cr-obs-winners.is-single {
-  width: min(720px, 100%);
-}
-
-/* 채팅은 말풍선처럼: 줄 사이를 조금 띄우고, 글 길이만큼만 */
+/* 채팅은 말풍선처럼: 줄 사이를 조금 띄우고, 글 길이만큼만.
+   카드 안에서 일정 높이(말풍선 약 4개, 카드가 셋 넘으면 약 2개)까지만 보이고 넘치면 스크롤한다(최근 채팅이 아래).
+   ⚠ 예전에는 최근 3줄(셋 넘으면 1줄)만 보이고 카드를 눌러 '크게 보기'로 모두 봤다. */
 .cr-obs-chats {
+  --cr-bubble-h: calc(1.45 * clamp(13px, 3.6vw, 18px) + 14px);
+  align-content: start;
   gap: 7px;
-  justify-items: start;
+  justify-items: stretch;
+  /* 읽는 말풍선 빛 번짐이 목록 가장자리에서 잘리지 않게 */
+  padding: 8px 10px 8px 6px;
+  position: relative;
+  max-height: calc(4 * var(--cr-bubble-h) + 3 * 7px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
-.cr-obs-chats p {
-  max-width: 100%;
+.cr-obs-chats.is-short {
+  max-height: calc(2 * var(--cr-bubble-h) + 7px);
+}
+
+.cr-obs-chats .ct-bubble {
+  max-width: 92%;
   width: fit-content;
 }
 
@@ -2674,33 +2632,37 @@ body[data-obs-bg="chroma"] .cp-obs-voters > span:not(.is-more) {
   padding-right: 24px;
 }
 
-/* 참여자 목록의 당첨자 칩·창 안에 남긴 당첨자 카드도 누르면 크게 본다 */
-.cr-obs-entrant-list > span[data-won],
-.cr-obs-stage .cr-obs-winner[data-index] {
-  cursor: default;
+/* '최신으로' 단추: 대화 OBS 와 같은 모양, 목록 안쪽 여백만큼 모서리로 */
+.cr-obs-chats .ct-jump-btn {
+  right: -6px;
 }
 
-/* ── 채팅 말풍선(OBS 카드) ───────────────────────────────────────────────
-   꼬리 없이 둥근 모서리(왼쪽 위만 덜 둥글게)로 채팅 느낌을 낸다. 안쪽 여백을 넉넉히, 글 길이만큼만(위 fit-content).
-   ⚠ 꼬리(::before)를 붙였더니 반투명이면 맞닿은 곳 경계가, 불투명이면 크로마키에서 꼬리만 색이 달라 보여 없앴다. */
-.cr-obs-chats p {
-  background: rgba(255, 255, 255, 0.13);
-  border-radius: 4px 16px 16px 16px;
-  line-height: 1.45;
-  padding: 7px 14px;
+.cr-obs-chats .ct-jump-btn.is-preview {
+  left: -2px;
 }
 
-body[data-obs-bg="light"] .cr-obs-chats p {
-  background: rgba(0, 0, 0, 0.07);
+/* 리모컨 투표자·당첨자 채팅 목록의 '최신으로' 단추: 창 테마 색, 작게 */
+.cr-winner-chats {
+  position: relative;
 }
 
-/* 크로마키: 반투명이면 초록이 비쳐 키에 지워질 수 있어 불투명하게 */
-body[data-obs-bg="chroma"] .cr-obs-chats p {
-  background: #2a2a2c;
+.cr-winner-chats .ct-jump-btn {
+  background: var(--popup-bg);
+  border-color: var(--popup-border);
+  color: var(--popup-text);
+  font-size: 12px;
+  height: 28px;
+  right: 2px;
+  width: 28px;
 }
 
-.cr-obs-winner.is-focus .cr-obs-chats p {
-  padding: 8px 16px;
+.cr-winner-chats .ct-jump-btn.is-preview {
+  left: 2px;
+  width: auto;
+}
+
+.cr-winner-chats .ct-jump-btn:hover {
+  background: var(--popup-surface);
 }
 
 /* ── 조작 창 당첨자·투표자 채팅도 말풍선 ─────────────────────────────── */
@@ -2932,56 +2894,47 @@ body[data-obs-bg="light"] .cr-obs-close-all {
   color: #111;
 }
 
-/* 크게 보기 채팅 목록 스크롤바: 얇고 둥근 막대(배경 없이).
+/* OBS 카드 채팅 목록 스크롤바: 얇고 둥근 막대(배경 없이).
    ⚠ Chrome 121+ 은 scrollbar-width·scrollbar-color 가 있으면 ::-webkit-scrollbar 를 무시한다 → 두 속성은
    ::-webkit-scrollbar 를 모르는 브라우저(Firefox)에만 준다. */
 @supports not selector(::-webkit-scrollbar) {
-  .cr-obs-winner.is-focus .cr-obs-chats {
+  .cr-obs-chats {
     scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
     scrollbar-width: thin;
   }
 
-  body[data-obs-bg="light"] .cr-obs-winner.is-focus .cr-obs-chats {
+  body[data-obs-bg="light"] .cr-obs-chats {
     scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
   }
 }
 
-.cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollbar {
+.cr-obs-chats::-webkit-scrollbar {
   width: 10px;
 }
 
-.cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollbar-track {
+.cr-obs-chats::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollbar-thumb {
+.cr-obs-chats::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.28);
   border: 2px solid transparent;
   border-radius: 999px;
   background-clip: padding-box;
 }
 
-.cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollbar-thumb:hover {
+.cr-obs-chats::-webkit-scrollbar-thumb:hover {
   background-color: rgba(255, 255, 255, 0.42);
 }
 
-body[data-obs-bg="light"] .cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollbar-thumb {
+body[data-obs-bg="light"] .cr-obs-chats::-webkit-scrollbar-thumb {
   background-color: rgba(0, 0, 0, 0.25);
 }
 
-/* OBS 카드 마우스 모양: 작은 카드는 돋보기+(누르면 크게), 크게 본 카드·바깥 막은 돋보기−(누르면 원래 크기),
-   닫기 단추는 손가락. 말풍선 대신 모양으로 알린다(⚠ 닫기 단추마다 긴 말풍선을 띄웠더니 방송 화면이 어수선했다). */
-.cr-obs-pop .cr-obs-winner,
+/* OBS 카드 마우스 모양: 닫기 단추·창 안에 남은 닫은 당첨자(누르면 카드를 다시 띄움)·참여자 목록의 당첨자 칩은 손가락.
+   말풍선 대신 모양으로 알린다(⚠ 닫기 단추마다 긴 말풍선을 띄웠더니 방송 화면이 어수선했다). */
 .cr-obs-stage .cr-obs-winner[data-index],
-.cr-obs-entrant-list > span[data-won] {
-  cursor: zoom-in;
-}
-
-.cr-obs-pop.is-focus,
-.cr-obs-pop .cr-obs-winner.is-focus {
-  cursor: zoom-out;
-}
-
+.cr-obs-entrant-list > span[data-won],
 .cr-obs-close,
 .cr-obs-close-all,
 .cp-obs-voters > span[data-vid] {
@@ -2989,14 +2942,14 @@ body[data-obs-bg="light"] .cr-obs-winner.is-focus .cr-obs-chats::-webkit-scrollb
 }
 
 /* 투표 채팅 카드가 한 장뿐이면 바깥을 눌러 닫는다 */
-.cr-obs-pop.is-poll:not(.is-focus):has(.cr-obs-winners.is-single) {
+.cr-obs-pop.is-poll:has(.cr-obs-winners.is-single) {
   cursor: pointer;
 }
 
-/* 크게 보기가 아닐 때는 카드 묶음 높이를 자르지 않는다: 잘리면 넘친 카드가 묶음 밖으로 삐져나와 높이를 재지 못해
+/* 카드 묶음 높이를 자르지 않는다: 잘리면 넘친 카드가 묶음 밖으로 삐져나와 높이를 재지 못해
    줄여 맞추기(fitObsPop)가 넘친 것을 몰랐다. */
-.cr-obs-pop:not(.is-focus) .cr-obs-winners,
-.cr-obs-pop:not(.is-focus) .cr-obs-pop-group {
+.cr-obs-pop .cr-obs-winners,
+.cr-obs-pop .cr-obs-pop-group {
   max-height: none;
 }
 
@@ -3632,12 +3585,7 @@ body[data-obs-bg="light"] .cp-obs-pie-tip {
   overflow: visible;
 }
 
-/* 크게 본 당첨자 카드: '채팅 기다리는 중'도 크게 */
-.cr-obs-winner.is-focus .cr-obs-wait {
-  font-size: clamp(15px, 4vw, 22px);
-  margin-top: 8px;
-  padding: 4px 14px;
-}
+
 
 /* 조작 창 결과: 끝나면 가장 많이 받은 항목을 항목 색 테두리로 따로 표시(같으면 모두) */
 #cpBars.is-ended .cp-bar.is-lead {
@@ -8011,9 +7959,23 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
   margin-bottom: 1px;
 }
 
-/* 읽어 주기가 읽는 채팅: 빛이 번지며 깜빡인다(리모컨 칸·OBS 대화 창 공용) */
+/* 투표자 채팅·추첨 당첨자 카드의 채팅 말풍선(리모컨): 누르면 다시 읽는다(줄 전체가 아니라 글자 칸만) */
+.cr-winner-chats li.is-replayable > span {
+  cursor: pointer;
+}
+
+.cr-winner-chats li.is-replayable > span:hover {
+  filter: brightness(0.94);
+}
+
+:root[data-theme="dark"] .cr-winner-chats li.is-replayable > span:hover {
+  filter: brightness(1.18);
+}
+
+/* 읽어 주기가 읽는 채팅: 빛이 번지며 깜빡인다(리모컨 칸·OBS 대화 창·리모컨 투표자/당첨자 카드 공용) */
 .ct-chats li.is-speaking,
-.ct-bubble.is-speaking {
+.ct-bubble.is-speaking,
+.cr-winner-chats li.is-speaking > span {
   animation: ct-speaking 1.1s ease-in-out infinite;
 }
 
@@ -8034,7 +7996,8 @@ body[data-obs-layout="strip"] .cp-obs-card.is-roulette > .cp-obs-roulette {
 
 @media (prefers-reduced-motion: reduce) {
   .ct-chats li.is-speaking,
-  .ct-bubble.is-speaking {
+  .ct-bubble.is-speaking,
+  .cr-winner-chats li.is-speaking > span {
     animation: none;
     box-shadow: 0 0 0 2px rgba(77, 171, 247, 0.95), 0 0 10px 3px rgba(77, 171, 247, 0.5);
   }

@@ -89,7 +89,6 @@
     "cheeseChatRaffleObsSize", // 채팅 추첨 OBS 창 크기 단계: small | normal | large | custom
     "cheeseChatRaffleObsCustomSize", // 채팅 추첨 OBS 창 '직접' 크기 { width, height }
     "cheeseChatRaffleObsShowTransparent", // 채팅 추첨 OBS 에서 투명 닉네임 실제 이름
-    "cheeseChatRaffleObsWinnerChats", // 채팅 추첨 OBS 닫은 당첨자 카드: hide | card | chats(예전 true=chats, false=hide)
     "cheeseChatRaffleObsCardChats", // 채팅 추첨 OBS 당첨자 카드 아래 채팅 보이기(true) | 카드만(false)
     // 사용자가 직접 바꾼 기능 스위치({ 키: true }). save() 는 모든 스위치를 함께 저장해 저장값만으로는
     // '직접 끈 것'과 '기본값이 같이 저장된 것'을 가릴 수 없다. 기본값을 바꿀 때 이 기록을 보고 존중한다.
@@ -12017,11 +12016,6 @@
     }
     if (key === "cheeseChatRaffleObsCardChats") {
       return typeof value === "boolean" ? value : undefined;
-    }
-    if (key === "cheeseChatRaffleObsWinnerChats") {
-      if (value === true) return "chats";
-      if (value === false) return "hide";
-      return value === "hide" || value === "card" || value === "chats" ? value : undefined;
     }
     if (key === "cheeseChatPollObsScale" || key === "cheeseChatRaffleObsScale" || key === "cheeseChatTalkObsScale" || key === "cheeseChatWheelObsScale" || key === "cheeseChatLadderObsScale") {
       const n = Number(value);

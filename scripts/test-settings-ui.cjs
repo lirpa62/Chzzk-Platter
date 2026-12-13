@@ -155,7 +155,6 @@ for (const key of [
   'cheeseChatRaffleObsSize',
   'cheeseChatRaffleObsCustomSize',
   'cheeseChatRaffleObsShowTransparent',
-  'cheeseChatRaffleObsWinnerChats',
   'cheeseChatRaffleObsCardChats',
   'cheeseChatPollObsShowTransparent',
   'audioMixer:shareAcrossChannels',
