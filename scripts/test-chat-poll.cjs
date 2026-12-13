@@ -3168,20 +3168,28 @@ const cleanup = () => {
     // 바꾸면 창도 같은 비율로(조작 줄 높이는 그대로). 시험의 OBS 창은 탭이라, 팝업 창을 따로 열어 잰다(연결 없는 사다리 창 — 조작 줄은 있다).
     {
       const popupUrl = `chrome-extension://${extId}/chatPoll.html?tab=0&view=obs&kind=ladder`;
-      await ext.ev(`chrome.windows.create({ url: ${JSON.stringify(popupUrl)}, type: 'popup', width: 600, height: 380 }).then(() => 1)`);
+      await ext.ev(`chrome.windows.create({ url: ${JSON.stringify(popupUrl)}, type: 'popup', left: 240, top: 260, width: 600, height: 380 }).then(() => 1)`);
       await wait(1500);
       const { targetInfos } = await call("Target.getTargets");
       const pt = targetInfos.find((t) => t.type === "page" && t.url === popupUrl);
       if (pt) {
         const { sessionId: ps } = await call("Target.attachToTarget", { targetId: pt.targetId, flatten: true });
         const pev = async (expression) => (await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, ps)).result.value;
-        const pwin = () => pev(`chrome.windows.getCurrent().then((w) => ({ type: w.type, w: w.width, h: w.height, iw: innerWidth, ih: innerHeight, bar: Math.ceil(document.getElementById('cpObsControls')?.getBoundingClientRect().height || 0), scale: document.querySelector('[data-obs-ctl="obsScaleReset"]')?.textContent }))`);
+        // gx·gy: '내용 크기' 묶음의 화면 자리(창 왼쪽 위 + 창 안 자리 — 제목 줄 두께는 늘 같아 비교에는 상관없다).
+        const pwin = () => pev(`chrome.windows.getCurrent().then((w) => { const g = document.querySelector('#cpObsControls .cp-obs-ctl-group.is-scale').getBoundingClientRect(); return { type: w.type, w: w.width, h: w.height, iw: innerWidth, ih: innerHeight, bar: Math.ceil(document.getElementById('cpObsControls')?.getBoundingClientRect().height || 0), scale: document.querySelector('[data-obs-ctl="obsScaleReset"]')?.textContent, gx: Math.round(w.left + g.left + g.width / 2), gy: Math.round(w.top + g.top) }; })`);
         const p0 = await pwin();
         await pev(`document.querySelector('[data-obs-ctl="obsScaleUp"]').click(); 1`);
         await wait(1200);
         const p1 = await pwin();
         const rw = p1.iw / p0.iw, rh = (p1.ih - p1.bar) / (p0.ih - p0.bar);
         ok(p0.type === "popup" && p1.scale === "110%" && Math.abs(rw - 1.1) < 0.02 && Math.abs(rh - 1.1) < 0.03, `내용 크기를 키우면 OBS 창도 같은 비율로 커진다(조작 줄 높이는 그대로)(${JSON.stringify({ p0, p1, rw: rw.toFixed(3), rh: rh.toFixed(3) })})`);
+        ok(Math.abs(p1.gx - p0.gx) <= 3 && Math.abs(p1.gy - p0.gy) <= 3, `창이 커져도 '내용 크기' 단추 묶음은 화면에서 그 자리(연달아 누르기·휠 편하게)(${JSON.stringify({ p0: [p0.gx, p0.gy], p1: [p1.gx, p1.gy] })})`);
+        await pev(`document.querySelector('[data-obs-ctl="obsScaleDown"]').click(); 1`);
+        await wait(300);
+        await pev(`document.querySelector('[data-obs-ctl="obsScaleDown"]').click(); 1`);
+        await wait(1200);
+        const p1b = await pwin();
+        ok(p1b.scale === "90%" && Math.abs(p1b.gx - p0.gx) <= 3 && Math.abs(p1b.gy - p0.gy) <= 3, `연달아 줄여도 묶음은 그 자리(${JSON.stringify({ p0: [p0.gx, p0.gy], p1b: [p1b.gx, p1b.gy], s: p1b.scale })})`);
         // 화면 끝에 막힐 만큼 키운 뒤 100%로 되돌려도 처음 크기로
         for (let i = 0; i < 8; i += 1) await pev(`document.querySelector('[data-obs-ctl="obsScaleUp"]').click(); 1`);
         await wait(1200);

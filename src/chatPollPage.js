@@ -6702,7 +6702,27 @@
   // 이 창(누른 창)만 바꾼다. 같은 종류의 다른 OBS 창은 크기를 그대로 두고 내용만 맞춘다(따로 놓은 방송 소스 크기를 지킨다).
   // frame: 창 테두리(바깥 − 안쪽). 바꾸기 시작할 때 한 번만 잰다.
   // ⚠ 빠르게 여러 번 바꾸는 동안 매번 재면, 안쪽 크기가 창 크기를 늦게 따라와 테두리가 틀려 높이가 더 커졌다(실측 1220 대신 1300).
-  const obsScaleResize = { base: null, expect: null, frame: null, at: 0, busy: false, want: null };
+  // anchor: '내용 크기' 묶음(−·100%·+)의 화면 자리. 창을 키우고 줄여도 이 묶음이 마우스 밑에 그대로 있게 창을 옮긴다.
+  // ⚠ 왼쪽 위를 그대로 두고 키우면 아래 조작 줄(과 묶음)이 창 크기만큼 내려가고 옆으로 밀려, 연달아 누르거나 휠을 굴리기 어려웠다.
+  const obsScaleResize = { base: null, expect: null, frame: null, anchor: null, anchorIn: null, at: 0, busy: false, want: null };
+  function obsScaleGroup() {
+    return document.querySelector("#cpObsControls .cp-obs-ctl-group.is-scale");
+  }
+  // 창 안쪽 너비가 width 일 때 조작 줄의 높이와, 그 안 '내용 크기' 묶음 자리(가운데 x, 창 아래에서 위쪽 끝까지 거리).
+  // 조작 줄은 창 아래에 붙은 fixed 라, 잠깐 그 너비로 놓고 재면 창을 바꾸기 전에 바뀐 뒤 자리를 알 수 있다(그리지는 않는다).
+  function obsScaleGroupAt(width) {
+    const bar = $("cpObsControls");
+    const group = obsScaleGroup();
+    if (!bar || bar.hidden || !group) return null;
+    const keep = { right: bar.style.right, width: bar.style.width };
+    bar.style.right = "auto";
+    bar.style.width = `${width}px`;
+    const barRect = bar.getBoundingClientRect();
+    const rect = group.getBoundingClientRect();
+    bar.style.right = keep.right;
+    bar.style.width = keep.width;
+    return { x: rect.left - barRect.left + rect.width / 2, fromBottom: barRect.bottom - rect.top, bar: barRect.height };
+  }
   function resizeObsWindowForScale(prev, next) {
     if (VIEW !== "obs") return;
     const bar = obsControlsHeight();
@@ -6713,7 +6733,13 @@
     if (!obsScaleResize.base || (settled && moved)) {
       obsScaleResize.base = { width: (cur.width * 100) / prev, height: (cur.height * 100) / prev };
     }
-    if (settled) obsScaleResize.frame = null;
+    if (settled) {
+      obsScaleResize.frame = null;
+      // 바꾸기 시작할 때의 묶음 자리(창 안 좌표). 화면 자리는 처음 창 위치(windows API)를 받은 뒤 더한다.
+      const rect = obsScaleGroup()?.getBoundingClientRect();
+      obsScaleResize.anchor = null;
+      obsScaleResize.anchorIn = rect ? { x: rect.left + rect.width / 2, y: rect.top } : null;
+    }
     obsScaleResize.at = Date.now();
     const base = obsScaleResize.base;
     obsScaleResize.want = { width: Math.round((base.width * next) / 100), height: Math.round((base.height * next) / 100), bar };
@@ -6738,10 +6764,31 @@
         const frameW = obsScaleResize.frame.width;
         const frameH = obsScaleResize.frame.height;
         const width = Math.max(320, Math.min(screen.availWidth, want.width + frameW));
-        const height = Math.max(160, Math.min(screen.availHeight, want.height + want.bar + frameH));
-        obsScaleResize.expect = { width: width - frameW, height: height - frameH - want.bar };
-        if (Math.abs(width - (win.width || 0)) <= 2 && Math.abs(height - (win.height || 0)) <= 2) continue;
-        await chrome.windows.update(win.id, keepOnScreen(win, { width, height }));
+        // 새 너비에서 조작 줄이 몇 줄이 되는지(높이)와 '내용 크기' 묶음 자리를 미리 잰다.
+        const at = obsScaleGroupAt(width - frameW);
+        const barH = at ? at.bar : want.bar;
+        const height = Math.max(160, Math.min(screen.availHeight, want.height + barH + frameH));
+        obsScaleResize.expect = { width: width - frameW, height: height - frameH - barH };
+        const update = { width, height };
+        const hasPos = typeof win.left === "number" && typeof win.top === "number";
+        // 처음 한 번: 창 바깥 왼쪽 위(windows API) + 창 안 자리. 창 테두리·제목 줄 두께는 옮길 때도 같아 빼지 않는다.
+        if (!obsScaleResize.anchor && obsScaleResize.anchorIn && hasPos) {
+          obsScaleResize.anchor = { x: win.left + obsScaleResize.anchorIn.x, y: win.top + obsScaleResize.anchorIn.y };
+        }
+        const anchor = obsScaleResize.anchor;
+        if (anchor && at && hasPos) {
+          // 묶음이 처음 자리에 오게: 왼쪽 = 처음 x − 새 창 안 x, 위 = 처음 y − (새 안쪽 높이 − 아래에서 묶음까지).
+          const availLeft = screen.availLeft ?? 0;
+          const availTop = screen.availTop ?? 0;
+          const left = Math.round(anchor.x - at.x);
+          const top = Math.round(anchor.y - (height - frameH - at.fromBottom));
+          update.left = Math.min(Math.max(availLeft, left), availLeft + screen.availWidth - width);
+          update.top = Math.min(Math.max(availTop, top), availTop + screen.availHeight - height);
+          if (Math.abs(update.left - win.left) <= 1) delete update.left;
+          if (Math.abs(update.top - win.top) <= 1) delete update.top;
+        } else keepOnScreen(win, update);
+        if (Math.abs(width - (win.width || 0)) <= 2 && Math.abs(height - (win.height || 0)) <= 2 && update.left === undefined && update.top === undefined) continue;
+        await chrome.windows.update(win.id, update);
       }
     } catch {}
     obsScaleResize.busy = false;
