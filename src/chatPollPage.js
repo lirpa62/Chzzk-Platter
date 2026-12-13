@@ -4684,10 +4684,10 @@
         } catch {}
         return;
       }
-      // 지난 것 탭 닫기(OBS 탭 줄에서만 뺀다)
+      // 지난 것 탭 닫기: 그 기록도 지운다(리모컨 '지난 목록'의 지우기와 같다).
       const tabClose = event.target.closest?.("[data-obs-tab-close]");
       if (tabClose) {
-        accept(await send({ type: "chatPoll:cmd", cmd: "obsTabClose", kind: tabClose.dataset.obsTabKind, id: tabClose.dataset.obsTabClose }));
+        accept(await send({ type: "chatPoll:cmd", cmd: "historyDelete", kind: tabClose.dataset.obsTabKind, id: tabClose.dataset.obsTabClose }));
         render();
         return;
       }
@@ -5944,11 +5944,11 @@
   }
 
   // OBS 창 위쪽 '지난 것 탭': 지금 것 + 지난 투표·추첨 제목. 누르면 그것을 OBS 에 띄운다(조작 창 목록과 같은 명령).
-  // 지난 것이 있으면 늘 보인다(예전 '지난 투표·추첨 탭' 보이기 설정은 뺐다). 지난 탭은 오른쪽 끝 X 로 닫는다
-  // (OBS 탭 줄에서만 빠지고 리모컨 '지난 투표·추첨' 목록에는 남는다. 리모컨에서 다시 띄우면 탭도 돌아온다).
+  // 지난 것이 있으면 늘 보인다(예전 '지난 투표·추첨 탭' 보이기 설정은 뺐다). 지난 탭은 오른쪽 끝 X 로 닫고,
+  // 닫으면 그 기록도 지운다(리모컨 '지난 투표·추첨' 목록의 지우기와 같다 — X 에 올리면 말풍선으로 알린다).
   function renderObsTabs(kind) {
     let bar = $("cpObsTabs");
-    const items = (state.history[kind] || []).filter((item) => !item.tabClosed);
+    const items = state.history[kind] || [];
     const show = items.length > 0;
     if (!bar) {
       bar = el("div", "cp-obs-tabs");
@@ -5972,7 +5972,10 @@
         button.setAttribute("role", "tab");
         button.dataset.obsTab = tab.id;
         button.dataset.obsTabKind = kind;
-        const active = tab.id === shownId || (!shownId && tab.now);
+        // ⚠ Boolean 으로: 지난 탭은 tab.now 가 없어 undefined 가 되면, aria-selected="undefined" 가 되고
+        //   classList.toggle("is-active", undefined) 는 강제값 없는 토글이라 클래스를 붙였다 → 고르지 않은 지난 탭이 '골라진' 모양
+        //   (밝은 카드에서 흰 알약 위 흰 X 로 보이지 않았다).
+        const active = tab.id === shownId || (!shownId && Boolean(tab.now));
         button.setAttribute("aria-selected", String(active));
         wrap.classList.toggle("is-active", active);
         if (tab.now) button.append(el("em", "", "지금"));
@@ -5984,7 +5987,8 @@
           close.type = "button";
           close.dataset.obsTabClose = tab.id;
           close.dataset.obsTabKind = kind;
-          close.setAttribute("aria-label", `${tab.title} 탭 닫기`);
+          close.setAttribute("aria-label", `${tab.title} 탭 닫기(기록도 지움)`);
+          close.dataset.help = `탭 닫기\n이 지난 ${kind === "raffle" ? "추첨" : "투표"} 기록도 함께 지워집니다(리모컨 '지난 ${kind === "raffle" ? "추첨" : "투표"}' 목록에서도 사라짐).`;
           close.innerHTML = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
           wrap.append(close);
         }

@@ -3278,23 +3278,35 @@ const cleanup = () => {
     await obs.ev(`document.querySelector('#cpObsTabs .cp-obs-tab').click(); 1`);
     ok(await obs.until(`document.querySelector('.cp-obs-title')?.textContent === '가짜 둘째 추첨' && document.querySelector('#cpObsTabs .cp-obs-tab').getAttribute('aria-selected') === 'true'`) && (await ext.until(`document.querySelector('#cpHistoryList [data-history-show]').textContent === 'OBS에 띄우기'`)), "OBS 탭에서 '지금'을 누르면 지금 추첨으로 돌아간다(조작 창도)");
     ok(await obs.ev(`document.querySelector('.cr-obs-entrant-list') === window.__keepList && window.__keepList.isConnected`), "지난 탭과 지금 탭을 오가도 지금 추첨 화면은 새로 만들지 않는다(버벅임·깜빡임 없게)");
-    // 지난 탭 오른쪽 끝 X: 탭 줄에서만 빠진다(리모컨 '지난 추첨' 목록에는 남고, 다시 띄우면 탭도 돌아온다).
+    // 지난 탭 오른쪽 끝 X: 고르지 않은 지난 탭에도 늘 또렷하게 보이고, 누르면 그 기록도 지운다(말풍선으로 알림 — 지우는 시험은 아래).
     const tabClose = await obs.ev(`(() => { const tabs = [...document.querySelectorAll('#cpObsTabs .cp-obs-tab-wrap')]; const x = tabs[1]?.querySelector('.cp-obs-tab-close'); if (!x) return null; const t = tabs[1].getBoundingClientRect(), r = x.getBoundingClientRect(); return { nowX: !tabs[0].querySelector('.cp-obs-tab-close'), inside: r.right <= t.right && r.left > t.left + t.width / 2 && r.top >= t.top && r.bottom <= t.bottom }; })()`);
     ok(tabClose && tabClose.nowX && tabClose.inside, `지난 탭 오른쪽 끝에 닫기 X(지금 탭에는 없음)(${JSON.stringify(tabClose)})`);
-    await obs.ev(`document.querySelector('#cpObsTabs .cp-obs-tab-close').click(); 1`);
-    ok(await obs.until(`document.getElementById('cpObsTabs').hidden && document.querySelector('.cp-obs-title')?.textContent === '가짜 둘째 추첨'`) && (await ext.until(`document.querySelectorAll('#cpHistoryList .cp-history-item').length === 1`)), "지난 탭을 닫으면 탭 줄에서 빠지고(남은 지난 것이 없으면 줄도 없음) 리모컨 목록에는 남는다");
+    // '지금' 탭을 골라 두고(앞 시험에서 지난 탭을 골랐다) 고르지 않은 지난 탭의 X 도 또렷한지 본다.
+    await obs.ev(`document.querySelector('#cpObsTabs .cp-obs-tab').click(); 1`);
+    ok(await obs.until(`document.querySelector('#cpObsTabs .cp-obs-tab').getAttribute('aria-selected') === 'true' && [...document.querySelectorAll('#cpObsTabs .cp-obs-tab-wrap')].slice(1).every((w) => !w.classList.contains('is-active') && w.querySelector('.cp-obs-tab').getAttribute('aria-selected') === 'false')`, 4000), "'지금'을 고르면 지난 탭은 고르지 않은 모양(aria-selected false, is-active 없음)");
+    const nowPicked = await obs.until(`document.querySelector('#cpObsTabs .cp-obs-tab').getAttribute('aria-selected') === 'true' && !document.querySelectorAll('#cpObsTabs .cp-obs-tab-wrap')[1].classList.contains('is-active')`, 4000);
+    // 고르지 않은 탭의 모양으로 잰다(선택 표시는 잠깐 빼고 되돌린다 — 앞 시험의 탭 선택과 상관없이).
+    const xLook = await obs.ev(`(() => { const w = document.querySelectorAll('#cpObsTabs .cp-obs-tab-wrap')[1]; const had = w.classList.contains('is-active'); w.classList.remove('is-active'); const x = w.querySelector('.cp-obs-tab-close'); const cs = getComputedStyle(x); const r = x.getBoundingClientRect(); const out = { active: false, had, display: cs.display, vis: cs.visibility, op: cs.opacity, w: Math.round(r.width), color: cs.color }; if (had) w.classList.add('is-active'); return out; })()`);
+    xLook.nowPicked = nowPicked;
+    // X 색은 제 탭 알약 색과 늘 달라야 한다(밝은·어두운 카드 모두, 골랐든 안 골랐든). ⚠ 밝은 카드에서 흰 알약 위 흰 X 로 안 보였다.
+    const xContrast = await obs.ev(`(() => { const prev = document.body.dataset.obsBg; const out = []; for (const bg of ['light', 'dark']) { document.body.dataset.obsBg = bg; for (const w of document.querySelectorAll('#cpObsTabs .cp-obs-tab-wrap.has-close')) { const b = w.querySelector('.cp-obs-tab'); const x = w.querySelector('.cp-obs-tab-close'); out.push([bg, b.getAttribute('aria-selected'), getComputedStyle(b).backgroundColor, getComputedStyle(x).color]); } } document.body.dataset.obsBg = prev; return out; })()`);
+    ok(xContrast.length >= 2 && xContrast.every(([, sel, pill, color]) => (sel === "true" || sel === "false") && pill !== color && !(pill === "rgb(255, 255, 255)" && /^rgb\(2[3-5]\d, 2[3-5]\d, 2[3-5]\d\)$/.test(color))), `지난 탭 X 색은 알약 색과 다르다(밝은·어두운 카드)(${JSON.stringify(xContrast)})`);
+    ok(!xLook.active && xLook.display !== "none" && xLook.vis === "visible" && Number(xLook.op) >= 0.85 && xLook.w >= 16, `고르지 않은 지난 탭에도 X 가 늘 보인다(${JSON.stringify(xLook)})`);
+    await obs.ev(`document.querySelector('#cpObsTabs .cp-obs-tab-close').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); 1`);
+    ok(await obs.ev(`!document.getElementById('cpTooltip').hidden && /기록도 함께 지워집니다/.test(document.getElementById('cpTooltip').textContent)`), "X 에 마우스를 올리면 '기록도 함께 지워집니다' 말풍선");
+    await obs.ev(`document.querySelector('#cpObsTabs .cp-obs-tab-close').dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); 1`);
     // 지난 기록 지우기: 하나(줄 끝 지우기)·모두 지우기, 두 번 눌러 지운다. OBS 에 띄워 둔 것을 지우면 OBS 는 지금 것으로.
     await ext.ev(`document.querySelector('#cpHistoryList [data-history-show]').click(); 1`);
     await obs.until(`document.querySelector('.cp-obs-title')?.textContent === '가짜 선물 추첨'`);
-    ok(await obs.until(`!document.getElementById('cpObsTabs').hidden && document.querySelectorAll('#cpObsTabs .cp-obs-tab').length === 2`), "닫은 지난 것을 리모컨에서 다시 띄우면 탭도 돌아온다");
     await ext.ev(`document.querySelector('[data-history-clear]').click(); 1`);
     const hc1 = await ext.ev(`(() => { const b = document.querySelector('[data-history-clear]'); return { text: b.textContent, confirm: b.classList.contains('is-confirm'), items: document.querySelectorAll('#cpHistoryList .cp-history-item').length }; })()`);
     ok(hc1.confirm && hc1.text === "한 번 더 누르면 모두 지워요" && hc1.items === 1, `지난 기록 '모두 지우기'는 한 번 누르면 확인 글자로(${JSON.stringify(hc1)})`);
     await ext.ev(`document.querySelector('#cpHistoryList [data-history-del]').click(); 1`);
     const hd1 = await ext.ev(`(() => { const b = document.querySelector('#cpHistoryList [data-history-del]'); return { confirm: b.classList.contains('is-confirm'), text: getComputedStyle(b.querySelector('.cp-history-del-text')).display, svg: getComputedStyle(b.querySelector('svg')).display, items: document.querySelectorAll('#cpHistoryList .cp-history-item').length }; })()`);
     ok(hd1.confirm && hd1.text !== "none" && hd1.svg === "none" && hd1.items === 1, `줄 끝 지우기는 한 번 누르면 '지우기' 확인으로(${JSON.stringify(hd1)})`);
-    await ext.ev(`document.querySelector('#cpHistoryList [data-history-del]').click(); 1`);
-    ok(await ext.until(`document.getElementById('cpHistorySection').hidden && window.__cheeseChatPollPage.state.history.raffle.length === 0`) && (await obs.until(`document.querySelector('.cp-obs-title')?.textContent === '가짜 둘째 추첨'`)), "두 번 누르면 그 기록을 지우고, OBS 에 띄워 둔 것이었으면 지금 추첨으로 돌아간다");
+    // 지우기는 OBS 지난 탭의 X 로 한다(리모컨 줄 끝 지우기 두 번째 누름과 같은 명령 historyDelete).
+    await obs.ev(`(() => { const x = [...document.querySelectorAll('#cpObsTabs .cp-obs-tab-wrap')].find((w) => w.querySelector('.cp-obs-tab-close'))?.querySelector('.cp-obs-tab-close'); x.click(); return 1; })()`);
+    ok(await ext.until(`document.getElementById('cpHistorySection').hidden && window.__cheeseChatPollPage.state.history.raffle.length === 0`) && (await obs.until(`document.querySelector('.cp-obs-title')?.textContent === '가짜 둘째 추첨' && document.getElementById('cpObsTabs').hidden`)), "OBS 지난 탭 X 로 닫으면 그 기록도 지워지고(리모컨 목록에서도), 띄워 둔 것이었으면 지금 추첨으로 돌아간다");
     ok(await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'historyClear', kind: 'raffle' }).then((r) => r && r.ok !== false)`), "historyClear 명령(모두 지우기)을 받는다");
     ok(await obs.until(`(() => { const chips = [...document.querySelectorAll('.cp-obs-how .cr-obs-chip')].map((c) => c.textContent); return chips[0] === '이전 추첨 당첨자 제외' && /^추첨 대상 \\d+명$/.test(chips[1]) && document.querySelector('.cp-obs-how .cr-obs-chip').classList.contains('is-note') && /치면 참여/.test(document.querySelector('.cp-obs-how .cr-obs-entry').textContent); })()`), "모집 중 '이전 추첨 당첨자 제외'면 OBS 에 [이전 추첨 당첨자 제외] [추첨 대상 N명] 칩 안내");
     const liveTag = await obs.ev(`(() => { const t = document.querySelector('.cp-obs-time'); const cs = getComputedStyle(t); return { text: t.textContent, tone: t.dataset.tone, border: cs.borderTopWidth, dot: getComputedStyle(t, '::before').animationName, gap: getComputedStyle(document.querySelector('.cr-obs-entrant-list')).rowGap }; })()`);

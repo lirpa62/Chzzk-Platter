@@ -300,9 +300,8 @@
     state.history[kind] = list.slice(0, HISTORY_MAX);
   }
 
-  // tabClosed: OBS 창 위쪽 탭 줄에서 닫은 것(리모컨 목록에는 남는다).
   function historyMeta(kind) {
-    return state.history[kind].map(({ id, title, at, summary, tabClosed }) => ({ id, title, at, summary, tabClosed: tabClosed === true }));
+    return state.history[kind].map(({ id, title, at, summary }) => ({ id, title, at, summary }));
   }
 
   function historySnap(kind) {
@@ -867,26 +866,14 @@
         const kind = message.kind === "raffle" ? "raffle" : "poll";
         const item = state.history[kind].find((entry) => entry.id === message.id);
         const id = item ? String(message.id) : "";
-        // OBS 탭 줄에서 닫았던 것을 다시 띄우면 탭도 돌아온다.
-        const reopened = Boolean(item?.tabClosed);
-        if (item) item.tabClosed = false;
-        if (state.obsShow[kind] !== id || reopened) {
+        if (state.obsShow[kind] !== id) {
           state.obsShow[kind] = id;
-          broadcast();
-        }
-      }
-      else if (message.cmd === "obsTabClose") {
-        // OBS 창 위쪽 탭 닫기: 탭 줄에서만 뺀다. 그것을 보이던 중이면 지금 것으로 돌아간다.
-        const kind = message.kind === "raffle" ? "raffle" : "poll";
-        const item = state.history[kind].find((entry) => entry.id === String(message.id));
-        if (item && !item.tabClosed) {
-          item.tabClosed = true;
-          if (state.obsShow[kind] === item.id) state.obsShow[kind] = "";
           broadcast();
         }
       }
       else if (message.cmd === "historyDelete" || message.cmd === "historyClear") {
         // 지난 투표·추첨 지우기(하나 또는 그 종류 모두). OBS 에 띄워 둔 것을 지우면 OBS 는 지금 것으로 돌아간다.
+        // OBS 창 위쪽 지난 탭의 X 도 이것을 보낸다(탭을 닫으면 기록도 지운다).
         const kind = message.kind === "raffle" ? "raffle" : "poll";
         const before = state.history[kind].length;
         state.history[kind] = message.cmd === "historyClear" ? [] : state.history[kind].filter((item) => item.id !== String(message.id));
