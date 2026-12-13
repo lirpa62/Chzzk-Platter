@@ -98,7 +98,8 @@
   const ICONS = {
     pause: lucide('<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>'),
     play: lucide('<polygon points="6 3 20 12 6 21 6 3"/>'),
-    timerOff: lucide('<path d="M10 2h4"/><path d="M4.6 11a8 8 0 0 0 1.7 8.7 8 8 0 0 0 8.7 1.7"/><path d="M7.4 7.4a8 8 0 0 1 10.3 1 8 8 0 0 1 .9 10.2"/><path d="m2 2 20 20"/><path d="M12 12v-2"/>'),
+    // 당첨 확정(기다리던 당첨자를 다시 뽑지 않음): lucide circle-check
+    circleCheck: lucide('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
     userX: lucide('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" x2="22" y1="8" y2="13"/><line x1="22" x2="17" y1="8" y2="13"/>'),
   };
   const X_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
@@ -3109,7 +3110,7 @@
         if (winner.subMonths > 0) meta.append(el("small", "cr-winner-sub", `구독 ${winner.subMonths}개월`));
         const wait = waitNode(snap, winner, "cr-winner-wait");
         if (wait) meta.append(wait);
-        // 기다리는 중이면: 타이머 멈추기(이어서) · 타이머 지우기 · 당첨자 제외(아이콘, 말풍선으로 설명).
+        // 기다리는 중이면: 타이머 멈추기(이어서) · 당첨 확정(예전 '타이머 지우기') · 당첨 취소(예전 '당첨자 제외')(아이콘, 말풍선으로 설명).
         if (redrawLeft(snap, winner) >= 0) {
           const tools = el("span", "cr-wait-tools");
           const make = (icon, help, attrs) => {
@@ -3125,8 +3126,8 @@
             winner.pausedAt
               ? make(ICONS.play, "타이머 이어서\n멈춘 곳부터 다시 셉니다.", { waitAction: "resume", waitIndex: String(index) })
               : make(ICONS.pause, "타이머 멈추기\n남은 시간을 멈춥니다(그동안 다시 뽑지 않음).", { waitAction: "pause", waitIndex: String(index) }),
-            make(ICONS.timerOff, "타이머 지우기\n이 당첨자는 채팅이 없어도 자동으로 다시 뽑지 않습니다.", { waitAction: "clear", waitIndex: String(index) }),
-            make(ICONS.userX, "당첨자 제외\n다시 뽑지 않고 당첨자에서 뺍니다(이번 추첨에서 다시 뽑히지 않음).", { removeWinner: String(index) }),
+            make(ICONS.circleCheck, "당첨 확정\n채팅을 기다리지 않고 이 사람을 당첨으로 정합니다(채팅이 없어도 자동으로 다시 뽑지 않음).", { waitAction: "clear", waitIndex: String(index) }),
+            make(ICONS.userX, "당첨 취소\n다시 뽑지 않고 이 사람의 당첨을 취소합니다(이번 추첨에서 다시 뽑히지 않음).", { removeWinner: String(index) }),
           );
           meta.append(tools);
         }
@@ -3784,8 +3785,8 @@
           more: waiting.length - 1,
         },
         button(`wait:${winner.pausedAt ? "resume" : "pause"}:${index}`, winner.pausedAt ? "타이머 이어서" : "타이머 멈추기", { tone: "warn" }),
-        button(`wait:clear:${index}`, "타이머 지우기", { tone: "warn" }),
-        button(`removeWinner:${index}`, "당첨자 제외", { tone: "danger" }),
+        button(`wait:clear:${index}`, "당첨 확정", { tone: "warn" }),
+        button(`removeWinner:${index}`, "당첨 취소", { tone: "danger" }),
       ]);
     }
     const redraw = Number(raffle.autoRedrawSec) || 0;

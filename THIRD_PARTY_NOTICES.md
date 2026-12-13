@@ -64,7 +64,7 @@ conditions of any kind. See the Apache License 2.0 text for details.
 This extension includes the following Lucide SVG icons: `apple`, `archive`,
 `armchair`, `arrow-big-up`, `arrow-left`, `arrow-up`, `arrow-up-down`,
 `book-open`, `bookmark`, `camera`, `cat`, `check`, `chevron-down`,
-`chevron-up`, `chevrons-down`, `chevrons-up`, `circle`, `clock`, `cloud`,
+`chevron-up`, `chevrons-down`, `chevrons-up`, `circle`, `circle-check`, `clock`, `cloud`,
 `coffee`, `copy`, `crown`, `diamond`, `download`, `eye`, `eye-off`, `external-link`, `file-text`,
 `flame`, `flask-round`, `flower`, `folder`, `funnel-x`, `gamepad-2`, `ghost`,
 `gift`, `grip-vertical`, `heart`, `history`, `hourglass`, `image`, `info`,

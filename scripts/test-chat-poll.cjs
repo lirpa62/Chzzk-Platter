@@ -289,7 +289,7 @@ const R = sandbox.CheeseChatRaffleEngine;
     ok(sq.winners[0].card === false && sq.winners[1].card === true, "다음 한 명을 뽑으면 확정된 앞 당첨자 카드는 닫는다");
     ok(R.dueRedraws(sq, T0 + 8000 + 31000).join() === "1", "새 당첨자가 채팅이 없으면 그 자리를 다시 뽑을 차례(자동 다시 뽑기 그대로)");
     R.setWait(sq, 1, "clear", T0 + 9000);
-    ok(R.seqDueAt(sq) === T0 + 9000 + R.SEQ_NEXT_DELAY_MS, "'타이머 지우기'도 확정으로 본다");
+    ok(R.seqDueAt(sq) === T0 + 9000 + R.SEQ_NEXT_DELAY_MS, "'당첨 확정'(타이머 지우기)도 확정으로 본다");
     ok(R.cancelSequence(sq) && sq.seqRemaining === 0 && R.seqDueAt(sq) === 0, "남은 뽑기 그만");
     const sm = R.createRaffle({ ...def, durationSec: 0, autoRedrawSec: 30, sequential: "manual" }, T0);
     R.applyChats(sm, [c("m1", "!참여"), c("m2", "!참여")], { channelId: CH, isBot }, T0 + 10);
@@ -3375,7 +3375,7 @@ const cleanup = () => {
     ok(await ext.until(`document.querySelector('[data-auto-redraw-group="result"] [data-auto-redraw="180"]').getAttribute('aria-pressed') === 'true' && /채팅 기다리는 중 [23]:[0-9]{2}/.test(document.getElementById('crWinners').textContent)`), "채팅 없으면 다시 뽑기(3분): 당첨자마다 남은 시간");
     ok(await ext.ev(`(() => { const item = document.querySelector('#crWinners .cr-winner'); const head = item.querySelector('.cr-winner-head'), meta = item.querySelector('.cr-winner-meta'); return !!meta && /당첨/.test(meta.textContent) && /채팅 기다리는 중/.test(meta.textContent) && !/당첨$|기다리는/.test(head.textContent) && meta.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 1; })()`), "당첨 시각·기다리는 시간은 닉네임 아래 줄");
     ok(await obs.until(`[...document.querySelectorAll('.cr-obs-pop .cr-obs-winner')].some((c) => /채팅 기다리는 중 [23]:[0-9]{2}/.test(c.querySelector('.cr-obs-wait')?.textContent || ''))`), "OBS 당첨자 카드에도 채팅 기다리는 시간");
-    // 기다리는 중 옆 아이콘: 타이머 멈추기(이어서) · 타이머 지우기 · 당첨자 제외(말풍선으로 설명).
+    // 기다리는 중 옆 아이콘: 타이머 멈추기(이어서) · 당첨 확정 · 당첨 취소(말풍선으로 설명).
     ok(await ext.ev(`(() => { const tools = document.querySelector('#crWinners .cr-wait-tools'); return !!tools && tools.querySelectorAll('button svg').length === 3 && [...tools.querySelectorAll('button')].every((b) => b.dataset.help); })()`), "기다리는 중 옆에 아이콘 단추 셋(말풍선 설명)");
     const firstWait = `document.querySelector('#crWinners .cr-wait-tools')`;
     await ext.ev(`${firstWait}.querySelector('[data-wait-action="pause"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); 1`);
@@ -3384,8 +3384,8 @@ const cleanup = () => {
     ok(await ext.until(`/멈춤/.test(document.querySelector('#crWinners .cr-winner-wait').textContent) && !!document.querySelector('#crWinners [data-wait-action="resume"]')`), "타이머 멈추기 → '멈춤', 단추는 이어서로");
     await ext.ev(`document.querySelector('#crWinners [data-wait-action="resume"]').click(); 1`);
     ok(await ext.until(`!/멈춤/.test(document.querySelector('#crWinners .cr-winner-wait').textContent)`), "이어서");
-    // OBS 조작 줄에도 기다리는 당첨자: 이름·남은 시간 + 타이머 멈추기(이어서)·타이머 지우기·당첨자 제외.
-    ok(await obs.until(`(() => { const g = document.querySelector('#cpObsControls .is-wait'); return !!g && /채팅 기다리는 중 [0-9]+:[0-9]{2}/.test(g.querySelector('.cp-obs-ctl-wait-time').textContent) && [...g.querySelectorAll('[data-obs-ctl]')].map((b) => b.textContent).join() === '타이머 멈추기,타이머 지우기,당첨자 제외'; })()`), "OBS 조작 줄: 기다리는 당첨자와 타이머 단추");
+    // OBS 조작 줄에도 기다리는 당첨자: 이름·남은 시간 + 타이머 멈추기(이어서)·당첨 확정·당첨 취소.
+    ok(await obs.until(`(() => { const g = document.querySelector('#cpObsControls .is-wait'); return !!g && /채팅 기다리는 중 [0-9]+:[0-9]{2}/.test(g.querySelector('.cp-obs-ctl-wait-time').textContent) && [...g.querySelectorAll('[data-obs-ctl]')].map((b) => b.textContent).join() === '타이머 멈추기,당첨 확정,당첨 취소'; })()`), "OBS 조작 줄: 기다리는 당첨자와 타이머 단추");
     await obs.ev(`document.querySelector('#cpObsControls .is-wait [data-obs-ctl^="wait:pause:"]').click(); 1`);
     // 기다리는 사람이 여럿이면 가장 먼저 끝나는 한 명(같으면 앞사람)을 보인다 → 그 사람이 멈춤.
     ok(await obs.until(`/멈춤/.test(document.querySelector('#cpObsControls .cp-obs-ctl-wait-time').textContent) && !!document.querySelector('#cpObsControls [data-obs-ctl^="wait:resume:"]')`) && (await ext.until(`[...document.querySelectorAll('#crWinners .cr-winner-wait')].filter((w) => /멈춤/.test(w.textContent)).length === 1`)), "OBS 조작 줄 '타이머 멈추기' → 리모컨에도 그 당첨자가 멈춤, 단추는 이어서로");
@@ -3393,7 +3393,7 @@ const cleanup = () => {
     ok(await ext.until(`![...document.querySelectorAll('#crWinners .cr-winner-wait')].some((w) => /멈춤/.test(w.textContent))`), "OBS 조작 줄 '타이머 이어서'");
     const waitCount = await ext.ev(`document.querySelectorAll('#crWinners .cr-winner-wait').length`);
     await ext.ev(`document.querySelector('#crWinners [data-wait-action="clear"]').click(); 1`);
-    ok(await ext.until(`document.querySelectorAll('#crWinners .cr-winner-wait').length === ${waitCount} - 1`), "타이머 지우기: 그 당첨자는 기다리지 않는다");
+    ok(await ext.until(`document.querySelectorAll('#crWinners .cr-winner-wait').length === ${waitCount} - 1`), "당첨 확정: 그 당첨자는 기다리지 않는다");
     const winnersBefore = await ext.ev(`document.querySelectorAll('#crWinners .cr-winner').length`);
     await ext.ev(`document.querySelector('#crWinners [data-remove-winner]').click(); 1`);
     ok(await ext.until(`document.querySelectorAll('#crWinners .cr-winner').length === ${winnersBefore} - 1`), "당첨자 제외: 다시 뽑지 않고 뺀다");
