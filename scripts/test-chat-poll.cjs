@@ -3147,9 +3147,36 @@ const cleanup = () => {
     ok(await ext.until(`!document.querySelector('#crWinners .cr-winner-chats') && document.getElementById('crWinnersToggle').textContent === '채팅 모두 펼치기'`), "당첨자 채팅 모두 접기");
     await ext.ev(`document.getElementById('crWinnersToggle').click(); 1`);
     ok(await ext.until(`!!document.querySelector('#crWinners .cr-winner-chats') && document.getElementById('crWinnersToggle').textContent === '채팅 모두 접기'`), "당첨자 채팅 모두 펼치기");
-    // 내용 크기: OBS 조작 줄 끝 [−][100%][+](리모컨에서 옮김)
+    // 내용 크기: OBS 조작 줄 끝 [−][100%][+](리모컨에서 옮김). 바꾸면 창도 같은 비율로(조작 줄 높이는 그대로).
     await obs.ev(`document.querySelector('[data-obs-ctl="obsScaleUp"]').click(); 1`);
     ok(await obs.until(`document.getElementById('cpObs').style.zoom === '1.1' && document.querySelector('[data-obs-ctl="obsScaleReset"]').textContent === '110%' && document.querySelector('.cp-obs-ctl-group.is-scale .cp-obs-ctl-name')?.textContent === '내용 크기'`), "OBS 조작 줄 '내용 크기' 크게(110%)");
+    // 바꾸면 창도 같은 비율로(조작 줄 높이는 그대로). 시험의 OBS 창은 탭이라, 팝업 창을 따로 열어 잰다(연결 없는 사다리 창 — 조작 줄은 있다).
+    {
+      const popupUrl = `chrome-extension://${extId}/chatPoll.html?tab=0&view=obs&kind=ladder`;
+      await ext.ev(`chrome.windows.create({ url: ${JSON.stringify(popupUrl)}, type: 'popup', width: 600, height: 380 }).then(() => 1)`);
+      await wait(1500);
+      const { targetInfos } = await call("Target.getTargets");
+      const pt = targetInfos.find((t) => t.type === "page" && t.url === popupUrl);
+      if (pt) {
+        const { sessionId: ps } = await call("Target.attachToTarget", { targetId: pt.targetId, flatten: true });
+        const pev = async (expression) => (await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, ps)).result.value;
+        const pwin = () => pev(`chrome.windows.getCurrent().then((w) => ({ type: w.type, w: w.width, h: w.height, iw: innerWidth, ih: innerHeight, bar: Math.ceil(document.getElementById('cpObsControls')?.getBoundingClientRect().height || 0), scale: document.querySelector('[data-obs-ctl="obsScaleReset"]')?.textContent }))`);
+        const p0 = await pwin();
+        await pev(`document.querySelector('[data-obs-ctl="obsScaleUp"]').click(); 1`);
+        await wait(1200);
+        const p1 = await pwin();
+        const rw = p1.iw / p0.iw, rh = (p1.ih - p1.bar) / (p0.ih - p0.bar);
+        ok(p0.type === "popup" && p1.scale === "110%" && Math.abs(rw - 1.1) < 0.02 && Math.abs(rh - 1.1) < 0.03, `내용 크기를 키우면 OBS 창도 같은 비율로 커진다(조작 줄 높이는 그대로)(${JSON.stringify({ p0, p1, rw: rw.toFixed(3), rh: rh.toFixed(3) })})`);
+        // 화면 끝에 막힐 만큼 키운 뒤 100%로 되돌려도 처음 크기로
+        for (let i = 0; i < 8; i += 1) await pev(`document.querySelector('[data-obs-ctl="obsScaleUp"]').click(); 1`);
+        await wait(1200);
+        await pev(`document.querySelector('[data-obs-ctl="obsScaleReset"]').click(); 1`);
+        await wait(1200);
+        const p2 = await pwin();
+        ok(p2.scale === "100%" && Math.abs(p2.w - p0.w) <= 2 && Math.abs(p2.h - p0.h) <= 2, `화면 끝에 막혔다가 100%로 되돌리면 처음 창 크기로(${JSON.stringify({ p0, p2 })})`);
+        await call("Target.closeTarget", { targetId: pt.targetId });
+      } else ok(false, "내용 크기 창 크기 시험용 팝업 창 찾기");
+    }
     await obs.ev(`(() => { for (let i = 0; i < 9; i += 1) document.querySelector('[data-obs-ctl="obsScaleDown"]').click(); return 1; })()`);
     ok(await obs.until(`document.getElementById('cpObs').style.zoom === '0.5' && document.querySelector('[data-obs-ctl="obsScaleDown"]').disabled`), "내용 크기는 50%까지(작게 단추가 꺼짐)");
     await obs.ev(`document.querySelector('[data-obs-ctl="obsScaleReset"]').click(); 1`);

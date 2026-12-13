@@ -6605,8 +6605,64 @@
   function setObsScale(value) {
     const next = readObsScale(Math.min(OBS_SCALE_MAX, Math.max(OBS_SCALE_MIN, value)));
     if (next === state.obsScale) return;
+    const prev = state.obsScale;
     setObsOpt("scale", next);
     render();
+    resizeObsWindowForScale(prev, next);
+  }
+
+  // 내용 크기를 바꾸면 OBS 창도 같은 비율로 늘리고 줄인다(조작 줄 높이는 그대로). 창이 그대로면 내용이 창보다 커질 때
+  // 자동 축소가 다시 줄여, '+'를 눌러도 더 커지지 않았다. 화면보다 커지지는 않는다(그 뒤로는 자동 축소가 맡는다).
+  // 기준은 '100%일 때 창 안쪽 크기'(base)다. 화면 끝에 막혀 덜 커진 뒤 되돌려도 원래 크기로 돌아오게 한다.
+  // ⚠ 바로 앞 크기에 비율을 곱하면, 막힌 크기에서 되돌릴 때 처음보다 작아졌다(헤드리스 실측: 1200 → 140%에서 1600 막힘 → 100% 1143).
+  // 사람이 창 크기를 직접 바꿨으면(우리가 맞춘 크기와 다르면) 그 크기에서 기준을 다시 잡는다.
+  // 이 창(누른 창)만 바꾼다. 같은 종류의 다른 OBS 창은 크기를 그대로 두고 내용만 맞춘다(따로 놓은 방송 소스 크기를 지킨다).
+  // frame: 창 테두리(바깥 − 안쪽). 바꾸기 시작할 때 한 번만 잰다.
+  // ⚠ 빠르게 여러 번 바꾸는 동안 매번 재면, 안쪽 크기가 창 크기를 늦게 따라와 테두리가 틀려 높이가 더 커졌다(실측 1220 대신 1300).
+  const obsScaleResize = { base: null, expect: null, frame: null, at: 0, busy: false, want: null };
+  function resizeObsWindowForScale(prev, next) {
+    if (VIEW !== "obs") return;
+    const bar = obsControlsHeight();
+    const cur = { width: window.innerWidth, height: Math.max(0, window.innerHeight - bar) };
+    const expect = obsScaleResize.expect;
+    const settled = !obsScaleResize.busy && Date.now() - obsScaleResize.at > 800;
+    const moved = !expect || Math.abs(cur.width - expect.width) > 4 || Math.abs(cur.height - expect.height) > 4;
+    if (!obsScaleResize.base || (settled && moved)) {
+      obsScaleResize.base = { width: (cur.width * 100) / prev, height: (cur.height * 100) / prev };
+    }
+    if (settled) obsScaleResize.frame = null;
+    obsScaleResize.at = Date.now();
+    const base = obsScaleResize.base;
+    obsScaleResize.want = { width: Math.round((base.width * next) / 100), height: Math.round((base.height * next) / 100), bar };
+    void applyObsScaleResize();
+  }
+  async function applyObsScaleResize() {
+    if (obsScaleResize.busy) return;
+    obsScaleResize.busy = true;
+    try {
+      while (obsScaleResize.want) {
+        const want = obsScaleResize.want;
+        obsScaleResize.want = null;
+        const win = await chrome.windows.getCurrent();
+        if (!win || win.type !== "popup" || win.state !== "normal") break;
+        // 창 테두리: 바깥 크기(windows API) − 안쪽 크기. 이상하게 크면 흔한 테두리 범위로 자른다.
+        if (!obsScaleResize.frame) {
+          obsScaleResize.frame = {
+            width: Math.min(40, Math.max(0, (win.width || 0) - window.innerWidth)),
+            height: Math.min(120, Math.max(0, (win.height || 0) - window.innerHeight)),
+          };
+        }
+        const frameW = obsScaleResize.frame.width;
+        const frameH = obsScaleResize.frame.height;
+        const width = Math.max(320, Math.min(screen.availWidth, want.width + frameW));
+        const height = Math.max(160, Math.min(screen.availHeight, want.height + want.bar + frameH));
+        obsScaleResize.expect = { width: width - frameW, height: height - frameH - want.bar };
+        if (Math.abs(width - (win.width || 0)) <= 2 && Math.abs(height - (win.height || 0)) <= 2) continue;
+        await chrome.windows.update(win.id, keepOnScreen(win, { width, height }));
+      }
+    } catch {}
+    obsScaleResize.busy = false;
+    obsScaleResize.at = Date.now();
   }
 
 
