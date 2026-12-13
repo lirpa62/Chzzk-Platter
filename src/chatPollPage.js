@@ -8401,7 +8401,7 @@
   const TTS_BIG_UNIT = ["", "만", "억", "조"];
   const TTS_NATIVE_ONES = ["", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉"];
   const TTS_NATIVE_TENS = ["", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"];
-  const TTS_NATIVE_COUNTER = /^\s?(?:개(?!월)|명(?!예|단|령)|살(?!짝)|마리|시간|시(?!즌|리즈|작|청|합|험|대|각|간|민|장|급)|잔(?!액)|병(?!원|맛)|권|장(?!면|난|르)|판(?!매|정)|곡|가지|군데|사람|송이|그루|켤레)/;
+  const TTS_NATIVE_COUNTER = /^\s?(?:개(?!월)|명(?!예|단|령)|살(?!짝)|마리|시간|시(?!즌|리즈|작|청|합|험|대|각|간|민|장|급)|잔(?!액)|병(?!원|맛)|권|장(?!면|난|르)|판(?!매|정)|곡|가지|군데|사람|송이|그루|켤레|배(?!달|송|경|추|구|틀|우|열|치|터|포|당|낭|신|려|출|심|럭|너|팅|급))/; // 5배 → 다섯 배(배달·배송 같은 낱말은 빼고)
   const TTS_LETTER = {
     A: "에이", B: "비", C: "씨", D: "디", E: "이", F: "에프", G: "지", H: "에이치", I: "아이", J: "제이", K: "케이", L: "엘", M: "엠",
     N: "엔", O: "오", P: "피", Q: "큐", R: "알", S: "에스", T: "티", U: "유", V: "브이", W: "더블유", X: "엑스", Y: "와이", Z: "지",
@@ -8531,6 +8531,11 @@
     return ttsNamedDigits(ttsPronounce(text)
       .replace(TTS_WORD_ABBR_RE, (word) => TTS_WORD_ABBR[word.toLowerCase()])
       .replace(TTS_LOWER_ABBR, (word) => (word.length > 4 ? ttsSpellLetters(word) : word.toUpperCase())))
+      // 글자·숫자 바로 뒤 + 숫자(레벨+1·1+1) → 플러스. ⚠ 그대로 두면 목소리가 '+1'을 '프일'처럼 읽었다(띄운 '레벨 +1'은 아래 부호 규칙).
+      .replace(/(?<=[\p{L}\p{N}])\s?[+＋]\s?(?=\d)/gu, (sign, offset, whole) => {
+        const num = whole.slice(offset + sign.length).match(/^[\d.,]+/)[0];
+        return ttsEnglishAround(whole, offset, offset + sign.length + num.length) ? " plus " : " 플러스 ";
+      })
       // 부호: 앞에 글자·숫자가 붙지 않은 -70000·+70000 → 마이너스·플러스(날짜 2026-05-28·범위 3-5 의 - 는 그대로)
       .replace(/(?<![\p{L}\p{N}.,)\]])([-+−])(?=\d)/gu, (sign, _s, offset, whole) => {
         const num = whole.slice(offset + 1).match(/^[\d.,]+/)[0];
