@@ -6438,9 +6438,10 @@
       await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
       return;
     }
-    // 나눠 띄운 룰렛 창은 그 내용에 맞는 크기로(높이는 처음 그릴 때 내용에 맞춘다). 투표·추첨·룰렛 창은 720px 너비로 연다
-    // (⚠ 예전 600px 은 탭 줄·카드가 비좁았다). 추첨 목록만 따로 띄운 창은 600px 그대로.
-    const size = { wheel: { width: 480, height: 540 }, items: { width: 320, height: 460 }, results: { width: 320, height: 360 } }[kind === "wheel" ? part : ""] || (kind === "ladder" ? part === "results" ? { width: 360, height: 620 } : { width: 600, height: 620 } : list ? { width: 600, height: 380 } : { width: 720, height: 380 });
+    // 나눠 띄운 룰렛 창은 그 내용에 맞는 크기로(높이는 처음 그릴 때 내용에 맞춘다). 투표·룰렛 창은 720px, 추첨 창은 840px
+    // 너비로 연다(⚠ 예전 600px 은 탭 줄·카드가 비좁았고, 추첨은 참여 줄·당첨자 카드·참여자 명단이 한 화면이라 720px 도 좁았다).
+    // 추첨 목록만 따로 띄운 창은 600px 그대로.
+    const size = { wheel: { width: 480, height: 540 }, items: { width: 320, height: 460 }, results: { width: 320, height: 360 } }[kind === "wheel" ? part : ""] || (kind === "ladder" ? part === "results" ? { width: 360, height: 620 } : { width: 600, height: 620 } : list ? { width: 600, height: 380 } : { width: kind === "raffle" ? 840 : 720, height: 380 });
     await chrome.windows.create({ url, type: "popup", ...size, focused: true }).catch(() => {});
   }
 
