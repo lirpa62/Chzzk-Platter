@@ -180,7 +180,6 @@
     "cheeseCardPreviewWheelMode",
     "cheeseFollowerExact",
     "cheeseChannelLiveButton",
-    "cheeseChannelLiveButtonEnd",
     "cheeseChannelLiveProfileBackground",
     "cheeseChannelProfileRadiusEnabled",
     "cheeseChannelProfileRadius",
@@ -8301,30 +8300,6 @@
     } catch {}
   });
   loadScreenshotDirectSave();
-
-  // 라이브 바로가기 버튼 배치(끝/탭 뒤). 기본 OFF(탭 뒤).
-  const CHANNEL_LIVE_BUTTON_END_KEY = "cheeseChannelLiveButtonEnd";
-  const channelLiveButtonEndInput = document.querySelector(
-    "[data-channel-live-button-end]",
-  );
-
-  async function loadChannelLiveButtonEnd() {
-    let on = false;
-    try {
-      const data = await cachedStorageGet(CHANNEL_LIVE_BUTTON_END_KEY);
-      on = data?.[CHANNEL_LIVE_BUTTON_END_KEY] === true; // true=끝, 미설정/false=탭 뒤
-    } catch {}
-    if (channelLiveButtonEndInput) channelLiveButtonEndInput.checked = on;
-  }
-
-  channelLiveButtonEndInput?.addEventListener("change", () => {
-    try {
-      cachedStorageSet({
-        [CHANNEL_LIVE_BUTTON_END_KEY]: channelLiveButtonEndInput.checked,
-      });
-    } catch {}
-  });
-  loadChannelLiveButtonEnd();
 
   // ── 채널 프로필 모서리(기본 OFF, 0~50%) ─────────────────────────────────
   const CHANNEL_PROFILE_RADIUS_ENABLED_KEY =

@@ -8505,11 +8505,6 @@ html.cheese-channel-profile-radius-enabled
   color: var(--color-content-02, #c9cedc);
 }
 
-/* 끝(우측) 배치: 탭들과 떨어뜨려 우측 끝으로(탭 flex row 가정). 미적용 시 탭 바로 뒤. */
-.cheese-channel-live-button.at-end {
-  margin-left: auto;
-}
-
 /* 라이브 중: 글자만 치지직 라이브 붉은 계열 */
 a.cheese-channel-live-button.is-live {
   color: #ff5454;

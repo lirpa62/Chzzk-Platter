@@ -1259,9 +1259,6 @@
   // 채널 홈 탭리스트 끝에 라이브 바로가기 버튼 표시(전역, 기본 ON). content.js 전용.
   const CHANNEL_LIVE_BUTTON_KEY = "cheeseChannelLiveButton";
   let channelLiveButtonOn = true;
-  // 라이브 바로가기 버튼을 탭리스트 '끝(우측)'에 둘지(true) 탭들 바로 뒤(false)에 둘지.
-  const CHANNEL_LIVE_BUTTON_END_KEY = "cheeseChannelLiveButtonEnd";
-  let channelLiveButtonEnd = false;
   // 채널·팔로잉·검색·라이브 카드와 사이드바의 프로필 모서리. 신규 사용자는 기본
   // OFF이고, 기존에 반경을 저장한 사용자는 마이그레이션 시 기존 표시를 유지한다.
   const CHANNEL_PROFILE_RADIUS_ENABLED_KEY =
@@ -32766,8 +32763,6 @@ html.cheese-sidebar-resizing div#layout-body {
     btn.classList.toggle("is-loading", phase === "loading");
     btn.classList.toggle("is-live", phase === "live");
     btn.classList.toggle("is-offline", phase === "offline");
-    // 배치: 끝(우측)이면 at-end(margin-left:auto), 아니면 탭 바로 뒤.
-    btn.classList.toggle("at-end", channelLiveButtonEnd);
     const sig = `${href}|${phase}`;
     if (btn.dataset.sig !== sig) {
       btn.dataset.sig = sig;
@@ -32795,10 +32790,8 @@ html.cheese-sidebar-resizing div#layout-body {
     try {
       const data = await getBootData([
         CHANNEL_LIVE_BUTTON_KEY,
-        CHANNEL_LIVE_BUTTON_END_KEY,
       ]);
       channelLiveButtonOn = data?.[CHANNEL_LIVE_BUTTON_KEY] !== false; // 미설정/true=표시
-      channelLiveButtonEnd = data?.[CHANNEL_LIVE_BUTTON_END_KEY] === true; // true=끝, 미설정/false=탭 뒤
     } catch {}
     ensureChannelLiveButton();
   }
@@ -61150,7 +61143,6 @@ html.cheese-sidebar-resizing div#layout-body {
       CHAT_RECAP_PLAYER_BUTTON_HIDDEN_KEY,
       FOLLOWER_EXACT_KEY,
       CHANNEL_LIVE_BUTTON_KEY,
-      CHANNEL_LIVE_BUTTON_END_KEY,
       CHANNEL_LIVE_PROFILE_BACKGROUND_KEY,
       CHANNEL_PROFILE_RADIUS_ENABLED_KEY,
       CHANNEL_PROFILE_RADIUS_KEY,
@@ -61959,11 +61951,6 @@ html.cheese-sidebar-resizing div#layout-body {
       if (changes[CHANNEL_LIVE_BUTTON_KEY]) {
         channelLiveButtonOn =
           changes[CHANNEL_LIVE_BUTTON_KEY].newValue !== false;
-        ensureChannelLiveButton();
-      }
-      if (changes[CHANNEL_LIVE_BUTTON_END_KEY]) {
-        channelLiveButtonEnd =
-          changes[CHANNEL_LIVE_BUTTON_END_KEY].newValue === true;
         ensureChannelLiveButton();
       }
       if (changes[CHANNEL_PROFILE_RADIUS_ENABLED_KEY]) {
