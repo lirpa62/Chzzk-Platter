@@ -256,11 +256,36 @@ body {
   background: var(--popup-alert-bg);
 }
 
+/* 카드 제목(새 규칙 추가) */
+.cb-card-title {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+/* 구역 머리(등록된 규칙 · 개수) */
+.cb-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 20px 0 8px;
+}
+
+.cb-section-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* 등록된 규칙으로 채팅 확인 */
 .cb-tester {
   display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 6px 10px;
+  gap: 6px;
+  background: var(--popup-soft-bg);
+}
+
+.cb-tester[hidden] {
+  display: none;
 }
 
 .cb-tester-label {
@@ -268,8 +293,22 @@ body {
   font-weight: 700;
 }
 
+.cb-tester-desc {
+  margin: 0 0 2px;
+  color: var(--popup-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.cb-tester-desc b {
+  color: var(--popup-error);
+}
+
+.cb-tester input {
+  width: 100%;
+}
+
 .cb-tester-result {
-  grid-column: 2;
   margin: 0;
   font-size: 12px;
 }

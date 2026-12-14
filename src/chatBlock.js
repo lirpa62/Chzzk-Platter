@@ -675,10 +675,10 @@
     }
     hitWrap.hidden = false;
     if (wordHits.size) {
-      result.textContent = `걸리는 규칙 ${fmtNum(wordHits.size)}개 — 이 채팅은 숨겨집니다. 목록에 표시했습니다.`;
+      result.textContent = `등록된 규칙 ${fmtNum(wordHits.size)}개에 걸려 이 채팅은 숨겨집니다. 아래 목록에 '걸림'으로 표시했습니다.`;
       result.dataset.kind = "hit";
     } else {
-      result.textContent = "걸리는 규칙이 없습니다 — 이 채팅은 보입니다.";
+      result.textContent = "등록된 규칙 중 걸리는 것이 없어 이 채팅은 보입니다.";
       result.dataset.kind = "miss";
     }
   }
@@ -687,6 +687,8 @@
     const n = words.length;
     setTabCount("word", n);
     $("cbWordCount").textContent = `${fmtNum(n)} / ${fmtNum(WORD_MAX)}개`;
+    // 등록된 규칙이 없으면 확인할 대상이 없으므로 확인 칸을 숨긴다.
+    $("cbWordTester").hidden = n === 0;
     const notice = $("cbWordNotice");
     if (n >= WORD_MAX) {
       notice.textContent = `상한(${fmtNum(WORD_MAX)}개)에 도달했습니다. 더 추가하려면 쓰지 않는 규칙을 먼저 지워 주세요.`;
