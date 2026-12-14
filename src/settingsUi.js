@@ -128,7 +128,6 @@
     ["[data-chat-history]", "[data-chat-history-limit]"],
     ["[data-chat-recap-enabled]", "[data-chat-recap-retention], [data-recap-manage-list]"],
     ['[data-feature="inboxLiveChange"]', "[data-live-change-days]"],
-    ['[data-feature="chatEmoticonAltClick"]', "[data-emoticon-block-input]"],
     ['[data-feature="clipVault"]', "[data-clip-vault-limit]"],
     ["[data-clip-audio-mixer-enabled]", "[data-clip-audio-mixer-always-on], [data-settings-clip-mixer-preset], [data-clip-audio-mixer-wheel-action], [data-clip-audio-mixer-gain-min], [data-clip-audio-mixer-gain-max], [data-clip-audio-mixer-gain-step]"],
     ["[data-clip-video-filter-enabled]", "[data-clip-video-filter-always-on], [data-settings-clip-filter-preset]"],
@@ -485,9 +484,21 @@
     return { apply, clear };
   }
 
+  // ⚠ 예전에는 단어·정규식 줄에 손으로 쓴 (i) 버튼을 복제했다. 그 줄이 채팅 차단 관리 페이지로 옮겨 가자
+  //   복제할 버튼이 없어 긴 설명이 하나도 접히지 않았다. 이제 버튼을 직접 만든다.
+  function createInfoButton(doc) {
+    const button = doc.createElement("button");
+    button.type = "button";
+    button.className = "settings-info-button";
+    button.innerHTML =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle>' +
+      '<path d="M12 16v-4"></path><path d="M12 8h.01"></path></svg>';
+    return button;
+  }
+
   function prepareHelp(root) {
-    const template = root.querySelector("button.settings-info-button");
-    if (!template) return;
+    const template = root.querySelector("button.settings-info-button") || createInfoButton(root);
     root.querySelectorAll(".settings-item-desc[data-settings-summary]").forEach((panel, index) => {
       const name = panel.closest(".settings-item")?.querySelector(".settings-item-name");
       if (!name) return;
@@ -534,6 +545,9 @@
     ["logpower", "#openLogStats"],
     ["player", "#openWatchTime"],
     ["playlist", "#openPlaylist"],
+    // 행 안 단추 글자는 '관리 열기'뿐이라 목차에서는 무엇을 여는지 이름을 따로 준다(세 번째 값).
+    ["chatBlock", '[data-open-chat-block="emoticon"]', "채팅 차단 관리 열기"],
+    ["commentBlock", '[data-open-chat-block="user"]', "채팅 차단 관리 열기"],
   ];
 
   // ⚠ 그룹 제목이 '섹션마다 하나'인 탭과 '한 섹션 안에 여러 개'인 탭이 섞여 있다
@@ -582,7 +596,7 @@
         link.textContent = plainName(title);
         list.append(link);
       });
-      for (const [actionTab, selector] of TAB_ACTIONS) {
+      for (const [actionTab, selector, actionLabel] of TAB_ACTIONS) {
         if (actionTab !== tab) continue;
         const source = root.querySelector(selector);
         if (!source) continue;
@@ -591,7 +605,7 @@
         link.className = "settings-tab-outline-item is-action";
         link.dataset.settingsActionLink = selector;
         // 아이콘만 있는 버튼은 글자가 없으니 aria-label 로 이름을 쓴다
-        const label = plainName(source) || source.getAttribute("aria-label") || "";
+        const label = actionLabel || plainName(source) || source.getAttribute("aria-label") || "";
         // 마지막 낱말('열기')과 ↗ 를 한 덩어리로 묶는다. 목차 폭이 좁으면 ↗ 만 다음 줄로 떨어지거나
         //   낱말 가운데서 끊겼다 → '내 채팅 보관함' / '열기 ↗' 처럼 낱말 단위로만 줄을 바꾼다.
         const cut = label.lastIndexOf(" ");

@@ -11,7 +11,8 @@ const ROOT = path.join(__dirname, "..");
 // manifest 처럼 transparentNick.js(CheeseTransparentNick) 다음에 싣는다.
 const SRC = ["transparentNick.js", "chatTimestamp.js"].map((file) => fs.readFileSync(path.join(ROOT, "src", file), "utf8")).join("\n;\n");
 const CONTENT = fs.readFileSync(path.join(ROOT, "src", "content.js"), "utf8");
-const SETTINGS = fs.readFileSync(path.join(ROOT, "src", "settings.js"), "utf8");
+// 차단 목록 관리는 설정에서 채팅 차단 관리 페이지(chatBlock.js)로 옮겼다.
+const BLOCK_PAGE = fs.readFileSync(path.join(ROOT, "src", "chatBlock.js"), "utf8");
 const CHROME = process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const BASE = "https://example.invalid/emo/";
 
@@ -21,7 +22,7 @@ const ok = (cond, name) => {
   if (!cond) fails += 1;
 };
 
-ok(/const CHAT_BLOCKED_EMOTICONS_MAX = 5000;/.test(CONTENT) && /const CHAT_BLOCKED_EMOTICONS_MAX = 5000;/.test(SETTINGS), "차단 상한은 content.js·settings.js 모두 5,000개");
+ok(/const CHAT_BLOCKED_EMOTICONS_MAX = 5000;/.test(CONTENT) && /const EMO_MAX = 5000;/.test(BLOCK_PAGE), "차단 상한은 content.js·chatBlock.js 모두 5,000개");
 
 const page = `<!doctype html><html><head></head><body>
 <aside id="aside-chatting"><div class="live_chatting_list_container__fake" role="log" id="log">

@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>치즈 플래터 - 채팅 차단 관리</title>
+    <script src="src/themeInit.js"></script>
+    <link rel="stylesheet" href="src/popup.css" />
+    <link rel="stylesheet" href="src/chatBlock.css" />
+  </head>
+  <body>
+    <main class="cb-shell">
+      <header class="cb-header">
+        <div>
+          <h1>채팅 차단 관리</h1>
+          <p class="cb-subtitle">
+            차단한 사용자, 단어·정규식 규칙, 이모티콘을 한곳에서 찾고 고르고
+            해제합니다. 바꾼 내용은 열려 있는 치지직 탭에 바로 반영됩니다.
+          </p>
+        </div>
+        <div class="cb-header-actions">
+          <button
+            type="button"
+            class="cb-theme"
+            id="cbTheme"
+            aria-label="라이트/다크 모드 전환"
+            title="라이트/다크 모드 전환"
+          ></button>
+        </div>
+      </header>
+
+      <nav class="cb-tabs" role="tablist" aria-label="차단 종류">
+        <button type="button" class="cb-tab" role="tab" data-tab="user" aria-selected="true">
+          사용자 <span class="cb-tab-count" data-count="user">0</span>
+        </button>
+        <button type="button" class="cb-tab" role="tab" data-tab="word" aria-selected="false">
+          단어·정규식 <span class="cb-tab-count" data-count="word">0</span>
+        </button>
+        <button type="button" class="cb-tab" role="tab" data-tab="emoticon" aria-selected="false">
+          이모티콘 <span class="cb-tab-count" data-count="emoticon">0</span>
+        </button>
+      </nav>
+
+      <!-- ── 사용자 ─────────────────────────────────────────────── -->
+      <section class="cb-panel" data-panel="user" role="tabpanel" aria-label="사용자 차단">
+        <ul class="cb-points">
+          <li>
+            다시보기·커뮤니티·클립 댓글의 <b>차단 버튼</b>, 채팅 프로필의 차단 버튼, 아래
+            <b>UID 직접 차단</b>으로 등록한 목록입니다. 차단한 사용자의 댓글·채팅은 보이지 않습니다.
+          </li>
+          <li>
+            해제하면 이미 화면에서 지운 댓글·채팅은 그 페이지를 <b>새로고침</b>해야 다시 보입니다(라이브
+            채팅은 해제 즉시 새 메시지부터 보입니다).
+          </li>
+        </ul>
+
+        <div class="cb-card cb-add">
+          <div class="cb-add-row">
+            <input
+              type="text"
+              id="cbUidInput"
+              placeholder="UID(userIdHash) 또는 채널 주소"
+              aria-label="차단할 UID"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <input
+              type="text"
+              id="cbUidReason"
+              placeholder="차단 사유 (선택)"
+              aria-label="차단 사유"
+              autocomplete="off"
+            />
+            <button type="button" class="cb-btn cb-btn-primary" id="cbUidAdd">차단</button>
+          </div>
+          <label class="cb-check">
+            <input type="checkbox" id="cbUidNative" />
+            <span>치지직 사용자 차단도 같이하기</span>
+          </label>
+          <p class="cb-hint" id="cbUidHint" aria-live="polite"></p>
+        </div>
+
+        <div class="cb-toolbar">
+          <input
+            type="search"
+            class="cb-search"
+            id="cbUserSearch"
+            placeholder="닉네임 · 이전 닉네임 · 사유 · UID 검색"
+            aria-label="차단 사용자 검색"
+          />
+          <div class="cb-select" id="cbUserSort" data-value="recent">
+            <button
+              type="button"
+              class="cb-select-trigger"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+            >
+              <span class="cb-select-label">최근 차단순</span>
+              <span class="cb-select-caret" aria-hidden="true">▾</span>
+            </button>
+            <ul class="cb-select-list" role="listbox" hidden>
+              <li role="option" data-value="recent" aria-selected="true">최근 차단순</li>
+              <li role="option" data-value="oldest" aria-selected="false">오래된 차단순</li>
+              <li role="option" data-value="name" aria-selected="false">닉네임순</li>
+              <li role="option" data-value="native" aria-selected="false">치지직 차단 먼저</li>
+            </ul>
+          </div>
+          <span class="cb-toolbar-spacer"></span>
+          <button type="button" class="cb-btn" id="cbUserExportJson" title="차단 목록을 JSON 파일로 내보내기">
+            JSON 내보내기
+          </button>
+          <button type="button" class="cb-btn" id="cbUserExportCsv" title="차단 목록을 CSV 파일로 내보내기">
+            CSV 내보내기
+          </button>
+        </div>
+
+        <div class="cb-bulk" id="cbUserBulk" hidden>
+          <label class="cb-check cb-selectall">
+            <input type="checkbox" id="cbUserSelectAll" aria-label="보이는 사용자 모두 선택" />
+            <span id="cbUserSelCount">모두 선택</span>
+          </label>
+          <span class="cb-toolbar-spacer"></span>
+          <button type="button" class="cb-btn" id="cbUserRemoveSel" disabled>선택 해제</button>
+          <button type="button" class="cb-btn cb-btn-danger" id="cbUserRemoveAll">전체 해제</button>
+        </div>
+
+        <div class="cb-table" id="cbUserTable" hidden>
+          <div class="cb-thead" aria-hidden="true">
+            <span></span>
+            <span>닉네임</span>
+            <span>사유</span>
+            <span>차단 일시</span>
+            <span>UID</span>
+            <span></span>
+          </div>
+          <!-- 가상 스크롤: viewport(스크롤) > sizer(전체 높이) > rows(보이는 줄만) -->
+          <div class="cb-viewport" id="cbUserViewport">
+            <div class="cb-sizer" id="cbUserSizer">
+              <div class="cb-rows" id="cbUserRows"></div>
+            </div>
+          </div>
+        </div>
+        <p class="cb-empty" id="cbUserEmpty" hidden>차단한 사용자가 없습니다.</p>
+      </section>
+
+      <!-- ── 단어·정규식 ───────────────────────────────────────── -->
+      <section class="cb-panel" data-panel="word" role="tabpanel" aria-label="단어·정규식" hidden>
+        <ul class="cb-points">
+          <li>
+            입력한 단어가 들어간 채팅을 숨깁니다(<b>대소문자 구분 없음</b>). 정규식으로 쓰려면
+            <b>정규식</b>을 켠 뒤 추가합니다.
+          </li>
+          <li>
+            규칙은 최대 <b>2,000개</b>입니다. 채팅 한 줄마다 규칙 전체를 검사해, 규칙이 많거나 정규식이
+            복잡하면 채팅이 빠른 방송에서 느려질 수 있습니다. 꼭 필요할 때가 아니면 단어로 등록하는 편이
+            가볍습니다.
+          </li>
+        </ul>
+        <details class="cb-help">
+          <summary>정규식 사용법</summary>
+          <ul>
+            <li><code>ㅋ{3,}</code> ㅋ이 3번 이상 이어질 때</li>
+            <li><code>^ㅇㅇ$</code> 딱 “ㅇㅇ”만 있는 채팅</li>
+            <li><code>광고|홍보</code> 광고 또는 홍보</li>
+            <li><code>[0-9]{6,}</code> 숫자 6자리 이상</li>
+            <li><code>https?://</code> 링크가 들어간 채팅</li>
+            <li>
+              기호 뜻 — <code>^</code> 시작, <code>$</code> 끝, <code>|</code> 또는,
+              <code>{2,}</code> 2번 이상, <code>[ ]</code> 이 중 하나, <code>.</code> 아무 글자,
+              <code>?</code> 앞 글자가 있어도 없어도 됨
+            </li>
+            <li>
+              목록의 <code>.*</code> 는 정규식, <code>가나</code> 는 단어로 등록된 규칙입니다. 올바르지
+              않은 정규식은 추가되지 않고 오류를 보여 줍니다.
+            </li>
+          </ul>
+        </details>
+
+        <div class="cb-card cb-add">
+          <div class="cb-add-row">
+            <input
+              type="text"
+              id="cbWordInput"
+              placeholder="숨길 단어 또는 정규식"
+              aria-label="숨길 단어 또는 정규식"
+              autocomplete="off"
+            />
+            <label class="cb-check">
+              <input type="checkbox" id="cbWordRegex" />
+              <span>정규식</span>
+            </label>
+            <button type="button" class="cb-btn cb-btn-primary" id="cbWordAdd">추가</button>
+          </div>
+          <p class="cb-hint" id="cbWordHint" aria-live="polite"></p>
+          <p class="cb-notice" id="cbWordNotice" hidden></p>
+        </div>
+
+        <div class="cb-card cb-tester">
+          <label class="cb-tester-label" for="cbWordTest">시험 문장</label>
+          <input
+            type="text"
+            id="cbWordTest"
+            placeholder="채팅 한 줄을 붙여 넣으면 걸리는 규칙을 표시합니다"
+            aria-label="시험 문장"
+            autocomplete="off"
+          />
+          <p class="cb-tester-result" id="cbWordTestResult" aria-live="polite"></p>
+        </div>
+
+        <div class="cb-toolbar">
+          <input
+            type="search"
+            class="cb-search"
+            id="cbWordSearch"
+            placeholder="등록된 규칙 검색"
+            aria-label="등록된 규칙 검색"
+          />
+          <label class="cb-check" id="cbWordHitOnlyWrap" hidden>
+            <input type="checkbox" id="cbWordHitOnly" />
+            <span>걸린 규칙만 보기</span>
+          </label>
+          <span class="cb-toolbar-spacer"></span>
+          <span class="cb-count" id="cbWordCount"></span>
+        </div>
+
+        <div class="cb-bulk" id="cbWordBulk" hidden>
+          <label class="cb-check cb-selectall">
+            <input type="checkbox" id="cbWordSelectAll" aria-label="보이는 규칙 모두 선택" />
+            <span id="cbWordSelCount">모두 선택</span>
+          </label>
+          <span class="cb-toolbar-spacer"></span>
+          <button type="button" class="cb-btn" id="cbWordRemoveSel" disabled>선택 삭제</button>
+          <button type="button" class="cb-btn cb-btn-danger" id="cbWordRemoveAll">전체 삭제</button>
+        </div>
+        <ul class="cb-word-list" id="cbWordList"></ul>
+        <p class="cb-empty" id="cbWordEmpty" hidden>등록된 규칙이 없습니다.</p>
+      </section>
+
+      <!-- ── 이모티콘 ───────────────────────────────────────────── -->
+      <section class="cb-panel" data-panel="emoticon" role="tabpanel" aria-label="이모티콘 차단" hidden>
+        <ul class="cb-points">
+          <li>
+            채팅에서 보고 싶지 않은 이모티콘 위에서 <b>Alt + 클릭</b>(Mac 은 <b>Option + 클릭</b>)하면 그
+            이모티콘만 가려집니다(설정 &gt; 채팅 차단에서 켭니다).
+          </li>
+          <li>
+            이름으로 직접 추가할 수도 있지만 이모티콘 창을 한 번 열어 둬야 이름을 알아볼 수 있습니다. 최대
+            <b>5,000개</b>까지 차단합니다.
+          </li>
+        </ul>
+        <p class="cb-cheemo" id="cbCheemoNotice" hidden>
+          <span class="cb-cheemo-lead"
+            >'치모티콘 정리' 확장이 감지되어 <b>Alt + 클릭</b>은 그쪽에서 처리합니다. </span
+          >아래 목록은 치즈 플래터가 차단한 것만 보여줍니다. 그쪽에서 차단한 이모티콘은 '치모티콘 정리'에서
+          관리합니다.
+        </p>
+
+        <div class="cb-card cb-add">
+          <div class="cb-add-row">
+            <input
+              type="text"
+              id="cbEmoInput"
+              placeholder="이모티콘 이름 (예: d_42)"
+              aria-label="차단할 이모티콘 이름"
+              maxlength="64"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <button type="button" class="cb-btn cb-btn-primary" id="cbEmoAdd">추가</button>
+          </div>
+          <p class="cb-hint" id="cbEmoHint" aria-live="polite"></p>
+        </div>
+
+        <div class="cb-bulk" id="cbEmoBulk" hidden>
+          <label class="cb-check cb-selectall">
+            <input type="checkbox" id="cbEmoSelectAll" aria-label="이모티콘 모두 선택" />
+            <span id="cbEmoSelCount">모두 선택</span>
+          </label>
+          <span class="cb-toolbar-spacer"></span>
+          <span class="cb-count" id="cbEmoCount"></span>
+          <button type="button" class="cb-btn" id="cbEmoRemoveSel" disabled>선택 해제</button>
+          <button type="button" class="cb-btn cb-btn-danger" id="cbEmoRemoveAll">전체 해제</button>
+        </div>
+        <p class="cb-tip" id="cbEmoTip" hidden>그림을 누르면 고르고, 오른쪽 위 ✕ 로 하나씩 해제합니다.</p>
+        <div class="cb-emo-grid" id="cbEmoGrid" role="group" aria-label="차단한 이모티콘"></div>
+        <button type="button" class="cb-btn cb-more" id="cbEmoMore" hidden></button>
+        <p class="cb-empty" id="cbEmoEmpty" hidden>차단한 이모티콘이 없습니다.</p>
+      </section>
+    </main>
+
+    <div class="cb-toast" id="cbToast" role="status" hidden></div>
+    <script src="src/chatBlock.js"></script>
+  </body>
+</html>

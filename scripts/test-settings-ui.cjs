@@ -577,18 +577,21 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
     `);
     await test('search preserves existing buttons, markup, listeners, and dynamic descriptions',`
       search('');
-      window.infoButton=document.querySelector('[data-settings-info="chat-word-filter"]');
+      // 단어·정규식 줄의 손으로 쓴 (i) 버튼은 채팅 차단 관리 페이지로 옮겼다 — 설명을 접어 만든 (i) 버튼으로 본다.
+      window.infoButton=row('[data-open-chat-block="user"]').querySelector('[data-settings-info]');
+      window.infoKey=infoButton&&infoButton.dataset.settingsInfo;
+      check(infoButton,'info button missing');
       window.infoSvg=infoButton.querySelector('svg');
       let clicked=0;infoButton.addEventListener('click',()=>clicked++);
       for(let i=0;i<5;i++){search('클립');search('');}
-      check(document.querySelector('[data-settings-info="chat-word-filter"]')===infoButton && infoButton.querySelector('svg')===infoSvg,'button or SVG replaced');
+      check(document.querySelector('[data-settings-info="'+infoKey+'"]')===infoButton && infoButton.querySelector('svg')===infoSvg,'button or SVG replaced');
       // 하위 옵션 줄의 (i) 버튼(설명을 접어 만든 것)도 검색 뒤 그대로 남아야 한다.
       window.childInfo=document.querySelector('.settings-item-child [data-settings-info]');
       window.childInfoKey=childInfo&&childInfo.dataset.settingsInfo;
       check(childInfo,'child info button missing');
       for(let i=0;i<3;i++){search('클립');search('');}
       check(document.querySelector('[data-settings-info="'+childInfoKey+'"]')===childInfo,'child button replaced');
-      check(document.querySelector('[data-settings-info-panel="chat-word-filter"] code'),'code markup erased');
+      check(document.querySelector('[data-settings-info-panel="'+infoKey+'"] b'),'bold markup erased');
       infoButton.click();check(clicked===1&&infoButton.getAttribute('aria-expanded')==='true','listener lost');
       const dynamic=document.querySelector('[data-screenshot-direct-save-desc]');
       dynamic.textContent='업데이트된 저장 설명';search('업데이트된');search('');check(dynamic.textContent==='업데이트된 저장 설명','dynamic text reverted');
