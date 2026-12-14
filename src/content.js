@@ -60840,8 +60840,9 @@ html.cheese-sidebar-resizing div#layout-body {
     return /^[A-Za-z0-9_]{1,64}$/.test(raw) ? raw : "";
   }
 
-  // 상한을 둔다. 차단 목록이 커지면 CSS 규칙도 같이 커진다.
-  const CHAT_BLOCKED_EMOTICONS_MAX = 300;
+  // 상한을 둔다. 채팅에서는 Set 조회라 개수와 상관없이 가볍다(chatTimestamp.js). 상한은 설정 화면 목록·저장 크기 때문이다.
+  // ⚠ 예전 300개: 차단 항목마다 CSS 선택자를 만들어 개수만큼 채팅이 무거워졌다.
+  const CHAT_BLOCKED_EMOTICONS_MAX = 5000;
 
   async function loadChatBlockedEmoticons() {
     try {

@@ -2263,6 +2263,7 @@
       observedChatContainers = [];
       observedBlindInPlaceMutations = false;
       clearPendingChatRows();
+      stopEmoticonBlockObserver();
       scheduleRetry();
       return;
     }
@@ -2335,6 +2336,7 @@
     observedChatContainers = containers;
     observedBlindInPlaceMutations = watchBlindInPlaceMutations;
     sweepExistingRows();
+    startEmoticonBlockObserver();
   }
 
   // 감시 중인 컨테이너가 모두 아직 문서에 연결돼 있는지(교체되지 않았는지).
@@ -2375,6 +2377,7 @@
     observedBlindInPlaceMutations = false;
     clearRetry();
     clearPendingChatRows();
+    stopEmoticonBlockObserver();
   }
 
   // ── 설정 적용 ─────────────────────────────────────────────────────────────
@@ -2468,53 +2471,122 @@
     true,
   );
 
-  // 차단 이모티콘용 <style>. 키마다 규칙을 만들기보다 한 벌로 묶어 주입한다.
+  // 차단 이모티콘 숨김: 채팅 이모티콘 이미지마다 주소(쿼리 뗀 것)·alt 키를 Set 에서 찾아 표시(data-cheese-emo-block)를 붙이고,
+  //   CSS 규칙 하나로 숨긴다. 표시는 채팅 감시와 따로 도는 감시기가 이미지가 들어오거나 src 가 바뀌는 즉시(그리기 전) 붙인다.
+  // ⚠ 예전에는 차단 항목마다 선택자 6개(범위 3 × 주소·alt)를 만들어 300개면 1,800개였다. 선택자 수만큼 채팅 이미지마다
+  //   맞춰 봐야 해 차단을 늘릴수록 채팅이 무거워졌고, 그래서 300개로 막아 두었다. Set 조회는 개수와 상관없이 한 번이다.
   const EMOTICON_BLOCK_STYLE_ID = "cheese-chat-emoticon-block";
+  const EMOTICON_BLOCK_ATTR = "data-cheese-emo-block";
   // 채팅 메시지 안의 이모티콘 이미지(치모티콘 정리와 같은 선택자 계열).
   const CHAT_EMOTICON_SCOPE =
     '[class*="live_chatting_message_text__"],' +
     '[class*="live_chatting_scroll_message__"],' +
     '[class*="_chatting_message_"]';
+  // 숨길 이미지 주소(쿼리 뗀 것)와 alt 키("{:key:}" 안쪽). blockedEmoticons·키 사전이 바뀔 때 다시 만든다.
+  let blockedEmoticonUrls = new Set();
+  let blockedEmoticonAlts = new Set();
+  let emoticonBlockObserver = null;
 
-  function emoticonBlockCss() {
-    if (!blockedEmoticons.size) return "";
-    // alt 는 "{:key:}" 형태다. CSS 문자열 이스케이프만 하면 되고, 키는 영숫자·_ 뿐이라
-    //   선택자 주입 위험이 없다(아래 sanitize 에서 한 번 더 거른다).
-    const selectors = [];
+  function rebuildEmoticonBlockSets() {
+    const urls = new Set();
+    const alts = new Set();
     for (const entry of blockedEmoticons) {
-      // ⚠ 채팅 스트림 img 에는 alt 가 없다. 키로 저장된 항목도 결국 URL 로 걸어야
-      //   한다 — 사전에서 찾아 바꾼다. 사전이 아직 없으면(이모티콘 창을 한 번도
-      //   열지 않음) alt 규칙도 함께 넣어 둔다(다시보기 등 alt 가 있는 곳 대비).
-      const matches = [];
+      // ⚠ 채팅 스트림 img 에는 alt 가 없다. 키로 저장된 항목도 결국 주소로 찾아야 한다 — 사전에서 바꾼다.
+      //   사전이 아직 없으면(이모티콘 창을 한 번도 열지 않음) alt 로도 찾는다(다시보기 등 alt 가 있는 곳 대비).
       if (entry.startsWith("url:")) {
-        matches.push(`img[src^="${entry.slice(4)}"]`);
+        urls.add(entry.slice(4));
       } else {
         const url = emoticonKeyUrls.get(entry);
-        if (url) matches.push(`img[src^="${url}"]`);
-        matches.push(`img[alt="{:${entry}:}"]`);
-      }
-      for (const match of matches) {
-        for (const scope of CHAT_EMOTICON_SCOPE.split(",")) {
-          selectors.push(`${scope.trim()} ${match}`);
-        }
+        if (url) urls.add(url);
+        alts.add(entry);
       }
     }
-    return `${selectors.join(",\n")} { display: none !important; }`;
+    blockedEmoticonUrls = urls;
+    blockedEmoticonAlts = alts;
   }
 
-  function applyEmoticonBlockStyle() {
-    let el = document.getElementById(EMOTICON_BLOCK_STYLE_ID);
-    const css = emoticonBlockCss();
-    if (!css) {
-      el?.remove();
+  function isBlockedEmoticonImg(img) {
+    if (blockedEmoticonAlts.size) {
+      const alt = (String(img.getAttribute("alt") || "").match(/^\{:([^:}]+):\}$/) || [])[1];
+      if (alt && blockedEmoticonAlts.has(alt)) return true;
+    }
+    if (!blockedEmoticonUrls.size) return false;
+    const src = img.getAttribute("src");
+    return Boolean(src) && blockedEmoticonUrls.has(stripEmoticonUrlQuery(src));
+  }
+
+  // 이미지 하나에 표시를 맞춘다(차단이면 붙이고, 아니면 뗀다 — 가상 목록이 이미지를 다른 이모티콘으로 다시 쓴다).
+  function markEmoticonImg(img) {
+    const blocked = isBlockedEmoticonImg(img) && Boolean(img.closest(CHAT_EMOTICON_SCOPE));
+    if (blocked) {
+      if (!img.hasAttribute(EMOTICON_BLOCK_ATTR)) img.setAttribute(EMOTICON_BLOCK_ATTR, "");
+    } else if (img.hasAttribute(EMOTICON_BLOCK_ATTR)) {
+      img.removeAttribute(EMOTICON_BLOCK_ATTR);
+    }
+  }
+
+  function markEmoticonsIn(node) {
+    if (node instanceof HTMLImageElement) {
+      markEmoticonImg(node);
       return;
     }
+    if (!(node instanceof Element) || !node.firstElementChild) return;
+    for (const img of node.getElementsByTagName("img")) markEmoticonImg(img);
+  }
+
+  // 감시할 곳: 채팅 칸(aside) 전체. 채팅 목록 밖(스크롤 중 새 채팅 미리보기 등)의 이모티콘도 같은 범위 선택자로 거른다.
+  function emoticonBlockRoots() {
+    const asides = [...document.querySelectorAll("aside#aside-chatting, aside#vod-aside")];
+    return asides.length ? asides : findChatListContainers();
+  }
+
+  function stopEmoticonBlockObserver() {
+    emoticonBlockObserver?.disconnect();
+    emoticonBlockObserver = null;
+  }
+
+  function startEmoticonBlockObserver() {
+    stopEmoticonBlockObserver();
+    if (!blockedEmoticons.size) return;
+    const roots = emoticonBlockRoots();
+    if (!roots.length) return;
+    emoticonBlockObserver = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === "attributes") {
+          if (mutation.target instanceof HTMLImageElement) markEmoticonImg(mutation.target);
+          continue;
+        }
+        for (const node of mutation.addedNodes) markEmoticonsIn(node);
+      }
+    });
+    for (const root of roots) {
+      emoticonBlockObserver.observe(root, { childList: true, subtree: true, attributes: true, attributeFilter: ["src", "alt"] });
+      markEmoticonsIn(root);
+    }
+  }
+
+  // 차단 목록·키 사전이 바뀌면: Set 을 다시 만들고, 숨김 규칙(하나)을 맞추고, 떠 있는 이미지 표시를 다시 맞춘다.
+  function applyEmoticonBlockStyle() {
+    rebuildEmoticonBlockSets();
+    let el = document.getElementById(EMOTICON_BLOCK_STYLE_ID);
+    if (!blockedEmoticons.size) {
+      el?.remove();
+      stopEmoticonBlockObserver();
+      for (const img of document.querySelectorAll(`img[${EMOTICON_BLOCK_ATTR}]`)) img.removeAttribute(EMOTICON_BLOCK_ATTR);
+      return;
+    }
+    const css = `img[${EMOTICON_BLOCK_ATTR}] { display: none !important; }`;
     if (!el) {
       el = document.createElement("style");
       el.id = EMOTICON_BLOCK_STYLE_ID;
       (document.head || document.documentElement).appendChild(el);
     }
     if (el.textContent !== css) el.textContent = css;
+    if (emoticonBlockObserver) {
+      for (const root of emoticonBlockRoots()) markEmoticonsIn(root);
+    } else {
+      startEmoticonBlockObserver();
+    }
   }
 
   // 이모티콘 키는 영숫자·밑줄만 쓴다. 그 밖의 값은 버린다(선택자 안전).

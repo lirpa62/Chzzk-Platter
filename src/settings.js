@@ -10726,7 +10726,11 @@
   // ── 채팅 이모티콘 차단 목록 ────────────────────────────────────────────────
   // Alt+클릭으로 추가된 목록을 여기서 확인·편집한다. 저장 키는 content.js 와 공유.
   const CHAT_BLOCKED_EMOTICONS_KEY = "cheeseChatBlockedEmoticons";
-  const CHAT_BLOCKED_EMOTICONS_MAX = 300;
+  // 채팅에서는 Set 조회라 개수와 상관없이 가볍다(chatTimestamp.js). ⚠ 예전 300개.
+  const CHAT_BLOCKED_EMOTICONS_MAX = 5000;
+  // 설정 화면은 처음에 최근 것부터 이만큼만 그린다(5,000개를 한꺼번에 그리면 설정 창이 늦게 뜬다). '모두 보기'로 나머지를 그린다.
+  const CHAT_BLOCKED_EMOTICONS_SHOWN = 200;
+  let emoBlockShowAll = false;
   const emoBlockRow = document.querySelector("[data-emoticon-block-row]");
   const emoBlockList = document.querySelector("[data-emoticon-block-list]");
   const emoBlockInput = document.querySelector("[data-emoticon-block-input]");
@@ -10748,13 +10752,22 @@
 
   function renderBlockedEmoticons() {
     if (!emoBlockList) return;
+    const count = document.querySelector("[data-emoticon-block-count]");
+    if (count) {
+      count.textContent = `${blockedEmoticons.length.toLocaleString("ko-KR")} / ${CHAT_BLOCKED_EMOTICONS_MAX.toLocaleString("ko-KR")}개`;
+    }
     if (!blockedEmoticons.length) {
       emoBlockList.innerHTML =
         '<p class="settings-memo-empty">차단한 이모티콘이 없습니다.</p>';
       return;
     }
-    emoBlockList.innerHTML = blockedEmoticons
-      .map((key, index) => {
+    // 최근에 차단한 것이 위로 오게 거꾸로 보이고, 지우기는 원래 자리(index)로 한다.
+    const order = blockedEmoticons.map((_, index) => index).reverse();
+    const shown = emoBlockShowAll ? order : order.slice(0, CHAT_BLOCKED_EMOTICONS_SHOWN);
+    const rest = order.length - shown.length;
+    emoBlockList.innerHTML = shown
+      .map((index) => {
+        const key = blockedEmoticons[index];
         // URL 항목은 그대로 두면 칩이 한 줄을 다 먹는다. 그림과 파일명만 보여 준다.
         const isUrl = key.startsWith("url:");
         const url = isUrl ? key.slice(4) : "";
@@ -10780,7 +10793,10 @@
           `aria-label="${escapeHtml(label)} 차단 해제">✕</button></span>`
         );
       })
-      .join("");
+      .join("") +
+      (rest > 0
+        ? `<button type="button" class="settings-emoticon-more" data-emoticon-block-more>나머지 ${rest.toLocaleString("ko-KR")}개 모두 보기</button>`
+        : "");
   }
 
   function saveBlockedEmoticons() {
@@ -10820,6 +10836,11 @@
     addBlockedEmoticon();
   });
   emoBlockList?.addEventListener("click", (e) => {
+    if (e.target.closest("[data-emoticon-block-more]")) {
+      emoBlockShowAll = true;
+      renderBlockedEmoticons();
+      return;
+    }
     const btn = e.target.closest("[data-emoticon-block-remove]");
     if (!btn) return;
     const index = Number(btn.dataset.emoticonBlockRemove);
