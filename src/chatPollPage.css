@@ -1308,6 +1308,18 @@ body[data-obs-hide="1"] .cp-obs-fill,
   display: none;
 }
 
+/* '결과 가리기'(투표)·'저장한 목록'(룰렛·사다리)이 있으면 빈 자리는 그 앞에 두고 'OBS 내용 크기'와 붙인다.
+   ⚠ 예전에는 'OBS 내용 크기'만 margin-left:auto 라, 탭 묶음의 margin-right:auto 와 빈 자리를 나눠 가져
+   창이 넓든 좁든 두 묶음 사이가 크게 떨어졌다. */
+.cp-header > :is(.cp-header-hide, .cw-lists-wrap):not([hidden]) {
+  margin-left: auto;
+}
+
+.cp-shell:not(.is-create) .cp-header > .cp-header-hide:not([hidden]) ~ .cp-obs-scale,
+.cp-header > .cw-lists-wrap:not([hidden]) ~ .cp-obs-scale {
+  margin-left: 0;
+}
+
 .cp-obs-scale-name {
   align-items: center;
   color: var(--popup-muted);

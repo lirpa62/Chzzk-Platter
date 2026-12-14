@@ -537,6 +537,9 @@ const cleanup = () => {
     ok(folds0.length === 2 && !folds0.some((f) => f.key === "viewSettings" || f.key === "obsSettings") && folds0.every((f) => f.hidden) && folds0.filter((f) => f.key !== "raffleOptions").every((f) => f.chips > 0), `접기 묶음은 기본으로 접혀 있고 요약 칩이 보인다('보기 설정'은 없앰)(${JSON.stringify(folds0)})`);
     ok(await ext.ev(`!!document.querySelector('.cp-header .cp-header-hide [data-hide-target="obs"]') && !document.querySelector('.cp-obs-settings [data-hide-target]') && !document.querySelector('[data-fold="viewSettings"], [data-close-mode]') && !document.querySelector('.cp-header-card, [data-card-show]')`), "결과 가리기는 머리줄, '보기 설정' 묶음·채팅창 카드 설정은 없다");
     ok(await ext.ev(`!document.getElementById('cpShowTransparent') && !document.getElementById('crShowTransparent') && !document.querySelector('[data-obs-transparent]')`), "투명 닉네임 보기 옵션은 없다(늘 실제 닉네임)");
+    // '결과 가리기'와 'OBS 내용 크기'는 머리줄 간격(10px)으로 붙는다. ⚠ 예전에는 둘이 빈 자리를 나눠 가져 크게 떨어졌다.
+    const hideGap = await ext.ev(`(() => { const h = document.querySelector('.cp-header-hide').getBoundingClientRect(), s = document.getElementById('cpObsScale').getBoundingClientRect(); return { create: document.getElementById('cpControl').classList.contains('is-create'), gap: Math.round(s.left - h.right) }; })()`);
+    ok(hideGap.create || hideGap.gap === 10, `머리줄 '결과 가리기'와 'OBS 내용 크기'는 붙어 있다(${JSON.stringify(hideGap)})`);
     await ext.ev(`(() => { for (const t of document.querySelectorAll('.cp-fold-toggle')) t.click(); return 1; })()`);
     ok(await ext.until(`[...document.querySelectorAll('[data-fold]')].every((f) => !f.querySelector('.cp-fold-body').hidden && f.querySelector('.cp-fold-toggle').getAttribute('aria-expanded') === 'true') && JSON.parse(localStorage.getItem('cheeseChatPollFolds')).ttsSettings === true`), "접기 묶음을 누르면 펼쳐지고 펼침 상태를 기억한다");
     // 리모컨에는 OBS 결과 창 설정 팝오버가 없다: 머리줄에는 'OBS 창 열기' 단추만, 설정은 OBS 창 조작 줄에서 바꾼다.
@@ -2485,6 +2488,7 @@ const cleanup = () => {
       ok(await ext.ev(`(() => { const m = document.querySelector('#cwDonationLog .cw-donation-msg'); return !m || (getComputedStyle(m).textOverflow !== 'ellipsis' && getComputedStyle(m).whiteSpace === 'pre-wrap'); })()`), "들어온 후원 메시지는 줄을 바꿔 다 보인다");
       // 룰렛 OBS 창 열기 단추는 머리줄 'OBS 결과 창' 단추 왼쪽
       ok(await ext.ev(`(() => { const o = document.getElementById('cwOpenObs'), p = document.getElementById('cwListsButton'); return !!o.closest('.cp-header') && !o.hidden && !p.hidden && p.getBoundingClientRect().right <= o.getBoundingClientRect().left && !document.querySelector('#cwItemsSection #cwOpenObs'); })()`), "룰렛 머리줄: '저장한 목록' 단추가 'OBS 창 열기' 왼쪽");
+      ok(await ext.ev(`Math.round(document.getElementById('cpObsScale').getBoundingClientRect().left - document.getElementById('cwListsButton').getBoundingClientRect().right) === 10`), "룰렛 머리줄: '저장한 목록'과 'OBS 내용 크기'는 붙어 있다(머리줄 간격 10px)");
       // 목록 고르기 단추: 이름이 짧아도 ▾ 는 오른쪽 끝
       const chevron = await ext.ev(`(() => { const b = document.querySelector('#cwListSelect .cp-select-button'); const s = b.querySelector('svg').getBoundingClientRect(), r = b.getBoundingClientRect(); return Math.round(r.right - s.right); })()`);
       ok(chevron <= 12, `목록 고르기 단추의 ▾ 는 오른쪽 끝(${chevron}px)`);
