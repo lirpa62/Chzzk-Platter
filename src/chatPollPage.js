@@ -9785,7 +9785,9 @@
     if (onSwitch) onSwitch.hidden = speakTab || source !== "talk";
     $("cpTtsOn").checked = t.sources[source] === true;
     $("cpTtsOn").setAttribute("aria-label", `${TTS_SOURCE_TEXT[source]} 읽어 주기`);
-    setText($("cpTtsFor"), speakTab ? "직접 쓴 글(목소리·빠르기·음량)" : source === "talk" ? TTS_SOURCE_TEXT.talk : `${TTS_SOURCE_TEXT[source]} — 카드 스피커로 끄기`);
+    // 투표·추첨은 제목 옆 글을 두지 않는다(카드 스피커 안내는 '?' 설명에 있다).
+    setText($("cpTtsFor"), speakTab ? "직접 쓴 글(목소리·빠르기·음량)" : source === "talk" ? TTS_SOURCE_TEXT.talk : "");
+    $("cpTtsFor").hidden = !speakTab && source !== "talk";
     for (const button of document.querySelectorAll("[data-tts-multi]")) button.setAttribute("aria-pressed", String((button.dataset.ttsMulti === "on") === t.multi));
     for (const button of document.querySelectorAll("[data-tts-beep]")) button.setAttribute("aria-pressed", String((button.dataset.ttsBeep === "on") === t.beep));
     if ($("cpTtsBeepWords")) $("cpTtsBeepWords").hidden = !t.beep;

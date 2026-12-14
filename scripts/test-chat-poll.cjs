@@ -3117,7 +3117,7 @@ const cleanup = () => {
     // 추첨 읽어 주기: 스위치 없이(기본 켬) OBS 창에 띄운 당첨자 카드의 채팅을 읽고, 카드를 닫거나 카드 스피커를 끄면 읽지 않는다.
     // 리모컨 스피커로 켠 당첨자는 늘 읽는다. ⚠ 예전에는 리모컨·OBS 조작 줄의 추첨 스위치(기본 끔)를 켜야 읽었다.
     ok(await ext.ev(`!window.__cheeseChatPollPage.state.tts.sources.raffle`), "추첨 스위치는 꺼진 그대로(기본) — 그래도 OBS 카드 채팅은 읽는다(아래)");
-    ok(await ext.ev(`window.__cheeseChatPollPage.state.tab !== 'raffle' || (document.getElementById('cpTtsOn').closest('.cp-tts-switch').hidden && /카드 스피커로 끄기/.test(document.getElementById('cpTtsFor').textContent))`), "리모컨 추첨 탭에는 읽어 주기 켜고 끄기 스위치가 없다(카드 스피커로 끔)");
+    ok(await ext.ev(`window.__cheeseChatPollPage.state.tab !== 'raffle' || (document.getElementById('cpTtsOn').closest('.cp-tts-switch').hidden && document.getElementById('cpTtsFor').hidden && !document.getElementById('cpTtsFor').textContent)`), "리모컨 추첨 탭에는 읽어 주기 켜고 끄기 스위치도, '카드 스피커로 끄기' 글도 없다");
     const winnerNick = await ext.ev(`window.__cheeseChatPollPage.state.raffle.winners[0].name`);
     const sayAndWait = async (text) => {
       await sock([msg(markedUid, text, winnerNick)]);
