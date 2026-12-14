@@ -547,7 +547,7 @@ const cleanup = () => {
     // 긴 설명은 늘 펼쳐 두지 않고 '?' 단추 말풍선으로 보인다(창이 길어져 스크롤하지 않게).
     ok(await ext.ev(`[...document.querySelectorAll('#cpControl p.cp-help')].every((p) => p.id === 'cpModeHelp' || p.id === 'cpMatchHelp' || p.id === 'crEntryHelp' || p.classList.contains('cr-seq-note') || p.classList.contains('cr-redraw-early-count') || p.closest('.cp-obs-settings') || p.closest('.cp-tts-settings') || p.id === 'ctRecentEmpty' || p.id === 'ctVoiceNote' || p.closest('#clGame, #clInputs'))`), "펼쳐 둔 설명은 투표 방식·일치 방식·참여 방식·OBS 결과 창 안내(와 한 명씩 뽑기 잠김·켜기 전 당첨자 수)만 남는다");
     const infos = await ext.ev(`[...document.querySelectorAll('.cp-info')].map((b) => b.closest('.cp-field')?.querySelector(':scope > span')?.firstChild?.textContent.trim() || b.closest('h3')?.firstChild?.textContent.trim() || b.getAttribute('aria-label'))`);
-    ok(infos.length === 33 && ["결과 가리기 설명", "저장한 목록 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "채팅 없으면 다시 뽑기", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "후원 연동", "명령어 맞추기", "후원 모집 시간", "후원으로 항목 등록 설명", "후원으로 넓이 빼기 설명", "후원으로 리롤 설명", "리롤 받는 시간", "리롤 돌리기", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
+    ok(infos.length === 34 && ["결과 가리기 설명", "저장한 목록 설명", "저장한 목록 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "채팅 없으면 다시 뽑기", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "후원 연동", "명령어 맞추기", "후원 모집 시간", "후원으로 항목 등록 설명", "후원으로 넓이 빼기 설명", "후원으로 리롤 설명", "리롤 받는 시간", "리롤 돌리기", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
     // 말풍선은 창 안에 들어오게 띄운다(오른쪽 열 끝 단추도).
     await call("Emulation.setDeviceMetricsOverride", { width: 920, height: 700, deviceScaleFactor: 1, mobile: false }, ext.s);
     await ext.ev(`(() => { document.getElementById('cpOpenObs').scrollIntoView({ block: 'center' }); return 1; })()`);
@@ -811,6 +811,10 @@ const cleanup = () => {
       ok(shortLadder.h < bigLadder.h && shortLadder.bottom && shortLadder.right && shortLadder.overflow<=0, "사다리 OBS: 낮은 창에서도 조작 줄 위에 맞춰 축소");
       await call('Emulation.setDeviceMetricsOverride',{...lobsViewport,deviceScaleFactor:1,mobile:false},lobs.s);
       await clickLadder('[data-ladder-preset="order"]');
+      // 저장한 목록은 룰렛처럼 머리줄 단추 + 팝오버(⚠ 예전에는 참가자·결과 칸 맨 아래)
+      ok(await ext.ev(`(() => { const b = document.getElementById('clListsButton'), s = document.getElementById('cpObsScale'); return !!b.closest('.cp-header') && !b.hidden && document.getElementById('clListsPop').hidden && !document.querySelector('#clInputs #clListSelect') && Math.round(s.getBoundingClientRect().left - b.getBoundingClientRect().right) === 10; })()`), "사다리 머리줄: '저장한 목록' 단추(팝오버), 'OBS 내용 크기'와 붙어 있다");
+      await clickLadder('#clListsButton');
+      ok(await ext.until(`!document.getElementById('clListsPop').hidden && document.getElementById('clListsButton').getAttribute('aria-expanded') === 'true' && document.getElementById('clListSave').getBoundingClientRect().height > 0`), "사다리 '저장한 목록' 단추를 누르면 팝오버");
       await ext.ev(`document.getElementById('clListName').value = '가짜 팀 목록'; 1`);
       await clickLadder('#clListSave');
       ok(await ext.until(`chrome.storage.local.get('cheeseChatLadderLists').then((d) => d.cheeseChatLadderLists?.[0]?.rows.length === 3 && Object.keys(d.cheeseChatLadderLists[0]).sort().join() === 'name,preset,rows,title' && d.cheeseChatLadderLists[0].preset.type === 'order')`), "사다리 목록: 입력만 저장하고 진행·공개 기록은 제외");
@@ -838,6 +842,7 @@ const cleanup = () => {
       const ellipsisCheck = `(() => { const n=document.querySelector('.cl-name-text'); if(!n) return false; const css=getComputedStyle(n), r=n.getBoundingClientRect(); return n.textContent===${JSON.stringify(longLadderName)} && css.textOverflow==='ellipsis' && css.whiteSpace==='nowrap' && n.scrollWidth>n.clientWidth && r.height<=parseFloat(css.lineHeight)+1; })()`;
       ok(await ext.until(ellipsisCheck) && await lobs.until(ellipsisCheck), "사다리: 긴 참가자는 리모컨·OBS에서 한 줄 말줄임, 원래 이름은 보존");
       await ext.ev(`document.getElementById('clListName').value='가짜 유지 목록'; 1`);
+      if (await ext.ev(`document.getElementById('clListsPop').hidden`)) await clickLadder('#clListsButton');
       await clickLadder('#clListSave');
       await ext.until(`window.__cheeseChatPollPage.state.ladderLists.length===1`);
       await clickLadder('#clReset');

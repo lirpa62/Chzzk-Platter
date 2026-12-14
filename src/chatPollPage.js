@@ -12272,25 +12272,29 @@
     });
   }
 
-  // 머리줄 '저장한 목록' 팝오버(룰렛): 단추로 열고 닫는다. 밖을 누르거나 Esc 면 닫는다(말풍선·펼친 메뉴는 팝오버 안으로 본다).
-  function setWheelListsPop(open) {
-    const pop = $("cwListsPop");
+  // 머리줄 '저장한 목록' 팝오버(룰렛·사다리): 단추로 열고 닫는다. 밖을 누르거나 Esc 면 닫는다(말풍선·펼친 메뉴는 팝오버 안으로 본다).
+  const LISTS_POPS = [["cwListsButton", "cwListsPop"], ["clListsButton", "clListsPop"]];
+  function setListsPop(buttonId, popId, open) {
+    const pop = $(popId);
     if (!pop || pop.hidden === !open) return;
     pop.hidden = !open;
-    $("cwListsButton").setAttribute("aria-expanded", String(open));
+    $(buttonId).setAttribute("aria-expanded", String(open));
   }
-  if (VIEW !== "obs" && $("cwListsButton")) {
-    $("cwListsButton").addEventListener("click", () => setWheelListsPop($("cwListsPop").hidden));
-    document.addEventListener("pointerdown", (event) => {
-      if ($("cwListsPop").hidden || event.target.closest?.("#cwListsPop, #cwListsButton, .cp-tooltip")) return;
-      setWheelListsPop(false);
-    });
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || $("cwListsPop").hidden) return;
-      if ($("cwListsPop").querySelector(".cp-select-list:not([hidden])")) return; // 펼친 메뉴가 먼저 닫힌다
-      setWheelListsPop(false);
-      $("cwListsButton").focus();
-    });
+  if (VIEW !== "obs") {
+    for (const [buttonId, popId] of LISTS_POPS) {
+      if (!$(buttonId)) continue;
+      $(buttonId).addEventListener("click", () => setListsPop(buttonId, popId, $(popId).hidden));
+      document.addEventListener("pointerdown", (event) => {
+        if ($(popId).hidden || event.target.closest?.(`#${popId}, #${buttonId}, .cp-tooltip`)) return;
+        setListsPop(buttonId, popId, false);
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || $(popId).hidden) return;
+        if ($(popId).querySelector(".cp-select-list:not([hidden])")) return; // 펼친 메뉴가 먼저 닫힌다
+        setListsPop(buttonId, popId, false);
+        $(buttonId).focus();
+      });
+    }
   }
 
   // OBS 창 리롤 알림(시청자에게도 보인다): 남은 리롤과 숫자 타이머.

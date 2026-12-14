@@ -59,6 +59,27 @@
             </div>
           </div>
         </div>
+        <!-- 사다리 저장한 목록: 룰렛과 같은 머리줄 단추 + 팝오버(예전에는 참가자·결과 칸 맨 아래) -->
+        <div class="cw-lists-wrap" data-kind-only="ladder">
+          <button type="button" class="cp-header-obs-button" id="clListsButton" aria-haspopup="dialog" aria-expanded="false" aria-controls="clListsPop" data-help="참가자·결과 목록 저장·불러오기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/></svg><span>저장한 목록</span></button>
+          <div class="cw-lists-pop" id="clListsPop" role="dialog" aria-label="저장한 사다리 목록" hidden>
+            <div class="cw-lists">
+              <span class="cw-lists-label">저장한 목록 <button type="button" class="cp-info" data-help="지금 참가자·결과·제목·프리셋을 이름을 붙여 저장해 두고 방송마다 불러 씁니다(20개까지). 진행·공개 기록은 저장하지 않습니다. 저장한 목록은 이 브라우저에 두며 설정 백업에 들어갑니다.&#10;- 목록을 고르면 지금 입력을 그 목록으로 바꿉니다.&#10;- 같은 이름으로 저장하면 덮어씁니다." aria-label="저장한 목록 설명">?</button></span>
+              <div class="cw-lists-row">
+                <div class="cp-select cw-list-select" id="clListSelect" data-value="">
+                  <button type="button" class="cp-select-button" aria-haspopup="listbox" aria-expanded="false" aria-label="사다리 목록 불러오기"><span class="cp-select-label">목록 불러오기</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+                  <ul class="cp-select-list" role="listbox" aria-label="저장한 사다리 목록" hidden></ul>
+                </div>
+                <button type="button" class="cp-button is-danger" id="clListDelete" data-confirm-text="한 번 더 누르면 지워요" disabled>목록 지우기</button>
+              </div>
+              <div class="cw-lists-row">
+                <input type="text" class="cp-step-input cw-list-name" id="clListName" maxlength="20" placeholder="목록 이름" aria-label="저장할 사다리 목록 이름" />
+                <button type="button" class="cp-button" id="clListSave">저장</button>
+              </div>
+              <p class="cw-list-status" id="clListStatus" role="status"></p>
+            </div>
+          </div>
+        </div>
         <!-- OBS 내용 크기(지금 탭 종류의 OBS 창 글자·카드 크기, 창 크기도 같은 비율로). '뽑을 인원'(crDrawCount)과 같은
              [−] 숫자 % [+] 칸(10%씩, 50~200, 휠로도). 말풍선은 달지 않는다. 예전에는 OBS 창 조작 줄 끝 [−][100%][+], 그다음 펼침 메뉴. -->
         <div class="cp-obs-scale" id="cpObsScale" data-kind-not="speak">
@@ -788,7 +809,7 @@
             <ul class="cs-phrases" id="csPhrases" aria-label="저장한 문장"></ul>
           </section>
 
-          <!-- 사다리와 공개된 결과는 왼쪽, 참가자·결과 입력과 저장한 목록은 오른쪽에 둔다. -->
+          <!-- 사다리와 공개된 결과는 왼쪽, 참가자·결과 입력은 오른쪽에 둔다(저장한 목록은 머리줄 단추). -->
           <section class="cp-result cl-game" id="clGame" hidden>
             <div class="cp-result-head">
               <h2 id="clGameTitle">사다리 타기</h2>
@@ -1139,21 +1160,6 @@
             </div>
             <div class="cl-grid-head" aria-hidden="true"><span></span><span>참가자</span><span>결과</span><span></span></div>
             <div class="cl-input-scroll"><ol class="cl-rows" id="clRows" aria-label="참가자와 결과 입력"></ol></div>
-            <div class="cl-lists">
-              <h3>저장한 목록</h3>
-              <div class="cl-list-row">
-                <div class="cp-select" id="clListSelect" data-value="">
-                  <button type="button" class="cp-select-button" aria-haspopup="listbox" aria-expanded="false" aria-label="사다리 목록 불러오기"><span class="cp-select-label">목록 불러오기</span><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
-                  <ul class="cp-select-list" role="listbox" aria-label="저장한 사다리 목록" hidden></ul>
-                </div>
-                <button type="button" class="cp-button is-danger" id="clListDelete" data-confirm-text="한 번 더 누르면 지워요" disabled>목록 지우기</button>
-              </div>
-              <div class="cl-list-row">
-                <input type="text" class="cp-step-input" id="clListName" maxlength="20" placeholder="목록 이름" aria-label="저장할 사다리 목록 이름" />
-                <button type="button" class="cp-button" id="clListSave">저장</button>
-              </div>
-              <p class="cp-help" id="clListStatus" role="status"></p>
-            </div>
           </section>
 
           <!-- 항목 룰렛의 항목 표(룰렛 탭에서만). 이름·명령어·넓이(숫자 비율)와 차지하는 %. 저장한 목록은 이 브라우저에 둔다. -->

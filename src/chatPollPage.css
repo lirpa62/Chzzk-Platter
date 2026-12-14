@@ -10628,7 +10628,7 @@ body[data-obs-bg="light"] .ct-jump-btn:hover {
   color: var(--popup-muted);
   margin-left: 6px;
 }
-.cw-lists-row > #cwListDelete {
+.cw-lists-row > :is(#cwListDelete, #clListDelete) {
   margin-left: auto;
 }
 .cw-list-name {
@@ -11714,7 +11714,7 @@ body[data-obs-bg="chroma"] .cw-obs-recent-list li.is-latest {
 
 
 /* 사다리 타기: 입력은 오른쪽 열, 공개 결과는 사다리 바로 오른쪽에 둔다. */
-.cl-inputs, .cl-lists { display: grid; gap: 12px; min-width: 0; }
+.cl-inputs { display: grid; gap: 12px; min-width: 0; }
 .cl-input-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cl-input-head > button { margin-left: auto; flex: 0 0 auto; width: auto; padding: 5px 10px; }
 .cl-inputs h3, .cl-result-side h3 { font-size: 13px; margin: 0; }
@@ -11723,13 +11723,9 @@ body[data-obs-bg="chroma"] .cw-obs-recent-list li.is-latest {
 .cl-rows { display: grid; gap: 8px; }
 .cl-row, .cl-grid-head { display: grid; grid-template-columns: 20px minmax(0, 1fr) minmax(0, 1fr) 28px; gap: 6px; align-items: center; }
 .cl-grid-head { color: var(--popup-muted); font-size: 12px; }
-.cl-row input, .cl-list-row input { min-width: 0; width: 100%; box-sizing: border-box; }
+.cl-row input { min-width: 0; width: 100%; box-sizing: border-box; }
 .cl-row .cp-button { padding: 4px; min-width: 0; }
 .cl-number { text-align: center; font-size: 12px; }
-.cl-list-row { display: flex; gap: 8px; min-width: 0; }
-.cl-list-row > .cp-select, .cl-list-row > input { flex: 1; min-width: 0; }
-.cl-list-row > .cp-button { flex: 0 0 auto; width: auto; }
-.cl-list-row > .cp-select .cp-select-button { width: 100%; max-width: none; justify-content: space-between; }
 .cl-actions, .cl-presets, .cl-preset-options { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .cl-presets { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cl-presets .cp-button { padding: 7px 5px; font-size: 12px; }
