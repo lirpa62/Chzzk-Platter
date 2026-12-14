@@ -10821,15 +10821,16 @@
               "",
             )
           : key;
-        const shown = isUrl ? `이미지 (${label})` : label;
+        // 그림이 있는 항목은 그림만 보여 준다(파일명 글자는 알아보기 어렵고 칩만 넓힌다). 이름으로 넣은 항목은
+        //   설정 화면에 그림 주소가 없어 이름을 그대로 보인다.
         const thumb = isUrl
-          ? `<img class="settings-emoticon-thumb" src="${escapeHtml(url)}" alt="" ` +
-            `width="20" height="20" loading="lazy">`
+          ? `<img class="settings-emoticon-thumb is-emoticon" src="${escapeHtml(url)}" alt="" ` +
+            `width="26" height="26" loading="lazy">`
           : "";
         return (
           `<span class="settings-bot-chip" title="${escapeHtml(isUrl ? url : label)}">` +
           thumb +
-          `<span class="settings-emoticon-name">${escapeHtml(shown)}</span>` +
+          (isUrl ? "" : `<span class="settings-emoticon-name">${escapeHtml(label)}</span>`) +
           `<button type="button" data-emoticon-block-remove="${index}" ` +
           `aria-label="${escapeHtml(label)} 차단 해제">✕</button></span>`
         );
@@ -10912,28 +10913,43 @@
   } catch {}
   // '치모티콘 정리'가 설치돼 있으면 Alt+클릭은 그쪽이 처리한다. 열려 있는 치지직
   //   탭에서 그 확장이 넣는 <style> 을 찾아 안내를 띄운다.
-  // ⚠ 탭이 하나도 없으면 판정할 수 없다 — 그때는 안내를 띄우지 않는다(오해 방지).
+  //   (그 확장은 켜질 때 늘 이 style 을 만든다 — 1.6.6 content.js recomputeGrid 에서 확인.)
+  // ⚠ 예전에는 탭을 차례로 보다가 한 탭에서 executeScript 가 실패하면(잠든 탭·불러오는 중) 나머지를 보지 않고
+  //   끝냈고, 치지직 탭이 없으면 판정을 못 했다. 그래서 그 확장을 쓰는데도 안내가 뜨지 않았다.
+  //   탭마다 따로 보고, 확인한 탭이 하나도 없으면 치지직 페이지가 마지막으로 기록한 값(content.js)을 쓴다.
+  const CHEEMO_SEEN_KEY = "cheeseCheemoticonSeen";
   async function detectCheemoticonCleaner() {
     const notice = document.querySelector("[data-cheemo-notice]");
     if (!notice) return;
+    let checked = 0;
+    let found = false;
     try {
-      const tabs = await new Promise((resolve) =>
-        chrome.tabs.query({ url: "https://chzzk.naver.com/*" }, resolve),
+      const tabs = await chrome.tabs.query({ url: "https://chzzk.naver.com/*" });
+      const results = await Promise.all(
+        (tabs || [])
+          .filter((tab) => !tab.discarded)
+          .map(async (tab) => {
+            try {
+              const [res] = await chrome.scripting.executeScript({
+                target: { tabId: tab.id },
+                func: () => Boolean(document.getElementById("cheemoticon-size-style")),
+              });
+              return typeof res?.result === "boolean" ? res.result : null;
+            } catch {
+              return null; // 이 탭만 건너뛴다
+            }
+          }),
       );
-      for (const tab of tabs || []) {
-        const [res] = await chrome.scripting.executeScript({
-          target: { tabId: tab.id },
-          func: () =>
-            Boolean(document.getElementById("cheemoticon-size-style")),
-        });
-        if (res?.result === true) {
-          notice.hidden = false;
-          return;
-        }
-      }
-    } catch {
-      // 권한·탭 문제로 확인하지 못하면 조용히 넘어간다.
+      checked = results.filter((value) => value !== null).length;
+      found = results.includes(true);
+    } catch {}
+    if (!checked) {
+      try {
+        const data = await chrome.storage.local.get(CHEEMO_SEEN_KEY);
+        found = data?.[CHEEMO_SEEN_KEY] === true;
+      } catch {}
     }
+    notice.hidden = !found;
   }
 
   if (emoBlockRow) {

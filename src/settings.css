@@ -4331,6 +4331,11 @@ label.settings-memo-channel:hover {
   object-fit: contain;
   width: 20px;
 }
+/* 차단 이모티콘 칩은 이름 없이 그림만 보여 주므로 조금 크게 */
+.settings-emoticon-thumb.is-emoticon {
+  height: 26px;
+  width: 26px;
+}
 .settings-emoticon-name {
   max-width: 140px;
   overflow: hidden;

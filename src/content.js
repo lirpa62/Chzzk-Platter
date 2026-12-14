@@ -60979,6 +60979,21 @@ html.cheese-sidebar-resizing div#layout-body {
     persistCustomFollowFeatureFlag("chatAutoRecoverNotice", false);
   });
 
+  // '치모티콘 정리'(다른 확장)가 이 브라우저에 있는지 기록한다. 있으면 Alt+클릭은 그쪽이 처리해(chatTimestamp.js 가 양보)
+  //   우리 차단 목록에 들어오지 않으므로, 설정 > 이모티콘 차단이 안내를 띄운다. 설정은 열린 치지직 탭을 직접 보고,
+  //   볼 탭이 없을 때 이 값을 쓴다. 그 확장은 켜질 때 늘 #cheemoticon-size-style 을 만든다. 보는 동안의 상태라 내보내지 않는다.
+  if (window.top === window) {
+    setTimeout(async () => {
+      try {
+        const seen = Boolean(document.getElementById("cheemoticon-size-style"));
+        const data = await chrome.storage.local.get("cheeseCheemoticonSeen");
+        if (data?.cheeseCheemoticonSeen !== seen) {
+          await chrome.storage.local.set({ cheeseCheemoticonSeen: seen });
+        }
+      } catch {}
+    }, 5000);
+  }
+
   // MAIN 월드(chatTimestamp.js)의 Alt+클릭 알림을 받아 저장한다.
   window.addEventListener("message", (event) => {
     if (event.source !== window && event.source !== window.top) return;
