@@ -93,7 +93,8 @@
     ["[data-chat-recap-player-button-hidden]", "#chatRecapClickAction"],
     ["#chatRecapClickAction", "[data-chat-recap-click-delay]"],
     ["[data-category-video-filter]", "[data-category-video-candidate-picker]"],
-    ['[data-feature="sbMultiview"]', "[data-sidebar-multiview-position]"],
+    // 멀티뷰·확장 바로가기 위치는 둘이 함께 쓰는 설정이라 한쪽의 하위가 아니다(둘 다 숨기면 settings.js 가 잠근다).
+    ['[data-feature="sbShortcuts"]', "[data-sidebar-shortcut-pages]"],
     ['[data-feature="loungeNews"]', '[data-feature="loungeNewsDot"], #loungeRefresh'],
     ['[data-feature="inboxCommunityNews"]', '[data-feature="inboxCommunityNewsDot"], [data-inbox-community-new-tab], #inboxCommunityRefresh'],
     ['[data-feature="inboxLogPower"]', '[data-feature="inboxLogPowerDot"]'],

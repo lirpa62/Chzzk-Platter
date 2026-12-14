@@ -158,6 +158,7 @@ for (const key of [
   'cheeseChatRaffleObsCardChats',
   'cheeseChatPollObsShowTransparent',
   'audioMixer:shareAcrossChannels',
+  'cheeseSidebarShortcutOff',
 ]) {
   assert.match(settingsSource, new RegExp(`SETTINGS_STORAGE_KEYS[\\s\\S]*?"${key}"`));
 }
@@ -703,14 +704,41 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       check(saved.cheeseEmbedClipMixerDefaultPresetEnabled===true&&!embedPresetRow.classList.contains('is-locked'),'embed preset enable did not unlock its value');
       gainEnabled.checked=false;gainEnabled.dispatchEvent(new Event('change',{bubbles:true}));
       check(saved.cheeseEmbedClipMixerDefaultGainEnabled===false&&embedGainRow.classList.contains('is-locked'),'embed gain disable did not lock its value');
-      // 사이드바 '멀티뷰'는 숨김 스위치(켜면 숨김) — 보일 때(꺼짐) 위치를 고를 수 있고, 숨기면 잠근다.
+      // 사이드바 '멀티뷰'·'확장 바로가기'는 숨김 스위치(켜면 숨김). 위치는 둘이 함께 쓰므로 둘 다 숨겨야 잠근다.
       const mvHidden=document.querySelector('[data-feature="sbMultiview"]');
+      const scHidden=document.querySelector('[data-feature="sbShortcuts"]');
       const mvPositionRow=row('[data-sidebar-multiview-position]');
-      mvHidden.checked=false;mvHidden.dispatchEvent(new Event('change',{bubbles:true}));
+      const setHidden=(input,v)=>{input.checked=v;input.dispatchEvent(new Event('change',{bubbles:true}));};
+      setHidden(mvHidden,false);setHidden(scHidden,false);
       check(!mvPositionRow.classList.contains('is-locked')&&!mvPositionRow.querySelector('[data-sidebar-multiview-position-value="top"]').disabled,'visible sidebar multiview locked its position');
-      mvHidden.checked=true;mvHidden.dispatchEvent(new Event('change',{bubbles:true}));
-      check(mvPositionRow.classList.contains('is-locked'),'hidden sidebar multiview did not lock its position');
-      mvHidden.checked=false;mvHidden.dispatchEvent(new Event('change',{bubbles:true}));
+      setHidden(mvHidden,true);
+      check(!mvPositionRow.classList.contains('is-locked'),'position locked while sidebar shortcuts still visible');
+      setHidden(scHidden,true);
+      check(mvPositionRow.classList.contains('is-locked')&&mvPositionRow.querySelector('[data-sidebar-multiview-position-value="top"]').disabled,'hiding both multiview and shortcuts did not lock their position');
+      // 확장 바로가기를 숨기면 '└ 메뉴에 넣을 페이지'가 잠긴다.
+      const scPagesRow=row('[data-sidebar-shortcut-pages]');
+      check(scPagesRow.classList.contains('is-locked')&&scPagesRow.querySelector('[data-sidebar-shortcut-page="chatBlock"]').disabled,'hidden sidebar shortcuts did not lock its page toggles');
+      setHidden(mvHidden,false);setHidden(scHidden,false);
+      check(!scPagesRow.classList.contains('is-locked'),'visible sidebar shortcuts kept its page toggles locked');
+      // 페이지 스위치: 기본은 멀티뷰만 꺼짐, 끈 것만 저장한다.
+      const scPage=(id)=>scPagesRow.querySelector('[data-sidebar-shortcut-page="'+id+'"]');
+      check(!scPage('multiview').checked&&scPage('chatBlock').checked&&scPagesRow.querySelectorAll('[data-sidebar-shortcut-page]').length===10,'sidebar shortcut page defaults wrong');
+      scPage('watchTime').checked=false;scPage('watchTime').dispatchEvent(new Event('change',{bubbles:true}));
+      check(JSON.stringify(saved.cheeseSidebarShortcutOff)===JSON.stringify(['multiview','watchTime']),'sidebar shortcut off list not saved '+JSON.stringify(saved.cheeseSidebarShortcutOff));
+      scPage('multiview').checked=true;scPage('multiview').dispatchEvent(new Event('change',{bubbles:true}));
+      check(JSON.stringify(saved.cheeseSidebarShortcutOff)===JSON.stringify(['watchTime']),'turning multiview on did not drop it from off list '+JSON.stringify(saved.cheeseSidebarShortcutOff));
+      // 맨 위 메뉴 순서의 멀티뷰 칸은 확장 바로가기와 함께 쓴다(이름으로 알린다).
+      document.querySelector('[data-sidebar-multiview-position-value="top"]').click();
+      check(document.querySelector('[data-sidebar-top-menu-order] [data-id="multiview"] .cf-fav-order-name')?.textContent==='멀티뷰·확장 바로가기','shared top menu slot label wrong');
+      document.querySelector('[data-sidebar-multiview-position-value="services"]').click();
+      // 머리 '바로가기' 단추: 머리에 따로 있는 멀티뷰·재생목록과 설정 자신은 빼고 펼친다.
+      const scButton=document.getElementById('openShortcutsButton');
+      const scMenu=document.getElementById('settingsShortcutsMenu');
+      scButton.click();
+      const headerPages=[...scMenu.querySelectorAll('[data-shortcut-page]')].map((b)=>b.dataset.shortcutPage).join();
+      check(!scMenu.hidden&&scButton.getAttribute('aria-expanded')==='true'&&headerPages==='abLoop,chatRecap,chatArchive,chatBlock,logPower,supportStats,watchTime','header shortcuts menu wrong '+headerPages);
+      document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+      check(scMenu.hidden&&scButton.getAttribute('aria-expanded')==='false','Escape did not close header shortcuts menu');
       // 맨 위 메뉴 순서: 멀티뷰는 맨 위 메뉴에 둘 때만 목록에, 숨긴 항목은 흐리게, 화살표로 옮겨 저장
       const topOrder=document.querySelector('[data-sidebar-top-menu-order]');
       const topIds=()=>[...topOrder.querySelectorAll('.cf-fav-order-item')].map(li=>li.dataset.id).join();

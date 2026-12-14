@@ -66,6 +66,43 @@
               <path d="m16 12 5 3-5 3v-6Z"></path>
             </svg>
           </button>
+          <div class="settings-shortcuts">
+            <button
+              type="button"
+              class="popup-icon-button settings-shortcuts-button"
+              id="openShortcutsButton"
+              aria-label="확장 페이지 바로가기"
+              title="확장 페이지 바로가기"
+              aria-haspopup="menu"
+              aria-expanded="false"
+              aria-controls="settingsShortcutsMenu"
+            >
+              <!-- lucide layout-grid -->
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect width="7" height="7" x="3" y="3" rx="1"></rect>
+                <rect width="7" height="7" x="14" y="3" rx="1"></rect>
+                <rect width="7" height="7" x="14" y="14" rx="1"></rect>
+                <rect width="7" height="7" x="3" y="14" rx="1"></rect>
+              </svg>
+            </button>
+            <div
+              class="settings-shortcuts-menu"
+              id="settingsShortcutsMenu"
+              role="menu"
+              aria-label="확장 페이지 바로가기"
+              hidden
+            ></div>
+          </div>
           <button
             type="button"
             class="popup-icon-button settings-open-tab-button"
@@ -7422,6 +7459,47 @@
                     data-settings-lock-when-checked /><i aria-hidden="true"></i
                 ></label>
               </li>
+              <li class="settings-item" data-new-feature="sidebar-shortcuts">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="확장 바로가기 메뉴 사이드바 확장 페이지 팝오버 재생목록 통나무파워 채팅 차단 시청 시간"
+                    >확장 바로가기</span
+                  >
+                  <span class="settings-item-desc"
+                    >누르면 치즈 플래터 확장 페이지 바로가기를 펼칩니다. 멀티뷰
+                    바로 아래에 붙습니다</span
+                  >
+                </label>
+                <label class="settings-switch"
+                  ><input
+                    type="checkbox"
+                    data-feature="sbShortcuts"
+                    data-settings-lock-when-checked /><i aria-hidden="true"></i
+                ></label>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-new-feature="sidebar-shortcuts"
+              >
+                <div>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="확장 바로가기 메뉴 페이지 고르기 넣을 페이지"
+                    >└ 메뉴에 넣을 페이지</span
+                  >
+                  <span class="settings-item-desc"
+                    >켠 페이지만 '확장 바로가기' 메뉴에 보입니다. 멀티뷰를 켜도
+                    사이드바의 멀티뷰 항목은 따로 남습니다</span
+                  >
+                </div>
+                <div
+                  class="settings-shortcut-grid"
+                  data-sidebar-shortcut-pages
+                  role="group"
+                  aria-label="확장 바로가기 메뉴에 넣을 페이지"
+                ></div>
+              </li>
               <li
                 class="settings-item settings-item-stacked"
                 data-new-feature="sidebar-multiview-position"
@@ -7429,19 +7507,19 @@
                 <div>
                   <span
                     class="settings-item-name"
-                    data-settings-search-aliases="멀티뷰 위치 바로가기 맨 위 메뉴"
-                    >└ 멀티뷰 위치</span
+                    data-settings-search-aliases="멀티뷰 위치 확장 바로가기 위치 맨 위 메뉴"
+                    >멀티뷰·확장 바로가기 위치</span
                   >
                   <span class="settings-item-desc"
-                    >맨 위 메뉴에 두면 아래 '맨 위 메뉴 순서'에서 자리를
-                    정합니다</span
+                    >둘은 늘 함께 붙습니다. 맨 위 메뉴에 두면 아래 '맨 위 메뉴
+                    순서'에서 자리를 정합니다</span
                   >
                 </div>
                 <div
                   class="settings-segmented settings-segmented-2"
                   data-sidebar-multiview-position
                   role="radiogroup"
-                  aria-label="멀티뷰 바로가기 위치"
+                  aria-label="멀티뷰·확장 바로가기 위치"
                 >
                   <button
                     type="button"
@@ -7475,8 +7553,8 @@
                     class="settings-item-desc"
                     data-settings-summary="사이드바 맨 위 메뉴의 표시 순서를 정합니다."
                     >사이드바 맨 위 메뉴(전체 방송·인기
-                    클립·카테고리·편성표·팔로잉·치즈팜, 멀티뷰를 맨 위 메뉴에
-                    두면 함께)를 드래그하거나 화살표로 옮겨 표시 순서를
+                    클립·카테고리·편성표·팔로잉·치즈팜, 멀티뷰·확장 바로가기를 맨 위
+                    메뉴에 두면 함께)를 드래그하거나 화살표로 옮겨 표시 순서를
                     정합니다. 숨긴 항목은 흐리게 보입니다.</span
                   >
                 </div>

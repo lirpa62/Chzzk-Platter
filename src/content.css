@@ -15424,6 +15424,91 @@ a[data-cheese-clip-vault]:hover .cheese-clip-vault-star,
   fill: currentColor;
 }
 
+/* ── 사이드바 '확장 바로가기' 메뉴(content.js toggleSidebarShortcutsMenu) ──────── */
+#cheese-sidebar-shortcuts-menu {
+  position: fixed;
+  z-index: 2147483600;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid
+    var(
+      --sem-color-border-neutral-weak,
+      var(--cheese-platter-border-neutral-base)
+    );
+  border-radius: 12px;
+  background: var(
+    --sem-color-background-neutral-base,
+    var(--cheese-platter-background-neutral-base)
+  );
+  box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
+  color: var(
+    --sem-color-content-neutral-primary,
+    var(--cheese-platter-content-neutral-primary)
+  );
+  font-size: 13px;
+}
+#cheese-sidebar-shortcuts-menu .cheese-shortcuts-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#cheese-sidebar-shortcuts-menu .cheese-shortcuts-item:hover,
+#cheese-sidebar-shortcuts-menu .cheese-shortcuts-item:focus-visible {
+  background: var(--cheese-platter-surface-interaction-lighten-hovered);
+  outline: none;
+}
+#cheese-sidebar-shortcuts-menu .cheese-shortcuts-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+#cheese-sidebar-shortcuts-menu .cheese-shortcuts-icon svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+#cheese-sidebar-shortcuts-menu .cheese-shortcuts-sep {
+  flex: none;
+  width: calc(100% - 16px);
+  height: 1px;
+  margin: 4px 8px;
+  border: 0;
+  background: var(
+    --sem-color-border-neutral-weak,
+    var(--cheese-platter-border-neutral-base)
+  );
+}
+#cheese-sidebar-shortcuts-menu .cheese-shortcuts-empty {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(
+    --sem-color-content-neutral-secondary,
+    var(--cheese-platter-content-neutral-secondary, inherit)
+  );
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
 /* ── 나만의 재생목록: 담기 버튼·팝오버(content.js ensurePlaylistButtons) ───────── */
 /* 다시보기 상세: 보관함 버튼과 같은 모양(치지직 버튼 클래스를 물려받는다). */
 .cheese-playlist-page-button {

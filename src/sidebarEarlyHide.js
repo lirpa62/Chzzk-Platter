@@ -80,7 +80,11 @@
     const list = 'aside#sidebar ul:has(> li > a[href="/lives"])';
     const rules = [list + "{display:flex!important;flex-direction:column!important}", list + ">li{order:100}"];
     ids.forEach((id, index) => {
-      const item = id === "multiview" ? "li#cheese-sidebar-multiview" : 'li:has(> a[href="/' + id + '"])';
+      // 확장 바로가기(#cheese-sidebar-shortcuts)는 멀티뷰와 한 칸(같은 order, DOM 에서 멀티뷰 바로 뒤).
+      const item =
+        id === "multiview"
+          ? "li#cheese-sidebar-multiview," + list + ">li#cheese-sidebar-shortcuts"
+          : 'li:has(> a[href="/' + id + '"])';
       rules.push(list + ">" + item + "{order:" + index + "!important}");
     });
     return rules;
@@ -105,9 +109,9 @@
     rules.push(`aside#sidebar .cheese-sb-hide{display:none!important}`);
     // 서비스 바로가기 숨김 + 멀티뷰 바로가기 표시: 멀티뷰 항목이 든 갈래만 남긴다(content.js 와 같은 규칙).
     rules.push(
-      `aside#sidebar nav.${MV_ONLY_CLASS}>:not(:has(#cheese-sidebar-multiview)),` +
+      `aside#sidebar nav.${MV_ONLY_CLASS}>:not(:has(#cheese-sidebar-multiview,#cheese-sidebar-shortcuts)),` +
         `aside#sidebar nav.${MV_ONLY_CLASS} [class*="_title_"],` +
-        `aside#sidebar nav.${MV_ONLY_CLASS} li:not(#cheese-sidebar-multiview){display:none!important}`,
+        `aside#sidebar nav.${MV_ONLY_CLASS} li:not(#cheese-sidebar-multiview):not(#cheese-sidebar-shortcuts){display:none!important}`,
     );
     // 1) 사이드바 전체 숨김.
     if (f.sidebar === true) {
@@ -128,7 +132,12 @@
         sel.push(`aside#sidebar nav[class*="_section_"]:has(a[href="${href}"])`);
       });
     if (sel.length) rules.push(`${sel.join(",")}{display:none!important}`);
-    rules.push(...topMenuOrderRules(data[TOP_MENU_ORDER_KEY], data[MV_POSITION_KEY] === "top" && f.sbMultiview !== true));
+    rules.push(
+      ...topMenuOrderRules(
+        data[TOP_MENU_ORDER_KEY],
+        data[MV_POSITION_KEY] === "top" && (f.sbMultiview !== true || f.sbShortcuts !== true),
+      ),
+    );
     // 3) 전용 팔로잉 목록 ON 이면 원본 팔로우 목록(ul)/더보기를 즉시 숨김.
     //    (content.js 의 html.cheese-cf-on 규칙과 동일 효과를, 클래스 없이 nav 범위로.)
     if (f.sbFollowCustom === true) {
@@ -257,7 +266,9 @@
           ([kw]) => kw,
         );
         // 멀티뷰를 맨 위 메뉴로 옮겼으면 서비스 바로가기는 통째로 숨긴다(content.js applySidebarSections 와 같음).
-        keepMultiviewInServices = f.sbMultiview !== true && data[MV_POSITION_KEY] !== "top";
+        //   확장 바로가기도 같은 자리라 둘 중 하나라도 보이면 남긴다.
+        keepMultiviewInServices =
+          (f.sbMultiview !== true || f.sbShortcuts !== true) && data[MV_POSITION_KEY] !== "top";
         if (labelFlags.length) startLabelObserver();
       }
     });

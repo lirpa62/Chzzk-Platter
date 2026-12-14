@@ -374,6 +374,7 @@
     "cheeseSidebarWidth",
     "cheeseSidebarMultiviewPosition",
     "cheeseSidebarTopMenuOrder",
+    "cheeseSidebarShortcutOff", // 사이드바 '확장 바로가기' 메뉴에서 뺀 페이지 id 목록
     "cheeseChatFoldState",
     "cheeseCommentFeatureEnabled",
     "cheeseCommentMarkersEnabled",
@@ -1232,6 +1233,132 @@
     });
   }
 
+  // ── 확장 페이지 바로가기 ────────────────────────────────────────────────
+  // [id, 이름, 주소, 아이콘(svg 안쪽)]. id·순서는 content.js SIDEBAR_SHORTCUT_PAGES 와 같다.
+  //  - 설정 > 사이드바 '└ 메뉴에 넣을 페이지': 치지직 사이드바 '확장 바로가기' 메뉴에 넣을 페이지(끈 것만 저장).
+  //  - 설정 머리 '바로가기' 단추: 머리에 따로 단추가 있는 멀티뷰·재생목록과 설정 자신을 뺀 나머지.
+  const SIDEBAR_SHORTCUT_OFF_KEY = "cheeseSidebarShortcutOff";
+  const SHORTCUT_PAGES = [
+    ["multiview", "멀티뷰", "multiview.html", '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/>'],
+    ["playlist", "나만의 재생목록", "playlist.html", '<path d="M12 12H3"/><path d="M16 6H3"/><path d="M12 18H3"/><path d="m16 12 5 3-5 3v-6Z"/>'],
+    ["abLoop", "구간 반복", "abLoop.html", '<path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/>'],
+    ["chatRecap", "채팅 리캡", "chatRecap.html", '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>'],
+    ["chatArchive", "내 채팅 보관함", "chatArchive.html", '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>'],
+    ["chatBlock", "채팅 차단 관리", "chatBlock.html", '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>'],
+    ["logPower", "통나무파워 내역", "logPowerStats.html", '<path d="M8 19a4 4 0 0 1-2.24-7.32A3.5 3.5 0 0 1 9 6.03V6a3 3 0 1 1 6 0v.04a3.5 3.5 0 0 1 3.24 5.65A4 4 0 0 1 16 19Z"/><path d="M12 19v3"/>'],
+    ["supportStats", "후원·구독 통계", "supportStats.html", '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>'],
+    ["watchTime", "시청 시간 기록", "watchTime.html", '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'],
+    ["settings", "기능 설정", "settings.html?view=tab", '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>'],
+  ];
+  const SHORTCUT_PAGE_IDS = SHORTCUT_PAGES.map(([id]) => id);
+  const shortcutIconSvg = (body) =>
+    `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+  const normalizeSidebarShortcutOff = (value) =>
+    Array.isArray(value)
+      ? value.filter((id, i) => SHORTCUT_PAGE_IDS.includes(id) && value.indexOf(id) === i)
+      : ["multiview"];
+  const openExtensionPage = (path) => {
+    const url = chrome.runtime.getURL(path);
+    if (chrome.tabs?.create) {
+      chrome.tabs.create({ url });
+      return;
+    }
+    window.open(url, "_blank", "noopener");
+  };
+
+  // 설정 머리 '바로가기' 단추 → 펼침 목록
+  {
+    const button = document.getElementById("openShortcutsButton");
+    const menu = document.getElementById("settingsShortcutsMenu");
+    const HEADER_SKIP = new Set(["multiview", "playlist", "settings"]);
+    if (button && menu) {
+      menu.innerHTML = SHORTCUT_PAGES.filter(([id]) => !HEADER_SKIP.has(id))
+        .map(
+          ([id, label, , icon]) =>
+            `<button type="button" class="settings-shortcuts-item" role="menuitem" data-shortcut-page="${id}">` +
+            `${shortcutIconSvg(icon)}<span>${label}</span></button>`,
+        )
+        .join("");
+      const close = () => {
+        if (menu.hidden) return;
+        menu.hidden = true;
+        button.setAttribute("aria-expanded", "false");
+      };
+      button.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const open = menu.hidden;
+        menu.hidden = !open;
+        button.setAttribute("aria-expanded", String(open));
+        if (open) menu.querySelector("button")?.focus({ preventScroll: true });
+      });
+      menu.addEventListener("click", (event) => {
+        const item = event.target.closest?.("[data-shortcut-page]");
+        if (!item) return;
+        const page = SHORTCUT_PAGES.find(([id]) => id === item.dataset.shortcutPage);
+        close();
+        if (page) openExtensionPage(page[2]);
+      });
+      menu.addEventListener("keydown", (event) => {
+        const items = [...menu.querySelectorAll("button")];
+        const at = items.indexOf(document.activeElement);
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const next = (at + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+          items[next]?.focus();
+        }
+      });
+      document.addEventListener("pointerdown", (event) => {
+        if (!menu.hidden && !menu.contains(event.target) && !button.contains(event.target)) close();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape" || menu.hidden) return;
+        event.stopPropagation();
+        close();
+        button.focus();
+      }, true);
+    }
+  }
+
+  // 설정 > 사이드바 '└ 메뉴에 넣을 페이지'(사이드바 '확장 바로가기' 메뉴)
+  {
+    const grid = document.querySelector("[data-sidebar-shortcut-pages]");
+    if (grid) {
+      let off = normalizeSidebarShortcutOff(undefined);
+      const render = () => {
+        grid.innerHTML = SHORTCUT_PAGES.map(
+          ([id, label, , icon]) =>
+            `<label class="settings-shortcut-toggle">` +
+            `<span class="settings-shortcut-icon">${shortcutIconSvg(icon)}</span>` +
+            `<span class="settings-shortcut-name">${label}</span>` +
+            `<span class="settings-switch"><input type="checkbox" data-sidebar-shortcut-page="${id}"${off.includes(id) ? "" : " checked"} />` +
+            `<i aria-hidden="true"></i></span></label>`,
+        ).join("");
+        // 잠금(확장 바로가기 숨김)은 settingsUi 가 컨트롤을 disabled 로 맞추므로 다시 그린 뒤 그 상태를 따른다.
+        const locked = grid.closest(".settings-item")?.classList.contains("is-locked");
+        grid.querySelectorAll("input").forEach((input) => {
+          input.disabled = Boolean(locked);
+        });
+      };
+      render();
+      void (async () => {
+        try {
+          const data = await cachedStorageGet(SIDEBAR_SHORTCUT_OFF_KEY);
+          off = normalizeSidebarShortcutOff(data?.[SIDEBAR_SHORTCUT_OFF_KEY]);
+        } catch {}
+        render();
+      })();
+      grid.addEventListener("change", (event) => {
+        const id = event.target?.dataset?.sidebarShortcutPage;
+        if (!id) return;
+        const rest = off.filter((key) => key !== id);
+        off = event.target.checked ? rest : [...rest, id];
+        try {
+          cachedStorageSet({ [SIDEBAR_SHORTCUT_OFF_KEY]: off });
+        } catch {}
+      });
+    }
+  }
+
   // 제목 옆에 지금 확장 버전을 보인다.
   {
     const versionEl = document.getElementById("settingsVersion");
@@ -1704,6 +1831,8 @@
     reflectLogPowerTimerAutoNote();
     reflectFollowAutoExpandLocks();
     if (ok) featureFlagsLoaded = true;
+    // 뒤에서 정의되는 화면(사이드바 맨 위 메뉴 순서·위치 잠금 등)이 저장값으로 다시 그리게 알린다.
+    document.dispatchEvent(new Event("cheese-feature-flags-loaded"));
   }
 
   function save() {
@@ -11773,6 +11902,11 @@
     if (key === "cheeseLiveAutoOpenChannels") return normalizeLiveAutoOpenChannels(value);
     if (key === "cheeseLiveAutoOpen") return typeof value === "boolean" ? value : undefined;
     if (key === "cheeseLiveAutoOpenMode") return value === "focus" || value === "background" ? value : undefined;
+    if (key === "cheeseSidebarShortcutOff") {
+      return Array.isArray(value) && value.every((id) => SHORTCUT_PAGE_IDS.includes(id))
+        ? normalizeSidebarShortcutOff(value)
+        : undefined;
+    }
     if (key === "cheeseChatLadderObsResultsWidth") {
       return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 15 && value <= 45 ? value : undefined;
     }
@@ -14264,8 +14398,15 @@
     const ids = visibleTopMenuIds();
     sidebarTopMenuList.innerHTML = ids
       .map((id, i) => {
-        const [, label, flag] = SIDEBAR_TOP_MENU.find(([key]) => key === id);
-        const hidden = Boolean(featureHiddenInput(flag)?.checked);
+        let [, label, flag] = SIDEBAR_TOP_MENU.find(([key]) => key === id);
+        let hidden = Boolean(featureHiddenInput(flag)?.checked);
+        // 멀티뷰 칸은 확장 바로가기와 함께 쓴다(같은 자리, 멀티뷰 바로 아래).
+        if (id === "multiview") {
+          const scHidden = Boolean(featureHiddenInput("sbShortcuts")?.checked);
+          if (!hidden && !scHidden) label = "멀티뷰·확장 바로가기";
+          else if (hidden && !scHidden) label = "확장 바로가기";
+          hidden = hidden && scHidden;
+        }
         return (
           `<li class="cf-fav-order-item${hidden ? " is-hidden" : ""}" draggable="true" data-id="${id}">` +
           `<span class="cf-fav-order-handle" aria-hidden="true">⠿</span>` +
@@ -14322,12 +14463,32 @@
       } catch {}
     });
   });
+  // 멀티뷰·확장 바로가기 위치는 둘이 함께 쓴다 → 둘 다 숨기면 잠근다(settingsUi FAMILIES 는 부모 하나뿐).
+  function reflectSidebarMvPositionLock() {
+    const row = document
+      .querySelector("[data-sidebar-multiview-position]")
+      ?.closest(".settings-item");
+    if (!row) return;
+    const locked =
+      Boolean(featureHiddenInput("sbMultiview")?.checked) &&
+      Boolean(featureHiddenInput("sbShortcuts")?.checked);
+    row.classList.toggle("is-locked", locked);
+    sidebarMvPositionButtons.forEach((btn) => {
+      btn.disabled = locked;
+    });
+  }
+  reflectSidebarMvPositionLock();
+  document.addEventListener("cheese-feature-flags-loaded", () => {
+    reflectSidebarMvPositionLock();
+    renderSidebarTopMenuOrder();
+  });
   // 숨김 스위치를 바꾸면 목록의 흐림 표시도 바꾼다.
   document.addEventListener("change", (event) => {
     const flag = event.target?.dataset?.feature;
-    if (SIDEBAR_TOP_MENU.some(([, , key]) => key === flag)) {
+    if (flag === "sbShortcuts" || SIDEBAR_TOP_MENU.some(([, , key]) => key === flag)) {
       renderSidebarTopMenuOrder();
     }
+    if (flag === "sbMultiview" || flag === "sbShortcuts") reflectSidebarMvPositionLock();
   });
   document
     .querySelector("[data-sidebar-top-menu-order-reset]")

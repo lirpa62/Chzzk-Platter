@@ -343,6 +343,130 @@ html.settings-tab-view .settings-resizer {
   display: none;
 }
 
+/* 머리 '바로가기' 단추와 펼침 목록(확장 페이지 바로가기) */
+.settings-shortcuts {
+  position: relative;
+  display: inline-flex;
+}
+
+.settings-shortcuts-button[aria-expanded="true"] {
+  border-color: var(--popup-brand);
+  background: var(--popup-help-bg);
+  color: var(--popup-brand-strong);
+}
+
+.settings-shortcuts-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--popup-border);
+  border-radius: 12px;
+  background: var(--popup-surface);
+  box-shadow: var(--popup-shadow);
+}
+
+.settings-shortcuts-menu[hidden] {
+  display: none;
+}
+
+.settings-shortcuts-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--popup-text);
+  font: inherit;
+  font-size: 0.8125rem;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settings-shortcuts-item:hover,
+.settings-shortcuts-item:focus-visible {
+  background: var(--popup-help-bg);
+  color: var(--popup-brand-strong);
+  outline: none;
+}
+
+.settings-shortcuts-item svg {
+  flex: none;
+}
+
+/* 설정 > 사이드바 '└ 메뉴에 넣을 페이지': 이름·설명 아래에 페이지마다 작은 스위치 */
+.settings-item-stacked:has(> .settings-shortcut-grid) {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.settings-shortcut-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 8px;
+  width: 100%;
+}
+
+.settings-shortcut-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  background: var(--popup-control-bg);
+  font-size: 0.75rem;
+  cursor: pointer;
+}
+
+.settings-shortcut-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  color: var(--popup-muted);
+}
+
+.settings-shortcut-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.settings-shortcut-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-shortcut-toggle .settings-switch i {
+  width: 30px;
+  height: 17px;
+}
+
+.settings-shortcut-toggle .settings-switch i::after {
+  width: 13px;
+  height: 13px;
+}
+
+.settings-shortcut-toggle .settings-switch input:checked + i::after {
+  transform: translateX(13px);
+}
+
+.settings-item.is-locked .settings-shortcut-toggle {
+  cursor: not-allowed;
+}
+
 .settings-header h1 {
   margin: 0;
   font-size: 1.0625rem;

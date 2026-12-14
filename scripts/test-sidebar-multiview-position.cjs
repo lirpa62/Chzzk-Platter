@@ -41,12 +41,12 @@ const check = (condition, label) => {
   checks.push(label);
 };
 
-check(/rules\.push\(\n\s*\.\.\.sidebarTopMenuOrderRules\(\n\s*sidebarTopMenuOrder,\n\s*sidebarMultiviewPosition === "top" && !featureFlags\.sbMultiview,/.test(content),
+check(/rules\.push\(\n\s*\.\.\.sidebarTopMenuOrderRules\(\n\s*sidebarTopMenuOrder,\n\s*sidebarMultiviewPosition === "top" && \(!featureFlags\.sbMultiview \|\| !featureFlags\.sbShortcuts\),/.test(content),
   "사이드바 숨김 CSS 에 순서 규칙을 함께 넣는다");
 check(/if \(!featureFlagsLoaded\) return;/.test(sliceFn(content, "loadSidebarMultiviewPosition")),
   "기능 설정을 읽기 전에는 숨김 CSS 를 다시 쓰지 않는다(조기 숨김이 풀리는 깜빡임 방지)");
-check(/keepMultiviewInServices = f\.sbMultiview !== true && data\[MV_POSITION_KEY\] !== "top";/.test(early),
-  "조기 숨김: 맨 위 메뉴로 옮겼으면 서비스 바로가기를 통째로 숨긴다");
+check(/keepMultiviewInServices =\n\s*\(f\.sbMultiview !== true \|\| f\.sbShortcuts !== true\) && data\[MV_POSITION_KEY\] !== "top";/.test(early),
+  "조기 숨김: 맨 위 메뉴로 옮겼으면 서비스 바로가기를 통째로 숨긴다(멀티뷰·확장 바로가기 둘 중 하나라도 보이면 남김)");
 
 (async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "cheese-sbmv-"));
@@ -85,13 +85,19 @@ check(/keepMultiviewInServices = f\.sbMultiview !== true && data\[MV_POSITION_KE
     };
     await ev(`(() => {
       window.chrome = { runtime: { id: "x", getURL: (p) => "chrome-extension://x/" + p, sendMessage: () => Promise.resolve() }, extension: {} };
-      window.featureFlags = { sidebar: false, sbMultiview: false };
+      // 기존 검사는 확장 바로가기를 숨긴 채(sbShortcuts) 멀티뷰만 본다. 바로가기는 아래에서 따로 켠다.
+      window.featureFlags = { sidebar: false, sbMultiview: false, sbShortcuts: true };
       window.sidebarMultiviewPosition = "services";
       const SIDEBAR_MULTIVIEW_ID = "cheese-sidebar-multiview";
+      const SIDEBAR_SHORTCUTS_ID = "cheese-sidebar-shortcuts";
+      const SIDEBAR_SHORTCUTS_ICON_SVG = '<svg width="20" height="20"></svg>';
       const MULTIVIEW_ICON_SVG = '<svg width="20" height="20"></svg>';
+      function closeSidebarShortcutsMenu() {}
+      window.menuToggles = 0;
+      function toggleSidebarShortcutsMenu() { window.menuToggles += 1; }
       ${sliceConst(content, "SIDEBAR_TOP_MENU_IDS")}
       ${sliceConst(content, "normalizeSidebarTopMenuOrder", "  ", "\n  };\n")}
-      ${["isExtensionContextAlive", "getSidebarNavLabel", "findSidebarServicesNav", "ensureSidebarMultiview", "findSidebarMultiviewPlace", "sidebarTopMenuOrderRules"].map((n) => sliceFn(content, n)).join("\n")}
+      ${["isExtensionContextAlive", "getSidebarNavLabel", "findSidebarServicesNav", "ensureSidebarMultiview", "ensureSidebarMultiviewItem", "buildSidebarEntryLike", "ensureSidebarShortcutsItem", "findSidebarMultiviewPlace", "sidebarTopMenuOrderRules"].map((n) => sliceFn(content, n)).join("\n")}
       const earlyRules = (() => {
         ${sliceConst(early, "TOP_MENU_IDS")}
         ${sliceFn(early, "topMenuOrderRules")}
@@ -117,7 +123,7 @@ check(/keepMultiviewInServices = f\.sbMultiview !== true && data\[MV_POSITION_KE
       const list = document.querySelector("ul._list_t");
       const visual = [...list.children]
         .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)
-        .map((li) => li.id === "cheese-sidebar-multiview" ? "MV" : li.querySelector("a").getAttribute("href").slice(1));
+        .map((li) => li.id === "cheese-sidebar-multiview" ? "MV" : li.id === "cheese-sidebar-shortcuts" ? "SC" : li.querySelector("a").getAttribute("href").slice(1));
       const item = document.getElementById("cheese-sidebar-multiview");
       return { visual: visual.join(), rules: rules.length, same: first === item,
         inServices: Boolean(item.closest("ul._list_s")), display: getComputedStyle(list).display,
@@ -168,6 +174,41 @@ check(/keepMultiviewInServices = f\.sbMultiview !== true && data\[MV_POSITION_KE
       return Boolean(document.getElementById("cheese-sidebar-multiview"));
     })()`);
     check(!hidden, "멀티뷰 바로가기 숨김이면 뺀다");
+
+    // 확장 바로가기: 멀티뷰 바로 아래, 같은 자리 설정·같은 순서 칸을 쓴다.
+    await ev(`featureFlags.sbShortcuts = false`);
+    for (const which of ["content", "early"]) {
+      const svc = await run("services", null, which);
+      const scInServices = await ev(`Boolean(document.querySelector("ul._list_s > li#cheese-sidebar-multiview + li#cheese-sidebar-shortcuts"))`);
+      check(scInServices && svc.inServices, `${which}: 확장 바로가기는 서비스 바로가기 안 멀티뷰 바로 아래`);
+      const topBase = await run("top", null, which);
+      check(topBase.visual === "lives,clips,category,schedule,following,cheezefarm,newthing,MV,SC" && topBase.rules === 0,
+        `${which}: 맨 위 메뉴 기본 순서면 멀티뷰 뒤에 붙고 규칙 없음 ` + JSON.stringify(topBase));
+      const topCustom = await run("top", ["lives", "multiview", "clips"], which);
+      check(topCustom.visual === "lives,MV,SC,clips,category,schedule,following,cheezefarm,newthing",
+        `${which}: 멀티뷰 칸을 옮기면 확장 바로가기도 함께 따라간다 ` + topCustom.visual);
+    }
+    const scOnly = await ev(`(() => {
+      document.body.innerHTML = '<aside id="sidebar">' + ${JSON.stringify(TOP)} + ${JSON.stringify(SERVICES)} + '</aside>';
+      sidebarMultiviewPosition = "top";
+      featureFlags.sbMultiview = true;
+      api.ensureSidebarMultiview();
+      const sc = document.getElementById("cheese-sidebar-shortcuts");
+      // 확장 바로가기가 먼저 있고 멀티뷰가 나중에 켜지면 멀티뷰가 그 앞에 들어간다.
+      featureFlags.sbMultiview = false;
+      api.ensureSidebarMultiview();
+      const order = [...sc.parentElement.children].slice(-2).map((li) => li.id).join();
+      const a = sc.querySelector("a");
+      a.click();
+      const label = sc.textContent;
+      featureFlags.sbShortcuts = true;
+      api.ensureSidebarMultiview();
+      return { order, label, role: a.getAttribute("role"), toggles: window.menuToggles, removed: !document.getElementById("cheese-sidebar-shortcuts"),
+        same: true };
+    })()`);
+    check(scOnly.order === "cheese-sidebar-multiview,cheese-sidebar-shortcuts", "멀티뷰를 나중에 켜도 멀티뷰 → 확장 바로가기 순서 " + scOnly.order);
+    check(scOnly.label === "확장 바로가기" && scOnly.role === "button" && scOnly.toggles === 1, "확장 바로가기는 누르면 메뉴를 여는 단추 " + JSON.stringify(scOnly));
+    check(scOnly.removed, "확장 바로가기 숨김이면 뺀다");
   } finally {
     browser.kill();
     try { rmSync(dir, { recursive: true, force: true }); } catch {}

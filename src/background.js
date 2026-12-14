@@ -7266,6 +7266,19 @@ function normalizeChatPollControlBounds(raw) {
   return out;
 }
 
+// 사이드바 '확장 바로가기'가 여는 페이지(content.js SIDEBAR_SHORTCUT_PAGES 와 같은 id, 멀티뷰 제외).
+const SIDEBAR_SHORTCUT_PATHS = {
+  playlist: "playlist.html",
+  abLoop: "abLoop.html",
+  chatRecap: "chatRecap.html",
+  chatArchive: "chatArchive.html",
+  chatBlock: "chatBlock.html",
+  logPower: "logPowerStats.html",
+  supportStats: "supportStats.html",
+  watchTime: "watchTime.html",
+  settings: "settings.html?view=tab",
+};
+
 async function openExtensionPageInNormalWindow(url) {
   const windows = await chrome.windows.getAll({ windowTypes: ["normal"] }).catch(() => []);
   const normal = windows.filter((win) => !win.incognito)
@@ -7649,6 +7662,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!/^https:\/\/chzzk\.naver\.com\//.test(String(sender?.url || "")) || !sender?.tab?.id) return false;
     void openChatPollWindow(sender.tab.id, message.view === "obs" ? "obs" : "control", message.kind);
     return false;
+  }
+
+  // 사이드바 '확장 바로가기' 메뉴. 정해 둔 페이지만 연다(주소를 받지 않는다). 시크릿 탭에서는 확장 페이지가
+  // 열리지 않으므로(ERR_BLOCKED_BY_CLIENT) 일반 창에 연다. 멀티뷰는 MULTIVIEW_OPEN_SETUP 을 쓴다.
+  if (message.type === "SIDEBAR_SHORTCUT_OPEN") {
+    if (!/^https:\/\/chzzk\.naver\.com\//.test(String(sender?.url || ""))) return false;
+    const page = String(message.page || "");
+    if (!Object.hasOwn(SIDEBAR_SHORTCUT_PATHS, page)) return false;
+    const path = SIDEBAR_SHORTCUT_PATHS[page];
+    const url = chrome.runtime.getURL(path);
+    (sender?.tab?.incognito
+      ? openExtensionPageInNormalWindow(url)
+      : chrome.tabs.create({ url, active: true, ...(Number.isInteger(sender?.tab?.index) ? { index: sender.tab.index + 1 } : {}) }))
+      .then(() => sendResponse?.({ ok: true }))
+      .catch((error) => sendResponse?.({ ok: false, reason: String(error?.message || error) }));
+    return true;
   }
 
   // 시크릿 탭의 사이드바 '멀티뷰'. 시크릿 탭에서 고르기 화면(확장 페이지)으로 바로 가면
