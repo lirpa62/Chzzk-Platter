@@ -4088,6 +4088,29 @@ html body .cp-obs-corner.is-in-tabs {
   width: 30px;
 }
 
+/* 추첨 '따로 열기' 아이콘 둘(배경 단추 왼쪽): 배경·창 닫기 단추와 같은 높이·바탕 */
+.cr-obs-popouts.is-in-tabs {
+  margin-left: 0;
+}
+
+html body .cr-obs-popouts.is-in-tabs .cr-obs-popout {
+  background: rgb(22 23 26 / 82%);
+  border-color: rgb(255 255 255 / 18%);
+  color: #f1f3f5;
+  height: 30px;
+  opacity: 1;
+}
+
+html body[data-obs-bg="light"] .cr-obs-popouts.is-in-tabs .cr-obs-popout {
+  background: #fff;
+  border-color: #d5dade;
+  color: #343a40;
+}
+
+html body .cr-obs-popouts.is-in-tabs .cr-obs-popout:is(:hover, :focus-visible) {
+  border-color: var(--popup-brand, #00c73c);
+}
+
 body[data-obs-bg="light"] .cp-obs-close-button.is-in-tabs {
   background: #fff;
   border-color: #d5dade;

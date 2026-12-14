@@ -4103,10 +4103,10 @@
     button.classList.toggle("is-in-tabs", Boolean(tools));
   }
 
-  // 추첨 OBS 창 '따로 열기': 참여 방법·칩 줄 오른쪽 끝 아이콘 둘(당첨자 창 · 참여자 창). 누르면 메뉴 없이 그 목록만 보이는
+  // 추첨 OBS 창 '따로 열기': 탭 줄 오른쪽 배경 단추 왼쪽 아이콘 둘(당첨자 창 · 참여자 창, 탭 줄이 없으면 참여 줄 끝). 누르면 메뉴 없이 그 목록만 보이는
   // OBS 창을 바로 연다(룰렛·사다리 '따로 띄우기'와 같은 방식, 방송 화면에 다른 소스로 놓을 때). 따로 연 창이 열려 있는 동안
   // 이 창에서는 그 부분을 빼고(raffleShowNow) 그 아이콘도 숨긴다. 목록을 따로 띄운 창(&list=)에는 두지 않는다.
-  // ⚠ 예전에는 창 오른쪽 위 아이콘(마우스를 올린 동안만) → 아래로 '당첨자 창 / 참여자 창' 메뉴였다.
+  // ⚠ 예전에는 창 오른쪽 위 아이콘(마우스를 올린 동안만) → 아래로 '당첨자 창 / 참여자 창' 메뉴였고, 그다음에는 참여 줄 끝이었다.
   const RAFFLE_POPOUT_ICONS = {
     // lucide trophy
     winners: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>',
@@ -4114,7 +4114,7 @@
     entrants: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
   };
   function renderRafflePopouts(howBox) {
-    let box = howBox.querySelector(":scope > .cr-obs-popouts");
+    let box = document.querySelector(".cr-obs-popouts");
     if (VIEW !== "obs" || OBS_LIST_FIXED) {
       box?.remove();
       return;
@@ -4130,8 +4130,12 @@
         button.innerHTML = RAFFLE_POPOUT_ICONS[list] + POPOUT_ICON;
         box.append(button);
       }
-      howBox.append(box);
     }
+    const tools = document.querySelector("#cpObsTabs:not([hidden]) .cp-obs-tab-tools");
+    if (tools) {
+      if (tools.firstElementChild !== box) tools.prepend(box);
+    } else if (box.parentElement !== howBox) howBox.append(box);
+    box.classList.toggle("is-in-tabs", Boolean(tools));
     for (const button of box.children) button.hidden = raffleListsOpen.has(button.dataset.rafflePopout);
     box.hidden = [...box.children].every((button) => button.hidden);
   }
@@ -6030,6 +6034,8 @@
     }
     bar.hidden = false;
     document.body.classList.add("has-obs-tabs");
+    const popouts = bar.querySelector(".cr-obs-popouts");
+    if (popouts && kind !== "raffle") popouts.hidden = true;
     const current = kind === "raffle" ? state.raffle : state.snapshot;
     const shownId = state.obsShow[kind]?.id || "";
     const now = current ? { id: "", title: current.title, now: true } : { id: "", title: "대기 중", now: true, idle: true };
