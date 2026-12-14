@@ -36955,7 +36955,7 @@ html.cheese-sidebar-resizing div#layout-body {
     const bars = [...document.querySelectorAll(`.${FOLLOWING_GROUP_BAR_CLASS}`)];
     const choices = followingGroupFilterOn && isFollowingPage() ? followingGroupFilterChoices() : [];
     const channelTools = followingChannelToolsOn && isFollowingChannelPage();
-    const sectionsToggle = featureFlags.sbFollowCustom && isFollowingLiveTab();
+    const sectionsToggle = featureFlags.sbFollowCustom && followingLiveSectionsSwitchOn && isFollowingLiveTab();
     const filterBar = choices.length || channelTools || sectionsToggle
       ? findLiveTagFilterTablist("following")?.closest('div[class*="_filter_"]')
       : null;
@@ -37006,6 +37006,7 @@ html.cheese-sidebar-resizing div#layout-body {
         `<span class="cheese-following-channel-count" data-cf-channel-count aria-live="polite"></span>`
       : "";
     // 라이브 탭: 그룹별로 보기 스위치. 한 그룹만 보는 동안에는 나누지 않으므로 잠근다.
+    //   설정 '라이브 탭에 그룹별로 보기 스위치 보이기'를 끄면 그리지 않는다(나눠 보기 자체는 그대로).
     const toggleHtml = sectionsToggle
       ? `<label class="cheese-following-sections-toggle"><span>그룹별로 보기</span>` +
         `<span class="cheese-search-comment-markers-switch"><input type="checkbox" data-cf-live-sections` +
@@ -38187,6 +38188,10 @@ html.cheese-sidebar-resizing div#layout-body {
   const FOLLOWING_LIVE_SECTION_HEAD_CLASS = "cheese-following-section-head";
   const FOLLOWING_LIVE_SECTION_ATTR = "data-cheese-following-section";
   let followingLiveSectionsOn = false;
+  // 라이브 탭에 '그룹별로 보기' 스위치를 그릴지(기본 켬). 끄면 스위치만 사라지고 나눠 보기는 위 값대로.
+  // ⚠ 그룹 필터 칩도 끄고 이것도 끄면 칩 줄 전체가 사라진다(예전에는 스위치 때문에 줄이 늘 남았다).
+  const FOLLOWING_LIVE_SECTIONS_SWITCH_KEY = "cheeseFollowingLiveSectionsSwitch";
+  let followingLiveSectionsSwitchOn = true;
   let followingLiveSectionsSig = "";
   let followingLiveNoSectionsSig = ""; // 나눌 구역이 없던 상태. 그대로면 다시 계산하지 않는다.
   // 그룹별로 보기 하위 옵션: 끄면 그 구역의 채널은 다음 구역으로 간다(기본 모두 켬).
@@ -38340,9 +38345,10 @@ html.cheese-sidebar-resizing div#layout-body {
       followingLiveSectionParts = Object.fromEntries(partEntries.map(([part, key]) => [part, read(key) !== false]));
       followingLiveSectionPlacement = String(read(CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY) || "");
       followingLiveAffinityIndex = read(AFFINITY_INDEX_KEY);
+      followingLiveSectionsSwitchOn = read(FOLLOWING_LIVE_SECTIONS_SWITCH_KEY) !== false;
       setFollowingLiveSections(read(FOLLOWING_LIVE_SECTIONS_KEY));
     };
-    const storedKeys = [FOLLOWING_LIVE_SECTIONS_KEY, CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY, AFFINITY_INDEX_KEY, ...partEntries.map(([, key]) => key)];
+    const storedKeys = [FOLLOWING_LIVE_SECTIONS_KEY, FOLLOWING_LIVE_SECTIONS_SWITCH_KEY, CUSTOM_FOLLOW_GROUP_PLACEMENT_KEY, AFFINITY_INDEX_KEY, ...partEntries.map(([, key]) => key)];
     chrome.storage?.local?.get(storedKeys).then((data) => {
       applyStored((key) => data?.[key]);
     }).catch(() => {});

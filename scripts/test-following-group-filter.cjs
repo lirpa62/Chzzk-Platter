@@ -107,6 +107,8 @@ const FIXTURE = `
       let customFollowSubscriptionFetchedAt = 1;
       window.__setSubs = (ids, fetchedAt = 1) => { customFollowSubscribedIds = new Set(ids); customFollowSubscriptionFetchedAt = fetchedAt; };
       let followingLiveSectionsOn = false;
+      let followingLiveSectionsSwitchOn = true;
+      window.__setSwitch = (v) => { followingLiveSectionsSwitchOn = v; };
       ${["isFollowingPage", "followingGroupFilterChoices", "followingGroupSelectedIds", "followingGroupFilterChannelIds", "followingCardChannelId",
         "findFollowingFilterCards", "findLiveTagFilterTablist", "followingNativeTabFont", "ensureFollowingGroupBar", "setFollowingGroupFilter",
         "hiddenLiveTagFilterCards", "clearHiddenLiveTagFilterCards", "unhideLiveTagFilterCard", "isLiveTagFilterCardHidden",

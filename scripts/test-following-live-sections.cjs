@@ -89,6 +89,7 @@ const setup = `
   window.ensureBar = ensureFollowingGroupBar;
   window.setSections = setFollowingLiveSections;
   window.setOn = (v) => { followingLiveSectionsOn = v; };
+  window.setSwitch = (v) => { followingLiveSectionsSwitchOn = v; };
   window.setParts = (v) => { followingLiveSectionParts = v; };
   window.setPlacement = (v) => { followingLiveSectionPlacement = v; };
   window.setAffinityIndex = (v) => { followingLiveAffinityIndex = v; };
@@ -150,7 +151,10 @@ const page = `
       if (r.exceptionDetails) throw Error(JSON.stringify(r.exceptionDetails).slice(0, 700));
       return r.result.value;
     };
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    // 시험 페이지가 다 불러와질 때까지 기다린다(정해 둔 200ms 로는 가끔 #m 이 아직 없어 draw 가 실패했다).
+    for (let i = 0; i < 100 && !(await ev(`Boolean(document.getElementById('m'))`)); i++) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
     await ev(`(() => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(css)}; document.head.append(s); ${page} ; 1 })()`);
     await ev(`(() => { const module = { exports: {} }; ${readFileSync(path.join(ROOT, "src/followSectionOrder.js"), "utf8")}; window.CheeseFollowSectionOrder = module.exports; return 1; })()`);
     await ev(`(() => { ${setup.replace('globalThis.CheeseFollowSectionOrder = "__ORDER__";', "")} ; 1 })()`);
@@ -294,6 +298,11 @@ const page = `
     check(await toggle() === null, "다른 탭에는 스위치가 없다");
     await ev(`history.pushState({}, '', '/following?tab=LIVE'); ensureBar(); flags.sbFollowCustom = false; ensureBar(); 1`);
     check(await toggle() === null, "전용 팔로잉을 끄면 스위치가 없다");
+    await ev(`flags.sbFollowCustom = true; setSwitch(false); ensureBar(); 1`);
+    check(await toggle() === null && await ev(`!document.querySelector('.cheese-following-group-bar')`),
+      "'스위치 보이기'를 끄면 스위치가 없고, 다른 칩도 없으면 칩 줄째 사라진다");
+    await ev(`setSwitch(true); ensureBar(); 1`);
+    check((await toggle()) !== null, "'스위치 보이기'를 켜면 다시 보인다");
     check(/chrome\.storage\?\.local\?\.set\(\{ \[FOLLOWING_LIVE_SECTIONS_KEY\]: input\.checked \}\)/.test(content), "스위치를 누르면 설정에 저장한다");
   } finally {
     browser.kill();

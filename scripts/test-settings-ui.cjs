@@ -159,6 +159,7 @@ for (const key of [
   'cheeseChatPollObsShowTransparent',
   'audioMixer:shareAcrossChannels',
   'cheeseSidebarShortcutOff',
+  'cheeseFollowingLiveSectionsSwitch',
 ]) {
   assert.match(settingsSource, new RegExp(`SETTINGS_STORAGE_KEYS[\\s\\S]*?"${key}"`));
 }

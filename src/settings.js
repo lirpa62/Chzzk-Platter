@@ -399,6 +399,7 @@
     "cheeseFollowingGroupFilter",
     "cheeseFollowingChannelTools",
     "cheeseFollowingLiveSections",
+    "cheeseFollowingLiveSectionsSwitch", // 라이브 탭 '그룹별로 보기' 스위치 표시(기본 켬)
     "cheeseFollowingLiveSectionFav",
     "cheeseFollowingLiveSectionGroup",
     "cheeseFollowingLiveSectionSubscribe",
@@ -5858,6 +5859,8 @@
     ["[data-following-channel-tools]", "cheeseFollowingChannelTools", true],
     // 팔로잉 라이브 탭 그룹별로 보기(기본 끔)와 보여 줄 구역(기본 켬).
     ["[data-following-live-sections]", "cheeseFollowingLiveSections", false],
+    // 라이브 탭의 '그룹별로 보기' 스위치 표시(기본 켬). 나눠 보기 자체(위 키)와는 별개다.
+    ["[data-following-live-sections-switch]", "cheeseFollowingLiveSectionsSwitch", true],
     ["[data-following-live-section-fav]", "cheeseFollowingLiveSectionFav", true],
     ["[data-following-live-section-group]", "cheeseFollowingLiveSectionGroup", true],
     ["[data-following-live-section-subscribe]", "cheeseFollowingLiveSectionSubscribe", true],
