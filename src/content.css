@@ -8505,18 +8505,20 @@ html.cheese-channel-profile-radius-enabled
   color: var(--color-content-02, #c9cedc);
 }
 
-/* 라이브 중: 글자만 치지직 라이브 붉은 계열 */
+/* 라이브 중: 빨간 상자(윗모서리만 둥글게, 탭 줄 밑선에 붙음) + 흰 글자. 탭이 아니라 밖으로 나가는 링크라
+   치지직의 '고른 탭' 밑줄과 다른 모양으로 둔다. 안쪽 여백은 높이(8+13)를 지키며 글자를 가운데로. */
 a.cheese-channel-live-button.is-live {
-  color: #ff5454;
+  background: #e5352f;
+  border-radius: 8px 8px 0 0;
+  color: #fff;
+  font-weight: 700;
+  padding-bottom: 11px;
+  padding-top: 10px;
+  transition: background-color 0.12s ease;
 }
 a.cheese-channel-live-button.is-live:hover {
-  color: #ff7a7a;
-}
-html:not(.theme_dark) a.cheese-channel-live-button.is-live {
-  color: #e5352f;
-}
-html:not(.theme_dark) a.cheese-channel-live-button.is-live:hover {
-  color: #c4241f;
+  background: #c9261f;
+  color: #fff;
 }
 
 /* 오프라인: 안 고른 탭과 같은 색(치지직 탭 클래스가 칠한다) */
