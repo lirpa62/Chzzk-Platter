@@ -1245,7 +1245,7 @@
     ["chatRecap", "채팅 리캡", "chatRecap.html", '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>'],
     ["chatArchive", "내 채팅 보관함", "chatArchive.html", '<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>'],
     ["chatBlock", "채팅 차단 관리", "chatBlock.html", '<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>'],
-    ["logPower", "통나무파워 내역", "logPowerStats.html", '<path d="M8 19a4 4 0 0 1-2.24-7.32A3.5 3.5 0 0 1 9 6.03V6a3 3 0 1 1 6 0v.04a3.5 3.5 0 0 1 3.24 5.65A4 4 0 0 1 16 19Z"/><path d="M12 19v3"/>'],
+    ["logPower", "통나무파워 내역", "logPowerStats.html", '<ellipse cx="6" cy="12" rx="3" ry="6"/><ellipse cx="6" cy="12" rx="1" ry="2"/><path d="M6 6h12a3 6 0 0 1 0 12H6"/><path d="M12 10h4"/><path d="M11 14h3"/>'],
     ["supportStats", "후원·구독 통계", "supportStats.html", '<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>'],
     ["watchTime", "시청 시간 기록", "watchTime.html", '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>'],
     ["settings", "기능 설정", "settings.html?view=tab", '<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>'],

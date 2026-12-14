@@ -29622,7 +29622,7 @@ html.cheese-sidebar-resizing div#layout-body {
     ["chatRecap", "채팅 리캡", 1, shortcutSvg('<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M13 8H7"/><path d="M17 12H7"/>')],
     ["chatArchive", "내 채팅 보관함", 1, shortcutSvg('<rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/>')],
     ["chatBlock", "채팅 차단 관리", 1, shortcutSvg('<circle cx="12" cy="12" r="10"/><path d="m4.9 4.9 14.2 14.2"/>')],
-    ["logPower", "통나무파워 내역", 2, shortcutSvg('<path d="M8 19a4 4 0 0 1-2.24-7.32A3.5 3.5 0 0 1 9 6.03V6a3 3 0 1 1 6 0v.04a3.5 3.5 0 0 1 3.24 5.65A4 4 0 0 1 16 19Z"/><path d="M12 19v3"/>')],
+    ["logPower", "통나무파워 내역", 2, shortcutSvg('<ellipse cx="6" cy="12" rx="3" ry="6"/><ellipse cx="6" cy="12" rx="1" ry="2"/><path d="M6 6h12a3 6 0 0 1 0 12H6"/><path d="M12 10h4"/><path d="M11 14h3"/>')],
     ["supportStats", "후원·구독 통계", 2, shortcutSvg('<path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/>')],
     ["watchTime", "시청 시간 기록", 2, shortcutSvg('<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>')],
     ["settings", "기능 설정", 3, shortcutSvg('<path d="M20 7h-9"/><path d="M14 17H5"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/>')],
@@ -29634,8 +29634,31 @@ html.cheese-sidebar-resizing div#layout-body {
       : [...SIDEBAR_SHORTCUT_OFF_DEFAULT];
   let sidebarShortcutOff = [...SIDEBAR_SHORTCUT_OFF_DEFAULT];
 
+  // 메뉴가 열린 채 사이드바가 움직이면(좌우 배치 바꿈·접기·폭 조절) 항목을 따라 다시 놓는다. 사이드바 배치·모양
+  // 바뀜은 기능 설정 반영과 사이드바 옵저버가 모두 ensureSidebarMultiview 로 알려 오므로 거기서 부른다.
+  // 배치 CSS 가 그려진 뒤의 자리를 재야 해서 두 프레임 뒤에, 전환 효과가 끝난 뒤에 한 번 더 잰다.
+  let sidebarShortcutsRepositionTimer = 0;
+  function repositionSidebarShortcutsMenu() {
+    if (!document.getElementById(SIDEBAR_SHORTCUTS_MENU_ID)) return;
+    const place = () => {
+      const menu = document.getElementById(SIDEBAR_SHORTCUTS_MENU_ID);
+      const anchor = document.querySelector(`#${SIDEBAR_SHORTCUTS_ID} > a`);
+      if (!menu) return;
+      // 항목이 사라졌거나 보이지 않으면(사이드바 숨김) 메뉴도 닫는다.
+      if (!anchor || !anchor.getClientRects().length) {
+        closeSidebarShortcutsMenu();
+        return;
+      }
+      placeSidebarShortcutsMenu(menu, anchor);
+    };
+    requestAnimationFrame(() => requestAnimationFrame(place));
+    clearTimeout(sidebarShortcutsRepositionTimer);
+    sidebarShortcutsRepositionTimer = setTimeout(place, 320);
+  }
+
   function ensureSidebarShortcutsItem() {
     if (!isExtensionContextAlive()) return;
+    repositionSidebarShortcutsMenu();
     const existing = document.getElementById(SIDEBAR_SHORTCUTS_ID);
     if (featureFlags.sidebar || featureFlags.sbShortcuts) {
       existing?.remove();
@@ -29732,10 +29755,16 @@ html.cheese-sidebar-resizing div#layout-body {
     const gap = 8;
     const width = menu.offsetWidth;
     const height = menu.offsetHeight;
-    let left = rect.right + gap;
-    // 오른쪽에 자리가 없으면(사이드바가 오른쪽에 있거나 창이 좁음) 항목 아래로 내린다.
+    // 사이드바 쪽(항목이 화면 왼쪽 반이면 왼쪽 사이드바)의 반대편으로 편다. 사이드바를 오른쪽에 두면
+    // 항목 왼쪽에 연다. 그쪽에 자리가 없으면 반대편, 둘 다 없으면(창이 좁음) 항목 아래로 내린다.
+    const fitsRight = rect.right + gap + width <= window.innerWidth - gap;
+    const fitsLeft = rect.left - gap - width >= gap;
+    const sidebarOnRight = rect.left + rect.width / 2 > window.innerWidth / 2;
+    let left;
     let top = rect.top;
-    if (left + width > window.innerWidth - gap) {
+    if (sidebarOnRight ? fitsLeft : !fitsRight && fitsLeft) left = rect.left - gap - width;
+    else if (fitsRight) left = rect.right + gap;
+    else {
       left = Math.max(gap, Math.min(rect.left, window.innerWidth - width - gap));
       top = rect.bottom + 4;
     }

@@ -93,6 +93,7 @@ check(/keepMultiviewInServices =\n\s*\(f\.sbMultiview !== true \|\| f\.sbShortcu
       const SIDEBAR_SHORTCUTS_ICON_SVG = '<svg width="20" height="20"></svg>';
       const MULTIVIEW_ICON_SVG = '<svg width="20" height="20"></svg>';
       function closeSidebarShortcutsMenu() {}
+      function repositionSidebarShortcutsMenu() {}
       window.menuToggles = 0;
       function toggleSidebarShortcutsMenu() { window.menuToggles += 1; }
       ${sliceConst(content, "SIDEBAR_TOP_MENU_IDS")}
