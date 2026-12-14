@@ -126,8 +126,8 @@
   //   확장(치모티콘 정리)의 영역이라 건드리지 않는다.
   let hideChatEmoticon = false;
   let blockedEmoticons = new Set();
-  // Alt+클릭 차단 사용 여부(설정, 기본 켬).
-  let emoticonAltClickOn = true;
+  // Alt+클릭 차단 사용 여부(설정, 기본 꺼짐 — content.js FEATURE_DEFAULT_TRUE 에 없다).
+  let emoticonAltClickOn = false;
   // ⚠ '치모티콘 정리'가 같은 조작(채팅 이모티콘 Alt+클릭)을 제공한다. 우리는
   //   document 에 캡처로 붙어 있어 항상 먼저 가로채는데, 그러면 그쪽을 쓰는 분은
   //   조작이 안 먹고 차단 목록이 두 군데로 갈린다. 감지되면 우리가 양보한다.
@@ -2892,7 +2892,7 @@
     setHideChatNickname(f.chatHideNickname === true);
     setHideChatBadge(f.chatHideBadge === true);
     setHideChatEmoticon(f.chatHideEmoticon === true);
-    emoticonAltClickOn = f.chatEmoticonAltClick !== false; // 기본 켬
+    emoticonAltClickOn = f.chatEmoticonAltClick === true;
     setBlockedEmoticons(e.data.chatBlockedEmoticons);
     setRestoreBlindedChat(f.chatRestoreBlind === true);
     setChatHistoryCapture(e.data.chatHistoryEnabled === true);

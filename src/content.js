@@ -2218,9 +2218,9 @@
     chatHideNickname: false, // 채팅 닉네임 숨김(방장·매니저·파트너 제외, chatTimestamp.js)
     chatHideBadge: false, // 채팅 배지 숨김(방장·매니저·파트너 제외, chatTimestamp.js)
     chatHideEmoticon: false, // 채팅 스트림의 이모티콘 전체 숨김(chatTimestamp.js)
-    // Alt+클릭으로 이모티콘 차단(기본 켬). ⚠ 다른 플래그와 달리 true 가 기본이라
-    //   getEffectiveFeatureFlags 의 기본값 병합에 의존한다.
-    chatEmoticonAltClick: true,
+    // Alt+클릭으로 이모티콘 차단(chatTimestamp.js). 기본 꺼짐. ⚠ 예전에는 여기만 true 였지만 applyFeatureFlags 가
+    //   저장값이 없으면 FEATURE_DEFAULT_TRUE(이 키 없음)로 덮어 실제로는 꺼진 채 시작했다. 설명의 '기본 켜짐'과 어긋났다.
+    chatEmoticonAltClick: false,
     chatSplitNickname: false, // 일반 채팅의 닉네임 줄과 메시지 줄 분리
     loungeNews: false, // 헤더 치지직 라운지 소식 버튼(숨김 플래그 — true=숨김)
     loungeNewsDot: false, // 헤더 라운지 소식 새 글 알림 점 숨김
