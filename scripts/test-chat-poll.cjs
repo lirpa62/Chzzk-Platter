@@ -2059,6 +2059,8 @@ const cleanup = () => {
     await sock([msg("k1", "켜기 전 채팅", "가짜대화하나")]);
     ok(await ext.until(`[...document.querySelectorAll('#ctPartners .ct-chats li')].some((li) => li.textContent.includes('켜기 전 채팅'))`), "상대 채팅이 대화 칸에 모인다");
     ok(await ext.ev(`document.querySelector('[data-kind-tab="talk"]').classList.contains('is-live')`), "대화 중이면(상대가 있으면) 리모컨 대화 탭에 빨간 점");
+    const dotAt = await ext.ev(`(() => { const d = getComputedStyle(document.querySelector('[data-kind-tab="talk"]'), '::after'); return { right: parseFloat(d.right), top: parseFloat(d.top), ring: d.boxShadow !== 'none' }; })()`);
+    ok(dotAt.right <= 2 && dotAt.top <= 2 && dotAt.ring, `빨간 점은 탭 모서리에 바탕색 테를 둘러(글자를 덜 가리게)(${JSON.stringify(dotAt)})`);
     const voiceMenu = await ext.ev(`(() => { const s = document.getElementById('cpTtsVoice'); return { tag: s.tagName, cls: s.className, items: [...s.querySelectorAll('.cp-select-list li')].map((li) => li.classList.contains('cp-select-divider') ? '|' : li.querySelector('span').textContent).join(','), label: s.querySelector('.cp-select-label').textContent, native: document.querySelectorAll('.cp-tts-settings select').length }; })()`);
     ok(voiceMenu.tag === "DIV" && voiceMenu.native === 0 && voiceMenu.items === "자동 (유나),Yuna,Eddy (한국어(대한민국)),|,Grandma (한국어(대한민국))" && voiceMenu.label === "자동 (유나)", `목소리는 직접 그린 펼침 메뉴: 이 컴퓨터 안 한국어 목소리만(온라인 Google 빼고) 발음 나은 순서, 그 밖의 목소리는 구분 줄 아래(${JSON.stringify(voiceMenu)})`);
     ok(await ext.ev(`!document.querySelector('[data-tts-source], [data-tts-name]') && document.getElementById('cpTtsFor').textContent === '대화 상대 채팅' && document.getElementById('cpTtsOn').getAttribute('aria-label') === '대화 상대 채팅 읽어 주기' && !document.getElementById('cpTtsOn').checked`), "읽을 채팅 칩·닉네임 읽기는 없고, 스위치는 지금 탭(대화) 것");

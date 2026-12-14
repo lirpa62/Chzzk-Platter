@@ -1558,15 +1558,22 @@ body[data-obs-hide="1"] .cp-obs-fill,
 }
 
 /* 다른 탭에서 진행 중(투표 진행·추첨 모집)이면 빨간 점 */
+/* 점은 탭 오른쪽 위 모서리에 두고 바탕색 테를 둘러 글자와 떨어져 보이게(⚠ 예전 right·top 5px 은 좁은 창 탭 여백 6px 에서
+   마지막 글자 위에 얹혀 글자를 가렸다) */
 .cp-kind-tabs button.is-live::after {
   background: #ff4d4f;
   border-radius: 50%;
+  box-shadow: 0 0 0 1.5px var(--popup-soft-bg);
   content: "";
   height: 6px;
   position: absolute;
-  right: 5px;
-  top: 5px;
+  right: 2px;
+  top: 2px;
   width: 6px;
+}
+
+.cp-kind-tabs button.is-live[aria-selected="true"]::after {
+  box-shadow: 0 0 0 1.5px var(--popup-surface);
 }
 
 /* ── 추첨: 만들기·결과 ───────────────────────────────────────────────────── */
@@ -11910,4 +11917,5 @@ body.cp-obs-body[data-obs-bg="light"] { --cl-team-shade: 94%; --cl-team-group-sh
 @media (max-width: 1080px) {
   .cp-kind-tabs { gap: 0; padding: 2px; }
   .cp-kind-tabs button { padding-inline: 6px; }
+  .cp-kind-tabs button.is-live::after { right: 0; top: 0; }
 }
