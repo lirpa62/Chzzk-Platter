@@ -32517,6 +32517,13 @@ html.cheese-sidebar-resizing div#layout-body {
   // [role="tablist"]) 끝에 /live/<id>로 가는 버튼을 추가한다. 라이브 상태(OPEN/CLOSE)를
   // API로 조회해 라벨을 '라이브'/'오프라인'으로 바꾼다. SPA 네비로 전체 리로드 없이 이동.
   const CHANNEL_LIVE_BUTTON_CLASS = "cheese-channel-live-button";
+  // 방송 시작하면 탭 자동 열기: 채널 홈 탭 줄 '라이브' 바로가기 옆 단추로 이 채널을 켜고 끈다. 확인·열기는 background.js.
+  const LIVE_AUTO_OPEN_KEY = "cheeseLiveAutoOpen";
+  const LIVE_AUTO_OPEN_CHANNELS_KEY = "cheeseLiveAutoOpenChannels";
+  const LIVE_AUTO_OPEN_MAX = 20;
+  const LIVE_AUTO_OPEN_BUTTON_CLASS = "cheese-live-auto-open-button";
+  let liveAutoOpenOn = true; // 미설정/true = 단추를 보이고 확인한다
+  let liveAutoOpenChannels = [];
   // 채널별 라이브 상태 캐시 {channelId: {live:boolean, at:ms}} + in-flight 가드.
   const channelLiveStatus = new Map();
   let channelLiveFetching = "";
@@ -32686,6 +32693,102 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function ensureChannelLiveButton() {
+    ensureChannelLiveLinkButton();
+    ensureLiveAutoOpenButton();
+  }
+
+  // lucide bell / bell-ring
+  const LIVE_AUTO_OPEN_ICON_OFF =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/></svg>';
+  const LIVE_AUTO_OPEN_ICON_ON =
+    '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.268 21a2 2 0 0 0 3.464 0"/><path d="M22 8c0-2.3-.8-4.3-2-6"/><path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326"/><path d="M4 2C2.8 3.7 2 5.7 2 8"/></svg>';
+
+  // 채널 홈 탭 줄의 '자동 열기' 단추: 누르면 이 채널을 자동 열기 목록에 넣고 뺀다(최대 20개). '라이브' 바로가기가 있으면
+  // 그 바로 뒤, 없으면 탭 줄 끝. 치지직 탭 모양(_item_ 클래스)을 거둬 붙인다.
+  function ensureLiveAutoOpenButton() {
+    const channelId = liveAutoOpenOn ? getChannelHomeId() : null;
+    const list = channelId
+      ? document.querySelector('div#layout-body [class*="_tab_"] [role="tablist"]')
+      : null;
+    const existing = document.querySelector(`.${LIVE_AUTO_OPEN_BUTTON_CLASS}`);
+    if (!channelId || !list) {
+      existing?.remove();
+      return;
+    }
+    let btn = list.querySelector(`.${LIVE_AUTO_OPEN_BUTTON_CLASS}`);
+    if (!btn) {
+      existing?.remove();
+      btn = document.createElement("button");
+      btn.type = "button";
+      const nativeTabCls = [...(list.querySelector(':scope > [role="tab"]')?.classList || [])].filter((cls) => /^_item_/.test(cls));
+      btn.className = [LIVE_AUTO_OPEN_BUTTON_CLASS, ...nativeTabCls].join(" ");
+      btn.addEventListener("click", (event) => {
+        event.preventDefault();
+        void toggleLiveAutoOpen(btn.dataset.channelId);
+      });
+    }
+    const live = list.querySelector(`.${CHANNEL_LIVE_BUTTON_CLASS}`);
+    if (live ? live.nextElementSibling !== btn : list.lastElementChild !== btn) {
+      if (live) live.after(btn);
+      else list.appendChild(btn);
+    }
+    const on = liveAutoOpenChannels.some((item) => item.id === channelId);
+    const full = !on && liveAutoOpenChannels.length >= LIVE_AUTO_OPEN_MAX;
+    const sig = `${channelId}|${on}|${full}`;
+    if (btn.dataset.sig === sig) return;
+    btn.dataset.sig = sig;
+    btn.dataset.channelId = channelId;
+    btn.classList.toggle("is-on", on);
+    btn.setAttribute("aria-pressed", String(on));
+    btn.setAttribute("aria-disabled", String(full));
+    btn.title = on
+      ? "방송을 시작하면 이 채널 라이브를 새 탭으로 엽니다. 누르면 끕니다"
+      : full
+        ? `자동 열기는 ${LIVE_AUTO_OPEN_MAX}개 채널까지입니다. 설정에서 다른 채널을 빼 주세요`
+        : "누르면 이 채널이 방송을 시작할 때 라이브를 새 탭으로 엽니다(브라우저가 켜져 있을 때)";
+    btn.innerHTML = `${on ? LIVE_AUTO_OPEN_ICON_ON : LIVE_AUTO_OPEN_ICON_OFF}<span class="${LIVE_AUTO_OPEN_BUTTON_CLASS}-label">${on ? "자동 열기 켬" : "자동 열기"}</span>`;
+  }
+
+  function normalizeLiveAutoOpenChannels(list) {
+    const out = [];
+    for (const item of Array.isArray(list) ? list : []) {
+      const id = String(item?.id || "");
+      if (!/^[a-f0-9]{32}$/i.test(id) || out.some((x) => x.id === id)) continue;
+      out.push({ id, name: String(item?.name || "").slice(0, 60), image: /^https:\/\//.test(String(item?.image || "")) ? String(item.image) : "" });
+      if (out.length >= LIVE_AUTO_OPEN_MAX) break;
+    }
+    return out;
+  }
+
+  // 켜고 끄기: 저장소에서 새로 읽어 고친다(다른 탭·설정 창에서 바꾼 것을 덮지 않게). 켤 때는 이름·사진을 채널 API 로 채운다.
+  async function toggleLiveAutoOpen(channelId) {
+    if (!channelId || !chrome.storage?.local) return;
+    let list = [];
+    try {
+      list = normalizeLiveAutoOpenChannels((await chrome.storage.local.get(LIVE_AUTO_OPEN_CHANNELS_KEY))?.[LIVE_AUTO_OPEN_CHANNELS_KEY]);
+    } catch {}
+    const on = list.some((item) => item.id === channelId);
+    if (!on && list.length >= LIVE_AUTO_OPEN_MAX) return;
+    const next = on ? list.filter((item) => item.id !== channelId) : [...list, { id: channelId, name: "", image: "" }];
+    liveAutoOpenChannels = next;
+    ensureLiveAutoOpenButton();
+    try {
+      await chrome.storage.local.set({ [LIVE_AUTO_OPEN_CHANNELS_KEY]: next });
+    } catch {}
+    if (on) return;
+    const meta = await resolveChannelMeta(channelId);
+    if (!meta?.channelName && !meta?.channelImageUrl) return;
+    try {
+      const fresh = normalizeLiveAutoOpenChannels((await chrome.storage.local.get(LIVE_AUTO_OPEN_CHANNELS_KEY))?.[LIVE_AUTO_OPEN_CHANNELS_KEY]);
+      const item = fresh.find((x) => x.id === channelId);
+      if (!item) return;
+      item.name = meta.channelName || item.name;
+      item.image = /^https:\/\//.test(meta.channelImageUrl || "") ? meta.channelImageUrl : item.image;
+      await chrome.storage.local.set({ [LIVE_AUTO_OPEN_CHANNELS_KEY]: fresh });
+    } catch {}
+  }
+
+  function ensureChannelLiveLinkButton() {
     // 기능 off거나 채널 페이지가 아니면 제거.
     const channelId = channelLiveButtonOn ? getChannelHomeId() : null;
     const existing = document.querySelector(`.${CHANNEL_LIVE_BUTTON_CLASS}`);
@@ -32754,8 +32857,12 @@ html.cheese-sidebar-resizing div#layout-body {
         else spaNavigate(target);
       });
     }
-    // 탭리스트 마지막 자식으로 보장(치지직이 탭을 다시 그려도 끝으로 이동).
-    if (btn.parentElement !== list || list.lastElementChild !== btn) {
+    // 탭리스트 마지막 자식으로 보장(치지직이 탭을 다시 그려도 끝으로 이동). 자동 열기 단추는 그 바로 뒤에 온다.
+    const tail = list.lastElementChild;
+    const atTail =
+      tail === btn ||
+      (tail?.classList.contains(LIVE_AUTO_OPEN_BUTTON_CLASS) && tail.previousElementSibling === btn);
+    if (btn.parentElement !== list || !atTail) {
       list.appendChild(btn);
     }
     // 멱등: 변경 있을 때만 갱신(옵저버 자가발화 방지).
@@ -32790,8 +32897,12 @@ html.cheese-sidebar-resizing div#layout-body {
     try {
       const data = await getBootData([
         CHANNEL_LIVE_BUTTON_KEY,
+        LIVE_AUTO_OPEN_KEY,
+        LIVE_AUTO_OPEN_CHANNELS_KEY,
       ]);
       channelLiveButtonOn = data?.[CHANNEL_LIVE_BUTTON_KEY] !== false; // 미설정/true=표시
+      liveAutoOpenOn = data?.[LIVE_AUTO_OPEN_KEY] !== false;
+      liveAutoOpenChannels = normalizeLiveAutoOpenChannels(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]);
     } catch {}
     ensureChannelLiveButton();
   }
@@ -61952,6 +62063,11 @@ html.cheese-sidebar-resizing div#layout-body {
         channelLiveButtonOn =
           changes[CHANNEL_LIVE_BUTTON_KEY].newValue !== false;
         ensureChannelLiveButton();
+      }
+      if (changes[LIVE_AUTO_OPEN_KEY] || changes[LIVE_AUTO_OPEN_CHANNELS_KEY]) {
+        if (changes[LIVE_AUTO_OPEN_KEY]) liveAutoOpenOn = changes[LIVE_AUTO_OPEN_KEY].newValue !== false;
+        if (changes[LIVE_AUTO_OPEN_CHANNELS_KEY]) liveAutoOpenChannels = normalizeLiveAutoOpenChannels(changes[LIVE_AUTO_OPEN_CHANNELS_KEY].newValue);
+        ensureLiveAutoOpenButton();
       }
       if (changes[CHANNEL_PROFILE_RADIUS_ENABLED_KEY]) {
         channelProfileRadiusEnabled =

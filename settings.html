@@ -10751,6 +10751,41 @@
                   <i aria-hidden="true"></i>
                 </label>
               </li>
+              <li
+                class="settings-item settings-item-stacked"
+                style="flex-direction: column; gap: 0"
+                data-new-feature="live-auto-open"
+              >
+                <!-- 이름·설명과 스위치를 한 줄에(스위치는 오른쪽), 고른 채널 목록·개수는 그 아래 줄 -->
+                <div class="settings-item-head">
+                  <label>
+                    <span
+                      class="settings-item-name"
+                      data-settings-search-aliases="자동 열기 방송 시작 알림 새 탭 라이브 켜지면 열기"
+                      >방송 시작하면 탭 자동 열기</span
+                    >
+                    <span class="settings-item-desc settings-desc-rich"
+                      data-settings-summary="고른 채널이 방송을 시작하면 라이브를 새 탭으로 엽니다."
+                      ><span class="settings-desc-points"
+                        ><span
+                          >채널 홈 탭 줄의 <b>자동 열기</b> 단추로 채널을 고릅니다(최대 <b>20개</b>).</span
+                        ><span
+                          >고른 채널이 방송을 시작하면 지금 보던 탭은 그대로 두고 라이브를 <b>뒤에서 새 탭</b>으로 엽니다. 그 방송 탭이 이미 열려 있으면 열지 않습니다.</span
+                        ><span
+                          >1분마다 확인하며, 치지직 탭이 없어도 <b>브라우저가 켜져 있으면</b> 동작합니다. 브라우저를 켰을 때 이미 방송 중인 채널은 열지 않습니다.</span></span
+                      ></span
+                    >
+                  </label>
+                  <label class="settings-switch">
+                    <input type="checkbox" data-live-auto-open />
+                    <i aria-hidden="true"></i>
+                  </label>
+                </div>
+                <div class="settings-bot-list" data-live-auto-open-list></div>
+                <div class="settings-memo-actions">
+                  <span class="settings-emoticon-count" data-live-auto-open-count></span>
+                </div>
+              </li>
               <li class="settings-item" data-new-feature="search-chat-button">
                 <label>
                   <span

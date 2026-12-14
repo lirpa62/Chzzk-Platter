@@ -180,6 +180,8 @@
     "cheeseCardPreviewWheelMode",
     "cheeseFollowerExact",
     "cheeseChannelLiveButton",
+    "cheeseLiveAutoOpen",
+    "cheeseLiveAutoOpenChannels",
     "cheeseChannelLiveProfileBackground",
     "cheeseChannelProfileRadiusEnabled",
     "cheeseChannelProfileRadius",
@@ -7992,6 +7994,70 @@
   });
   loadChannelLiveButton();
 
+  // 방송 시작하면 탭 자동 열기: 스위치(미설정 = 켬)와 고른 채널 목록(채널 홈 '자동 열기' 단추로 넣는다, 여기서는 빼기만).
+  const LIVE_AUTO_OPEN_KEY = "cheeseLiveAutoOpen";
+  const LIVE_AUTO_OPEN_CHANNELS_KEY = "cheeseLiveAutoOpenChannels";
+  const LIVE_AUTO_OPEN_MAX = 20;
+  const liveAutoOpenInput = document.querySelector("[data-live-auto-open]");
+  const liveAutoOpenList = document.querySelector("[data-live-auto-open-list]");
+  let liveAutoOpenChannels = [];
+
+  function renderLiveAutoOpenChannels() {
+    const count = document.querySelector("[data-live-auto-open-count]");
+    if (count) count.textContent = `${liveAutoOpenChannels.length} / ${LIVE_AUTO_OPEN_MAX}개`;
+    if (!liveAutoOpenList) return;
+    if (!liveAutoOpenChannels.length) {
+      liveAutoOpenList.innerHTML =
+        '<p class="settings-memo-empty">고른 채널이 없습니다. 채널 홈 탭 줄의 \'자동 열기\' 단추로 고릅니다.</p>';
+      return;
+    }
+    liveAutoOpenList.innerHTML = liveAutoOpenChannels
+      .map((item) => {
+        const name = item.name || `${item.id.slice(0, 8)}…`;
+        const thumb = item.image
+          ? `<img class="settings-emoticon-thumb" src="${escapeHtml(item.image)}" alt="" width="20" height="20" loading="lazy">`
+          : "";
+        return (
+          `<span class="settings-bot-chip" title="${escapeHtml(name)}">` +
+          thumb +
+          `<span class="settings-emoticon-name">${escapeHtml(name)}</span>` +
+          `<button type="button" data-live-auto-open-remove="${escapeHtml(item.id)}" aria-label="${escapeHtml(name)} 자동 열기 끄기">✕</button></span>`
+        );
+      })
+      .join("");
+  }
+
+  async function loadLiveAutoOpen() {
+    try {
+      const data = await cachedStorageGet([LIVE_AUTO_OPEN_KEY, LIVE_AUTO_OPEN_CHANNELS_KEY]);
+      if (liveAutoOpenInput) liveAutoOpenInput.checked = data?.[LIVE_AUTO_OPEN_KEY] !== false;
+      liveAutoOpenChannels = normalizeLiveAutoOpenChannels(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]) || [];
+    } catch {}
+    renderLiveAutoOpenChannels();
+  }
+  liveAutoOpenInput?.addEventListener("change", () => {
+    try {
+      cachedStorageSet({ [LIVE_AUTO_OPEN_KEY]: liveAutoOpenInput.checked });
+    } catch {}
+  });
+  liveAutoOpenList?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-live-auto-open-remove]");
+    if (!button) return;
+    liveAutoOpenChannels = liveAutoOpenChannels.filter((item) => item.id !== button.dataset.liveAutoOpenRemove);
+    renderLiveAutoOpenChannels();
+    try {
+      cachedStorageSet({ [LIVE_AUTO_OPEN_CHANNELS_KEY]: liveAutoOpenChannels });
+    } catch {}
+  });
+  try {
+    chrome.storage?.onChanged?.addListener((changes, area) => {
+      if (area !== "local" || !changes[LIVE_AUTO_OPEN_CHANNELS_KEY]) return;
+      liveAutoOpenChannels = normalizeLiveAutoOpenChannels(changes[LIVE_AUTO_OPEN_CHANNELS_KEY].newValue) || [];
+      renderLiveAutoOpenChannels();
+    });
+  } catch {}
+  loadLiveAutoOpen();
+
   // 중간광고 중 미니플레이어(원래 방송) 음소거 해제. 기본 OFF(광고 소리와 겹칠 수 있음).
   const AD_MINI_UNMUTE_KEY = "cheeseAdMiniplayerUnmute";
   const adMiniUnmuteInput = document.querySelector("[data-ad-mini-unmute]");
@@ -12000,7 +12066,23 @@
     return out;
   }
 
+  // 방송 시작하면 탭 자동 열기 채널 목록: 32자리 채널 id·이름(60자)·https 사진, 겹치지 않게 20개까지. 배열이 아니면 undefined.
+  function normalizeLiveAutoOpenChannels(value) {
+    if (!Array.isArray(value)) return undefined;
+    const out = [];
+    for (const item of value) {
+      const id = String(item?.id || "");
+      if (!/^[a-f0-9]{32}$/i.test(id) || out.some((x) => x.id === id)) continue;
+      const image = String(item?.image || "");
+      out.push({ id, name: String(item?.name || "").slice(0, 60), image: /^https:\/\//.test(image) ? image : "" });
+      if (out.length >= 20) break;
+    }
+    return out;
+  }
+
   function normalizeImportedSettingValue(key, value) {
+    if (key === "cheeseLiveAutoOpenChannels") return normalizeLiveAutoOpenChannels(value);
+    if (key === "cheeseLiveAutoOpen") return typeof value === "boolean" ? value : undefined;
     if (key === "cheeseChatLadderObsResultsWidth") {
       return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 15 && value <= 45 ? value : undefined;
     }

@@ -6091,6 +6091,118 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (channelId) void lpCheckProgress(channelId);
 });
 
+// ── 방송 시작하면 탭 자동 열기 ───────────────────────────────────────────────
+// 고른 채널(최대 20개)의 방송 상태를 1분마다 확인해, 꺼짐 → 켜짐으로 바뀐 순간 그 라이브를 뒤에서 새 탭으로 연다.
+// - 치지직 탭이 없어도 브라우저가 켜져 있으면 동작한다(방송 변경 알림은 보이는 치지직 탭에서만 확인한다).
+// - 브라우저를 켰을 때 이미 방송 중이면 열지 않는다: 지난 상태는 storage.session 에 두어(서비스 워커가 다시 떠도 남고
+//   브라우저를 껐다 켜면 비워진다) 첫 확인은 기준만 잡는다. 확인에 실패한 채널은 지난 상태를 그대로 둔다.
+// - 그 방송 탭이 이미 열려 있으면 새로 열지 않는다.
+const LIVE_AUTO_OPEN_KEY = "cheeseLiveAutoOpen";
+const LIVE_AUTO_OPEN_CHANNELS_KEY = "cheeseLiveAutoOpenChannels";
+const LIVE_AUTO_OPEN_STATE_KEY = "cheeseLiveAutoOpenState";
+const LIVE_AUTO_OPEN_ALARM = "cheese-live-auto-open";
+const LIVE_AUTO_OPEN_MAX = 20;
+
+function liveAutoOpenChannelIds(list) {
+  const ids = [];
+  for (const item of Array.isArray(list) ? list : []) {
+    const id = String(item?.id || "");
+    if (/^[a-f0-9]{32}$/i.test(id) && !ids.includes(id)) ids.push(id);
+    if (ids.length >= LIVE_AUTO_OPEN_MAX) break;
+  }
+  return ids;
+}
+
+async function syncLiveAutoOpenAlarm() {
+  try {
+    const data = await chrome.storage.local.get([LIVE_AUTO_OPEN_KEY, LIVE_AUTO_OPEN_CHANNELS_KEY]);
+    const on = data?.[LIVE_AUTO_OPEN_KEY] !== false && liveAutoOpenChannelIds(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]).length > 0;
+    if (!on) {
+      await chrome.alarms.clear(LIVE_AUTO_OPEN_ALARM);
+      return;
+    }
+    if (!(await chrome.alarms.get(LIVE_AUTO_OPEN_ALARM))) {
+      chrome.alarms.create(LIVE_AUTO_OPEN_ALARM, { delayInMinutes: 0.1, periodInMinutes: 1 });
+    }
+  } catch {}
+}
+
+// 방송 중이면 true, 아니면 false, 확인하지 못했으면 null.
+async function fetchLiveAutoOpenStatus(channelId) {
+  try {
+    const res = await fetch(
+      `https://api.chzzk.naver.com/polling/v3.1/channels/${encodeURIComponent(channelId)}/live-status`,
+      { credentials: "include", cache: "no-store" },
+    );
+    if (!res.ok) return null;
+    const json = await res.json();
+    const status = json?.content?.status;
+    return status === "OPEN" ? true : status ? false : null;
+  } catch {
+    return null;
+  }
+}
+
+async function openLiveAutoOpenTab(channelId) {
+  const url = `https://chzzk.naver.com/live/${channelId}`;
+  try {
+    const open = await chrome.tabs.query({ url: `${url}*` });
+    if (open.length) return;
+  } catch {}
+  try {
+    await chrome.tabs.create({ url, active: false });
+  } catch {
+    // 열린 일반 창이 없으면(창을 모두 닫고 브라우저만 켜 둔 macOS 등) 새 창으로 연다.
+    try {
+      await chrome.windows.create({ url, focused: false });
+    } catch {}
+  }
+}
+
+let liveAutoOpenRunning = false;
+async function checkLiveAutoOpen() {
+  if (liveAutoOpenRunning) return;
+  liveAutoOpenRunning = true;
+  try {
+    const data = await chrome.storage.local.get([LIVE_AUTO_OPEN_KEY, LIVE_AUTO_OPEN_CHANNELS_KEY]);
+    const ids = data?.[LIVE_AUTO_OPEN_KEY] === false ? [] : liveAutoOpenChannelIds(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]);
+    if (!ids.length) {
+      await syncLiveAutoOpenAlarm();
+      return;
+    }
+    const prev = (await chrome.storage.session.get(LIVE_AUTO_OPEN_STATE_KEY))?.[LIVE_AUTO_OPEN_STATE_KEY] || {};
+    const statuses = await Promise.all(ids.map((id) => fetchLiveAutoOpenStatus(id)));
+    const next = {};
+    const toOpen = [];
+    ids.forEach((id, index) => {
+      const live = statuses[index];
+      if (live === null) {
+        if (typeof prev[id] === "boolean") next[id] = prev[id];
+        return;
+      }
+      if (live && prev[id] === false) toOpen.push(id);
+      next[id] = live;
+    });
+    await chrome.storage.session.set({ [LIVE_AUTO_OPEN_STATE_KEY]: next });
+    for (const id of toOpen) await openLiveAutoOpenTab(id);
+  } catch {
+  } finally {
+    liveAutoOpenRunning = false;
+  }
+}
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm?.name !== LIVE_AUTO_OPEN_ALARM || !masterEnabled) return;
+  void checkLiveAutoOpen();
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  if (changes[LIVE_AUTO_OPEN_KEY] || changes[LIVE_AUTO_OPEN_CHANNELS_KEY]) void syncLiveAutoOpenAlarm();
+});
+chrome.runtime.onStartup.addListener(() => void syncLiveAutoOpenAlarm());
+chrome.runtime.onInstalled.addListener(() => void syncLiveAutoOpenAlarm());
+void syncLiveAutoOpenAlarm();
+
 // ── 카페 나우: 치지직 클립 메타데이터(스트리머/제목/썸네일) ─────────────────────
 // cafe.naver.com 게시글의 클립 링크를 인라인 재생할 때, 오글링크 제목/썸네일 보정용
 // 메타를 받아온다(치즈 카페 나우 이식). content 는 확장 도메인이 달라 직접 fetch 대신

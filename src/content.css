@@ -8529,6 +8529,39 @@ a.cheese-channel-live-button.is-offline {
   flex: none;
 }
 
+/* 채널 홈 '자동 열기' 단추(방송 시작하면 탭 자동 열기): 라이브 바로가기와 같은 치지직 탭 모양. 켜면 아이콘·글자를 치지직 초록으로. */
+.cheese-live-auto-open-button {
+  align-items: center;
+  background: none;
+  border: 0;
+  color: var(--color-content-04, #697183);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 16px;
+  font-weight: 400;
+  gap: 4px;
+  padding: 8px 15px 13px;
+  transition: color 0.12s ease;
+  white-space: nowrap;
+}
+.cheese-live-auto-open-button:hover {
+  color: var(--color-content-02, #c9cedc);
+}
+.cheese-live-auto-open-button svg {
+  display: block;
+  flex: none;
+}
+button.cheese-live-auto-open-button.is-on {
+  color: #00d564;
+}
+html:not(.theme_dark) button.cheese-live-auto-open-button.is-on {
+  color: #00a84f;
+}
+button.cheese-live-auto-open-button[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
 /* 검색 결과 채널 카드의 '채팅' 버튼. 크기는 옆 치지직 버튼(_medium_ 34px 캡슐)에, 색은 채널 홈 라이브
    바로가기에 맞춘다: 방송 중 붉은 계열, 오프라인·확인 중 회색 계열. */
 .cheese-search-chat-button {
