@@ -1118,7 +1118,9 @@
     },
     comp: { ...PRESETS.default.comp },
     limiter: { enabled: true, threshold: -1 },
-    normalizer: { enabled: true, target: 0.12 },
+    // '기본' 프리셋(PRESETS.default.normalizer = false)과 같게 꺼 둔다. ⚠ 예전에는 true 라, 믹서를 한 번도 쓰지 않은
+    // 채널에 처음 들어가면 이름은 '기본'인데 음량 균일화가 켜진 채 시작해 평소보다 크게 들렸다('기본'을 다시 누르면 꺼졌다).
+    normalizer: { enabled: PRESETS.default.normalizer, target: PRESETS.default.targetLevel },
     customPresets: [],
     // '기본' 프리셋을 대체하는 커스텀 프리셋 id(전역). 빈 문자열이면 PRESETS.default.
     defaultCustomId: "",
