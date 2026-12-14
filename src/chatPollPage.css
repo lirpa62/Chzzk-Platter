@@ -1463,6 +1463,9 @@ body[data-obs-hide="1"] .cp-obs-fill,
   pointer-events: none;
   position: fixed;
   top: 0;
+  /* ⚠ 너비를 정하지 않으면 position:fixed 의 남은 폭(창 너비 − left)에 맞춰 줄어, 창 오른쪽 끝 단추(배경·조작 줄 접기)의
+     말풍선이 창 너비에 따라 좁아지며 줄이 어색하게 바뀌었다. */
+  width: max-content;
   /* 맨 위: OBS 조작 줄(2147482000)·모서리 단추·창 안 팝업(2147483000)보다 위. ⚠ 예전 80 이라 조작 줄 단추 말풍선이
      줄 뒤에 가려졌다(두 줄이면 위로 뜬 말풍선이 통째로 줄에 덮여 안 보였다). */
   z-index: 2147483200;
@@ -1470,6 +1473,47 @@ body[data-obs-hide="1"] .cp-obs-fill,
 
 .cp-tooltip[hidden] {
   display: none;
+}
+
+/* 말풍선 글 강조: 줄 머리 '이름:'은 색, '…' 단추·설정 이름은 굵게 */
+.cp-tooltip .cp-tip-key {
+  color: #63e6be;
+  font-weight: 800;
+}
+
+.cp-tooltip .cp-tip-name {
+  font-weight: 700;
+}
+
+/* 리모컨 말풍선은 테마에 맞춘다: 밝은 리모컨은 흰 말풍선, 어두운 리모컨은 바탕보다 밝은 회색 */
+:root:not([data-theme="dark"]) body:not(.cp-obs-body) .cp-tooltip {
+  background: #fff;
+  border: 1px solid #dee2e6;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 14%);
+  color: #343a40;
+}
+
+:root:not([data-theme="dark"]) body:not(.cp-obs-body) .cp-tooltip .cp-tip-key {
+  color: #008f2d;
+}
+
+:root:not([data-theme="dark"]) body:not(.cp-obs-body) .cp-tooltip .cp-tip-name {
+  color: #141517;
+}
+
+:root[data-theme="dark"] body:not(.cp-obs-body) .cp-tooltip {
+  background: #2c2f34;
+  border: 1px solid rgb(255 255 255 / 12%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  color: #dee2e6;
+}
+
+:root[data-theme="dark"] body:not(.cp-obs-body) .cp-tooltip .cp-tip-key {
+  color: #36e883;
+}
+
+:root[data-theme="dark"] body:not(.cp-obs-body) .cp-tooltip .cp-tip-name {
+  color: #fff;
 }
 
 /* ── 투표 | 추첨 탭 ───────────────────────────────────────────────────────── */

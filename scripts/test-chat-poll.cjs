@@ -559,6 +559,27 @@ const cleanup = () => {
     await ext.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); 1`);
     await ext.ev(`(() => { document.querySelector('.cp-header-hide .cp-info').focus(); return 1; })()`);
     ok(await ext.until(`!document.getElementById('cpTooltip').hidden && /막대 틀은 남김/.test(document.getElementById('cpTooltip').textContent)`, 2000), "키보드 포커스로도 말풍선");
+    // 말풍선 글 강조(줄 머리 '이름:'은 색, '…'은 굵게)와 테마(밝은 리모컨 흰 말풍선, 어두운 리모컨 회색). 너비는 놓인 자리와 상관없다
+    // (⚠ 예전에는 창 오른쪽 끝 단추의 말풍선이 남은 폭만큼 줄어 줄이 어색하게 바뀌었다).
+    const tipLook = await ext.ev(`(async () => {
+      const theme = document.documentElement.dataset.theme;
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = '?'; b.style.cssText = 'position:fixed;top:300px;left:4px;';
+      b.dataset.help = '가짜 이름: 설명이 조금 긴 줄입니다 설명이 조금 긴 줄입니다\\n- 가짜 둘: \\'가짜 단추\\'를 누릅니다';
+      document.body.append(b);
+      const read = async () => { b.blur(); await new Promise(requestAnimationFrame); b.focus(); await new Promise(requestAnimationFrame); const t = document.getElementById('cpTooltip'); const key = t.querySelector('.cp-tip-key'); return { w: Math.round(t.getBoundingClientRect().width), bg: getComputedStyle(t).backgroundColor, keys: [...t.querySelectorAll('.cp-tip-key')].map((n) => n.textContent).join('|'), keyColor: key && getComputedStyle(key).color, textColor: getComputedStyle(t).color, name: t.querySelector('.cp-tip-name')?.textContent, same: t.textContent === b.dataset.help }; };
+      document.documentElement.dataset.theme = 'light';
+      const left = await read();
+      b.style.left = ''; b.style.right = '4px';
+      const right = await read();
+      document.documentElement.dataset.theme = 'dark';
+      const dark = await read();
+      document.documentElement.dataset.theme = theme;
+      b.blur(); b.remove();
+      return { left, right, dark };
+    })()`);
+    ok(tipLook.left.keys === "가짜 이름:|가짜 둘:" && tipLook.left.name === "'가짜 단추'" && tipLook.left.same && tipLook.left.keyColor !== tipLook.left.textColor, `말풍선: 줄 머리 '이름:'은 다른 색, '…'은 굵게(글은 그대로)(${JSON.stringify(tipLook.left)})`);
+    ok(tipLook.left.bg === "rgb(255, 255, 255)" && tipLook.dark.bg === "rgb(44, 47, 52)" && tipLook.dark.keyColor !== tipLook.left.keyColor, `말풍선 바탕은 리모컨 테마를 따른다(${JSON.stringify({ light: tipLook.left.bg, dark: tipLook.dark.bg })})`);
+    ok(Math.abs(tipLook.left.w - tipLook.right.w) <= 1, `창 오른쪽 끝 단추의 말풍선도 너비가 같다(${tipLook.left.w} / ${tipLook.right.w})`);
     await ext.ev(`document.activeElement.blur(); window.scrollTo(0, 0); 1`);
     await call("Emulation.clearDeviceMetricsOverride", {}, ext.s);
     // 이 아래 시험은 결과가 보이는 상태에서 확인한다.

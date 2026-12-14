@@ -5304,11 +5304,43 @@
   let tooltipFor = null;
   let tooltipPinned = false;
 
+  // 말풍선 글: 줄 머리의 '이름:'(예: '- 넓이:', '자동:')은 색을 바꿔 굵게, '…' 로 감싼 단추·설정 이름은 굵게.
+  // 글은 data-help 그대로 글자 노드로만 넣는다(HTML 로 해석하지 않는다).
+  const HELP_LABEL = /^(\s*-\s*)?([^:\n'()]{1,22}?):(?=\s)/;
+  const HELP_QUOTE = /'[^'\n]{1,30}'/g;
+  function fillHelp(text, plain = false) {
+    if (plain) {
+      tooltip.textContent = text;
+      return;
+    }
+    const nodes = [];
+    const pushQuoted = (part) => {
+      let at = 0;
+      for (const match of part.matchAll(HELP_QUOTE)) {
+        if (match.index > at) nodes.push(document.createTextNode(part.slice(at, match.index)));
+        nodes.push(el("b", "cp-tip-name", match[0]));
+        at = match.index + match[0].length;
+      }
+      if (at < part.length) nodes.push(document.createTextNode(part.slice(at)));
+    };
+    text.split("\n").forEach((line, index) => {
+      if (index) nodes.push(document.createTextNode("\n"));
+      const label = line.match(HELP_LABEL);
+      if (label) {
+        if (label[1]) nodes.push(document.createTextNode(label[1]));
+        nodes.push(el("b", "cp-tip-key", `${label[2]}:`));
+        line = line.slice(label[0].length);
+      }
+      pushQuoted(line);
+    });
+    tooltip.replaceChildren(...nodes);
+  }
+
   // point: 마우스 자리(돌림판 칸처럼 넓은 것은 칸 아래가 아니라 마우스 오른쪽 아래에 — data-help-pointer).
   function showHelp(button, point = null) {
     if (tooltipFor && tooltipFor !== button) tooltipFor.removeAttribute("aria-expanded");
     tooltipFor = button;
-    tooltip.textContent = button.dataset.help || "";
+    fillHelp(button.dataset.help || "", button.classList?.contains("cp-roulette-slice"));
     tooltip.hidden = false;
     button.setAttribute("aria-describedby", "cpTooltip");
     // 돌림판 칸이면 칸 색 점과 배경에 맞춘 말풍선 색(is-slice)
