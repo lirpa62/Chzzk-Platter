@@ -256,12 +256,14 @@ textarea {
   color: var(--popup-alert-text);
 }
 
-.popup-theme-icon-moon,
-:root[data-theme="dark"] .popup-theme-icon-sun {
+/* 테마 단추는 지금 모드가 아니라 바꿀 모드를 보인다(확장 페이지와 같음):
+   라이트 → 달, 다크 → 해. */
+.popup-theme-icon-sun,
+:root[data-theme="dark"] .popup-theme-icon-moon {
   display: none;
 }
 
-:root[data-theme="dark"] .popup-theme-icon-moon {
+:root[data-theme="dark"] .popup-theme-icon-sun {
   display: block;
 }
 
