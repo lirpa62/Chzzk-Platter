@@ -6100,6 +6100,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 const LIVE_AUTO_OPEN_KEY = "cheeseLiveAutoOpen";
 const LIVE_AUTO_OPEN_CHANNELS_KEY = "cheeseLiveAutoOpenChannels";
 const LIVE_AUTO_OPEN_STATE_KEY = "cheeseLiveAutoOpenState";
+// "focus" = 연 탭으로 바로 넘어간다(창은 앞으로 끌어오지 않음), 그 밖(미설정 포함) = 뒤에 열어 두기만 한다.
+const LIVE_AUTO_OPEN_MODE_KEY = "cheeseLiveAutoOpenMode";
 const LIVE_AUTO_OPEN_ALARM = "cheese-live-auto-open";
 const LIVE_AUTO_OPEN_MAX = 20;
 
@@ -6143,14 +6145,14 @@ async function fetchLiveAutoOpenStatus(channelId) {
   }
 }
 
-async function openLiveAutoOpenTab(channelId) {
+async function openLiveAutoOpenTab(channelId, focus = false) {
   const url = `https://chzzk.naver.com/live/${channelId}`;
   try {
     const open = await chrome.tabs.query({ url: `${url}*` });
     if (open.length) return;
   } catch {}
   try {
-    await chrome.tabs.create({ url, active: false });
+    await chrome.tabs.create({ url, active: focus });
   } catch {
     // 열린 일반 창이 없으면(창을 모두 닫고 브라우저만 켜 둔 macOS 등) 새 창으로 연다.
     try {
@@ -6164,7 +6166,7 @@ async function checkLiveAutoOpen() {
   if (liveAutoOpenRunning) return;
   liveAutoOpenRunning = true;
   try {
-    const data = await chrome.storage.local.get([LIVE_AUTO_OPEN_KEY, LIVE_AUTO_OPEN_CHANNELS_KEY]);
+    const data = await chrome.storage.local.get([LIVE_AUTO_OPEN_KEY, LIVE_AUTO_OPEN_CHANNELS_KEY, LIVE_AUTO_OPEN_MODE_KEY]);
     const ids = data?.[LIVE_AUTO_OPEN_KEY] === false ? [] : liveAutoOpenChannelIds(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]);
     if (!ids.length) {
       await syncLiveAutoOpenAlarm();
@@ -6184,7 +6186,9 @@ async function checkLiveAutoOpen() {
       next[id] = live;
     });
     await chrome.storage.session.set({ [LIVE_AUTO_OPEN_STATE_KEY]: next });
-    for (const id of toOpen) await openLiveAutoOpenTab(id);
+    // 바로 보기여도 동시에 여럿 켜지면 마지막에 연 탭이 앞에 남는다.
+    const focus = data?.[LIVE_AUTO_OPEN_MODE_KEY] === "focus";
+    for (const id of toOpen) await openLiveAutoOpenTab(id, focus);
   } catch {
   } finally {
     liveAutoOpenRunning = false;

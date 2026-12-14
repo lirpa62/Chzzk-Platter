@@ -51,6 +51,7 @@
   const FAMILIES = [
     ["[data-update-notice-enabled]", "[data-update-notice-mode], [data-update-notice-duration], [data-update-notice-toast-position]"],
     ["[data-max-quality]", "[data-max-quality-target], [data-max-quality-respect]"],
+    ["[data-live-auto-open]", "[data-live-auto-open-mode]"],
     ["[data-live-seek-bar]", "[data-live-seek-bar-bottom]"],
     ["[data-vod-speed-button]", "[data-vod-speed-panel], [data-vod-speed-wheel-step], [data-vod-speed-remember]"],
     ["[data-following-live-sections]", "[data-following-live-section-fav], [data-following-live-section-group], [data-following-live-section-subscribe], [data-following-live-section-tag], [data-following-live-section-affinity]"],

@@ -182,6 +182,7 @@
     "cheeseChannelLiveButton",
     "cheeseLiveAutoOpen",
     "cheeseLiveAutoOpenChannels",
+    "cheeseLiveAutoOpenMode",
     "cheeseChannelLiveProfileBackground",
     "cheeseChannelProfileRadiusEnabled",
     "cheeseChannelProfileRadius",
@@ -8057,6 +8058,14 @@
     });
   } catch {}
   loadLiveAutoOpen();
+  // 자동으로 연 탭으로 바로 넘어갈지(focus) 뒤에 열어 두기만 할지(background, 미설정 값). background.js 가 읽는다.
+  bindStringSegmented(
+    document.querySelector("[data-live-auto-open-mode]"),
+    "live-auto-open-mode-value",
+    "cheeseLiveAutoOpenMode",
+    ["background", "focus"],
+    "background",
+  );
 
   // 중간광고 중 미니플레이어(원래 방송) 음소거 해제. 기본 OFF(광고 소리와 겹칠 수 있음).
   const AD_MINI_UNMUTE_KEY = "cheeseAdMiniplayerUnmute";
@@ -12099,6 +12108,7 @@
   function normalizeImportedSettingValue(key, value) {
     if (key === "cheeseLiveAutoOpenChannels") return normalizeLiveAutoOpenChannels(value);
     if (key === "cheeseLiveAutoOpen") return typeof value === "boolean" ? value : undefined;
+    if (key === "cheeseLiveAutoOpenMode") return value === "focus" || value === "background" ? value : undefined;
     if (key === "cheeseChatLadderObsResultsWidth") {
       return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 15 && value <= 45 ? value : undefined;
     }

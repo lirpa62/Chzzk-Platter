@@ -10786,6 +10786,51 @@
                   <span class="settings-emoticon-count" data-live-auto-open-count></span>
                 </div>
               </li>
+              <li
+                class="settings-item settings-item-stacked"
+                style="flex-direction: column; align-items: stretch; gap: 8px"
+                data-new-feature="live-auto-open-mode"
+              >
+                <!-- 단추 글자가 길어 설명 옆에 두면 두 줄로 꺾인다 — 설명 아래 한 줄 전체로 -->
+                <div style="width: 100%">
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="자동 열기 바로 보기 탭만 열어 두기 새 탭 전환 포커스"
+                    >└ 탭 자동 열기 방식</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="자동으로 연 방송 탭으로 바로 넘어갈지, 뒤에 열어 두기만 할지 정합니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        ><b>탭만 열어 두기</b>: 보던 탭은 그대로 두고 방송 탭을 뒤에 엽니다. 그 탭을 처음 볼 때 재생이 시작될 수 있습니다.</span
+                      ><span
+                        ><b>탭 열고 바로 보기</b>: 방송 탭을 열면서 그 탭으로 넘어갑니다. 브라우저 창을 앞으로 끌어오지는 않으며, 보던 방송 소리와 겹칠 수 있습니다.</span></span
+                    ></span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-2"
+                  data-live-auto-open-mode
+                  role="radiogroup"
+                >
+                  <button
+                    type="button"
+                    data-live-auto-open-mode-value="background"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    탭만 열어 두기
+                  </button>
+                  <button
+                    type="button"
+                    data-live-auto-open-mode-value="focus"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    탭 열고 바로 보기
+                  </button>
+                </div>
+              </li>
               <li class="settings-item" data-new-feature="search-chat-button">
                 <label>
                   <span
