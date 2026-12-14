@@ -10825,7 +10825,7 @@
         //   설정 화면에 그림 주소가 없어 이름을 그대로 보인다.
         const thumb = isUrl
           ? `<img class="settings-emoticon-thumb is-emoticon" src="${escapeHtml(url)}" alt="" ` +
-            `width="26" height="26" loading="lazy">`
+            `width="24" height="24" loading="lazy">`
           : "";
         return (
           `<span class="settings-bot-chip" title="${escapeHtml(isUrl ? url : label)}">` +
