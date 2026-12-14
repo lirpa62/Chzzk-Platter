@@ -497,8 +497,8 @@ const call = (method, params = {}, sessionId) =>
     b.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + "\0");
   });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-// 리모컨 머리줄 'OBS 내용 크기'(직접 그린 펼침 메뉴)에서 값을 고른다(지금 탭 종류의 OBS 내용 크기). ⚠ 예전에는 OBS 조작 줄 [−][100%][+].
-const pickObsScale = (page, value) => page.ev(`(() => { const s = document.getElementById('cpObsScale'); if (!s || s.hidden) return false; s.querySelector('.cp-select-button').click(); const item = s.querySelector('.cp-select-item[data-value="${value}"]'); if (!item) return false; item.click(); return s.dataset.value === '${value}'; })()`);
+// 리모컨 머리줄 'OBS 내용 크기'([−] 숫자 % [+] 칸)에 값을 넣는다(지금 탭 종류의 OBS 내용 크기). ⚠ 예전에는 OBS 조작 줄 [−][100%][+], 그다음 펼침 메뉴.
+const pickObsScale = (page, value) => page.ev(`(() => { const s = document.getElementById('cpObsScale'); const input = document.getElementById('cpObsScaleInput'); if (!s || s.hidden || !input) return false; input.value = '${value}'; input.dispatchEvent(new Event('change', { bubbles: true })); return input.value === '${value}'; })()`);
 const cleanup = () => {
   try { b.kill(); } catch {}
   try { fs.rmSync(prof, { recursive: true, force: true, maxRetries: 3 }); } catch {}
@@ -852,7 +852,7 @@ const cleanup = () => {
       ok(await pickObsScale(ext, 110), "리모컨 'OBS 내용 크기'에서 110% 고르기");
       ok(await lobs.until(`parseFloat(getComputedStyle(document.querySelector('.cl-node')).fontSize)>${obsFont}`) && await ext.until(`chrome.storage.local.get('cheeseChatLadderObsScale').then(d=>d.cheeseChatLadderObsScale===110)`), "사다리 OBS: 리모컨에서 고른 내용 크기를 따르고 저장");
       await pickObsScale(ext, 100);
-      ok(await lobs.until(`Math.abs(parseFloat(getComputedStyle(document.querySelector('.cl-node')).fontSize)-${obsFont})<0.5`) && await ext.ev(`document.querySelector('#cpObsScale .cp-select-label').textContent==='100%'`), "사다리 OBS: 100%로 되돌리기");
+      ok(await lobs.until(`Math.abs(parseFloat(getComputedStyle(document.querySelector('.cl-node')).fontSize)-${obsFont})<0.5`) && await ext.ev(`document.getElementById('cpObsScaleInput').value==='100'`), "사다리 OBS: 100%로 되돌리기");
       const sideWidth = await lobs.ev(`document.querySelector('.cl-obs-layout .cl-result-side').getBoundingClientRect().width`);
       const grip = await lobs.ev(`(() => {const r=document.querySelector('.cl-side-grip').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()`);
       await call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...grip},lobs.s);
@@ -3205,8 +3205,14 @@ const cleanup = () => {
     // 내용 크기: 리모컨 머리줄 'OBS 내용 크기'(직접 그린 펼침 메뉴, 50~200% 10씩). OBS 조작 줄에는 없다.
     // ⚠ 예전에는 OBS 조작 줄 끝 [−][100%][+]였다(그 묶음이 마우스 밑에 있게 창을 옮겼는데 줄 수·화면 끝에 따라 어긋났다).
     ok(await obs.ev(`!document.querySelector('[data-obs-ctl^="obsScale"], .cp-obs-ctl-group.is-scale')`), "OBS 조작 줄에는 내용 크기 단추가 없다");
-    const scaleMenu = await ext.ev(`(() => { const s = document.getElementById('cpObsScale'); const open = document.getElementById('cpOpenObs'); return { shown: !s.hidden, left: s.getBoundingClientRect().right <= open.getBoundingClientRect().left + 1, items: [...s.querySelectorAll('.cp-select-item')].map((li) => li.textContent).join(), label: s.querySelector('.cp-select-label').textContent, native: document.querySelectorAll('.cp-header select').length }; })()`);
-    ok(scaleMenu.shown && scaleMenu.left && scaleMenu.items === "50%,60%,70%,80%,90%,100%,110%,120%,130%,140%,150%,160%,170%,180%,190%,200%" && scaleMenu.label === "100%" && scaleMenu.native === 0, `리모컨 머리줄 'OBS 창 열기' 왼쪽에 'OBS 내용 크기' 펼침 메뉴(50~200%, 기본 <select> 아님)(${JSON.stringify(scaleMenu)})`);
+    const scaleMenu = await ext.ev(`(() => { const s = document.getElementById('cpObsScale'); const open = document.getElementById('cpOpenObs'); const step = s.querySelector('.cp-stepper'); return { shown: !s.hidden, left: s.getBoundingClientRect().right <= open.getBoundingClientRect().left + 1, stepper: !!step && [...step.children].map((n) => n.tagName + (n.dataset.obsScaleStep || '')).join(), value: document.getElementById('cpObsScaleInput').value, help: s.querySelectorAll('[data-help]').length, native: document.querySelectorAll('.cp-header select').length, h: Math.round(step.getBoundingClientRect().height) }; })()`);
+    ok(scaleMenu.shown && scaleMenu.left && scaleMenu.stepper === "BUTTON-10,LABEL,BUTTON10" && scaleMenu.value === "100" && scaleMenu.help === 0 && scaleMenu.native === 0 && scaleMenu.h === 28, `리모컨 머리줄 'OBS 창 열기' 왼쪽에 'OBS 내용 크기' [−] 숫자 % [+] 칸('뽑을 인원'과 같은 모양, 말풍선 없음)(${JSON.stringify(scaleMenu)})`);
+    await ext.ev(`document.querySelector('[data-obs-scale-step="10"]').click(); 1`);
+    ok(await obs.until(`document.getElementById('cpObs').style.zoom === '1.1'`) && (await ext.ev(`document.getElementById('cpObsScaleInput').value === '110'`)), "[+] 를 누르면 10% 크게(OBS 창도)");
+    await ext.ev(`document.querySelector('[data-obs-scale-step="-10"]').click(); 1`);
+    ok(await obs.until(`document.getElementById('cpObs').style.zoom === '1'`), "[−] 를 누르면 10% 작게");
+    await pickObsScale(ext, 117);
+    ok(await ext.until(`document.getElementById('cpObsScaleInput').value === '120'`) && (await obs.until(`document.getElementById('cpObs').style.zoom === '1.2'`)), "숫자를 직접 치면 10 단위로 맞춘다(117 → 120)");
     await pickObsScale(ext, 110);
     ok(await obs.until(`document.getElementById('cpObs').style.zoom === '1.1'`) && (await ext.until(`chrome.storage.local.get('cheeseChatRaffleObsScale').then((d) => d.cheeseChatRaffleObsScale === 110)`)), "리모컨에서 110%를 고르면 추첨 OBS 창 내용이 1.1배(종류별 저장)");
     await pickObsScale(ext, 100);

@@ -59,16 +59,15 @@
             </div>
           </div>
         </div>
-        <!-- OBS 내용 크기(지금 탭 종류의 OBS 창 글자·카드 크기, 창 크기도 같은 비율로). 직접 그린 펼침 메뉴.
-             예전에는 OBS 창 아래 조작 줄 끝 [−][100%][+]였다. -->
-        <div class="cp-select cp-obs-scale-select" id="cpObsScale" data-value="100" data-kind-not="speak">
-          <button type="button" class="cp-select-button" aria-haspopup="listbox" aria-expanded="false" aria-label="OBS 내용 크기" data-help="OBS 내용 크기&#10;이 탭 종류(투표·추첨·대화·룰렛·사다리)의 OBS 창 글자·카드 크기입니다. 바꾸면 열려 있는 OBS 창도 같은 비율로 커지고 작아집니다.">
-            <svg class="cp-obs-scale-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M14 15H9v-5"/><path d="M16 3h5v5"/><path d="M21 3 9 15"/></svg>
-            <span class="cp-obs-scale-name">OBS 내용 크기</span>
-            <span class="cp-select-label">100%</span>
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <ul class="cp-select-list" role="listbox" aria-label="OBS 내용 크기" hidden></ul>
+        <!-- OBS 내용 크기(지금 탭 종류의 OBS 창 글자·카드 크기, 창 크기도 같은 비율로). '뽑을 인원'(crDrawCount)과 같은
+             [−] 숫자 % [+] 칸(10%씩, 50~200, 휠로도). 말풍선은 달지 않는다. 예전에는 OBS 창 조작 줄 끝 [−][100%][+], 그다음 펼침 메뉴. -->
+        <div class="cp-obs-scale" id="cpObsScale" data-kind-not="speak">
+          <span class="cp-obs-scale-name"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M14 15H9v-5"/><path d="M16 3h5v5"/><path d="M21 3 9 15"/></svg><span>OBS 내용 크기</span></span>
+          <div class="cp-stepper" role="group" aria-label="OBS 내용 크기">
+            <button type="button" data-obs-scale-step="-10" aria-label="OBS 내용 작게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+            <label class="cp-stepper-value"><input type="number" id="cpObsScaleInput" min="50" max="200" step="10" value="100" aria-label="OBS 내용 크기(%)" /><span>%</span></label>
+            <button type="button" data-obs-scale-step="10" aria-label="OBS 내용 크게"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12M12 6v12"/></svg></button>
+          </div>
         </div>
         <!-- 룰렛 OBS 창 열기(룰렛 탭에서만 — 예전에는 항목 칸 머리에 있었다) -->
         <button type="button" class="cp-header-obs-button cw-open-obs" data-kind-only="wheel" id="cwOpenObs" data-help="룰렛 OBS 결과 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>

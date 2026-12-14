@@ -6751,28 +6751,30 @@
     obsScaleResize.at = Date.now();
   }
 
-  // 리모컨 머리줄 'OBS 내용 크기'(직접 그린 펼침 메뉴): 지금 탭 종류의 OBS 내용 크기(50~200%, 10씩). 직접 읽기 탭에는 없다.
+  // 리모컨 머리줄 'OBS 내용 크기': '뽑을 인원'과 같은 [−] 숫자 % [+] 칸. 지금 탭 종류의 OBS 내용 크기(50~200%, 10씩, 휠로도).
+  // 직접 읽기 탭에는 없다. 숫자를 직접 치면 10 단위로 맞춘다.
   function renderObsScaleSelect() {
-    const select = $("cpObsScale");
-    if (!select || select.hidden) return;
-    const list = select.querySelector(".cp-select-list");
-    if (!list.children.length) {
-      for (let value = OBS_SCALE_MIN; value <= OBS_SCALE_MAX; value += 10) {
-        const item = el("li", "cp-select-item");
-        item.setAttribute("role", "option");
-        item.dataset.value = String(value);
-        item.append(el("span", "", `${value}%`));
-        list.append(item);
-      }
-    }
-    const value = String(obsOptsOf(obsKindNow()).scale);
-    if (select.dataset.value !== value) select.dataset.value = value;
-    syncSelect(select);
+    const box = $("cpObsScale");
+    if (!box || box.hidden) return;
+    const value = obsOptsOf(obsKindNow()).scale;
+    const input = $("cpObsScaleInput");
+    if (document.activeElement !== input && input.value !== String(value)) input.value = String(value);
+    box.querySelector('[data-obs-scale-step="-10"]').disabled = value <= OBS_SCALE_MIN;
+    box.querySelector('[data-obs-scale-step="10"]').disabled = value >= OBS_SCALE_MAX;
   }
-  $("cpObsScale")?.addEventListener("cp-select-change", (event) => {
-    if (VIEW === "obs") return;
-    setObsOpt("scale", Number(event.currentTarget.dataset.value) || 100, obsKindNow());
-  });
+  function setRemoteObsScale(value) {
+    const next = Math.min(OBS_SCALE_MAX, Math.max(OBS_SCALE_MIN, Math.round((Number(value) || 100) / 10) * 10));
+    $("cpObsScaleInput").value = String(next);
+    if (next !== obsOptsOf(obsKindNow()).scale) setObsOpt("scale", next, obsKindNow());
+    renderObsScaleSelect();
+  }
+  if (VIEW !== "obs") {
+    document.addEventListener("click", (event) => {
+      const step = event.target.closest?.("[data-obs-scale-step]");
+      if (step && !step.disabled) setRemoteObsScale(obsOptsOf(obsKindNow()).scale + Number(step.dataset.obsScaleStep));
+    });
+    $("cpObsScaleInput")?.addEventListener("change", (event) => setRemoteObsScale(event.target.value));
+  }
 
   // ── 숫자 칸 + 오른쪽 ▲▼(통나무파워 '직접 추가'의 획득량 칸과 같은 모양): OBS 창 크기 '직접' 너비·높이 ──
   // ▲▼ 는 data-spin-step 씩(Shift 10배), 칸 위에서 휠로도 바꾼다. 바꾸면 change 를 보내 적용한다.
@@ -6869,7 +6871,7 @@
       if (Math.abs(stepperWheelAcc) < 40) return;
       const up = stepperWheelAcc < 0;
       stepperWheelAcc = 0;
-      (group.querySelector(`[data-count-step="${up ? 1 : -1}"]`) || group.querySelector(`[data-sub-step="${up ? 1 : -1}"]`))?.click();
+      (group.querySelector(`[data-count-step="${up ? 1 : -1}"]`) || group.querySelector(`[data-sub-step="${up ? 1 : -1}"]`) || group.querySelector(`[data-obs-scale-step="${up ? 10 : -10}"]`))?.click();
     },
     { passive: false },
   );
