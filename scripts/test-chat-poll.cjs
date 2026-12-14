@@ -3243,8 +3243,11 @@ const cleanup = () => {
         await call("Target.closeTarget", { targetId: pt.targetId });
       } else ok(false, "내용 크기 창 크기 시험용 팝업 창 찾기");
     }
-    await pickObsScale(ext, 50);
-    ok(await obs.until(`document.getElementById('cpObs').style.zoom === '0.5'`), "내용 크기는 50%까지(메뉴 맨 위)");
+    await pickObsScale(ext, 30);
+    ok(await obs.until(`document.getElementById('cpObs').style.zoom === '0.5'`) && (await ext.ev(`document.getElementById('cpObsScaleInput').value === '50' && document.querySelector('[data-obs-scale-step="-10"]').disabled`)), "내용 크기는 50%까지(더 작게 치면 50, [−] 꺼짐)");
+    // 50% 처럼 작아져도 탭 줄(탭·배경·창 닫기)은 실제 배율 0.9 아래로 줄지 않는다.
+    const tinyTabs = await obs.ev(`(() => { const t = document.querySelector('#cpObsTabs .cp-obs-tab').getBoundingClientRect(), b = document.getElementById('cpObsBgButton').getBoundingClientRect(); return { zoom: document.getElementById('cpObsTabs').style.zoom, main: document.getElementById('cpObs').style.zoom, tab: Math.round(t.height), btn: Math.round(b.height) }; })()`);
+    ok(Math.abs(Number(tinyTabs.zoom) * Number(tinyTabs.main) - 0.9) < 0.01 && tinyTabs.tab >= 28 && tinyTabs.btn >= 26, `내용 50%에서도 탭 줄은 너무 작아지지 않는다(${JSON.stringify(tinyTabs)})`);
     await pickObsScale(ext, 100);
     ok(await obs.until(`document.getElementById('cpObs').style.zoom === '1'`), "100%로 되돌리기");
     ok(await ext.ev(`document.getElementById('crTotal').textContent.startsWith('참여 4명')`), "마감 뒤 참여는 받지 않는다");

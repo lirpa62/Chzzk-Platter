@@ -3431,6 +3431,21 @@
   // OBS 크기를 줄이면 더 놓는다. 배경(카드 여백)과 상관없이 창 폭으로만 정해 같은 창이면 같은 폭이다.
   const WINNER_CARD_MIN = 380;
   // OBS 창 실제 배율: 사용자가 고른 크기에 넘칠 때 줄이는 비율을 곱한 값.
+  // 본문(#cpObs) 배율을 바꾼다. 위쪽 탭 줄(탭·배경·창 닫기 단추)은 본문 안에 있어 함께 줄어드는데, 자동 축소로 아주 작아지면
+  // 누르기 어렵고 알아보기 힘들었다 → 실제 배율이 OBS_TAB_MIN_ZOOM 아래로 내려가지 않게 탭 줄에만 되돌림 배율을 건다.
+  const OBS_TAB_MIN_ZOOM = 0.9;
+  function setObsMainZoom(value) {
+    const main = $("cpObs");
+    if (!main) return;
+    const text = String(value);
+    if (main.style.zoom !== text) main.style.zoom = text;
+    const tabs = $("cpObsTabs");
+    if (!tabs) return;
+    const zoom = Number(value) || 1;
+    const fix = zoom < OBS_TAB_MIN_ZOOM ? String(Math.round((OBS_TAB_MIN_ZOOM / zoom) * 1000) / 1000) : "";
+    if (tabs.style.zoom !== fix) tabs.style.zoom = fix;
+  }
+
   function obsZoom() {
     if (OBS_KIND === "ladder") return 1;
     return (state.obsScale / 100) * state.obsFit;
@@ -4389,7 +4404,7 @@
   }
 
   function obsContentFits(zoom) {
-    $("cpObs").style.zoom = String(zoom);
+    setObsMainZoom(zoom);
     const rect = $("cpObsCard").getBoundingClientRect();
     // 아래 여백(.cp-obs padding 16px)까지 창 안(조작 줄 위)에 들어오고, 가로로 넘치지 않으면 맞는다.
     return rect.bottom + 16 * zoom <= obsViewHeight() + 1 && document.documentElement.scrollWidth <= window.innerWidth + 1;
@@ -4408,7 +4423,7 @@
       return;
     }
     const base = state.obsScale / 100;
-    main.style.zoom = String(base);
+    setObsMainZoom(base);
     list.style.setProperty("--cr-list-max", `${ENTRANT_LIST_MIN}px`);
     const spare = obsViewHeight() - ($("cpObsCard").getBoundingClientRect().bottom + 16 * base);
     const max = ENTRANT_LIST_MIN + Math.max(0, Math.floor(spare / base));
@@ -4464,7 +4479,7 @@
     const changed = Math.abs(fit - state.obsFit) > 0.001;
     if (changed) obsFitBurst.count += 1;
     state.obsFit = fit;
-    main.style.zoom = String(obsZoom());
+    setObsMainZoom(obsZoom());
     if (state.obsControls) syncObsBarVar();
     main.dataset.fit = fit < 1 ? String(fit) : "";
     obsFitKey = obsFitMeasureKey();
@@ -5979,6 +5994,7 @@
       list.setAttribute("role", "tablist");
       bar.append(list, el("div", "cp-obs-tab-tools"));
       $("cpObsCard").before(bar);
+      setObsMainZoom($("cpObs").style.zoom || 1);
     }
     bar.hidden = false;
     document.body.classList.add("has-obs-tabs");
@@ -6054,7 +6070,7 @@
     document.body.dataset.obsListScroll = state.obsListMode === "scroll" ? "1" : "";
     document.body.dataset.raffleShow = raffleShowNow();
     const zoom = String(obsZoom());
-    if ($("cpObs").style.zoom !== zoom) $("cpObs").style.zoom = zoom;
+    setObsMainZoom(zoom);
     scheduleObsFit();
     const card = $("cpObsCard");
     if (OBS_KIND === "talk") {
@@ -6146,11 +6162,11 @@
       //   ('크게'에서 '작게'로 바꿔도 높이가 그대로였다).
       const main = $("cpObs");
       const base = state.obsScale / 100;
-      main.style.zoom = String(base);
+      setObsMainZoom(base);
       let content = Math.ceil($("cpObsCard").getBoundingClientRect().height + 32 * base);
       // 대화 창: 채팅 목록이 창 높이를 채우는 모양이라 처음에는 넉넉한 높이로 연다.
       if (OBS_KIND === "talk") content = Math.max(content, Math.round(520 * base));
-      main.style.zoom = String(obsZoom());
+      setObsMainZoom(obsZoom());
       const frame = Math.max(0, window.outerHeight - window.innerHeight);
       const height = Math.max(160, Math.min(Math.round(screen.availHeight * 0.9), content + frame + obsControlsHeight()));
       if (Math.abs(height - window.outerHeight) > 4) await chrome.windows.update(win.id, { height });
@@ -8055,7 +8071,7 @@
       return;
     }
     const base = state.obsScale / 100;
-    main.style.zoom = String(base);
+    setObsMainZoom(base);
     const box = card.querySelector(".ct-obs-partners");
     const cols = box ? Math.max(1, Number(box.style.getPropertyValue("--cols")) || 1) : 1;
     const rows = Math.ceil(lists.length / cols);
