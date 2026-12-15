@@ -6826,6 +6826,29 @@ html[data-cheese-cards-per-row] [data-cheese-sentinel-lead] {
   gap: 6px;
   margin: 10px 0 14px;
 }
+/* 검색 동영상 탭 팔로잉·그룹 칩(content.js ensureSearchVideoFollowBar). 칩을 고르면 치지직 목록은 숨기고
+   우리 목록(같은 클래스의 ul)만 보인다. */
+.cheese-search-follow-bar {
+  margin: 12px 0 14px;
+}
+/* 머리 '동영상 208' 뒤 '팔로잉 5'. 치지직 개수 클래스를 함께 써 같은 글자 모양이다. */
+.cheese-search-follow-count::before {
+  content: "·";
+  margin: 0 6px;
+  opacity: 0.6;
+}
+section[data-cheese-search-follow] > ul:not(.cheese-search-follow-list) {
+  display: none !important;
+}
+.cheese-search-follow-status {
+  flex-basis: 100%;
+  margin-top: 2px;
+  color: var(
+    --sem-color-content-neutral-cool-weak,
+    var(--cheese-platter-content-neutral-cool-weak, #888)
+  );
+  font-size: 12px;
+}
 /* 팔로잉 채널 탭 정렬·상태 줄. 그룹 칩이 있으면 다음 줄로 내린다. */
 .cheese-following-group-bar-break {
   flex-basis: 100%;

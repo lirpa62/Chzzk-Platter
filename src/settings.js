@@ -400,6 +400,7 @@
     "cheeseFollowingChannelTools",
     "cheeseFollowingLiveSections",
     "cheeseFollowingLiveSectionsSwitch", // 라이브 탭 '그룹별로 보기' 스위치 표시(기본 켬)
+    "cheeseSearchVideoFollowFilter", // 검색 동영상 탭 팔로잉·그룹 칩(기본 켬)
     "cheeseFollowingLiveSectionFav",
     "cheeseFollowingLiveSectionGroup",
     "cheeseFollowingLiveSectionSubscribe",
@@ -5855,6 +5856,8 @@
     ["[data-following-live-auto-expand]", "cheeseFollowingLiveAutoExpand", false],
     // 팔로잉 화면 그룹 필터 칩(기본 켬). 고른 칩(cheeseFollowingGroupFilterSelected)은 content.js 가 저장.
     ["[data-following-group-filter]", "cheeseFollowingGroupFilter", true],
+    // 검색 동영상 탭 팔로잉·그룹 칩(기본 켬). 고른 칩은 content.js 가 탭 세션에만 둔다.
+    ["[data-search-video-follow-filter]", "cheeseSearchVideoFollowFilter", true],
     // 팔로잉 채널 탭 정렬·상태(구독·알림) 칩(기본 켬).
     ["[data-following-channel-tools]", "cheeseFollowingChannelTools", true],
     // 팔로잉 라이브 탭 그룹별로 보기(기본 끔)와 보여 줄 구역(기본 켬).

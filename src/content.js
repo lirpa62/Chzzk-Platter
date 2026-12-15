@@ -32687,10 +32687,10 @@ html.cheese-sidebar-resizing div#layout-body {
         // 우리가 주입한 컨테이너(헤더 네비/헤더 팔로우/전용 팔로잉 목록) 내부 링크는
         // 건너뛴다. 전용 목록의 링크를 클릭하면 이 함수를 부른 그 클릭으로 되돌아와
         // 무한 재진입이 된다(원본 링크는 CSS 로 숨겨져 있을 뿐 DOM 에는 남아 있다).
-        // 검색 결과 '채팅' 버튼도 같은 이유로 건너뛴다(그 버튼이 이 함수를 부른다).
+        // 검색 결과 '채팅' 버튼, 검색 동영상 팔로잉 목록(우리 카드)도 같은 이유로 건너뛴다(그것들이 이 함수를 부른다).
         if (
           link.closest(
-            `#${HEADER_NAV_CONTAINER_ID}, #${HEADER_FOLLOW_CONTAINER_ID}, #${CUSTOM_FOLLOW_NAV_ID}, .${SEARCH_CHAT_BUTTON_CLASS}`,
+            `#${HEADER_NAV_CONTAINER_ID}, #${HEADER_FOLLOW_CONTAINER_ID}, #${CUSTOM_FOLLOW_NAV_ID}, .${SEARCH_CHAT_BUTTON_CLASS}, .cheese-search-follow-list`,
           )
         )
           continue;
@@ -36952,7 +36952,9 @@ html.cheese-sidebar-resizing div#layout-body {
     return nativeTab ? getComputedStyle(nativeTab).fontFamily : "";
   }
   function ensureFollowingGroupBar() {
-    const bars = [...document.querySelectorAll(`.${FOLLOWING_GROUP_BAR_CLASS}`)];
+    // ⚠ 검색 동영상 칩 줄(cheese-search-follow-bar)도 모양을 맞추려 이 클래스를 쓴다. 그것까지 잡으면 팔로잉
+    //   화면이 아닐 때 매 점검마다 지워져, 검색 칩 줄이 0.3초마다 새로 만들어지고 칩 누르기가 씹혔다.
+    const bars = [...document.querySelectorAll(`.${FOLLOWING_GROUP_BAR_CLASS}:not(.cheese-search-follow-bar)`)];
     const choices = followingGroupFilterOn && isFollowingPage() ? followingGroupFilterChoices() : [];
     const channelTools = followingChannelToolsOn && isFollowingChannelPage();
     const sectionsToggle = featureFlags.sbFollowCustom && followingLiveSectionsSwitchOn && isFollowingLiveTab();
@@ -37019,6 +37021,445 @@ html.cheese-sidebar-resizing div#layout-body {
       followingChannelCountText = "";
     }
   }
+
+  // ── 검색 동영상 탭 팔로잉·그룹 필터 ───────────────────────────────────────────
+  // 검색 '동영상' 탭에서 팔로잉 채널(또는 전용 팔로잉 즐겨찾기·그룹)의 영상만 본다. 치지직 목록은 한 번에
+  // 18·12개씩만 그려 팔로잉 영상이 드물면 빈 화면을 한참 내려야 했다 → 칩을 고르면 같은 검색어·필터로
+  // 검색 API 를 50개씩 끝까지(상한 1,000개) 받아 고른 채널의 영상만 치지직 카드 모양으로 따로 그린다.
+  // 실측(2026-12-15): search/videos 는 size 50 까지(100 은 400), content.total·page.next.offset 을 준다.
+  //   주소의 sort(date|play)·playtime(0-3|3-20|20-60|60-180|180-)·period(24h|1w|1m|3m|6m)가 API 의
+  //   sort·playTime·startDate/endDate(한국 시각 'YYYY-MM-DD HH:mm:ss')로 그대로 간다.
+  // ⚠ 치지직 카드(li)는 건드리지 않는다. 목록(ul)만 숨기고 그 옆에 우리 목록을 둔다('전체'로 돌아가면 그대로).
+  const SEARCH_FOLLOW_FILTER_KEY = "cheeseSearchVideoFollowFilter"; // 칩 표시(기본 켬)
+  const SEARCH_FOLLOW_SELECTED_SESSION_KEY = "cheeseSearchVideoFollowSelected"; // 고른 칩(탭 세션 동안)
+  const SEARCH_FOLLOW_BAR_CLASS = "cheese-search-follow-bar";
+  const SEARCH_FOLLOW_LIST_CLASS = "cheese-search-follow-list";
+  const SEARCH_FOLLOW_ACTIVE_ATTR = "data-cheese-search-follow";
+  const SEARCH_FOLLOW_COUNT_CLASS = "cheese-search-follow-count"; // 머리 '동영상 208' 뒤 '팔로잉 5'
+
+  const SEARCH_FOLLOW_PAGE_SIZE = 50;
+  const SEARCH_FOLLOW_MAX_RESULTS = 1000;
+  const SEARCH_FOLLOW_IDS_TTL_MS = 10 * 60 * 1000;
+  let searchFollowFilterOn = true;
+  let searchFollowSelected = (() => {
+    try {
+      return sessionStorage.getItem(SEARCH_FOLLOW_SELECTED_SESSION_KEY) || "";
+    } catch {
+      return "";
+    }
+  })();
+  // 팔로잉 채널 id(전체). 전용 팔로잉을 쓰면 받아 둔 목록을, 아니면 처음 고를 때 한 번 받는다.
+  const searchFollowIds = { ids: null, at: 0, pending: null, error: "" };
+  // 지금 검색어·필터로 받은 결과. key 가 바뀌면(검색어·필터 변경) 새로 받는다.
+  const searchFollowFetch = { key: "", items: [], seen: new Set(), total: 0, done: false, error: "", token: 0 };
+  let searchFollowTemplate = null; // 치지직 카드 li 복제본(우리 카드의 모양)
+  let searchFollowRenderSig = "";
+
+  function isSearchVideoTab() {
+    return IS_TOP_FRAME && (location.pathname.replace(/\/+$/, "") || "/") === "/search" &&
+      (new URLSearchParams(location.search).get("tab") || "").toLowerCase() === "video";
+  }
+
+  // 주소의 검색어·필터 → API 매개변수. 모르는 기간 값(직접 입력 등)은 기간 없이 받는다(unknownPeriod).
+  function searchFollowApiParams() {
+    const q = new URLSearchParams(location.search);
+    const keyword = (q.get("query") || "").trim();
+    const sort = { date: "DATE_DESC", play: "PLAY_COUNT_DESC" }[q.get("sort") || ""] || "RELEVANCE_DESC";
+    const playTime = {
+      "0-3": "UNDER_3_MINUTES", "3-20": "MINUTES_3_TO_20", "20-60": "MINUTES_20_TO_60",
+      "60-180": "HOURS_1_TO_3", "180-": "OVER_3_HOURS",
+    }[q.get("playtime") || ""] || "ALL";
+    const params = new URLSearchParams({ keyword, playTime, sort });
+    const period = q.get("period") || "";
+    let unknownPeriod = false;
+    if (period) {
+      const end = new Date();
+      const start = new Date(end);
+      if (period === "24h") start.setDate(start.getDate() - 1);
+      else if (period === "1w") start.setDate(start.getDate() - 7);
+      else if (/^[136]m$/.test(period)) start.setMonth(start.getMonth() - Number(period[0]));
+      else unknownPeriod = true;
+      if (!unknownPeriod) {
+        const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")} ` +
+          `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}:${String(d.getSeconds()).padStart(2, "0")}`;
+        params.set("startDate", fmt(start));
+        params.set("endDate", fmt(end));
+      }
+    }
+    // 시각은 받을 때마다 달라지므로 key 에는 기간 이름만 넣는다.
+    return { params, keyword, unknownPeriod, key: [keyword, sort, playTime, period].join("\u0001") };
+  }
+
+  function searchFollowChoices() {
+    const choices = [{ key: "following", name: "팔로잉", icon: "people", color: "", ids: null }];
+    // 전용 팔로잉을 쓰면 즐겨찾기·그룹 칩(팔로잉 화면 그룹 필터와 같은 목록).
+    for (const c of followingGroupFilterChoices()) choices.push(c);
+    return choices;
+  }
+
+  function searchFollowSelectedIds() {
+    if (!searchFollowSelected) return null;
+    if (searchFollowSelected === "following") return searchFollowIds.ids;
+    return searchFollowChoices().find((c) => c.key === searchFollowSelected)?.ids || null;
+  }
+
+  async function loadSearchFollowIds() {
+    if (searchFollowIds.ids && Date.now() - searchFollowIds.at < SEARCH_FOLLOW_IDS_TTL_MS) return;
+    if (searchFollowIds.pending) return searchFollowIds.pending;
+    // 전용 팔로잉이 받아 둔 전체 목록이 있으면 그대로 쓴다(요청 없음).
+    if (featureFlags.sbFollowCustom && customFollowAllList?.length) {
+      searchFollowIds.ids = new Set(customFollowAllList.map((ch) => String(ch.channelId).toLowerCase()));
+      searchFollowIds.at = Date.now();
+      searchFollowIds.error = "";
+      return;
+    }
+    searchFollowIds.pending = (async () => {
+      try {
+        const list = await fetchAllFollowings();
+        searchFollowIds.ids = new Set((list || []).map((ch) => String(ch.channelId).toLowerCase()));
+        searchFollowIds.at = Date.now();
+        searchFollowIds.error = "";
+      } catch (error) {
+        // 로그인하지 않았으면 401. 그 밖의 실패도 같은 안내(다시 고르면 다시 받는다).
+        searchFollowIds.error = /HTTP 401|HTTP 403/.test(String(error?.message || error)) ? "login" : "fail";
+      } finally {
+        searchFollowIds.pending = null;
+        searchFollowRenderSig = "";
+        ensureSearchVideoFollowBar();
+      }
+    })();
+    return searchFollowIds.pending;
+  }
+
+  async function runSearchFollowFetch(key, params) {
+    const state = searchFollowFetch;
+    const token = ++state.token;
+    Object.assign(state, { key, items: [], seen: new Set(), total: 0, done: false, error: "" });
+    let offset = 0;
+    try {
+      while (offset < SEARCH_FOLLOW_MAX_RESULTS) {
+        params.set("offset", String(offset));
+        params.set("size", String(SEARCH_FOLLOW_PAGE_SIZE));
+        const res = await fetch(`https://api.chzzk.naver.com/service/v2/search/videos?${params}`, {
+          credentials: "include",
+          headers: { accept: "application/json" },
+        });
+        if (token !== state.token) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const content = (await res.json())?.content || {};
+        if (token !== state.token) return;
+        const data = Array.isArray(content.data) ? content.data : [];
+        state.total = Number(content.total) || state.total;
+        for (const item of data) {
+          const no = item?.video?.videoNo;
+          if (!no || state.seen.has(no)) continue;
+          state.seen.add(no);
+          state.items.push(item);
+        }
+        searchFollowRenderSig = "";
+        ensureSearchVideoFollowBar();
+        const next = Number(content.page?.next?.offset);
+        if (!data.length || !Number.isFinite(next) || next <= offset) break;
+        offset = next;
+        // 연달아 받되 잠깐씩 쉰다(한 검색에 많아야 20번).
+        await new Promise((resolve) => setTimeout(resolve, 120));
+        if (token !== state.token) return;
+      }
+    } catch (error) {
+      if (token !== state.token) return;
+      state.error = String(error?.message || error);
+    }
+    state.done = true;
+    searchFollowRenderSig = "";
+    ensureSearchVideoFollowBar();
+  }
+
+  function searchFollowDuration(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const h = Math.floor(s / 3600);
+    const mm = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    return h ? `${String(h).padStart(2, "0")}:${mm}:${ss}` : `${mm}:${ss}`;
+  }
+
+  function searchFollowDate(ms) {
+    const d = new Date(Number(ms) || 0);
+    if (!Number.isFinite(d.getTime()) || d.getTime() <= 0) return "";
+    const md = `${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
+    return d.getFullYear() === new Date().getFullYear() ? md : `${d.getFullYear()}.${md}`;
+  }
+
+  // 치지직 카드(li)를 복제해 검색 결과 하나로 채운다. 실측 구조(2026-12-15):
+  //   a._thumbnail_(img·_badge_·_time_·blind) / _profile_ a(img) / a._title_ / _name_ a._channel_ _text_ /
+  //   _information_(조회수·날짜) / _information_._link_(카테고리·태그 링크)
+  function buildSearchFollowCard(item) {
+    const video = item.video || {};
+    const channel = item.channel || {};
+    const li = searchFollowTemplate.cloneNode(true);
+    // 템플릿에 붙어 있던 우리 단추·표시는 지운다(새 카드에는 각 기능이 다시 붙인다). 클래스가 모두 우리 것인
+    // 요소만 지우고, 치지직 요소에 덧붙인 우리 클래스는 떼기만 한다.
+    // ⚠ 프로필 링크(a._image_)에는 모서리 기능이 cheese-channel-profile-radius-target 을 붙인다. 'cheese- 가
+    //   든 요소'를 통째로 지우면 프로필이 사라져 우리 카드에만 프로필 사진이 없었다(2026-12-15 실측).
+    for (const el of [...li.querySelectorAll("*")]) {
+      if (!el.isConnected && el !== li) continue;
+      const tokens = [...el.classList];
+      if (tokens.length && tokens.every((t) => t.startsWith("cheese-"))) {
+        el.remove();
+        continue;
+      }
+      tokens.filter((t) => t.startsWith("cheese-")).forEach((t) => el.classList.remove(t));
+    }
+    for (const el of [li, ...li.querySelectorAll("*")]) {
+      for (const attr of [...el.attributes]) {
+        if (attr.name.startsWith("data-cheese") || attr.name === "id") el.removeAttribute(attr.name);
+      }
+    }
+    const videoHref = `/video/${video.videoNo}`;
+    const channelHref = `/${channel.channelId || video.channelId || ""}`;
+    const name = String(channel.channelName || "");
+    const thumb = li.querySelector('a[class*="_thumbnail_"]') || li.querySelector('a[href^="/video/"]');
+    if (thumb) {
+      thumb.setAttribute("href", videoHref);
+      const img = thumb.querySelector("img");
+      if (img) {
+        if (video.thumbnailImageUrl) img.src = video.thumbnailImageUrl;
+        else img.removeAttribute("src");
+      }
+      const time = thumb.querySelector('[class*="_time_"]');
+      if (time) time.textContent = searchFollowDuration(video.duration);
+      const badge = thumb.querySelector('[class*="_badge_"]');
+      if (badge && (video.videoType !== "REPLAY" || !/다시보기/.test(badge.textContent))) badge.remove();
+      const blind = thumb.querySelector(".blind");
+      if (blind) blind.textContent = `${name}동영상 엔드로 이동`;
+    }
+    const profile = li.querySelector('[class*="_profile_"] a');
+    if (profile) {
+      profile.setAttribute("href", channelHref);
+      const img = profile.querySelector("img");
+      if (img) {
+        if (channel.channelImageUrl) img.src = channel.channelImageUrl;
+        else img.removeAttribute("src");
+      }
+      const blind = profile.querySelector(".blind");
+      if (blind) blind.textContent = `${name} 채널로 이동`;
+    }
+    const title = li.querySelector('a[class*="_title_"]');
+    if (title) {
+      const blind = title.querySelector(".blind");
+      title.setAttribute("href", videoHref);
+      title.textContent = String(video.videoTitle || "");
+      if (blind) title.append(blind);
+    }
+    const channelLink = li.querySelector('a[class*="_channel_"]');
+    if (channelLink) {
+      channelLink.setAttribute("href", channelHref);
+      const text = channelLink.querySelector('[class*="_text_"]');
+      if (text) text.textContent = name;
+      // 인증 마크 등 템플릿 채널의 표시는 다른 채널에 맞지 않아 뺀다.
+      [...(channelLink.parentElement?.children || [])].forEach((el) => {
+        if (el !== channelLink) el.remove();
+      });
+    }
+    const infos = [...li.querySelectorAll('[class*="_information_"]')];
+    const meta = infos.find((el) => !/_link_/.test(el.className));
+    if (meta) {
+      const spans = [...meta.children];
+      if (spans[0]) spans[0].textContent = `조회수 ${Number(video.readCount || 0).toLocaleString("ko-KR")}회`;
+      if (spans[1]) spans[1].textContent = searchFollowDate(video.publishDateAt);
+      spans.slice(2).forEach((el) => el.remove());
+    }
+    const links = infos.find((el) => /_link_/.test(el.className));
+    if (links) {
+      const catTpl = [...links.children].find((el) => el.getAttribute("href")?.startsWith("/category/"));
+      const tagTpl = [...links.children].find((el) => el.getAttribute("href")?.startsWith("/videos?tags="));
+      links.replaceChildren();
+      if (catTpl && video.videoCategoryValue && video.categoryType && video.videoCategory) {
+        const cat = catTpl.cloneNode(true);
+        cat.setAttribute("href", `/category/${encodeURIComponent(video.categoryType)}/${encodeURIComponent(video.videoCategory)}/videos`);
+        (cat.querySelector("span") || cat).textContent = String(video.videoCategoryValue);
+        links.append(cat);
+      }
+      if (tagTpl) {
+        for (const tag of Array.isArray(video.tags) ? video.tags : []) {
+          const a = tagTpl.cloneNode(true);
+          a.setAttribute("href", `/videos?tags=${encodeURIComponent(tag)}`);
+          (a.querySelector("span") || a).textContent = String(tag);
+          links.append(a);
+        }
+      }
+      if (!links.children.length) links.remove();
+    }
+    return li;
+  }
+
+  function searchFollowStatusText(ids, shown) {
+    const st = searchFollowFetch;
+    if (searchFollowSelected === "following" && !ids) {
+      if (searchFollowIds.error === "login") return "로그인해야 팔로잉 채널만 볼 수 있습니다.";
+      if (searchFollowIds.error) return "팔로잉 목록을 받지 못했습니다. 칩을 다시 눌러 주세요.";
+      return "팔로잉 목록을 불러오는 중…";
+    }
+    if (st.error && !st.items.length) return "검색 결과를 받지 못했습니다. 칩을 다시 눌러 주세요.";
+    // 찾은 수는 머리의 '동영상 208' 뒤에 둔다(searchFollowCountText). 여기는 진행·안내만.
+    const scanned = st.items.length;
+    if (!st.done) return `찾는 중… 검색 결과 ${scanned.toLocaleString("ko-KR")}개 훑음`;
+    const notes = [];
+    if (!shown) notes.push("고른 채널의 영상이 없습니다");
+    if (scanned >= SEARCH_FOLLOW_MAX_RESULTS) notes.push(`검색 결과 앞쪽 ${SEARCH_FOLLOW_MAX_RESULTS.toLocaleString("ko-KR")}개만 훑었습니다`);
+    if (st.error) notes.push("중간에 받지 못한 결과가 있습니다");
+    return notes.join(" · ");
+  }
+
+  function setSearchFollowSelected(key) {
+    searchFollowSelected = key || "";
+    try {
+      if (searchFollowSelected) sessionStorage.setItem(SEARCH_FOLLOW_SELECTED_SESSION_KEY, searchFollowSelected);
+      else sessionStorage.removeItem(SEARCH_FOLLOW_SELECTED_SESSION_KEY);
+    } catch {}
+    // 다시 누르면(실패 뒤) 다시 받는다.
+    if (searchFollowIds.error) searchFollowIds.ids = null;
+    if (searchFollowFetch.error) searchFollowFetch.key = "";
+    searchFollowRenderSig = "";
+    ensureSearchVideoFollowBar();
+  }
+
+  function clearSearchVideoFollow() {
+    document.querySelectorAll(`.${SEARCH_FOLLOW_BAR_CLASS}, .${SEARCH_FOLLOW_LIST_CLASS}, .${SEARCH_FOLLOW_COUNT_CLASS}`).forEach((el) => el.remove());
+    document.querySelectorAll(`[${SEARCH_FOLLOW_ACTIVE_ATTR}]`).forEach((el) => el.removeAttribute(SEARCH_FOLLOW_ACTIVE_ATTR));
+    searchFollowRenderSig = "";
+  }
+
+  function ensureSearchVideoFollowBar() {
+    if (!searchFollowFilterOn || !isSearchVideoTab()) {
+      clearSearchVideoFollow();
+      // 다른 검색으로 가면 받던 결과를 멈춘다.
+      if (searchFollowFetch.key && !isSearchVideoTab()) {
+        searchFollowFetch.token += 1;
+        searchFollowFetch.key = "";
+      }
+      return;
+    }
+    const section = document.querySelector('#search-panel-video section[class*="_container_"]');
+    const header = section?.querySelector(':scope > [class*="_header_"]');
+    const nativeList = section?.querySelector(`:scope > ul:not(.${SEARCH_FOLLOW_LIST_CLASS})`);
+    const nativeCard = nativeList?.querySelector(":scope > li");
+    if (nativeCard) searchFollowTemplate = nativeCard.cloneNode(true);
+    // 검색 결과가 없으면(치지직 카드 없음) 칩도 두지 않는다. 고른 동안에도 숨긴 목록의 카드는 남아 있다.
+    if (!section || !header || !nativeCard) {
+      clearSearchVideoFollow();
+      return;
+    }
+    const choices = searchFollowChoices();
+    if (searchFollowSelected && !choices.some((c) => c.key === searchFollowSelected)) setSearchFollowSelected("");
+
+    let bar = section.querySelector(`:scope > .${SEARCH_FOLLOW_BAR_CLASS}`);
+    if (!bar || bar.previousElementSibling !== header) {
+      bar?.remove();
+      bar = document.createElement("div");
+      // 팔로잉 화면 그룹 칩과 같은 모양을 쓴다.
+      bar.className = `${FOLLOWING_GROUP_BAR_CLASS} ${SEARCH_FOLLOW_BAR_CLASS}`;
+      bar.setAttribute("role", "toolbar");
+      bar.setAttribute("aria-label", "팔로잉 채널 영상만 보기");
+      header.after(bar);
+      searchFollowRenderSig = "";
+    }
+    // 글꼴은 검색 탭 단추(추천·채널·…·동영상)와 같게.
+    const tabButton = document.getElementById("search-tab-video");
+    const font = tabButton ? getComputedStyle(tabButton).fontFamily : "";
+    if (font && bar.style.fontFamily !== font) bar.style.fontFamily = font;
+    const chip = (key, name, icon, color, count) =>
+      `<button type="button" data-cheese-search-follow-chip="${escapeAttribute(key)}" aria-pressed="${searchFollowSelected === key}"` +
+      `${color ? ` style="--cheese-cf-group-color:${escapeAttribute(color)}"` : ""} title="${escapeAttribute(name)}">` +
+      (icon ? `<span class="cheese-following-group-bar-icon" aria-hidden="true">${customFollowLucideIcon(icon, 14)}</span>` : "") +
+      `<span>${escapeHtml(name)}</span>${count ? `<small>${count}</small>` : ""}</button>`;
+    const ids = searchFollowSelectedIds();
+    const { params, key, unknownPeriod } = searchFollowApiParams();
+    let shown = [];
+    if (searchFollowSelected) {
+      if (searchFollowSelected === "following" && !searchFollowIds.ids) void loadSearchFollowIds();
+      if (searchFollowFetch.key !== key) void runSearchFollowFetch(key, params);
+      if (ids) {
+        shown = searchFollowFetch.items.filter((item) =>
+          ids.has(String(item?.channel?.channelId || item?.video?.channelId || "").toLowerCase()));
+      }
+    }
+    const statusText = searchFollowSelected
+      ? [searchFollowStatusText(ids, shown.length), unknownPeriod ? "직접 입력한 기간은 반영하지 못해 전체 기간에서 찾았습니다" : ""]
+        .filter(Boolean).join(" · ")
+      : "";
+    const status = statusText
+      ? `<span class="cheese-search-follow-status" aria-live="polite">${escapeHtml(statusText)}</span>`
+      : "";
+    const html = `<span class="cheese-following-group-bar-label">보기</span>` + chip("", "전체", "", "", 0) +
+      choices.map((c) => chip(c.key, c.name, c.icon, c.color, c.key === "following" ? 0 : c.ids?.size || 0)).join("") + status;
+    if (bar.dataset.html !== html) {
+      bar.dataset.html = html;
+      bar.innerHTML = html;
+    }
+
+    // 머리의 '동영상 208' 뒤에 고른 칩 이름과 찾은 수('팔로잉 5'). 받는 중이면 '…'.
+    const title = header.querySelector('[class*="_title_"]');
+    let countEl = title?.querySelector(`.${SEARCH_FOLLOW_COUNT_CLASS}`) || null;
+    if (!searchFollowSelected || !title) {
+      countEl?.remove();
+    } else {
+      if (!countEl) {
+        countEl = document.createElement("span");
+        // 치지직 개수(_count_)와 같은 글자 모양을 쓰고, 우리 클래스로 간격·구분점을 더한다.
+        const nativeCount = title.querySelector('[class*="_count_"]');
+        countEl.className = `${nativeCount ? `${nativeCount.className} ` : ""}${SEARCH_FOLLOW_COUNT_CLASS}`;
+        title.append(countEl);
+      }
+      const chosen = choices.find((c) => c.key === searchFollowSelected);
+      const ready = ids && searchFollowFetch.key === key;
+      const countText = `${chosen?.name || ""} ${ready ? shown.length.toLocaleString("ko-KR") : ""}${ready && !searchFollowFetch.done ? "…" : ""}`.trim();
+      if (countEl.textContent !== countText) countEl.textContent = countText;
+    }
+
+    if (!searchFollowSelected) {
+      section.querySelector(`:scope > .${SEARCH_FOLLOW_LIST_CLASS}`)?.remove();
+      section.removeAttribute(SEARCH_FOLLOW_ACTIVE_ATTR);
+      return;
+    }
+    section.setAttribute(SEARCH_FOLLOW_ACTIVE_ATTR, "");
+    let list = section.querySelector(`:scope > .${SEARCH_FOLLOW_LIST_CLASS}`);
+    if (!list || list.previousElementSibling !== bar) {
+      list?.remove();
+      list = document.createElement("ul");
+      bar.after(list);
+      searchFollowRenderSig = "";
+    }
+    const listClass = `${nativeList?.className || ""} ${SEARCH_FOLLOW_LIST_CLASS}`.trim();
+    if (nativeList && list.className !== listClass) list.className = listClass;
+    const sig = `${key}|${searchFollowSelected}|${shown.length}|${shown.at(-1)?.video?.videoNo || ""}`;
+    if (sig === searchFollowRenderSig) return;
+    searchFollowRenderSig = sig;
+    list.replaceChildren(...shown.map((item) => buildSearchFollowCard(item)));
+  }
+
+  // 칩 누르기·우리 카드의 링크를 치지직 라우터로(전체 새로고침 없이).
+  document.addEventListener("click", (event) => {
+    const chipButton = event.target?.closest?.("[data-cheese-search-follow-chip]");
+    if (chipButton) {
+      setSearchFollowSelected(chipButton.getAttribute("data-cheese-search-follow-chip"));
+      return;
+    }
+    const anchor = event.target?.closest?.(`.${SEARCH_FOLLOW_LIST_CLASS} a[href^="/"]`);
+    if (!anchor || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    spaNavigate(anchor.getAttribute("href"));
+  });
+  try {
+    chrome.storage?.local?.get(SEARCH_FOLLOW_FILTER_KEY).then((data) => {
+      searchFollowFilterOn = data?.[SEARCH_FOLLOW_FILTER_KEY] !== false;
+      ensureSearchVideoFollowBar();
+    }).catch(() => {});
+    chrome.storage?.onChanged?.addListener((changes, area) => {
+      if (area !== "local" || !changes[SEARCH_FOLLOW_FILTER_KEY]) return;
+      searchFollowFilterOn = changes[SEARCH_FOLLOW_FILTER_KEY].newValue !== false;
+      ensureSearchVideoFollowBar();
+    });
+  } catch {}
 
   // ── 팔로잉 채널 탭(?tab=CHANNEL) 정렬·상태 필터 ────────────────────────────────
   // 치지직 목록은 최근 팔로우한 순으로 30개씩(스크롤하면 다음 묶음) 그린다(2026-10-30 실측:
@@ -63474,6 +63915,7 @@ html.cheese-sidebar-resizing div#layout-body {
       ensureChzzkPlaylistPanel(); // 재생목록으로 보는 다시보기: 채팅창 안 재생목록을 떠 있는 패널로
       ensureLiveTagFilterUi(); // 전체 방송·팔로잉의 제외 필터 관리 버튼 보장
       ensureFollowingGroupBar(); // 팔로잉 화면 그룹 필터 칩(전용 팔로잉 그룹·즐겨찾기)
+      ensureSearchVideoFollowBar(); // 검색 동영상 탭 팔로잉·그룹 칩(고르면 검색 결과를 받아 따로 그린다)
       applyFollowingChannelView(); // 팔로잉 채널 탭 정렬·상태 필터(바뀐 카드만)
       applyCardsPerRow(); // 한 줄당 방송 개수(페이지가 바뀌면 켜고 끈다)
       applyLiveTagFilters(); // 새로 렌더된 라이브 카드에도 제외 필터 즉시 적용

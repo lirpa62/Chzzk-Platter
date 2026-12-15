@@ -160,6 +160,7 @@ for (const key of [
   'audioMixer:shareAcrossChannels',
   'cheeseSidebarShortcutOff',
   'cheeseFollowingLiveSectionsSwitch',
+  'cheeseSearchVideoFollowFilter',
 ]) {
   assert.match(settingsSource, new RegExp(`SETTINGS_STORAGE_KEYS[\\s\\S]*?"${key}"`));
 }

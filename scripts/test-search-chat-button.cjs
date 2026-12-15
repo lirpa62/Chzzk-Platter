@@ -33,7 +33,7 @@ check(/const href = `\/live\/\$\{channelId\}`/.test(ensure) && /control\.firstEl
 check(/live === true \? "is-live" : live === false \? "is-offline" : "is-loading"/.test(ensure), "방송 중·오프라인·확인 중");
 check(/event\.ctrlKey \|\| event\.metaKey/.test(ensure) && /spaNavigate\(event\.currentTarget\.getAttribute\("href"\)\)/.test(ensure),
   "보통 클릭은 페이지를 다시 읽지 않고 옮기고, Ctrl·⌘ 클릭은 새 탭");
-check(/#\$\{CUSTOM_FOLLOW_NAV_ID\}, \.\$\{SEARCH_CHAT_BUTTON_CLASS\}`/.test(fn("spaNavigate")), "spaNavigate 가 버튼 자신을 다시 누르지 않는다");
+check(/#\$\{CUSTOM_FOLLOW_NAV_ID\}, \.\$\{SEARCH_CHAT_BUTTON_CLASS\}[,`]/.test(fn("spaNavigate")), "spaNavigate 가 버튼 자신을 다시 누르지 않는다");
 check(!/cheese-channel-live-button/.test(ensure), "채널 홈 버튼 클래스는 쓰지 않는다(채널 페이지가 아니면 그 클래스를 지운다)");
 check(/searchChatFetching\.size >= SEARCH_CHAT_FETCH_MAX/.test(fn("fetchSearchChannelLive")) &&
   /mapSetCapped\(channelLiveStatus, channelId, next, 200\)/.test(fn("fetchSearchChannelLive")), "상태는 같은 30초 캐시, 동시 4개까지");
