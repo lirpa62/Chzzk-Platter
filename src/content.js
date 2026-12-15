@@ -37487,8 +37487,26 @@ html.cheese-sidebar-resizing div#layout-body {
     const sig = `${key}|${searchFollowSelected}|${shown.length}|${shown.at(-1)?.video?.videoNo || ""}|${empty ? empty.title : ""}`;
     if (sig === searchFollowRenderSig) return;
     searchFollowRenderSig = sig;
-    if (empty) list.replaceChildren(renderSearchFollowEmpty(empty));
-    else list.replaceChildren(...shown.map((item) => buildSearchFollowCard(item)));
+    if (empty) {
+      list.replaceChildren(renderSearchFollowEmpty(empty));
+      return;
+    }
+    // 받은 결과는 뒤에만 붙으므로(순서 그대로 거른다) 이미 그린 카드가 앞부분과 같으면 새 카드만 덧붙인다.
+    // ⚠ 예전엔 50개씩 받을 때마다 목록을 통째로 다시 그려(그룹 카드 1장을 20번 지웠다 만듦, 실측) 받는 동안
+    //   썸네일에 올린 마우스의 호버 오버레이가 깜빡였다.
+    const drawn = [...list.children].map((li) => li.getAttribute("data-cheese-search-follow-no"));
+    const nos = shown.map((item) => String(item.video.videoNo));
+    const prefixOk = drawn.length <= nos.length && drawn.every((no, i) => no === nos[i]);
+    const card = (item) => {
+      const li = buildSearchFollowCard(item);
+      li.setAttribute("data-cheese-search-follow-no", String(item.video.videoNo));
+      return li;
+    };
+    if (prefixOk) {
+      if (nos.length > drawn.length) list.append(...shown.slice(drawn.length).map(card));
+    } else {
+      list.replaceChildren(...shown.map(card));
+    }
   }
 
   // 칩 누르기·우리 카드의 링크를 치지직 라우터로(전체 새로고침 없이).
