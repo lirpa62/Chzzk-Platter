@@ -1759,18 +1759,31 @@
     });
   }
 
+  // 고정 위치(fixed) 펼침 메뉴를 단추 아래에 두되, 아래 공간에 목록이 다 들어가지 않고 위가 더 넓으면 위로 연다.
+  // ⚠ 예전엔 늘 아래로 열고 높이를 최소 120~140px 로 잡아, 창 아래쪽 단추(카테고리 동영상 '후보 확인 개수'
+  //   등)에서는 목록이 창 밖으로 잘렸다.
+  function placeFixedPopoverList(trigger, list) {
+    const rect = trigger.getBoundingClientRect();
+    const pad = 12;
+    list.style.maxHeight = "";
+    // offsetHeight 는 테두리까지 든다(scrollHeight 로 잡으면 테두리만큼 모자라 다 들어가도 스크롤 막대가 생겼다).
+    const natural = list.offsetHeight || list.scrollHeight || 0;
+    const below = window.innerHeight - rect.bottom - 4 - pad;
+    const above = rect.top - 4 - pad;
+    const openAbove = natural > below && above > below;
+    const height = Math.max(0, Math.min(natural, openAbove ? above : below));
+    list.style.left = `${Math.round(rect.left)}px`;
+    list.style.top = `${Math.round(openAbove ? rect.top - 4 - height : rect.bottom + 4)}px`;
+    list.style.minWidth = `${Math.round(rect.width)}px`;
+    list.style.maxHeight = `${Math.round(height)}px`;
+    list.dataset.placement = openAbove ? "above" : "below";
+  }
+
   function positionClipEditorStepList(picker) {
     const trigger = picker?.querySelector("[data-clip-editor-step-trigger]");
     const list = picker?.querySelector("[data-clip-editor-step-list]");
     if (!trigger || !list) return;
-    const rect = trigger.getBoundingClientRect();
-    list.style.left = `${Math.round(rect.left)}px`;
-    list.style.top = `${Math.round(rect.bottom + 4)}px`;
-    list.style.minWidth = `${Math.round(rect.width)}px`;
-    list.style.maxHeight = `${Math.max(
-      120,
-      window.innerHeight - rect.bottom - 16,
-    )}px`;
+    placeFixedPopoverList(trigger, list);
   }
 
   function openClipEditorStepPicker(picker) {
@@ -7782,14 +7795,7 @@
   };
   const positionCategoryVideoCandidateList = () => {
     if (!categoryVideoCandidateTrigger || !categoryVideoCandidateList) return;
-    const rect = categoryVideoCandidateTrigger.getBoundingClientRect();
-    categoryVideoCandidateList.style.left = `${Math.round(rect.left)}px`;
-    categoryVideoCandidateList.style.top = `${Math.round(rect.bottom + 4)}px`;
-    categoryVideoCandidateList.style.minWidth = `${Math.round(rect.width)}px`;
-    categoryVideoCandidateList.style.maxHeight = `${Math.max(
-      140,
-      window.innerHeight - rect.bottom - 16,
-    )}px`;
+    placeFixedPopoverList(categoryVideoCandidateTrigger, categoryVideoCandidateList);
   };
   const openCategoryVideoCandidatePicker = () => {
     if (
