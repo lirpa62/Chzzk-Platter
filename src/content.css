@@ -6889,12 +6889,12 @@ section[data-cheese-search-follow] > ul:not(.cheese-search-follow-list) {
 }
 /* 1,000개 한도·일부 실패·직접 입력 기간 안내는 목록 아래에 둔다(위에 두면 받는 동안 결과가 밀린다). */
 .cheese-search-follow-note {
-  margin: 12px 0 4px;
+  margin: 20px 0 4px;
   color: var(
     --sem-color-content-neutral-cool-weak,
     var(--cheese-platter-content-neutral-cool-weak, #888)
   );
-  font-size: 12px;
+  font-size: 13px;
 }
 /* 팔로잉 채널 탭 정렬·상태 줄. 그룹 칩이 있으면 다음 줄로 내린다. */
 .cheese-following-group-bar-break {

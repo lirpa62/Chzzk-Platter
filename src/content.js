@@ -37030,6 +37030,7 @@ html.cheese-sidebar-resizing div#layout-body {
   //   주소의 sort(date|play)·playtime(0-3|3-20|20-60|60-180|180-)·period(24h|1w|1m|3m|6m)가 API 의
   //   sort·playTime·startDate/endDate(한국 시각 'YYYY-MM-DD HH:mm:ss')로 그대로 간다.
   //   기간 '직접 입력'은 period 없이 from=20261201&to=20261212 → startDate 그날 00:00:00·endDate 그날 23:59:59.
+  // ⚠ 검색 API 는 offset 1,000 부터 빈 목록(total 0)을 준다(실측, total 9,822 인 검색도 같음). 앞쪽 1,000개가 끝이다.
   // ⚠ 치지직 카드(li)는 건드리지 않는다. 목록(ul)만 숨기고 그 옆에 우리 목록을 둔다('전체'로 돌아가면 그대로).
   const SEARCH_FOLLOW_FILTER_KEY = "cheeseSearchVideoFollowFilter"; // 칩 표시(기본 켬)
   const SEARCH_FOLLOW_SELECTED_SESSION_KEY = "cheeseSearchVideoFollowSelected"; // 고른 칩(탭 세션 동안)
@@ -37040,7 +37041,7 @@ html.cheese-sidebar-resizing div#layout-body {
   const SEARCH_FOLLOW_NOTE_CLASS = "cheese-search-follow-note"; // 목록 아래 안내(1,000개 한도 등)
 
   const SEARCH_FOLLOW_PAGE_SIZE = 50;
-  const SEARCH_FOLLOW_MAX_RESULTS = 1000;
+  const SEARCH_FOLLOW_MAX_RESULTS = 1000; // 검색 API 가 주는 끝(offset 1,000 부터 빈 목록)
   const SEARCH_FOLLOW_IDS_TTL_MS = 10 * 60 * 1000;
   // 다 받은 결과는 같은 검색어·필터면 이만큼 다시 쓴다(클립·라이브 탭에 다녀와도 다시 받지 않는다).
   const SEARCH_FOLLOW_RESULTS_TTL_MS = 10 * 60 * 1000;
@@ -37055,7 +37056,7 @@ html.cheese-sidebar-resizing div#layout-body {
   // 팔로잉 채널 id(전체). 전용 팔로잉을 쓰면 받아 둔 목록을, 아니면 처음 고를 때 한 번 받는다.
   const searchFollowIds = { ids: null, at: 0, pending: null, error: "" };
   // 지금 검색어·필터로 받은 결과. key 가 바뀌면(검색어·필터 변경) 새로 받는다.
-  const searchFollowFetch = { key: "", items: [], seen: new Set(), total: 0, done: false, doneAt: 0, error: "", token: 0 };
+  const searchFollowFetch = { key: "", items: [], seen: new Set(), total: 0, done: false, doneAt: 0, capped: false, error: "", token: 0 };
   let searchFollowTemplate = null; // 치지직 카드 li 복제본(우리 카드의 모양)
   let searchFollowRenderSig = "";
 
@@ -37149,7 +37150,7 @@ html.cheese-sidebar-resizing div#layout-body {
   async function runSearchFollowFetch(key, params) {
     const state = searchFollowFetch;
     const token = ++state.token;
-    Object.assign(state, { key, items: [], seen: new Set(), total: 0, done: false, doneAt: 0, error: "" });
+    Object.assign(state, { key, items: [], seen: new Set(), total: 0, done: false, doneAt: 0, capped: false, error: "" });
     let offset = 0;
     try {
       while (offset < SEARCH_FOLLOW_MAX_RESULTS) {
@@ -37176,6 +37177,9 @@ html.cheese-sidebar-resizing div#layout-body {
         const next = Number(content.page?.next?.offset);
         if (!data.length || !Number.isFinite(next) || next <= offset) break;
         offset = next;
+        // 1,000번째부터는 API 가 빈 목록을 준다. 받은 수(겹친 것·이용할 수 없는 것 빠짐)는 1,000 보다 적을 수 있어
+        // 끝에 닿았는지로 안내한다.
+        if (offset >= SEARCH_FOLLOW_MAX_RESULTS) state.capped = state.total > SEARCH_FOLLOW_MAX_RESULTS;
         // 연달아 받되 잠깐씩 쉰다(한 검색에 많아야 20번).
         await new Promise((resolve) => setTimeout(resolve, 120));
         if (token !== state.token) return;
@@ -37337,7 +37341,9 @@ html.cheese-sidebar-resizing div#layout-body {
     const st = searchFollowFetch;
     const notes = [];
     if (unknownPeriod) notes.push("이 기간은 반영하지 못해 전체 기간에서 찾았습니다");
-    if (st.done && st.items.length >= SEARCH_FOLLOW_MAX_RESULTS) notes.push(`검색 결과 앞쪽 ${SEARCH_FOLLOW_MAX_RESULTS.toLocaleString("ko-KR")}개만 훑었습니다`);
+    if (st.done && st.capped) {
+      notes.push(`치지직 검색은 앞쪽 ${SEARCH_FOLLOW_MAX_RESULTS.toLocaleString("ko-KR")}개까지만 볼 수 있어 그 안에서 찾았습니다. 기간·재생시간으로 좁히면 더 찾을 수 있습니다`);
+    }
     if (st.done && st.error && st.items.length) notes.push("중간에 받지 못한 결과가 있습니다");
     return notes.join(" · ");
   }
@@ -37481,6 +37487,9 @@ html.cheese-sidebar-resizing div#layout-body {
         list.after(note);
       }
       if (note.textContent !== noteText) note.textContent = noteText;
+      // 글꼴은 칩 줄(검색 탭 단추에서 가져온 글꼴)과 같게.
+      const chipFont = getComputedStyle(bar).fontFamily;
+      if (chipFont && note.style.fontFamily !== chipFont) note.style.fontFamily = chipFont;
     }
 
     const empty = searchFollowEmptyState(ids, shown.length, chosen?.name || "");
