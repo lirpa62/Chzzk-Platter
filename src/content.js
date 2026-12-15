@@ -37029,6 +37029,7 @@ html.cheese-sidebar-resizing div#layout-body {
   // 실측(2026-12-15): search/videos 는 size 50 까지(100 은 400), content.total·page.next.offset 을 준다.
   //   주소의 sort(date|play)·playtime(0-3|3-20|20-60|60-180|180-)·period(24h|1w|1m|3m|6m)가 API 의
   //   sort·playTime·startDate/endDate(한국 시각 'YYYY-MM-DD HH:mm:ss')로 그대로 간다.
+  //   기간 '직접 입력'은 period 없이 from=20261201&to=20261212 → startDate 그날 00:00:00·endDate 그날 23:59:59.
   // ⚠ 치지직 카드(li)는 건드리지 않는다. 목록(ul)만 숨기고 그 옆에 우리 목록을 둔다('전체'로 돌아가면 그대로).
   const SEARCH_FOLLOW_FILTER_KEY = "cheeseSearchVideoFollowFilter"; // 칩 표시(기본 켬)
   const SEARCH_FOLLOW_SELECTED_SESSION_KEY = "cheeseSearchVideoFollowSelected"; // 고른 칩(탭 세션 동안)
@@ -37063,7 +37064,7 @@ html.cheese-sidebar-resizing div#layout-body {
       (new URLSearchParams(location.search).get("tab") || "").toLowerCase() === "video";
   }
 
-  // 주소의 검색어·필터 → API 매개변수. 모르는 기간 값(직접 입력 등)은 기간 없이 받는다(unknownPeriod).
+  // 주소의 검색어·필터 → API 매개변수. 모르는 기간 값은 기간 없이 받는다(unknownPeriod).
   function searchFollowApiParams() {
     const q = new URLSearchParams(location.search);
     const keyword = (q.get("query") || "").trim();
@@ -37075,7 +37076,18 @@ html.cheese-sidebar-resizing div#layout-body {
     const params = new URLSearchParams({ keyword, playTime, sort });
     const period = q.get("period") || "";
     let unknownPeriod = false;
-    if (period) {
+    // 직접 입력 기간: from·to=YYYYMMDD(치지직이 그날 처음·끝 시각으로 보낸다).
+    const day = (value) => {
+      const m = /^(\d{4})(\d{2})(\d{2})$/.exec(value || "");
+      return m ? `${m[1]}-${m[2]}-${m[3]}` : "";
+    };
+    const from = day(q.get("from"));
+    const to = day(q.get("to"));
+    if (!period && (q.get("from") || q.get("to"))) {
+      if (from) params.set("startDate", `${from} 00:00:00`);
+      if (to) params.set("endDate", `${to} 23:59:59`);
+      if (!from && !to) unknownPeriod = true;
+    } else if (period) {
       const end = new Date();
       const start = new Date(end);
       if (period === "24h") start.setDate(start.getDate() - 1);
@@ -37090,7 +37102,7 @@ html.cheese-sidebar-resizing div#layout-body {
       }
     }
     // 시각은 받을 때마다 달라지므로 key 에는 기간 이름만 넣는다.
-    return { params, keyword, unknownPeriod, key: [keyword, sort, playTime, period].join("\u0001") };
+    return { params, keyword, unknownPeriod, key: [keyword, sort, playTime, period, from, to].join("\u0001") };
   }
 
   function searchFollowChoices() {
@@ -37324,7 +37336,7 @@ html.cheese-sidebar-resizing div#layout-body {
   function searchFollowNoteText(unknownPeriod) {
     const st = searchFollowFetch;
     const notes = [];
-    if (unknownPeriod) notes.push("직접 입력한 기간은 반영하지 못해 전체 기간에서 찾았습니다");
+    if (unknownPeriod) notes.push("이 기간은 반영하지 못해 전체 기간에서 찾았습니다");
     if (st.done && st.items.length >= SEARCH_FOLLOW_MAX_RESULTS) notes.push(`검색 결과 앞쪽 ${SEARCH_FOLLOW_MAX_RESULTS.toLocaleString("ko-KR")}개만 훑었습니다`);
     if (st.done && st.error && st.items.length) notes.push("중간에 받지 못한 결과가 있습니다");
     return notes.join(" · ");
