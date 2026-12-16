@@ -5357,7 +5357,8 @@
     }
     const r = button.getBoundingClientRect();
     const t = tooltip.getBoundingClientRect();
-    const left = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), Math.max(8, window.innerWidth - t.width - 8));
+    // 오른쪽 끝은 세로 스크롤바를 뺀 폭으로 잰다(⚠ innerWidth 는 스크롤바를 포함해, 오른쪽 끝 단추의 말풍선이 스크롤바에 가려 잘렸다).
+    const left = Math.min(Math.max(8, r.left + r.width / 2 - t.width / 2), Math.max(8, helpViewWidth() - t.width - 8));
     let top = r.bottom + 6;
     if (top + t.height > window.innerHeight - 8) top = Math.max(8, r.top - 6 - t.height);
     tooltip.style.left = `${Math.round(left)}px`;
@@ -5367,7 +5368,7 @@
   function placeHelpAt(point) {
     const t = tooltip.getBoundingClientRect();
     let left = point.x + 14;
-    if (left + t.width > window.innerWidth - 8) left = Math.max(8, point.x - 14 - t.width);
+    if (left + t.width > helpViewWidth() - 8) left = Math.max(8, point.x - 14 - t.width);
     let top = point.y + 18;
     if (top + t.height > window.innerHeight - 8) top = Math.max(8, point.y - 12 - t.height);
     tooltip.style.left = `${Math.round(left)}px`;
@@ -5406,7 +5407,7 @@
     hideHelp();
   });
   document.addEventListener("focusin", (event) => {
-    if (event.target.dataset?.help) showHelp(event.target);
+    if (event.target.dataset?.help && event.target.matches(":focus-visible")) showHelp(event.target);
   });
   document.addEventListener("focusout", (event) => {
     if (event.target === tooltipFor && !tooltipPinned) hideHelp();
@@ -5459,6 +5460,10 @@
     node.append(...children);
     return node;
   }
+  function helpViewWidth() {
+    return document.documentElement.clientWidth || window.innerWidth;
+  }
+
 
   function opvChips(count, cls = "") {
     return Array.from({ length: count }, (_, i) => {
@@ -5500,9 +5505,14 @@
       screen.append(opvCard([list], value === "scroll" ? "is-scroll" : "is-shrink"));
     }
     if (field === "obsControls") {
+  // 포커스로 띄우는 것은 키보드로 옮겨 온 때(:focus-visible)만. 마우스로 누른 단추는 mouseover 가 띄운다.
+  // ⚠ 'OBS 창 열기'처럼 새 창을 여는 단추는 포커스가 남아, 리모컨 창으로 돌아오면 그 단추에 focusin 이 다시 와서
+  //   마우스가 딴 데 있어도 말풍선이 떠 있었다(mouseout 도 오지 않는다).
       screen.append(opvCard(opvBars("off")));
       if (value === "on") screen.append(opvNode("div", "opv-bar", opvChips(5, "is-btn")));
     }
+  // 다른 창으로 가면 내린다(창 밖으로 나간 마우스는 mouseout 을 남기지 않는다).
+  window.addEventListener("blur", () => { if (!tooltip.hidden) hideHelp(); });
     if (field === "raffleReveal") {
       if (value === "slot") {
         const reel = (n) => opvNode("div", `opv-slot is-${n}`, [opvNode("div", "opv-reel", opvChips(7, "is-name"))]);
