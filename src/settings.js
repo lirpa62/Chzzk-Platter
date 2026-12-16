@@ -67,6 +67,7 @@
     "cheeseChatLadderObsCustomSize", // 사다리 OBS 직접 정한 크기
     "cheeseChatLadderObsResultsWidth", // 사다리 OBS 공개 결과 너비(%, 15~45)
     "cheeseChatTimer", // 타이머 방식·시간·끝 동작과 OBS 보기(모양·동물·글꼴·색·제목·시각 표시). 진행 상태는 넣지 않는다.
+    "cheeseChatTimerDonation", // 타이머 후원 연동 설정 {unit, sec, needCommand, command, toast}. 켜짐·들어온 후원은 넣지 않는다.
     "cheeseChatTimerObsBg", // 타이머 OBS 배경
     "cheeseChatTimerObsScale", // 타이머 OBS 내용 크기
     "cheeseChatTimerObsSize", // 타이머 OBS 창 크기
@@ -11925,6 +11926,7 @@
         : undefined;
     }
     if (key === "cheeseChatTimer") return normalizeChatTimerSettings(value);
+    if (key === "cheeseChatTimerDonation") return normalizeChatTimerDonationSettings(value);
     if (key === "cheeseChatLadderObsResultsWidth") {
       return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 15 && value <= 45 ? value : undefined;
     }
@@ -12393,6 +12395,21 @@
   }
 
   // 타이머 보기 설정: chatTimerEngine.js normalizeSettings 와 같은 값만 받는다(시간은 1초~99:59:59, 색은 #rrggbb).
+  // 타이머 후원 연동: chatTimerEngine.js normalizeDonationSettings 와 같은 값만(치즈 1,000 이상, 시간 1초~24시간).
+  function normalizeChatTimerDonationSettings(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const unit = Math.round(Number(String(value.unit ?? "").replace(/,/g, "")));
+    const sec = Math.round(Number(value.sec));
+    const command = String(value.command ?? "").replace(/\s+/g, " ").trim().slice(0, 20);
+    return {
+      unit: Number.isFinite(unit) && unit >= 1000 ? Math.min(10000000, unit) : 1000,
+      sec: Number.isFinite(sec) && sec >= 1 ? Math.min(24 * 3600, sec) : 60,
+      needCommand: value.needCommand === true,
+      command: command || "!시간",
+      toast: value.toast !== false,
+    };
+  }
+
   function normalizeChatTimerSettings(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
     const max = 99 * 3600 + 59 * 60 + 59;

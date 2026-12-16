@@ -146,6 +146,63 @@ test("보기 설정: 허용한 값만, 색은 #rrggbb, 제목 30자·크기·정
   const bad = T.normalizeSettings({ titleSize: "huge", titleColor: "blue", titleAlign: "justify" });
   assert.deepEqual([bad.titleSize, bad.titleColor, bad.titleAlign], ["m", "", "center"]);
 });
+test("후원 설정: 1,000치즈 이상·1초~24시간·명령어 기본 !시간·알림 켬", () => {
+  const d = T.normalizeDonationSettings(null);
+  assert.deepEqual([d.unit, d.sec, d.needCommand, d.command, d.toast], [1000, 60, false, "!시간", true]);
+  const v = T.normalizeDonationSettings({ unit: "5,000", sec: 999999, needCommand: true, command: "  !연장  ", toast: false });
+  assert.deepEqual([v.unit, v.sec, v.needCommand, v.command, v.toast], [5000, 24 * 3600, true, "!연장", false]);
+  const bad = T.normalizeDonationSettings({ unit: 10, sec: 0, command: "" });
+  assert.deepEqual([bad.unit, bad.sec, bad.command], [1000, 60, "!시간"]);
+});
+test("후원으로 시간 더하기: 단위마다 더하고 남는 금액은 버림, 같은 후원은 한 번", () => {
+  const t = T.createTimer();
+  T.setup(t, { total: 60000 }, 0);
+  T.start(t, 0);
+  const dn = T.createDonation();
+  assert.equal(T.applyDonation(t, dn, {}, { id: "a", amount: 3500, time: 1000 }, 1000), null); // 꺼져 있음
+  T.setDonationOn(dn, true, 1000);
+  const e = T.applyDonation(t, dn, { unit: 1000, sec: 60 }, { id: "a", amount: 3500, nick: "치즈", time: 2000 }, 2000);
+  assert.deepEqual([e.add, e.reason, e.nick, e.amount], [180000, "", "치즈", 3500]);
+  assert.equal(at(t, 2000).main, "3:58");
+  assert.equal(T.applyDonation(t, dn, {}, { id: "a", amount: 3500, time: 2000 }, 2000), null);
+  const low = T.applyDonation(t, dn, { unit: 2000, sec: 60 }, { id: "c", amount: 1000, time: 2000 }, 2000);
+  assert.deepEqual([low.add, low.reason], [0, "low"]); // 기록은 남긴다(리모컨 '금액 모자람')
+  const anon = T.applyDonation(t, dn, { unit: 1000, sec: 30 }, { id: "d", amount: 1000, anon: true, nick: "숨김", time: 2000 }, 2000);
+  assert.deepEqual([anon.add, anon.anon, anon.nick], [30000, true, ""]);
+  assert.deepEqual(dn.log.map((x) => x.seq), [1, 2, 3]);
+});
+test("후원 명령어·방식·켜기 전 후원·오래된 후원", () => {
+  const t = T.createTimer();
+  const dn = T.createDonation();
+  T.setDonationOn(dn, true, 100000);
+  const set = { unit: 1000, sec: 60, needCommand: true, command: "!시간" };
+  assert.equal(T.applyDonation(t, dn, set, { id: "a", amount: 1000, msg: "안녕", time: 100000 }, 100000).reason, "nocommand");
+  // 시작 전이면 정할 시간에 더한다
+  const e = T.applyDonation(t, dn, set, { id: "b", amount: 2000, msg: "화이팅 ! 시 간", time: 100000 }, 100000);
+  assert.deepEqual([e.add, t.total], [120000, 420000]);
+  assert.equal(T.applyDonation(t, dn, {}, { id: "c", amount: 1000, time: 90000 }, 100000), null); // 켜기 전
+  assert.equal(T.applyDonation(t, dn, {}, { id: "d", amount: 1000, time: 1000 }, 200000), null); // 2분 넘게 지난 것
+  T.setup(t, { mode: "up" }, 100000);
+  assert.equal(T.applyDonation(t, dn, {}, { id: "e", amount: 1000, time: 100000 }, 100000).reason, "mode");
+  T.setDonationBlocked(dn, "금액 숨김");
+  assert.equal(T.applyDonation(t, dn, {}, { id: "f", amount: 1000, time: 100000 }, 100000), null);
+});
+test("0에서 멈춘 뒤 후원: 남은 0 에서 더하고 멈춘 채로, 99:59:59 면 max", () => {
+  const t = T.createTimer();
+  T.setup(t, { total: 10000, end: "stop" }, 0);
+  T.start(t, 0);
+  const dn = T.createDonation();
+  T.setDonationOn(dn, true, 0);
+  const e = T.applyDonation(t, dn, { unit: 1000, sec: 60 }, { id: "a", amount: 1000, time: 15000 }, 15000);
+  assert.deepEqual([e.add, t.running, at(t, 15000).main], [60000, false, "1:00"]);
+  T.adjust(t, T.MAX_MS, 15000);
+  assert.equal(T.applyDonation(t, dn, { unit: 1000, sec: 60 }, { id: "b", amount: 1000, time: 15000 }, 15000).reason, "max");
+  // 되살리기: 이상한 기록은 버리고 seq 는 이어서
+  const r = T.normalizeDonation({ on: true, seen: ["a", 3], log: [{ seq: 7, at: 1, amount: 1000, add: 60000 }, null, { seq: "x" }], seq: 2 });
+  assert.deepEqual([r.on, r.seen, r.log.length, r.seq], [true, ["a"], 1, 7]);
+  assert.equal(T.clearDonationLog(r), true);
+  assert.equal(T.clearDonationLog(r), false);
+});
 test("싣는 곳·설정 백업: 엔진은 chatPoll.js 앞, 보기 설정·OBS 키는 내보내기에 넣고 값 검사", () => {
   const fs = require("node:fs");
   const path = require("node:path");
@@ -159,10 +216,11 @@ test("싣는 곳·설정 백업: 엔진은 chatPoll.js 앞, 보기 설정·OBS �
   assert.ok(/data-kind-tab="timer"/.test(html));
   assert.ok(!/<select\b/.test(html.slice(html.indexOf('id="ckMain"'), html.indexOf("<!-- 항목 룰렛:"))));
   const settings = read("src/settings.js");
-  for (const key of ["cheeseChatTimer", "cheeseChatTimerObsBg", "cheeseChatTimerObsScale", "cheeseChatTimerObsSize", "cheeseChatTimerObsCustomSize"]) {
+  for (const key of ["cheeseChatTimer", "cheeseChatTimerDonation", "cheeseChatTimerObsBg", "cheeseChatTimerObsScale", "cheeseChatTimerObsSize", "cheeseChatTimerObsCustomSize"]) {
     assert.ok(settings.includes(`"${key}", //`), key);
   }
   assert.ok(/key === "cheeseChatTimer"\) return normalizeChatTimerSettings/.test(settings));
+  assert.ok(/key === "cheeseChatTimerDonation"\) return normalizeChatTimerDonationSettings/.test(settings));
   // 진행 상태(시작 시각·구간 기록)는 이 탭 sessionStorage 에만
   assert.ok(!settings.includes("cheesePlatterChatTimer"));
 });

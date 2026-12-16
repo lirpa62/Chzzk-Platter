@@ -253,6 +253,8 @@
     // 타이머: timer = 치지직 탭의 진행 상태(시작 시각·쌓인 시간), timerLook = 보기 설정(저장값, OBS 창도 읽는다).
     timer: null,
     timerLook: TIMER ? TIMER.normalizeSettings(null) : null,
+    timerDonation: null, // 후원으로 시간 더하기(치지직 탭): {on, blocked, log}
+    timerDonationSet: null, // 그 설정(cheeseChatTimerDonation)
     // 항목 룰렛: wheel = 치지직 탭의 결과, wheelEdit = 편집 중 항목, wheelLists = 저장한 목록.
     wheel: null,
     wheelEdit: { items: [], list: "" },
@@ -354,6 +356,7 @@
     state.ladder = response.ladder || null;
     watchLadderReveal(state.ladder);
     state.timer = response.timer || null;
+    state.timerDonation = response.timerDonation || null;
     if (VIEW === "control") timerAdoptSaved();
     state.wheel = response.wheel || null;
     state.wheelArchive = Array.isArray(response.wheelArchive) ? response.wheelArchive : [];
@@ -5152,6 +5155,7 @@
     const timerTab = tab === "timer";
     $("ckMain").hidden = !timerTab;
     $("ckLookSection").hidden = !timerTab;
+    $("ckDonationSection").hidden = !timerTab;
     if (timerTab) renderTimerControl();
     else $("ckLapSection").hidden = true;
     // 진행·결과 화면이면 넓은 창에서 세 열(결과 | 투표자·당첨자 | 설정).
@@ -7406,6 +7410,10 @@
     }
     if (changes[TIMER_KEY] && TIMER) {
       state.timerLook = TIMER.normalizeSettings(changes[TIMER_KEY].newValue);
+      if (VIEW === "obs" ? OBS_KIND === "timer" : state.tab === "timer") render();
+    }
+    if (changes[TIMER_DONATION_KEY] && TIMER) {
+      state.timerDonationSet = TIMER.normalizeDonationSettings(changes[TIMER_DONATION_KEY].newValue);
       if (VIEW === "obs" ? OBS_KIND === "timer" : state.tab === "timer") render();
     }
     if (changes[LADDER_WIDTH_KEY]) {
@@ -12883,6 +12891,7 @@
   // 글자가 카드 밖으로 나가거나 줄이 바뀌지 않게: 줄바꿈 없이 두고, 숫자 모양(0:00 · 0:00:00.00 …)이나 칸 너비가
   // 바뀔 때만 칸에 맞게 글자 크기를 줄인다(숫자는 같은 너비라 모양이 같으면 너비도 같다).
   const TIMER_KEY = "cheeseChatTimer";
+  const TIMER_DONATION_KEY = "cheeseChatTimerDonation"; // 후원으로 시간 더하기 설정(켜짐·기록은 치지직 탭)
   const TIMER_MODE_NAMES = { down: "거꾸로 세기", up: "스톱워치", clock: "지금 시각" };
   // 시간 고르기 칩(초): 거꾸로 세기 = 정할 시간, 스톱워치 = 시작 시간
   const TIMER_PRESETS = { down: [60, 180, 300, 600, 1800, 3600], up: [0, 60, 300, 600, 1800, 3600] };
@@ -13016,7 +13025,8 @@
     const look = timerLook();
     const mode = timerShown().mode;
     const shape = timerShape(look, mode);
-    const key = JSON.stringify([shape, look.font, look.title, look.titleSize, look.titleAlign, look.titleColor, look.runner, look.color, look.cardColor, mode, bg]);
+    const toastSlot = timerToastOn();
+    const key = JSON.stringify([shape, look.font, look.title, look.titleSize, look.titleAlign, look.titleColor, look.runner, look.color, look.cardColor, mode, bg, toastSlot, toastSlot && VIEW !== "obs" ? timerDonationSet().sec : 0]);
     const cached = timerStages.get(stage);
     if (cached?.key === key) return cached.refs;
     stage.dataset.shape = shape;
@@ -13070,8 +13080,14 @@
     const laps = el("ol", "ck-obs-laps");
     laps.hidden = true; // 구간 기록이 생길 때만(빈 목록 여백이 카드 높이에 들어가지 않게)
     card.append(laps);
-    stage.replaceChildren(card);
-    const refs = { card, ring, box, num, ampm, main, cs, sub, fg, bar, fill, runner, laps, fitKey: "", lapsKey: "", shown: {} };
+    // 후원 알림 자리: 카드 아래 한 줄을 늘 비워 둔다(알림이 뜰 때 카드 크기·배율이 흔들리지 않게). 리모컨 미리보기는 예시 알림.
+    let toast = null;
+    if (toastSlot) {
+      toast = el("div", "ck-toast-slot");
+      if (VIEW !== "obs") toast.append(timerToastNode({ add: timerDonationSet().sec * 1000, nick: "후원자" }, true));
+      stage.replaceChildren(card, toast);
+    } else stage.replaceChildren(card);
+    const refs = { card, ring, box, num, ampm, main, cs, sub, fg, bar, fill, runner, laps, toast, fitKey: "", lapsKey: "", shown: {} };
     timerStages.set(stage, { key, refs });
     // 칸 너비가 바뀌면(창 크기·내용 크기) 글자 크기를 다시 맞춘다.
     // OBS 창은 설계 너비로 그려 칸 너비가 바뀌지 않는다(창 크기는 fitKey 가 본다) → 리모컨 미리보기에서만.
@@ -13268,6 +13284,7 @@
     }
     buildTimerStage(stage, state.obsBg);
     paintTimerNow();
+    queueTimerToasts();
     if (!state.obsSized && state.obsOptsLoaded) {
       state.obsSized = true;
       requestAnimationFrame(sizeObsWindowOnce);
@@ -13349,6 +13366,7 @@
       $("ckActions").replaceChildren(...buttons);
     }
     renderTimerLaps(t);
+    renderTimerDonation(t);
     // OBS 보기
     // 막대는 거꾸로 세기에서만: 스톱워치·시각이면 칩을 끄고 큰 숫자로 그린다(고른 값은 기억해 둔다).
     const shape = timerShape(look, t.mode);
@@ -13390,6 +13408,154 @@
       } catch {}
     }
     paintTimerNow();
+  }
+
+  // ── 후원으로 시간 더하기 ─────────────────────────────────────────────────
+  // 설정은 이 브라우저(cheeseChatTimerDonation), 켜기·세기·기록은 치지직 탭(state.timerDonation = {on, blocked, log}).
+  function timerDonationSet() {
+    if (!state.timerDonationSet) state.timerDonationSet = TIMER.normalizeDonationSettings(null);
+    return state.timerDonationSet;
+  }
+
+  function saveTimerDonationSet(patch) {
+    state.timerDonationSet = TIMER.normalizeDonationSettings({ ...timerDonationSet(), ...patch });
+    void chrome.storage.local.set({ [TIMER_DONATION_KEY]: state.timerDonationSet }).catch(() => timerStatus("설정을 저장하지 못했습니다. 저장 공간을 확인해 주세요."));
+    render();
+  }
+
+  // OBS 카드 아래 알림 자리를 둘지: 연동을 켰고 알림을 켰고 거꾸로 세기일 때.
+  function timerToastOn() {
+    return Boolean(TIMER && state.timerDonation?.on && timerDonationSet().toast && timerShown().mode === "down");
+  }
+
+  function timerToastNode(entry, sample = false) {
+    const pill = el("div", sample ? "ck-toast is-sample" : "ck-toast");
+    pill.append(el("b", "", `+${TIMER.formatDuration(entry.add).main}`), el("span", "", entry.anon ? "익명" : entry.nick || "후원"));
+    return pill;
+  }
+
+  const TIMER_DONATION_REASON = { nocommand: "명령어 없음", mode: "거꾸로 세기 아님", low: "금액 모자람", max: "이미 99:59:59" };
+  let timerDonationTurning = false; // 켜기를 보내고 답을 기다리는 중(후원 설정 확인)
+  let timerDonationError = "";
+  let timerDonationLogKey = "";
+
+  function renderTimerDonation(t) {
+    const dn = state.timerDonation;
+    const set = timerDonationSet();
+    const on = Boolean(dn?.on);
+    const toggle = $("ckDonationOn");
+    toggle.checked = on || timerDonationTurning;
+    toggle.disabled = !state.allowed || timerDonationTurning;
+    const error = dn?.blocked || timerDonationError;
+    setText($("ckDonationError"), error);
+    $("ckDonationError").hidden = !error;
+    $("ckDonationNote").hidden = !on || t.mode === "down";
+    const fill = (input, value) => {
+      if (document.activeElement !== input && input.value !== value) input.value = value;
+    };
+    fill($("ckDonationUnit"), set.unit.toLocaleString("ko-KR"));
+    fill($("ckDonationMin"), String(Math.floor(set.sec / 60)));
+    fill($("ckDonationSec"), String(set.sec % 60));
+    fill($("ckDonationCommand"), set.command);
+    $("ckDonationNeedCommand").checked = set.needCommand;
+    $("ckDonationCommand").disabled = !set.needCommand;
+    $("ckDonationToast").checked = set.toast;
+    const log = dn?.log || [];
+    $("ckDonationLogEmpty").hidden = log.length > 0;
+    $("ckDonationLogClear").disabled = !log.length || !state.allowed;
+    const key = log.length ? `${log[0].seq}:${log.at(-1).seq}:${log.length}` : "";
+    if (key === timerDonationLogKey) return;
+    timerDonationLogKey = key;
+    $("ckDonationLog").replaceChildren(...log.slice().reverse().map((entry) => {
+      const li = el("li", entry.add ? "is-added" : "is-skipped");
+      const result = entry.add ? `+${TIMER.formatDuration(entry.add).main}` : TIMER_DONATION_REASON[entry.reason] || "더하지 않음";
+      li.append(el("time", "", clockText(entry.at)), el("span", "", entry.anon ? "익명" : entry.nick || "알 수 없음"), el("b", "", cheeseText(entry.amount)), el("em", "", result));
+      return li;
+    }));
+  }
+
+  async function setTimerDonationOn(on) {
+    timerDonationError = "";
+    if (on) timerDonationTurning = true;
+    render();
+    const response = await send({ type: "chatPoll:cmd", cmd: "timerDonationOn", on });
+    timerDonationTurning = false;
+    if (!response) timerDonationError = "치지직 탭에 연결하지 못했습니다.";
+    else {
+      if (response.ok === false) timerDonationError = response.error || "후원 연동을 켜지 못했습니다.";
+      accept(response);
+    }
+    render();
+  }
+
+  function wireTimerDonation() {
+    $("ckDonationOn").addEventListener("change", (event) => void setTimerDonationOn(event.target.checked));
+    const num = (value) => Math.round(Number(String(value).replace(/[,\s]/g, "")));
+    $("ckDonationUnit").addEventListener("change", (event) => {
+      const n = num(event.target.value);
+      if (Number.isFinite(n)) saveTimerDonationSet({ unit: Math.max(TIMER.DONATION_CHEESE_MIN, n) });
+      else render();
+    });
+    const saveTime = () => {
+      const min = num($("ckDonationMin").value);
+      const sec = num($("ckDonationSec").value);
+      const total = (Number.isFinite(min) ? Math.max(0, min) : 0) * 60 + (Number.isFinite(sec) ? Math.max(0, sec) : 0);
+      saveTimerDonationSet({ sec: Math.max(1, Math.min(TIMER.DONATION_SEC_MAX, total)) });
+    };
+    $("ckDonationMin").addEventListener("change", saveTime);
+    $("ckDonationSec").addEventListener("change", saveTime);
+    $("ckDonationNeedCommand").addEventListener("change", (event) => saveTimerDonationSet({ needCommand: event.target.checked }));
+    $("ckDonationCommand").addEventListener("change", (event) => saveTimerDonationSet({ command: event.target.value }));
+    $("ckDonationToast").addEventListener("change", (event) => saveTimerDonationSet({ toast: event.target.checked }));
+    for (const id of ["ckDonationUnit", "ckDonationMin", "ckDonationSec", "ckDonationCommand"]) {
+      $(id).addEventListener("keydown", (event) => {
+        if (event.key === "Enter") event.target.blur();
+      });
+    }
+    $("ckDonationLogClear").addEventListener("click", () => void timerCommand("timerDonationLogClear"));
+  }
+
+  // OBS 창 알림: 새로 들어와 시간을 더한 후원만 차례로(2.6초, 밀리면 1.4초). 창을 연 뒤 들어온 것만(열 때 지난 기록은 띄우지 않는다).
+  let timerToastSeq = -1;
+  let timerToastBusy = false;
+  const timerToastQueue = [];
+  function queueTimerToasts() {
+    if (VIEW !== "obs" || OBS_KIND !== "timer" || !TIMER) return;
+    const log = state.timerDonation?.log || [];
+    const top = log.length ? log[log.length - 1].seq : 0;
+    if (timerToastSeq < 0 || top < timerToastSeq) {
+      timerToastSeq = top; // 처음 받은 기록·지운 뒤
+      return;
+    }
+    for (const entry of log) {
+      if (entry.seq > timerToastSeq && entry.add > 0 && Date.now() - entry.at < 30 * 1000) timerToastQueue.push(entry);
+    }
+    timerToastSeq = top;
+    if (timerToastQueue.length > 20) timerToastQueue.splice(0, timerToastQueue.length - 20);
+    showTimerToast();
+  }
+
+  function showTimerToast() {
+    if (timerToastBusy) return;
+    const slot = $("cpObsCard")?.querySelector(":scope > .ck-stage > .ck-toast-slot");
+    if (!slot) {
+      timerToastQueue.length = 0; // 알림을 끈 동안 온 것은 버린다
+      return;
+    }
+    const entry = timerToastQueue.shift();
+    if (!entry) return;
+    timerToastBusy = true;
+    const pill = timerToastNode(entry);
+    slot.replaceChildren(pill);
+    // 가려진 창은 타이머가 1초 단위로 늦어질 수 있다(시간은 치지직 탭이 이미 더했다 — 알림만 늦다).
+    setTimeout(() => {
+      pill.classList.add("is-out");
+      setTimeout(() => {
+        pill.remove();
+        timerToastBusy = false;
+        showTimerToast();
+      }, 260);
+    }, timerToastQueue.length > 1 ? 1400 : 2600);
   }
 
   // 구간 기록(리모컨): 최근부터, 0.01초까지. 가장 빠른·느린 구간은 색으로.
@@ -13438,6 +13604,7 @@
 
   function wireTimer() {
     if (!TIMER || !$("ckMain")) return;
+    wireTimerDonation();
     timerClock = setupClock($("ckClock"), {
       get: () => Math.round((timerShown().mode === "up" ? timerShown().start : timerShown().total) / 1000),
       set: (seconds) => setTimerSeconds(seconds),
@@ -13718,8 +13885,9 @@
   void (async () => {
     try {
       const optKeys = OBS_KINDS.flatMap((kind) => Object.values(OBS_OPT_KEYS[kind]));
-      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys, LADDER_WIDTH_KEY, TIMER_KEY]);
+      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys, LADDER_WIDTH_KEY, TIMER_KEY, TIMER_DONATION_KEY]);
       if (TIMER) state.timerLook = TIMER.normalizeSettings(data?.[TIMER_KEY]);
+      if (TIMER) state.timerDonationSet = TIMER.normalizeDonationSettings(data?.[TIMER_DONATION_KEY]);
       timerLookReady = true;
       ladderResultsWidth = readLadderWidth(data?.[LADDER_WIDTH_KEY] ?? 24);
       // 종류별 OBS 설정: 추첨 쪽 값이 아직 없으면 투표 쪽(예전에 함께 쓰던 값)을 물려받는다.

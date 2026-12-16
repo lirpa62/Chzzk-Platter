@@ -46,6 +46,9 @@
 
   // 타이머 진행 상태(방식·정한 시간·시작 시각·쌓인 시간·구간 기록). 새로고침해도 이어 세게 이 탭의 sessionStorage 에 둔다.
   const TIMER_SESSION_KEY = "cheesePlatterChatTimer";
+  // 타이머 후원 연동: 설정은 리모컨이 저장(cheeseChatTimerDonation), 켜짐·센 후원·기록은 이 탭 sessionStorage(새로고침에도 이어서).
+  const TIMER_DONATION_KEY = "cheeseChatTimerDonation";
+  const TIMER_DONATION_SESSION_KEY = "cheesePlatterTimerDonation";
 
   const PREVIOUS_KEY = "cheesePlatterRafflePreviousWinners";
   const PREVIOUS_MAX = 1000;
@@ -73,6 +76,8 @@
     // 타이머: 시간은 시작 시각 기준으로 창마다 계산한다(이 탭은 상태가 바뀔 때만 보낸다).
     timer: loadTimer(),
     timerEndTimer: 0,
+    timerDonation: TIMER ? TIMER.createDonation() : null,
+    timerDonationSettings: TIMER ? TIMER.normalizeDonationSettings(null) : null,
     // 지난 룰렛('새 룰렛'으로 넘긴 것): 제목·항목과 넓이·결과·들어온 후원·후원 설정. 이 탭 메모리에만(탭을 닫으면 사라진다).
     wheelArchive: [],
     // 이전 추첨 당첨자(uid). '이전 추첨 당첨자 제외'에 쓴다. 이 탭의 sessionStorage 에만 둔다(새로고침은 넘기고,
@@ -173,6 +178,9 @@
       // 룰렛 후원 연동: 다른 방송으로 옮기면 끈다(그 방송 후원을 세지 않게). 내 방송이면 새로고침 전 상태를 되살린다.
       if (!own && WHEEL.setDonationOn(state.wheel, false)) saveDonationSession();
       if (own) restoreDonationSession();
+      // 타이머 후원 연동도 같다.
+      if (!own && state.timerDonation && TIMER.setDonationOn(state.timerDonation, false)) saveTimerDonationSession();
+      if (own) restoreTimerDonationSession();
       updateFeed();
       postWinners();
       // 채팅 프로필 팝업 '대화하기' 단추를 켜고 끈다(content.js 옵저버).
@@ -194,7 +202,8 @@
           (state.raffle && (RAFFLE.isCollecting(state.raffle) || state.raffle.winners.length)) ||
           controlPorts.size ||
           state.talk.partners.length ||
-          state.wheel.donation.on),
+          state.wheel.donation.on ||
+          state.timerDonation?.on),
     );
     if (on === feedOn) return;
     feedOn = on;
@@ -233,15 +242,26 @@
 
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.source !== "cheese-chat-poll-main" || event.data.type !== "donations") return;
-    if (!state.own || !state.wheel.donation.on) return;
+    const wheelOn = state.own && state.wheel.donation.on;
+    const timerOn = state.own && Boolean(state.timerDonation?.on);
+    if (!wheelOn && !timerOn) return;
     let changed = false;
+    let timerChanged = false;
+    const now = Date.now();
     for (const item of event.data.items || []) {
       // 금액 0 = 후원 금액 숨김 방송(실측). 설정을 바로 다시 읽어 막는다.
       if (!(Number(item?.amount) > 0)) {
         void recheckDonationSetting(true);
         continue;
       }
-      if (WHEEL.applyDonation(state.wheel, item)) changed = true;
+      // 같은 후원을 룰렛과 타이머가 따로 센다(둘 다 켰으면 둘 다).
+      if (wheelOn && WHEEL.applyDonation(state.wheel, item)) changed = true;
+      if (timerOn && TIMER.applyDonation(state.timer, state.timerDonation, state.timerDonationSettings, item, now)) timerChanged = true;
+    }
+    if (timerChanged) {
+      saveTimerDonationSession();
+      // 시간이 바뀌었을 수 있다(afterTimerChange 가 진행 상태 저장·끝 시각 다시 맞춤·보내기를 한다).
+      afterTimerChange();
     }
     if (changed) {
       saveDonationSession();
@@ -484,6 +504,7 @@
       wheel: WHEEL.snapshot(state.wheel),
       ladder: LADDER.snapshot(state.ladder),
       timer: TIMER ? TIMER.snapshot(state.timer) : null,
+      timerDonation: state.timerDonation ? { on: state.timerDonation.on, blocked: state.timerDonation.blocked, log: state.timerDonation.log } : null,
       wheelArchive: state.wheelArchive,
       active: state.active,
       bots: botNames(),
@@ -827,6 +848,10 @@
         void setWheelDonationOn(message.on === true).then((result) => respond({ ...result, ...payload() }));
         return true;
       }
+      if (message.cmd === "timerDonationOn") {
+        void setTimerDonationOn(message.on === true).then((result) => respond({ ...result, ...payload() }));
+        return true;
+      }
       let result = { ok: true };
       if (message.cmd === "start") result = startPoll(message.def);
       else if (message.cmd === "stop") stopPoll();
@@ -965,9 +990,74 @@
 
   // ── 타이머 ─────────────────────────────────────────────────────────────
   // 시작·멈춤·더하기·구간 기록은 이 탭이 시각을 정해 모든 창에 보낸다(창마다 누른 시각이 달라 어긋나지 않게).
+  // 후원 연동 켜기·끄기. 켤 때 후원 설정(채팅 후원 받기·금액 공개)을 먼저 확인한다(룰렛 후원 연동과 같은 기준).
+  async function setTimerDonationOn(on) {
+    const dn = state.timerDonation;
+    if (!TIMER || !dn) return { ok: false, error: "타이머를 불러오지 못했습니다." };
+    if (!on) {
+      if (TIMER.setDonationOn(dn, false)) {
+        saveTimerDonationSession();
+        updateFeed();
+        broadcast();
+      }
+      return { ok: true };
+    }
+    if (dn.on) return { ok: true };
+    const channelId = state.channelId;
+    const setting = await fetchDonationSetting(channelId);
+    if (!state.own || state.channelId !== channelId) return { ok: false, error: "내 방송 화면에서만 쓸 수 있습니다." };
+    if (!setting) return { ok: false, error: "치지직 후원 설정을 읽지 못했습니다. 잠시 뒤 다시 켜 주세요." };
+    const reason = donationBlockReason(setting);
+    if (reason) return { ok: false, error: reason };
+    donationCheckedAt = Date.now();
+    TIMER.setDonationOn(dn, true);
+    saveTimerDonationSession();
+    updateFeed();
+    broadcast();
+    return { ok: true };
+  }
+
+  function saveTimerDonationSession() {
+    const dn = state.timerDonation;
+    if (!dn) return;
+    try {
+      sessionStorage.setItem(TIMER_DONATION_SESSION_KEY, JSON.stringify({ channelId: state.channelId, on: dn.on, since: dn.since, seen: dn.seen.slice(-200), log: dn.log, seq: dn.seq }));
+    } catch {}
+  }
+
+  // 새로고침 전 상태 되살리기(같은 방송일 때만). 켜져 있었으면 후원 설정을 다시 확인하고 켠다(켠 시각은 예전 것 — 그사이 후원은
+  // 오래되지 않았으면 센다).
+  let timerDonationRestored = false;
+  function restoreTimerDonationSession() {
+    if (timerDonationRestored || !TIMER) return;
+    timerDonationRestored = true;
+    let saved = null;
+    try {
+      saved = JSON.parse(sessionStorage.getItem(TIMER_DONATION_SESSION_KEY) || "null");
+    } catch {}
+    if (!saved || saved.channelId !== state.channelId) return;
+    const restored = TIMER.normalizeDonation({ ...saved, on: false });
+    Object.assign(state.timerDonation, { seen: restored.seen, log: restored.log, seq: restored.seq });
+    if (saved.on === true) {
+      void setTimerDonationOn(true).then((result) => {
+        if (result.ok) {
+          state.timerDonation.since = Number(saved.since) || state.timerDonation.since;
+          saveTimerDonationSession();
+        }
+      });
+    } else broadcast();
+  }
+
   function runTimerCommand(message) {
     const timer = state.timer;
     if (!TIMER || !timer) return { ok: false, error: "타이머를 불러오지 못했습니다." };
+    if (message.cmd === "timerDonationLogClear") {
+      if (TIMER.clearDonationLog(state.timerDonation)) {
+        saveTimerDonationSession();
+        broadcast();
+      }
+      return { ok: true };
+    }
     const now = Date.now();
     TIMER.settle(timer, now);
     let changed = false;
@@ -1138,7 +1228,8 @@
   let donationChecking = false;
   async function recheckDonationSetting(now = false) {
     const wheel = state.wheel;
-    if (!state.own || !wheel.donation.on || donationChecking) return;
+    const timerDn = state.timerDonation;
+    if (!state.own || (!wheel.donation.on && !timerDn?.on) || donationChecking) return;
     const gap = now ? 10 * 1000 : DONATION_SETTING_RECHECK_MS;
     if (Date.now() - donationCheckedAt < gap) return;
     donationChecking = true;
@@ -1146,8 +1237,11 @@
     const channelId = state.channelId;
     try {
       const setting = await fetchDonationSetting(channelId);
-      if (!setting || state.channelId !== channelId || !wheel.donation.on) return;
-      if (WHEEL.setDonationBlocked(wheel, donationBlockReason(setting))) broadcast();
+      if (!setting || state.channelId !== channelId) return;
+      let changed = false;
+      if (wheel.donation.on && WHEEL.setDonationBlocked(wheel, donationBlockReason(setting))) changed = true;
+      if (timerDn?.on && TIMER.setDonationBlocked(timerDn, donationBlockReason(setting))) changed = true;
+      if (changed) broadcast();
     } finally {
       donationChecking = false;
     }
@@ -1618,8 +1712,9 @@
   async function loadEnabled() {
     if (!alive()) return;
     try {
-      const data = await chrome.storage.local.get([FEATURE_HIDDEN_KEY, BOTS_KEY, REVEAL_KEY, WHEEL_DONATION_KEY]);
+      const data = await chrome.storage.local.get([FEATURE_HIDDEN_KEY, BOTS_KEY, REVEAL_KEY, WHEEL_DONATION_KEY, TIMER_DONATION_KEY]);
       readDonationSettings(data?.[WHEEL_DONATION_KEY]);
+      if (TIMER) state.timerDonationSettings = TIMER.normalizeDonationSettings(data?.[TIMER_DONATION_KEY]);
       state.revealMode = data?.[REVEAL_KEY] === "instant" ? "instant" : "slot";
       readBots(data?.[BOTS_KEY]);
       state.enabled = data?.[FEATURE_HIDDEN_KEY]?.[FEATURE] === true;
@@ -1639,6 +1734,7 @@
       if (changes[FEATURE_HIDDEN_KEY]) void loadEnabled();
       if (changes[BOTS_KEY]) readBots(changes[BOTS_KEY].newValue);
       if (changes[WHEEL_DONATION_KEY]) readDonationSettings(changes[WHEEL_DONATION_KEY].newValue);
+      if (changes[TIMER_DONATION_KEY] && TIMER) state.timerDonationSettings = TIMER.normalizeDonationSettings(changes[TIMER_DONATION_KEY].newValue);
       if (changes[REVEAL_KEY]) state.revealMode = changes[REVEAL_KEY].newValue === "instant" ? "instant" : "slot";
     });
   }
@@ -1657,7 +1753,7 @@
       if (state.wheel.donation.on) {
         if (state.wheel.donation.pending) runWheelReroll();
         void recheckDonationSetting();
-      }
+      } else if (state.timerDonation?.on) void recheckDonationSetting();
       render();
     }
   }, 1000);

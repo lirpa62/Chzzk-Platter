@@ -12621,3 +12621,190 @@ body.cp-obs-body .cp-obs-card.is-timer > .ck-stage {
   line-height: 1.5;
   margin: 6px 0 0;
 }
+
+/* ── 타이머: 후원으로 시간 더하기(리모컨) ───────────────────────────────────── */
+.ck-donation {
+  display: grid;
+  gap: 10px;
+}
+
+.ck-donation > .cw-donation-error {
+  margin: 0;
+}
+
+.ck-donation-note {
+  color: var(--popup-muted);
+  font-size: 12px;
+  margin: 0;
+}
+
+.ck-donation-note[hidden] {
+  display: none;
+}
+
+.ck-donation-rule,
+.ck-donation-opts {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.cp-shell .ck-donation-time input {
+  width: 56px;
+}
+
+/* 명령어 칸은 '명령어가 있을 때만' 스위치 바로 옆(공용 입력 칸 너비 100% 를 이긴다) */
+.cp-shell .ck-donation .ck-donation-command {
+  flex: none;
+  height: 32px;
+  padding: 0 8px;
+  width: 110px;
+}
+
+.ck-donation-opts > .cp-switch-row:last-child {
+  flex-basis: 100%;
+}
+
+.ck-donation-log-head {
+  align-items: baseline;
+  display: flex;
+  gap: 8px;
+}
+
+.ck-donation-log-head h4 {
+  font-size: 13px;
+  margin: 0;
+}
+
+.ck-donation-log-head small {
+  color: var(--popup-muted);
+  font-size: 11.5px;
+}
+
+.ck-donation-log-head .cp-text-button {
+  margin-left: auto;
+}
+
+.ck-donation-log {
+  display: grid;
+  gap: 4px;
+  list-style: none;
+  margin: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 0;
+}
+
+.ck-donation-log li {
+  align-items: baseline;
+  background: var(--popup-control-bg);
+  border: 1px solid var(--popup-border);
+  border-radius: 8px;
+  display: grid;
+  font-size: 12.5px;
+  gap: 8px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  padding: 5px 10px;
+}
+
+.ck-donation-log time {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ck-donation-log span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ck-donation-log b {
+  font-variant-numeric: tabular-nums;
+}
+
+.ck-donation-log em {
+  border: 1px solid var(--popup-border);
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 700;
+  padding: 1px 7px;
+  white-space: nowrap;
+}
+
+.ck-donation-log li.is-added em {
+  border-color: var(--popup-brand);
+  color: var(--popup-brand-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.ck-donation-log li.is-skipped em {
+  color: var(--popup-muted);
+}
+
+/* ── 타이머 OBS 카드 아래 후원 알림 ─────────────────────────────────────────
+   자리는 늘 비워 둔다(알림이 뜰 때 카드 배율이 흔들리지 않게). 카드 배경·글자색 묶음을 그대로 쓴다. */
+.ck-toast-slot {
+  align-items: center;
+  display: flex;
+  height: 44px;
+  justify-content: center;
+  margin-top: 8px;
+  min-width: 0;
+}
+
+.ck-toast {
+  align-items: baseline;
+  animation: ck-toast-in 0.26s ease-out;
+  background: var(--ck-card);
+  border-radius: 999px;
+  box-shadow: var(--ck-shadow);
+  color: var(--ck-plain);
+  display: inline-flex;
+  font-size: 18px;
+  font-weight: 800;
+  gap: 8px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 7px 16px;
+  transition: opacity 0.26s ease, transform 0.26s ease;
+}
+
+.ck-toast b {
+  color: var(--ck-ok);
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.ck-toast span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ck-toast.is-out {
+  opacity: 0;
+  transform: translateY(-6px);
+}
+
+/* 리모컨 미리보기: 알림 모양 예시(흐리게) */
+.ck-toast.is-sample {
+  animation: none;
+  opacity: 0.6;
+}
+
+.ck-stage[data-bg="chroma"] .ck-toast {
+  text-shadow:
+    0 2px 0 #000,
+    0 0 6px #000;
+}
+
+@keyframes ck-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

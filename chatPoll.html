@@ -922,6 +922,50 @@
             <ol class="ck-laps" id="ckLaps"></ol>
             <p class="ck-empty" id="ckLapsEmpty">스톱워치가 도는 동안 '구간 기록'을 누르면 여기에 쌓입니다. 초록은 가장 빠른 구간, 빨강은 가장 느린 구간입니다.</p>
           </section>
+          <!-- 후원으로 시간 더하기: 거꾸로 세기 중 채팅 후원 금액만큼 시간을 더한다(세기는 치지직 탭 chatPoll.js, 설정은 cheeseChatTimerDonation) -->
+          <section class="cp-voters ck-donation" id="ckDonationSection" aria-label="후원으로 시간 더하기" hidden>
+            <div class="cw-donation-head">
+              <h3>후원으로 시간 더하기 <button type="button" class="cp-info" data-help="거꾸로 세기 중에 채팅 후원이 오면 금액만큼 남은 시간을 늘립니다.&#10;&#10;- 정한 치즈마다 정한 시간을 더하고, 모자란 금액은 버립니다(1,000치즈마다 1분이면 3,500치즈 = +3분).&#10;- '명령어가 있을 때만'을 켜면 후원 메시지에 명령어가 들어 있는 후원만 셉니다(자리·띄어쓰기·대소문자 상관없음). 룰렛 후원 연동과 함께 쓸 때 나눌 수 있습니다.&#10;- 시작 전이면 정할 시간에, 멈춰 있으면 멈춘 채로 더합니다. 남은 시간은 99:59:59 까지입니다.&#10;- 채팅 후원만 셉니다(영상·미션 후원은 세지 않음). 같은 후원은 한 번만 셉니다.&#10;- 후원은 내 방송 라이브 화면(치지직 탭)이 열려 있는 동안만 셉니다.&#10;- 후원 금액 숨김 설정이면 금액을 알 수 없어 쓸 수 없습니다." aria-label="후원으로 시간 더하기 설명">?</button></h3>
+              <label class="cp-switch-row cw-donation-switch">
+                <input type="checkbox" role="switch" class="cp-switch" id="ckDonationOn" />
+                <span>켜기</span>
+              </label>
+            </div>
+            <p class="ck-donation-note" id="ckDonationNote" hidden>거꾸로 세기에서만 시간을 더합니다. 지금 들어오는 후원은 기록만 남깁니다.</p>
+            <p class="cw-donation-error" id="ckDonationError" role="alert" hidden></p>
+            <div class="ck-donation-rule">
+              <label class="cw-cheese-input">
+                <input type="text" class="cp-step-input" id="ckDonationUnit" inputmode="numeric" autocomplete="off" aria-label="시간을 더하는 후원 치즈 단위" />
+                <span>치즈마다</span>
+              </label>
+              <label class="cw-cheese-input ck-donation-time">
+                <input type="text" class="cp-step-input" id="ckDonationMin" inputmode="numeric" autocomplete="off" aria-label="더할 분" />
+                <span>분</span>
+              </label>
+              <label class="cw-cheese-input ck-donation-time">
+                <input type="text" class="cp-step-input" id="ckDonationSec" inputmode="numeric" autocomplete="off" aria-label="더할 초" />
+                <span>초 더하기</span>
+              </label>
+            </div>
+            <div class="ck-donation-opts">
+              <label class="cp-switch-row">
+                <input type="checkbox" role="switch" class="cp-switch" id="ckDonationNeedCommand" />
+                <span>명령어가 있을 때만</span>
+              </label>
+              <input type="text" class="cp-step-input ck-donation-command" id="ckDonationCommand" maxlength="20" placeholder="!시간" autocomplete="off" aria-label="시간 더하기 명령어" />
+              <label class="cp-switch-row">
+                <input type="checkbox" role="switch" class="cp-switch" id="ckDonationToast" />
+                <span>OBS 카드 아래 알림</span>
+              </label>
+            </div>
+            <div class="ck-donation-log-head">
+              <h4>들어온 후원</h4>
+              <small>켠 뒤 · 최근 50개</small>
+              <button type="button" class="cp-text-button" id="ckDonationLogClear">모두 지우기</button>
+            </div>
+            <p class="cs-empty" id="ckDonationLogEmpty">아직 들어온 채팅 후원이 없습니다.</p>
+            <ol class="ck-donation-log" id="ckDonationLog"></ol>
+          </section>
 
           <!-- 항목 룰렛: 스트리머가 적은 항목을 넓이(가중치) 비율대로 나눈 돌림판. 돌리기는 치지직 탭이 고르고(chatPoll.js)
                리모컨·OBS 창이 같은 자리에 멈춘다. 항목 표는 오른쪽 열(#cwItemsSection). -->
