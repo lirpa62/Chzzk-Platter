@@ -1,0 +1,169 @@
+// 타이머 엔진: 거꾸로 세기·스톱워치·지금 시각의 상태 바꾸기, 끝 동작, 표시 글자, 보기 설정 검사.
+"use strict";
+const assert = require("node:assert/strict");
+require("../src/chatTimerEngine.js");
+const T = globalThis.CheeseChatTimerEngine;
+let passed = 0;
+function test(name, fn) { fn(); passed += 1; console.log(`  PASS ${name}`); }
+const at = (t, ms, opts = {}) => T.view(t, opts, ms);
+
+test("거꾸로 세기: 시작·멈춤·이어서는 시각으로 센다", () => {
+  const t = T.createTimer();
+  assert.equal(at(t, 0).main, "5:00");
+  assert.equal(T.start(t, 1000), true);
+  assert.equal(T.start(t, 2000), false);
+  assert.equal(at(t, 1000 + 400).main, "5:00"); // 0.01초 없으면 초를 올림
+  assert.equal(at(t, 1000 + 1000).main, "4:59");
+  assert.equal(at(t, 1000 + 1500, { centis: true }).main + at(t, 2500, { centis: true }).cs, "4:58.50");
+  T.pause(t, 61000);
+  assert.equal(at(t, 999999).main, "4:00");
+  T.start(t, 100000);
+  assert.equal(at(t, 130000).main, "3:30");
+});
+test("남은 시간 색: 1분 → 주황, 10초 → 빨강(짧은 타이머는 25%·10%)", () => {
+  const t = T.createTimer();
+  T.start(t, 0);
+  assert.equal(at(t, 239000).tone, "ok");
+  assert.equal(at(t, 240500).tone, "warn");
+  assert.equal(at(t, 291000).tone, "danger");
+  const short = T.createTimer();
+  T.setup(short, { total: 20000 }, 0);
+  T.start(short, 0);
+  assert.equal(at(short, 14000).tone, "ok");
+  assert.equal(at(short, 16000).tone, "warn");
+  assert.equal(at(short, 18500).tone, "danger");
+});
+test("0에서 멈춤: 0:00 에서 멈추고 settle 하면 '다시 시작'이 처음부터 센다", () => {
+  const t = T.createTimer();
+  T.setup(t, { total: 10000, end: "stop" }, 0);
+  T.start(t, 0);
+  assert.equal(T.endsAt(t), 10000);
+  const v = at(t, 15000);
+  assert.deepEqual([v.main, v.ended, v.over, v.tone], ["0:00", true, false, "over"]);
+  assert.equal(T.settle(t, 15000), true);
+  assert.equal(t.running, false);
+  assert.equal(t.base, 10000);
+  T.start(t, 20000);
+  assert.equal(at(t, 21000).main, "0:09");
+});
+test("넘은 시간 계속: +0:12 로 세고, 더하면 다시 남은 시간", () => {
+  const t = T.createTimer();
+  T.setup(t, { total: 10000, end: "over" }, 0);
+  T.start(t, 0);
+  const v = at(t, 22000);
+  assert.deepEqual([v.sign, v.main, v.over, v.ended], ["+", "0:12", true, true]);
+  assert.equal(T.settle(t, 22000), false);
+  T.adjust(t, 60000, 22000);
+  assert.equal(at(t, 22000).main, "0:48");
+});
+test("더하기·빼기: 시작 전이면 정한 시간, 빼기는 0 아래로 내리지 않고, 남은 시간은 99:59:59 까지", () => {
+  const t = T.createTimer();
+  T.adjust(t, 60000, 0);
+  assert.equal(t.total, 360000);
+  T.start(t, 0);
+  T.adjust(t, -60000, 10000);
+  assert.equal(at(t, 10000).main, "4:50");
+  T.adjust(t, -600000, 10000);
+  assert.equal(at(t, 10000).main, "0:00");
+  assert.equal(t.running, false); // 0에서 멈춤이면 바로 끝남
+  T.adjust(t, 30000, 10000);
+  assert.equal(at(t, 10000).main, "0:30");
+  T.start(t, 10000);
+  T.adjust(t, T.MAX_MS * 2, 10000);
+  assert.equal(at(t, 10000).main, "99:59:59");
+  // 앞으로 당긴 만큼 정한 시간도 늘어 막대 비율이 1 을 넘지 않는다
+  assert.ok(at(t, 10000).ratio <= 1);
+});
+test("시간은 시작 전에만 바뀌고 1초~99:59:59 로 자른다", () => {
+  const t = T.createTimer();
+  T.setup(t, { total: 0 }, 0);
+  assert.equal(t.total, 1000);
+  T.setup(t, { total: 1e12 }, 0);
+  assert.equal(t.total, T.MAX_MS);
+  assert.equal(at(t, 0).main, "99:59:59");
+  T.start(t, 0);
+  assert.equal(T.setup(t, { total: 5000 }, 1), false);
+  assert.equal(t.total, T.MAX_MS);
+});
+test("방식을 바꾸면 처음부터, fresh 는 한 번 정하면 꺼진다", () => {
+  const t = T.createTimer();
+  assert.equal(t.fresh, true);
+  T.start(t, 0);
+  assert.equal(T.setup(t, { mode: "up" }, 5000), true);
+  assert.deepEqual([t.mode, t.running, t.base, t.fresh], ["up", false, 0, false]);
+  assert.equal(T.setup(t, { mode: "bogus" }, 0), false);
+});
+test("스톱워치: 시작 시간부터 세고 구간 기록을 남긴다", () => {
+  const t = T.createTimer();
+  T.setup(t, { mode: "up", start: 90000 }, 0);
+  assert.equal(at(t, 0).main, "1:30");
+  assert.equal(T.lap(t, 0), false);
+  T.start(t, 0);
+  assert.equal(at(t, 3723456, { centis: true }).main + at(t, 3723456, { centis: true }).cs, "1:03:33.45");
+  T.lap(t, 10000);
+  T.lap(t, 25000);
+  assert.deepEqual(t.laps.map((lap) => [lap.n, lap.at, lap.split]), [[1, 100000, 10000], [2, 115000, 15000]]);
+  for (let i = 0; i < 120; i += 1) T.lap(t, 30000 + i);
+  assert.equal(t.laps.length, T.LAP_MAX);
+  assert.equal(t.laps.at(-1).n, 122);
+  T.reset(t);
+  assert.deepEqual([t.laps.length, t.base, t.running], [0, 0, false]);
+});
+test("지금 시각: 24시간·12시간(AM/PM·오전/오후)·초·날짜·요일", () => {
+  const d = new Date(2026, 11, 16, 21, 4, 7).getTime(); // 수요일
+  const t = T.createTimer();
+  T.setup(t, { mode: "clock" }, 0);
+  assert.equal(T.start(t, 0), false);
+  assert.deepEqual([at(t, d).main, at(t, d).ampm], ["21:04:07", ""]);
+  assert.deepEqual([at(t, d, { hour: "12a" }).main, at(t, d, { hour: "12a" }).ampm], ["9:04:07", "PM"]);
+  assert.equal(at(t, d, { hour: "12k" }).ampm, "오후");
+  assert.equal(at(t, new Date(2026, 0, 1, 0, 5).getTime(), { hour: "12k" }).main, "12:05:00");
+  assert.equal(at(t, new Date(2026, 0, 1, 0, 5).getTime(), { hour: "12k" }).ampm, "오전");
+  assert.equal(at(t, d, { seconds: false }).main, "21:04");
+  assert.equal(at(t, d, { date: true }).sub, "2026.12.16");
+  assert.equal(at(t, d, { weekday: true }).sub, "수요일");
+  assert.equal(at(t, d, { date: true, weekday: true }).sub, "2026.12.16 (수)");
+});
+test("글자 칸 모양 키는 숫자만 바뀌면 같다", () => {
+  assert.equal(T.shapeKey({ sign: "", ampm: "", main: "4:59", cs: ".12" }), T.shapeKey({ sign: "", ampm: "", main: "1:23", cs: ".99" }));
+  assert.notEqual(T.shapeKey({ sign: "", ampm: "", main: "9:59", cs: "" }), T.shapeKey({ sign: "", ampm: "", main: "10:00", cs: "" }));
+});
+test("되살리기: 이상한 값은 기본값, 도는 중이면 시작 시각을 지킨다", () => {
+  const t = T.normalizeTimer({ id: 3, mode: "up", total: -5, start: 1e15, end: "over", running: true, startedAt: 1234, base: 50, laps: [{ n: 1, at: 5, split: 5 }, { at: "x" }], fresh: false });
+  assert.deepEqual([t.mode, t.total, t.start, t.end, t.running, t.startedAt, t.base, t.laps.length, t.fresh], ["up", 1000, T.MAX_MS, "over", true, 1234, 50, 1, false]);
+  assert.equal(T.normalizeTimer(null).mode, "down");
+  assert.equal(T.normalizeTimer({ running: true }).running, false);
+});
+test("보기 설정: 허용한 값만, 색은 #rrggbb, 제목 30자·크기·정렬·글자색", () => {
+  const v = T.normalizeSettings({ shape: "ring", font: "digital", color: "#FFAA00", cardColor: "red", title: ` ${"가".repeat(40)} `, hour: "12k", downSec: 99 * 3600 + 3600, upSec: -3, centis: true, blink: false });
+  assert.deepEqual([v.shape, v.font, v.color, v.cardColor, v.title.length, v.hour, v.downSec, v.upSec, v.centis, v.blink],
+    ["ring", "digital", "#ffaa00", "", 30, "12k", T.MAX_MS / 1000, 0, true, false]);
+  const d = T.normalizeSettings(null);
+  assert.deepEqual([d.mode, d.downSec, d.shape, d.font, d.seconds, d.date], ["down", 300, "number", "default", true, false]);
+  const title = T.normalizeSettings({ titleSize: "xl", titleColor: "#ABCDEF", titleAlign: "right" });
+  assert.deepEqual([title.titleSize, title.titleColor, title.titleAlign], ["xl", "#abcdef", "right"]);
+  assert.deepEqual([d.titleSize, d.titleColor, d.titleAlign], ["m", "", "center"]);
+  const bad = T.normalizeSettings({ titleSize: "huge", titleColor: "blue", titleAlign: "justify" });
+  assert.deepEqual([bad.titleSize, bad.titleColor, bad.titleAlign], ["m", "", "center"]);
+});
+test("싣는 곳·설정 백업: 엔진은 chatPoll.js 앞, 보기 설정·OBS 키는 내보내기에 넣고 값 검사", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const read = (p) => fs.readFileSync(path.join(__dirname, "..", p), "utf8");
+  const manifest = JSON.parse(read("manifest.json"));
+  const js = manifest.content_scripts.find((c) => (c.js || []).includes("src/chatPoll.js")).js;
+  assert.ok(js.indexOf("src/chatTimerEngine.js") >= 0 && js.indexOf("src/chatTimerEngine.js") < js.indexOf("src/chatPoll.js"));
+  const html = read("chatPoll.html");
+  assert.ok(html.indexOf("src/chatTimerEngine.js") < html.indexOf("src/chatPollPage.js"));
+  assert.ok(/src\/coloris\.min\.js/.test(html) && /src\/coloris\.min\.css/.test(html));
+  assert.ok(/data-kind-tab="timer"/.test(html));
+  assert.ok(!/<select\b/.test(html.slice(html.indexOf('id="ckMain"'), html.indexOf("<!-- 항목 룰렛:"))));
+  const settings = read("src/settings.js");
+  for (const key of ["cheeseChatTimer", "cheeseChatTimerObsBg", "cheeseChatTimerObsScale", "cheeseChatTimerObsSize", "cheeseChatTimerObsCustomSize"]) {
+    assert.ok(settings.includes(`"${key}", //`), key);
+  }
+  assert.ok(/key === "cheeseChatTimer"\) return normalizeChatTimerSettings/.test(settings));
+  // 진행 상태(시작 시각·구간 기록)는 이 탭 sessionStorage 에만
+  assert.ok(!settings.includes("cheesePlatterChatTimer"));
+});
+console.log(`chat timer engine: ${passed} passed`);

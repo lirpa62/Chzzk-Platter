@@ -66,6 +66,11 @@
     "cheeseChatLadderObsSize", // 사다리 OBS 창 크기
     "cheeseChatLadderObsCustomSize", // 사다리 OBS 직접 정한 크기
     "cheeseChatLadderObsResultsWidth", // 사다리 OBS 공개 결과 너비(%, 15~45)
+    "cheeseChatTimer", // 타이머 방식·시간·끝 동작과 OBS 보기(모양·동물·글꼴·색·제목·시각 표시). 진행 상태는 넣지 않는다.
+    "cheeseChatTimerObsBg", // 타이머 OBS 배경
+    "cheeseChatTimerObsScale", // 타이머 OBS 내용 크기
+    "cheeseChatTimerObsSize", // 타이머 OBS 창 크기
+    "cheeseChatTimerObsCustomSize", // 타이머 OBS 직접 정한 크기
     "cheeseChatWheelObsCustomSize", // 항목 룰렛 OBS 창 '직접' 크기 {width, height}
     "cheeseChatWheelDonation", // 항목 룰렛 후원 연동 설정 {unit, match, recruitSec, register, subtract, reroll:{on, amount, windowSec, needCommand, command, mode, limit}}
     "cheeseChatTalkRemotePeopleFold", // 채팅 대화 리모컨 단톡방 사람 줄 접기(boolean)
@@ -11919,26 +11924,27 @@
         ? normalizeSidebarShortcutOff(value)
         : undefined;
     }
+    if (key === "cheeseChatTimer") return normalizeChatTimerSettings(value);
     if (key === "cheeseChatLadderObsResultsWidth") {
       return typeof value === "number" && Number.isFinite(value) && Number.isInteger(value) && value >= 15 && value <= 45 ? value : undefined;
     }
     if (key === "cheeseChatPollObsLayout") {
       return value === "bars" || value === "strip" || value === "pie" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsBg" || key === "cheeseChatRaffleObsBg" || key === "cheeseChatTalkObsBg" || key === "cheeseChatWheelObsBg" || key === "cheeseChatLadderObsBg") {
+    if (key === "cheeseChatPollObsBg" || key === "cheeseChatRaffleObsBg" || key === "cheeseChatTalkObsBg" || key === "cheeseChatWheelObsBg" || key === "cheeseChatLadderObsBg" || key === "cheeseChatTimerObsBg") {
       return value === "auto" || value === "dark" || value === "chroma" || value === "light" ? value : undefined;
     }
     if (key === "cheeseChatRaffleObsCardChats") {
       return typeof value === "boolean" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsScale" || key === "cheeseChatRaffleObsScale" || key === "cheeseChatTalkObsScale" || key === "cheeseChatWheelObsScale" || key === "cheeseChatLadderObsScale") {
+    if (key === "cheeseChatPollObsScale" || key === "cheeseChatRaffleObsScale" || key === "cheeseChatTalkObsScale" || key === "cheeseChatWheelObsScale" || key === "cheeseChatLadderObsScale" || key === "cheeseChatTimerObsScale") {
       const n = Number(value);
       return Number.isFinite(n) && n >= 50 && n <= 200 && n % 10 === 0 ? n : undefined;
     }
-    if (key === "cheeseChatPollObsSize" || key === "cheeseChatRaffleObsSize" || key === "cheeseChatTalkObsSize" || key === "cheeseChatWheelObsSize" || key === "cheeseChatLadderObsSize") {
+    if (key === "cheeseChatPollObsSize" || key === "cheeseChatRaffleObsSize" || key === "cheeseChatTalkObsSize" || key === "cheeseChatWheelObsSize" || key === "cheeseChatLadderObsSize" || key === "cheeseChatTimerObsSize") {
       return value === "small" || value === "normal" || value === "large" || value === "custom" ? value : undefined;
     }
-    if (key === "cheeseChatPollObsCustomSize" || key === "cheeseChatRaffleObsCustomSize" || key === "cheeseChatTalkObsCustomSize" || key === "cheeseChatWheelObsCustomSize" || key === "cheeseChatLadderObsCustomSize") {
+    if (key === "cheeseChatPollObsCustomSize" || key === "cheeseChatRaffleObsCustomSize" || key === "cheeseChatTalkObsCustomSize" || key === "cheeseChatWheelObsCustomSize" || key === "cheeseChatLadderObsCustomSize" || key === "cheeseChatTimerObsCustomSize") {
       const width = Math.round(Number(value?.width));
       const height = Math.round(Number(value?.height));
       return width >= 240 && width <= 3840 && height >= 160 && height <= 2160 ? { width, height } : undefined;
@@ -12384,6 +12390,38 @@
       out.push({ id, label, command: text(raw.command, 20), weight });
     }
     return out;
+  }
+
+  // 타이머 보기 설정: chatTimerEngine.js normalizeSettings 와 같은 값만 받는다(시간은 1초~99:59:59, 색은 #rrggbb).
+  function normalizeChatTimerSettings(value) {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+    const max = 99 * 3600 + 59 * 60 + 59;
+    const sec = (raw, min, fallback) => {
+      const n = Math.round(Number(raw));
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+    };
+    const hex = (raw) => typeof raw === "string" && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : "";
+    return {
+      mode: ["down", "up", "clock"].includes(value.mode) ? value.mode : "down",
+      downSec: sec(value.downSec, 1, 300),
+      upSec: sec(value.upSec, 0, 0),
+      end: value.end === "over" ? "over" : "stop",
+      blink: value.blink !== false,
+      centis: value.centis === true,
+      shape: ["number", "bar", "ring"].includes(value.shape) ? value.shape : "number",
+      runner: value.runner === "dog" || value.runner === "off" ? value.runner : "cat",
+      font: value.font === "digital" ? "digital" : "default",
+      color: hex(value.color),
+      cardColor: hex(value.cardColor),
+      title: typeof value.title === "string" ? value.title.replace(/\s+/g, " ").trim().slice(0, 30) : "",
+      titleSize: ["s", "m", "l", "xl"].includes(value.titleSize) ? value.titleSize : "m",
+      titleColor: hex(value.titleColor),
+      titleAlign: value.titleAlign === "left" || value.titleAlign === "right" ? value.titleAlign : "center",
+      hour: ["24", "12a", "12k"].includes(value.hour) ? value.hour : "24",
+      seconds: value.seconds !== false,
+      date: value.date === true,
+      weekday: value.weekday === true,
+    };
   }
 
   // 사다리 입력은 엔진과 같은 한도(48줄·30자), 목록 이름은 20자·20개까지 검사한다.

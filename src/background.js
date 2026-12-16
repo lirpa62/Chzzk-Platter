@@ -7210,7 +7210,7 @@ async function openChatPollWindow(tabId, view, kind = "", newKind = "", { focus 
     if (focus) await chrome.windows.update(open.windowId, { focused: true }).catch(() => {});
     return false;
   }
-  const newParam = view !== "obs" && (newKind === "poll" || newKind === "raffle" || newKind === "ladder") ? `&new=${newKind}` : "";
+  const newParam = view !== "obs" && (newKind === "poll" || newKind === "raffle" || newKind === "ladder" || newKind === "timer") ? `&new=${newKind}` : "";
   // OBS 창 높이는 창이 처음 그릴 때 내용에 맞춘다.
   // 창 크기 고르기(작게·크게·직접)는 리모컨에서 뺐다: 늘 '보통' 너비로 열고, 내용 크기는 OBS 조작 줄에서 바꾼다.
   const obsSize = { width: 600, height: 380 };
@@ -7646,7 +7646,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "chatPoll:openControl") {
     if (!String(sender?.url || "").startsWith(chrome.runtime.getURL("chatPoll.html")) || !Number.isInteger(message.tab)) return false;
     // form: 새 투표·새 추첨이면 그 만들기 화면부터, 아니면('리모컨' 단추) 그냥 연다.
-    void openChatPollWindow(message.tab, "control", "", message.kind === "ladder" ? "ladder" : message.form === false ? "" : message.kind === "raffle" ? "raffle" : "poll");
+    void openChatPollWindow(message.tab, "control", "", message.kind === "ladder" || message.kind === "timer" ? message.kind : message.form === false ? "" : message.kind === "raffle" ? "raffle" : "poll");
     return false;
   }
 

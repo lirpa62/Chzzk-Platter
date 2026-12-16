@@ -14,6 +14,7 @@
   const TALK = globalThis.CheeseChatTalkEngine;
   const WHEEL = globalThis.CheeseChatWheelEngine;
   const LADDER = globalThis.CheeseChatLadderEngine;
+  const TIMER = globalThis.CheeseChatTimerEngine;
   if (!ENGINE || !RAFFLE) return;
   const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
   const FEATURE = "chatPoll";
@@ -43,6 +44,9 @@
   // 후원 금액 숨김이 바뀌었는지 켜 둔 동안 이만큼마다 다시 본다(금액 0 후원이 오면 바로).
   const DONATION_SETTING_RECHECK_MS = 60 * 1000;
 
+  // 타이머 진행 상태(방식·정한 시간·시작 시각·쌓인 시간·구간 기록). 새로고침해도 이어 세게 이 탭의 sessionStorage 에 둔다.
+  const TIMER_SESSION_KEY = "cheesePlatterChatTimer";
+
   const PREVIOUS_KEY = "cheesePlatterRafflePreviousWinners";
   const PREVIOUS_MAX = 1000;
 
@@ -66,6 +70,9 @@
     wheel: WHEEL.createWheel(),
     // 사다리·공개 시각은 이 탭 메모리에만 둔다. 채팅은 받지 않는다.
     ladder: LADDER.createLadder(),
+    // 타이머: 시간은 시작 시각 기준으로 창마다 계산한다(이 탭은 상태가 바뀔 때만 보낸다).
+    timer: loadTimer(),
+    timerEndTimer: 0,
     // 지난 룰렛('새 룰렛'으로 넘긴 것): 제목·항목과 넓이·결과·들어온 후원·후원 설정. 이 탭 메모리에만(탭을 닫으면 사라진다).
     wheelArchive: [],
     // 이전 추첨 당첨자(uid). '이전 추첨 당첨자 제외'에 쓴다. 이 탭의 sessionStorage 에만 둔다(새로고침은 넘기고,
@@ -81,6 +88,16 @@
     broadcastAt: 0,
     checkedPath: "",
   };
+
+  function loadTimer() {
+    if (!TIMER) return null;
+    try {
+      const raw = JSON.parse(sessionStorage.getItem(TIMER_SESSION_KEY) || "null");
+      return raw ? TIMER.normalizeTimer(raw) : TIMER.createTimer();
+    } catch {
+      return TIMER.createTimer();
+    }
+  }
 
   function loadPrevious() {
     try {
@@ -466,6 +483,7 @@
       talk: TALK.snapshot(state.talk),
       wheel: WHEEL.snapshot(state.wheel),
       ladder: LADDER.snapshot(state.ladder),
+      timer: TIMER ? TIMER.snapshot(state.timer) : null,
       wheelArchive: state.wheelArchive,
       active: state.active,
       bots: botNames(),
@@ -935,6 +953,7 @@
       else if (String(message.cmd || "").startsWith("talk")) result = runTalkCommand(message);
       else if (String(message.cmd || "").startsWith("wheel")) result = runWheelCommand(message);
       else if (String(message.cmd || "").startsWith("ladder")) result = runLadderCommand(message);
+      else if (String(message.cmd || "").startsWith("timer")) result = runTimerCommand(message);
       else if (message.cmd === "closeAll") closeAll();
       else if (message.cmd === "closeFinished") {
         if (message.kind === "poll" || message.kind === "raffle") closeFinished(message.kind);
@@ -943,6 +962,47 @@
       respond({ ...result, ...payload() });
     });
   }
+
+  // ── 타이머 ─────────────────────────────────────────────────────────────
+  // 시작·멈춤·더하기·구간 기록은 이 탭이 시각을 정해 모든 창에 보낸다(창마다 누른 시각이 달라 어긋나지 않게).
+  function runTimerCommand(message) {
+    const timer = state.timer;
+    if (!TIMER || !timer) return { ok: false, error: "타이머를 불러오지 못했습니다." };
+    const now = Date.now();
+    TIMER.settle(timer, now);
+    let changed = false;
+    if (message.cmd === "timerSetup") changed = TIMER.setup(timer, message.setup || {}, now);
+    else if (message.cmd === "timerStart") changed = TIMER.start(timer, now);
+    else if (message.cmd === "timerPause") changed = TIMER.pause(timer, now);
+    else if (message.cmd === "timerReset") changed = TIMER.reset(timer);
+    else if (message.cmd === "timerAdjust") changed = TIMER.adjust(timer, Number(message.ms), now);
+    else if (message.cmd === "timerLap") changed = TIMER.lap(timer, now);
+    else return { ok: false, error: "타이머 명령을 실행하지 못했습니다." };
+    if (changed) afterTimerChange();
+    return { ok: true };
+  }
+
+  function afterTimerChange() {
+    try {
+      sessionStorage.setItem(TIMER_SESSION_KEY, JSON.stringify(state.timer));
+    } catch {}
+    armTimerEnd();
+    broadcast();
+  }
+
+  // '0에서 멈춤' 거꾸로 세기가 끝나는 순간 멈춘 상태로 바꿔 알린다(창은 이미 0 으로 그리고 있다 — 단추만 바뀐다).
+  function armTimerEnd() {
+    clearTimeout(state.timerEndTimer);
+    state.timerEndTimer = 0;
+    const at = TIMER && state.timer?.end === "stop" ? TIMER.endsAt(state.timer) : 0;
+    if (!at) return;
+    state.timerEndTimer = setTimeout(() => {
+      state.timerEndTimer = 0;
+      if (TIMER.settle(state.timer)) afterTimerChange();
+      else armTimerEnd();
+    }, Math.max(0, at - Date.now()) + 30);
+  }
+  armTimerEnd();
 
   // 사다리 생성·공개 시각은 치지직 탭이 한 번 정해 모든 창에 보낸다.
   function runLadderCommand(message) {
@@ -1400,6 +1460,7 @@
     if (state.raffle && RAFFLE.isCollecting(state.raffle)) kinds.push("추첨 모집 중");
     if (state.wheel && WHEEL.isRecruiting(state.wheel)) kinds.push("룰렛 후원 모집 중");
     if (state.own && state.talk.partners.length) kinds.push("대화 중");
+    if (state.own && state.timer?.running && state.timer.mode !== "clock") kinds.push("타이머 세는 중");
     return kinds;
   }
   function syncButtonBusy(button = document.querySelector(`.${BUTTON_CLASS}`)) {

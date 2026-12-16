@@ -9,13 +9,14 @@
   const RAFFLE = globalThis.CheeseChatRaffleEngine;
   const WHEEL = globalThis.CheeseChatWheelEngine;
   const LADDER = globalThis.CheeseChatLadderEngine;
+  const TIMER = globalThis.CheeseChatTimerEngine;
   const params = new URLSearchParams(location.search);
   const TAB_ID = Number(params.get("tab")) || 0;
   const VIEW = params.get("view") === "obs" ? "obs" : "control";
   // OBS 창 종류: poll(투표만) | raffle(추첨만) | ""(마지막에 시작한 쪽을 따라감 — 예전 창). 투표와 추첨을 동시에
   // 방송 화면에 올리려면 종류별로 창을 따로 띄워 각각 창 캡처한다.
   // talk(대화 1:1·1:N)·wheel(항목 룰렛)은 늘 종류를 붙여 연다.
-  const OBS_KIND = ["poll", "raffle", "talk", "wheel", "ladder"].includes(params.get("kind")) ? params.get("kind") : "";
+  const OBS_KIND = ["poll", "raffle", "talk", "wheel", "ladder", "timer"].includes(params.get("kind")) ? params.get("kind") : "";
   // 리모컨 없이 읽어 주기를 맡을 수 있는 OBS 창(대화·투표·추첨, 종류를 정하지 않은 예전 창). ⚠ 예전에는 대화 OBS 창만 읽었다.
   const OBS_TTS_READ = VIEW === "obs" && ["talk", "poll", "raffle", ""].includes(OBS_KIND);
   // 룰렛 OBS 창을 나눠 띄우기: part = wheel(돌림판만) | items(항목만) | results(최근 결과만). 빈 값이면 모두(나눠 띄운 것은 뺀다).
@@ -150,8 +151,9 @@
     // 항목 룰렛 OBS 창: 배경·크기만 따로
     wheel: { bg: "cheeseChatWheelObsBg", scale: "cheeseChatWheelObsScale", size: "cheeseChatWheelObsSize", custom: "cheeseChatWheelObsCustomSize" },
     ladder: { bg: "cheeseChatLadderObsBg", scale: "cheeseChatLadderObsScale", size: "cheeseChatLadderObsSize", custom: "cheeseChatLadderObsCustomSize" },
+    timer: { bg: "cheeseChatTimerObsBg", scale: "cheeseChatTimerObsScale", size: "cheeseChatTimerObsSize", custom: "cheeseChatTimerObsCustomSize" },
   };
-  const OBS_KINDS = ["poll", "raffle", "talk", "wheel", "ladder"];
+  const OBS_KINDS = ["poll", "raffle", "talk", "wheel", "ladder", "timer"];
   // 대화 OBS 모양: room(한 대화방 — 상대 왼쪽·스트리머 오른쪽) | cards(사람별 칸)
   const TALK_LAYOUT_KEY = "cheeseChatTalkObsLayout";
   function readTalkLayout(value) {
@@ -235,7 +237,7 @@
     tab: (() => {
       try {
         const saved = localStorage.getItem(TAB_KEY);
-        return ["raffle", "talk", "speak", "wheel", "ladder"].includes(saved) ? saved : "poll";
+        return ["raffle", "talk", "speak", "wheel", "ladder", "timer"].includes(saved) ? saved : "poll";
       } catch {
         return "poll";
       }
@@ -248,6 +250,9 @@
     ladder: null,
     ladderEdit: { title: "", rows: [{ name: "", result: "" }, { name: "", result: "" }], list: "" },
     ladderLists: [],
+    // 타이머: timer = 치지직 탭의 진행 상태(시작 시각·쌓인 시간), timerLook = 보기 설정(저장값, OBS 창도 읽는다).
+    timer: null,
+    timerLook: TIMER ? TIMER.normalizeSettings(null) : null,
     // 항목 룰렛: wheel = 치지직 탭의 결과, wheelEdit = 편집 중 항목, wheelLists = 저장한 목록.
     wheel: null,
     wheelEdit: { items: [], list: "" },
@@ -348,6 +353,8 @@
     state.talk = response.talk || null;
     state.ladder = response.ladder || null;
     watchLadderReveal(state.ladder);
+    state.timer = response.timer || null;
+    if (VIEW === "control") timerAdoptSaved();
     state.wheel = response.wheel || null;
     state.wheelArchive = Array.isArray(response.wheelArchive) ? response.wheelArchive : [];
     if (VIEW === "control") {
@@ -371,8 +378,8 @@
   // OBS 조작 줄 '새 투표·새 추첨'(form)·'리모컨': 열린 리모컨이 그 탭으로 옮겨(새로 만들기면 만들기 화면) 앞으로 나온다.
   chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.type !== "chatPoll:remoteNew" || VIEW !== "control" || Number(message.tab) !== TAB_ID) return;
-    const kind = message.kind === "raffle" ? "raffle" : message.kind === "wheel" ? "wheel" : message.kind === "ladder" ? "ladder" : "poll";
-    if (message.form === false || kind === "wheel" || kind === "ladder") void showRemote(kind);
+    const kind = ["raffle", "wheel", "ladder", "timer"].includes(message.kind) ? message.kind : "poll";
+    if (message.form === false || kind === "wheel" || kind === "ladder" || kind === "timer") void showRemote(kind);
     else void openNewForm(kind, true);
     sendResponse({ ok: true });
   });
@@ -1300,11 +1307,17 @@
   }
 
   // panel: .cp-clock 요소. get() → 지금 초, set(초) → 저장·적용(범위 안으로 맞춘 값).
+  // '시' 칸([data-clock-part="3600"])이 있으면 시·분·초(타이머), 없으면 분·초(분은 60 을 넘을 수 있다).
   function setupClock(panel, { get, set, min, max, def }) {
     const clamp = (seconds) => {
       const value = Math.round(Number(seconds));
       return Math.min(max, Math.max(min, Number.isFinite(value) ? value : def));
     };
+    const hasHour = Boolean(panel.querySelector('[data-clock-part="3600"]'));
+    const pad = (n) => String(n).padStart(2, "0");
+    const partsOf = (total) => hasHour
+      ? { 3600: String(Math.floor(total / 3600)), 60: pad(Math.floor(total / 60) % 60), 1: pad(total % 60) }
+      : { 60: String(Math.floor(total / 60)), 1: pad(total % 60) };
     let editing = null; // { output, unit, input }
     let repeat = 0;
     let rolling = 0; // 숫자 굴리기가 끝날 때까지(그동안은 글자를 덮어쓰지 않는다)
@@ -1312,8 +1325,7 @@
       if (editing) return; // 적는 중에는 그 칸을 덮어쓰지 않는다
       const total = clamp(get());
       if (!rolling) {
-        panel.querySelector('[data-clock-part="60"]').textContent = String(Math.floor(total / 60));
-        panel.querySelector('[data-clock-part="1"]').textContent = String(total % 60).padStart(2, "0");
+        for (const [unit, text] of Object.entries(partsOf(total))) panel.querySelector(`[data-clock-part="${unit}"]`).textContent = text;
       }
       panel.querySelectorAll('[data-clock-step="1"]').forEach((button) => (button.disabled = total >= max));
       panel.querySelectorAll('[data-clock-step="-1"]').forEach((button) => (button.disabled = total <= min));
@@ -1329,7 +1341,7 @@
       if (editing) return;
       stopRoll();
       const total = clamp(get());
-      const parts = { 60: String(Math.floor(total / 60)), 1: String(total % 60).padStart(2, "0") };
+      const parts = partsOf(total);
       const spans = [];
       let order = 0;
       for (const [unit, text] of Object.entries(parts)) {
@@ -1374,8 +1386,8 @@
       input.inputMode = "numeric";
       input.className = "cp-clock-input";
       input.maxLength = 2;
-      input.value = unit === 60 ? String(Math.floor(total / 60)) : String(total % 60);
-      input.setAttribute("aria-label", unit === 60 ? "분 바로 적기" : "초 바로 적기");
+      input.value = String(Number(partsOf(total)[unit]));
+      input.setAttribute("aria-label", unit === 3600 ? "시 바로 적기" : unit === 60 ? "분 바로 적기" : "초 바로 적기");
       editing = { output, unit, input };
       output.replaceChildren(input);
       input.focus();
@@ -1383,15 +1395,7 @@
       const finish = (apply) => {
         if (editing?.input !== input) return;
         editing = null;
-        if (apply) {
-          const digits = Number(String(input.value).replace(/\D/g, ""));
-          if (input.value.trim() !== "" && Number.isFinite(digits)) {
-            const current = clamp(get());
-            const minutes = unit === 60 ? digits : Math.floor(current / 60);
-            const seconds = unit === 60 ? current % 60 : Math.min(59, digits);
-            set(clamp(minutes * 60 + seconds));
-          }
-        }
+        if (apply) applyDigits(unit, input.value);
         render();
       };
       input.addEventListener("keydown", (event) => {
@@ -1406,13 +1410,29 @@
           output.focus();
         } else if (event.key === "ArrowUp" || event.key === "ArrowDown") {
           event.preventDefault();
-          const top = unit === 60 ? Math.floor(max / 60) : 59;
+          const top = unit === 3600 ? Math.floor(max / 3600) : unit === 60 ? hasHour ? 59 : Math.floor(max / 60) : 59;
           const next = Math.min(top, Math.max(0, (Number(input.value) || 0) + (event.key === "ArrowUp" ? 1 : -1)));
           input.value = String(next);
           input.select();
         }
       });
       input.addEventListener("blur", () => finish(true));
+    };
+    // 적은 숫자를 그 자리(시·분·초)에 넣어 정한다. 다른 자리는 지금 값 그대로.
+    const applyDigits = (unit, raw) => {
+      const digits = Number(String(raw).replace(/\D/g, ""));
+      if (String(raw).trim() === "" || !Number.isFinite(digits)) return;
+      const current = clamp(get());
+      if (hasHour) {
+        const h = unit === 3600 ? digits : Math.floor(current / 3600);
+        const m = unit === 60 ? Math.min(59, digits) : Math.floor(current / 60) % 60;
+        const sec = unit === 1 ? Math.min(59, digits) : current % 60;
+        set(clamp(h * 3600 + m * 60 + sec));
+      } else {
+        const minutes = unit === 60 ? digits : Math.floor(current / 60);
+        const seconds = unit === 60 ? current % 60 : Math.min(59, digits);
+        set(clamp(minutes * 60 + seconds));
+      }
     };
     const stopRepeat = () => {
       clearTimeout(repeat);
@@ -1464,7 +1484,24 @@
         const col = event.target.closest("[data-clock-unit]");
         if (!col || !event.deltaY) return;
         event.preventDefault();
-        step(Number(col.dataset.clockUnit), event.deltaY < 0 ? 1 : -1, event.shiftKey);
+        const unit = Number(col.dataset.clockUnit);
+        const direction = event.deltaY < 0 ? 1 : -1;
+        // 숫자를 눌러 적는 중이면: 그 칸에서 굴리면 칸의 숫자를 바꿔 바로 정하고(칸은 열어 둔다), 다른 칸에서 굴리면
+        // 적던 칸을 먼저 정한 뒤 굴린다.
+        // ⚠ 예전에는 적는 중에도 값만 바꾸고 칸은 그대로 두어(render 가 적는 칸을 덮어쓰지 않음) 미리보기만 바뀌었고,
+        //   칸을 벗어나면 칸에 남은 옛 숫자로 되돌아갔다.
+        if (editing) {
+          if (editing.unit === unit) {
+            stopRoll();
+            set(clamp(clamp(get()) + direction * unit * (event.shiftKey ? 10 : 1)));
+            editing.input.value = String(Number(partsOf(clamp(get()))[unit]));
+            editing.input.select();
+            render();
+            return;
+          }
+          editing.input.blur();
+        }
+        step(unit, direction, event.shiftKey);
       },
       { passive: false },
     );
@@ -3447,7 +3484,7 @@
   }
 
   function obsZoom() {
-    if (OBS_KIND === "ladder") return 1;
+    if (OBS_KIND === "ladder" || OBS_KIND === "timer") return 1; // 타이머는 카드 배율(fitObsTimerStage)이 내용 크기까지 맡는다
     return (state.obsScale / 100) * state.obsFit;
   }
 
@@ -3462,7 +3499,7 @@
   // 흔들림을 막은 뒤의 상한: 같은 크기·같은 내용에서는 이 배율보다 키우지 않는다(줄이기는 한다).
   const obsFitCap = { sig: "", max: 1 };
   function scheduleObsFit() {
-    if (VIEW !== "obs" || OBS_KIND === "ladder" || obsFitFrame) return;
+    if (VIEW !== "obs" || OBS_KIND === "ladder" || OBS_KIND === "timer" || obsFitFrame) return;
     obsFitFrame = requestAnimationFrame(() => {
       obsFitFrame = 0;
       fitObsContent();
@@ -3667,6 +3704,10 @@
     const ttsButton = (source) => button("tts", "읽어 주기", { pressed: state.tts.sources[source] === true, tone: "tts" });
     if (kind === "ladder") {
       ladderObsControls(group, button);
+      return groups;
+    }
+    if (kind === "timer") {
+      timerObsControls(group, button);
       return groups;
     }
     if (kind === "wheel") {
@@ -4015,7 +4056,8 @@
     bar.hidden = false;
     const kind = obsShownKind();
     const groups = obsControlSpec(kind);
-    const key = JSON.stringify([kind, groups, state.obsMenuOpen]);
+    // 타이머 창은 배경·창 닫기 단추가 조작 줄 오른쪽 끝에 있어 배경이 바뀌면 다시 그린다.
+    const key = JSON.stringify([kind, groups, state.obsMenuOpen, kind === "timer" ? [state.obsBgSetting, state.obsBg] : ""]);
     if (bar.dataset.key === key) return;
     bar.dataset.key = key;
     const line = el("div", "cp-obs-controls-row");
@@ -4028,9 +4070,34 @@
     fold.dataset.help = "조작 줄 접기(창 오른쪽 아래 단추로 다시 펼칩니다)";
     fold.setAttribute("aria-label", "조작 줄 접기");
     fold.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 5h8"/><path d="M3 12h8"/><path d="M3 19h8"/><path d="m15 5 3 3 3-3"/><path d="m15 19 3-3 3 3"/></svg>';
-    bar.replaceChildren(line, fold);
-    // 말풍선이 떠 있던 단추가 다시 그려져 사라졌으면 말풍선도 내린다.
-    if (tooltipFor && !tooltipFor.isConnected) hideHelp();
+    // 타이머 창: 창 위에 떠 있던 배경·창 닫기 단추를 조작 줄 오른쪽 끝(접기 단추 왼쪽)에 둔다.
+    const helpOnBg = tooltipFor?.dataset?.obsCtl === "bgNext";
+    if (kind === "timer") {
+      const tools = el("span", "cp-obs-bar-tools");
+      const bg = el("button", "cp-obs-bar-tool cp-obs-bar-bg");
+      bg.type = "button";
+      bg.dataset.obsCtl = "bgNext";
+      const now = obsBgNow();
+      bg.dataset.mode = now === "auto" ? `auto-${state.obsBg}` : now;
+      bg.dataset.help = obsBgHelp();
+      bg.setAttribute("aria-label", `배경 바꾸기(지금 ${OBS_BG_NAME[now]})`);
+      bg.innerHTML = OBS_BG_ICONS[now];
+      const close = el("button", "cp-obs-bar-tool cp-obs-bar-close");
+      close.type = "button";
+      close.dataset.obsCtl = "closeWindow";
+      close.dataset.help = "창 닫기";
+      close.setAttribute("aria-label", "창 닫기");
+      close.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+      tools.append(bg, close, fold);
+      line.classList.add("has-tools");
+      bar.replaceChildren(line, tools);
+    } else bar.replaceChildren(line, fold);
+    // 말풍선이 떠 있던 단추가 다시 그려져 사라졌으면 말풍선도 내린다(배경 단추는 새 단추에 다시 띄운다).
+    if (tooltipFor && !tooltipFor.isConnected) {
+      const bg = helpOnBg && bar.querySelector('[data-obs-ctl="bgNext"]');
+      if (bg) showHelp(bg);
+      else hideHelp();
+    }
     syncObsBarVar();
   }
 
@@ -4040,31 +4107,46 @@
   const OBS_BG_NAME = { auto: "치지직 따라가기", dark: "다크 모드", light: "라이트 모드", chroma: "크로마키(초록)" };
   // 배경 단추 아이콘: 따라가기(반달) · 어두운(lucide moon) · 밝은(sun) · 크로마키(wand-sparkles)
   const OBS_BG_ICONS = {"auto": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 3a9 9 0 0 1 0 18Z\" fill=\"currentColor\"/></svg>", "dark": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z\"/></svg>", "light": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"/><path d=\"M12 2v2\"/><path d=\"M12 20v2\"/><path d=\"m4.93 4.93 1.41 1.41\"/><path d=\"m17.66 17.66 1.41 1.41\"/><path d=\"M2 12h2\"/><path d=\"M20 12h2\"/><path d=\"m6.34 17.66-1.41 1.41\"/><path d=\"m19.07 4.93-1.41 1.41\"/></svg>", "chroma": "<svg viewBox=\"0 0 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72\"/><path d=\"m14 7 3 3\"/><path d=\"M5 6v4\"/><path d=\"M19 14v4\"/><path d=\"M10 2v2\"/><path d=\"M7 8H3\"/><path d=\"M21 16h-4\"/><path d=\"M11 3H9\"/></svg>"};
+  function obsBgNow() {
+    return OBS_BG_ORDER.includes(state.obsBgSetting) ? state.obsBgSetting : "auto";
+  }
+  function obsBgHelp() {
+    const now = obsBgNow();
+    const next = OBS_BG_ORDER[(OBS_BG_ORDER.indexOf(now) + 1) % OBS_BG_ORDER.length];
+    return `배경: ${OBS_BG_NAME[now]}${now === "auto" ? `(지금 ${OBS_BG_NAME[state.obsBg]})` : ""}\n누르면 ${OBS_BG_NAME[next]}`;
+  }
   function renderObsCornerButtons() {
     if (VIEW !== "obs") return;
+    // 타이머 창은 배경·창 닫기를 조작 줄에 둔다(창 위에 떠 있는 단추가 카드 위에 겹쳐 보였다). 펼치기 단추만 남긴다.
+    const inBar = OBS_KIND === "timer";
+    if (inBar) {
+      $("cpObsBgButton")?.remove();
+      $("cpObsClose")?.remove();
+    }
     let bgButton = $("cpObsBgButton");
-    if (!bgButton) {
+    if (!bgButton && !inBar) {
       bgButton = el("button", "cp-obs-corner cp-obs-bg-button");
       bgButton.id = "cpObsBgButton";
       bgButton.type = "button";
       bgButton.dataset.obsCtl = "bgNext";
       document.body.append(bgButton);
     }
-    const now = OBS_BG_ORDER.includes(state.obsBgSetting) ? state.obsBgSetting : "auto";
-    const next = OBS_BG_ORDER[(OBS_BG_ORDER.indexOf(now) + 1) % OBS_BG_ORDER.length];
-    // 단추 색은 지금 모드에 맞춘다(따라가기는 실제로 그리는 쪽 색)
-    bgButton.dataset.mode = now === "auto" ? `auto-${state.obsBg}` : now;
-    if (bgButton.dataset.icon !== now) {
-      bgButton.dataset.icon = now;
-      bgButton.innerHTML = OBS_BG_ICONS[now];
+    if (bgButton) {
+      const now = obsBgNow();
+      // 단추 색은 지금 모드에 맞춘다(따라가기는 실제로 그리는 쪽 색)
+      bgButton.dataset.mode = now === "auto" ? `auto-${state.obsBg}` : now;
+      if (bgButton.dataset.icon !== now) {
+        bgButton.dataset.icon = now;
+        bgButton.innerHTML = OBS_BG_ICONS[now];
+      }
+      const help = obsBgHelp();
+      if (bgButton.dataset.help !== help) {
+        bgButton.dataset.help = help;
+        bgButton.setAttribute("aria-label", `배경 바꾸기(지금 ${OBS_BG_NAME[now]})`);
+        if (tooltipFor === bgButton) showHelp(bgButton);
+      }
+      placeObsCornerButton(bgButton);
     }
-    const help = `배경: ${OBS_BG_NAME[now]}${now === "auto" ? `(지금 ${OBS_BG_NAME[state.obsBg]})` : ""}\n누르면 ${OBS_BG_NAME[next]}`;
-    if (bgButton.dataset.help !== help) {
-      bgButton.dataset.help = help;
-      bgButton.setAttribute("aria-label", `배경 바꾸기(지금 ${OBS_BG_NAME[now]})`);
-      if (tooltipFor === bgButton) showHelp(bgButton);
-    }
-    placeObsCornerButton(bgButton);
     let unfold = $("cpObsUnfold");
     if (!unfold) {
       unfold = el("button", "cp-obs-corner cp-obs-unfold");
@@ -4080,6 +4162,7 @@
     unfold.hidden = state.obsControls || Boolean(OBS_LADDER_PART);
     // 오른쪽 위 창 닫기(lucide x): 배경 단추처럼 마우스를 올린 동안만 보인다(방송에 잡히지 않게).
     // 대화 OBS 창이고 대화 중이면 창 안에서 대화도 끝낼지 묻는다(창 제목 줄 X 로 닫으면 치지직 채팅창 위에서 묻는다).
+    if (inBar) return;
     if (!$("cpObsClose")) {
       const close = el("button", "cp-obs-corner cp-obs-close-button");
       close.id = "cpObsClose";
@@ -4283,8 +4366,12 @@
       render();
       return;
     }
+    if (action === "closeWindow") {
+      void requestCloseObsWindow();
+      return;
+    }
     if (action === "bgNext") {
-      const now = OBS_BG_ORDER.includes(state.obsBgSetting) ? state.obsBgSetting : "auto";
+      const now = obsBgNow();
       setObsOpt("bg", OBS_BG_ORDER[(OBS_BG_ORDER.indexOf(now) + 1) % OBS_BG_ORDER.length]);
       render();
       return;
@@ -4362,7 +4449,9 @@
       return;
     }
     let message = null;
-    if (kind === "ladder") {
+    if (kind === "timer") {
+      message = timerObsAction(action);
+    } else if (kind === "ladder") {
       if (["ladderNext", "ladderAll", "ladderShuffle"].includes(action)) message = { cmd: action };
     } else if (kind === "wheel") {
       if (
@@ -4437,7 +4526,8 @@
   }
 
   function fitObsContent() {
-    if (OBS_KIND === "ladder") { state.obsFit = 1; return; }
+    // 타이머는 카드를 통째로 창에 맞춘다(fitObsTimerStage) → 내용 전체 축소는 쓰지 않는다.
+    if (OBS_KIND === "ladder" || OBS_KIND === "timer") { state.obsFit = 1; return; }
     const main = $("cpObs");
     if (!main || main.hidden || !window.innerHeight) return;
     const key = obsFitMeasureKey();
@@ -5059,6 +5149,11 @@
     $("clInputs").hidden = !ladderTab;
     if (ladderTab) renderLadder();
     else clearLadderNotice();
+    const timerTab = tab === "timer";
+    $("ckMain").hidden = !timerTab;
+    $("ckLookSection").hidden = !timerTab;
+    if (timerTab) renderTimerControl();
+    else $("ckLapSection").hidden = true;
     // 진행·결과 화면이면 넓은 창에서 세 열(결과 | 투표자·당첨자 | 설정).
     // 만들기 화면은 만들기만 가운데에(머리줄 결과 가리기·보기 설정·OBS 결과 창·지난 기록은 숨긴다 — 옵션 질문에서 정한다).
     document.querySelector(".cp-columns")?.classList.toggle("is-result", !$("cpResult").hidden || !$("crResult").hidden || !$("ctPick").hidden);
@@ -5116,14 +5211,14 @@
     }
     // 머리줄 'OBS 창 열기': 추첨을 '두 창으로 따로' 보이면 당첨자 창·참여자 창을 함께 연다.
     setText($("cpOpenObs").querySelector("span"), state.tab === "raffle" && state.raffleList === "split" ? "OBS 창 두 개 열기" : "OBS 창 열기");
-    $("cpOpenObs").setAttribute("aria-label", state.tab === "talk" ? "대화 OBS 창 열기" : state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
+    $("cpOpenObs").setAttribute("aria-label", state.tab === "timer" ? "타이머 OBS 창 열기" : state.tab === "talk" ? "대화 OBS 창 열기" : state.tab === "raffle" ? state.raffleList === "split" ? "추첨 OBS 창 두 개 열기(당첨자·참여자)" : "추첨 OBS 창 열기" : "투표 OBS 창 열기");
     // 그 탭에서만 쓰는 설정(투표: 결과 가리기·OBS 모양·항목별 투표자 / 추첨: 추첨 연출).
     for (const field of document.querySelectorAll("[data-kind-only]")) field.hidden = field.dataset.kindOnly !== state.tab;
     // data-kind-not 은 빈칸으로 여럿을 적을 수 있다("talk speak").
     for (const field of document.querySelectorAll("[data-kind-not]")) field.hidden = field.dataset.kindNot.split(" ").includes(state.tab);
     renderObsScaleSelect();
     // 머리 제목·창 제목도 탭을 따른다(대화 탭인데 '투표·추첨'으로 보였다).
-    const headTitle = state.tab === "talk" ? "채팅 대화" : state.tab === "speak" ? "TTS 말하기" : state.tab === "wheel" ? "돌림판 룰렛" : state.tab === "ladder" ? "사다리 타기" : "채팅 투표·추첨";
+    const headTitle = state.tab === "talk" ? "채팅 대화" : state.tab === "speak" ? "TTS 말하기" : state.tab === "wheel" ? "돌림판 룰렛" : state.tab === "ladder" ? "사다리 타기" : state.tab === "timer" ? "타이머" : "채팅 투표·추첨";
     setText(document.querySelector(".cp-header h1"), headTitle);
     if (VIEW !== "obs") {
       const pageTitle = `치즈 플래터 - ${headTitle} 리모컨`;
@@ -5136,7 +5231,7 @@
   // ── 지난 투표·추첨(조작 창) ─────────────────────────────────────────────
   function renderHistory() {
     // 투표·추첨 탭에서만 보인다(대화·직접 읽기와는 상관없는 기록).
-    if (state.tab === "talk" || state.tab === "speak" || state.tab === "wheel") {
+    if (state.tab === "talk" || state.tab === "speak" || state.tab === "wheel" || state.tab === "timer") {
       $("cpHistorySection").hidden = true;
       return;
     }
@@ -5259,7 +5354,7 @@
   // 창을 끝까지 좁히면(브라우저 최소 너비) 카드·결과가 눌려 글자가 꺾이고 조작 줄 묶음이 창 밖으로 나가 제대로 보이지 않았다.
   // 종류마다 내용이 보이는 너비(100% 기준)를 정하고 내용 크기만큼 줄여 쓴다(50%면 절반, 240px 아래로는 내리지 않음).
   // 조작 줄이 있으면 가장 넓은 묶음 하나가 들어가는 너비도 지킨다. 그보다 좁아지면 창을 그 너비로 되돌린다(팝업 창일 때만).
-  const OBS_MIN_WIDTH = { poll: 360, raffle: 360, talk: 320, wheel: 360, ladder: 400 };
+  const OBS_MIN_WIDTH = { poll: 360, raffle: 360, talk: 320, wheel: 360, ladder: 400, timer: 280 };
   const OBS_MIN_WIDTH_PART = 240; // 따로 띄운 목록·결과 창(룰렛 항목·결과, 사다리 결과, 추첨 당첨자·참여자 목록)
   function obsMinWidth() {
     if (VIEW !== "obs") return 0;
@@ -5365,6 +5460,10 @@
     tooltip.style.top = `${Math.round(top)}px`;
   }
 
+  function helpViewWidth() {
+    return document.documentElement.clientWidth || window.innerWidth;
+  }
+
   function placeHelpAt(point) {
     const t = tooltip.getBoundingClientRect();
     let left = point.x + 14;
@@ -5406,9 +5505,14 @@
     if (document.activeElement === button && button.matches(":focus-visible")) return;
     hideHelp();
   });
+  // 포커스로 띄우는 것은 키보드로 옮겨 온 때(:focus-visible)만. 마우스로 누른 단추는 mouseover 가 띄운다.
+  // ⚠ 'OBS 창 열기'처럼 새 창을 여는 단추는 포커스가 남아, 리모컨 창으로 돌아오면 그 단추에 focusin 이 다시 와서
+  //   마우스가 딴 데 있어도 말풍선이 떠 있었다(mouseout 도 오지 않는다).
   document.addEventListener("focusin", (event) => {
     if (event.target.dataset?.help && event.target.matches(":focus-visible")) showHelp(event.target);
   });
+  // 다른 창으로 가면 내린다(창 밖으로 나간 마우스는 mouseout 을 남기지 않는다).
+  window.addEventListener("blur", () => { if (!tooltip.hidden) hideHelp(); });
   document.addEventListener("focusout", (event) => {
     if (event.target === tooltipFor && !tooltipPinned) hideHelp();
   });
@@ -5460,10 +5564,6 @@
     node.append(...children);
     return node;
   }
-  function helpViewWidth() {
-    return document.documentElement.clientWidth || window.innerWidth;
-  }
-
 
   function opvChips(count, cls = "") {
     return Array.from({ length: count }, (_, i) => {
@@ -5505,14 +5605,9 @@
       screen.append(opvCard([list], value === "scroll" ? "is-scroll" : "is-shrink"));
     }
     if (field === "obsControls") {
-  // 포커스로 띄우는 것은 키보드로 옮겨 온 때(:focus-visible)만. 마우스로 누른 단추는 mouseover 가 띄운다.
-  // ⚠ 'OBS 창 열기'처럼 새 창을 여는 단추는 포커스가 남아, 리모컨 창으로 돌아오면 그 단추에 focusin 이 다시 와서
-  //   마우스가 딴 데 있어도 말풍선이 떠 있었다(mouseout 도 오지 않는다).
       screen.append(opvCard(opvBars("off")));
       if (value === "on") screen.append(opvNode("div", "opv-bar", opvChips(5, "is-btn")));
     }
-  // 다른 창으로 가면 내린다(창 밖으로 나간 마우스는 mouseout 을 남기지 않는다).
-  window.addEventListener("blur", () => { if (!tooltip.hidden) hideHelp(); });
     if (field === "raffleReveal") {
       if (value === "slot") {
         const reel = (n) => opvNode("div", `opv-slot is-${n}`, [opvNode("div", "opv-reel", opvChips(7, "is-name"))]);
@@ -6096,7 +6191,8 @@
       const live = kind === "poll" ? Boolean(state.snapshot && isRunning(state.snapshot))
         : kind === "raffle" ? Boolean(state.raffle && isCollecting(state.raffle))
           : kind === "wheel" ? Boolean(state.wheel && (WHEEL.isSpinning(state.wheel) || wheelRecruiting()))
-            : kind === "talk" ? Boolean(state.talk?.partners?.length) : false; // 대화: 상대가 있는 동안(대화 끝내기 전)
+            : kind === "talk" ? Boolean(state.talk?.partners?.length) // 대화: 상대가 있는 동안(대화 끝내기 전)
+              : kind === "timer" ? Boolean(state.timer?.running && state.timer.mode !== "clock") : false;
       button.classList.toggle("is-live", live);
     }
   }
@@ -6127,6 +6223,10 @@
     }
     if (OBS_KIND === "ladder") {
       renderObsLadder(card);
+      return;
+    }
+    if (OBS_KIND === "timer") {
+      renderObsTimer(card);
       return;
     }
     if (OBS_KIND === "wheel") {
@@ -6278,6 +6378,8 @@
   // 처음 그릴 때 창 크기: '직접'이면 적어 둔 크기, 아니면 높이를 내용에 맞춘다.
   function sizeObsWindowOnce() {
     if (state.obsSize === "custom") void applyCustomObsSize();
+    // 타이머는 카드가 창 너비를 다 쓸 만큼만 창을 늘린다(fitObsTimerWindow).
+    else if (OBS_KIND === "timer") void fitObsTimerWindow();
     else if (OBS_KIND !== "ladder") void fitObsWindowHeight();
   }
 
@@ -6361,7 +6463,7 @@
 
   // 지금 다루는 OBS 설정 종류: 조작 창은 보고 있는 탭, OBS 창은 그 창의 종류(종류 없는 예전 창은 보이는 쪽).
   function obsKindNow() {
-    if (VIEW !== "obs") return ["raffle", "talk", "wheel", "ladder"].includes(state.tab) ? state.tab : "poll";
+    if (VIEW !== "obs") return ["raffle", "talk", "wheel", "ladder", "timer"].includes(state.tab) ? state.tab : "poll";
     if (OBS_KIND) return OBS_KIND;
     return state.raffle && (state.active === "raffle" || !state.snapshot) ? "raffle" : "poll";
   }
@@ -6441,7 +6543,7 @@
       return;
     }
     const fixed = kind === "raffle" && (list === "winners" || list === "entrants") ? `&list=${list}` : kind === "wheel" && ["wheel", "items", "results"].includes(part) ? `&part=${part}` : kind === "ladder" && part === "results" ? "&part=results" : "";
-    const url = `${obsBaseUrl()}&kind=${["raffle", "talk", "wheel", "ladder"].includes(kind) ? kind : "poll"}${fixed}`;
+    const url = `${obsBaseUrl()}&kind=${["raffle", "talk", "wheel", "ladder", "timer"].includes(kind) ? kind : "poll"}${fixed}`;
     const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
     const open = tabs.find((tab) => tab.url === url);
     if (open) {
@@ -6451,7 +6553,7 @@
     // 나눠 띄운 룰렛 창은 그 내용에 맞는 크기로(높이는 처음 그릴 때 내용에 맞춘다). 투표·룰렛 창은 720px, 추첨 창은 840px
     // 너비로 연다(⚠ 예전 600px 은 탭 줄·카드가 비좁았고, 추첨은 참여 줄·당첨자 카드·참여자 명단이 한 화면이라 720px 도 좁았다).
     // 추첨 목록만 따로 띄운 창은 600px 그대로.
-    const size = { wheel: { width: 480, height: 540 }, items: { width: 320, height: 460 }, results: { width: 320, height: 360 } }[kind === "wheel" ? part : ""] || (kind === "ladder" ? part === "results" ? { width: 360, height: 620 } : { width: 600, height: 620 } : list ? { width: 600, height: 380 } : { width: kind === "raffle" ? 840 : 720, height: 380 });
+    const size = { wheel: { width: 480, height: 540 }, items: { width: 320, height: 460 }, results: { width: 320, height: 360 } }[kind === "wheel" ? part : ""] || (kind === "timer" ? { width: 520, height: 300 } : kind === "ladder" ? part === "results" ? { width: 360, height: 620 } : { width: 600, height: 620 } : list ? { width: 600, height: 380 } : { width: kind === "raffle" ? 840 : 720, height: 380 });
     await chrome.windows.create({ url, type: "popup", ...size, focused: true }).catch(() => {});
   }
 
@@ -6758,6 +6860,8 @@
       return;
     }
     if (target.closest?.("#cpOpenObs")) void openObs(state.tab);
+    // 타이머: 'OBS 보기' 제목 옆 단추(머리줄 공통 단추는 타이머 탭에서 숨긴다)
+    if (target.closest?.("#ckOpenObs")) void openObs("timer");
   });
 
   // 내용 크기(리모컨 머리줄 'OBS 내용 크기')가 바뀌면 이 OBS 창도 같은 비율로 늘리고 줄인다(조작 줄 높이는 그대로). 창이 그대로면
@@ -6949,7 +7053,7 @@
   async function handleRaffleClick(target) {
     const tabButton = target.closest?.("[data-kind-tab]");
     if (tabButton) {
-      state.tab = ["raffle", "talk", "speak", "wheel", "ladder"].includes(tabButton.dataset.kindTab) ? tabButton.dataset.kindTab : "poll";
+      state.tab = ["raffle", "talk", "speak", "wheel", "ladder", "timer"].includes(tabButton.dataset.kindTab) ? tabButton.dataset.kindTab : "poll";
       try {
         localStorage.setItem(TAB_KEY, state.tab);
       } catch {}
@@ -7299,6 +7403,10 @@
       if (changes[LADDER_KEY] && JSON.stringify(changes[LADDER_KEY].newValue) !== JSON.stringify(state.ladderEdit)) state.ladderEdit = readLadderEdit(changes[LADDER_KEY].newValue);
       if (changes[LADDER_LISTS_KEY]) state.ladderLists = LADDER.normalizeLists(changes[LADDER_LISTS_KEY].newValue);
       if (state.tab === "ladder") renderLadder();
+    }
+    if (changes[TIMER_KEY] && TIMER) {
+      state.timerLook = TIMER.normalizeSettings(changes[TIMER_KEY].newValue);
+      if (VIEW === "obs" ? OBS_KIND === "timer" : state.tab === "timer") render();
     }
     if (changes[LADDER_WIDTH_KEY]) {
       ladderResultsWidth = readLadderWidth(changes[LADDER_WIDTH_KEY].newValue ?? 24);
@@ -9791,7 +9899,7 @@
     const speakTab = state.tab === "speak";
     const section = document.querySelector(".cp-tts-settings");
     // 항목 룰렛은 채팅을 받지 않아 읽을 것이 없다.
-    if (section) section.hidden = speakTab || state.tab === "wheel" || state.tab === "ladder" || (source === "poll" && state.snapshot?.anonymous === true);
+    if (section) section.hidden = speakTab || state.tab === "wheel" || state.tab === "ladder" || state.tab === "timer" || (source === "poll" && state.snapshot?.anonymous === true);
     const onSwitch = $("cpTtsOn").closest(".cp-tts-switch");
     // 켜고 끄는 스위치는 대화만. 투표·추첨은 OBS 카드 닉네임 옆 스피커로 사람마다 끈다(기본 켬).
     if (onSwitch) onSwitch.hidden = speakTab || source !== "talk";
@@ -12769,6 +12877,701 @@
     }
   }
 
+  // ── 타이머 ─────────────────────────────────────────────────────────────
+  // 진행 상태(state.timer)는 치지직 탭이 정하고, 보기 설정(state.timerLook = cheeseChatTimer)은 리모컨이 저장한다.
+  // 글자는 매 프레임(가려진 창은 0.25초 타이머로) 시각으로 계산해 바뀐 칸만 고친다. render() 는 틀만 만든다.
+  // 글자가 카드 밖으로 나가거나 줄이 바뀌지 않게: 줄바꿈 없이 두고, 숫자 모양(0:00 · 0:00:00.00 …)이나 칸 너비가
+  // 바뀔 때만 칸에 맞게 글자 크기를 줄인다(숫자는 같은 너비라 모양이 같으면 너비도 같다).
+  const TIMER_KEY = "cheeseChatTimer";
+  const TIMER_MODE_NAMES = { down: "거꾸로 세기", up: "스톱워치", clock: "지금 시각" };
+  // 시간 고르기 칩(초): 거꾸로 세기 = 정할 시간, 스톱워치 = 시작 시간
+  const TIMER_PRESETS = { down: [60, 180, 300, 600, 1800, 3600], up: [0, 60, 300, 600, 1800, 3600] };
+  // Coloris 견본: 흰·검정·치즈 노랑·치지직 민트와 OBS 남은 시간 색들
+  const TIMER_SWATCHES = ["#ffffff", "#141517", "#ffd43b", "#00ffa3", "#69db7c", "#74c0fc", "#b197fc", "#f783ac", "#ffa94d", "#ff6b6b"];
+  let timerLookReady = false; // 저장값을 읽은 뒤에만 치지직 탭에 기억해 둔 시간을 넣는다
+  let timerAdopted = false;
+  let timerClock = null;
+  let timerFrame = 0;
+  let timerPaintAt = 0;
+  let timerActionsKey = "";
+  let timerPresetKey = "";
+  let timerLapsKey = "";
+  let timerColorisTheme = "";
+  const timerStages = new WeakMap(); // 무대 → { key, refs }
+
+  function timerLook() {
+    return state.timerLook || TIMER.normalizeSettings(null);
+  }
+
+  function timerActive() {
+    return Boolean(TIMER) && (VIEW === "obs" ? OBS_KIND === "timer" : state.tab === "timer");
+  }
+
+  function saveTimerLook(patch) {
+    state.timerLook = TIMER.normalizeSettings({ ...timerLook(), ...patch });
+    void chrome.storage.local.set({ [TIMER_KEY]: state.timerLook }).catch(() => timerStatus("설정을 저장하지 못했습니다. 저장 공간을 확인해 주세요."));
+    render();
+  }
+
+  function timerStatus(text) {
+    const node = $("ckStatus");
+    if (node) setText(node, text || "");
+  }
+
+  async function timerCommand(cmd, extra = {}) {
+    const response = await send({ type: "chatPoll:cmd", cmd, ...extra });
+    if (!response) timerStatus("치지직 탭에 연결하지 못했습니다.");
+    else {
+      timerStatus(response.ok === false ? response.error || "타이머 명령을 실행하지 못했습니다." : "");
+      accept(response);
+    }
+    render();
+  }
+
+  // 치지직 탭에서 아직 아무도 정하지 않았으면 기억해 둔 방식·시간·끝 동작을 한 번 넣는다.
+  function timerAdoptSaved() {
+    if (!TIMER || timerAdopted || !timerLookReady || !state.allowed || !state.timer?.fresh) return;
+    timerAdopted = true;
+    const look = timerLook();
+    void timerCommand("timerSetup", { setup: { mode: look.mode, total: look.downSec * 1000, start: look.upSec * 1000, end: look.end } });
+  }
+
+  // 그릴 상태: 치지직 탭 상태가 없으면(연결 전·미리보기) 기억해 둔 방식·시간으로 멈춰 있는 타이머.
+  function timerShown() {
+    if (state.timer) return state.timer;
+    const look = timerLook();
+    return TIMER.normalizeTimer({ mode: look.mode, total: look.downSec * 1000, start: look.upSec * 1000, end: look.end });
+  }
+
+  function timerSecondsLabel(seconds) {
+    if (!seconds) return "0부터";
+    if (seconds % 3600 === 0) return `${seconds / 3600}시간`;
+    if (seconds % 60 === 0) return `${seconds / 60}분`;
+    return `${seconds}초`;
+  }
+
+  // ── 디지털 시계 글자(7-세그먼트): 글꼴 파일 없이 SVG 로 그린다 ───────────────
+  // 숫자 한 자 = 가로 60 · 세로 100 칸, 막대 7개(a 위 · b 오른쪽 위 · c 오른쪽 아래 · d 아래 · e 왼쪽 아래 · f 왼쪽 위 · g 가운데).
+  // 켜진 막대는 CSS 가 숫자(data-d)로 정한다(chatPollPage.css .ck-g-d).
+  // 막대 끝을 모서리에서 45°로 맞물린다(가운데는 화살촉). 빈틈은 막대 사이 가는 금만 남겨 굵고 또렷하게 보인다.
+  // ⚠ 예전에는 막대마다 끝이 뾰족한 육각형이라 네 모서리에 빈 삼각형이 생겨 글자가 가늘고 흐려 보였다.
+  const SEG_T = 13; // 막대 두께
+  const SEG_GAP = 1.4; // 막대 사이 금(45° 방향으로 이만큼씩 물린다)
+  const SEG_DIGIT = (() => {
+    const [L, R, TOP, BOT, MID, T, h, g] = [2, 58, 2, 98, 50, SEG_T, SEG_T / 2, SEG_GAP];
+    const pts = (list) => list.map(([x, y]) => `${+x.toFixed(2)},${+y.toFixed(2)}`).join(" ");
+    // 왼쪽 세로 막대(f·e)를 좌우로 뒤집으면 오른쪽(b·c), 위아래로 뒤집으면 아래(e·c)
+    const upperLeft = [[L, TOP + g], [L + T, TOP + T + g], [L + T, MID - h - g], [L + h, MID - g], [L, MID - h - g]];
+    const flipX = (list) => list.map(([x, y]) => [60 - x, y]);
+    const flipY = (list) => list.map(([x, y]) => [x, 100 - y]);
+    const top = [[L + g, TOP], [R - g, TOP], [R - T - g, TOP + T], [L + T + g, TOP + T]];
+    const mid = [[L + h + 2 * g, MID], [L + T + 2 * g, MID - h], [R - T - 2 * g, MID - h], [R - h - 2 * g, MID], [R - T - 2 * g, MID + h], [L + T + 2 * g, MID + h]];
+    return [
+      ["a", top], ["b", flipX(upperLeft)], ["c", flipY(flipX(upperLeft))], ["d", flipY(top)],
+      ["e", flipY(upperLeft)], ["f", upperLeft], ["g", mid],
+    ].map(([name, list]) => `<polygon class="s-${name}" points="${pts(list)}"/>`).join("");
+  })();
+  // +·− 기호용 막대(끝이 뾰족한 육각형)
+  function segH(y, x1, x2) {
+    const h = SEG_T / 2;
+    return `${x1},${y} ${x1 + h},${y - h} ${x2 - h},${y - h} ${x2},${y} ${x2 - h},${y + h} ${x1 + h},${y + h}`;
+  }
+  function segV(x, y1, y2) {
+    const h = SEG_T / 2;
+    return `${x},${y1} ${x + h},${y1 + h} ${x + h},${y2 - h} ${x},${y2} ${x - h},${y2 - h} ${x - h},${y1 + h}`;
+  }
+  const SEG_GLYPHS = {
+    ":": '<svg class="ck-g ck-g-colon" viewBox="0 0 20 100" aria-hidden="true"><rect x="3.5" y="27" width="13" height="13"/><rect x="3.5" y="60" width="13" height="13"/></svg>',
+    ".": '<svg class="ck-g ck-g-dot" viewBox="0 0 16 100" aria-hidden="true"><rect x="1.5" y="85" width="13" height="13"/></svg>',
+    "+": `<svg class="ck-g ck-g-sign" viewBox="0 0 50 100" aria-hidden="true"><polygon points="${segH(50, 4, 46)}"/><polygon points="${segV(25, 29, 71)}"/></svg>`,
+    "-": `<svg class="ck-g ck-g-sign" viewBox="0 0 50 100" aria-hidden="true"><polygon points="${segH(50, 4, 46)}"/></svg>`,
+  };
+
+  // 글자 칸 하나에 text 를 디지털 글자로. 모양(숫자 자리)이 같으면 숫자 칸의 data-d 만 바꾼다.
+  function setDigital(node, text) {
+    if (node.dataset.text === text) return;
+    const pattern = text.replace(/\d/g, "0");
+    if (node.dataset.pattern !== pattern) {
+      node.innerHTML = [...text].map((ch) => /\d/.test(ch)
+        ? `<svg class="ck-g ck-g-d" viewBox="0 0 60 100" data-d="${ch}" aria-hidden="true">${SEG_DIGIT}</svg>`
+        : SEG_GLYPHS[ch] || `<span class="ck-g-text">${ch === " " ? "&nbsp;" : ch.replace(/[<>&]/g, "")}</span>`).join("");
+      node.dataset.pattern = pattern;
+    } else {
+      const glyphs = node.children;
+      for (let i = 0; i < text.length; i += 1) if (/\d/.test(text[i]) && glyphs[i].dataset.d !== text[i]) glyphs[i].dataset.d = text[i];
+    }
+    node.dataset.text = text;
+    node.setAttribute("aria-label", text);
+  }
+
+  function setTimerText(node, text, digital) {
+    if (!node) return;
+    if (digital) setDigital(node, text);
+    else if (node.textContent !== text) node.textContent = text;
+  }
+
+  // ── OBS 카드(OBS 창과 리모컨 미리보기가 같은 것을 그린다) ─────────────────────
+  // 틀: 제목 · (링) · 숫자 칸 · 날짜 줄 · (진행 막대) · 구간 기록. 모양·글꼴·색·제목·방식이 바뀔 때만 다시 만든다.
+  function buildTimerStage(stage, bg) {
+    const look = timerLook();
+    const mode = timerShown().mode;
+    const shape = timerShape(look, mode);
+    const key = JSON.stringify([shape, look.font, look.title, look.titleSize, look.titleAlign, look.titleColor, look.runner, look.color, look.cardColor, mode, bg]);
+    const cached = timerStages.get(stage);
+    if (cached?.key === key) return cached.refs;
+    stage.dataset.shape = shape;
+    stage.dataset.titleSize = look.titleSize;
+    stage.dataset.titleAlign = look.titleAlign;
+    stage.toggleAttribute("data-custom-title", Boolean(look.titleColor));
+    stage.style.setProperty("--ck-title-custom", look.titleColor || "transparent");
+    stage.dataset.font = look.font;
+    stage.dataset.mode = mode;
+    stage.dataset.bg = bg;
+    stage.toggleAttribute("data-custom-color", Boolean(look.color));
+    stage.toggleAttribute("data-custom-card", Boolean(look.cardColor));
+    stage.style.setProperty("--ck-custom", look.color || "transparent");
+    stage.style.setProperty("--ck-card-custom", look.cardColor || "transparent");
+    // 카드 색을 고르면 제목·날짜·남은 시간 색은 OBS 배경이 아니라 그 카드 밝기에 맞춘다(어두운 카드 = 밝은 글자).
+    if (look.cardColor) stage.dataset.cardTone = hexIsDark(look.cardColor) ? "dark" : "light";
+    else delete stage.dataset.cardTone;
+    const card = el("div", "ck-card");
+    if (look.title) card.append(el("p", "ck-title", look.title));
+    const box = el("div", "ck-num-box");
+    const num = el("div", "ck-num");
+    const ampm = el("span", "ck-ampm");
+    const main = el("span", "ck-main");
+    const cs = el("span", "ck-cs");
+    num.append(ampm, main, cs);
+    box.append(num);
+    let fg = null;
+    let ring = null;
+    if (shape === "ring") {
+      ring = el("div", "ck-ring");
+      ring.innerHTML = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle class="ck-ring-bg" cx="50" cy="50" r="45" pathLength="100"/><circle class="ck-ring-fg" cx="50" cy="50" r="45" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0"/></svg>';
+      ring.append(box);
+      card.append(ring);
+      fg = ring.querySelector(".ck-ring-fg");
+    } else card.append(box);
+    const sub = el("p", "ck-sub");
+    card.append(sub);
+    let bar = null;
+    let fill = null;
+    let runner = null;
+    if (shape === "bar") {
+      bar = el("div", "cp-obs-progress ck-progress");
+      bar.setAttribute("aria-hidden", "true");
+      fill = el("div", "cp-obs-progress-fill");
+      runner = el("span", "cp-obs-runner");
+      if (look.runner !== "off") runner.innerHTML = runnerSvg(look.runner); // 위에서 만든 고정 그림만
+      fill.append(runner);
+      bar.append(fill);
+      card.append(bar);
+    }
+    const laps = el("ol", "ck-obs-laps");
+    laps.hidden = true; // 구간 기록이 생길 때만(빈 목록 여백이 카드 높이에 들어가지 않게)
+    card.append(laps);
+    stage.replaceChildren(card);
+    const refs = { card, ring, box, num, ampm, main, cs, sub, fg, bar, fill, runner, laps, fitKey: "", lapsKey: "", shown: {} };
+    timerStages.set(stage, { key, refs });
+    // 칸 너비가 바뀌면(창 크기·내용 크기) 글자 크기를 다시 맞춘다.
+    // OBS 창은 설계 너비로 그려 칸 너비가 바뀌지 않는다(창 크기는 fitKey 가 본다) → 리모컨 미리보기에서만.
+    const observer = new ResizeObserver(() => {
+      if (VIEW === "obs") return;
+      refs.fitKey = "";
+      paintTimerStage(stage, refs, timerViewNow());
+    });
+    observer.observe(box);
+    refs.observer = observer;
+    cached?.refs.observer?.disconnect();
+    return refs;
+  }
+
+  // 막대는 거꾸로 세기에서만 뜻이 있다(스톱워치·시각은 끝이 없다) → 그때는 큰 숫자로 그린다.
+  function timerShape(look, mode) {
+    return look.shape === "bar" && mode !== "down" ? "number" : look.shape;
+  }
+
+  function hexIsDark(hex) {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.55;
+  }
+
+  function timerViewNow() {
+    return TIMER.view(timerShown(), timerLook(), Date.now());
+  }
+
+  // 숫자 줄이 칸보다 넓으면 글자 크기를 줄인다(CSS 기본 크기에서 시작). 줄이 바뀌거나 카드 밖으로 나가지 않는다.
+  function fitTimerNum(refs) {
+    const { box, num } = refs;
+    num.style.fontSize = "";
+    const avail = box.clientWidth;
+    const need = num.scrollWidth;
+    if (!avail || !need || need <= avail) return;
+    const base = parseFloat(getComputedStyle(num).fontSize) || 16;
+    num.style.fontSize = `${Math.max(8, (base * avail * 0.97) / need).toFixed(2)}px`;
+  }
+
+  // OBS 창: 카드를 리모컨 미리보기와 같은 비율로 그린 뒤(너비 TIMER_OBS_DESIGN_W) 창 너비·높이 둘 다에 맞춰 통째로
+  // 키우고 줄인다(zoom). 'OBS 내용 크기'가 100% 보다 작으면 그만큼 작게 둔다.
+  // ⚠ 예전에는 ① 숫자만 너비로 줄고 늘지 않아 창을 키워도 카드가 옆으로만 늘었고, ② 그 뒤 남는 높이만 숫자가 채우게 했더니
+  //   처음 연 낮은 창에서 제목·날짜는 크고 숫자는 작았다(미리보기와 비율이 달랐다).
+  const TIMER_OBS_DESIGN_W = 480;
+  function fitObsTimerStage(stage) {
+    const r = stage.getBoundingClientRect(); // zoom 을 비운 뒤(배율 1) 잰 크기
+    if (!r.width || !r.height) return;
+    const availW = window.innerWidth - 32;
+    const availH = obsViewHeight() - r.top - 16; // 아래 여백(.cp-obs padding 16px)까지 창 안
+    const fit = Math.min(availW / r.width, availH / r.height) * Math.min(1, state.obsScale / 100);
+    stage.style.zoom = String(Math.max(0.3, Math.floor(fit * 1000) / 1000));
+  }
+
+  // OBS 창 높이: 카드가 창 너비를 다 쓰는 배율일 때 높이가 모자라면 창을 늘린다(줄이지는 않는다).
+  // 처음 열 때와 모양을 바꿀 때만. ⚠ 연 크기(600x380) 그대로면 정사각형에 가까운 링 카드는 높이에 막혀 작게 보였다.
+  let obsTimerShapeSized = "";
+  async function fitObsTimerWindow() {
+    const stage = $("cpObsCard")?.querySelector(":scope > .ck-stage");
+    if (!stage || VIEW !== "obs") return;
+    obsTimerShapeSized = timerShape(timerLook(), timerShown().mode);
+    const refs = timerStages.get(stage)?.refs;
+    try {
+      const win = await chrome.windows.getCurrent();
+      if (!win || win.type !== "popup" || win.state !== "normal") return;
+      stage.style.width = `${TIMER_OBS_DESIGN_W}px`;
+      stage.style.zoom = "";
+      const r = stage.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const zoom = ((window.innerWidth - 32) / r.width) * Math.min(1, state.obsScale / 100);
+      const need = Math.ceil(r.top + r.height * zoom + 16 + obsControlsHeight());
+      const frame = Math.max(0, window.outerHeight - window.innerHeight);
+      const height = Math.min(Math.round(screen.availHeight * 0.9), need + frame);
+      if (height > window.outerHeight + 4) await chrome.windows.update(win.id, keepOnScreen(win, { height }));
+    } catch {
+    } finally {
+      if (refs) refs.fitKey = "";
+      paintTimerNow();
+    }
+  }
+
+  function paintTimerStage(stage, refs, v) {
+    const look = timerLook();
+    const t = timerShown();
+    const digital = look.font === "digital";
+    const s = refs.shown;
+    if (s.tone !== v.tone) stage.dataset.tone = s.tone = v.tone;
+    const blink = v.ended && look.blink && t.mode === "down";
+    if (s.blink !== blink) stage.classList.toggle("is-blink", (s.blink = blink));
+    setTimerText(refs.ampm, v.ampm, false);
+    setTimerText(refs.main, `${v.sign}${v.main}`, digital);
+    setTimerText(refs.cs, v.cs, digital);
+    if (s.sub !== v.sub) {
+      refs.sub.textContent = s.sub = v.sub;
+      refs.sub.hidden = !v.sub;
+    }
+    // 링: 거꾸로 세기는 남은 만큼(넘은 시간은 가득 찬 빨강), 스톱워치·시각은 1분에 한 바퀴.
+    if (refs.fg) {
+      const offset = t.mode === "down" ? (v.over ? 0 : 100 - v.ratio * 100) : 100 - v.ratio * 100;
+      const text = offset.toFixed(2);
+      if (s.ring !== text) refs.fg.setAttribute("stroke-dashoffset", (s.ring = text));
+    }
+    // 막대: 투표 OBS 막대처럼 지난 만큼 차오른다(거꾸로 세기에서만, 끝나면 가득·동물은 멈춰 숨김).
+    if (refs.bar) {
+      const show = t.mode === "down";
+      if (s.barShow !== show) refs.bar.hidden = !(s.barShow = show);
+      const width = `${((v.ended ? 1 : 1 - v.ratio) * 100).toFixed(2)}%`;
+      if (s.width !== width) refs.fill.style.width = s.width = width;
+      const runnerHidden = look.runner === "off" || v.ended || !t.running;
+      if (s.runnerHidden !== runnerHidden) refs.runner.hidden = s.runnerHidden = runnerHidden;
+    }
+    // 구간 기록(스톱워치): 최근 3개
+    const lapsKey = t.mode === "up" ? `${t.id}:${t.laps.length}:${look.centis}` : "";
+    if (refs.lapsKey !== lapsKey) {
+      refs.lapsKey = lapsKey;
+      const recent = t.mode === "up" ? t.laps.slice(-3).reverse() : [];
+      refs.laps.replaceChildren(...recent.map((lap) => {
+        const li = el("li");
+        const f = TIMER.formatDuration(lap.split, look.centis);
+        li.append(el("span", "", `구간 ${lap.n}`), el("b", "", `${f.main}${f.cs}`));
+        return li;
+      }));
+      refs.laps.hidden = !recent.length;
+    }
+    // OBS 창은 창 크기·조작 줄·카드 안 다른 줄(날짜·구간 기록·막대)이 바뀌어도 다시 맞춘다.
+    // OBS 창은 설계 너비로 그리므로 칸 너비 대신 창 크기·조작 줄·내용 크기·카드 안 다른 줄(날짜·구간 기록·막대)로 다시 맞춘다.
+    const fitKey = VIEW === "obs"
+      ? `${TIMER.shapeKey(v)}|${digital}|${window.innerWidth}x${obsViewHeight()}|${state.obsScale}|${refs.sub.hidden}|${refs.lapsKey}|${s.barShow}`
+      : `${TIMER.shapeKey(v)}|${digital}|${refs.box.clientWidth}`;
+    if (refs.fitKey !== fitKey) {
+      refs.fitKey = fitKey;
+      if (VIEW === "obs") {
+        stage.style.width = `${TIMER_OBS_DESIGN_W}px`;
+        stage.style.zoom = "";
+      }
+      fitTimerNum(refs);
+      if (VIEW === "obs") fitObsTimerStage(stage);
+    }
+  }
+
+  // ── 리모컨 큰 숫자·상태 글자 ───────────────────────────────────────────────
+  function paintTimerRemote(v) {
+    const t = timerShown();
+    const big = $("ckBig");
+    if (!big) return;
+    const text = `${v.ampm ? `${v.ampm} ` : ""}${v.sign}${v.main}`;
+    if (big.dataset.text !== `${text}${v.cs}`) {
+      big.dataset.text = `${text}${v.cs}`;
+      big.replaceChildren(document.createTextNode(text), ...(v.cs ? [el("small", "", v.cs)] : []), ...(v.sub ? [el("span", "ck-big-sub", v.sub)] : []));
+    }
+    big.classList.toggle("is-over", v.tone === "over");
+    big.classList.toggle("is-blink", v.ended && timerLook().blink && t.mode === "down");
+    big.dataset.tone = v.tone;
+    const label = t.mode === "clock" ? "" : v.ended ? (v.over ? "넘은 시간" : "끝남") : t.running ? "세는 중" : TIMER.isIdle(t) ? "준비" : "멈춤";
+    setText($("ckState"), label);
+    $("ckDot").classList.toggle("is-live", Boolean(t.running && t.mode !== "clock"));
+  }
+
+  function paintTimer() {
+    timerFrame = 0;
+    if (!timerActive()) return;
+    timerPaintAt = performance.now();
+    const v = timerViewNow();
+    const stages = VIEW === "obs" ? [$("cpObsCard")?.querySelector(":scope > .ck-stage")] : [$("ckPreview")?.querySelector(":scope > .ck-stage")];
+    for (const stage of stages) {
+      const refs = stage && timerStages.get(stage)?.refs;
+      if (refs) paintTimerStage(stage, refs, v);
+    }
+    if (VIEW === "control") paintTimerRemote(v);
+    // 세는 동안(링·막대·0.01초가 부드럽게)과 링 모양 시각은 매 프레임 비교해 바뀐 칸만 고친다. 멈춰 있으면 0.25초 타이머가 맡는다.
+    const t = timerShown();
+    if ((t.running && t.mode !== "clock") || (t.mode === "clock" && timerLook().shape === "ring")) timerFrame = requestAnimationFrame(paintTimer);
+  }
+
+  // 지금 바로 한 번 그리고(틀을 새로 만든 직후 빈 칸이 보이지 않게), 세는 중이면 프레임마다 이어 간다.
+  function paintTimerNow() {
+    cancelAnimationFrame(timerFrame);
+    timerFrame = 0;
+    paintTimer();
+  }
+  // 가려진 창은 프레임이 멈춘다(보이는 상태라도 프레임이 오지 않는 때가 있다) → 0.25초 넘게 못 그렸으면 타이머로 그린다.
+  // 시간은 시각 기준이라 늦게 그려도 틀리지 않는다.
+  setInterval(() => {
+    if (timerActive() && performance.now() - timerPaintAt > 240) paintTimerNow();
+  }, 250);
+
+  function renderObsTimer(card) {
+    if (!TIMER) return;
+    card.classList.add("is-timer");
+    let stage = card.querySelector(":scope > .ck-stage");
+    if (!stage) {
+      card.replaceChildren();
+      stage = el("div", "ck-stage");
+      card.append(stage);
+    }
+    buildTimerStage(stage, state.obsBg);
+    paintTimerNow();
+    if (!state.obsSized && state.obsOptsLoaded) {
+      state.obsSized = true;
+      requestAnimationFrame(sizeObsWindowOnce);
+    } else if (state.obsSized && obsTimerShapeSized && obsTimerShapeSized !== timerShape(timerLook(), timerShown().mode)) {
+      // 가려진 창은 프레임이 오지 않아(requestAnimationFrame 이 멈춘다) 타이머로 맞춘다.
+      setTimeout(() => void fitObsTimerWindow(), 0);
+    }
+  }
+
+  // ── 리모컨 타이머 탭 ─────────────────────────────────────────────────────
+  function timerButton(label, act, extra = {}) {
+    const button = el("button", `cp-button${extra.cls ? ` ${extra.cls}` : ""}`, label);
+    button.type = "button";
+    button.dataset.timerAct = act;
+    if (extra.ms) button.dataset.ms = String(extra.ms);
+    if (extra.disabled) button.disabled = true;
+    return button;
+  }
+
+  function renderTimerControl() {
+    if (!TIMER) return;
+    const t = timerShown();
+    const look = timerLook();
+    const usable = Boolean(state.connected && state.allowed && state.timer);
+    const idle = TIMER.isIdle(t);
+    for (const button of document.querySelectorAll("[data-timer-mode]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.timerMode === t.mode));
+      button.disabled = !usable;
+    }
+    setText($("ckHeadTitle"), TIMER_MODE_NAMES[t.mode]);
+    // 시간(거꾸로 세기) · 시작 시간(스톱워치): 칩과 시·분·초 조절판. 세는 중에는 잠근다(더하기는 +1분 등으로).
+    $("ckTimeRow").hidden = t.mode === "clock";
+    if (t.mode !== "clock") {
+      setText($("ckTimeLabel"), t.mode === "down" ? "시간" : "시작 시간");
+      const seconds = Math.round((t.mode === "down" ? t.total : t.start) / 1000);
+      const presetKey = `${t.mode}`;
+      if (timerPresetKey !== presetKey) {
+        timerPresetKey = presetKey;
+        $("ckPresets").replaceChildren(...TIMER_PRESETS[t.mode].map((sec) => {
+          const chip = el("button", "", timerSecondsLabel(sec));
+          chip.type = "button";
+          chip.dataset.timerPreset = String(sec);
+          return chip;
+        }));
+      }
+      for (const chip of $("ckPresets").children) {
+        chip.setAttribute("aria-pressed", String(Number(chip.dataset.timerPreset) === seconds));
+        chip.disabled = !usable || !idle;
+      }
+      $("ckClock").setAttribute("aria-disabled", String(!usable || !idle));
+      setText($("ckClockRange"), t.mode === "down" ? "1초 ~ 99:59:59" : "0 ~ 99:59:59");
+      if (!timerClock?.isEditing()) timerClock?.render();
+    }
+    // 지금 시각 표시
+    $("ckClockRow").hidden = t.mode !== "clock";
+    for (const button of document.querySelectorAll("[data-timer-hour]")) button.setAttribute("aria-pressed", String(button.dataset.timerHour === look.hour));
+    for (const button of document.querySelectorAll("[data-timer-toggle]")) button.setAttribute("aria-pressed", String(look[button.dataset.timerToggle] === true));
+    $("ckEndRow").hidden = t.mode !== "down";
+    for (const button of document.querySelectorAll("[data-timer-end]")) button.setAttribute("aria-pressed", String(button.dataset.timerEnd === t.end));
+    $("ckCentisRow").hidden = t.mode === "clock";
+    // 단추: 상태가 바뀔 때만 다시 만든다(누르는 도중에 단추가 바뀌지 않게).
+    const ended = t.mode === "down" && !t.running && t.base >= t.total;
+    const actionsKey = JSON.stringify([t.mode, t.running, idle, ended, usable]);
+    if (timerActionsKey !== actionsKey) {
+      timerActionsKey = actionsKey;
+      const off = !usable;
+      const buttons = [];
+      if (t.mode === "down") {
+        if (t.running) buttons.push(timerButton("멈춤", "pause", { cls: "is-primary", disabled: off }), timerButton("+10초", "add", { ms: 10000, disabled: off }), timerButton("+1분", "add", { ms: 60000, disabled: off }), timerButton("−1분", "add", { ms: -60000, disabled: off }));
+        else if (idle) buttons.push(timerButton("시작", "start", { cls: "is-primary", disabled: off }));
+        else if (ended) buttons.push(timerButton("다시 시작", "start", { cls: "is-primary", disabled: off }), timerButton("+1분", "add", { ms: 60000, disabled: off }));
+        else buttons.push(timerButton("이어서", "start", { cls: "is-primary", disabled: off }), timerButton("+1분", "add", { ms: 60000, disabled: off }), timerButton("−1분", "add", { ms: -60000, disabled: off }));
+      } else if (t.mode === "up") {
+        if (t.running) buttons.push(timerButton("구간 기록", "lap", { cls: "is-primary", disabled: off }), timerButton("멈춤", "pause", { disabled: off }));
+        else buttons.push(timerButton(idle ? "시작" : "이어서", "start", { cls: "is-primary", disabled: off }));
+      }
+      if (t.mode !== "clock" && !idle) buttons.push(timerButton("초기화", "reset", { cls: "is-danger", disabled: off }));
+      if (t.mode === "clock") buttons.push(el("span", "cp-help", "OBS 창에 지금 시각을 보입니다. 시각은 이 컴퓨터 시계를 따릅니다."));
+      $("ckActions").replaceChildren(...buttons);
+    }
+    renderTimerLaps(t);
+    // OBS 보기
+    // 막대는 거꾸로 세기에서만: 스톱워치·시각이면 칩을 끄고 큰 숫자로 그린다(고른 값은 기억해 둔다).
+    const shape = timerShape(look, t.mode);
+    for (const button of document.querySelectorAll("[data-timer-shape]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.timerShape === shape));
+      if (button.dataset.timerShape === "bar") button.disabled = t.mode !== "down";
+    }
+    $("ckShapeNote").hidden = t.mode === "down";
+    for (const button of document.querySelectorAll("[data-timer-runner]")) button.setAttribute("aria-pressed", String(button.dataset.timerRunner === look.runner));
+    for (const button of document.querySelectorAll("[data-timer-font]")) button.setAttribute("aria-pressed", String(button.dataset.timerFont === look.font));
+    for (const button of document.querySelectorAll("[data-timer-title-size]")) button.setAttribute("aria-pressed", String(button.dataset.timerTitleSize === look.titleSize));
+    for (const button of document.querySelectorAll("[data-timer-title-align]")) button.setAttribute("aria-pressed", String(button.dataset.timerTitleAlign === look.titleAlign));
+    $("ckRunnerRow").hidden = shape !== "bar";
+    for (const input of document.querySelectorAll("[data-timer-color]")) {
+      const value = look[input.dataset.timerColor] || "";
+      if (input.value !== value && document.activeElement !== input) {
+        input.value = value;
+        input.dispatchEvent(new Event("input", { bubbles: true })); // Coloris 견본 색도 맞춘다(아래 input 처리는 같은 값이면 건너뜀)
+      }
+    }
+    for (const button of document.querySelectorAll("[data-timer-color-reset]")) button.disabled = !look[button.dataset.timerColorReset];
+    if (document.activeElement !== $("ckTitleInput") && $("ckTitleInput").value !== look.title) $("ckTitleInput").value = look.title;
+    // 미리보기: OBS 창과 같은 카드(배경은 OBS 배경 설정 — 바로 위 칩, OBS 창 오른쪽 위 단추와 같은 값)
+    for (const button of document.querySelectorAll(".ck-bg-chips [data-obs-bg]")) button.setAttribute("aria-pressed", String(button.dataset.obsBg === state.obsBgSetting));
+    const preview = $("ckPreview");
+    preview.dataset.bg = state.obsBg;
+    let stage = preview.querySelector(":scope > .ck-stage");
+    if (!stage) {
+      stage = el("div", "ck-stage");
+      preview.replaceChildren(stage);
+    }
+    buildTimerStage(stage, state.obsBg);
+    // 색 고르기 창도 리모컨 테마를 따른다(바뀔 때만)
+    const theme = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+    if (timerColorisTheme !== theme) {
+      timerColorisTheme = theme;
+      try {
+        window.Coloris?.set?.({ themeMode: theme });
+      } catch {}
+    }
+    paintTimerNow();
+  }
+
+  // 구간 기록(리모컨): 최근부터, 0.01초까지. 가장 빠른·느린 구간은 색으로.
+  function renderTimerLaps(t) {
+    const show = t.mode === "up";
+    $("ckLapSection").hidden = !show;
+    if (!show) return;
+    const key = `${t.id}:${t.laps.length}`;
+    if (timerLapsKey === key) return;
+    timerLapsKey = key;
+    const splits = t.laps.map((lap) => lap.split);
+    const many = t.laps.length > 1;
+    const best = many ? Math.min(...splits) : -1;
+    const worst = many ? Math.max(...splits) : -1;
+    $("ckLaps").replaceChildren(...t.laps.slice().reverse().map((lap) => {
+      const split = TIMER.formatDuration(lap.split, true);
+      const at = TIMER.formatDuration(lap.at, true);
+      const li = el("li", lap.split === best ? "is-best" : lap.split === worst ? "is-worst" : "");
+      li.append(el("span", "", `구간 ${lap.n}`), el("b", "", `${split.main}${split.cs}`), el("span", "", `${at.main}${at.cs}`));
+      return li;
+    }));
+    $("ckLapsEmpty").hidden = t.laps.length > 0;
+  }
+
+  // OBS 조작 줄: [리모컨] [타이머: 시작·멈춤·이어서 · +1분 · 구간 기록 · 초기화]
+  function timerObsControls(group, button) {
+    group("is-make", "", [button("remote", "리모컨")]);
+    const t = state.timer;
+    if (!t || t.mode === "clock") return;
+    const off = !state.allowed;
+    const idle = TIMER.isIdle(t);
+    const ended = t.mode === "down" && !t.running && t.base >= t.total;
+    const items = [t.running
+      ? button("timerPause", "멈춤", { tone: "accent", disabled: off })
+      : button("timerStart", idle ? "시작" : ended ? "다시 시작" : "이어서", { tone: "accent", disabled: off })];
+    if (t.mode === "down") items.push(button("timerAdd60", "+1분", { disabled: off }));
+    if (t.mode === "up") items.push(button("timerLap", "구간 기록", { disabled: off || !t.running }));
+    items.push(button("timerReset", "초기화", { disabled: off || idle }));
+    group("is-act", "타이머", items);
+  }
+
+  function timerObsAction(action) {
+    if (action === "timerAdd60") return { cmd: "timerAdjust", ms: 60000 };
+    return ["timerStart", "timerPause", "timerReset", "timerLap"].includes(action) ? { cmd: action } : null;
+  }
+
+  function wireTimer() {
+    if (!TIMER || !$("ckMain")) return;
+    timerClock = setupClock($("ckClock"), {
+      get: () => Math.round((timerShown().mode === "up" ? timerShown().start : timerShown().total) / 1000),
+      set: (seconds) => setTimerSeconds(seconds),
+      min: 0,
+      max: TIMER.MAX_MS / 1000,
+      def: 300,
+    });
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!target.closest?.("#ckMain, #ckLookSection")) return;
+      const mode = target.closest("[data-timer-mode]");
+      if (mode && !mode.disabled) {
+        saveTimerLook({ mode: mode.dataset.timerMode });
+        void timerCommand("timerSetup", { setup: { mode: mode.dataset.timerMode } });
+        return;
+      }
+      const preset = target.closest("[data-timer-preset]");
+      if (preset && !preset.disabled) {
+        setTimerSeconds(Number(preset.dataset.timerPreset));
+        timerClock.roll();
+        return;
+      }
+      const act = target.closest("[data-timer-act]");
+      if (act && !act.disabled) {
+        const cmd = { start: "timerStart", pause: "timerPause", reset: "timerReset", lap: "timerLap", add: "timerAdjust" }[act.dataset.timerAct];
+        if (cmd) void timerCommand(cmd, cmd === "timerAdjust" ? { ms: Number(act.dataset.ms) } : {});
+        return;
+      }
+      const end = target.closest("[data-timer-end]");
+      if (end) {
+        saveTimerLook({ end: end.dataset.timerEnd });
+        void timerCommand("timerSetup", { setup: { end: end.dataset.timerEnd } });
+        return;
+      }
+      const toggle = target.closest("[data-timer-toggle]");
+      if (toggle) {
+        const name = toggle.dataset.timerToggle;
+        saveTimerLook({ [name]: !timerLook()[name] });
+        return;
+      }
+      const hour = target.closest("[data-timer-hour]");
+      if (hour) {
+        saveTimerLook({ hour: hour.dataset.timerHour });
+        return;
+      }
+      const titleSize = target.closest("[data-timer-title-size]");
+      if (titleSize) {
+        saveTimerLook({ titleSize: titleSize.dataset.timerTitleSize });
+        return;
+      }
+      const titleAlign = target.closest("[data-timer-title-align]");
+      if (titleAlign) {
+        saveTimerLook({ titleAlign: titleAlign.dataset.timerTitleAlign });
+        return;
+      }
+      const shape = target.closest("[data-timer-shape]");
+      if (shape && !shape.disabled) {
+        saveTimerLook({ shape: shape.dataset.timerShape });
+        return;
+      }
+      const runner = target.closest("[data-timer-runner]");
+      if (runner) {
+        saveTimerLook({ runner: runner.dataset.timerRunner });
+        return;
+      }
+      const font = target.closest("[data-timer-font]");
+      if (font) {
+        saveTimerLook({ font: font.dataset.timerFont });
+        return;
+      }
+      const reset = target.closest("[data-timer-color-reset]");
+      if (reset) saveTimerLook({ [reset.dataset.timerColorReset]: "" });
+    });
+    $("ckTitleInput").addEventListener("input", (event) => saveTimerLook({ title: event.target.value }));
+    $("ckTitleInput").addEventListener("blur", () => render());
+    // 색: 치즈 플래터 설정 화면과 같은 Coloris 색 고르기(견본 + 직접). 고르는 동안 input 이벤트로 바로 바뀐다.
+    try {
+      window.Coloris?.({
+        el: "[data-timer-color]",
+        parent: document.body,
+        theme: "default",
+        themeMode: document.documentElement.dataset.theme === "dark" ? "dark" : "light",
+        margin: 6,
+        format: "hex",
+        alpha: false,
+        forceAlpha: false,
+        selectInput: true,
+        swatches: TIMER_SWATCHES,
+        clearButton: true,
+        clearLabel: "초기화",
+        closeButton: true,
+        closeLabel: "색 고르기 완료",
+        a11y: {
+          open: "색상 선택기 열기",
+          close: "색상 선택기 닫기",
+          clear: "색상 지우기",
+          marker: "채도: {s}. 밝기: {v}.",
+          hueSlider: "색조",
+          alphaSlider: "불투명도",
+          input: "HEX 색상값",
+          format: "색상 형식",
+          swatch: "색상 견본",
+          instruction: "방향키로 채도와 밝기를 조절하고 Enter 키로 선택합니다.",
+        },
+      });
+    } catch {}
+    for (const input of document.querySelectorAll("[data-timer-color]")) {
+      // 색 고르기 창의 '초기화'는 칸을 비운다 → 자동·기본으로 되돌린다.
+      input.addEventListener("input", () => {
+        const raw = input.value.trim();
+        const value = /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : raw === "" ? "" : null;
+        if (value !== null && value !== timerLook()[input.dataset.timerColor]) saveTimerLook({ [input.dataset.timerColor]: value });
+      });
+    }
+  }
+
+  // 시간 조절판·칩: 거꾸로 세기 = 정할 시간(1초 이상), 스톱워치 = 시작 시간. 기억하고 치지직 탭에도 넣는다.
+  function setTimerSeconds(seconds) {
+    const t = timerShown();
+    if (!TIMER.isIdle(t) || t.mode === "clock") return;
+    const max = TIMER.MAX_MS / 1000;
+    if (t.mode === "down") {
+      const sec = Math.min(max, Math.max(1, Math.round(seconds)));
+      saveTimerLook({ downSec: sec });
+      if (state.timer) state.timer.total = sec * 1000; // 답을 기다리는 동안에도 바로 보이게
+      void timerCommand("timerSetup", { setup: { total: sec * 1000 } });
+    } else {
+      const sec = Math.min(max, Math.max(0, Math.round(seconds)));
+      saveTimerLook({ upSec: sec });
+      if (state.timer) state.timer.start = sec * 1000;
+      void timerCommand("timerSetup", { setup: { start: sec * 1000 } });
+    }
+  }
+
   if (VIEW === "control") {
     $("cpTtsOn")?.addEventListener("change", (event) => {
       // 켠 순간부터 새로 들어온 채팅만 읽는다(지난 채팅은 이미 '본 것').
@@ -12782,6 +13585,7 @@
     wireSpeak();
     wireWheel();
     wireLadder();
+    wireTimer();
     $("cpTtsVoice")?.addEventListener("cp-select-change", (event) => {
       state.tts.voice = event.currentTarget.dataset.value || "";
       saveTts();
@@ -12914,7 +13718,9 @@
   void (async () => {
     try {
       const optKeys = OBS_KINDS.flatMap((kind) => Object.values(OBS_OPT_KEYS[kind]));
-      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys, LADDER_WIDTH_KEY]);
+      const data = await chrome.storage.local.get([OBS_LAYOUT_KEY, OBS_VOTERS_KEY, OBS_RUNNER_KEY, OBS_CONTROLS_KEY, OBS_LIST_KEY, OBS_HIDE_KEY, HIDE_CONTROL_KEY, CLOSE_MODE_KEY, RAFFLE_REVEAL_KEY, RAFFLE_CARD_CHATS_KEY, RAFFLE_LIST_KEY, TTS_KEY, SPEAK_KEY, SPEAK_PHRASES_KEY, TALK_LAYOUT_KEY, TALK_VIEW_KEY, TALK_PEOPLE_FOLD_KEY, TALK_REMOTE_PEOPLE_FOLD_KEY, TALK_OBS_ON_PICK_KEY, ...optKeys, LADDER_WIDTH_KEY, TIMER_KEY]);
+      if (TIMER) state.timerLook = TIMER.normalizeSettings(data?.[TIMER_KEY]);
+      timerLookReady = true;
       ladderResultsWidth = readLadderWidth(data?.[LADDER_WIDTH_KEY] ?? 24);
       // 종류별 OBS 설정: 추첨 쪽 값이 아직 없으면 투표 쪽(예전에 함께 쓰던 값)을 물려받는다.
       for (const kind of OBS_KINDS) {
@@ -12958,9 +13764,9 @@
       url.searchParams.delete("new");
       history.replaceState(null, "", url.href);
     }
-    if (VIEW === "control" && params.get("new") === "ladder") {
-      state.tab = "ladder";
-      localStorage.setItem(TAB_KEY, "ladder");
+    if (VIEW === "control" && (params.get("new") === "ladder" || params.get("new") === "timer")) {
+      state.tab = params.get("new");
+      localStorage.setItem(TAB_KEY, state.tab);
       const url = new URL(location.href);
       url.searchParams.delete("new");
       history.replaceState(null, "", url.href);
@@ -12974,6 +13780,7 @@
       ? OBS_KIND === "wheel"
         ? `치즈 플래터 - 돌림판 룰렛 OBS${OBS_WHEEL_PART ? ` (${{ wheel: "돌림판", items: "항목", results: "결과" }[OBS_WHEEL_PART]})` : ""}`
         : OBS_KIND === "ladder" ? `치즈 플래터 - 사다리 타기 OBS${OBS_LADDER_PART ? " (공개된 결과)" : ""}`
+        : OBS_KIND === "timer" ? "치즈 플래터 - 타이머 OBS"
         : `치즈 플래터 - 채팅 ${OBS_KIND === "poll" ? "투표" : OBS_KIND === "raffle" ? "추첨" : OBS_KIND === "talk" ? "대화" : "투표·추첨"} OBS${OBS_LIST_FIXED ? ` (${RAFFLE_LIST_TEXT[OBS_LIST_FIXED]})` : ""}`
       : `치즈 플래터 - ${state.tab === "talk" ? "채팅 대화" : "채팅 투표·추첨"} 리모컨`;
     render();

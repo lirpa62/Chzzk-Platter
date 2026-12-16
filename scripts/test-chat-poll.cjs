@@ -448,7 +448,7 @@ const TK = sandbox.CheeseChatTalkEngine;
 // ── 정적 ──
 const manifest = JSON.parse(read("manifest.json"));
 const entry = manifest.content_scripts.find((c) => (c.js || []).includes("src/chatPoll.js"));
-ok(entry && entry.js.join() === "src/chatPollEngine.js,src/chatRaffleEngine.js,src/chatTalkEngine.js,src/chatWheelEngine.js,src/chatLadderEngine.js,src/chatPoll.js" && !entry.all_frames && entry.matches.join() === "https://chzzk.naver.com/*", "치지직 최상위 페이지에만 싣는다(엔진 먼저)");
+ok(entry && entry.js.join() === "src/chatPollEngine.js,src/chatRaffleEngine.js,src/chatTalkEngine.js,src/chatWheelEngine.js,src/chatLadderEngine.js,src/chatTimerEngine.js,src/chatPoll.js" && !entry.all_frames && entry.matches.join() === "https://chzzk.naver.com/*", "치지직 최상위 페이지에만 싣는다(엔진 먼저)");
 ok(["scripts/build-chrome-package.sh", "scripts/build-firefox-package.sh"].every((p) => read(p).includes('copy_path "chatPoll.html"')), "두 패키지 빌드에 창 페이지를 넣는다");
 const block = read("src/commentBlock.js");
 ok(/if \(pollFeedOn\) \{[\s\S]{0,80}forwardPollChats\(data\)[\s\S]{0,80}if \(!chatBlockedHashes\.size\) return data;/.test(block), "차단 목록이 비어도 투표 중이면 채팅을 넘긴다");
@@ -1352,7 +1352,8 @@ const cleanup = () => {
     await ext.ev(`document.querySelector('[data-hide-target="obs"]').click(); 1`);
     // 밝은 카드
     // 배경은 OBS 창 오른쪽 위 단추로 바꾼다(누를 때마다 어두운 → 밝은 → 크로마키). 리모컨에서는 뺐다.
-    ok(await ext.ev(`!document.querySelector('#cpControl [data-obs-bg]:not(.cp-step [data-obs-bg]), [data-obs-controls]')`), "리모컨에는 배경·조작 줄 보이기가 없다");
+    // 타이머 탭만 미리보기 위에 배경 칩이 있다(미리보기 바탕과 OBS 창이 같은 값).
+    ok(await ext.ev(`!document.querySelector('#cpControl [data-obs-bg]:not(.cp-step [data-obs-bg]):not(.ck-bg-chips [data-obs-bg]), [data-obs-controls]')`), "리모컨에는 배경·조작 줄 보이기가 없다(타이머 미리보기 칩 빼고)");
     // 투표·추첨 OBS 창: 위쪽 탭 줄(늘 보임, 브라우저 탭처럼 카드와 이어짐) 오른쪽 끝에 배경·창 닫기 단추가 늘 보인다.
     const tabBar = await obs.ev(`(() => { const bar = document.getElementById('cpObsTabs'); const b = document.getElementById('cpObsBgButton'), x = document.getElementById('cpObsClose'); if (!bar || !b || !x) return null; const tab = bar.querySelector('.cp-obs-tab[aria-selected="true"]'); const card = document.getElementById('cpObsCard'); const tr = tab.getBoundingClientRect(), cr = card.getBoundingClientRect(); return { shown: !bar.hidden && bar.getBoundingClientRect().height > 0, inTools: b.parentElement === x.parentElement && b.parentElement.classList.contains('cp-obs-tab-tools'), pos: getComputedStyle(b).position + ',' + getComputedStyle(x).position, opacity: getComputedStyle(b).opacity + ',' + getComputedStyle(x).opacity, joined: Math.abs(tr.bottom - cr.top) < 1.5, radius: getComputedStyle(tab).borderBottomLeftRadius + '/' + getComputedStyle(tab).borderTopLeftRadius, sameBg: getComputedStyle(tab).backgroundColor === getComputedStyle(card).backgroundColor, help: /배경: 다크 모드/.test(b.dataset.help) && !b.title }; })()`);
     ok(tabBar && tabBar.shown && tabBar.inTools && tabBar.pos === "static,static" && tabBar.opacity === "1,1" && tabBar.joined && tabBar.radius.startsWith("0px/") && tabBar.sameBg && tabBar.help, `OBS 탭 줄: 늘 보이고 고른 탭은 카드와 같은 바탕으로 이어지며(아래 모서리 0), 오른쪽 끝 배경·창 닫기 단추가 늘 보인다(${JSON.stringify(tabBar)})`);

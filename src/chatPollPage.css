@@ -9362,6 +9362,66 @@ body :is(.cp-obs-bg-button, .cp-obs-close-button):is(:hover, :focus-visible) {
   padding-right: 36px;
 }
 
+/* 타이머 창: 조작 줄 오른쪽 위에 배경 · 창 닫기 · 접기(창 위에 떠 있던 단추를 옮겼다) */
+.cp-obs-bar-tools {
+  display: flex;
+  gap: 6px;
+  position: absolute;
+  right: 8px;
+  top: 8px;
+}
+
+.cp-obs-bar-tools > .cp-obs-fold-button {
+  position: static;
+}
+
+.cp-obs-controls-row.has-tools {
+  padding-right: 104px;
+}
+
+.cp-obs-bar-tool {
+  align-items: center;
+  background: var(--ctl-btn);
+  border: 1px solid var(--ctl-btn-line);
+  border-radius: 8px;
+  color: inherit;
+  cursor: pointer;
+  display: inline-flex;
+  height: 28px;
+  justify-content: center;
+  padding: 0;
+  width: 28px;
+}
+
+.cp-obs-bar-tool:hover {
+  background: var(--ctl-btn-hover);
+}
+
+/* 배경 단추: 지금 모드 색(모서리 배경 단추와 같은 색) */
+.cp-obs-bar-bg[data-mode="dark"],
+.cp-obs-bar-bg[data-mode="auto-dark"] {
+  color: #fab005;
+}
+
+.cp-obs-bar-bg[data-mode="light"],
+.cp-obs-bar-bg[data-mode="auto-light"] {
+  color: #f08c00;
+}
+
+.cp-obs-bar-bg[data-mode="chroma"] {
+  color: #69db7c;
+}
+
+.cp-obs-bar-bg[data-mode^="auto-"] {
+  box-shadow: 0 0 0 1px rgb(77 171 247 / 60%);
+}
+
+.cp-obs-bar-close:hover {
+  background: #e03131;
+  border-color: #e03131;
+  color: #fff;
+}
+
 /* 리모컨 닫기 확인 창: '모두 닫기'는 붉은 계열(닫는 동작) */
 #cpCloseModal [data-close-window-choice="all"] {
   background: #e03131;
@@ -11918,4 +11978,646 @@ body.cp-obs-body[data-obs-bg="light"] { --cl-team-shade: 94%; --cl-team-group-sh
   .cp-kind-tabs { gap: 0; padding: 2px; }
   .cp-kind-tabs button { padding-inline: 6px; }
   .cp-kind-tabs button.is-live::after { right: 0; top: 0; }
+}
+
+/* ── 타이머(리모컨 탭) ───────────────────────────────────────────────────── */
+.ck-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.ck-row {
+  display: grid;
+  gap: 6px;
+  justify-items: start;
+}
+
+.ck-label {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.ck-label small {
+  font-weight: 700;
+  margin-left: 4px;
+  opacity: 0.8;
+}
+
+.ck-inline {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.ck-state {
+  color: var(--popup-muted);
+  font-size: 12px;
+  font-weight: 700;
+  margin-left: auto;
+}
+
+/* 리모컨 큰 숫자: 줄을 바꾸지 않는다(창이 좁으면 말줄임). 색은 남은 시간 단계(투표 남은 시간과 같은 색). */
+/* ⚠ 공용 [data-tone] { display: inline-block } 을 이긴다(이 파일 뒤쪽 규칙). 안 그러면 말줄임이 걸리지 않는다. */
+.ck-big {
+  display: block;
+  font-size: 44px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ck-big small {
+  font-size: 0.5em;
+  opacity: 0.75;
+}
+
+.ck-big .ck-big-sub {
+  color: var(--popup-muted);
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.ck-big[data-tone="ok"] { color: #0ca44d; }
+.ck-big[data-tone="warn"] { color: #e8590c; }
+.ck-big[data-tone="danger"],
+.ck-big[data-tone="over"] { color: #e03131; }
+:root[data-theme="dark"] .ck-big[data-tone="ok"] { color: #38d97a; }
+:root[data-theme="dark"] .ck-big[data-tone="warn"] { color: #ffa94d; }
+:root[data-theme="dark"] .ck-big[data-tone="danger"],
+:root[data-theme="dark"] .ck-big[data-tone="over"] { color: #ff6b6b; }
+
+.ck-big.is-blink,
+.ck-stage.is-blink .ck-num,
+.ck-stage.is-blink .ck-ring-fg {
+  animation: ck-blink 1s steps(1) infinite;
+}
+
+@keyframes ck-blink {
+  50% {
+    opacity: 0.2;
+  }
+}
+
+/* 주 단추(시작·멈춤·구간 기록)만 넓게, 초기화는 글자 폭 */
+.ck-actions .cp-button.is-danger {
+  flex: none;
+}
+
+/* 세는 중에는 시간을 바꾸지 않는다(+1분 등으로 더한다) */
+.ck-clock[aria-disabled="true"] {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.ck-laps {
+  display: grid;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  gap: 2px;
+  list-style: none;
+  margin: 8px 0 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 0;
+}
+
+.ck-laps li {
+  border-radius: 6px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 64px 1fr 1fr;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.ck-laps li:nth-child(odd) {
+  background: var(--popup-soft-bg);
+}
+
+.ck-laps li span:last-child {
+  color: var(--popup-muted);
+  text-align: right;
+}
+
+.ck-laps li.is-best b { color: #0ca44d; }
+.ck-laps li.is-worst b { color: #e03131; }
+:root[data-theme="dark"] .ck-laps li.is-best b { color: #38d97a; }
+:root[data-theme="dark"] .ck-laps li.is-worst b { color: #ff6b6b; }
+
+.ck-look {
+  display: grid;
+  gap: 12px;
+}
+
+/* 'OBS 보기' 제목 바로 옆 'OBS 창 열기'(머리줄 공통 단추 대신) */
+.ck-look-head {
+  justify-content: flex-start;
+}
+
+.ck-open-obs {
+  align-items: center;
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 6px;
+  justify-content: center;
+}
+
+.ck-open-obs svg {
+  flex: none;
+}
+
+.ck-font-digital-chip {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 제목: 입력 · 크기 · (정렬 | 글자색) */
+.ck-title-set {
+  display: grid;
+  gap: 10px;
+}
+
+.ck-align-chips > button {
+  align-items: center;
+  display: inline-flex;
+  justify-content: center;
+  min-width: 34px;
+}
+
+/* OBS 배경 칩: 아이콘 + 글자(OBS 창 오른쪽 위 배경 단추와 같은 아이콘) */
+.ck-bg-chips > button {
+  align-items: center;
+  display: inline-flex;
+  gap: 5px;
+}
+
+.ck-bg-chips > button > svg {
+  flex: none;
+}
+
+.ck-look .cp-chips > button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+/* 글자색·카드 색: 설정 화면과 같은 Coloris 칸 */
+.ck-colors {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.ck-color {
+  align-items: center;
+  display: grid;
+  gap: 4px 6px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.ck-color .ck-label {
+  grid-column: 1 / -1;
+}
+
+.ck-color-control,
+.ck-color-control .clr-field {
+  display: block;
+  min-width: 0;
+  width: 100%;
+}
+
+.ck-color-control .clr-field {
+  color: #000;
+}
+
+.ck-color-control .clr-field input {
+  background: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: var(--popup-text);
+  cursor: pointer;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  height: 30px;
+  padding: 0 36px 0 10px;
+  width: 100%;
+}
+
+.ck-color-control .clr-field input:focus-visible {
+  border-color: var(--popup-brand);
+  outline: 2px solid color-mix(in srgb, var(--popup-brand) 22%, transparent);
+  outline-offset: 1px;
+}
+
+.ck-color-control .clr-field button {
+  border-radius: 5px;
+  height: 22px;
+  right: 4px;
+  width: 22px;
+}
+
+.ck-color-control .clr-field button::after {
+  border-radius: 5px;
+}
+
+/* 색을 정하지 않았으면(자동·기본) 견본은 검정 대신 바둑판 */
+.ck-color-control .clr-field:has(input:placeholder-shown) button::after {
+  background: repeating-conic-gradient(#c9ced6 0 25%, #fff 0 50%) 0 0 / 8px 8px;
+}
+
+.ck-color .cp-text-button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+body > .clr-picker {
+  background-color: var(--popup-surface);
+  border: 1px solid var(--popup-border);
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+  width: 224px;
+  z-index: 1000;
+}
+
+/* '초기화'와 '색 고르기 완료'를 한 줄에(기본 여백이면 224px 안에 둘이 들어가지 않아 위아래로 갈렸다) */
+body > .clr-picker .clr-clear {
+  margin: 0 6px 14px 14px;
+  padding: 0 12px;
+}
+
+body > .clr-picker .clr-close {
+  margin: 0 14px 14px auto;
+  padding: 0 12px;
+}
+
+body > .clr-picker input.clr-color {
+  background: var(--popup-bg);
+  border-color: var(--popup-border);
+  color: var(--popup-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  height: 30px;
+  margin: 12px 16px 14px auto;
+}
+
+body > .clr-picker .clr-gradient {
+  height: 90px;
+  margin-bottom: 12px;
+}
+
+body > .clr-picker .clr-preview {
+  height: 30px;
+  margin: 12px 0 14px 16px;
+  width: 30px;
+}
+
+/* 미리보기 틀: OBS 창 바탕색(다크·라이트·크로마키) */
+.ck-preview {
+  background: #0e0f10;
+  border: 1px solid var(--popup-border);
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 14px;
+}
+
+.ck-preview[data-bg="light"] { background: #e9ecef; }
+.ck-preview[data-bg="chroma"] { background: #00b140; }
+
+/* ── 타이머 OBS 카드(OBS 창·리모컨 미리보기 공용) ─────────────────────────────
+   글자는 줄을 바꾸지 않고, 숫자 줄이 칸보다 넓으면 JS(fitTimerNum)가 글자 크기를 줄인다. 제목·날짜 줄은 말줄임. */
+body.cp-obs-body .cp-obs-card.is-timer {
+  background: none;
+  box-shadow: none;
+  padding: 0;
+}
+
+/* OBS 창: 설계 너비(JS)로 그려 통째로 배율을 맞추고 가운데에 둔다 */
+body.cp-obs-body .cp-obs-card.is-timer > .ck-stage {
+  margin: 0 auto;
+}
+
+.ck-stage {
+  --ck-plain: #fff;
+  --ck-sub: #d5d8dc;
+  --ck-track: rgba(255, 255, 255, 0.14);
+  --ck-ok: #69db7c;
+  --ck-warn: #ffa94d;
+  --ck-danger: #ff6b6b;
+  --ck-card: rgba(20, 21, 23, 0.92);
+  --ck-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  --ck-tone: var(--ck-plain);
+  color: var(--ck-plain);
+  /* ⚠ 공용 [data-tone] { display: inline-block } 이 걸리면 카드가 내용 폭으로 줄어 창 폭을 채우지 않았다. */
+  display: block;
+  font-variant-numeric: tabular-nums;
+  min-width: 0;
+}
+
+.ck-stage[data-bg="light"] {
+  --ck-plain: #141517;
+  --ck-sub: #495057;
+  --ck-track: #e9ecef;
+  --ck-ok: #2b8a3e;
+  --ck-warn: #e8590c;
+  --ck-danger: #e03131;
+  --ck-card: #fff;
+  --ck-shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
+}
+
+/* 크로마키: 초록 계열 글자는 지워지므로 남은 시간 '여유' 색은 하늘색 */
+.ck-stage[data-bg="chroma"] {
+  --ck-sub: #fff;
+  --ck-track: rgba(0, 0, 0, 0.45);
+  --ck-ok: #74c0fc;
+  --ck-card: transparent;
+  --ck-shadow: none;
+}
+
+/* 카드 색을 직접 고르면 글자 색 묶음은 카드 밝기를 따른다(OBS 배경 규칙 뒤에 두어 이긴다). */
+.ck-stage[data-card-tone="dark"] {
+  --ck-plain: #fff;
+  --ck-sub: #d5d8dc;
+  --ck-track: rgba(255, 255, 255, 0.18);
+  --ck-ok: #69db7c;
+  --ck-warn: #ffa94d;
+  --ck-danger: #ff6b6b;
+}
+
+.ck-stage[data-card-tone="light"] {
+  --ck-plain: #141517;
+  --ck-sub: #495057;
+  --ck-track: rgba(0, 0, 0, 0.1);
+  --ck-ok: #2b8a3e;
+  --ck-warn: #e8590c;
+  --ck-danger: #e03131;
+}
+
+/* 크로마키는 카드가 있어도 초록 글자가 함께 지워지므로 '여유' 색은 하늘색 그대로 */
+.ck-stage[data-bg="chroma"][data-card-tone] {
+  --ck-ok: #74c0fc;
+}
+
+.ck-stage[data-tone="ok"] { --ck-tone: var(--ck-ok); }
+.ck-stage[data-tone="warn"] { --ck-tone: var(--ck-warn); }
+.ck-stage[data-tone="danger"] { --ck-tone: var(--ck-danger); }
+/* 직접 고른 글자색은 남은 시간 색 대신 쓴다. 끝남·넘은 시간은 늘 빨강(아래 규칙이 뒤에 있어 이긴다). */
+.ck-stage[data-custom-color] { --ck-tone: var(--ck-custom); }
+.ck-stage[data-tone="over"] { --ck-tone: var(--ck-danger); }
+.ck-stage[data-custom-card] { --ck-card: var(--ck-card-custom); }
+
+.ck-card {
+  background: var(--ck-card);
+  border-radius: 18px;
+  box-shadow: var(--ck-shadow);
+  display: grid;
+  gap: 4px;
+  justify-items: center;
+  min-width: 0;
+  padding: 16px 22px;
+  text-align: center;
+}
+
+.ck-stage[data-bg="chroma"]:not([data-custom-card]) .ck-card {
+  padding: 4px 6px;
+}
+
+.ck-stage[data-bg="chroma"] :is(.ck-title, .ck-num, .ck-sub, .ck-obs-laps) {
+  text-shadow:
+    0 2px 0 #000,
+    0 0 6px #000;
+}
+
+.ck-stage[data-bg="chroma"] .ck-g {
+  filter: drop-shadow(0 2px 0 #000) drop-shadow(0 0 3px #000);
+}
+
+.ck-title {
+  color: var(--ck-plain);
+  font-size: 18px;
+  font-weight: 800;
+  justify-self: stretch;
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ck-stage[data-title-size="s"] .ck-title { font-size: 14px; }
+.ck-stage[data-title-size="l"] .ck-title { font-size: 24px; }
+.ck-stage[data-title-size="xl"] .ck-title { font-size: 32px; }
+.ck-stage[data-title-align="left"] .ck-title { text-align: left; }
+.ck-stage[data-title-align="right"] .ck-title { text-align: right; }
+.ck-stage[data-custom-title] .ck-title { color: var(--ck-title-custom); }
+
+.ck-num-box {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+  overflow: hidden;
+  width: 100%;
+}
+
+.ck-num {
+  align-items: baseline;
+  color: var(--ck-tone);
+  display: inline-flex;
+  flex: none;
+  font-size: 96px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+  white-space: nowrap;
+}
+
+.ck-stage[data-shape="bar"] .ck-num { font-size: 76px; }
+.ck-stage[data-shape="ring"] .ck-num { font-size: 60px; }
+
+.ck-ampm {
+  font-size: 0.32em;
+  letter-spacing: 0;
+  margin-right: 0.25em;
+}
+
+.ck-ampm:empty {
+  display: none;
+}
+
+.ck-cs {
+  font-size: 0.5em;
+  letter-spacing: 0;
+}
+
+.ck-sub {
+  color: var(--ck-sub);
+  font-size: 15px;
+  font-weight: 700;
+  margin: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* B 숫자 + 막대: 투표 OBS 진행 막대·달리는 동물을 그대로 쓰고 색만 타이머 글자색을 따른다 */
+.ck-stage .ck-progress.cp-obs-progress {
+  background: var(--ck-track);
+  margin: 30px 0 4px;
+  width: 100%;
+}
+
+.ck-stage .ck-progress .cp-obs-progress-fill {
+  --pb-color: var(--ck-tone);
+  transition: none;
+}
+
+.ck-stage[data-tone="warn"] .ck-progress .cp-obs-progress-fill { --run-speed: 0.08s; }
+.ck-stage[data-tone="danger"] .ck-progress .cp-obs-progress-fill { --run-speed: 0.055s; }
+
+.ck-stage .ck-progress .cp-obs-runner {
+  color: var(--ck-plain);
+}
+
+/* C 원형 링: 숫자는 링 안쪽 폭(74%)에 맞춘다 */
+.ck-ring {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: min(100%, 260px);
+}
+
+/* ⚠ 바로 아래 svg 만(> svg): 안쪽 디지털 글자 SVG 에까지 걸려 숫자가 링 크기로 겹쳐 사라졌다. */
+.ck-ring > svg {
+  height: 100%;
+  inset: 0;
+  position: absolute;
+  transform: rotate(-90deg);
+  width: 100%;
+}
+
+.ck-ring circle {
+  fill: none;
+  stroke-width: 7;
+}
+
+.ck-ring-bg {
+  stroke: var(--ck-track);
+}
+
+.ck-ring-fg {
+  stroke: var(--ck-tone);
+  stroke-linecap: round;
+}
+
+.ck-ring .ck-num-box {
+  position: relative;
+  width: 74%;
+}
+
+.ck-obs-laps {
+  color: var(--ck-sub);
+  display: grid;
+  font-size: 15px;
+  font-weight: 700;
+  gap: 2px;
+  list-style: none;
+  margin: 6px 0 0;
+  max-width: 320px;
+  padding: 0;
+  width: 100%;
+}
+
+.ck-obs-laps li {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.ck-obs-laps li b {
+  color: var(--ck-plain);
+}
+
+/* 디지털 시계 글자(7-세그먼트 SVG). 꺼진 막대는 흐리게(크로마키에서는 숨김). */
+.ck-g {
+  display: inline-block;
+  fill: currentColor;
+  flex: none;
+  height: 0.86em;
+  overflow: visible;
+  transform: skewX(-6deg);
+}
+
+.ck-g + .ck-g {
+  margin-left: 0.07em;
+}
+
+.ck-g-d { width: 0.516em; }
+.ck-g-colon { width: 0.172em; }
+.ck-g-dot { width: 0.14em; }
+.ck-g-sign { width: 0.43em; }
+
+.ck-g-text {
+  font-size: 0.5em;
+  font-weight: 800;
+}
+
+/* 꺼진 막대는 아주 흐리게(⚠ 0.1 이면 밝은 카드에서 켜진 막대와 섞여 숫자가 덜 또렷했다) */
+.ck-g-d polygon {
+  opacity: var(--ck-ghost, 0.06);
+}
+
+.ck-stage[data-bg="chroma"] {
+  --ck-ghost: 0;
+}
+
+.ck-g-d[data-d="0"] :is(.s-a, .s-b, .s-c, .s-d, .s-e, .s-f),
+.ck-g-d[data-d="1"] :is(.s-b, .s-c),
+.ck-g-d[data-d="2"] :is(.s-a, .s-b, .s-g, .s-e, .s-d),
+.ck-g-d[data-d="3"] :is(.s-a, .s-b, .s-g, .s-c, .s-d),
+.ck-g-d[data-d="4"] :is(.s-f, .s-g, .s-b, .s-c),
+.ck-g-d[data-d="5"] :is(.s-a, .s-f, .s-g, .s-c, .s-d),
+.ck-g-d[data-d="6"] :is(.s-a, .s-f, .s-g, .s-e, .s-c, .s-d),
+.ck-g-d[data-d="7"] :is(.s-a, .s-b, .s-c),
+.ck-g-d[data-d="8"] polygon,
+.ck-g-d[data-d="9"] :is(.s-a, .s-b, .s-c, .s-d, .s-f, .s-g) {
+  opacity: 1;
+}
+
+.ck-stage[data-font="digital"] .ck-num {
+  letter-spacing: 0;
+}
+
+/* 디지털 글자 칸은 글자(SVG) 높이만큼만: 글자 줄 높이(1.08em)를 쓰면 글자 아래에 빈 줄이 남아 카드 아래가 비어 보였다 */
+.ck-stage[data-font="digital"] :is(.ck-main, .ck-cs) {
+  align-items: flex-end;
+  display: inline-flex;
+}
+
+.ck-stage[data-font="digital"] .ck-cs {
+  font-size: 0.55em;
+  margin-left: 0.07em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ck-big.is-blink,
+  .ck-stage.is-blink .ck-num,
+  .ck-stage.is-blink .ck-ring-fg {
+    animation: none;
+  }
+}
+
+.ck-empty {
+  color: var(--popup-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 6px 0 0;
 }
