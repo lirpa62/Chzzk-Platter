@@ -1846,12 +1846,7 @@ const cleanup = () => {
     const rv1 = await hoverPv("reveal", "data-raffle-reveal", revealOther);
     ok(rv1.shown === revealOther && rv1.back === revealNow, `연출 질문: 다른 답에 올리면 그 미리보기, 벗어나면 지금 값으로(${JSON.stringify(rv1)})`);
     await ext.ev(`document.querySelector('[data-wizard="raffle"] [data-step="reveal"] .cp-step-next').click(); 1`);
-    ok(await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'obsShow'`), "연출 → OBS 창 목록 질문");
-    const ls0 = await stepPv("obsShow");
-    const lsSplit = await rw(`const b = box.querySelector('[data-step="obsShow"] [data-raffle-list="split"]'); b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); const p = box.querySelector('[data-step="obsShow"] [data-step-opv]'); const out = { shown: p.dataset.value, halves: p.querySelectorAll('.opv-split .opv-card.is-half').length, cap: p.querySelector('.cp-opv-cap').textContent }; for (const v of ['winners', 'entrants']) { box.querySelector('[data-step="obsShow"] [data-raffle-list="' + v + '"]').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); out[v] = { keep: p.querySelectorAll('.opv-keep .opv-closed').length, chips: p.querySelectorAll('.opv-names .opv-chip').length, won: p.querySelectorAll('.opv-chip.is-won').length }; } b.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body })); out.back = p.dataset.value; return out;`);
-    ok(ls0.v === "all" && ls0.anim && lsSplit.shown === "split" && lsSplit.halves === 2 && /두 소스/.test(lsSplit.cap) && lsSplit.winners.keep === 3 && lsSplit.winners.chips === 0 && lsSplit.entrants.keep === 0 && lsSplit.entrants.won === 2 && lsSplit.back === "all", `OBS 창 목록 질문 미리보기: 모두 · 당첨자만(카드) · 참여자만(칩, 당첨자 노란 테두리) · 두 창(${JSON.stringify({ ls0, lsSplit })})`);
-    await ext.ev(`document.querySelector('[data-wizard="raffle"] [data-step="obsShow"] [data-raffle-list="all"]').click(); 1`);
-    ok(await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'cardChats'`), "고르면 바로 당첨 카드 채팅 질문");
+    ok(await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'cardChats'`) && !(await ext.ev(`!!document.querySelector('[data-step="obsShow"], [data-raffle-list]')`)), "연출 → 당첨 카드 채팅 질문('OBS 창 목록' 질문은 없앰, OBS 창은 늘 모두)");
     const cc0 = await stepPv("cardChats");
     const ccNow = (await ext.ev(`window.__cheeseChatPollPage.state.obsCardChats`)) ? "on" : "off";
     const cc1 = await hoverPv("cardChats", "data-card-chats", ccNow === "on" ? "off" : "on");
@@ -1866,7 +1861,7 @@ const cleanup = () => {
     await ext.ev(`document.querySelector('[data-wizard="raffle"] [data-step="obsList"] .cp-step-skip').click(); 1`);
     ok(await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'finish' && document.querySelector('[data-wizard="raffle"] [data-wizard-more]').hidden`), "'나머지는 그대로 두기'로 마지막 질문");
     const rsums = await rw(`return Object.fromEntries([...box.querySelectorAll('.cp-step-sum')].filter((s) => !s.closest('.cp-step').hidden && s.getBoundingClientRect().height > 0).map((s) => [s.querySelector('.cp-step-sum-label').textContent, s.querySelector('.cp-step-sum-value').textContent]));`);
-    ok(rsums["OBS 창 목록"] === "모두" && rsums["당첨 카드 채팅"] === (ccNow === "on" ? "채팅도 보이기" : "카드만") && !("닫은 당첨자 카드" in rsums) && rsums["참여자가 많을 때"] === (olNow === "scroll" ? "스크롤로 보기" : "작게 줄이기") && !("OBS 창 크기" in rsums), `옵션 질문 답이 요약 줄로 남는다(닫은 당첨자 카드 질문은 없음)(${JSON.stringify(rsums)})`);
+    ok(!("OBS 창 목록" in rsums) && rsums["당첨 카드 채팅"] === (ccNow === "on" ? "채팅도 보이기" : "카드만") && !("닫은 당첨자 카드" in rsums) && rsums["참여자가 많을 때"] === (olNow === "scroll" ? "스크롤로 보기" : "작게 줄이기") && !("OBS 창 크기" in rsums), `옵션 질문 답이 요약 줄로 남는다(닫은 당첨자 카드 질문은 없음)(${JSON.stringify(rsums)})`);
     await ext.ev(`(() => {
       const t = document.getElementById('crTitle'); t.value = '가짜 선물 추첨'; t.dispatchEvent(new Event('input', { bubbles: true }));
       document.querySelector('[data-count-for="crCount"] [data-count-step="1"]').click();
@@ -1967,8 +1962,8 @@ const cleanup = () => {
     await pickBar("cardChats", "on");
     await ext.until(`chrome.storage.local.get('cheeseChatRaffleObsCardChats').then((d) => d.cheeseChatRaffleObsCardChats === true)`);
     await obs.ev(`document.querySelector('[data-obs-ctl="raffleShow:winners"]').click(); 1`);
-    ok(await obs.until(`document.body.dataset.raffleShow === 'winners' && getComputedStyle(document.querySelector('.cr-obs-entrants')).display === 'none' && getComputedStyle(document.querySelector('.cr-obs-stage')).display !== 'none' && (window.__cheeseChatPollPage.state.raffle.winners.length > 0 || document.querySelector('.cr-obs-stage .cr-obs-empty')?.textContent === '아직 당첨자가 없습니다')`) && (await ext.until(`document.querySelector('[data-raffle-list="winners"]').getAttribute('aria-pressed') === 'true'`)), "목록 '당첨자' → 참여자 명단을 숨기고 당첨자 칸만(아직 없으면 안내), 리모컨 'OBS 창 목록'도");
-    await ext.ev(`document.querySelector('[data-raffle-list="entrants"]').click(); 1`);
+    ok(await obs.until(`document.body.dataset.raffleShow === 'winners' && getComputedStyle(document.querySelector('.cr-obs-entrants')).display === 'none' && getComputedStyle(document.querySelector('.cr-obs-stage')).display !== 'none' && (window.__cheeseChatPollPage.state.raffle.winners.length > 0 || document.querySelector('.cr-obs-stage .cr-obs-empty')?.textContent === '아직 당첨자가 없습니다')`), "목록 '당첨자' → 참여자 명단을 숨기고 당첨자 칸만(아직 없으면 안내)");
+    await obs.ev(`document.querySelector('[data-obs-ctl="raffleShow:entrants"]').click(); 1`);
     ok(await obs.until(`document.body.dataset.raffleShow === 'entrants' && getComputedStyle(document.querySelector('.cr-obs-stage')).display === 'none' && getComputedStyle(document.querySelector('.cr-obs-entrants')).display !== 'none' && document.querySelector('[data-obs-ctl="raffleShow:entrants"]').getAttribute('aria-pressed') === 'true'`), "리모컨 '참여자만' → OBS 창 안 당첨자 칸을 숨기고 조작 줄도 '참여자'");
     await obs.ev(`document.querySelector('[data-obs-ctl="raffleShow:all"]').click(); 1`);
     ok(await obs.until(`document.body.dataset.raffleShow === 'all' && getComputedStyle(document.querySelector('.cr-obs-entrants')).display !== 'none'`) && (await ext.until(`chrome.storage.local.get('cheeseChatRaffleObsList').then((d) => d.cheeseChatRaffleObsList === 'all')`)), "목록 '모두'로 돌린다");
@@ -1978,12 +1973,9 @@ const cleanup = () => {
     ok(await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.excludePrevious === ${!prevOn} && document.querySelector('[data-raffle-filters="result"] [data-filter="excludePrevious"]').getAttribute('aria-pressed') === '${!prevOn}'`) && (await obs.until(`document.querySelector('[data-obs-ctl="filter:excludePrevious"]').getAttribute('aria-pressed') === '${!prevOn}'`)), "OBS 조작 줄 [대상] '이전 추첨 당첨자 제외' → 이 추첨에 바로(리모컨 칩도)");
     await obs.ev(`document.querySelector('[data-obs-ctl="filter:excludePrevious"]').click(); 1`);
     await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.excludePrevious === ${prevOn}`);
-    // '두 창으로 따로'(만들기 질문에서 고른다): 머리줄 'OBS 창 열기'가 두 창을 연다. 따로 띄우기는 OBS 창 오른쪽 위 '따로 열기' 아이콘.
+    // 옛 '두 창으로 따로'(split) 저장값은 모두로 읽는다: 'OBS 창 열기'는 창 하나.
     await ext.ev(`chrome.storage.local.set({ cheeseChatRaffleObsList: 'split' }).then(() => 1)`);
-    ok(await ext.until(`/두 개/.test(document.getElementById('cpOpenObs').textContent)`) && (await obs.until(`document.body.dataset.raffleShow === 'all' && document.querySelector('[data-obs-ctl="raffleShow:all"]').getAttribute('aria-pressed') === 'true'`)), "'두 창으로 따로' → 'OBS 창 열기'는 두 개, 목록을 정하지 않은 창은 모두");
-    await ext.ev(`document.getElementById('cpOpenObs').click(); 1`);
-    ok(await ext.until(`chrome.tabs.query({}).then((tabs) => ['winners', 'entrants'].every((v) => tabs.some((t) => (t.url || '').endsWith('&kind=raffle&list=' + v))))`), "'두 창으로 따로'면 'OBS 창 열기'가 당첨자 창·참여자 창을 연다");
-    await ext.ev(`chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((t) => /&list=(winners|entrants)$/.test(t.url || '')).map((t) => chrome.tabs.remove(t.id)))).then(() => 1)`);
+    ok(await ext.until(`window.__cheeseChatPollPage.state.raffleList === 'all' && !/두 개/.test(document.getElementById('cpOpenObs').textContent)`) && (await obs.until(`document.body.dataset.raffleShow === 'all' && document.querySelector('[data-obs-ctl="raffleShow:all"]').getAttribute('aria-pressed') === 'true'`)), "옛 '두 창으로 따로' 저장값은 모두로(OBS 창 열기는 하나)");
     await ext.ev(`chrome.storage.local.set({ cheeseChatRaffleObsList: 'all' }).then(() => 1)`);
     // '따로 열기': 탭 줄 오른쪽 배경 단추 왼쪽 아이콘 둘(당첨자 창·참여자 창, 룰렛·사다리처럼 누르면 바로 열림). 조작 줄 메뉴·코너 아이콘은 없다.
     // ⚠ 예전에는 참여 줄 끝이었다.

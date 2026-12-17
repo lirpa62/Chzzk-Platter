@@ -51,7 +51,7 @@
     "cheeseChatPollObsControls", // 채팅 투표·추첨 OBS 창 맨 아래 조작 줄 보이기(boolean)
     "cheeseChatPollObsListMode", // 채팅 투표·추첨 OBS 창 참여자가 많을 때(shrink|scroll)
     "cheeseChatRaffleEntrantsHeight", // 채팅 추첨 리모컨 참여자 목록 높이(px, 80~1600)
-    "cheeseChatRaffleObsList", // 채팅 추첨 OBS 창 목록(all|winners|entrants|split)
+    "cheeseChatRaffleObsList", // 채팅 추첨 OBS 창 목록(all|winners|entrants, 옛 split 은 all)
     "cheeseChatTalkObsBg", // 채팅 대화 OBS 창 배경(dark|light|chroma)
     "cheeseChatTalkObsScale", // 채팅 대화 OBS 창 내용 크기(%, 50~200)
     "cheeseChatTalkObsSize", // 채팅 대화 OBS 창 크기(small|normal|large|custom)
@@ -11988,7 +11988,7 @@
       return { order: value.order === "queue" ? "queue" : "now", voice: typeof value.voice === "string" ? value.voice.slice(0, 200) : "" };
     }
     if (key === "cheeseChatRaffleObsList") {
-      return value === "all" || value === "winners" || value === "entrants" || value === "split" ? value : undefined;
+      return value === "winners" || value === "entrants" ? value : value === "all" || value === "split" ? "all" : undefined;
     }
     if (key === "cheeseChatTalkObsLayout" || key === "cheeseChatTalkRemoteView") {
       return value === "room" || value === "cards" ? value : undefined;
