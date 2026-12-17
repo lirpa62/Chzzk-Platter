@@ -6425,6 +6425,14 @@
     return "";
   }
 
+  // 추첨 당첨자 카드를 띄울 수 있는 OBS 창이 있는지(참여자만 따로 띄운 창은 카드를 띄우지 않는다).
+  async function raffleCardWindowOpen() {
+    const base = obsBaseUrl();
+    const urls = [base, `${base}&kind=raffle`, `${base}&kind=raffle&list=winners`];
+    const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
+    return tabs.some((tab) => urls.includes(tab.url));
+  }
+
   async function kindObsWindowOpen(kind) {
     const url = `${obsBaseUrl()}&kind=${kind}`;
     const tabs = await chrome.tabs.query({ url: chrome.runtime.getURL("chatPoll.html*") }).catch(() => []);
@@ -7316,8 +7324,12 @@
 
     const cardButton = target.closest?.("[data-winner-card]");
     if (cardButton) {
-      accept(await send({ type: "chatPoll:cmd", cmd: "raffleCard", index: Number(cardButton.dataset.winnerCard), open: !cardButton.dataset.open }));
+      const opening = !cardButton.dataset.open;
+      accept(await send({ type: "chatPoll:cmd", cmd: "raffleCard", index: Number(cardButton.dataset.winnerCard), open: opening }));
       render();
+      // 카드를 띄울 OBS 창(추첨 전체 창·당첨자 창·종류를 정하지 않은 창)이 없으면 추첨 OBS 창도 연다.
+      // ⚠ 예전에는 창이 없으면 눌러도 아무 데도 뜨지 않아, 띄운 줄 모르고 지나갔다.
+      if (opening && !(await raffleCardWindowOpen())) void openObs("raffle");
       return true;
     }
     if (target.closest?.("#crCardsToggle")) {

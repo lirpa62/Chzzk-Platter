@@ -3207,8 +3207,11 @@ const cleanup = () => {
     ok(await obs.ev(`!!document.querySelector('.cr-obs-pop .cr-obs-winner .cr-obs-chats')`), "당첨 순간 OBS 창 위에 당첨자 카드(팝오버)와 그 채팅");
     await ext.ev(`document.querySelector('[data-winner-card="0"]').click(); 1`);
     ok(await obs.until(`!document.querySelector('.cr-obs-pop') && !!document.querySelector('.cr-obs-stage .cr-obs-winner') && !document.querySelector('.cr-obs-stage .cr-obs-chats')`) && (await ext.until(`document.querySelector('[data-winner-card="0"]').textContent === 'OBS 카드 띄우기'`)), "조작 창에서 카드를 닫으면 OBS 팝오버에서 내려가고 창 안에 닉네임만 남는다");
+    const obsTabs0 = await ext.ev(`chrome.tabs.query({ url: chrome.runtime.getURL('chatPoll.html*') }).then((t) => t.filter((x) => /view=obs/.test(x.url)).length)`);
     await ext.ev(`document.querySelector('[data-winner-card="0"]').click(); 1`);
     ok(await obs.until(`!!document.querySelector('.cr-obs-pop .cr-obs-winner')`), "'OBS 카드 띄우기'로 다시 띄운다");
+    await wait(600);
+    ok((await ext.ev(`chrome.tabs.query({ url: chrome.runtime.getURL('chatPoll.html*') }).then((t) => t.filter((x) => /view=obs/.test(x.url)).length)`)) === obsTabs0, "추첨 OBS 창이 이미 있으면 'OBS 카드 띄우기'가 창을 더 열지 않는다");
     const rOne = await obs.ev(`(() => { const cards = document.querySelectorAll('.cr-obs-pop .cr-obs-winner'); if (cards.length !== 1) return { skip: cards.length }; const c = cards[0].getBoundingClientRect(); return { w: Math.round(c.width), cx: Math.round(c.left + c.width / 2 - innerWidth / 2), ww: innerWidth }; })()`);
     ok(rOne.skip !== undefined || (rOne.w <= 720 && rOne.w < rOne.ww - 40 && Math.abs(rOne.cx) <= 2), `당첨자 카드가 한 장이면 알맞은 폭으로 가운데: ${JSON.stringify(rOne)}`);
     if (rOne.skip === undefined) {
