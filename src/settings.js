@@ -11972,7 +11972,7 @@
       const volume = Math.round(Number(value.volume) * 100) / 100;
       const off = value.on === false;
       return {
-        sources: { talk: !off && sources.talk === true, raffle: !off && sources.raffle === true, poll: !off && sources.poll === true },
+        sources: { talk: !off && sources.talk !== false, raffle: !off && sources.raffle === true, poll: !off && sources.poll === true },
         voice: typeof value.voice === "string" ? value.voice.slice(0, 200) : "",
         multi: value.multi !== false,
         rate: Number.isFinite(rate) ? Math.min(2, Math.max(0.5, rate)) : 1,

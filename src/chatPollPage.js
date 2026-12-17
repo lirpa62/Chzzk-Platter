@@ -8268,6 +8268,7 @@
 
   // ── 읽어 주기(TTS): 브라우저 내장 음성(speechSynthesis), 리모컨 창에서만 ──────────────
   // 켜고 끄기는 투표(투표자 채팅 카드)·추첨(당첨자)·대화(상대) 따로. 채팅만 읽고 닉네임은 읽지 않는다.
+  // 대화는 처음부터 켬(저장값이 false 일 때만 끔), 투표·추첨은 처음에 끔.
   // 새로 들어온 채팅만 읽는다(지난 채팅은 읽지 않는다). 밀리면 오래된 것부터 버린다(5개까지 기다림).
   const TTS_KEY = "cheeseChatTts";
   const TTS_QUEUE_MAX = 5;
@@ -8282,7 +8283,7 @@
     // 예전 모양({ on, sources })에서 전체 스위치를 꺼 두었으면 모두 끈 것으로 읽는다.
     const off = src.on === false;
     return {
-      sources: { talk: !off && sources.talk === true, raffle: !off && sources.raffle === true, poll: !off && sources.poll === true },
+      sources: { talk: !off && sources.talk !== false, raffle: !off && sources.raffle === true, poll: !off && sources.poll === true },
       voice: typeof src.voice === "string" ? src.voice.slice(0, 200) : "",
       multi: src.multi !== false,
       rate: Number.isFinite(rate) ? Math.min(2, Math.max(0.5, rate)) : 1,

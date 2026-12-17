@@ -2052,6 +2052,10 @@ const cleanup = () => {
       Object.defineProperty(window, 'speechSynthesis', { value: fake, configurable: true });
       return 1;
     })()`);
+    // 대화 읽어 주기는 처음부터 켬. 이 아래 시험은 끈 상태에서 켜는 흐름을 보므로 먼저 끈다.
+    ok(await ext.until(`document.getElementById('cpTtsOn').checked && chrome.storage.local.get('cheeseChatTts').then((d) => d.cheeseChatTts?.sources?.talk !== false)`), "대화 읽어 주기는 처음부터 켜져 있다");
+    await ext.ev(`document.getElementById('cpTtsOn').click(); 1`);
+    ok(await ext.until(`!document.getElementById('cpTtsOn').checked && chrome.storage.local.get('cheeseChatTts').then((d) => d.cheeseChatTts?.sources?.talk === false)`), "끄면 꺼짐으로 저장");
     await sock([msg("k1", "켜기 전 채팅", "가짜대화하나")]);
     ok(await ext.until(`[...document.querySelectorAll('#ctPartners .ct-chats li')].some((li) => li.textContent.includes('켜기 전 채팅'))`), "상대 채팅이 대화 칸에 모인다");
     ok(await ext.ev(`document.querySelector('[data-kind-tab="talk"]').classList.contains('is-live')`), "대화 중이면(상대가 있으면) 리모컨 대화 탭에 빨간 점");
