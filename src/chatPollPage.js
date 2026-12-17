@@ -1439,7 +1439,7 @@
       input.type = "text";
       input.inputMode = "numeric";
       input.className = "cp-clock-input";
-      input.maxLength = 2;
+      input.maxLength = unit === 3600 ? Math.max(2, String(Math.floor(max / 3600)).length) : 2; // 시는 9999까지(타이머)
       input.value = String(Number(partsOf(total)[unit]));
       input.setAttribute("aria-label", unit === 3600 ? "시 바로 적기" : unit === 60 ? "분 바로 적기" : "초 바로 적기");
       editing = { output, unit, input };
@@ -12937,8 +12937,8 @@
   // 글자가 카드 밖으로 나가거나 줄이 바뀌지 않게: 줄바꿈 없이 두고, 숫자 모양(0:00 · 0:00:00.00 …)이나 칸 너비가
   // 바뀔 때만 칸에 맞게 글자 크기를 줄인다(숫자는 같은 너비라 모양이 같으면 너비도 같다).
   const TIMER_KEY = "cheeseChatTimer";
-  const TIMER_MODE_NAMES = { down: "거꾸로 세기", up: "스톱워치", clock: "지금 시각" };
-  // 시간 고르기 칩(초): 거꾸로 세기 = 정할 시간, 스톱워치 = 시작 시간
+  const TIMER_MODE_NAMES = { down: "타이머", up: "스톱워치", clock: "지금 시각" };
+  // 시간 고르기 칩(초): 타이머 = 정할 시간, 스톱워치 = 시작 시간
   const TIMER_PRESETS = { down: [60, 180, 300, 600, 1800, 3600], up: [0, 60, 300, 600, 1800, 3600] };
   // Coloris 견본: 흰·검정·치즈 노랑·치지직 민트와 OBS 남은 시간 색들
   const TIMER_SWATCHES = ["#ffffff", "#141517", "#ffd43b", "#00ffa3", "#69db7c", "#74c0fc", "#b197fc", "#f783ac", "#ffa94d", "#ff6b6b"];
@@ -13341,6 +13341,32 @@
     return button;
   }
 
+  // 방식 바꾸기 확인: 세는 중이거나 멈춰 둔 진행이 있으면 바꾸는 순간 처음으로 돌아간다(치지직 탭 setup → resetRun).
+  let timerModeAsk = ""; // 바꾸려는 방식(확인 기다림)
+  function renderTimerModeConfirm(t) {
+    if (timerModeAsk && (timerModeAsk === t.mode || TIMER.isIdle(t))) timerModeAsk = "";
+    $("ckModeConfirm").hidden = !timerModeAsk;
+    if (!timerModeAsk) return;
+    const name = TIMER_MODE_NAMES[t.mode];
+    const to = { down: "타이머로", up: "스톱워치로", clock: "지금 시각으로" }[timerModeAsk];
+    setText($("ckModeConfirmText"), `${t.running ? `진행 중인 ${name}가 멈추고` : `멈춰 둔 ${name}가`} 처음으로 돌아갑니다. ${to} 바꿀까요?`);
+  }
+
+  function changeTimerMode(mode) {
+    timerModeAsk = "";
+    saveTimerLook({ mode });
+    void timerCommand("timerSetup", { setup: { mode } });
+  }
+
+  // 직접 더하기 칸(시간·분·초) → 초. 비었거나 0 이면 0.
+  function timerCustomAddSec() {
+    const num = (id) => {
+      const n = Math.round(Number(String($(id).value).replace(/[,\s]/g, "")));
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    return Math.min(TIMER.MAX_MS / 1000, num("ckAddHour") * 3600 + num("ckAddMin") * 60 + num("ckAddSec"));
+  }
+
   function renderTimerControl() {
     if (!TIMER) return;
     const t = timerShown();
@@ -13372,7 +13398,7 @@
         chip.disabled = !usable || !idle;
       }
       $("ckClock").setAttribute("aria-disabled", String(!usable || !idle));
-      setText($("ckClockRange"), t.mode === "down" ? "1초 ~ 99:59:59" : "0 ~ 99:59:59");
+      setText($("ckClockRange"), t.mode === "down" ? "1초 ~ 9999:59:59" : "0 ~ 9999:59:59");
       if (!timerClock?.isEditing()) timerClock?.render();
     }
     // 지금 시각 표시
@@ -13403,6 +13429,19 @@
       $("ckActions").replaceChildren(...buttons);
     }
     renderTimerLaps(t);
+    renderTimerModeConfirm(t);
+    // 직접 더하기·빼기: 세기 시작한 뒤(타이머·스톱워치). 시작 전에는 위 조절판으로 정한다.
+    $("ckCustomAdd").hidden = t.mode === "clock" || idle;
+    if (!$("ckCustomAdd").hidden) {
+      const add = look.addSec;
+      const fill = (input, value) => {
+        if (document.activeElement !== input && input.value !== value) input.value = value;
+      };
+      fill($("ckAddHour"), String(Math.floor(add / 3600)));
+      fill($("ckAddMin"), String(Math.floor(add / 60) % 60));
+      fill($("ckAddSec"), String(add % 60));
+      for (const button of $("ckCustomAdd").querySelectorAll("[data-timer-act]")) button.disabled = !usable;
+    }
     // OBS 보기
     // 막대는 거꾸로 세기에서만: 스톱워치·시각이면 칩을 끄고 큰 숫자로 그린다(고른 값은 기억해 둔다).
     const shape = timerShape(look, t.mode);
@@ -13451,6 +13490,7 @@
     const show = t.mode === "up";
     $("ckLapSection").hidden = !show;
     if (!show) return;
+    $("ckLapClear").disabled = !t.laps.length || !(state.connected && state.allowed && state.timer);
     const key = `${t.id}:${t.laps.length}`;
     if (timerLapsKey === key) return;
     timerLapsKey = key;
@@ -13504,8 +13544,25 @@
       if (!target.closest?.("#ckMain, #ckLookSection")) return;
       const mode = target.closest("[data-timer-mode]");
       if (mode && !mode.disabled) {
-        saveTimerLook({ mode: mode.dataset.timerMode });
-        void timerCommand("timerSetup", { setup: { mode: mode.dataset.timerMode } });
+        const t = timerShown();
+        const next = mode.dataset.timerMode;
+        if (next === t.mode) {
+          timerModeAsk = "";
+          render();
+        } else if (!TIMER.isIdle(t) && t.mode !== "clock") {
+          timerModeAsk = next; // 먼저 묻는다
+          render();
+          $("ckModeConfirm").querySelector('[data-timer-mode-confirm="no"]')?.focus({ preventScroll: true });
+        } else changeTimerMode(next);
+        return;
+      }
+      const modeConfirm = target.closest("[data-timer-mode-confirm]");
+      if (modeConfirm) {
+        if (modeConfirm.dataset.timerModeConfirm === "yes" && timerModeAsk) changeTimerMode(timerModeAsk);
+        else {
+          timerModeAsk = "";
+          render();
+        }
         return;
       }
       const preset = target.closest("[data-timer-preset]");
@@ -13515,6 +13572,16 @@
         return;
       }
       const act = target.closest("[data-timer-act]");
+      if (act && !act.disabled && act.dataset.timerAct === "addCustom") {
+        const sec = timerCustomAddSec();
+        if (!sec) {
+          timerStatus("더하거나 뺄 시간을 1초 이상 적어 주세요.");
+          return;
+        }
+        saveTimerLook({ addSec: sec });
+        void timerCommand("timerAdjust", { ms: Number(act.dataset.sign) < 0 ? -sec * 1000 : sec * 1000 });
+        return;
+      }
       if (act && !act.disabled) {
         const cmd = { start: "timerStart", pause: "timerPause", reset: "timerReset", lap: "timerLap", add: "timerAdjust" }[act.dataset.timerAct];
         if (cmd) void timerCommand(cmd, cmd === "timerAdjust" ? { ms: Number(act.dataset.ms) } : {});
@@ -13565,6 +13632,17 @@
       const reset = target.closest("[data-timer-color-reset]");
       if (reset) saveTimerLook({ [reset.dataset.timerColorReset]: "" });
     });
+    $("ckLapClear").addEventListener("click", () => void timerCommand("timerLapClear"));
+    for (const id of ["ckAddHour", "ckAddMin", "ckAddSec"]) {
+      $(id).addEventListener("change", () => {
+        const sec = timerCustomAddSec();
+        if (sec) saveTimerLook({ addSec: sec });
+        else render();
+      });
+      $(id).addEventListener("keydown", (event) => {
+        if (event.key === "Enter") event.target.blur();
+      });
+    }
     $("ckTitleInput").addEventListener("input", (event) => saveTimerLook({ title: event.target.value }));
     $("ckTitleInput").addEventListener("blur", () => render());
     // 색: 치즈 플래터 설정 화면과 같은 Coloris 색 고르기(견본 + 직접). 고르는 동안 input 이벤트로 바로 바뀐다.

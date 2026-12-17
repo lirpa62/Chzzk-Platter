@@ -12392,10 +12392,10 @@
     return out;
   }
 
-  // 타이머 보기 설정: chatTimerEngine.js normalizeSettings 와 같은 값만 받는다(시간은 1초~99:59:59, 색은 #rrggbb).
+  // 타이머 보기 설정: chatTimerEngine.js normalizeSettings 와 같은 값만 받는다(시간은 1초~9999:59:59, 색은 #rrggbb).
   function normalizeChatTimerSettings(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-    const max = 99 * 3600 + 59 * 60 + 59;
+    const max = 9999 * 3600 + 59 * 60 + 59; // 9999:59:59(엔진 MAX_MS 와 같다)
     const sec = (raw, min, fallback) => {
       const n = Math.round(Number(raw));
       return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
@@ -12405,6 +12405,7 @@
       mode: ["down", "up", "clock"].includes(value.mode) ? value.mode : "down",
       downSec: sec(value.downSec, 1, 300),
       upSec: sec(value.upSec, 0, 0),
+      addSec: sec(value.addSec, 1, 300),
       end: value.end === "over" ? "over" : "stop",
       blink: value.blink !== false,
       centis: value.centis === true,

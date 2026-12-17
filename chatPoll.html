@@ -847,24 +847,32 @@
 
           </section>
 
-          <!-- 타이머: 거꾸로 세기·스톱워치·지금 시각. 시작·멈춤 시각은 치지직 탭(chatPoll.js)이 정하고, 리모컨·OBS 창은
+          <!-- 타이머: 타이머(거꾸로 세기)·스톱워치·지금 시각. 시작·멈춤 시각은 치지직 탭(chatPoll.js)이 정하고, 리모컨·OBS 창은
                그 시각으로 스스로 계산해 그린다. 보기 설정(모양·글꼴·색·제목)은 오른쪽 열 #ckLookSection. -->
           <section class="cp-result ck-panel" id="ckMain" hidden>
             <div class="cp-result-head">
               <span class="cp-dot" id="ckDot"></span>
-              <h2 id="ckHeadTitle">거꾸로 세기</h2>
+              <h2 id="ckHeadTitle">타이머</h2>
               <span class="ck-state" id="ckState"></span>
             </div>
             <div class="cp-chips ck-modes" role="group" aria-label="세는 방식">
-              <button type="button" data-timer-mode="down" aria-pressed="true">거꾸로 세기</button>
+              <button type="button" data-timer-mode="down" aria-pressed="true">타이머</button>
               <button type="button" data-timer-mode="up" aria-pressed="false">스톱워치</button>
               <button type="button" data-timer-mode="clock" aria-pressed="false">지금 시각</button>
+            </div>
+            <!-- 세는 중(또는 멈춰 둔 진행이 있을 때) 방식을 바꾸면 진행이 처음으로 돌아간다 → 먼저 묻는다 -->
+            <div class="ck-mode-confirm" id="ckModeConfirm" role="alertdialog" aria-labelledby="ckModeConfirmText" hidden>
+              <span id="ckModeConfirmText"></span>
+              <span class="ck-mode-confirm-actions">
+                <button type="button" class="cp-button is-danger" data-timer-mode-confirm="yes">바꾸기</button>
+                <button type="button" class="cp-button" data-timer-mode-confirm="no">취소</button>
+              </span>
             </div>
             <div class="ck-big" id="ckBig"></div>
             <div class="ck-row" id="ckTimeRow">
               <span class="ck-label" id="ckTimeLabel">시간</span>
               <div class="cp-chips" role="group" id="ckPresets" aria-label="시간 고르기"></div>
-              <!-- 시·분·초 조절판: 투표 '직접' 조절판(.cp-clock)에 '시' 칸을 더한 모양(99시간까지) -->
+              <!-- 시·분·초 조절판: 투표 '직접' 조절판(.cp-clock)에 '시' 칸을 더한 모양(9999시간까지) -->
               <div class="cp-clock ck-clock" id="ckClock" role="group" aria-label="시간 직접 정하기">
                 <div class="cp-clock-cols">
                     <div class="cp-clock-col" data-clock-unit="3600">
@@ -885,7 +893,7 @@
                       <button type="button" data-clock-step="-1" aria-label="초 내리기"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
                     </div>
                 </div>
-                <div class="cp-clock-foot"><span>숫자를 눌러 바로 적기 · 휠로 올리고 내리기</span><span id="ckClockRange" data-help="▲▼ 누르고 있으면 계속 · Shift 10배">1초 ~ 99:59:59</span></div>
+                <div class="cp-clock-foot"><span>숫자를 눌러 바로 적기 · 휠로 올리고 내리기</span><span id="ckClockRange" data-help="▲▼ 누르고 있으면 계속 · Shift 10배">1초 ~ 9999:59:59</span></div>
               </div>
             </div>
             <div class="ck-row" id="ckClockRow">
@@ -902,6 +910,17 @@
               </div>
             </div>
             <div class="cp-actions ck-actions" id="ckActions"></div>
+            <!-- 직접 정한 시간 더하기·빼기(타이머·스톱워치, 시작 전 타이머는 위 조절판으로 정한다). 값은 cheeseChatTimer.addSec 에 기억 -->
+            <div class="ck-row ck-custom-add" id="ckCustomAdd" hidden>
+              <span class="ck-label">직접 더하기</span>
+              <div class="ck-custom-add-body">
+                <label class="ck-custom-add-part"><input type="text" class="cp-step-input" id="ckAddHour" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="더할 시간(시)" /><span>시간</span></label>
+                <label class="ck-custom-add-part"><input type="text" class="cp-step-input" id="ckAddMin" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="더할 시간(분)" /><span>분</span></label>
+                <label class="ck-custom-add-part"><input type="text" class="cp-step-input" id="ckAddSec" inputmode="numeric" maxlength="2" autocomplete="off" aria-label="더할 시간(초)" /><span>초</span></label>
+                <button type="button" class="cp-button" data-timer-act="addCustom" data-sign="1">더하기</button>
+                <button type="button" class="cp-button" data-timer-act="addCustom" data-sign="-1">빼기</button>
+              </div>
+            </div>
             <div class="ck-row" id="ckEndRow">
               <span class="ck-label">0에 닿으면</span>
               <div class="ck-inline">
@@ -923,7 +942,7 @@
             <p class="cl-status" id="ckStatus" role="alert"></p>
           </section>
           <section class="cp-voters ck-laps-section" id="ckLapSection" aria-label="구간 기록" hidden>
-            <div class="cp-voters-head"><h3>구간 기록 <small>최근 기록부터 · OBS 에는 최근 3개</small></h3></div>
+            <div class="cp-voters-head"><h3>구간 기록 <small>최근 기록부터 · OBS 에는 최근 3개</small></h3><button type="button" class="cp-text-button" id="ckLapClear" data-help="구간 기록만 지웁니다(스톱워치는 그대로 돕니다). 다음 기록은 1번부터, 지운 순간부터 잽니다.">기록 지우기</button></div>
             <ol class="ck-laps" id="ckLaps"></ol>
             <p class="ck-empty" id="ckLapsEmpty">스톱워치가 도는 동안 '구간 기록'을 누르면 여기에 쌓입니다. 초록은 가장 빠른 구간, 빨강은 가장 느린 구간입니다.</p>
           </section>
@@ -1275,7 +1294,7 @@
           <section class="cp-voters ck-look" id="ckLookSection" aria-label="타이머 OBS 보기" hidden>
             <div class="cp-voters-head ck-look-head"><h3>OBS 보기</h3><button type="button" class="cp-button ck-open-obs" id="ckOpenObs" aria-label="타이머 OBS 창 열기" data-help="타이머 OBS 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다).&#10;- 다른 창으로 완전히 덮거나 최소화하면 브라우저가 이 창을 그리지 않아 방송 화면이 멈춥니다. 한쪽이라도 보이게 두세요."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button></div>
             <div class="ck-row">
-              <span class="ck-label">모양 <small id="ckShapeNote" hidden>막대는 거꾸로 세기에서만</small></span>
+              <span class="ck-label">모양 <small id="ckShapeNote" hidden>막대는 타이머에서만</small></span>
               <div class="cp-chips" role="group" aria-label="OBS 모양">
                 <button type="button" data-timer-shape="number" aria-pressed="true">큰 숫자</button>
                 <button type="button" data-timer-shape="bar" aria-pressed="false">숫자 + 막대</button>
@@ -1283,7 +1302,7 @@
               </div>
             </div>
             <div class="ck-row" id="ckRunnerRow">
-              <span class="ck-label">막대 위 동물 <small>거꾸로 세기</small></span>
+              <span class="ck-label">막대 위 동물 <small>타이머</small></span>
               <div class="cp-chips" role="group" aria-label="막대 위 동물">
                 <button type="button" data-timer-runner="cat" aria-pressed="true">고양이</button>
                 <button type="button" data-timer-runner="dog" aria-pressed="false">강아지</button>

@@ -1058,6 +1058,7 @@
     else if (message.cmd === "timerReset") changed = TIMER.reset(timer);
     else if (message.cmd === "timerAdjust") changed = TIMER.adjust(timer, Number(message.ms), now);
     else if (message.cmd === "timerLap") changed = TIMER.lap(timer, now);
+    else if (message.cmd === "timerLapClear") changed = TIMER.clearLaps(timer, now);
     else return { ok: false, error: "타이머 명령을 실행하지 못했습니다." };
     if (changed) afterTimerChange();
     return { ok: true };

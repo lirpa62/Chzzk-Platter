@@ -12657,3 +12657,68 @@ body.cp-obs-body .cp-obs-card.is-timer > .ck-stage {
 .cp-shell:has(> .cp-obs-hidden:not([hidden])) {
   padding-bottom: 110px;
 }
+
+/* 타이머 시 칸은 9999까지라 넓힌다 */
+.ck-clock .cp-clock-col[data-clock-unit="3600"] {
+  min-width: 46px;
+  width: auto;
+}
+
+.cp-shell .ck-clock .cp-clock-col[data-clock-unit="3600"] .cp-clock-input {
+  width: 58px;
+}
+
+/* 직접 더하기·빼기 */
+.ck-custom-add[hidden],
+.ck-mode-confirm[hidden] {
+  display: none;
+}
+
+.ck-custom-add-body {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+}
+
+.ck-custom-add-part {
+  align-items: center;
+  display: inline-flex;
+  font-size: 12.5px;
+  gap: 4px;
+}
+
+.cp-shell .ck-custom-add .ck-custom-add-part .cp-step-input {
+  font-variant-numeric: tabular-nums;
+  height: 32px;
+  padding: 0 8px;
+  text-align: right;
+  width: 52px;
+}
+
+.cp-shell .ck-custom-add .ck-custom-add-part:first-child .cp-step-input {
+  width: 64px;
+}
+
+/* 방식 바꾸기 확인(진행이 처음으로 돌아간다) */
+.ck-mode-confirm {
+  align-items: center;
+  background: var(--popup-yellow-bg);
+  border: 1px solid var(--popup-border-yellow);
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  gap: 8px 12px;
+  line-height: 1.5;
+  padding: 8px 12px;
+}
+
+.ck-mode-confirm > span:first-child {
+  flex: 1 1 220px;
+}
+
+.ck-mode-confirm-actions {
+  display: inline-flex;
+  gap: 6px;
+}

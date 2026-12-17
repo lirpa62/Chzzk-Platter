@@ -56,7 +56,7 @@ test("넘은 시간 계속: +0:12 로 세고, 더하면 다시 남은 시간", (
   T.adjust(t, 60000, 22000);
   assert.equal(at(t, 22000).main, "0:48");
 });
-test("더하기·빼기: 시작 전이면 정한 시간, 빼기는 0 아래로 내리지 않고, 남은 시간은 99:59:59 까지", () => {
+test("더하기·빼기: 시작 전이면 정한 시간, 빼기는 0 아래로 내리지 않고, 남은 시간은 9999:59:59 까지", () => {
   const t = T.createTimer();
   T.adjust(t, 60000, 0);
   assert.equal(t.total, 360000);
@@ -70,17 +70,17 @@ test("더하기·빼기: 시작 전이면 정한 시간, 빼기는 0 아래로 �
   assert.equal(at(t, 10000).main, "0:30");
   T.start(t, 10000);
   T.adjust(t, T.MAX_MS * 2, 10000);
-  assert.equal(at(t, 10000).main, "99:59:59");
+  assert.equal(at(t, 10000).main, "9999:59:59");
   // 앞으로 당긴 만큼 정한 시간도 늘어 막대 비율이 1 을 넘지 않는다
   assert.ok(at(t, 10000).ratio <= 1);
 });
-test("시간은 시작 전에만 바뀌고 1초~99:59:59 로 자른다", () => {
+test("시간은 시작 전에만 바뀌고 1초~9999:59:59 로 자른다", () => {
   const t = T.createTimer();
   T.setup(t, { total: 0 }, 0);
   assert.equal(t.total, 1000);
   T.setup(t, { total: 1e12 }, 0);
   assert.equal(t.total, T.MAX_MS);
-  assert.equal(at(t, 0).main, "99:59:59");
+  assert.equal(at(t, 0).main, "9999:59:59");
   T.start(t, 0);
   assert.equal(T.setup(t, { total: 5000 }, 1), false);
   assert.equal(t.total, T.MAX_MS);
@@ -135,16 +135,49 @@ test("되살리기: 이상한 값은 기본값, 도는 중이면 시작 시각�
   assert.equal(T.normalizeTimer({ running: true }).running, false);
 });
 test("보기 설정: 허용한 값만, 색은 #rrggbb, 제목 30자·크기·정렬·글자색", () => {
-  const v = T.normalizeSettings({ shape: "ring", font: "digital", color: "#FFAA00", cardColor: "red", title: ` ${"가".repeat(40)} `, hour: "12k", downSec: 99 * 3600 + 3600, upSec: -3, centis: true, blink: false });
+  const v = T.normalizeSettings({ shape: "ring", font: "digital", color: "#FFAA00", cardColor: "red", title: ` ${"가".repeat(40)} `, hour: "12k", downSec: 9999 * 3600 + 3600, upSec: -3, addSec: 0, centis: true, blink: false });
   assert.deepEqual([v.shape, v.font, v.color, v.cardColor, v.title.length, v.hour, v.downSec, v.upSec, v.centis, v.blink],
     ["ring", "digital", "#ffaa00", "", 30, "12k", T.MAX_MS / 1000, 0, true, false]);
   const d = T.normalizeSettings(null);
-  assert.deepEqual([d.mode, d.downSec, d.shape, d.font, d.seconds, d.date], ["down", 300, "number", "default", true, false]);
+  assert.deepEqual([d.mode, d.downSec, d.addSec, d.shape, d.font, d.seconds, d.date], ["down", 300, 300, "number", "default", true, false]);
+  assert.equal(v.addSec, 1);
   const title = T.normalizeSettings({ titleSize: "xl", titleColor: "#ABCDEF", titleAlign: "right" });
   assert.deepEqual([title.titleSize, title.titleColor, title.titleAlign], ["xl", "#abcdef", "right"]);
   assert.deepEqual([d.titleSize, d.titleColor, d.titleAlign], ["m", "", "center"]);
   const bad = T.normalizeSettings({ titleSize: "huge", titleColor: "blue", titleAlign: "justify" });
   assert.deepEqual([bad.titleSize, bad.titleColor, bad.titleAlign], ["m", "", "center"]);
+});
+test("스톱워치 더하기·빼기: 지금 값을 0 ~ 9999:59:59 안에서 바꾸고 시작 전이면 시작 시간", () => {
+  const t = T.createTimer();
+  T.setup(t, { mode: "up" }, 0);
+  assert.equal(T.adjust(t, 90000, 0), true);
+  assert.equal(t.start, 90000);
+  T.start(t, 0);
+  T.adjust(t, 30000, 10000);
+  assert.equal(at(t, 10000).main, "2:10");
+  T.adjust(t, -600000, 10000);
+  assert.equal(at(t, 10000).main, "1:30"); // 0 아래로 내리지 않는다(시작 시간 1:30 이 바닥)
+  T.adjust(t, T.MAX_MS * 2, 10000);
+  assert.equal(at(t, 10000).main, "9999:59:59");
+  assert.equal(T.adjust(t, 1000, 10000), false);
+  const c = T.createTimer();
+  T.setup(c, { mode: "clock" }, 0);
+  assert.equal(T.adjust(c, 1000, 0), false);
+});
+test("구간 기록만 지우기: 스톱워치는 계속, 다음 기록은 1번이고 지운 순간부터 잰다", () => {
+  const t = T.createTimer();
+  T.setup(t, { mode: "up" }, 0);
+  T.start(t, 0);
+  T.lap(t, 10000);
+  T.lap(t, 25000);
+  assert.equal(T.clearLaps(t, 30000), true);
+  assert.deepEqual([t.laps.length, t.running], [0, true]);
+  T.lap(t, 42000);
+  assert.deepEqual(t.laps[0], { n: 1, at: 42000, split: 12000 });
+  assert.equal(T.normalizeTimer(JSON.parse(JSON.stringify(t))).lapFrom, 30000);
+  T.reset(t);
+  assert.equal(t.lapFrom, 0);
+  assert.equal(T.clearLaps(t, 0), false);
 });
 test("싣는 곳·설정 백업: 엔진은 chatPoll.js 앞, 보기 설정·OBS 키는 내보내기에 넣고 값 검사", () => {
   const fs = require("node:fs");

@@ -1,9 +1,9 @@
-// 타이머(거꾸로 세기·스톱워치·지금 시각): 상태 바꾸기와 보일 글자 계산. 화면과 저장소를 사용하지 않는다.
+// 타이머(타이머 = 거꾸로 세기·스톱워치·지금 시각): 상태 바꾸기와 보일 글자 계산. 화면과 저장소를 사용하지 않는다.
 // 시간은 시작 시각(startedAt)과 그때까지 쌓인 시간(base)으로만 센다. 창마다 같은 컴퓨터 시계로 계산하므로
 // 치지직 탭은 상태가 바뀔 때만 보내고, 리모컨·OBS 창은 매 프레임 스스로 남은 시간을 계산한다.
 (() => {
   "use strict";
-  const MAX_MS = (99 * 3600 + 59 * 60 + 59) * 1000; // 99:59:59
+  const MAX_MS = (9999 * 3600 + 59 * 60 + 59) * 1000; // 9999:59:59
   const MIN_DOWN_MS = 1000;
   const DEFAULT_DOWN_MS = 5 * 60 * 1000;
   const MODES = ["down", "up", "clock"];
@@ -18,7 +18,8 @@
 
   function createTimer() {
     // fresh: 이 탭에서 아직 아무도 정하지 않음(리모컨이 기억해 둔 방식·시간을 한 번 넣는다).
-    return { id: 1, mode: "down", total: DEFAULT_DOWN_MS, start: 0, end: "stop", base: 0, startedAt: 0, running: false, laps: [], fresh: true };
+    // lapFrom: 구간 기록을 지운 순간의 값(다음 구간은 여기부터 잰다, 0 = 시작부터).
+    return { id: 1, mode: "down", total: DEFAULT_DOWN_MS, start: 0, end: "stop", base: 0, startedAt: 0, running: false, laps: [], lapFrom: 0, fresh: true };
   }
 
   // sessionStorage 에서 되살릴 때(새로고침해도 도는 타이머가 이어지게).
@@ -37,6 +38,7 @@
       .filter((lap) => Number.isFinite(Number(lap?.at)) && Number.isFinite(Number(lap?.split)))
       .slice(-LAP_MAX)
       .map((lap, i) => ({ n: Math.max(1, Math.round(Number(lap.n)) || i + 1), at: Math.max(0, Number(lap.at)), split: Math.max(0, Number(lap.split)) }));
+    t.lapFrom = clampMs(raw.lapFrom, 0, MAX_MS, 0);
     t.fresh = raw.fresh === true;
     return t;
   }
@@ -68,6 +70,7 @@
     t.running = false;
     t.startedAt = 0;
     t.laps = [];
+    t.lapFrom = 0;
     t.id += 1;
   }
 
@@ -134,11 +137,28 @@
     return true;
   }
 
-  // 거꾸로 세기 시간 더하기(+)·빼기(−). 시작 전이면 정한 시간을 바꾼다.
-  // 빼기는 0 아래로 내리지 않는다(이미 넘었으면 그대로). 넘은 시간을 세는 중에 더하면 다시 남은 시간이 된다.
+  // 시간 더하기(+)·빼기(−).
+  // - 타이머(down): 남은 시간을 바꾼다. 시작 전이면 정한 시간을 바꾼다. 빼기는 0 아래로 내리지 않는다(이미 넘었으면
+  //   그대로). 넘은 시간을 세는 중에 더하면 다시 남은 시간이 된다.
+  // - 스톱워치(up): 지금 값을 바꾼다(0 ~ 9999:59:59). 시작 전이면 시작 시간을 바꾼다. 구간 기록은 그대로 둔다.
   function adjust(t, deltaMs, now = Date.now()) {
     const delta = Math.round(Number(deltaMs));
-    if (t.mode !== "down" || !Number.isFinite(delta) || !delta) return false;
+    if (!Number.isFinite(delta) || !delta) return false;
+    if (t.mode === "up") {
+      if (isIdle(t)) {
+        const startMs = clampMs(t.start + delta, 0, MAX_MS, t.start);
+        if (startMs === t.start) return false;
+        t.start = startMs;
+        return true;
+      }
+      const e = elapsed(t, now);
+      const next = Math.min(MAX_MS - t.start, Math.max(0, e + delta));
+      if (next === e) return false;
+      t.base = next;
+      if (t.running) t.startedAt = now;
+      return true;
+    }
+    if (t.mode !== "down") return false;
     if (isIdle(t)) {
       const total = clampMs(t.total + delta, MIN_DOWN_MS, MAX_MS, t.total);
       if (total === t.total) return false;
@@ -147,7 +167,7 @@
     }
     const e = elapsed(t, now);
     let next = delta > 0 ? e - delta : Math.min(e - delta, Math.max(e, t.total));
-    // 남은 시간이 99:59:59 를 넘지 않게
+    // 남은 시간이 9999:59:59 를 넘지 않게
     next = Math.max(next, t.total - MAX_MS);
     if (next === e) return false;
     // 앞으로 당긴 만큼은 정한 시간에서도 늘려 진행 막대가 넘치지 않게 한다.
@@ -165,13 +185,22 @@
     if (t.mode !== "up" || !t.running) return false;
     const at = t.start + elapsed(t, now);
     const prev = t.laps.length ? t.laps[t.laps.length - 1] : null;
-    t.laps.push({ n: (prev?.n || 0) + 1, at, split: at - (prev ? prev.at : t.start) });
+    // 시간 빼기로 지금 값이 앞 기록보다 작아질 수 있어 0 아래로는 내리지 않는다.
+    t.laps.push({ n: (prev?.n || 0) + 1, at, split: Math.max(0, at - (prev ? prev.at : Math.max(t.start, t.lapFrom || 0))) });
     if (t.laps.length > LAP_MAX) t.laps.splice(0, t.laps.length - LAP_MAX);
     return true;
   }
 
+  // 구간 기록만 지운다(스톱워치는 그대로 돈다). 다음 기록은 1번부터, 지운 순간부터 잰다(lapFrom).
+  function clearLaps(t, now = Date.now()) {
+    if (!t?.laps.length) return false;
+    t.laps = [];
+    t.lapFrom = t.start + elapsed(t, now);
+    return true;
+  }
+
   // ── 보일 글자 ───────────────────────────────────────────────────────────
-  // 1시간 미만 m:ss, 이상 h:mm:ss(시는 99까지). centis 면 0.01초 자리를 따로(.37).
+  // 1시간 미만 m:ss, 이상 h:mm:ss(시는 9999까지). centis 면 0.01초 자리를 따로(.37).
   function formatDuration(ms, centis = false) {
     const value = Math.max(0, Math.floor(Number(ms) || 0));
     const totalS = Math.floor(value / 1000);
@@ -248,6 +277,7 @@
       mode: MODES.includes(v.mode) ? v.mode : "down",
       downSec: sec(v.downSec, 1, DEFAULT_DOWN_MS / 1000),
       upSec: sec(v.upSec, 0, 0),
+      addSec: sec(v.addSec, 1, 300), // '직접 더하기' 시간(기본 5분)
       end: v.end === "over" ? "over" : "stop",
       blink: v.blink !== false,
       centis: v.centis === true,
@@ -273,7 +303,7 @@
 
   globalThis.CheeseChatTimerEngine = Object.freeze({
     MAX_MS, MIN_DOWN_MS, DEFAULT_DOWN_MS, MODES, LAP_MAX, TITLE_MAX, SHAPES, TITLE_SIZES,
-    createTimer, normalizeTimer, elapsed, isIdle, endsAt, settle, setup, start, pause, reset, adjust, lap,
+    createTimer, normalizeTimer, elapsed, isIdle, endsAt, settle, setup, start, pause, reset, adjust, lap, clearLaps,
     formatDuration, formatClock, toneFor, view, shapeKey, normalizeSettings, snapshot,
   });
 })();
