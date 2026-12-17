@@ -14,13 +14,13 @@
   const ENTRANT_LIST_MAX = 5000;
   const WINNER_CHAT_MAX = 30; // 당첨자마다 모아 두는 채팅 수(최근 것만)
   const SLOT_POOL_MAX = 30; // 슬롯 연출에 돌릴 이름 수
-  // 추첨 대상 기본값: 스트리머 본인만 뺀다(매니저·봇은 포함), 구독자만 끔.
+  // 추첨 대상 기본값: 스트리머 본인과 채팅봇을 뺀다(매니저는 포함), 구독자만 끔.
   // excludeDrawn: 이번 추첨에서 이미 뽑힌 사람을 '더 뽑기'에서 뺀다(켬).
   // excludePrevious: 이전 추첨 당첨자(이 치지직 탭을 연 동안, chatPoll.js 가 기억)를 뺀다(끔).
   const DEFAULT_FILTERS = Object.freeze({
     streamer: false,
     managers: true,
-    bots: true,
+    bots: false,
     subscribersOnly: false,
     // 구독자만일 때 누적 구독 개월 조건: any(상관없음) | min(N개월 이상) | max(N개월 이하) | exact(정확히 N개월).
     // 개월은 채팅 profile.streamingProperty.subscription.accumulativeMonth(실측: {accumulativeMonth, tier, tierName, badge}).

@@ -164,7 +164,7 @@ const R = sandbox.CheeseChatRaffleEngine;
   const CH = "c".repeat(32);
   const isBot = (nick) => nick === "가짜봇";
   const def = R.normalizeDefinition({ title: "", entry: "command", command: "!참여", winners: 2, durationSec: 60 });
-  ok(def.title === "채팅 추첨" && def.filters.streamer === false && def.filters.managers && def.filters.bots && !def.filters.subscribersOnly && def.filters.excludeDrawn && def.filters.excludePrevious === false, "추첨 기본: 스트리머 본인만 빼고, 이미 뽑힌 사람 제외 켬, 이전 추첨 당첨자 제외 끔");
+  ok(def.title === "채팅 추첨" && def.filters.streamer === false && def.filters.managers && def.filters.bots === false && !def.filters.subscribersOnly && def.filters.excludeDrawn && def.filters.excludePrevious === false, "추첨 기본: 스트리머 본인·채팅봇은 빼고, 이미 뽑힌 사람 제외 켬, 이전 추첨 당첨자 제외 끔");
   ok(R.isEntry(def, "! 참여 합니다") && R.isEntry(def, "！참여") && !R.isEntry(def, "참여") && !R.isEntry(def, "ㅋㅋ !참여"), "명령어 참여: 명령어로 시작하면 참여(띄어쓰기·전각 무시), 앞에 말이 붙으면 아니다");
   ok(R.isEntry(R.normalizeDefinition({ entry: "chat" }), "안녕"), "채팅한 사람 모두: 아무 채팅이나 참여");
   const raffle = R.createRaffle(def, T0);
@@ -180,7 +180,7 @@ const R = sandbox.CheeseChatRaffleEngine;
     c("t1", "!참여", { transparent: true, nick: "숨은이름" }),
   ], { channelId: CH, isBot }, T0 + 1000);
   let snap = R.snapshot(raffle, new Set(), T0 + 2000);
-  ok(snap.total === 6 && snap.eligible === 5 && snap.excluded.streamer === 1, `참여 6명(여러 번 쳐도 한 번), 스트리머 본인은 기본으로 빠진다(${snap.total}/${snap.eligible})`);
+  ok(snap.total === 6 && snap.eligible === 4 && snap.excluded.streamer === 1, `참여 6명(여러 번 쳐도 한 번), 스트리머 본인·채팅봇은 기본으로 빠진다(${snap.total}/${snap.eligible})`);
   ok(snap.entrants.find((p) => p.a === "투명 닉네임 1")?.t === 1 && !JSON.stringify(snap).includes('"n1"'), "투명 닉네임은 번호 별칭, 사람 해시는 넘기지 않는다");
   ok(snap.entrants.find((p) => p.n === "가짜봇")?.x === 1 && !snap.entrants.find((p) => p.a)?.x, "봇 목록에 있는 닉네임은 봇(투명 닉네임은 비교하지 않음)");
   ok(snap.entrants[0].n === "가짜방장" && snap.entrants[0].o === "streamer" && snap.entrants.length === 6, "참여자는 참여 순서로 모두(빠진 이유를 함께)");
@@ -1750,7 +1750,7 @@ const cleanup = () => {
     ok(kindOnly.poll.every(Boolean) && kindOnly.raffle.every((h) => !h), `추첨 탭에서는 결과 가리기·OBS 모양·항목별 투표자·진행 바 동물을 숨기고 추첨 연출을 보인다: ${JSON.stringify(kindOnly)}`);
     ok(await ext.ev(`(() => { const g = document.querySelector('[data-count-for="crCount"]'); return g.classList.contains('cp-stepper') && g.querySelectorAll('button svg').length === 2 && getComputedStyle(g).borderTopStyle === 'solid' && !!g.querySelector('.cp-stepper-value input'); })()`), "뽑을 인원은 [−][값 명][+] 묶음(채팅 보관함 글자 크기와 같은 모양)");
     const filters0 = await ext.ev(`Object.fromEntries([...document.querySelectorAll('[data-raffle-filters="form"] [data-filter]')].map((i) => [i.dataset.filter, i.getAttribute('aria-pressed') === 'true']))`);
-    ok(JSON.stringify(filters0) === JSON.stringify({ streamer: false, managers: true, bots: true, subscribersOnly: false, excludeDrawn: true, excludePrevious: false }), `추첨 대상 칩 기본: 스트리머 본인만 뺌(${JSON.stringify(filters0)})`);
+    ok(JSON.stringify(filters0) === JSON.stringify({ streamer: false, managers: true, bots: false, subscribersOnly: false, excludeDrawn: true, excludePrevious: false }), `추첨 대상 칩 기본: 스트리머 본인·채팅봇 뺌(${JSON.stringify(filters0)})`);
     const chipRows = await ext.ev(`[...document.querySelectorAll('[data-raffle-filters="form"] > .cp-chips')].map((row) => [...row.querySelectorAll('button')].map((b) => b.textContent))`);
     ok(chipRows.length === 2 && chipRows[1].join() === "구독자만,이미 뽑힌 사람 제외,이전 추첨 당첨자 제외" && (await ext.ev(`document.querySelectorAll('[data-raffle-filters] input:not(.cr-sub-input)').length`)) === 0, `추첨 대상은 칩 두 줄(체크 상자 없음): ${JSON.stringify(chipRows)}`);
     ok(await ext.ev(`(() => { const h = document.querySelector('[aria-label="추첨 대상 설명"]').dataset.help; return h.includes('\\n\\n이전 추첨 당첨자 제외') && h.includes('\\n- 탭을 닫거나') && !!document.querySelector('[aria-label="추첨 대상 설명(결과)"]'); })()`), "추첨 대상 설명: 항목마다 줄바꿈, 결과 화면에도 '?'");
@@ -1760,7 +1760,7 @@ const cleanup = () => {
     ok(await ext.until(`!document.getElementById('cpTooltip').hidden && /채팅봇으로 보는 닉네임/.test(document.getElementById('cpTooltip').textContent) && /봇/.test(document.getElementById('cpTooltip').textContent.split(':').slice(1).join(':'))`), `'봇 포함'에 마우스를 올리면 봇으로 보는 닉네임 말풍선(${await ext.ev(`(document.getElementById('cpTooltip').textContent || '').slice(0, 60)`)})`);
     await ext.ev(`document.querySelector('[data-raffle-filters="form"] [data-filter="bots"]').dispatchEvent(new MouseEvent('mouseout', { bubbles: true })); 1`);
     ok(await ext.ev(`(() => { const sw = document.getElementById('crOpenObsOnStart'); return sw.getAttribute('role') === 'switch' && sw.classList.contains('cp-switch') && getComputedStyle(sw).appearance === 'none' && document.getElementById('cpOpenObsOnStart').classList.contains('cp-switch'); })()`), "'OBS 결과 창도 열기'는 스위치");
-    ok(await ext.ev(`/'!참여'/.test(document.getElementById('crEntryHelp').textContent) && !!document.querySelector('#crEntryHelp strong')`), "참여 방식 안내(핵심어 굵게)");
+    ok(await ext.ev(`document.querySelector('[data-step="entry"] .cp-choices > button').dataset.entry === 'chat' && document.querySelector('[data-step="entry"] [data-entry="chat"]').getAttribute('aria-pressed') === 'true' && document.getElementById('crCommandField').hidden && /아무 채팅이라도 친 사람/.test(document.getElementById('crEntryHelp').textContent) && !!document.querySelector('#crEntryHelp strong')`), "참여 방법 기본은 첫 번째 '채팅한 사람 모두'(명령어 칸 숨김, 안내 핵심어 굵게)");
     // 추첨 만들기도 질문 하나씩: 제목 → 참여 방법 → 몇 명 → 모집 시간 → 준비됐어요(옵션 더 정하기).
     const rw = (expr) => ext.ev(`(() => { const box = document.querySelector('[data-wizard="raffle"]'); ${expr} })()`);
     ok((await rw(`return box.dataset.current + '|' + box.querySelector('.cp-step.is-current .cp-step-q').textContent + '|' + [...box.querySelectorAll(':scope > .cp-step')].filter((n) => !n.hidden).length;`)) === "title|무엇을 추첨할까요?|1", "추첨 만들기는 첫 질문 하나만");
@@ -1788,10 +1788,10 @@ const cleanup = () => {
     // 추첨 대상 예시: 엔진 판정대로 '추첨 대상' | '빠짐' 칸에 나뉘고, 칩을 바꾸면 그 사람이 옆 칸으로 미끄러져 간다.
     const fpList = (where) => `[...document.querySelectorAll('[data-fp-list="${where}"] .cr-fp-person')].map((n) => n.dataset.fpId).join()`;
     const fp0 = await ext.ev(`({ in: ${fpList("in")}, out: ${fpList("out")}, count: document.querySelector('[data-fp-count="in"]').textContent, badges: [...document.querySelectorAll('[data-filter-preview] .cr-fp-badge img')].map((i) => i.getAttribute('src').split('/').pop()) })`);
-    ok(fp0.in === "manager,bot,sub1,sub2,viewer,previous" && fp0.out === "streamer,won" && fp0.count === "6명" && ["streamer.png", "manager.png", "icon-32.png"].every((b) => fp0.badges.includes(b)), `추첨 대상 예시는 기본 조건대로 나뉜다(방장·매니저 배지, 구독자는 치즈 플래터 아이콘): ${JSON.stringify(fp0)}`);
+    ok(fp0.in === "manager,sub1,sub2,viewer,previous" && fp0.out === "streamer,bot,won" && fp0.count === "5명" && ["streamer.png", "manager.png", "icon-32.png"].every((b) => fp0.badges.includes(b)), `추첨 대상 예시는 기본 조건대로 나뉜다(방장·매니저 배지, 구독자는 치즈 플래터 아이콘): ${JSON.stringify(fp0)}`);
     await ext.ev(`document.querySelector('[data-raffle-filters="form"] [data-filter="bots"]').click(); 1`);
-    const fp1 = await ext.ev(`({ out: ${fpList("out")}, anims: document.querySelector('[data-fp-id="bot"]').getAnimations().length, strike: getComputedStyle(document.querySelector('[data-fp-id="bot"] > span')).textDecorationLine })`);
-    ok(fp1.out === "streamer,bot,won" && fp1.anims > 0 && fp1.strike === "line-through", `'채팅봇 포함'을 끄면 채팅봇이 '빠짐' 칸으로 옮겨 가며 움직인다(${JSON.stringify(fp1)})`);
+    const fp1 = await ext.ev(`({ in: ${fpList("in")}, out: ${fpList("out")}, anims: document.querySelector('[data-fp-id="bot"]').getAnimations().length, strike: getComputedStyle(document.querySelector('[data-fp-id="bot"] > span')).textDecorationLine })`);
+    ok(fp1.out === "streamer,won" && fp1.in.split(",").includes("bot") && fp1.anims > 0 && fp1.strike === "none", `'채팅봇 포함'을 켜면 채팅봇이 '추첨 대상' 칸으로 옮겨 가며 움직인다(${JSON.stringify(fp1)})`);
     // '구독자만'을 켜면 확인 창(경품 추첨을 구독 조건으로 하면 유료 결제 유도로 보일 수 있음). 취소하면 켜지지 않는다.
     const subChip = `document.querySelector('[data-raffle-filters="form"] [data-filter="subscribersOnly"]')`;
     await ext.ev(`${subChip}.click(); 1`);
@@ -1826,7 +1826,7 @@ const cleanup = () => {
     await ext.ev(`document.querySelector('[data-raffle-filters="form"] [data-sub-mode="any"]').click(); 1`);
     await ext.until(`${fpList("in")} === 'sub1,sub2'`);
     await ext.ev(`document.querySelector('[data-raffle-filters="form"] [data-filter="subscribersOnly"]').click(); document.querySelector('[data-raffle-filters="form"] [data-filter="bots"]').click(); 1`);
-    ok(await ext.until(`${fpList("out")} === 'streamer,won'`) && (await ext.ev(`document.querySelector('[data-raffle-filters="form"] .cr-sub-note').hidden`)), "다시 켜고 끄면 원래대로(안내 줄도 사라짐)");
+    ok(await ext.until(`${fpList("out")} === 'streamer,bot,won'`) && (await ext.ev(`document.querySelector('[data-raffle-filters="form"] .cr-sub-note').hidden`)), "다시 켜고 끄면 원래대로(안내 줄도 사라짐)");
     await ext.ev(`document.querySelector('[data-wizard="raffle"] [data-step="filters"] .cp-step-next').click(); 1`);
     ok(await ext.until(`document.querySelector('[data-wizard="raffle"]').dataset.current === 'redraw'`), "추첨 대상 → 다시 뽑기");
     await ext.ev(`document.querySelector('[data-auto-redraw-group="form"] [data-auto-redraw="custom"]').click(); 1`);

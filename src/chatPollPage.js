@@ -508,7 +508,8 @@
   function defaultRaffleDraft() {
     return {
       title: "",
-      entry: "command",
+      // 참여 방법 기본은 '채팅한 사람 모두'(명령어 안내 없이 바로 모을 수 있다).
+      entry: "chat",
       command: RAFFLE.DEFAULT_COMMAND,
       winners: 1,
       duration: 60,
