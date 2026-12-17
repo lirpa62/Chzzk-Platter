@@ -7526,7 +7526,7 @@
       return item;
     };
     node.replaceChildren(
-      pill("", "대화 후보 ", talk.total, `(최근 ${talk.windowMin}분 채팅)`),
+      pill("", "대화 후보 ", talk.total, talk.windowMin > 0 ? `(최근 ${talk.windowMin}분 채팅)` : "(시간 제한 없음)"),
       pill(talk.eligible ? " is-eligible" : " is-eligible is-zero", "무작위로 고를 수 있는 사람 ", talk.eligible, ""),
     );
   }
@@ -7537,7 +7537,7 @@
     $("ctDot").classList.toggle("is-live", Boolean(talk?.partners.length));
     renderTalkCounts(talk);
     for (const button of document.querySelectorAll("[data-talk-window]")) {
-      button.setAttribute("aria-pressed", String(Number(button.dataset.talkWindow) === (talk?.windowMin || 5)));
+      button.setAttribute("aria-pressed", String(Number(button.dataset.talkWindow) === (talk?.windowMin ?? 5)));
     }
     for (const button of document.querySelectorAll("[data-talk-filter]")) {
       button.setAttribute("aria-pressed", String(talk?.filters?.[button.dataset.talkFilter] === true));

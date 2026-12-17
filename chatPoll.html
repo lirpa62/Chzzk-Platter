@@ -1009,20 +1009,23 @@
             </div>
             <p class="ct-counts" id="ctCounts"></p>
             <div class="cp-field">
-              <span>후보로 볼 시간 <button type="button" class="cp-info" data-help="이 시간 안에 채팅한 시청자가 대화 후보입니다(리모컨을 연 뒤부터 모읍니다). 무작위로 고를 때 이 후보 중에서 고르고, 아래 '대화 후보' 목록에서 직접 눌러 고를 수도 있습니다." aria-label="후보로 볼 시간 설명">?</button></span>
-              <div class="cp-chips" role="group" aria-label="후보로 볼 시간">
+              <span>대화 후보로 볼 채팅 친 시간 <button type="button" class="cp-info" data-help="이 시간 안에 채팅한 시청자가 대화 후보입니다(리모컨을 연 뒤부터 모읍니다). 무작위로 고를 때 이 후보 중에서 고르고, 아래 '대화 후보' 목록에서 직접 눌러 고를 수도 있습니다.&#10;&#10;제한 없음: 시간과 상관없이 리모컨을 연 뒤 채팅한 시청자 모두가 후보입니다(가장 최근 5,000명까지)." aria-label="대화 후보로 볼 채팅 친 시간 설명">?</button></span>
+              <div class="cp-chips" role="group" aria-label="대화 후보로 볼 채팅 친 시간">
                 <button type="button" data-talk-window="1" aria-pressed="false">1분</button>
                 <button type="button" data-talk-window="3" aria-pressed="false">3분</button>
                 <button type="button" data-talk-window="5" aria-pressed="true">5분</button>
                 <button type="button" data-talk-window="10" aria-pressed="false">10분</button>
                 <button type="button" data-talk-window="30" aria-pressed="false">30분</button>
+                <button type="button" data-talk-window="0" aria-pressed="false">제한 없음</button>
               </div>
             </div>
             <div class="cp-field">
-              <span>대화 상대 조건 <button type="button" class="cp-info" data-help="무작위로 고를 때 이 조건으로 거릅니다. 목록에서 직접 누르면 조건과 상관없이 상대가 됩니다.&#10;&#10;이미 대화한 사람 제외: 이 치지직 탭에서 대화 상대였던 사람을 무작위에서 뺍니다." aria-label="대화 상대 조건 설명">?</button></span>
-              <div class="cp-chips ct-filters" role="group" aria-label="대화 상대 조건">
-                <button type="button" data-talk-filter="managers" aria-pressed="true">매니저</button>
-                <button type="button" data-talk-filter="bots" aria-pressed="false">채팅봇</button>
+              <!-- ⚠ 예전 이름 '대화 상대 조건'과 칩 '매니저'·'채팅봇'은 켜면 넣는 것인지 거르는 것인지 알기 어려웠다(구독자만은 켜면 거르고,
+                   이미 대화한 사람 제외는 켜면 뺀다) → 무작위에만 쓰는 조건임을 이름에 밝히고 칩은 추첨처럼 '포함'을 붙인다. -->
+              <span>무작위로 고를 때 조건 <button type="button" class="cp-info" data-help="'무작위로 고르기'에만 쓰는 조건입니다. 아래 '대화 후보' 목록에서 직접 누르면 조건과 상관없이 상대가 됩니다.&#10;&#10;매니저 포함: 켜면 매니저도 고를 수 있습니다. 끄면 뺍니다.&#10;채팅봇 포함: 켜면 채팅봇으로 보는 닉네임도 고를 수 있습니다. 끄면 뺍니다.&#10;구독자만: 켜면 구독자 가운데서만 고릅니다.&#10;이미 대화한 사람 제외: 켜면 이 치지직 탭에서 대화 상대였던 사람을 뺍니다.&#10;&#10;스트리머 본인은 늘 빠집니다." aria-label="무작위로 고를 때 조건 설명">?</button></span>
+              <div class="cp-chips ct-filters" role="group" aria-label="무작위로 고를 때 조건">
+                <button type="button" data-talk-filter="managers" aria-pressed="true">매니저 포함</button>
+                <button type="button" data-talk-filter="bots" aria-pressed="false">채팅봇 포함</button>
                 <button type="button" data-talk-filter="subscribersOnly" aria-pressed="false">구독자만</button>
                 <button type="button" data-talk-filter="excludeTalked" aria-pressed="true">이미 대화한 사람 제외</button>
               </div>

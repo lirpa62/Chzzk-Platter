@@ -410,6 +410,10 @@ const TK = sandbox.CheeseChatTalkEngine;
   ok(snap.total === 3 && snap.eligible === 2 && snap.recent[0].n !== "가짜a" && snap.recent.map((p) => p.n).includes("가짜a") && snap.excluded.bot === 1 && !snap.recent.some((p) => p.r === "streamer"), `최근 5분 채팅한 사람(오래된 사람·스트리머 본인 빼고), 무작위 대상은 봇 빼고(${JSON.stringify({ total: snap.total, eligible: snap.eligible, excluded: snap.excluded })})`);
   ok(!JSON.stringify(snap).includes('"a"') && !/uid/.test(JSON.stringify(snap)), "창으로 넘기는 모양에 사람 해시를 넣지 않는다(번호 v 만)");
   ok(TK.setWindow(tk, 30) && TK.snapshot(tk, T0 + 2000).total === 4 && TK.setWindow(tk, 5) && !TK.setWindow(tk, 7) && tk.windowMin === 5, "최근 시간 바꾸기(30분이면 오래된 사람도), 없는 값은 5분");
+  {
+    const far = TK.setWindow(tk, 0) && tk.windowMin === 0 ? TK.snapshot(tk, T0 + 999 * 60000) : null;
+    ok(far && far.total === 4 && TK.setWindow(tk, null) && tk.windowMin === 5 && TK.snapshot(tk, T0 + 999 * 60000).total === 0, `'제한 없음'(0)이면 오래전에 채팅한 사람도 후보, 빈 값은 5분(${far?.total})`);
+  }
   const picked = TK.pick(tk, 1, T0 + 3000, () => 0);
   ok(picked.length === 1 && tk.partners.length === 1 && TK.snapshot(tk, T0 + 3000).eligible === 1 && TK.snapshot(tk, T0 + 3000).pickSeq === 1, "무작위 한 명을 상대로(상대는 무작위 대상에서 빠진다)");
   const partnerUid = tk.partners[0].uid;
@@ -545,7 +549,7 @@ const cleanup = () => {
     // 긴 설명은 늘 펼쳐 두지 않고 '?' 단추 말풍선으로 보인다(창이 길어져 스크롤하지 않게).
     ok(await ext.ev(`[...document.querySelectorAll('#cpControl p.cp-help')].every((p) => p.id === 'cpModeHelp' || p.id === 'cpMatchHelp' || p.id === 'crEntryHelp' || p.classList.contains('cr-seq-note') || p.closest('.cp-obs-settings') || p.closest('.cp-tts-settings') || p.id === 'ctRecentEmpty' || p.id === 'ctVoiceNote' || p.closest('#clGame, #clInputs'))`), "펼쳐 둔 설명은 투표 방식·일치 방식·참여 방식·OBS 결과 창 안내(와 한 명씩 뽑기 잠김)만 남는다");
     const infos = await ext.ev(`[...document.querySelectorAll('.cp-info')].map((b) => b.closest('.cp-field')?.querySelector(':scope > span')?.firstChild?.textContent.trim() || b.closest('h3')?.firstChild?.textContent.trim() || b.getAttribute('aria-label'))`);
-    ok(infos.length === 33 && ["결과 가리기 설명", "저장한 목록 설명", "저장한 목록 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "후원 연동", "명령어 맞추기", "후원 모집 시간", "후원으로 항목 등록 설명", "후원으로 넓이 빼기 설명", "후원으로 리롤 설명", "리롤 받는 시간", "리롤 돌리기", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
+    ok(infos.length === 33 && ["결과 가리기 설명", "저장한 목록 설명", "저장한 목록 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "대화 후보로 볼 채팅 친 시간", "무작위로 고를 때 조건", "대화 후보", "지난 투표", "후원 연동", "명령어 맞추기", "후원 모집 시간", "후원으로 항목 등록 설명", "후원으로 넓이 빼기 설명", "후원으로 리롤 설명", "리롤 받는 시간", "리롤 돌리기", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
     // 말풍선은 창 안에 들어오게 띄운다(오른쪽 열 끝 단추도).
     await call("Emulation.setDeviceMetricsOverride", { width: 920, height: 700, deviceScaleFactor: 1, mobile: false }, ext.s);
     await ext.ev(`(() => { document.getElementById('cpOpenObs').scrollIntoView({ block: 'center' }); return 1; })()`);
@@ -2011,6 +2015,12 @@ const cleanup = () => {
     })()`);
     await sock([msg("k1", "첫 인사", "가짜대화하나"), msg("k2", "반가워요", "가짜대화둘"), msg("k3", "ㅎㅇ", "가짜대화셋")]);
     ok(await ext.until(`['가짜대화하나', '가짜대화둘', '가짜대화셋'].every((n) => [...document.querySelectorAll('#ctRecent li')].some((li) => li.textContent.includes(n))) && /대화 후보 [0-9]+명\\(최근 5분 채팅\\)/.test(document.getElementById('ctCounts').textContent)`), "리모컨이 열려 있으면 대화 후보(최근 채팅한 사람)를 모은다");
+    // '무작위로 고를 때 조건' 칩은 추첨처럼 '포함'을 붙이고, '대화 후보로 볼 채팅 친 시간'에 '제한 없음'이 있다.
+    ok(await ext.ev(`[...document.querySelectorAll('[data-talk-filter]')].map((b) => b.textContent).join() === '매니저 포함,채팅봇 포함,구독자만,이미 대화한 사람 제외' && [...document.querySelectorAll('[data-talk-window]')].map((b) => b.textContent).join() === '1분,3분,5분,10분,30분,제한 없음'`), "대화 조건 칩은 '포함'을 붙이고, 후보 시간에 '제한 없음'");
+    await ext.ev(`document.querySelector('[data-talk-window="0"]').click(); 1`);
+    ok(await ext.until(`document.querySelector('[data-talk-window="0"]').getAttribute('aria-pressed') === 'true' && /\\(시간 제한 없음\\)/.test(document.getElementById('ctCounts').textContent)`), "'제한 없음'을 고르면 후보 수에 '(시간 제한 없음)'");
+    await ext.ev(`document.querySelector('[data-talk-window="5"]').click(); 1`);
+    await ext.until(`/최근 5분 채팅/.test(document.getElementById('ctCounts').textContent)`);
     ok(await ext.ev(`document.querySelector('.cp-header h1').textContent === '채팅 대화' && document.title === '치즈 플래터 - 채팅 대화 리모컨' && document.querySelector('[data-kind-only="poll"].cp-header-hide').hidden`), "대화 탭: 머리 제목은 '채팅 대화', 결과 가리기는 숨김");
     {
       const counts = await ext.ev(`(() => { const p = document.getElementById('ctCounts'); const pills = [...p.querySelectorAll('.ct-count')]; const r = pills.map((x) => x.getBoundingClientRect()); const head = document.querySelector('#ctRecentSection h3'); return { n: pills.length, gap: r.length === 2 ? Math.round(r[1].left - r[0].right) : -1, nums: pills.map((x) => x.querySelector('strong')?.textContent), justify: getComputedStyle(p).justifyContent, sub: !!document.getElementById('ctRecentSub'), info: !!head.querySelector('.cp-info'), headText: head.firstChild.textContent.trim() }; })()`);

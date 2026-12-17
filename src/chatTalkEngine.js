@@ -9,7 +9,8 @@
   const RAFFLE = globalThis.CheeseChatRaffleEngine;
 
   // 최근 채팅한 사람으로 볼 시간(분). 이보다 오래된 사람은 목록에서 빠진다(다시 채팅하면 돌아온다).
-  const WINDOW_CHOICES = [1, 3, 5, 10, 30];
+  // 0 = 제한 없음(리모컨을 연 뒤 채팅한 사람 모두, RECENT_MAX 명까지).
+  const WINDOW_CHOICES = [1, 3, 5, 10, 30, 0];
   const WINDOW_DEFAULT = 5;
   const WINDOW_MAX_MS = 30 * 60 * 1000;
   const RECENT_MAX = 5000; // 기억해 두는 사람 수(넘으면 가장 오래 채팅하지 않은 사람부터 지운다)
@@ -44,6 +45,7 @@
   }
 
   function normalizeWindow(value) {
+    if (value === null || value === undefined || value === "") return WINDOW_DEFAULT;
     const n = Math.round(Number(value));
     return WINDOW_CHOICES.includes(n) ? n : WINDOW_DEFAULT;
   }
@@ -133,14 +135,20 @@
     return changed;
   }
 
-  // 30분 넘게 채팅하지 않은 사람과 넘치는 사람을 지운다(대화 상대는 남긴다).
+  // 30분 넘게 채팅하지 않은 사람과 넘치는 사람을 지운다(대화 상대는 남긴다). '제한 없음'이면 넘치는 사람만.
   function prune(talk, now = Date.now()) {
     const partners = new Set(talk.partners.map((partner) => partner.uid));
+    const maxAge = talk.windowMin > 0 ? WINDOW_MAX_MS : Infinity;
     for (const [uid, person] of talk.recent) {
-      if (talk.recent.size <= RECENT_MAX && now - person.lastAt <= WINDOW_MAX_MS) break;
+      if (talk.recent.size <= RECENT_MAX && now - person.lastAt <= maxAge) break;
       if (partners.has(uid)) continue;
       talk.recent.delete(uid);
     }
+  }
+
+  // 후보로 볼 시간이 지났는지('제한 없음'이면 늘 아님).
+  function tooOld(talk, person, now) {
+    return talk.windowMin > 0 && now - person.lastAt > talk.windowMin * 60000;
   }
 
   function subMonthsOk(filters, months) {
@@ -151,7 +159,7 @@
   function excludeReason(talk, uid, person, now = Date.now()) {
     const f = talk.filters;
     if (talk.partners.some((partner) => partner.uid === uid)) return "partner";
-    if (now - person.lastAt > talk.windowMin * 60000) return "old";
+    if (tooOld(talk, person, now)) return "old";
     if (f.excludeTalked && talk.talked.has(uid)) return "talked";
     if (person.role === "streamer") return "streamer";
     if (person.role === "manager" && !f.managers) return "manager";
@@ -328,7 +336,7 @@
     const recent = [];
     const people = [...talk.recent].reverse();
     for (const [uid, person] of people) {
-      if (now - person.lastAt > talk.windowMin * 60000) continue;
+      if (tooOld(talk, person, now)) continue;
       if (person.role === "streamer") continue; // 스트리머 본인은 대화 후보가 아니다(목록·수에서 뺀다)
       inWindow += 1;
       const reason = excludeReason(talk, uid, person, now);
