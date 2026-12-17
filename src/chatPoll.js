@@ -1015,11 +1015,6 @@
           drawSequenceRest();
           afterRaffleChange();
         }
-      } else if (message.cmd === "raffleRedrawEarly") {
-        if (state.raffle && RAFFLE.setRedrawSkipEarly(state.raffle, message.skip === true)) {
-          drawSequenceRest();
-          afterRaffleChange();
-        }
       } else if (message.cmd === "raffleCard") {
         if (state.raffle && RAFFLE.setWinnerCard(state.raffle, Number(message.index), message.open === true)) afterRaffleChange();
       }

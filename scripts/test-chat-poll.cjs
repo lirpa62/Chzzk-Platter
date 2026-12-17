@@ -270,11 +270,14 @@ const R = sandbox.CheeseChatRaffleEngine;
   ok(R.dueRedraws(auto, T0 + 20000).length === 0 && R.dueRedraws(auto, T0 + 31000).join() === "1", "채팅 없는 당첨자만, 30초가 지나면 다시 뽑을 차례");
   R.setAutoRedraw(auto, 0, T0 + 20000);
   ok(R.dueRedraws(auto, T0 + 99000).length === 0, "끄면 차례가 없다");
-  // 껐다 다시 켜면 그때부터 새로 센다(⚠ 예전에는 당첨된 때부터 계속 세어, 다시 켜자마자 다시 뽑혔다).
+  // 껐다 다시 켜면 그 전에 뽑힌 당첨자는 기다리지 않는다(켜기 전 당첨자는 늘 빼기). 켠 뒤 뽑은 사람부터 센다.
+  // (⚠ 아주 예전에는 당첨된 때부터 계속 세어 다시 켜자마자 다시 뽑혔고, 그다음에는 켠 때부터 함께 셌다.)
   R.setAutoRedraw(auto, 30, T0 + 35000);
-  ok(R.dueRedraws(auto, T0 + 36000).length === 0 && R.nextRedrawAt(auto) === T0 + 35000 + 30000 && R.dueRedraws(auto, T0 + 65000).join() === "1", `다시 켜면 그때부터 30초를 새로 센다(다음 차례 +${(R.nextRedrawAt(auto) - T0) / 1000}초)`);
+  ok(R.dueRedraws(auto, T0 + 999000).length === 0 && R.nextRedrawAt(auto) === 0, `다시 켜도 그 전 당첨자는 기다리지 않는다(다음 차례 ${R.nextRedrawAt(auto)})`);
+  R.draw(auto, 1, new Set(), T0 + 36000, () => 0, T0 + 36000);
+  ok(R.nextRedrawAt(auto) === T0 + 36000 + 30000 && R.dueRedraws(auto, T0 + 66000).join() === "2", `켠 뒤 뽑은 당첨자는 30초를 센다(다음 차례 +${(R.nextRedrawAt(auto) - T0) / 1000}초)`);
   R.setAutoRedraw(auto, 60, T0 + 40000);
-  ok(R.nextRedrawAt(auto) === T0 + 35000 + 60000, "켠 채로 시간만 바꾸면 처음부터 세지 않고 이어서 센다");
+  ok(R.nextRedrawAt(auto) === T0 + 36000 + 60000, "켠 채로 시간만 바꾸면 처음부터 세지 않고 이어서 센다");
   R.setAutoRedraw(auto, 0, T0 + 41000);
   ok(w2 && R.snapshot(auto, new Set()).autoRedrawSec === 0, "스냅숏에 자동 다시 뽑기 시간");
   // 한 명씩 확인하며 뽑기: 한 명만 뽑고, 채팅하면 확정 → (자동) 3초 뒤 다음 한 명, 채팅이 없으면 그 자리를 다시 뽑는다.
@@ -357,23 +360,15 @@ const R = sandbox.CheeseChatRaffleEngine;
   ok(R.setWait(wt, 1, "clear") && !R.dueRedraws(wt, T0 + 999000).includes(1) && R.snapshot(wt, new Set()).winners[1].waitOff, "타이머 지우면 그 당첨자는 자동으로 다시 뽑지 않는다");
   const removedUid = wt.winners[1].uid;
   ok(R.removeWinner(wt, 1) && wt.winners.length === 1 && !R.eligibleIds(wt, new Set()).includes(removedUid), "당첨자 제외: 다시 뽑지 않고 빼며 이번 추첨에서 다시 뽑히지 않는다");
-  // '채팅 없으면 다시 뽑기'를 켜기 전 당첨자: 함께 세기(기본)·빼기
+  // '채팅 없으면 다시 뽑기'를 켜기 전 당첨자는 늘 뺀다(옵션 없음): 켠 뒤 당첨자부터 기다린다.
   {
-    const mk = (skip) => {
-      const r = R.createRaffle({ ...def, durationSec: 0, autoRedrawSec: 0, redrawSkipEarly: skip }, T0);
-      R.applyChats(r, [c("e1", "!참여"), c("e2", "!참여"), c("e3", "!참여"), c("e4", "!참여")], { channelId: CH, isBot }, T0 + 10);
-      R.draw(r, 1, new Set(), T0 + 1000, () => 0, T0 + 1000);
-      R.setAutoRedraw(r, 30, T0 + 60000);
-      R.draw(r, 1, new Set(), T0 + 61000, () => 0, T0 + 61000);
-      return r;
-    };
-    const inc = mk(false);
-    ok(R.normalizeDefinition({}).redrawSkipEarly === false && R.dueRedraws(inc, T0 + 90000).join() === "0" && R.dueRedraws(inc, T0 + 91000).join() === "1,0" && R.snapshot(inc, new Set()).earlyWaiting === 1, "켜기 전 당첨자 기본은 켠 순간부터 함께 센다");
-    const skip = mk(true);
-    const snap = R.snapshot(skip, new Set(), T0 + 70000);
-    ok(R.dueRedraws(skip, T0 + 999000).join() === "1" && R.nextRedrawAt(skip) === T0 + 91000 && snap.redrawSkipEarly && snap.winners[0].waitOff && !snap.winners[1].waitOff && !R.setWait(skip, 0, "pause", T0 + 70000), "켜기 전 당첨자 빼기: 그 사람은 기다리지 않고(타이머 없음) 켠 뒤 당첨자만 다시 뽑는다");
-    ok(R.setRedrawSkipEarly(skip, false, T0 + 200000) && skip.winners[0].waitFrom === T0 + 200000 && !R.dueRedraws(skip, T0 + 229000).includes(0) && R.dueRedraws(skip, T0 + 230000).includes(0), "켠 뒤 '함께'로 되돌리면 그때부터 새로 센다");
-    ok(R.setRedrawSkipEarly(inc, true) && !R.dueRedraws(inc, T0 + 999000).includes(0) && !R.setRedrawSkipEarly(inc, true), "켠 뒤 '빼기'로 바꿔도 바로 적용");
+    const r = R.createRaffle({ ...def, durationSec: 0, autoRedrawSec: 0, redrawSkipEarly: false }, T0);
+    R.applyChats(r, [c("e1", "!참여"), c("e2", "!참여"), c("e3", "!참여"), c("e4", "!참여")], { channelId: CH, isBot }, T0 + 10);
+    R.draw(r, 1, new Set(), T0 + 1000, () => 0, T0 + 1000);
+    R.setAutoRedraw(r, 30, T0 + 60000);
+    R.draw(r, 1, new Set(), T0 + 61000, () => 0, T0 + 61000);
+    const snap = R.snapshot(r, new Set(), T0 + 70000);
+    ok(!("redrawSkipEarly" in R.normalizeDefinition({})) && typeof R.setRedrawSkipEarly === "undefined" && R.dueRedraws(r, T0 + 999000).join() === "1" && R.nextRedrawAt(r) === T0 + 91000 && snap.winners[0].waitOff && !snap.winners[1].waitOff && !R.setWait(r, 0, "pause", T0 + 70000), "켜기 전 당첨자는 늘 빼기: 그 사람은 기다리지 않고(타이머 없음) 켠 뒤 당첨자만 다시 뽑는다(옛 저장값 false 여도)");
   }
   const free = R.createRaffle({ ...def, durationSec: 0 }, T0);
   ok(free.endsAt === 0 && R.isCollecting(free, T0 + 9e9) && !R.extendRaffle(free, 60, T0), "직접 마감 추첨은 연장하지 않는다");
@@ -546,11 +541,11 @@ const cleanup = () => {
     await ext.ev(`(() => { for (const t of document.querySelectorAll('.cp-fold-toggle')) t.click(); return 1; })()`);
     ok(await ext.until(`[...document.querySelectorAll('[data-fold]')].every((f) => !f.querySelector('.cp-fold-body').hidden && f.querySelector('.cp-fold-toggle').getAttribute('aria-expanded') === 'true') && JSON.parse(localStorage.getItem('cheeseChatPollFolds')).ttsSettings === true`), "접기 묶음을 누르면 펼쳐지고 펼침 상태를 기억한다");
     // 리모컨에는 OBS 결과 창 설정 팝오버가 없다: 머리줄에는 'OBS 창 열기' 단추만, 설정은 OBS 창 조작 줄에서 바꾼다.
-    ok(await ext.ev(`!document.getElementById('cpObsPop') && !document.querySelector('.cp-obs-settings') && !!document.getElementById('cpOpenObs').closest('.cp-header') && !document.getElementById('cpOpenObs').hidden && /OBS 창 열기/.test(document.getElementById('cpOpenObs').textContent)`), "머리줄에 'OBS 창 열기' 단추(설정 팝오버 없음)");
+    ok(await ext.ev(`!document.getElementById('cpObsPop') && !document.querySelector('.cp-obs-settings') && !document.getElementById('cpOpenObs').closest('.cp-header') && !!document.getElementById('cpOpenObs').closest('#cpObsRow') && !document.getElementById('cpOpenObs').hidden && getComputedStyle(document.querySelector('#cpOpenObs > span')).display !== 'none' && /OBS 창 열기/.test(document.getElementById('cpOpenObs').textContent)`), "머리줄 아래 OBS 줄에 'OBS 창 열기' 단추(글자까지, 설정 팝오버 없음)");
     // 긴 설명은 늘 펼쳐 두지 않고 '?' 단추 말풍선으로 보인다(창이 길어져 스크롤하지 않게).
-    ok(await ext.ev(`[...document.querySelectorAll('#cpControl p.cp-help')].every((p) => p.id === 'cpModeHelp' || p.id === 'cpMatchHelp' || p.id === 'crEntryHelp' || p.classList.contains('cr-seq-note') || p.classList.contains('cr-redraw-early-count') || p.closest('.cp-obs-settings') || p.closest('.cp-tts-settings') || p.id === 'ctRecentEmpty' || p.id === 'ctVoiceNote' || p.closest('#clGame, #clInputs'))`), "펼쳐 둔 설명은 투표 방식·일치 방식·참여 방식·OBS 결과 창 안내(와 한 명씩 뽑기 잠김·켜기 전 당첨자 수)만 남는다");
+    ok(await ext.ev(`[...document.querySelectorAll('#cpControl p.cp-help')].every((p) => p.id === 'cpModeHelp' || p.id === 'cpMatchHelp' || p.id === 'crEntryHelp' || p.classList.contains('cr-seq-note') || p.closest('.cp-obs-settings') || p.closest('.cp-tts-settings') || p.id === 'ctRecentEmpty' || p.id === 'ctVoiceNote' || p.closest('#clGame, #clInputs'))`), "펼쳐 둔 설명은 투표 방식·일치 방식·참여 방식·OBS 결과 창 안내(와 한 명씩 뽑기 잠김)만 남는다");
     const infos = await ext.ev(`[...document.querySelectorAll('.cp-info')].map((b) => b.closest('.cp-field')?.querySelector(':scope > span')?.firstChild?.textContent.trim() || b.closest('h3')?.firstChild?.textContent.trim() || b.getAttribute('aria-label'))`);
-    ok(infos.length === 34 && ["결과 가리기 설명", "저장한 목록 설명", "저장한 목록 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "채팅 없으면 다시 뽑기", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "후원 연동", "명령어 맞추기", "후원 모집 시간", "후원으로 항목 등록 설명", "후원으로 넓이 빼기 설명", "후원으로 리롤 설명", "리롤 받는 시간", "리롤 돌리기", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
+    ok(infos.length === 33 && ["결과 가리기 설명", "저장한 목록 설명", "저장한 목록 설명", "항목별 투표자", "투표자 채팅 보기 설명", "누구를 추첨 대상으로 할까요?", "추첨 대상", "한 명씩 확인하며 뽑기", "추가 모집·새 추첨 만들기·추첨 닫기의 차이", "당첨자", "TTS 말하기 설명", "읽는 순서", "목소리", "돌림판 룰렛 설명", "대화 설명", "후보로 볼 시간", "대화 상대 조건", "대화 후보", "지난 투표", "후원 연동", "명령어 맞추기", "후원 모집 시간", "후원으로 항목 등록 설명", "후원으로 넓이 빼기 설명", "후원으로 리롤 설명", "리롤 받는 시간", "리롤 돌리기", "읽어 주기", "AI 목소리", "목소리", "대화 상대마다 다른 목소리", "욕설", "음량"].every((name, i) => infos[i] === name), `설명 단추 자리(${JSON.stringify(infos)})`);
     // 말풍선은 창 안에 들어오게 띄운다(오른쪽 열 끝 단추도).
     await call("Emulation.setDeviceMetricsOverride", { width: 920, height: 700, deviceScaleFactor: 1, mobile: false }, ext.s);
     await ext.ev(`(() => { document.getElementById('cpOpenObs').scrollIntoView({ block: 'center' }); return 1; })()`);
@@ -3464,18 +3459,27 @@ const cleanup = () => {
     ok(await obs.until(`!document.querySelector('.cr-obs-pop')`) && (await ext.until(`[...document.querySelectorAll('[data-winner-card]')].every((b) => b.textContent === 'OBS 카드 띄우기')`)), "모두 닫기: 당첨자 카드를 모두 내린다");
     await ext.ev(`document.getElementById('crCardsToggle').click(); 1`);
     await obs.until(`document.querySelectorAll('.cr-obs-pop .cr-obs-winner').length >= 2`);
-    // '켜기 전 당첨자': 당첨자가 있으면 보이고, '빼기'면 켜도 이미 뽑힌 당첨자는 기다리지 않는다.
-    ok(await ext.until(`!document.querySelector('[data-redraw-early]').hidden && document.querySelector('[data-redraw-early-skip="0"]').getAttribute('aria-pressed') === 'true'`), "켜기 전 당첨자 고르기: 당첨자가 있으면 보이고 기본은 '함께 다시 뽑기'");
-    await ext.ev(`document.querySelector('[data-redraw-early-skip="1"]').click(); 1`);
-    await ext.until(`window.__cheeseChatPollPage.state.raffle.redrawSkipEarly === true`);
+    // '켜기 전 당첨자'는 고르지 않는다(늘 빼기): 켜도 이미 뽑힌 당첨자는 기다리지 않고, 켠 뒤 뽑은 사람부터 기다린다.
+    ok(await ext.ev(`!document.querySelector('[data-redraw-early], [data-redraw-early-skip]')`), "'켜기 전 당첨자' 고르기는 없다");
     await ext.ev(`document.querySelector('[data-auto-redraw-group="result"] [data-auto-redraw="180"]').click(); 1`);
-    ok(await ext.until(`(async () => window.__cheeseChatPollPage.state.raffle.autoRedrawSec === 180 && !/채팅 기다리는 중/.test(document.getElementById('crWinners').textContent) && /켜기 전에 뽑혀 채팅이 없는 당첨자 [0-9]+명/.test(document.querySelector('[data-redraw-early-count]').textContent) && /켜기 전 당첨자 빼기/.test(document.getElementById('crOptionsSummary').textContent) && (await chrome.storage.session.get('cheeseChatRaffleDraft')).cheeseChatRaffleDraft?.redrawSkipEarly === true)()`) && (await obs.until(`!document.querySelector('#cpObsControls .is-wait')`)), "'빼기'로 켜면 이미 뽑힌 당첨자는 타이머 없이 그대로(리모컨·OBS), 다음 추첨 기본값으로 기억");
-    await ext.ev(`document.querySelector('[data-redraw-early-skip="0"]').click(); 1`);
-    ok(await ext.until(`window.__cheeseChatPollPage.state.raffle.redrawSkipEarly === false && /채팅 기다리는 중 [23]:[0-9]{2}/.test(document.getElementById('crWinners').textContent)`), "켠 뒤 '함께 다시 뽑기'로 바꾸면 그때부터 센다");
+    ok(await ext.until(`window.__cheeseChatPollPage.state.raffle.autoRedrawSec === 180 && !/채팅 기다리는 중/.test(document.getElementById('crWinners').textContent) && !/켜기 전 당첨자/.test(document.getElementById('crOptionsSummary').textContent)`) && (await obs.until(`!document.querySelector('#cpObsControls .is-wait')`)), "켜도 이미 뽑힌 당첨자는 타이머 없이 그대로(리모컨·OBS)");
+    // 켠 뒤 한 명 더 뽑으면 그 사람부터 기다린다(대상이 모자라지 않게 잠깐 '이미 뽑힌 사람 제외'를 끄고 되돌린다).
+    const earlyDrawnOn = await ext.ev(`window.__cheeseChatPollPage.state.raffle.filters.excludeDrawn !== false`);
+    if (earlyDrawnOn) {
+      await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-filter="excludeDrawn"]').click(); 1`);
+      await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.excludeDrawn === false`);
+    }
+    const earlyWinners = await ext.ev(`window.__cheeseChatPollPage.state.raffle.winners.length`);
+    await ext.ev(`(() => { const i = document.getElementById('crDrawCount'); i.value = '2'; i.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('crDraw').click(); return 1; })()`);
+    ok(await ext.until(`window.__cheeseChatPollPage.state.raffle.winners.length === ${earlyWinners} + 2 && /채팅 기다리는 중 [23]:[0-9]{2}/.test(document.getElementById('crWinners').textContent)`, 15000), "켠 뒤 뽑은 당첨자부터 채팅을 기다린다");
+    if (earlyDrawnOn) {
+      await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-filter="excludeDrawn"]').click(); 1`);
+      await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.excludeDrawn === true`);
+    }
     // 자동 다시 뽑기 칩: 결과 화면에서 켜면 채팅 없는 당첨자에 남은 시간이 보인다.
     await ext.ev(`document.querySelector('[data-auto-redraw-group="result"] [data-auto-redraw="180"]').click(); 1`);
     ok(await ext.until(`document.querySelector('[data-auto-redraw-group="result"] [data-auto-redraw="180"]').getAttribute('aria-pressed') === 'true' && /채팅 기다리는 중 [23]:[0-9]{2}/.test(document.getElementById('crWinners').textContent)`), "채팅 없으면 다시 뽑기(3분): 당첨자마다 남은 시간");
-    ok(await ext.ev(`(() => { const item = document.querySelector('#crWinners .cr-winner'); const head = item.querySelector('.cr-winner-head'), meta = item.querySelector('.cr-winner-meta'); return !!meta && /당첨/.test(meta.textContent) && /채팅 기다리는 중/.test(meta.textContent) && !/당첨$|기다리는/.test(head.textContent) && meta.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 1; })()`), "당첨 시각·기다리는 시간은 닉네임 아래 줄");
+    ok(await ext.ev(`(() => { const item = [...document.querySelectorAll('#crWinners .cr-winner')].find((n) => /채팅 기다리는 중/.test(n.textContent)); const head = item.querySelector('.cr-winner-head'), meta = item.querySelector('.cr-winner-meta'); return !!meta && /당첨/.test(meta.textContent) && /채팅 기다리는 중/.test(meta.textContent) && !/당첨$|기다리는/.test(head.textContent) && meta.getBoundingClientRect().top >= head.getBoundingClientRect().bottom - 1; })()`), "당첨 시각·기다리는 시간은 닉네임 아래 줄");
     ok(await obs.until(`[...document.querySelectorAll('.cr-obs-pop .cr-obs-winner')].some((c) => /채팅 기다리는 중 [23]:[0-9]{2}/.test(c.querySelector('.cr-obs-wait')?.textContent || ''))`), "OBS 당첨자 카드에도 채팅 기다리는 시간");
     // 기다리는 중 옆 아이콘: 타이머 멈추기(이어서) · 당첨 확정 · 당첨 취소(말풍선으로 설명).
     ok(await ext.ev(`(() => { const tools = document.querySelector('#crWinners .cr-wait-tools'); return !!tools && tools.querySelectorAll('button svg').length === 3 && [...tools.querySelectorAll('button')].every((b) => b.dataset.help); })()`), "기다리는 중 옆에 아이콘 단추 셋(말풍선 설명)");

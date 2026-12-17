@@ -106,8 +106,6 @@
       autoRedrawSec: normalizeAutoRedraw(raw?.autoRedrawSec),
       // 한 명씩 확인하며 뽑기: off | auto(확정되면 잠깐 뒤 다음 한 명) | manual(조작 창 '다음 한 명 뽑기')
       sequential: normalizeSequential(raw?.sequential),
-      // '채팅 없으면 다시 뽑기'를 켜기 전에 이미 뽑혀 있던 당첨자를 빼기(true) 또는 켠 순간부터 함께 세기(false, 기본).
-      redrawSkipEarly: raw?.redrawSkipEarly === true,
     };
   }
 
@@ -436,32 +434,16 @@
         if (!isWaiting(winner)) continue;
         winner.waitFrom = Math.max(now, winner.waitFrom ?? winner.at); // 슬롯이 아직 돌면 다 뜬 때부터
         if (winner.pausedAt) winner.pausedAt = winner.waitFrom;
-        winner.early = true; // 켜기 전에 뽑힌 사람: '켜기 전 당첨자 빼기'면 기다리지 않는다
+        winner.early = true; // 켜기 전에 뽑힌 사람: 기다리지 않는다(earlySkipped)
       }
     }
     return true;
   }
 
-  // '켜기 전 당첨자': 빼기(true)·함께 세기(false). 켠 뒤에 바꿔도 그 당첨자들에게 바로 적용된다
-  // (함께 세기로 되돌리면 그 사이 흐른 시간까지 쳐서 바로 다시 뽑히지 않게, 그때부터 새로 센다).
-  function setRedrawSkipEarly(raffle, skip, now = Date.now()) {
-    if (!raffle) return false;
-    const next = skip === true;
-    if (raffle.def.redrawSkipEarly === next) return false;
-    raffle.def.redrawSkipEarly = next;
-    if (!next) {
-      for (const winner of raffle.winners) {
-        if (!winner.early || !isWaiting(winner)) continue;
-        winner.waitFrom = Math.max(now, winner.waitFrom ?? winner.at);
-        if (winner.pausedAt) winner.pausedAt = winner.waitFrom;
-      }
-    }
-    return true;
-  }
-
-  // 켜기 전 당첨자라서 기다리지 않는 사람인지.
+  // 켜기 전 당첨자라서 기다리지 않는 사람인지. '채팅 없으면 다시 뽑기'를 켜기 전에 이미 뽑혀 있던 당첨자는 늘 빼고
+  // 켠 뒤 당첨자부터 기다린다. ⚠ 예전에는 '켜기 전 당첨자: 함께 다시 뽑기(기본) | 빼기'를 골랐다(옵션을 없앰).
   function earlySkipped(raffle, winner) {
-    return Boolean(winner?.early) && raffle?.def.redrawSkipEarly === true && isWaiting(winner);
+    return Boolean(winner?.early) && isWaiting(winner);
   }
 
   // 이 추첨에서 자동 다시 뽑기를 기다리는 사람인지(켜기 전 당첨자 빼기 포함).
@@ -617,9 +599,7 @@
       command: raffle.def.command,
       winnersWanted: raffle.def.winners,
       autoRedrawSec: raffle.def.autoRedrawSec || 0,
-      redrawSkipEarly: raffle.def.redrawSkipEarly === true,
       // 켜기 전에 뽑혀 아직 채팅이 없는 당첨자 수('켜기 전 당첨자' 고르기를 보일지)
-      earlyWaiting: raffle.winners.filter((winner) => winner.early && isWaiting(winner)).length,
       filters: { ...raffle.def.filters },
       status: isCollecting(raffle, now) ? "open" : "closed",
       startedAt: raffle.startedAt,
@@ -716,7 +696,6 @@
     setWait,
     removeWinner,
     isWaiting,
-    setRedrawSkipEarly,
     earlySkipped,
     REVEAL_TIMING,
     revealDuration,

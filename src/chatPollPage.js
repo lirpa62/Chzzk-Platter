@@ -518,7 +518,6 @@
       autoRedrawCustom: 45, // '직접' 시간(초)
       autoRedrawCustomOn: false, // '직접'을 골랐는지(직접 시간이 30초·1분·3분과 같아도 '직접'으로 보이게)
       sequential: "off", // 한 명씩 확인하며 뽑기: off | auto | manual
-      redrawSkipEarly: false, // '채팅 없으면 다시 뽑기'를 켜기 전 당첨자: false 함께 세기 | true 빼기
     };
   }
 
@@ -532,7 +531,6 @@
         out.autoRedrawCustom = RAFFLE.normalizeAutoRedraw(raw.autoRedrawCustom) || 45;
         out.autoRedrawCustomOn = raw.autoRedrawCustomOn === true;
         out.sequential = RAFFLE.SEQ_MODES.includes(raw.sequential) ? raw.sequential : "off";
-        out.redrawSkipEarly = raw.redrawSkipEarly === true;
         return out;
       }
     } catch {}
@@ -582,7 +580,6 @@
       autoRedrawCustom: draft.autoRedrawCustom,
       autoRedrawCustomOn: draft.autoRedrawCustomOn,
       sequential: draft.sequential,
-      redrawSkipEarly: draft.redrawSkipEarly === true,
     };
   }
 
@@ -624,7 +621,6 @@
       autoRedrawCustom: RAFFLE.normalizeAutoRedraw(raw.autoRedrawCustom) || 45,
       autoRedrawCustomOn: raw.autoRedrawCustomOn === true,
       sequential: RAFFLE.SEQ_MODES.includes(raw.sequential) ? raw.sequential : "off",
-      redrawSkipEarly: raw.redrawSkipEarly === true,
     };
   }
 
@@ -2544,7 +2540,6 @@
       filters: { ...draft.filters },
       autoRedrawSec: Number(draft.autoRedraw) || 0,
       sequential: draft.sequential || "off",
-      redrawSkipEarly: draft.redrawSkipEarly === true,
     };
   }
 
@@ -2906,20 +2901,6 @@
     render();
   }
 
-  // '켜기 전 당첨자': 당첨자가 있을 때만 보인다(켜기 전에 미리 고를 수도, 켠 뒤에 바꿀 수도 있다).
-  function renderRedrawEarly(snap) {
-    const box = document.querySelector("[data-redraw-early]");
-    if (!box) return;
-    box.hidden = !snap.winners.length;
-    for (const chip of box.querySelectorAll("[data-redraw-early-skip]")) {
-      chip.setAttribute("aria-pressed", String((chip.dataset.redrawEarlySkip === "1") === (snap.redrawSkipEarly === true)));
-    }
-    const count = snap.autoRedrawSec > 0 ? snap.earlyWaiting || 0 : 0;
-    const note = box.querySelector("[data-redraw-early-count]");
-    setText(note, count ? `켜기 전에 뽑혀 채팅이 없는 당첨자 ${count}명` : "");
-    note.hidden = !count;
-  }
-
   // ── 두 열일 때 돌림판·당첨자를 오른쪽 열 맨 위로 ─────────────────────────
   // 두 열(760~1179px)이면 왼쪽 열 결과 상자 아래에 있던 돌림판·당첨자가 기본 창 높이에서 화면 밖으로 밀려
   // 보이지 않았다. 보일 때는 오른쪽 열 맨 위('보기 설정' 위)로 옮긴다. 세 열은 CSS 가 가운데 열에 놓으므로
@@ -3019,7 +3000,6 @@
     renderFilterBoxes(document.querySelector('[data-raffle-filters="result"]'), snap.filters);
     setAutoRedrawChips("result", snap.autoRedrawSec || 0);
     setSeqChips("result", snap.seq?.mode || "off", snap.autoRedrawSec > 0);
-    renderRedrawEarly(snap);
     renderSeqStatus(snap);
     $("crOpenActions").hidden = !timer.running;
     for (const button of $("crOpenActions").querySelectorAll("[data-raffle-extend]")) button.hidden = !snap.endsAt;
@@ -5117,7 +5097,7 @@
   }
 
   // 추첨 옵션 요약: 기본값과 다른 것만(없으면 '기본').
-  function raffleOptionChips(filters = {}, autoRedrawSec = 0, seqMode = "off", skipEarly = false) {
+  function raffleOptionChips(filters = {}, autoRedrawSec = 0, seqMode = "off") {
     const chips = [];
     if (filters.streamer) chips.push("스트리머 포함");
     if (filters.managers === false) chips.push("매니저 제외");
@@ -5126,7 +5106,6 @@
     if (filters.excludeDrawn === false) chips.push("뽑힌 사람도 다시");
     if (filters.excludePrevious) chips.push("이전 당첨자 제외");
     if (autoRedrawSec > 0) chips.push(`채팅 없으면 ${secondsText(autoRedrawSec)} 뒤 다시 뽑기`);
-    if (autoRedrawSec > 0 && skipEarly) chips.push("켜기 전 당첨자 빼기");
     if (autoRedrawSec > 0 && seqMode === "auto") chips.push("한 명씩(자동)");
     if (autoRedrawSec > 0 && seqMode === "manual") chips.push("한 명씩(직접)");
     return chips.length ? chips : ["기본"];
@@ -5134,7 +5113,7 @@
 
   // 접힌 묶음 요약 칩: 추첨 옵션. (OBS 결과 창 설정은 머리줄 팝오버로 옮겨 요약을 두지 않는다.)
   function renderFoldSummaries() {
-    if (state.raffle) setSummary($("crOptionsSummary"), raffleOptionChips(state.raffle.filters, state.raffle.autoRedrawSec || 0, state.raffle.seq?.mode, state.raffle.redrawSkipEarly === true));
+    if (state.raffle) setSummary($("crOptionsSummary"), raffleOptionChips(state.raffle.filters, state.raffle.autoRedrawSec || 0, state.raffle.seq?.mode));
   }
 
   function renderControl() {
@@ -7112,7 +7091,7 @@
   );
 
   const RAFFLE_CLICK_SELECTOR =
-    "[data-kind-tab], [data-entry], [data-raffle-duration], [data-count-step], [data-filter], [data-sub-mode], [data-sub-step], [data-sub-tier], [data-raffle-reveal], #crStart, #crClose, [data-raffle-extend], #crDraw, [data-redraw], #crNew, #crClear, #crWinnersToggle, [data-winner-fold], [data-winner-card], #crCardsToggle, [data-auto-redraw], [data-redraw-early-skip], [data-raffle-seq], #crSeqNext, #crSeqCancel, #crDrawClose, #crReopen, [data-prev-clear], [data-raffle-reopen], [data-card-chats], [data-copy-marker], #crCopyWinners, [data-wait-action], [data-remove-winner], [data-raffle-list]";
+    "[data-kind-tab], [data-entry], [data-raffle-duration], [data-count-step], [data-filter], [data-sub-mode], [data-sub-step], [data-sub-tier], [data-raffle-reveal], #crStart, #crClose, [data-raffle-extend], #crDraw, [data-redraw], #crNew, #crClear, #crWinnersToggle, [data-winner-fold], [data-winner-card], #crCardsToggle, [data-auto-redraw], [data-raffle-seq], #crSeqNext, #crSeqCancel, #crDrawClose, #crReopen, [data-prev-clear], [data-raffle-reopen], [data-card-chats], [data-copy-marker], #crCopyWinners, [data-wait-action], [data-remove-winner]";
 
   // 추첨 탭의 단추들. 처리했으면 true.
   async function handleRaffleClick(target) {
@@ -7350,15 +7329,6 @@
     }
     if (target.closest?.("#crSeqCancel")) {
       accept(await send({ type: "chatPoll:cmd", cmd: "raffleSeqCancel" }));
-      render();
-      return true;
-    }
-    const earlyChip = target.closest?.("[data-redraw-early-skip]");
-    if (earlyChip) {
-      // 이 추첨에 바로 적용하고, 다음 추첨 기본값으로도 기억한다.
-      state.raffleDraft.redrawSkipEarly = earlyChip.dataset.redrawEarlySkip === "1";
-      saveRaffleDraft();
-      accept(await send({ type: "chatPoll:cmd", cmd: "raffleRedrawEarly", skip: state.raffleDraft.redrawSkipEarly }));
       render();
       return true;
     }
