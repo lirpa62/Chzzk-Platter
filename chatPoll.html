@@ -707,6 +707,8 @@
           <section class="cp-voters cr-winners" id="crWinnersSection" aria-label="당첨자" hidden>
             <div class="cp-voters-head">
               <h3>당첨자 <small>뽑힌 뒤 채팅 모아보기</small> <button type="button" class="cp-info" data-help="당첨자가 뽑힌 뒤 보낸 채팅을 사람마다 30개까지 모읍니다. 치지직 채팅창에서도 당첨자 채팅 줄을 노랗게 표시합니다(내 화면에서만).&#10;&#10;OBS 카드 닫기: 당첨 순간 OBS 창에 뜬 그 사람 카드를 내립니다(OBS '닫은 당첨자 카드'가 '카드 보이기'·'채팅도 같이 보이기'면 창 안에 남습니다).&#10;&#10;다시 뽑기: 그 사람을 빼고 한 명을 새로 뽑습니다." aria-label="설명 보기">?</button></h3>
+              <!-- 당첨자만 따로 OBS 창으로(룰렛 '따로 띄우기'와 같은 단추). 그 창을 닫으면 추첨 OBS 창에 다시 보인다 -->
+              <button type="button" class="cw-popout cr-popout" data-raffle-popout-remote="winners" aria-label="당첨자만 따로 OBS 창으로 열기" data-help="당첨자만 따로 OBS 창으로 엽니다(추첨 OBS 창에서는 그동안 당첨자가 빠지고, 그 창을 닫으면 다시 보입니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/><path d="m21 3-9 9"/><path d="M15 3h6v6"/></svg></button>
               <span class="cr-winners-actions">
                 <button type="button" class="cp-text-button" id="crCardsToggle">OBS 카드 모두 닫기</button>
                 <button type="button" class="cp-text-button" id="crWinnersToggle">채팅 모두 접기</button>
@@ -728,7 +730,7 @@
           </section>
           <section class="cp-voters" id="crEntrantsSection" aria-label="참여자" hidden>
             <details class="cr-entrants" id="crEntrantsBox" open>
-              <summary id="crEntrantsSummary">참여자</summary>
+              <summary><span id="crEntrantsSummary">참여자</span><button type="button" class="cw-popout cr-popout" data-raffle-popout-remote="entrants" aria-label="참여자만 따로 OBS 창으로 열기" data-help="참여자 명단만 따로 OBS 창으로 엽니다(추첨 OBS 창에서는 그동안 명단이 빠지고, 그 창을 닫으면 다시 보입니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/><path d="m21 3-9 9"/><path d="M15 3h6v6"/></svg></button></summary>
               <ul id="crEntrants"></ul>
               <p class="cr-entrants-more" id="crEntrantsMore" hidden></p>
               <div class="cr-entrants-grip" id="crEntrantsGrip" role="separator" aria-orientation="horizontal" aria-label="참여자 목록 높이 조절" aria-valuemin="80" aria-valuemax="1600" tabindex="0" data-help="끌어서 참여자 목록 높이를 바꿉니다(위아래 방향키도). 두 번 누르면 원래 높이로 돌아갑니다."></div>

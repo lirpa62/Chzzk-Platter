@@ -4272,6 +4272,13 @@
     if (!button || VIEW !== "obs") return;
     void openObs("raffle", button.dataset.rafflePopout);
   });
+  // 리모컨 당첨자 머리·참여자 줄의 '따로 열기'(참여자 줄은 <summary> 안이라 펼침·접힘은 막는다).
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("[data-raffle-popout-remote]");
+    if (!button || VIEW === "obs") return;
+    event.preventDefault();
+    void openObs("raffle", button.dataset.rafflePopoutRemote);
+  });
 
   // 전체 추첨 OBS 창: 따로 연 목록 창(같은 치지직 탭의 &kind=raffle&list=)이 열려 있는지 본다. 창을 열고 닫을 때마다 다시 본다.
   const raffleListsOpen = new Set();

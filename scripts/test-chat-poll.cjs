@@ -1986,6 +1986,11 @@ const cleanup = () => {
     ok(await obs.until(`document.body.dataset.raffleShow === 'winners' && getComputedStyle(document.querySelector('.cr-obs-entrants')).display === 'none' && document.querySelector('[data-raffle-popout="entrants"]').hidden && !document.querySelector('[data-raffle-popout="winners"]').hidden`, 4000), "참여자 창이 열려 있는 동안 이 창에서는 참여자 명단과 그 아이콘을 뺀다");
     await ext.ev(`chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((t) => /&list=(winners|entrants)$/.test(t.url || '')).map((t) => chrome.tabs.remove(t.id)))).then(() => 1)`);
     ok(await obs.until(`document.body.dataset.raffleShow === 'all' && !document.querySelector('[data-raffle-popout="entrants"]').hidden`, 4000), "따로 연 참여자 창을 닫으면 참여자 명단이 다시 보인다");
+    // 리모컨 당첨자 머리·참여자 줄의 '따로 열기'(룰렛과 같은 단추): 누르면 그 목록만 OBS 창으로, 참여자 줄은 접히지 않는다.
+    const entrantsOpen0 = await ext.ev(`document.getElementById('crEntrantsBox').open`);
+    await ext.ev(`document.querySelector('[data-raffle-popout-remote="entrants"]').click(); document.querySelector('[data-raffle-popout-remote="winners"]').click(); 1`);
+    ok(await ext.until(`chrome.tabs.query({}).then((tabs) => ['winners', 'entrants'].every((v) => tabs.some((t) => (t.url || '').endsWith('&kind=raffle&list=' + v))))`) && (await ext.ev(`document.getElementById('crEntrantsBox').open === ${entrantsOpen0} && document.querySelector('[data-raffle-popout-remote="winners"]').classList.contains('cw-popout') && !!document.querySelector('#crWinnersSection .cp-voters-head [data-raffle-popout-remote="winners"]')`)), "리모컨 당첨자·참여자 '따로 열기'는 그 목록만 OBS 창으로 연다(참여자 줄은 그대로)");
+    await ext.ev(`chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((t) => /&list=(winners|entrants)$/.test(t.url || '')).map((t) => chrome.tabs.remove(t.id)))).then(() => 1)`);
     // ── 대화(1:1·1:N) ──────────────────────────────────────────────────
     await ext.ev(`document.querySelector('[data-kind-tab="talk"]').click(); 1`);
     ok(await ext.until(`!document.getElementById('ctPick').hidden && !document.getElementById('ctRecentSection').hidden && document.getElementById('ctTalkSection').hidden && document.getElementById('crResult').hidden && document.getElementById('cpHistorySection').hidden && document.getElementById('cpOpenObs').getAttribute('aria-label') === '대화 OBS 창 열기'`), "대화 탭: 상대 고르기·최근 채팅한 사람(추첨·지난 기록은 숨김), OBS 설정은 대화용");

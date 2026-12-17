@@ -11281,6 +11281,13 @@ html[data-wheel-donation="off"] .cw-items-section .cw-bonus {
 .cw-popout[hidden] {
   display: none;
 }
+/* 추첨 리모컨 당첨자 머리·참여자 줄의 '따로 열기'(룰렛과 같은 단추) */
+.cr-popout {
+  margin-left: 6px;
+}
+.cr-entrants summary .cr-popout {
+  margin-left: auto;
+}
 .cw-obs-popout {
   color: inherit;
   margin-left: auto;
