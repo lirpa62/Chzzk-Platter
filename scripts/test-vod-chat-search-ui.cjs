@@ -16,6 +16,8 @@ const { join } = require("node:path");
 
 const SRC = readFileSync(join(__dirname, "..", "src", "content.js"), "utf8");
 const CSS = readFileSync(join(__dirname, "..", "src", "content.css"), "utf8");
+// 검색 원문 상한은 content.js 의 값을 그대로 쓴다(여기 베껴 두면 원본과 어긋난다).
+const SEARCH_MAX = Number(SRC.match(/const VOD_CHAT_SEARCH_MAX_MESSAGES = (\d+);/)?.[1]);
 
 // content.js 에서 `function 이름(` 부터 같은 들여쓰기의 닫는 중괄호까지 잘라 온다.
 function sliceFn(name) {
@@ -151,7 +153,7 @@ const ok = (c, l) => {
     return true;})()`);
 
   await ev(`(()=>{
-    window.VOD_CHAT_SEARCH_MAX_MESSAGES = 300000;
+    window.VOD_CHAT_SEARCH_MAX_MESSAGES = ${SEARCH_MAX};
     window.VOD_CHAT_SEARCH_LIMIT = 200;
     window.vodChatSearchState = {
       videoNo:"1", messages:null, collecting:false, loading:false,
@@ -605,7 +607,7 @@ const ok = (c, l) => {
       renderVodChatSearchBody(panel);
       const none=panel.querySelector('.cheese-vod-search-notice');
       return {msg,page,none:!!none};})()`);
-    ok(r.msg.includes("300,000"), `메시지 상한을 알린다 (${r.msg})`);
+    ok(SEARCH_MAX >= 1000000 && r.msg.includes(SEARCH_MAX.toLocaleString("en-US")), `메시지 상한을 알린다 (${r.msg})`);
     ok(r.msg.includes("까지만 검색"), "전체가 아님을 분명히 한다");
     ok(r.page.includes("까지만 검색"), `페이지 상한도 알린다 (${r.page})`);
     ok(
@@ -649,11 +651,11 @@ const ok = (c, l) => {
     ok(r.every(Boolean), "원문이 없으면 어떤 상태에서도 입력칸이 잠긴다");
   }
 
-  console.log("\n[22] 200줄을 그리는 데 걸리는 시간");
+  console.log("\n[22] 상한만큼 쌓였을 때 검색·200줄을 그리는 데 걸리는 시간");
   {
     const r = await ev(`(()=>{
       const list=[];
-      for(let i=0;i<300000;i+=1)
+      for(let i=0;i<${SEARCH_MAX};i+=1)
         list.push({t:i*100,text:i%7===0?'둥그레 왔다 '+i:'ㅋㅋㅋㅋ '+i});
       vodChatSearchState.messages=list;
       vodChatSearchState.truncated='';
@@ -671,7 +673,7 @@ const ok = (c, l) => {
         searchMs:Math.round(searchMs*10)/10,
         renderMs:Math.round(renderMs*10)/10};})()`);
     console.log(
-      `  30만건: 검색 ${r.searchMs}ms · 200줄 렌더 ${r.renderMs}ms · 결과 ${r.total.toLocaleString()}건`,
+      `  ${SEARCH_MAX.toLocaleString()}건: 검색 ${r.searchMs}ms · 200줄 렌더 ${r.renderMs}ms · 결과 ${r.total.toLocaleString()}건`,
     );
     ok(r.rows === 200, `200줄만 그린다 (${r.rows})`);
     ok(r.searchMs < 200, `검색이 충분히 빠르다 (${r.searchMs}ms)`);
