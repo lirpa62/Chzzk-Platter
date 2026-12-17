@@ -10633,6 +10633,21 @@ body[data-obs-bg="light"] .ct-jump-btn:hover {
   margin: 8px 0 0;
 }
 
+/* 룰렛 후원 연동을 꺼 둔 동안(chatPollPage.js WHEEL_DONATION_ENABLED): 명령어 열은 후원 메시지로 넓이를 더할 때만
+   쓰므로 빼고, 이름 칸이 그 자리를 쓴다. +후원 열은 더한 넓이가 없어 원래 숨어 있다. */
+html[data-wheel-donation="off"] .cw-grid-head,
+html[data-wheel-donation="off"] .cw-item,
+html[data-wheel-donation="off"] .cw-items-section.has-bonus .cw-grid-head,
+html[data-wheel-donation="off"] .cw-items-section.has-bonus .cw-item {
+  grid-template-columns: 12px minmax(0, 1fr) 64px 52px 26px;
+}
+html[data-wheel-donation="off"] .cw-grid-head > span:nth-child(3),
+html[data-wheel-donation="off"] .cw-item > .cw-command,
+html[data-wheel-donation="off"] .cw-items-section .cw-bonus-head,
+html[data-wheel-donation="off"] .cw-items-section .cw-bonus {
+  display: none;
+}
+
 /* 저장한 목록: 머리줄 단추로 여는 팝오버(룰렛 탭) */
 .cw-lists-wrap {
   flex: none;

@@ -13,6 +13,15 @@
   const params = new URLSearchParams(location.search);
   const TAB_ID = Number(params.get("tab")) || 0;
   const VIEW = params.get("view") === "obs" ? "obs" : "control";
+  // 룰렛 후원 연동은 꺼 둔다(치지직 탭 chatPoll.js 의 같은 이름 값과 함께 바꾼다). 끄면 후원 연동·들어온 후원 칸,
+  // 항목 표의 명령어 열(후원 메시지로 넓이를 더할 때만 쓴다)을 숨기고, 후원을 말하는 설명은 data-help-no-donation 글로 바꾼다.
+  const WHEEL_DONATION_ENABLED = false;
+  if (!WHEEL_DONATION_ENABLED) {
+    document.documentElement.dataset.wheelDonation = "off";
+    for (const node of document.querySelectorAll("[data-help-no-donation]")) node.dataset.help = node.dataset.helpNoDonation;
+    const cmdNote = document.querySelector(".cw-cmd-note");
+    if (cmdNote) cmdNote.textContent = "넓이 칸은 마우스 휠로도 바꿉니다.";
+  }
   // OBS 창 종류: poll(투표만) | raffle(추첨만) | ""(마지막에 시작한 쪽을 따라감 — 예전 창). 투표와 추첨을 동시에
   // 방송 화면에 올리려면 종류별로 창을 따로 띄워 각각 창 캡처한다.
   // talk(대화 1:1·1:N)·wheel(항목 룰렛)은 늘 종류를 붙여 연다.
@@ -5190,7 +5199,7 @@
     $("cwWheel").hidden = !wheelTab;
     $("cwHistorySection").hidden = !wheelTab;
     $("cwItemsSection").hidden = !wheelTab;
-    $("cwDonationSection").hidden = !wheelTab;
+    $("cwDonationSection").hidden = !wheelTab || !WHEEL_DONATION_ENABLED;
     if (!wheelTab) {
       $("cwDonationLogSection").hidden = true;
       $("cwArchiveSection").hidden = true;
@@ -11647,7 +11656,7 @@
     const dn = state.wheel?.donation;
     const log = dn?.log || [];
     const section = $("cwDonationLogSection");
-    section.hidden = state.tab !== "wheel" || (!dn?.on && !log.length);
+    section.hidden = !WHEEL_DONATION_ENABLED || state.tab !== "wheel" || (!dn?.on && !log.length);
     // 넓은 창이면 세 열: 돌림판 | 들어온 후원 | 후원 연동·항목 표(접힌 칸은 가운데 열로 모아 두 열이 된다)
     const columns = document.querySelector(".cp-columns");
     columns?.classList.toggle("is-wheel3", !section.hidden);

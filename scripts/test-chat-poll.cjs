@@ -8,6 +8,9 @@ const vm = require("node:vm");
 
 const ROOT = path.join(__dirname, "..");
 const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
+// 룰렛 후원 연동 켜짐(치지직 탭·리모컨 두 곳의 WHEEL_DONATION_ENABLED). 꺼 둔 판에서는 후원 시험 대신 숨김·거절을 본다.
+const wheelDonationFlag = (p) => read(p).match(/const WHEEL_DONATION_ENABLED = (true|false);/)?.[1];
+const WHEEL_DONATION_ON = wheelDonationFlag("src/chatPollPage.js") === "true";
 let failed = 0;
 const ok = (c, l) => {
   console.log((c ? "  PASS " : "  FAIL ") + l);
@@ -2310,10 +2313,23 @@ const cleanup = () => {
     await call("Emulation.setDeviceMetricsOverride", { width: 1100, height: 900, deviceScaleFactor: 1, mobile: false }, ext.s);
     await wait(200);
     const wheelCols = await ext.ev(`(() => { const a = document.getElementById('cwWheel').getBoundingClientRect(), d = document.getElementById('cwDonationSection').getBoundingClientRect(), b = document.getElementById('cwItemsSection').getBoundingClientRect(); return { side: b.left >= a.right - 1 && d.left >= a.right - 1, top: Math.abs(a.top - d.top) < 2, below: b.top >= d.bottom - 1, overflowX: document.documentElement.scrollWidth > innerWidth }; })()`);
-    ok(wheelCols.side && wheelCols.top && wheelCols.below && !wheelCols.overflowX, `넓은 창: 돌림판 | 후원 연동 위·항목 표 아래(${JSON.stringify(wheelCols)})`);
+    if (WHEEL_DONATION_ON) ok(wheelCols.side && wheelCols.top && wheelCols.below && !wheelCols.overflowX, `넓은 창: 돌림판 | 후원 연동 위·항목 표 아래(${JSON.stringify(wheelCols)})`);
+
+    ok(wheelDonationFlag("src/chatPollPage.js") === wheelDonationFlag("src/chatPoll.js") && wheelDonationFlag("src/chatPoll.js") !== undefined, "룰렛 후원 연동 켜짐 값은 치지직 탭·리모컨이 같다");
+    if (!WHEEL_DONATION_ON) {
+      // ── 룰렛 후원 연동을 꺼 둔 판: 칸·명령어 열이 숨고, 켜기 명령은 거절되고, 채팅 후원을 받지 않는다 ──
+      const offCols = await ext.ev(`(() => { const a = document.getElementById('cwWheel').getBoundingClientRect(), b = document.getElementById('cwItemsSection').getBoundingClientRect(); return { side: b.left >= a.right - 1, top: Math.abs(a.top - b.top) < 2, overflowX: document.documentElement.scrollWidth > innerWidth }; })()`);
+      ok(offCols.side && offCols.top && !offCols.overflowX, `후원 연동 끔: 넓은 창은 돌림판 | 항목 표(${JSON.stringify(offCols)})`);
+      ok(await ext.ev(`document.documentElement.dataset.wheelDonation === 'off' && document.getElementById('cwDonationSection').hidden && document.getElementById('cwDonationLogSection').hidden && document.getElementById('cwDonationLive').hidden && document.getElementById('cwRecruit').hidden && !document.querySelector('.cp-columns').classList.contains('is-wheel3')`), "후원 연동 끔: 후원 연동·들어온 후원·모집 칸이 없다");
+      const offRow = await ext.ev(`(() => { const row = document.querySelector('#cwItems .cw-item'); const head = document.querySelector('.cw-grid-head'); const vis = (n) => !!n && getComputedStyle(n).display !== 'none'; return { cmd: vis(row?.querySelector('.cw-command')), headCmd: vis(head.children[2]), bonus: vis(head.querySelector('.cw-bonus-head')), label: Math.round(row?.querySelector('.cw-label').getBoundingClientRect().width || 0), note: document.querySelector('.cw-cmd-note').textContent }; })()`);
+      ok(!offRow.cmd && !offRow.headCmd && !offRow.bonus && offRow.label > 120 && !/후원|명령어/.test(offRow.note), `후원 연동 끔: 항목 표에 명령어·+후원 열이 없고 이름 칸이 넓다(${JSON.stringify(offRow)})`);
+      ok(await ext.ev(`!/후원/.test(document.getElementById('cwNewRound').dataset.help) && !/후원/.test(document.getElementById('cwNewRound').nextElementSibling.dataset.help)`), "후원 연동 끔: 새 룰렛·룰렛 설명에 후원 이야기가 없다");
+      const offOn = await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'wheelDonationOn', on: true })`);
+      ok(offOn?.ok === false && /아직 사용할 수 없습니다/.test(offOn.error || "") && offOn.wheel?.donation?.on !== true, `후원 연동 끔: 켜기 명령을 거절한다(${JSON.stringify({ ok: offOn?.ok, error: offOn?.error })})`);
+    }
 
     // ── 룰렛 후원 연동: 채팅 후원(cmd 93102) 메시지 명령어로 넓이 더하기 · 리롤 · 금액 숨김이면 켜지 않음 ──
-    {
+    if (WHEEL_DONATION_ON) {
       await ext.ev(`chrome.storage.local.set({ cheeseChatWheel: { items: [{ id: 'dn1', label: '가짜치킨', command: '!치킨', weight: 1 }, { id: 'dn2', label: '가짜피자', command: '!피자', weight: 1 }], list: '' }, cheeseChatWheelDonation: { unit: 1000, match: 'exact', reroll: { on: false } } }).then(() => 1)`);
       ok(await ext.until(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:get' }).then((r) => r.wheel.items.map((i) => i.id).join() === 'dn1,dn2')`), "후원 연동 시험 항목");
       ok(await ext.ev(`!document.getElementById('cwDonationSection').hidden && document.getElementById('cwDonationLive').hidden && document.getElementById('cwDonationLogSection').hidden && !document.getElementById('cwItemsSection').classList.contains('has-bonus') && getComputedStyle(document.querySelector('#cwItems .cw-bonus')).display === 'none'`), "꺼져 있으면: 붉은 안내·들어온 후원·+후원 열 없음");

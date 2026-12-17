@@ -39,6 +39,10 @@
   const REVEAL_KEY = "cheeseChatRaffleReveal";
   // 룰렛 후원 연동 설정(리모컨이 저장한다, 설정 백업에 들어감). 켜기·쌓인 넓이·센 후원 id·남은 리롤은 이 탭의 sessionStorage
   // (새로고침은 넘기고 탭을 닫으면 사라진다). 들어온 후원 기록(닉네임·메시지)은 메모리에만 둔다.
+  // 룰렛 후원 연동(후원 모집·넓이 더하기·리롤·등록·빼기)은 꺼 둔다(다듬는 중). 끄면 켜기 명령을 거절하고
+  // 새로고침 전 후원 상태도 되살리지 않아, 채팅 후원을 받지 않는다(feed 의 donations 가 늘 false).
+  // 리모컨 chatPollPage.js 의 같은 이름 값과 함께 바꾼다.
+  const WHEEL_DONATION_ENABLED = false;
   const WHEEL_DONATION_KEY = "cheeseChatWheelDonation";
   const WHEEL_DONATION_SESSION_KEY = "cheesePlatterWheelDonationSession";
   // 후원 금액 숨김이 바뀌었는지 켜 둔 동안 이만큼마다 다시 본다(금액 0 후원이 오면 바로).
@@ -1200,6 +1204,7 @@
       }
       return { ok: true };
     }
+    if (!WHEEL_DONATION_ENABLED) return { ok: false, error: "룰렛 후원 연동은 아직 사용할 수 없습니다." };
     if (wheel.donation.on) return { ok: true };
     const channelId = state.channelId;
     const setting = await fetchDonationSetting(channelId);
@@ -1274,6 +1279,7 @@
   function restoreDonationSession() {
     if (donationRestored) return;
     donationRestored = true;
+    if (!WHEEL_DONATION_ENABLED) return;
     let saved = null;
     try {
       saved = JSON.parse(sessionStorage.getItem(WHEEL_DONATION_SESSION_KEY) || "null");
