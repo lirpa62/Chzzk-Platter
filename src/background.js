@@ -7657,6 +7657,22 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return false;
   }
 
+  // OBS 창 가려짐 안내 전에 그 OBS 창들이 아직 있는지 본다(콘텐츠 스크립트는 탭 닫힘을 모른다).
+  // 창을 닫으면 visibilitychange(숨김)가 먼저 오고, 닫히며 보내는 '보임' 알림은 치지직 탭까지 못 가는 때가 있다.
+  if (message.type === "chatPoll:obsAlive") {
+    if (!/^https:\/\/chzzk\.naver\.com\//.test(String(sender?.url || "")) || !sender?.tab?.id || !Array.isArray(message.tabs)) return false;
+    const tabId = sender.tab.id;
+    void (async () => {
+      const alive = [];
+      for (const id of message.tabs.filter(Number.isInteger).slice(0, 20)) {
+        const tab = await chrome.tabs.get(id).catch(() => null);
+        if (tab && isChatPollObsUrl(tab.url, tabId)) alive.push(id);
+      }
+      sendResponse({ ok: true, alive });
+    })();
+    return true;
+  }
+
   // OBS 창 조작 줄 '새 투표·새 추첨'·'리모컨'인데 리모컨이 없을 때: 그 치지직 탭의 리모컨을 만들기 화면으로 연다(확장 페이지만).
   if (message.type === "chatPoll:openControl") {
     if (!String(sender?.url || "").startsWith(chrome.runtime.getURL("chatPoll.html")) || !Number.isInteger(message.tab)) return false;

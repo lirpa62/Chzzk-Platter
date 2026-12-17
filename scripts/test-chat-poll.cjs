@@ -3702,8 +3702,15 @@ const cleanup = () => {
     // OBS 창 가려짐: 리모컨이 닫혀 있으면 채팅창 위에 안내, 다시 보이면 걷는다. 리모컨이 열리면 리모컨이 맡는다.
     {
       const hiddenPrompt = `document.querySelector('.cheese-chat-poll-prompt[data-obs-hidden-prompt]')`;
-      const tellHidden = (hidden) => probe.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:obsVisibility', tab: ${tabId}, obsTab: 987654, kind: 'timer', hidden: ${hidden} }).then(() => 1, () => 1)`);
+      // 닫힌 창(없는 탭 id)의 '숨김'은 안내하지 않는다: 창을 닫으면 '숨김'만 오고 '보임'이 못 오는 때가 있었다.
+      const tellHiddenTab = (obsTab, hidden) => probe.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:obsVisibility', tab: ${tabId}, obsTab: ${obsTab}, kind: 'timer', hidden: ${hidden} }).then(() => 1, () => 1)`);
       await live.ev(`${hiddenPrompt}?.remove(); 1`);
+      await tellHiddenTab(987654, true);
+      await wait(1800);
+      ok(await live.ev(`!${hiddenPrompt} || !/타이머/.test(${hiddenPrompt}.textContent)`), "닫힌 OBS 창(없는 탭)의 가려짐은 채팅창에 알리지 않는다");
+      await tellHiddenTab(987654, false);
+      const realObsTab = await probe.ev(`chrome.tabs.query({}).then((tabs) => tabs.find((t) => (t.url || '').includes('chatPoll.html?tab=${tabId}&view=obs'))?.id ?? -1)`);
+      const tellHidden = (hidden) => tellHiddenTab(realObsTab, hidden);
       await tellHidden(true);
       ok(await live.until(`!!${hiddenPrompt} && /타이머 OBS 창이 가려져 있어 방송 화면에 멈춰 보입니다/.test(${hiddenPrompt}.textContent) && !!${hiddenPrompt}.querySelector('[data-obs-hidden-choice="show"]')`, 4000), "리모컨이 닫혀 있으면 OBS 창 가려짐을 채팅창 위에서 알린다");
       await tellHidden(false);

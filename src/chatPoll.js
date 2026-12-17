@@ -806,8 +806,22 @@
       removeObsHiddenPrompt();
       return;
     }
-    obsHiddenTimer = setTimeout(() => {
-      if (hiddenObs.size && !controlPorts.size && state.own) showObsHiddenPrompt();
+    obsHiddenTimer = setTimeout(async () => {
+      if (!hiddenObs.size || controlPorts.size || !state.own) return;
+      // 닫힌 OBS 창은 뺀다: 창을 닫으면 '숨김'이 먼저 오고 닫히며 보낸 '보임'은 여기까지 못 오는 때가 있어,
+      // 없는 창 때문에 안내가 뜨고 리모컨을 열어야 사라졌다.
+      let answer = null;
+      try {
+        answer = await chrome.runtime.sendMessage({ type: "chatPoll:obsAlive", tabs: [...hiddenObs.keys()] });
+      } catch {}
+      if (Array.isArray(answer?.alive)) {
+        for (const id of [...hiddenObs.keys()]) if (!answer.alive.includes(id)) hiddenObs.delete(id);
+      }
+      if (hiddenObs.size && !controlPorts.size && state.own) {
+        showObsHiddenPrompt();
+        // 안내가 떠 있는 동안 그 창을 닫아도 같은 까닭으로 알림이 안 올 수 있어 5초마다 다시 본다.
+        obsHiddenTimer = setTimeout(syncObsHiddenPrompt, 5000);
+      } else removeObsHiddenPrompt();
     }, 1000);
   }
 
