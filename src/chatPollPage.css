@@ -12280,6 +12280,11 @@ body > .clr-picker .clr-preview {
   width: 30px;
 }
 
+/* 미리보기 이름 줄(틀 바로 위) */
+.ck-preview-head {
+  margin: 2px 0 6px;
+}
+
 /* 미리보기 틀: OBS 창 바탕색(다크·라이트·크로마키) */
 .ck-preview {
   background: #0e0f10;
