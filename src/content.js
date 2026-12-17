@@ -785,6 +785,9 @@
     "speedButton",
     // 구간 반복 버튼(다시보기)도 기본 숨김(설정 > 다시보기 '구간 반복'으로 켠다).
     "abLoopButton",
+    // 다시보기 댓글 타임스탬프 스포 방지 스위치(댓글 제목 옆 알약·패널 눈 단추)는 표시가 기본.
+    // 가리는 것 자체는 화면 스위치나 '항상 스포 방지 켜기'를 켜야 시작한다.
+    "commentSpoiler",
     // ⚠ 화질 바로 바꾸기 버튼은 2026-11-24 부터 기본 표시다(업데이트 때 한 번 켬 — background.js
     //   showQualityButtonOnce). 이 목록에 다시 넣지 않는다.
   ]);
@@ -2273,6 +2276,8 @@
     hideBlockedCards: false, // 차단한 유저 카드(_is_block_)를 탐색/검색 목록에서 완전히 숨김
     clipEditorPrecision: false, // 클립 에디터 시간 눈금·정밀 구간 조정
     commentTimestamp: false,
+    commentSpoiler: true, // 다시보기 댓글 타임스탬프 스포 방지 스위치 표시(체크=켬, FEATURE_DEFAULT_TRUE)
+    commentSpoilerAlways: false, // └ 새 영상을 스포 방지 켠 채로 시작(체크=켬)
     searchVideos: false,
     searchClips: false,
     sidebar: false,
@@ -7008,6 +7013,349 @@
     if (input) input.checked = commentMarkerState.markersEnabled;
   }
 
+  // ── 다시보기 댓글 스포 방지 ────────────────────────────────────────────────
+  // 켜 두면 아직 안 본 시각(이 영상에서 가 본 가장 먼 재생 위치보다 뒤)의 재생바 마커를 숨기고,
+  // 댓글 타임스탬프 패널의 설명과 그 시각이 든 치지직 댓글 본문을 흐리게 한다. 시각 글자는 그대로 둔다.
+  // - 재생 위치가 지나면 저절로 보이고, 가린 글을 누르면 그것만 미리 보인다.
+  // - 되감아도 한 번 보인 것은 다시 가리지 않는다(가 본 가장 먼 위치 기준).
+  // - 화면 스위치(댓글 제목 옆 알약·패널 머리 눈 단추)는 이 영상에만 적용된다. 새 영상은
+  //   설정 '항상 스포 방지 켜기'(featureFlags.commentSpoilerAlways) 값으로 시작한다.
+  // - 치지직 댓글은 댓글 단위로 가린다. 줄마다 나누려면 치지직이 그린 글을 쪼개야 해서 하지 않는다.
+  //   시각이 없는 댓글은 거르지 못한다.
+  const COMMENT_SPOILER_ATTR = "data-cheese-spoiler";
+  const COMMENT_SPOILER_PILL_CLASS = "cheese-comment-spoiler-pill";
+  // 영상이 바뀐 직후에는 이전 영상의 재생 위치가 잠깐 남아 있을 수 있어 그동안의 위치는 세지 않는다.
+  const COMMENT_SPOILER_ARM_DELAY_MS = 1500;
+  const COMMENT_SPOILER_MEMORY_LIMIT = 30;
+  const COMMENT_SPOILER_EYE_SVG = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 3l18 18M10.6 6.1A9.9 9.9 0 0 1 12 6c5 0 8.6 4.2 9.6 6-.4.8-1.3 2.1-2.6 3.3M6.5 7.6C4.6 8.9 3.1 10.8 2.4 12c1 1.8 4.6 6 9.6 6 1.6 0 3-.4 4.3-1M9.9 9.9a3 3 0 0 0 4.2 4.2" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+  const commentSpoilerState = {
+    videoNo: "",
+    on: false,
+    reach: 0,
+    armedAt: 0,
+    peekMarkers: new Set(),
+    peekComments: new Set(),
+    nextThreshold: Infinity,
+    listening: false,
+    area: null,
+    areaObserver: null,
+    scanFrame: 0,
+  };
+  // 같은 탭에서 갔다 돌아온 영상은 켬 상태·가 본 위치·미리 본 것을 이어 쓴다.
+  const commentSpoilerMemory = new Map();
+
+  function isCommentSpoilerFeatureOn() {
+    return featureFlags.commentSpoiler === true;
+  }
+
+  function isCommentSpoilerActive() {
+    return (
+      isCommentSpoilerFeatureOn() &&
+      commentSpoilerState.on &&
+      Boolean(commentSpoilerState.videoNo) &&
+      commentSpoilerState.videoNo === getCurrentVideoNo()
+    );
+  }
+
+  function isCommentSpoilerMarkerHidden(marker) {
+    if (!isCommentSpoilerActive()) return false;
+    const seconds = Number(marker?.seconds);
+    if (!Number.isFinite(seconds)) return false;
+    return (
+      seconds > commentSpoilerState.reach &&
+      !commentSpoilerState.peekMarkers.has(String(seconds))
+    );
+  }
+
+  function rememberCommentSpoilerVideo() {
+    const videoNo = commentSpoilerState.videoNo;
+    if (!videoNo) return;
+    commentSpoilerMemory.delete(videoNo);
+    commentSpoilerMemory.set(videoNo, {
+      on: commentSpoilerState.on,
+      reach: commentSpoilerState.reach,
+      peekMarkers: commentSpoilerState.peekMarkers,
+      peekComments: commentSpoilerState.peekComments,
+    });
+    while (commentSpoilerMemory.size > COMMENT_SPOILER_MEMORY_LIMIT) {
+      commentSpoilerMemory.delete(commentSpoilerMemory.keys().next().value);
+    }
+  }
+
+  function enterCommentSpoilerVideo(videoNo) {
+    rememberCommentSpoilerVideo();
+    const saved = commentSpoilerMemory.get(videoNo);
+    commentSpoilerState.videoNo = videoNo;
+    commentSpoilerState.on = saved
+      ? saved.on
+      : featureFlags.commentSpoilerAlways === true;
+    commentSpoilerState.reach = saved ? saved.reach : 0;
+    commentSpoilerState.peekMarkers = saved ? saved.peekMarkers : new Set();
+    commentSpoilerState.peekComments = saved ? saved.peekComments : new Set();
+    commentSpoilerState.armedAt = Date.now() + COMMENT_SPOILER_ARM_DELAY_MS;
+    commentSpoilerState.nextThreshold = Infinity;
+  }
+
+  // init 주기마다 불린다. 기능을 끄면 붙인 것을 모두 걷는다.
+  function syncCommentSpoilerGuard() {
+    const videoNo = getCurrentVideoNo();
+    if (!isCommentSpoilerFeatureOn() || !videoNo) {
+      teardownCommentSpoilerGuard();
+      return;
+    }
+    if (commentSpoilerState.videoNo !== videoNo) {
+      enterCommentSpoilerVideo(videoNo);
+      applyCommentSpoiler();
+    }
+    if (!commentSpoilerState.listening) {
+      commentSpoilerState.listening = true;
+      // timeupdate·seeked 는 거품이 오르지 않지만 캡처 단계에서는 document 가 받는다.
+      document.addEventListener("timeupdate", handleCommentSpoilerTime, true);
+      document.addEventListener("seeked", handleCommentSpoilerTime, true);
+      document.addEventListener("loadstart", handleCommentSpoilerLoadStart, true);
+      document.addEventListener("click", handleCommentSpoilerAreaClick, true);
+    }
+    ensureCommentSpoilerAreaObserver();
+  }
+
+  function teardownCommentSpoilerGuard() {
+    if (commentSpoilerState.listening) {
+      commentSpoilerState.listening = false;
+      document.removeEventListener("timeupdate", handleCommentSpoilerTime, true);
+      document.removeEventListener("seeked", handleCommentSpoilerTime, true);
+      document.removeEventListener("loadstart", handleCommentSpoilerLoadStart, true);
+      document.removeEventListener("click", handleCommentSpoilerAreaClick, true);
+    }
+    commentSpoilerState.areaObserver?.disconnect();
+    commentSpoilerState.areaObserver = null;
+    commentSpoilerState.area = null;
+    if (commentSpoilerState.scanFrame) {
+      cancelAnimationFrame(commentSpoilerState.scanFrame);
+      commentSpoilerState.scanFrame = 0;
+    }
+    document
+      .querySelectorAll(`.${COMMENT_SPOILER_PILL_CLASS}`)
+      .forEach((pill) => pill.remove());
+    document
+      .querySelectorAll(`[${COMMENT_SPOILER_ATTR}]`)
+      .forEach((box) => box.removeAttribute(COMMENT_SPOILER_ATTR));
+    if (commentSpoilerState.videoNo) {
+      rememberCommentSpoilerVideo();
+      commentSpoilerState.videoNo = "";
+      // 마커·패널을 가리지 않은 모양으로 되돌린다.
+      scheduleCommentMarkerRender(0);
+      if (document.querySelector(`.${VIDEO_COMMENT_PANEL_CLASS}`)) {
+        renderCommentTimestampPanel();
+      }
+    }
+  }
+
+  function getCommentSpoilerVideo() {
+    return document.querySelector("video");
+  }
+
+  function handleCommentSpoilerTime(event) {
+    const video = event.target;
+    if (!(video instanceof HTMLVideoElement)) return;
+    if (video !== getCommentSpoilerVideo()) return;
+    if (commentSpoilerState.videoNo !== getCurrentVideoNo()) return;
+    if (Date.now() < commentSpoilerState.armedAt) return;
+    const seconds = Number(video.currentTime);
+    if (!Number.isFinite(seconds) || seconds <= commentSpoilerState.reach) {
+      return;
+    }
+    commentSpoilerState.reach = seconds;
+    if (seconds >= commentSpoilerState.nextThreshold) applyCommentSpoiler();
+  }
+
+  // 영상이 바뀐 직후 새 영상을 불러오기 시작하면 그 전에 센 위치(이전 영상 것일 수 있음)를 버린다.
+  function handleCommentSpoilerLoadStart(event) {
+    if (!(event.target instanceof HTMLVideoElement)) return;
+    if (event.target !== getCommentSpoilerVideo()) return;
+    if (Date.now() > commentSpoilerState.armedAt) return;
+    if (commentSpoilerMemory.has(commentSpoilerState.videoNo)) return;
+    commentSpoilerState.reach = 0;
+    commentSpoilerState.armedAt = Date.now() + COMMENT_SPOILER_ARM_DELAY_MS;
+  }
+
+  function setCommentSpoilerOn(on) {
+    if (!isCommentSpoilerFeatureOn()) return;
+    const videoNo = getCurrentVideoNo();
+    if (!videoNo) return;
+    if (commentSpoilerState.videoNo !== videoNo) enterCommentSpoilerVideo(videoNo);
+    commentSpoilerState.on = Boolean(on);
+    rememberCommentSpoilerVideo();
+    applyCommentSpoiler();
+  }
+
+  // 마커·패널·치지직 댓글·스위치를 지금 상태에 맞춘다. 다음에 풀릴 시각도 다시 셈한다.
+  function applyCommentSpoiler() {
+    let next = Infinity;
+    const active = isCommentSpoilerActive();
+    if (active) {
+      commentMarkerState.markers.forEach((marker) => {
+        if (isCommentSpoilerMarkerHidden(marker)) {
+          next = Math.min(next, Number(marker.seconds));
+        }
+      });
+    }
+    commentSpoilerState.nextThreshold = next;
+    scheduleCommentMarkerRender(0);
+    updateCommentSpoilerPanel();
+    scanCommentSpoilerArea();
+  }
+
+  function updateCommentSpoilerPanel() {
+    const panel = document.querySelector(`.${VIDEO_COMMENT_PANEL_CLASS}`);
+    if (!panel) return;
+    const toggle = panel.querySelector("[data-comment-spoiler-toggle]");
+    if (Boolean(toggle) !== isCommentSpoilerFeatureOn()) {
+      renderCommentTimestampPanel(panel);
+      return;
+    }
+    syncCommentSpoilerToggle(toggle);
+    panel.querySelectorAll("[data-comment-marker-seek]").forEach((button) => {
+      const hidden = isCommentSpoilerMarkerHidden({
+        seconds: button.dataset.commentMarkerSeek,
+      });
+      button.closest("li")?.classList.toggle("is-spoiler-hidden", hidden);
+    });
+  }
+
+  function syncCommentSpoilerToggle(button) {
+    if (!button) return;
+    const on = isCommentSpoilerActive();
+    button.classList.toggle("is-on", on);
+    button.setAttribute("aria-pressed", String(on));
+    const label = on ? "스포 방지 끄기" : "스포 방지 켜기";
+    if (button.classList.contains(COMMENT_SPOILER_PILL_CLASS)) {
+      button.title = `타임스탬프 ${label} (이 영상만)`;
+    } else {
+      button.setAttribute("data-tooltip", label);
+    }
+  }
+
+  function renderCommentSpoilerPanelToggle() {
+    if (!isCommentSpoilerFeatureOn()) return "";
+    const on = isCommentSpoilerActive();
+    return `<button type="button" class="cheese-comment-spoiler-toggle${on ? " is-on" : ""}" data-comment-spoiler-toggle aria-pressed="${on}" aria-label="댓글 스포 방지" data-tooltip="${on ? "스포 방지 끄기" : "스포 방지 켜기"}">${COMMENT_SPOILER_EYE_SVG}</button>`;
+  }
+
+  function peekCommentSpoilerMarker(seconds) {
+    commentSpoilerState.peekMarkers.add(String(Number(seconds)));
+    rememberCommentSpoilerVideo();
+    applyCommentSpoiler();
+  }
+
+  // ── 치지직 댓글 목록(#commentArea) ──
+  function ensureCommentSpoilerAreaObserver() {
+    const area = document.getElementById("commentArea");
+    if (area === commentSpoilerState.area) {
+      if (area) ensureCommentSpoilerPill(area);
+      return;
+    }
+    commentSpoilerState.areaObserver?.disconnect();
+    commentSpoilerState.areaObserver = null;
+    commentSpoilerState.area = area;
+    if (!area) return;
+    const observer = new MutationObserver(() => {
+      if (commentSpoilerState.scanFrame) return;
+      commentSpoilerState.scanFrame = requestAnimationFrame(() => {
+        commentSpoilerState.scanFrame = 0;
+        scanCommentSpoilerArea();
+      });
+    });
+    observer.observe(area, { childList: true, subtree: true });
+    commentSpoilerState.areaObserver = observer;
+    scanCommentSpoilerArea();
+  }
+
+  function ensureCommentSpoilerPill(area) {
+    let pill = area.querySelector(`.${COMMENT_SPOILER_PILL_CLASS}`);
+    if (!pill) {
+      const title = area.querySelector('strong[class*="_title_"]');
+      if (!title?.parentElement) return;
+      pill = document.createElement("button");
+      pill.type = "button";
+      pill.className = COMMENT_SPOILER_PILL_CLASS;
+      pill.setAttribute("data-comment-spoiler-toggle", "");
+      // 치지직 댓글 전부가 아니라 시각이 든 댓글만 가린다는 것을 이름에 드러낸다.
+      pill.innerHTML = `${COMMENT_SPOILER_EYE_SVG}<span>타임스탬프 스포 방지</span>`;
+      // '댓글 N' 바로 옆의 새로고침 단추 뒤에 둔다(없으면 제목 뒤).
+      const refresh = title.nextElementSibling;
+      const anchor =
+        refresh instanceof HTMLButtonElement && !refresh.closest('[role="tablist"]')
+          ? refresh
+          : title;
+      anchor.after(pill);
+    }
+    syncCommentSpoilerToggle(pill);
+  }
+
+  // 댓글 본문에 든 시각 중 가장 늦은 것. 시각이 없으면 -1.
+  function getCommentBoxLatestSeconds(box) {
+    let latest = -1;
+    box
+      .querySelectorAll(
+        ':scope > [class*="_content_"] > [class*="_text_"] button[class*="_time_"]',
+      )
+      .forEach((button) => {
+        const seconds = parseClockToSeconds(button.textContent);
+        if (Number.isFinite(seconds)) latest = Math.max(latest, seconds);
+      });
+    return latest;
+  }
+
+  function scanCommentSpoilerArea() {
+    const area = commentSpoilerState.area;
+    if (!area || !area.isConnected) return;
+    if (!isCommentSpoilerFeatureOn()) return;
+    ensureCommentSpoilerPill(area);
+    const active = isCommentSpoilerActive();
+    let next = commentSpoilerState.nextThreshold;
+    area.querySelectorAll('[id^="commentBox-"]').forEach((box) => {
+      const latest = active ? getCommentBoxLatestSeconds(box) : -1;
+      const hidden =
+        latest > commentSpoilerState.reach &&
+        !commentSpoilerState.peekComments.has(box.id);
+      if (hidden) {
+        next = Math.min(next, latest);
+        if (box.getAttribute(COMMENT_SPOILER_ATTR) !== "hidden") {
+          box.setAttribute(COMMENT_SPOILER_ATTR, "hidden");
+        }
+      } else if (box.hasAttribute(COMMENT_SPOILER_ATTR)) {
+        box.removeAttribute(COMMENT_SPOILER_ATTR);
+      }
+    });
+    commentSpoilerState.nextThreshold = next;
+  }
+
+  // 가린 댓글 본문을 누르면 그 댓글만 보인다. 시각 단추(그 자리로 이동)와 '더보기'는 치지직에 맡긴다.
+  // 눈 단추·알약은 어디서 그려졌든 여기서 받는다.
+  function handleCommentSpoilerAreaClick(event) {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) return;
+    const toggle = target.closest("[data-comment-spoiler-toggle]");
+    if (toggle) {
+      event.preventDefault();
+      event.stopPropagation();
+      setCommentSpoilerOn(!isCommentSpoilerActive());
+      return;
+    }
+    const box = target.closest(`[${COMMENT_SPOILER_ATTR}="hidden"]`);
+    if (!box) return;
+    const content = target.closest('[class*="_content_"]');
+    if (!content || content.parentElement !== box) return;
+    if (target.closest('button[class*="_time_"], button[class*="_button_more_"]')) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    commentSpoilerState.peekComments.add(box.id);
+    rememberCommentSpoilerVideo();
+    box.removeAttribute(COMMENT_SPOILER_ATTR);
+  }
+
   // ── 댓글 타임스탬프 기능 전체 on/off (버튼 우클릭 메뉴) ──────────────────────
   let commentFeatureEnabledLoaded = false;
   async function loadCommentFeatureEnabled() {
@@ -9984,6 +10332,8 @@
       }
       renderCommentTimestampPanel();
       scheduleCommentMarkerRender();
+      // 다음에 풀릴 시각을 새 마커로 다시 센다.
+      if (isCommentSpoilerActive()) applyCommentSpoiler();
     } catch (error) {
       if (commentMarkerState.videoNo !== videoNo) return;
       commentMarkerState.loadingVideoNo = "";
@@ -10300,6 +10650,7 @@
     panel.innerHTML = `
     <div class="cheese-search-comment-panel-head">
       <strong>댓글 타임스탬프</strong>
+      ${renderCommentSpoilerPanelToggle()}
       <label class="cheese-search-comment-markers-switch" data-tooltip="${commentMarkerState.markersEnabled ? "재생바 표시 끄기" : "재생바 표시 켜기"}">
         <input type="checkbox" data-comment-markers-toggle ${commentMarkerState.markersEnabled ? "checked" : ""} aria-label="재생바에 댓글 마커 표시">
         <i aria-hidden="true"></i>
@@ -10351,11 +10702,12 @@
     const description = comments[0]
       ? getCommentTimestampDescription(comments[0])
       : "";
+    const spoilerHidden = isCommentSpoilerMarkerHidden(marker);
     return `
-    <li>
+    <li${spoilerHidden ? ' class="is-spoiler-hidden"' : ""}>
       <button type="button" data-comment-marker-seek="${escapeAttribute(marker.seconds)}">
         <span>${escapeHtml(marker.timeLabel || formatSeconds(marker.seconds))}</span>
-        <strong>${escapeHtml(description)}</strong>
+        <strong${spoilerHidden ? ' title="눌러서 보기"' : ""}>${escapeHtml(description)}</strong>
       </button>
     </li>
   `;
@@ -10363,6 +10715,18 @@
 
   function handleCommentTimestampPanelSeek(event) {
     const seconds = Number(event.currentTarget.dataset.commentMarkerSeek || 0);
+    // 스포 방지로 가린 설명을 누르면 그것만 보이고 자리는 옮기지 않는다(시각을 누르면 이동).
+    if (
+      event.currentTarget.closest("li")?.classList.contains("is-spoiler-hidden") &&
+      event.target instanceof Element &&
+      event.target.closest("strong")
+    ) {
+      event.preventDefault();
+      event.currentTarget.closest("li").classList.remove("is-spoiler-hidden");
+      event.target.closest("strong").removeAttribute("title");
+      peekCommentSpoilerMarker(seconds);
+      return;
+    }
     seekVideoToCommentTimestamp(seconds);
     // 클릭 시 팝오버 처리: 설정(commentTsClickAction)에 따라 닫기/유지/지연 닫기.
     clearCommentTsClickDelayTimer(); // 연속 클릭 시 이전 지연 타이머 리셋
@@ -10635,7 +10999,9 @@
         (marker) =>
           Number.isFinite(Number(marker?.seconds)) &&
           Number(marker.seconds) > 0 &&
-          Number(marker.seconds) < duration,
+          Number(marker.seconds) < duration &&
+          // 스포 방지: 아직 안 본 시각의 마커는 자리 자체가 힌트가 되므로 그리지 않는다.
+          !isCommentSpoilerMarkerHidden(marker),
       )
       .sort((a, b) => Number(a.seconds) - Number(b.seconds));
     // 겹치는 마커는 재생바 폭(px) 기준으로 묶는다. 전체 화면·창 크기로 폭이 바뀌면
@@ -19921,6 +20287,8 @@
     ensureVideoVaultDetailButton();
     ensurePlaylistButtons(); // 재생목록 담기 버튼 설정 즉시 반영
     ensureChannelMemo(); // 채널 메모 켜기·끄기 즉시 반영
+    syncCommentSpoilerGuard(); // 댓글 스포 방지 켜기·끄기 즉시 반영
+    updateCommentSpoilerPanel();
     syncClipFavToFrame();
     applyPlayerHideOnlyClasses();
     // 차단한 유저 카드 숨김: <html>에 게이트 클래스만 토글, 실제 숨김은 content.css의
@@ -63971,6 +64339,7 @@ html.cheese-sidebar-resizing div#layout-body {
     // 페이지 이동으로 채팅창이 새로 생기면 특수 메시지 표식 감시를 붙인다.
     if (chatSpecialCardObserver) syncChatSpecialCardMarks(true);
     initCommentTimestampMarkers();
+    syncCommentSpoilerGuard();
     ensureOpenChatRecapPanelConnected();
     applyRoleChatButtonVisibility();
     ensureOpenRoleChatPanelConnected();

@@ -88,6 +88,7 @@
     ["[data-chat-hl-box]", "[data-chat-hl-box-bg], [data-chat-hl-box-border]"],
     ["[data-chat-hl-dot]", "[data-chat-hl-dot-blink]"],
     ['[data-feature="vodLocalChat"]', '[data-feature="vodLocalChatHideBorder"], [data-feature="vodLocalChatHideBackground"]'],
+    ['[data-feature="commentSpoiler"]', '[data-feature="commentSpoilerAlways"]'],
     ['[data-feature="commentTimestamp"]', "#commentTsClickAction"],
     ["#commentTsClickAction", "[data-comment-ts-click-delay]"],
     ["[data-chat-recap-player-button-hidden]", "#chatRecapClickAction"],

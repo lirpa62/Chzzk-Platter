@@ -3030,6 +3030,147 @@ html.cheese-channel-live-profile-custom
   width: 28px;
 }
 
+/* 댓글 스포 방지: 패널 머리 눈 단추(마커 스위치 앞). 크기·색은 위 머리 단추 규칙을 따르고 켜짐만 민트로. */
+.cheese-search-comment-panel-head .cheese-comment-spoiler-toggle {
+  border-radius: 8px;
+  flex: none;
+  position: relative;
+  transition:
+    background 0.14s ease,
+    color 0.14s ease;
+}
+
+.cheese-search-comment-panel-head .cheese-comment-spoiler-toggle.is-on {
+  background: rgba(37, 223, 151, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(37, 223, 151, 0.4);
+  color: #25df97;
+}
+
+.cheese-search-comment-panel-head .cheese-comment-spoiler-toggle::after {
+  background: rgba(20, 24, 34, 0.96);
+  border-radius: 6px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  color: #fff;
+  content: attr(data-tooltip);
+  font-size: 11px;
+  font-weight: 700;
+  left: 50%;
+  opacity: 0;
+  padding: 4px 7px;
+  pointer-events: none;
+  position: absolute;
+  top: calc(100% + 8px);
+  transform: translateX(-50%) translateY(2px);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease;
+  white-space: nowrap;
+  z-index: 30;
+}
+
+.cheese-search-comment-panel-head .cheese-comment-spoiler-toggle:hover::after,
+.cheese-search-comment-panel-head .cheese-comment-spoiler-toggle:focus-visible::after {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* 가린 설명: 흐리게만 두어 줄 모양이 그대로다. 누르면 그것만 보인다(시각은 그대로 보이고 누르면 이동). */
+.cheese-search-comment-panel-list li.is-spoiler-hidden strong {
+  cursor: pointer;
+  filter: blur(5px);
+  transition: filter 0.15s ease;
+  user-select: none;
+}
+
+.cheese-search-comment-panel-list li.is-spoiler-hidden strong:hover {
+  filter: blur(4px);
+}
+
+/* 치지직 댓글 제목('댓글 N') 옆 스포 방지 알약. 치지직 밝은·어두운 테마 색을 따른다. */
+.cheese-comment-spoiler-pill {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--cheese-platter-border-neutral-base);
+  border-radius: 999px;
+  color: var(--cheese-platter-content-neutral-cool-weak);
+  cursor: pointer;
+  display: inline-flex;
+  flex: none;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  gap: 4px;
+  height: 26px;
+  line-height: 1;
+  margin: 0 4px 0 8px;
+  padding: 0 10px 0 8px;
+  transition:
+    background 0.14s ease,
+    border-color 0.14s ease,
+    color 0.14s ease;
+  white-space: nowrap;
+}
+
+.cheese-comment-spoiler-pill svg {
+  height: 14px;
+  width: 14px;
+}
+
+.cheese-comment-spoiler-pill:hover {
+  color: var(--cheese-platter-content-neutral-primary);
+}
+
+.cheese-comment-spoiler-pill.is-on {
+  background: color-mix(
+    in srgb,
+    var(--cheese-platter-content-brand-base) 12%,
+    transparent
+  );
+  border-color: color-mix(
+    in srgb,
+    var(--cheese-platter-content-brand-base) 55%,
+    transparent
+  );
+  color: var(--cheese-platter-content-brand-base);
+}
+
+.cheese-comment-spoiler-pill:focus-visible {
+  outline: 2px solid var(--cheese-platter-content-brand-base);
+  outline-offset: 2px;
+}
+
+/* 가린 치지직 댓글: 글자는 비우고 같은 색 번짐만 남겨 흐려 보이게 한다. 시각 단추는 그대로 또렷하다
+   (filter 를 쓰면 안의 시각 단추까지 흐려진다). 첨부 그림·이모티콘도 흐린다. */
+[data-cheese-spoiler="hidden"] > [class*="_content_"] > [class*="_text_"] {
+  color: transparent !important;
+  cursor: pointer;
+  text-shadow: 0 0 8px var(--cheese-platter-content-neutral-primary);
+  user-select: none;
+}
+
+[data-cheese-spoiler="hidden"] > [class*="_content_"] > [class*="_text_"] button {
+  text-shadow: none;
+}
+
+/* 긴 댓글의 '더보기'는 글자색을 물려받아 위 투명색에 함께 사라졌다. 치지직 색(실측 어두운 테마 #c9cedc)으로 되돌린다. */
+[data-cheese-spoiler="hidden"]
+  > [class*="_content_"]
+  > [class*="_text_"]
+  button[class*="_button_more_"] {
+  color: var(--cheese-platter-content-neutral-cool-strong) !important;
+}
+
+[data-cheese-spoiler="hidden"] > [class*="_content_"] > [class*="_text_"] img,
+[data-cheese-spoiler="hidden"] > [class*="_content_"] > [class*="_attachment_"] img {
+  filter: blur(12px);
+}
+
+[data-cheese-spoiler="hidden"] > [class*="_content_"] > [class*="_attachment_"] {
+  border-radius: 8px;
+  cursor: pointer;
+  overflow: hidden;
+}
+
 .cheese-search-comment-panel-head button:hover,
 .cheese-search-comment-panel-head button:focus-visible {
   color: #fff;

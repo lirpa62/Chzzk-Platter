@@ -1657,6 +1657,8 @@
     "searchClips",
     "speedButton",
     "abLoopButton",
+    // 댓글 타임스탬프 스포 방지 스위치 표시(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
+    "commentSpoiler",
   ]);
   const inputs = Array.from(document.querySelectorAll("[data-feature]"));
   const CLIP_EDITOR_ARROW_STEP_KEY = "cheeseClipEditorArrowStepS";
