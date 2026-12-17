@@ -12621,3 +12621,39 @@ body.cp-obs-body .cp-obs-card.is-timer > .ck-stage {
   line-height: 1.5;
   margin: 6px 0 0;
 }
+
+/* OBS 창 가려짐 경고: 리모컨이 OBS 창을 덮는 순간에도 뜨므로 내용을 밀지 않게 아래쪽 가운데에 떠 있는 노란 상자로 둔다 */
+.cp-shell .cp-obs-hidden {
+  align-items: center;
+  background: linear-gradient(var(--popup-yellow-bg), var(--popup-yellow-bg)), var(--popup-bg);
+  border: 1px solid var(--popup-border-yellow);
+  bottom: 16px;
+  box-shadow: 0 10px 28px rgb(0 0 0 / 22%);
+  display: flex;
+  gap: 10px;
+  left: 50%;
+  max-width: min(620px, calc(100vw - 32px));
+  position: fixed;
+  transform: translateX(-50%);
+  width: max-content;
+  z-index: 79;
+}
+
+.cp-shell .cp-obs-hidden[hidden] {
+  display: none;
+}
+
+.cp-shell .cp-obs-hidden > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.cp-shell .cp-obs-hidden > .cp-button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 떠 있는 경고가 맨 아래 내용을 가리지 않게 그동안 아래 여백을 늘린다(위쪽 내용 자리는 그대로) */
+.cp-shell:has(> .cp-obs-hidden:not([hidden])) {
+  padding-bottom: 110px;
+}

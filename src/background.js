@@ -7642,6 +7642,21 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  // 채팅창 위 'OBS 창이 가려져 있습니다' 안내의 'OBS 창 앞으로': 그 치지직 탭의 OBS 창만 앞으로 가져온다.
+  if (message.type === "chatPoll:focusObs") {
+    if (!/^https:\/\/chzzk\.naver\.com\//.test(String(sender?.url || "")) || !sender?.tab?.id || !Array.isArray(message.tabs)) return false;
+    const tabId = sender.tab.id;
+    void (async () => {
+      for (const id of message.tabs.filter(Number.isInteger).slice(0, 20)) {
+        const tab = await chrome.tabs.get(id).catch(() => null);
+        if (!tab || !isChatPollObsUrl(tab.url, tabId)) continue;
+        const win = await chrome.windows.get(tab.windowId).catch(() => null);
+        if (win) await chrome.windows.update(win.id, { focused: true, ...(win.state === "minimized" ? { state: "normal" } : {}) }).catch(() => {});
+      }
+    })();
+    return false;
+  }
+
   // OBS 창 조작 줄 '새 투표·새 추첨'·'리모컨'인데 리모컨이 없을 때: 그 치지직 탭의 리모컨을 만들기 화면으로 연다(확장 페이지만).
   if (message.type === "chatPoll:openControl") {
     if (!String(sender?.url || "").startsWith(chrome.runtime.getURL("chatPoll.html")) || !Number.isInteger(message.tab)) return false;

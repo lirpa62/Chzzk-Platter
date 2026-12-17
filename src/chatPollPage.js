@@ -406,6 +406,60 @@
     if (tabId === TAB_ID && info.url) void refresh();
   });
 
+  // ── OBS 창 가려짐 경고 ──────────────────────────────────────────────────
+  // OBS 창이 다른 창에 완전히 덮이거나 최소화되면 브라우저가 그 창을 숨은 창으로 보고 그리기를 멈춘다
+  // (Mac Chrome 실측: visibilityState hidden, 프레임 0). 창 캡처는 마지막 화면에 멈추고 시간도 멈춰 보인다.
+  // 페이지에서 막을 수 없어 OBS 창이 보임 상태를 알리고 리모컨이 경고한다(리모컨이 닫혀 있으면 치지직 채팅창 위 안내).
+  const OBS_HIDDEN_KIND_TEXT = { poll: "투표", raffle: "추첨", talk: "대화", wheel: "룰렛", ladder: "사다리", timer: "타이머" };
+  if (VIEW === "obs") {
+    let obsTabId = null;
+    const tellObsVisibility = (closing = false) => {
+      const message = { type: "chatPoll:obsVisibility", tab: TAB_ID, obsTab: obsTabId, kind: OBS_KIND, hidden: !closing && document.visibilityState === "hidden" };
+      void chrome.runtime.sendMessage(message).catch(() => {}); // 리모컨
+      if (obsTabId != null) void send(message); // 치지직 탭
+    };
+    document.addEventListener("visibilitychange", () => tellObsVisibility());
+    // 닫히는 창은 숨은 채로 남지 않게 '보임'으로 알린다.
+    window.addEventListener("pagehide", () => tellObsVisibility(true));
+    void chrome.tabs.getCurrent().then((tab) => {
+      obsTabId = Number.isInteger(tab?.id) ? tab.id : null;
+      tellObsVisibility();
+    }).catch(() => {});
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type === "chatPoll:obsVisibilityAsk" && Number(message.tab) === TAB_ID) tellObsVisibility();
+    });
+  } else {
+    const hiddenObs = new Map(); // OBS 창 탭 id → { kind, windowId }
+    const renderObsHidden = () => {
+      const box = $("cpObsHidden");
+      if (!box) return;
+      const list = [...hiddenObs.values()];
+      box.hidden = !list.length;
+      if (!list.length) return;
+      const names = [...new Set(list.map((item) => OBS_HIDDEN_KIND_TEXT[item.kind] || "투표·추첨"))].join("·");
+      $("cpObsHiddenText").textContent = `${names} OBS 창이 가려져 있어 방송 화면에 멈춰 보입니다. 다른 창으로 완전히 덮거나 최소화하지 말고 한쪽이라도 보이게 두세요.`;
+    };
+    chrome.runtime.onMessage.addListener((message, sender) => {
+      if (message?.type !== "chatPoll:obsVisibility" || Number(message.tab) !== TAB_ID) return;
+      const id = sender?.tab?.id;
+      if (id == null) return;
+      if (message.hidden) hiddenObs.set(id, { kind: String(message.kind || ""), windowId: sender.tab.windowId });
+      else hiddenObs.delete(id);
+      renderObsHidden();
+    });
+    chrome.tabs?.onRemoved?.addListener((tabId) => {
+      if (hiddenObs.delete(tabId)) renderObsHidden();
+    });
+    $("cpObsHiddenShow")?.addEventListener("click", async () => {
+      for (const windowId of new Set([...hiddenObs.values()].map((item) => item.windowId))) {
+        const win = await chrome.windows?.get(windowId).catch(() => null);
+        if (win) await chrome.windows.update(win.id, { focused: true, ...(win.state === "minimized" ? { state: "normal" } : {}) }).catch(() => {});
+      }
+    });
+    // 리모컨을 나중에 열어도 이미 가려진 OBS 창을 알 수 있게 한 번 묻는다.
+    void chrome.runtime.sendMessage({ type: "chatPoll:obsVisibilityAsk", tab: TAB_ID }).catch(() => {});
+  }
+
   // ── 만들기 폼 ───────────────────────────────────────────────────────────
   function defaultDraft() {
     return {

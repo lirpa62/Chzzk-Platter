@@ -3649,13 +3649,13 @@ const cleanup = () => {
       await probe.ev(`chrome.windows.create({ url: chrome.runtime.getURL('chatPoll.html?tab=${tabId}&view=obs&kind=${kind}'), type: 'popup', width: 600, height: 380 }).then(() => 1)`);
       await probe.until(`chrome.tabs.query({}).then((tabs) => tabs.some((t) => (t.url || '').endsWith('chatPoll.html?tab=${tabId}&view=obs&kind=${kind}')))`);
     };
-    const prompt = `document.querySelector('.cheese-chat-poll-prompt')`;
+    const prompt = `document.querySelector('.cheese-chat-poll-prompt:not([data-obs-hidden-prompt])')`;
     ok((await obsTabs()) > 0 && (await tabGet(`!!r.snapshot`)), "닫기 전: OBS 창과 끝난 투표가 있다");
     await closeControl();
     ok(await live.until(`!!${prompt} && /OBS 결과 창을 함께 닫을까요/.test(${prompt}.textContent)`, 4000), "끝난 투표에서 조작 창을 닫으면 채팅창 위에 묻는 팝업(OBS 결과 창)");
-    ok(await live.ev(`['모두 닫기', '그대로 두기', '다음부터 바로 닫기'].every((t) => [...document.querySelectorAll('.cheese-chat-poll-prompt button')].some((b) => b.textContent === t))`), "팝업 버튼: 모두 닫기 · 그대로 두기 · 다음부터 바로 닫기");
+    ok(await live.ev(`['모두 닫기', '그대로 두기', '다음부터 바로 닫기'].every((t) => [...document.querySelectorAll('.cheese-chat-poll-prompt:not([data-obs-hidden-prompt]) button')].some((b) => b.textContent === t))`), "팝업 버튼: 모두 닫기 · 그대로 두기 · 다음부터 바로 닫기");
     // 대화 OBS 창 닫기 카드와 같은 모양: 주황 테두리·아이콘, '모두 닫기'는 붉은색, 단추 셋은 한 줄
-    const pollPromptLook = await live.ev(`(() => { const p = document.querySelector('.cheese-chat-poll-prompt'); const bs = [...p.querySelectorAll('button')]; const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top)); const pr = p.getBoundingClientRect(); return { border: getComputedStyle(p).borderTopColor, icon: !!p.querySelector('strong svg'), allBg: getComputedStyle(p.querySelector('[data-close-choice="all"]')).backgroundColor, oneRow: new Set(tops).size === 1, inside: bs.every((b) => b.getBoundingClientRect().right <= pr.right - 2), w: Math.round(pr.width) }; })()`);
+    const pollPromptLook = await live.ev(`(() => { const p = document.querySelector('.cheese-chat-poll-prompt:not([data-obs-hidden-prompt])'); const bs = [...p.querySelectorAll('button')]; const tops = bs.map((b) => Math.round(b.getBoundingClientRect().top)); const pr = p.getBoundingClientRect(); return { border: getComputedStyle(p).borderTopColor, icon: !!p.querySelector('strong svg'), allBg: getComputedStyle(p.querySelector('[data-close-choice="all"]')).backgroundColor, oneRow: new Set(tops).size === 1, inside: bs.every((b) => b.getBoundingClientRect().right <= pr.right - 2), w: Math.round(pr.width) }; })()`);
     ok(pollPromptLook.border === 'rgb(255, 146, 43)' && pollPromptLook.icon && pollPromptLook.allBg === 'rgb(224, 49, 49)' && pollPromptLook.oneRow && pollPromptLook.inside, `투표·추첨 닫기 카드: 대화 카드와 같은 모양, 붉은 '모두 닫기', 단추 한 줄(${JSON.stringify(pollPromptLook)})`);
     await live.ev(`document.querySelector('[data-close-choice="all"]').click(); 1`);
     ok(await live.until(`!${prompt}`, 3000) && (await tabUntil(`!r.snapshot`, 3000)), "모두 닫기: 끝난 투표를 정리한다");
@@ -3667,6 +3667,23 @@ const cleanup = () => {
     await openObsWin("poll");
     await closeControl();
     ok(await live.ev(`!${prompt}`) && (await tabGet(`!!r.snapshot && r.snapshot.status !== 'ended'`)), "진행 중이면 조작 창을 닫아도 묻지 않고 그대로 둔다");
+    // OBS 창 가려짐: 리모컨이 닫혀 있으면 채팅창 위에 안내, 다시 보이면 걷는다. 리모컨이 열리면 리모컨이 맡는다.
+    {
+      const hiddenPrompt = `document.querySelector('.cheese-chat-poll-prompt[data-obs-hidden-prompt]')`;
+      const tellHidden = (hidden) => probe.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:obsVisibility', tab: ${tabId}, obsTab: 987654, kind: 'timer', hidden: ${hidden} }).then(() => 1, () => 1)`);
+      await live.ev(`${hiddenPrompt}?.remove(); 1`);
+      await tellHidden(true);
+      ok(await live.until(`!!${hiddenPrompt} && /타이머 OBS 창이 가려져 있어 방송 화면에 멈춰 보입니다/.test(${hiddenPrompt}.textContent) && !!${hiddenPrompt}.querySelector('[data-obs-hidden-choice="show"]')`, 4000), "리모컨이 닫혀 있으면 OBS 창 가려짐을 채팅창 위에서 알린다");
+      await tellHidden(false);
+      // (헤드리스에서는 위에서 연 투표 OBS 창도 가려진 창이라 안내가 그 창 몫으로 남을 수 있다)
+      ok(await live.until(`!${hiddenPrompt} || !/타이머/.test(${hiddenPrompt}.textContent)`, 3000), "OBS 창이 다시 보이면 그 창 몫의 가려짐 안내를 걷는다");
+      await tellHidden(true);
+      await live.until(`!!${hiddenPrompt}`, 4000);
+      await openControl();
+      ok(await live.until(`!${hiddenPrompt}`, 3000), "리모컨을 열면 채팅창 안내를 걷는다(리모컨이 경고)");
+      await tellHidden(false);
+      await closeControl();
+    }
     // OBS 창이 없으면 묻지 않는다(채팅창 카드가 없어 닫을 것이 없다).
     await openControl();
     await ext.ev(`chrome.tabs.sendMessage(${tabId}, { type: 'chatPoll:cmd', cmd: 'stop' }).then(() => 1)`);
@@ -3730,7 +3747,7 @@ const cleanup = () => {
     await tabUntil(`r.snapshot?.title === '가짜 닫기' && !!r.raffle`);
     await openObsWin("poll");
     await closeControl();
-    ok(await live.until(`(() => { const p = document.querySelector('.cheese-chat-poll-prompt'); return p && p.dataset.finished === 'poll' && /추첨은 아직 진행 중/.test(p.textContent) && [...p.querySelectorAll('button')].some((b) => b.textContent === '투표 닫기'); })()`, 4000), "추첨이 진행 중이면 끝난 투표만 닫을지 묻는다(X 로 닫을 때)");
+    ok(await live.until(`(() => { const p = document.querySelector('.cheese-chat-poll-prompt:not([data-obs-hidden-prompt])'); return p && p.dataset.finished === 'poll' && /추첨은 아직 진행 중/.test(p.textContent) && [...p.querySelectorAll('button')].some((b) => b.textContent === '투표 닫기'); })()`, 4000), "추첨이 진행 중이면 끝난 투표만 닫을지 묻는다(X 로 닫을 때)");
     await live.ev(`document.querySelector('[data-close-choice="all"]').click(); 1`);
     ok(await live.until(`!${prompt}`, 3000) && (await tabUntil(`!r.snapshot && r.raffle?.title === '가짜 진행 추첨'`, 3000)), "끝난 투표 닫기: 투표만 정리하고 진행 중인 추첨은 그대로");
     // 리모컨을 닫았는데 진행 중(추첨 모집)이면 채팅창 '참여' 버튼이 빨간 테두리·바탕으로 알린다(말풍선에 무엇이 진행 중인지).

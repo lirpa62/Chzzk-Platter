@@ -94,10 +94,10 @@
           </div>
         </div>
         <!-- 룰렛 OBS 창 열기(룰렛 탭에서만 — 예전에는 항목 칸 머리에 있었다) -->
-        <button type="button" class="cp-header-obs-button cw-open-obs" data-kind-only="wheel" id="cwOpenObs" data-help="룰렛 OBS 결과 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다)"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
+        <button type="button" class="cp-header-obs-button cw-open-obs" data-kind-only="wheel" id="cwOpenObs" data-help="룰렛 OBS 결과 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다).&#10;- 다른 창으로 완전히 덮거나 최소화하면 브라우저가 이 창을 그리지 않아 방송 화면이 멈춥니다. 한쪽이라도 보이게 두세요."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
         <!-- OBS 창 열기(투표·추첨·대화). 예전 'OBS 결과 창' 설정 팝오버는 뺐다: 내용 크기는 왼쪽 메뉴, 보기는 OBS 창 아래 조작 줄,
              배경은 OBS 창 위쪽 단추로 바꾼다. 룰렛·사다리는 각자 단추를 쓴다. -->
-        <button type="button" class="cp-header-obs-button" id="cpOpenObs" data-kind-not="speak wheel ladder timer" data-help="OBS 결과 창을 엽니다.&#10;- OBS 같은 방송 프로그램에서 '창 캡처'로 이 창을 잡습니다.&#10;- 내용 크기는 왼쪽 'OBS 내용 크기'에서, 보기 설정은 OBS 창 아래 조작 줄에서, 배경은 OBS 창 오른쪽 위 단추로 바꿉니다.&#10;- 캡처는 투명 배경을 못 잡습니다. 크로마키 배경을 고르면 방송 프로그램의 크로마 키 필터로 초록을 빼면 됩니다."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
+        <button type="button" class="cp-header-obs-button" id="cpOpenObs" data-kind-not="speak wheel ladder timer" data-help="OBS 결과 창을 엽니다.&#10;- OBS 같은 방송 프로그램에서 '창 캡처'로 이 창을 잡습니다.&#10;- 내용 크기는 왼쪽 'OBS 내용 크기'에서, 보기 설정은 OBS 창 아래 조작 줄에서, 배경은 OBS 창 오른쪽 위 단추로 바꿉니다.&#10;- 캡처는 투명 배경을 못 잡습니다. 크로마키 배경을 고르면 방송 프로그램의 크로마 키 필터로 초록을 빼면 됩니다.&#10;- 다른 창으로 완전히 덮거나 최소화하면 브라우저가 이 창을 그리지 않아 방송 화면이 멈춥니다. 한쪽이라도 보이게 두세요."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
         <span class="cp-header-side">
           <span class="cp-link" id="cpLink">연결 확인 중</span>
           <button type="button" class="cp-close-window" id="cpCloseWindow">창 닫기</button>
@@ -110,6 +110,11 @@
       </header>
 
       <p class="cp-notice" id="cpNotice" hidden></p>
+      <!-- OBS 창이 다른 창에 완전히 덮이거나 내려가면 브라우저가 그리기를 멈춰 방송 화면(창 캡처)이 멈춘다 -->
+      <div class="cp-notice cp-obs-hidden" id="cpObsHidden" role="status" hidden>
+        <span id="cpObsHiddenText"></span>
+        <button type="button" class="cp-button" id="cpObsHiddenShow">OBS 창 앞으로</button>
+      </div>
 
       <!-- 넓으면 두 열(왼쪽: 투표·항목별 투표자 / 오른쪽: 보기 설정·OBS), 좁으면 한 줄로 쌓는다 -->
       <div class="cp-columns">
@@ -816,7 +821,7 @@
           <section class="cp-result cl-game" id="clGame" hidden>
             <div class="cp-result-head">
               <h2 id="clGameTitle">사다리 타기</h2>
-              <button type="button" class="cp-button cl-open-obs" id="clOpenObs" data-help="사다리 OBS 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다)."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
+              <button type="button" class="cp-button cl-open-obs" id="clOpenObs" data-help="사다리 OBS 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다).&#10;- 다른 창으로 완전히 덮거나 최소화하면 브라우저가 이 창을 그리지 않아 방송 화면이 멈춥니다. 한쪽이라도 보이게 두세요."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button>
             </div>
             <div class="cl-play-area">
               <div class="cl-stage" id="clStage"></div>
@@ -1268,7 +1273,7 @@
 
           <!-- 타이머 OBS 보기: 모양·동물·글꼴·색·제목과 미리보기(OBS 창과 같은 그림) -->
           <section class="cp-voters ck-look" id="ckLookSection" aria-label="타이머 OBS 보기" hidden>
-            <div class="cp-voters-head ck-look-head"><h3>OBS 보기</h3><button type="button" class="cp-button ck-open-obs" id="ckOpenObs" aria-label="타이머 OBS 창 열기" data-help="타이머 OBS 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다)."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button></div>
+            <div class="cp-voters-head ck-look-head"><h3>OBS 보기</h3><button type="button" class="cp-button ck-open-obs" id="ckOpenObs" aria-label="타이머 OBS 창 열기" data-help="타이머 OBS 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다).&#10;- 다른 창으로 완전히 덮거나 최소화하면 브라우저가 이 창을 그리지 않아 방송 화면이 멈춥니다. 한쪽이라도 보이게 두세요."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button></div>
             <div class="ck-row">
               <span class="ck-label">모양 <small id="ckShapeNote" hidden>막대는 거꾸로 세기에서만</small></span>
               <div class="cp-chips" role="group" aria-label="OBS 모양">

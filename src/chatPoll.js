@@ -536,6 +536,10 @@
   // 붙는 경우를 거른다. 투표가 진행 중이면 그대로 둔다(집계는 이 탭에서 계속되고, 방송 중 실수로 닫아 OBS 창이
   // 사라지면 안 된다). 끝났거나 투표가 없고 OBS 창이 남아 있으면 묻거나(기본) 모두 닫는다.
   const controlPorts = new Set();
+  // 가려진 OBS 창(아래 'OBS 창 가려짐 안내'): 묻는 카드 함수들이 위쪽에서도 쓰므로 여기서 만든다.
+  const OBS_HIDDEN_KIND_TEXT = { poll: "투표", raffle: "추첨", talk: "대화", wheel: "룰렛", ladder: "사다리", timer: "타이머" };
+  const hiddenObs = new Map(); // OBS 창 탭 id → 종류
+  let obsHiddenTimer = 0;
   let controlClosedTimer = 0;
 
   // 조작 창의 '창 닫기' 버튼은 창 안에서 이미 물었다 → 그 직후 끊김에는 다시 묻지 않는다.
@@ -596,11 +600,14 @@
   }
 
   function removeClosePrompt() {
-    document.querySelector(`.${PROMPT_CLASS}:not([data-talk-prompt])`)?.remove();
+    document.querySelector(`.${PROMPT_CLASS}:not([data-talk-prompt]):not([data-obs-hidden-prompt])`)?.remove();
+    syncObsHiddenPrompt(); // 닫기 카드에 답하는 동안 미뤄 둔 가려짐 안내
   }
 
   // 묻는 카드를 채팅 목록 위쪽(떠 있는 고정 메시지 등 아래)에 띄운다.
   function placePrompt(aside, box) {
+    // 가려짐 안내는 다른 묻는 카드(리모컨 닫기·대화)에 자리를 비켜 준다(그 카드가 닫히면 다시 본다).
+    if (!("obsHiddenPrompt" in box.dataset)) document.querySelector(`.${PROMPT_CLASS}[data-obs-hidden-prompt]`)?.remove();
     aside.classList.add(HOST_CLASS);
     aside.append(box);
     const list = chatListElement(aside);
@@ -668,6 +675,7 @@
 
   function removeTalkPrompt() {
     document.querySelector(`.${PROMPT_CLASS}[data-talk-prompt]`)?.remove();
+    syncObsHiddenPrompt();
   }
 
   // ── 대화 시작 안내 ──────────────────────────────────────────────────────────
@@ -675,6 +683,7 @@
   // 쓰지 않게, 프로필 팝업으로 대화를 처음 시작할 때 채팅창 위에 알린다(리모컨에서 시작하면 리모컨이 알린다).
   function removeTalkNotice() {
     document.querySelector(`.${PROMPT_CLASS}[data-talk-notice]`)?.remove();
+    syncObsHiddenPrompt();
   }
 
   async function maybeShowTalkNotice() {
@@ -778,6 +787,76 @@
     box.querySelector("[data-talk-close-choice='end']")?.focus({ preventScroll: true });
   }
 
+  // ── OBS 창 가려짐 안내 ─────────────────────────────────────────────────────
+  // OBS 창이 다른 창에 완전히 덮이거나 최소화되면 브라우저가 그리기를 멈춰 창 캡처(방송 화면)가 멈춘다.
+  // OBS 창이 보임 상태를 알려 오면(chatPoll:obsVisibility), 리모컨이 열려 있으면 리모컨이 경고하고
+  // 리모컨이 닫혀 있으면 여기 채팅창 위에서 알린다. 잠깐 가려졌다 돌아오는 것은 1초 기다려 거른다.
+
+  function removeObsHiddenPrompt() {
+    document.querySelector(`.${PROMPT_CLASS}[data-obs-hidden-prompt]`)?.remove();
+  }
+
+  function syncObsHiddenPrompt() {
+    clearTimeout(obsHiddenTimer);
+    if (!hiddenObs.size || controlPorts.size || !state.own) {
+      removeObsHiddenPrompt();
+      return;
+    }
+    obsHiddenTimer = setTimeout(() => {
+      if (hiddenObs.size && !controlPorts.size && state.own) showObsHiddenPrompt();
+    }, 1000);
+  }
+
+  function showObsHiddenPrompt() {
+    const aside = chatAside();
+    if (!aside) return;
+    const names = [...new Set([...hiddenObs.values()].map((kind) => OBS_HIDDEN_KIND_TEXT[kind] || "투표·추첨"))].join("·");
+    const text = `${names} OBS 창이 가려져 있어 방송 화면에 멈춰 보입니다. 다른 창으로 완전히 덮거나 최소화하지 말고 한쪽이라도 보이게 두세요.`;
+    const old = document.querySelector(`.${PROMPT_CLASS}[data-obs-hidden-prompt]`);
+    if (old) {
+      old.querySelector("p").textContent = text;
+      return;
+    }
+    // 다른 묻는 카드(리모컨 닫기·대화)가 떠 있으면 겹치지 않게 그 답을 먼저 기다린다(다음 보임 변화 때 다시 본다).
+    if (document.querySelector(`.${PROMPT_CLASS}`)) return;
+    const box = el("section", PROMPT_CLASS);
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "OBS 창 가려짐");
+    box.dataset.obsHiddenPrompt = "";
+    const title = el("strong", "", "OBS 창이 가려져 있습니다");
+    title.insertAdjacentHTML("afterbegin", PROMPT_ICON);
+    box.append(title, el("p", "", text));
+    const actions = el("div", "cheese-chat-poll-prompt-actions");
+    for (const [choice, label] of [["show", "OBS 창 앞으로"], ["ok", "닫기"]]) {
+      const button = el("button", `cheese-chat-poll-mini${choice === "show" ? " is-primary" : ""}`, label);
+      button.type = "button";
+      button.dataset.obsHiddenChoice = choice;
+      actions.append(button);
+    }
+    box.append(actions);
+    box.addEventListener("click", (event) => {
+      const choice = event.target.closest?.("[data-obs-hidden-choice]")?.dataset.obsHiddenChoice;
+      if (!choice) return;
+      event.preventDefault();
+      if (choice === "show") {
+        try {
+          chrome.runtime.sendMessage({ type: "chatPoll:focusObs", tabs: [...hiddenObs.keys()] }).catch(() => {});
+        } catch {}
+      }
+      removeObsHiddenPrompt();
+    });
+    placePrompt(aside, box);
+  }
+
+  if (alive()) {
+    chrome.runtime.onMessage.addListener((message) => {
+      if (message?.type !== "chatPoll:obsVisibility" || !Number.isInteger(message.obsTab)) return;
+      if (message.hidden) hiddenObs.set(message.obsTab, String(message.kind || ""));
+      else hiddenObs.delete(message.obsTab);
+      syncObsHiddenPrompt();
+    });
+  }
+
   if (alive()) {
     chrome.runtime.onConnect.addListener((port) => {
       if (port.name === "chatPollTalkObs") {
@@ -801,12 +880,14 @@
       // 열었다 닫으면 묻지 않았다).
       skipClosePromptUntil = 0;
       removeClosePrompt(); // 조작 창을 다시 열면 묻던 것을 걷는다
+      syncObsHiddenPrompt(); // 리모컨이 가려짐을 알린다
       port.onDisconnect.addListener(() => {
         controlPorts.delete(port);
         syncButtonBusy();
         updateFeed();
         clearTimeout(controlClosedTimer);
         controlClosedTimer = setTimeout(() => void onControlClosed(), 800);
+        syncObsHiddenPrompt();
       });
     });
   }
