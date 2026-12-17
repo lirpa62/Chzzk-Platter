@@ -10816,7 +10816,14 @@
   // 순차 수집 상한(무한 루프 방지용 안전장치).
   // ⚠ 예전 60 은 너무 낮았다 — 채팅이 몰리는 영상은 페이지당 1분도 못 나가서
   //   14.4시간 영상이 6% 만 수집되고 나머지가 바닥으로 그려졌다(실측 984페이지).
+  // ⚠ 1500 고정도 채팅 많은 긴 다시보기에서 모자랐다. 한 쪽 = 채팅 200개라 10.8시간
+  //   영상을 1,500쪽(30만 개) 받아도 9.6시간 지점(89%)까지만 갔고(2026-12-17 실측), 끝을
+  //   못 본 순회는 '미완료' 라 활성도가 아무것도 그리지 않았다.
+  //   → 이 값은 이제 '바닥' 이다. 실제 한도는 vodChatPageLimit 가 영상 길이로 정한다.
   const CHAT_GRAPH_MAX_PAGES = 1500;
+  // 시간당 쪽 수 한도(= 시간당 채팅 12만 개). 실측한 채팅 많은 방송(시간당 약 156쪽)의
+  // 4배쯤이다. 무한 루프는 커서가 늘 앞으로만 가는 조건(next > cursor)이 먼저 막는다.
+  const VOD_CHAT_PAGES_PER_HOUR = 600;
   // 후원·구독을 area 로 그릴 최소 구간 수. 이보다 드물면 선으로 찍는다.
   // ⚠ 실측: 후원 125건은 area 가 흐름을 보여 주지만, 구독 8건은 292/300 구간이 0 이라
   //   area 로 그려도 뾰족한 삼각형만 남고 없는 구간까지 이어진 것처럼 보인다.
@@ -11706,6 +11713,15 @@
     return { state: "failed" };
   }
 
+  // 다시보기 채팅을 받을 쪽 수 한도. 영상이 길수록 늘린다(짧은 영상도 예전 1500 은 둔다).
+  function vodChatPageLimit(durationSec) {
+    const hours = Math.max(0, Number(durationSec) || 0) / 3600;
+    return Math.max(
+      CHAT_GRAPH_MAX_PAGES,
+      Math.ceil(hours * VOD_CHAT_PAGES_PER_HOUR),
+    );
+  }
+
   async function collectChatGraph(videoNo, duration, onProgress) {
     const bins = Array.from({ length: CHAT_GRAPH_BINS }, () => ({
       chat: 0,
@@ -11737,10 +11753,11 @@
         ? vodChatScanCoordinator.sinks.slice()
         : [];
     const shouldStop = () => vodChatScanShouldStop(videoNo);
+    const pageLimit = vodChatPageLimit(duration);
     try {
-      for (let page = 0; page < CHAT_GRAPH_MAX_PAGES; page += 1) {
+      for (let page = 0; page < pageLimit; page += 1) {
         // ⚠ 영상을 옮기거나 기다리는 기능이 모두 빠지면 즉시 멈춘다. 안 그러면 보이지도
-        //   않는 영상의 채팅을 최대 1500회까지 계속 받는다(긴 방송은 80초 넘게).
+        //   않는 영상의 채팅을 쪽 한도까지 계속 받는다(긴 방송은 80초 넘게).
         if (shouldStop()) break;
         const url =
           `https://api.chzzk.naver.com/service/v1/videos/${videoNo}/chats` +
@@ -11819,7 +11836,7 @@
         }
         // 페이지 상한까지 돌았는데 아직 끝이 아니면, 받은 데까지가 전부다.
         // ⚠ 메시지 수 상한과 원인이 다르므로 구분해 둔다(문구가 달라진다).
-        if (page === CHAT_GRAPH_MAX_PAGES - 1 && !searchTruncated) {
+        if (page === pageLimit - 1 && !searchTruncated) {
           searchTruncated = "page";
         }
       }
@@ -12403,7 +12420,8 @@
     };
     let aborted = false; // 중단·영상 변경으로 끊겼는가(실패와 구분한다)
     let failed = false; // 재시도까지 했는데 안 된 경우
-    for (let page = 0; page < ROLE_CHAT_MAX_PAGES; page += 1) {
+    const pageLimit = Math.max(ROLE_CHAT_MAX_PAGES, vodChatPageLimit(duration));
+    for (let page = 0; page < pageLimit; page += 1) {
       const url =
         `https://api.chzzk.naver.com/service/v1/videos/${videoNo}/chats` +
         `?playerMessageTime=${cursor}&previousVideoChatSize=50`;
@@ -14486,7 +14504,8 @@
     const shouldStop = () => getCurrentVideoNo() !== videoNo;
     let cursor = 0;
     let completed = false;
-    for (let page = 0; page < CHAT_GRAPH_MAX_PAGES; page += 1) {
+    const pageLimit = vodChatPageLimit(collector.duration);
+    for (let page = 0; page < pageLimit; page += 1) {
       const url =
         `https://api.chzzk.naver.com/service/v1/videos/${videoNo}/chats` +
         `?playerMessageTime=${cursor}&previousVideoChatSize=50`;

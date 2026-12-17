@@ -40,6 +40,7 @@ const code = [
   "const VOD_CHAT_PAGE_RETRY_BASE_MS = 1;", // 시험에서는 기다리지 않는다
   line("  const VOD_CHAT_PAGE_TIMEOUT_MS"),
   fn("fetchVodChatPage"),
+  fn("vodChatPageLimit"),
   fn("collectChatGraph"),
   block("  const roleChatState = {"),
   line("  const roleChatCheckpoints"),
@@ -68,7 +69,7 @@ const settle = async (n = 40) => {
 };
 
 // 가짜 채팅 API: 5쪽. 각 쪽에 일반 채팅 2개 + 매니저 채팅 1개.
-function makeWorld({ pages = 5, failOnce = -1, emptyAt = -1, pageDelay = 0 } = {}) {
+function makeWorld({ pages = 5, failOnce = -1, emptyAt = -1, pageDelay = 0, floorPages = 1500, pagesPerHour = 600 } = {}) {
   const log = { fetches: 0, roleOwnLoop: 0, recapAdds: 0, recapFinish: null, roleSaved: null, titleSaved: 0, graphSaved: 0 };
   let failedOnce = false;
   const fetch = async (url) => {
@@ -105,7 +106,8 @@ function makeWorld({ pages = 5, failOnce = -1, emptyAt = -1, pageDelay = 0 } = {
     findPlayerSliderProgressWrap: () => null,
     fetchIsUploadVideo: async () => false,
     CHAT_GRAPH_BINS: 10,
-    CHAT_GRAPH_MAX_PAGES: 1500,
+    CHAT_GRAPH_MAX_PAGES: floorPages,
+    VOD_CHAT_PAGES_PER_HOUR: pagesPerHour,
     VOD_CHAT_SEARCH_MAX_MESSAGES: 100000,
     CHAT_TYPE_DONATION: 10,
     CHAT_TYPE_SUBSCRIPTION: 11,
@@ -267,6 +269,34 @@ function makeWorld({ pages = 5, failOnce = -1, emptyAt = -1, pageDelay = 0 } = {
     await settle();
     check(result.complete === false && log.fetches < 5, `옮긴 뒤로는 받지 않는다 (요청 ${log.fetches}번)`);
     check(log.roleSaved === null && log.recapFinish !== true, "함께 받던 기능도 완료로 치지 않는다");
+  }
+
+  console.log("\n[8] 쪽 한도는 영상 길이로 늘어난다(채팅 많은 긴 영상이 끝까지 간다)");
+  {
+    // 증상(2026-12-17): 한도가 1500쪽 고정이라 채팅 많은 10.8시간 다시보기가 89% 에서 멈추고
+    //   활성도가 아무것도 그리지 않았다.
+    const lineOf = (name) => Number(/= (\d+);/.exec(line(`  const ${name} =`))[1]);
+    const floor = lineOf("CHAT_GRAPH_MAX_PAGES");
+    const perHour = lineOf("VOD_CHAT_PAGES_PER_HOUR");
+    const ctx = { Math, Number, CHAT_GRAPH_MAX_PAGES: floor, VOD_CHAT_PAGES_PER_HOUR: perHour };
+    vm.createContext(ctx);
+    vm.runInContext(`${fn("vodChatPageLimit")}\nthis.limit = vodChatPageLimit;`, ctx);
+    check(ctx.limit(0) === floor && ctx.limit(NaN) === floor, `길이를 모르면 바닥(${floor}쪽)을 쓴다`);
+    check(ctx.limit(30 * 60) === floor, "짧은 영상은 예전 한도 그대로");
+    const need = Math.ceil(1500 / (9.6 / 10.8)); // 실측: 1500쪽 = 10.8시간 중 9.6시간
+    check(ctx.limit(10.8 * 3600) >= need * 2, `10.8시간 영상은 필요한 약 ${need}쪽의 두 배 이상 (${ctx.limit(10.8 * 3600)}쪽)`);
+
+    // 바닥(3쪽)보다 긴 영상도 길이 몫만큼 받아 끝까지 간다(8쪽, 8초 영상 → 시간당 7200쪽이면 16쪽 한도).
+    const long = makeWorld({ pages: 8, floorPages: 3, pagesPerHour: 7200 });
+    long.ctx.__roleOn = false;
+    long.ctx.__recapOn = false;
+    const result = await long.api.collectVodChatDataShared("100", 8, null);
+    check(result.complete === true && long.log.fetches === 8, `바닥을 넘는 쪽도 받아 완료한다 (요청 ${long.log.fetches}번)`);
+    const short = makeWorld({ pages: 8, floorPages: 3, pagesPerHour: 1 });
+    short.ctx.__roleOn = false;
+    short.ctx.__recapOn = false;
+    const cut = await short.api.collectVodChatDataShared("100", 8, null);
+    check(cut.complete === false && short.log.fetches === 3, `한도는 여전히 지킨다 (요청 ${short.log.fetches}번)`);
   }
 
   console.log(failed ? `\n${failed}개 실패` : "\n전부 통과");
