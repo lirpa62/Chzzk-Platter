@@ -224,7 +224,8 @@
     obsDrawCount: 1, // OBS 조작 줄 '뽑기' 인원
     obsMenuOpen: "", // OBS 조작 줄에서 펼친 고르는 칸(action)
     obsDrawFor: "", // 조작 줄 뽑을 인원을 맞춘 추첨 id
-    obsHide: true,
+    // 결과 가리기: 리모컨·OBS 모두 처음에는 끔(만들기 '결과를 어디에서 숨길까요?'가 아무것도 고르지 않은 채로 보인다).
+    obsHide: false,
     hideControl: false,
     closeMode: "ask",
     obsTransparent: true, // 투명 닉네임을 OBS 에도 늘 실제 닉네임으로(옵션 없음)
@@ -7433,7 +7434,7 @@
       // 줄을 켜고 끄면 OBS 창 높이도 줄만큼 바꿔 방송에 잡히는 크기를 그대로 둔다.
       if (VIEW === "obs") setTimeout(sizeObsWindowOnce, 50);
     }
-    if (changes[OBS_HIDE_KEY]) state.obsHide = changes[OBS_HIDE_KEY].newValue !== false;
+    if (changes[OBS_HIDE_KEY]) state.obsHide = changes[OBS_HIDE_KEY].newValue === true;
     if (changes[HIDE_CONTROL_KEY]) state.hideControl = changes[HIDE_CONTROL_KEY].newValue === true;
     if (changes[CLOSE_MODE_KEY]) state.closeMode = changes[CLOSE_MODE_KEY].newValue === "close" ? "close" : "ask";
     if (changes[RAFFLE_CARD_CHATS_KEY]) state.obsCardChats = changes[RAFFLE_CARD_CHATS_KEY].newValue !== false;
@@ -13889,8 +13890,8 @@
       state.talkObsOnPick = data?.[TALK_OBS_ON_PICK_KEY] !== false;
       state.raffleReveal = data?.[RAFFLE_REVEAL_KEY] === "instant" ? "instant" : "slot";
       state.closeMode = data?.[CLOSE_MODE_KEY] === "close" ? "close" : "ask";
-      // 결과 가리기 기본값: 조작 창은 보임, OBS 는 가림(방송에 나가는 곳). 저장값이 있으면 그것.
-      state.obsHide = data?.[OBS_HIDE_KEY] !== false;
+      // 결과 가리기 기본값: 리모컨·OBS 모두 보임(만들기에서 고른다). 저장값이 있으면 그것.
+      state.obsHide = data?.[OBS_HIDE_KEY] === true;
       state.hideControl = data?.[HIDE_CONTROL_KEY] === true;
       state.obsVoters = readObsVoters(data?.[OBS_VOTERS_KEY]);
       state.obsRunner = readObsRunner(data?.[OBS_RUNNER_KEY]);

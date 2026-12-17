@@ -534,7 +534,7 @@ const cleanup = () => {
     await call("Page.navigate", { url: `chrome-extension://${extId}/chatPoll.html?tab=0` }, ext.s);
     await ext.until("!!window.__cheeseChatPollPage");
     ok(await ext.until(`document.getElementById('cpLink').textContent === '치지직 탭 없음' && !document.getElementById('cpNotice').hidden`), "연결된 탭이 없으면 알린다");
-    ok(await ext.ev(`document.querySelector('[data-hide-target="obs"]').getAttribute('aria-pressed') === 'true' && document.querySelector('[data-hide-target="control"]').getAttribute('aria-pressed') === 'false' && !document.querySelector('[data-hide-target="card"]')`), "결과 가리기 기본값: OBS 는 가림, 조작 창은 보임(채팅창 카드는 없앰)");
+    ok(await ext.ev(`document.querySelector('[data-hide-target="obs"]').getAttribute('aria-pressed') === 'false' && document.querySelector('[data-hide-target="control"]').getAttribute('aria-pressed') === 'false' && !document.querySelector('[data-hide-target="card"]')`), "결과 가리기 기본값: 리모컨·OBS 모두 보임(만들기 질문은 아무것도 고르지 않은 채, 채팅창 카드는 없앰)");
     // 한 번 정하면 되는 설정은 접어 두고 요약 칩만: 추첨 옵션·보기 설정·OBS 모양 설정(만들기 옵션은 질문 하나씩).
     const folds0 = await ext.ev(`[...document.querySelectorAll('[data-fold]')].map((f) => ({ key: f.dataset.fold, hidden: f.querySelector('.cp-fold-body').hidden, chips: f.querySelectorAll('.cp-fold-summary .cp-fold-chip').length }))`);
     ok(folds0.length === 2 && !folds0.some((f) => f.key === "viewSettings" || f.key === "obsSettings") && folds0.every((f) => f.hidden) && folds0.filter((f) => f.key !== "raffleOptions").every((f) => f.chips > 0), `접기 묶음은 기본으로 접혀 있고 요약 칩이 보인다('보기 설정'은 없앰)(${JSON.stringify(folds0)})`);
