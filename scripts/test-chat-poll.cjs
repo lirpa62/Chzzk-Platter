@@ -608,11 +608,11 @@ const cleanup = () => {
     await call("Page.navigate", { url: `https://chzzk.naver.com/live/${MY}` }, live.s);
     ok(await live.until(`!!document.querySelector('aside#aside-chatting > .cheese-chat-poll-button')`, 15000), "내 방송이면 채팅창에 '투표' 버튼");
     ok(await live.ev(`document.documentElement.hasAttribute('data-cheese-chat-poll-eligible')`), "내 방송이면 채팅 메뉴 '채팅 투표' 줄을 넣어도 된다는 표시");
-    ok(await live.ev(`(() => { const b = document.querySelector('.cheese-chat-poll-button'); return !b.hasAttribute('title') && b.dataset.cheeseTip === '시청자 참여 리모컨 열기(투표·추첨·대화)' && b.getAttribute('aria-label') === '시청자 참여'; })()`), "'참여' 버튼 말풍선은 직접 그린 것(title 없음)");
+    ok(await live.ev(`(() => { const b = document.querySelector('.cheese-chat-poll-button'); return !b.hasAttribute('title') && b.dataset.cheeseTip === '방송 편의 도구 리모컨 열기(투표·추첨·대화·TTS·룰렛·사다리·타이머)' && b.getAttribute('aria-label') === '방송 편의 도구'; })()`), "'도구' 버튼 말풍선은 직접 그린 것(title 없음)");
     // 말풍선은 body 에 붙인 고정 위치 요소(채팅 머리 쌓임 맥락 밖 → 고정 메시지에 가려지지 않음).
     await live.ev(`document.querySelector('.cheese-chat-poll-button').dispatchEvent(new MouseEvent('mouseenter')); 1`);
     const btnTip = await live.ev(`(() => { const t = document.querySelector('body > .cheese-chat-poll-tip'); const b = document.querySelector('.cheese-chat-poll-button').getBoundingClientRect(); if (!t || t.hidden) return null; const cs = getComputedStyle(t); const r = t.getBoundingClientRect(); return { pos: cs.position, z: Number(cs.zIndex), below: r.top >= b.bottom, text: t.textContent }; })()`);
-    ok(btnTip && btnTip.pos === "fixed" && btnTip.z > 100000 && btnTip.below && btnTip.text === "시청자 참여 리모컨 열기(투표·추첨·대화)", `'참여' 버튼 말풍선은 body 에 고정 위치로(고정 메시지에 가려지지 않게): ${JSON.stringify(btnTip)}`);
+    ok(btnTip && btnTip.pos === "fixed" && btnTip.z > 100000 && btnTip.below && btnTip.text === "방송 편의 도구 리모컨 열기(투표·추첨·대화·TTS·룰렛·사다리·타이머)", `'참여' 버튼 말풍선은 body 에 고정 위치로(고정 메시지에 가려지지 않게): ${JSON.stringify(btnTip)}`);
     await live.ev(`document.querySelector('.cheese-chat-poll-button').dispatchEvent(new MouseEvent('mouseleave')); 1`);
     ok(await live.ev(`document.querySelector('.cheese-chat-poll-tip').hidden`), "마우스가 떠나면 말풍선을 내린다");
     // 머리줄 오른쪽 단추 묶음(채팅 크기·메뉴) 바로 왼쪽, 제목과 같은 줄.
@@ -628,13 +628,13 @@ const cleanup = () => {
     await live.ev(`document.querySelector('aside#aside-chatting').style.width = '460px'; 1`);
     await wait(1300);
     const wideBtn = await live.ev(measure);
-    ok(!wideBtn.compact && wideBtn.label === "참여" && wideBtn.order === "i참여" && wideBtn.icons === 1 && !wideBtn.overlap, `넓히면 [아이콘]참여: ${JSON.stringify(wideBtn)}`);
+    ok(!wideBtn.compact && wideBtn.label === "도구" && wideBtn.order === "i도구" && wideBtn.icons === 1 && !wideBtn.overlap, `넓히면 [아이콘]도구: ${JSON.stringify(wideBtn)}`);
     // 채팅 메뉴 줄과 같은 아이콘(말풍선 + 반짝이 배지)
     {
       const rowIcon = read("src/content.js").match(/const CHAT_POLL_ROW_ICON =\s*'(<svg[^']*)'/)?.[1] || "";
       const rowPaths = [...rowIcon.matchAll(/ d="([^"]+)"/g)].map((m) => m[1]).join("|");
       const btnPaths = await live.ev(`[...document.querySelectorAll('.cheese-chat-poll-button svg path')].map((p) => p.getAttribute('d')).join('|')`);
-      ok(rowPaths && btnPaths === rowPaths && rowPaths.startsWith("M18 21a8 8 0 0 0-16 0") && /<circle cx="10" cy="8" r="5"\/>/.test(rowIcon), `채팅창 '참여' 버튼과 채팅 메뉴 줄은 같은 아이콘(lucide users-round)(${btnPaths.slice(0, 40)}…)`);
+      ok(rowPaths && btnPaths === rowPaths && rowPaths.startsWith("M14.7 6.3a1 1 0 0 0 0 1.4") && !/<circle/.test(rowIcon), `채팅창 '도구' 버튼과 채팅 메뉴 줄은 같은 아이콘(lucide wrench)(${btnPaths.slice(0, 40)}…)`);
     }
     ok(!/is-short|label-short/.test(read("src/chatPoll.js")), "'투표'만 있는 중간 단계는 없다");
     // '아이콘만' 옵션(cheeseFeatureHidden.chatPollButtonIcon): 넓어도 아이콘 두 개만, 오른쪽 단추 묶음 옆 같은 줄.
@@ -1288,7 +1288,7 @@ const cleanup = () => {
     await wait(100);
     await sock([msg("u6", "!투표 3", "가짜여섯")]);
     await ext.until(`document.getElementById('cpTotal').textContent.startsWith('참여 5명')`);
-    // 채팅이 흘러도 '참여' 버튼이 움직이지 않는다: 위로 밀려 잘린 채팅 줄이 머리줄 높이에 걸쳐도.
+    // 채팅이 흘러도 '도구' 버튼이 움직이지 않는다: 위로 밀려 잘린 채팅 줄이 머리줄 높이에 걸쳐도.
     const pos0 = await live.ev(`({ btn: document.querySelector('.cheese-chat-poll-button').style.top })`);
     await live.ev(`(() => { const list = document.querySelector('._list_x'); for (let i = 0; i < 30; i++) { const row = document.createElement('div'); row.style.cssText = 'height:40px'; row.innerHTML = '<button type="button">닉' + i + '</button> 채팅'; list.prepend(row); } list.scrollTop = 0; const first = list.firstElementChild; first.style.marginTop = '-900px'; return 1; })()`);
     await wait(1300);
@@ -3792,10 +3792,10 @@ const cleanup = () => {
     ok(await live.until(`(() => { const p = document.querySelector('.cheese-chat-poll-prompt:not([data-obs-hidden-prompt])'); return p && p.dataset.finished === 'poll' && /추첨은 아직 진행 중/.test(p.textContent) && [...p.querySelectorAll('button')].some((b) => b.textContent === '투표 닫기'); })()`, 4000), "추첨이 진행 중이면 끝난 투표만 닫을지 묻는다(X 로 닫을 때)");
     await live.ev(`document.querySelector('[data-close-choice="all"]').click(); 1`);
     ok(await live.until(`!${prompt}`, 3000) && (await tabUntil(`!r.snapshot && r.raffle?.title === '가짜 진행 추첨'`, 3000)), "끝난 투표 닫기: 투표만 정리하고 진행 중인 추첨은 그대로");
-    // 리모컨을 닫았는데 진행 중(추첨 모집)이면 채팅창 '참여' 버튼이 빨간 테두리·바탕으로 알린다(말풍선에 무엇이 진행 중인지).
+    // 리모컨을 닫았는데 진행 중(추첨 모집)이면 채팅창 '도구' 버튼이 빨간 테두리·바탕으로 알린다(말풍선에 무엇이 진행 중인지).
     ok(await live.until(`(() => { const b = document.querySelector('.cheese-chat-poll-button'); return !!b && b.classList.contains('is-busy') && /추첨 모집 중/.test(b.dataset.cheeseTip) && getComputedStyle(b).borderTopColor === 'rgb(250, 82, 82)'; })()`, 4000), "리모컨을 닫았는데 추첨 모집 중이면 '참여' 버튼에 진행 중 표시");
     await openControl();
-    ok(await live.until(`!document.querySelector('.cheese-chat-poll-button').classList.contains('is-busy')`, 4000), "리모컨을 열면 '참여' 버튼 진행 중 표시를 끈다");
+    ok(await live.until(`!document.querySelector('.cheese-chat-poll-button').classList.contains('is-busy')`, 4000), "리모컨을 열면 '도구' 버튼 진행 중 표시를 끈다");
     ok(await ext.until(`!window.__cheeseChatPollPage.state.snapshot && !!window.__cheeseChatPollPage.state.raffle`), "투표는 정리되고 추첨은 남는다");
     // '창 닫기' 버튼(조작 창 안): 투표 진행 중 + 추첨 끝남 → 끝난 추첨만 닫기.
     await cmd({ cmd: "raffleClose" });
@@ -3848,7 +3848,7 @@ const cleanup = () => {
 
     // 채팅 더보기 메뉴의 '채팅 투표' 줄(content.js 코드를 잘라 가짜 메뉴에 싣는다)
     const contentSrc = read("src/content.js");
-    const block = contentSrc.slice(contentSrc.indexOf("  // ── 채팅 더보기 메뉴의 '시청자 참여' 줄"), contentSrc.indexOf("  // ── 채팅 더보기 메뉴의 '채팅창 설정' 줄"));
+    const block = contentSrc.slice(contentSrc.indexOf("  // ── 채팅 더보기 메뉴의 '방송 편의 도구' 줄"), contentSrc.indexOf("  // ── 채팅 더보기 메뉴의 '채팅창 설정' 줄"));
     ok(/placeChatPollMenuRow\(popup, row\)/.test(contentSrc) && /placeChatPollMenuRow\(popup, template\)/.test(contentSrc), "채팅 메뉴를 그리는 두 경로 모두에서 줄을 넣는다");
     const menu = await attach();
     await call("Page.navigate", { url: "about:blank" }, menu.s);
@@ -3892,11 +3892,11 @@ const cleanup = () => {
         flyout: { kinds: flyoutKinds, attr: r.getAttribute('data-cheese-flyout'), swLabel: sw.label, swOnBefore, swAfter, actionLabel: action.label, sent, flyoutClosed, disabledWhenOff: (() => { featureFlags.chatPoll = false; const d = [sw.disabled(), action.disabled()]; featureFlags.chatPoll = true; return d; })() } };
     })()`);
     ok(!row.before, "내 방송 표시가 없으면 채팅 메뉴에 '채팅 투표' 줄이 없다");
-    ok(row.off === "시청자 참여꺼짐" || row.off === "시청자 참여 꺼짐", `내 방송이면 '시청자 참여 · 꺼짐' 줄(${row.off})`);
+    ok(row.off === "방송 편의 도구꺼짐" || row.off === "방송 편의 도구 꺼짐", `내 방송이면 '방송 편의 도구 · 꺼짐' 줄(${row.off})`);
     ok(row.afterBadge && row.notStatic, "줄은 배지 채팅 줄 뒤, 눌러지는 줄");
     ok(row.on === "켜짐" && row.checked === "true" && JSON.stringify(row.calls.slice(0, 1)) === JSON.stringify([["chatPoll", true]]), `누르면 켜짐 — 설정 화면 스위치와 같은 값을 바꾼다(${JSON.stringify(row.calls)})`);
     const fly = row.flyout;
-    ok(fly.attr === "poll" && fly.swLabel === "채팅창에 '참여' 버튼" && fly.swOnBefore === true && fly.swAfter.hiddenFlag === true && fly.swAfter.get === false, `옆 패널: '채팅창에 참여 버튼' 스위치(끄면 chatPollButton 숨김 값)(${JSON.stringify(fly)})`);
+    ok(fly.attr === "poll" && fly.swLabel === "채팅창에 '도구' 버튼" && fly.swOnBefore === true && fly.swAfter.hiddenFlag === true && fly.swAfter.get === false, `옆 패널: '채팅창에 참여 버튼' 스위치(끄면 chatPollButton 숨김 값)(${JSON.stringify(fly)})`);
     ok(fly.actionLabel === "리모컨 열기" && fly.sent.length === 1 && fly.sent[0].type === "chatPoll:open" && fly.sent[0].view === "control" && fly.flyoutClosed && fly.disabledWhenOff.every(Boolean), "옆 패널: '리모컨 열기'로 바로 연다(기능이 꺼져 있으면 둘 다 잠김)");
   } catch (error) {
     console.log("  FAIL 예외", error.message);

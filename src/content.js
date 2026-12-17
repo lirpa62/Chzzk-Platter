@@ -2189,8 +2189,8 @@
   const featureFlags = {
     // 채팅 투표(chatPoll.js, 내 방송 전용). 채팅 더보기 메뉴의 '채팅 투표' 줄이 이 값을 켜고 끈다.
     chatPoll: false,
-    chatPollButton: false, // 채팅창 '참여'(시청자 참여) 버튼 숨김(설정 스위치와 반대 의미). 메뉴 옆 패널에서도 바꾼다.
-    chatPollButtonIcon: false, // 채팅창 '참여' 버튼을 아이콘만(true). 메뉴 옆 패널에서도 바꾼다.
+    chatPollButton: false, // 채팅창 '도구'(방송 편의 도구) 버튼 숨김(설정 스위치와 반대 의미). 메뉴 옆 패널에서도 바꾼다.
+    chatPollButtonIcon: false, // 채팅창 '도구' 버튼을 아이콘만(true). 메뉴 옆 패널에서도 바꾼다.
     audioMixer: false,
     videoFilter: false,
     liveSync: false,
@@ -24514,12 +24514,12 @@
     anchor.after(createBadgeChatMenuRow(template));
   }
 
-  // ── 채팅 더보기 메뉴의 '시청자 참여' 줄(투표·추첨·대화): 내 방송에서만, 설정 화면 스위치(cheeseFeatureHidden.chatPoll)를 켜고 끈다 ──
+  // ── 채팅 더보기 메뉴의 '방송 편의 도구' 줄(투표·추첨·대화·TTS·룰렛·사다리·타이머, 예전 '시청자 참여'): 내 방송에서만, 설정 화면 스위치(cheeseFeatureHidden.chatPoll)를 켜고 끈다 ──
   // 내 방송인지는 chatPoll.js 가 html 의 data-cheese-chat-poll-eligible 로 알려 준다(판단을 한 곳에만 둔다).
   const CHAT_POLL_ROW_ATTR = "data-cheese-chat-poll-row";
-  // lucide users-round(시청자들) — 채팅창 '참여' 버튼과 같다(chatPoll.js).
+  // lucide wrench(도구) — 채팅창 '도구' 버튼과 같다(chatPoll.js).
   const CHAT_POLL_ROW_ICON =
-    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></svg>';
+    '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
   function canAddChatPollMenuRow() {
     return IS_TOP_FRAME && document.documentElement.hasAttribute("data-cheese-chat-poll-eligible");
   }
@@ -24553,7 +24553,7 @@
     const icon = row.querySelector('[class*="_contents_"] > svg');
     if (icon) icon.outerHTML = CHAT_POLL_ROW_ICON;
     const label = row.querySelector('[class*="_contents_"] > span');
-    if (label) label.textContent = "시청자 참여";
+    if (label) label.textContent = "방송 편의 도구";
     row.querySelector('[class*="_value_"]')?.replaceChildren(document.createElement("strong"));
     renderChatPollMenuRow(row);
     // 옆 패널: 채팅창 버튼 보이기·조작 창 열기.
@@ -24562,9 +24562,9 @@
   }
   function buildChatPollFlyout(el, renders) {
     const off = () => featureFlags.chatPoll !== true;
-    flyoutNote(el, renders, "시청자 참여를 켜면 바꿀 수 있습니다", off);
+    flyoutNote(el, renders, "방송 편의 도구를 켜면 바꿀 수 있습니다", off);
     flyoutSwitch(el, renders, {
-      label: "채팅창에 '참여' 버튼",
+      label: "채팅창에 '도구' 버튼",
       get: () => featureFlags.chatPollButton !== true,
       set: (value) => void setChatFeatureFromMenu("chatPollButton", !value),
       disabled: off,
@@ -24708,7 +24708,7 @@
   function chatFlyoutTitle(kind) {
     if (kind === "badge") return "배지 채팅 모아보기";
     if (kind === "layout") return "채팅창 설정";
-    if (kind === "poll") return "시청자 참여";
+    if (kind === "poll") return "방송 편의 도구";
     return "채팅 하이라이트";
   }
   // 줄의 누르는 칸: 켜고 끄는 줄은 switch, 패널만 여는 줄('채팅창 설정')은 button.

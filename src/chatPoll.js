@@ -891,7 +891,7 @@
       }
       if (port.name !== "chatPollControl") return;
       controlPorts.add(port);
-      syncButtonBusy(); // 리모컨이 열려 있으면 '참여' 버튼의 진행 중 표시를 끈다
+      syncButtonBusy(); // 리모컨이 열려 있으면 '도구' 버튼의 진행 중 표시를 끈다
       updateFeed(); // 리모컨이 열려 있는 동안 '최근 채팅한 사람'을 모은다
       clearTimeout(controlClosedTimer);
       // '창 닫기'로 닫은 창에만 '다시 묻지 않기'를 쓴다. 새 조작 창이 붙으면 지운다(⚠ 예전에는 닫고 5초 안에 다시
@@ -1481,7 +1481,7 @@
       }
       return null;
     };
-    // 오른쪽 묶음 옆: '참여' 글자 버튼 → 아이콘만. 안 되면 제목 옆: 글자 버튼 → 아이콘만.
+    // 오른쪽 묶음 옆: '도구' 글자 버튼 → 아이콘만. 안 되면 제목 옆: 글자 버튼 → 아이콘만.
     // '아이콘만' 옵션을 켜면 처음부터 아이콘만으로 자리를 찾는다.
     let spot = null;
     const tries = state.buttonIconOnly ? [["group", true], ["title", true]] : [["group", false], ["group", true], ["title", false], ["title", true]];
@@ -1520,23 +1520,24 @@
     existing?.remove();
     const button = el("button", BUTTON_CLASS);
     button.type = "button";
-    button.setAttribute("aria-label", "시청자 참여");
+    button.setAttribute("aria-label", "방송 편의 도구");
     // 글꼴은 배지 모아보기 버튼(cheese-mv-badge-chat-trigger)처럼 그 채팅창 제목(h2)에서 가져온다(치지직 글꼴 그대로).
     try {
       button.style.fontFamily = getComputedStyle(heading).fontFamily;
     } catch {}
     // 말풍선은 직접 그린다(기본 title 말풍선 대신). body 에 붙인 고정 위치 말풍선으로 띄운다.
     // ⚠ 예전에는 버튼 ::after 로 그려 채팅 머리의 쌓임 맥락에 갇혀, 고정 메시지가 있으면 그 아래로 가려졌다.
-    button.dataset.cheeseTip = "시청자 참여 리모컨 열기(투표·추첨·대화)";
+    button.dataset.cheeseTip = "방송 편의 도구 리모컨 열기(투표·추첨·대화·TTS·룰렛·사다리·타이머)";
     button.addEventListener("mouseenter", () => showButtonTip(button));
     button.addEventListener("focus", () => {
       if (button.matches(":focus-visible")) showButtonTip(button);
     });
     for (const type of ["mouseleave", "blur", "click"]) button.addEventListener(type, hideButtonTip);
-    // 시청자 참여(투표·추첨·대화): lucide users-round 아이콘과 '참여'. 아이콘만일 때는 글자만 숨긴다. 채팅 메뉴 줄과 같은 아이콘.
+    // 방송 편의 도구(투표·추첨·대화·TTS·룰렛·사다리·타이머): lucide wrench 아이콘과 '도구'. 아이콘만일 때는 글자만 숨긴다.
+    // 채팅 메뉴 줄과 같은 아이콘. ⚠ 예전 이름은 '참여'(시청자 참여, users-round 아이콘) — 룰렛·사다리·타이머·TTS 가 늘어 시청자 참여만이 아니게 됐다.
     button.innerHTML =
-      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></svg>' +
-      '<span class="cheese-chat-poll-btn-text">참여</span>';
+      '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>' +
+      '<span class="cheese-chat-poll-btn-text">도구</span>';
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
@@ -1547,7 +1548,7 @@
     placeButton(aside, button);
   }
 
-  // 리모컨을 닫았는데 진행 중인 것(투표 진행 · 추첨 모집 · 룰렛 후원 모집 · 대화 끝내기 전)이 남아 있으면 '참여' 버튼을 빨간 테두리·빛 번짐으로
+  // 리모컨을 닫았는데 진행 중인 것(투표 진행 · 추첨 모집 · 룰렛 후원 모집 · 대화 끝내기 전)이 남아 있으면 '도구' 버튼을 빨간 테두리·빛 번짐으로
   // 알린다(말풍선에 무엇이 진행 중인지). 리모컨이 열려 있으면 그 창에서 보이므로 표시하지 않는다.
   // 시간이 다 되어 끝나는 것(투표 시간·모집 시간)은 신호가 없을 수 있어, 표시하는 동안 2초마다 다시 본다.
   let buttonBusyTimer = 0;
@@ -1566,10 +1567,10 @@
     const kinds = controlPorts.size ? [] : busyKinds();
     const busy = kinds.length > 0;
     button.classList.toggle("is-busy", busy);
-    const tip = busy ? `${kinds.join(" · ")} — 리모컨 열기` : "시청자 참여 리모컨 열기(투표·추첨·대화)";
+    const tip = busy ? `${kinds.join(" · ")} — 리모컨 열기` : "방송 편의 도구 리모컨 열기(투표·추첨·대화·TTS·룰렛·사다리·타이머)";
     if (button.dataset.cheeseTip !== tip) {
       button.dataset.cheeseTip = tip;
-      button.setAttribute("aria-label", busy ? `시청자 참여(${kinds.join(", ")})` : "시청자 참여");
+      button.setAttribute("aria-label", busy ? `방송 편의 도구(${kinds.join(", ")})` : "방송 편의 도구");
       const shown = document.querySelector(".cheese-chat-poll-tip");
       if (shown && !shown.hidden && button.matches(":hover")) showButtonTip(button);
     }
@@ -1720,9 +1721,9 @@
       state.revealMode = data?.[REVEAL_KEY] === "instant" ? "instant" : "slot";
       readBots(data?.[BOTS_KEY]);
       state.enabled = data?.[FEATURE_HIDDEN_KEY]?.[FEATURE] === true;
-      // cheeseFeatureHidden.chatPollButton: true 면 채팅창 '참여' 버튼 숨김(설정 스위치와 반대 의미)
+      // cheeseFeatureHidden.chatPollButton: true 면 채팅창 '도구' 버튼 숨김(설정 스위치와 반대 의미)
       state.buttonHidden = data?.[FEATURE_HIDDEN_KEY]?.chatPollButton === true;
-      // cheeseFeatureHidden.chatPollButtonIcon: true 면 채팅창 버튼을 아이콘만(글자 '참여' 없이)
+      // cheeseFeatureHidden.chatPollButtonIcon: true 면 채팅창 버튼을 아이콘만(글자 '도구' 없이)
       state.buttonIconOnly = data?.[FEATURE_HIDDEN_KEY]?.chatPollButtonIcon === true;
     } catch {
       state.enabled = false;
