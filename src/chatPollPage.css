@@ -2781,8 +2781,13 @@ body[data-obs-bg="chroma"] .cp-obs-voters > span:not(.is-more) {
   padding: 2px 0;
 }
 
+/* 읽어 주기 빛 번짐(바깥으로 약 13px)이 스크롤 상자 가장자리에서 잘리지 않게, 안쪽 여백을 두고 그만큼 바깥 여백을 당겨
+   글자 자리는 그대로 둔다. ⚠ 예전에는 여백이 0이라 말풍선 둘레 파란 빛이 잘려 보였다. */
 .cr-winner-chats {
   gap: 6px;
+  margin: -4px -10px -8px;
+  max-height: 170px;
+  padding: 10px;
 }
 
 /* ── 직접 그린 펼침 메뉴(무작위로 고를 항목) ─────────────────────────────── */
