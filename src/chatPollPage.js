@@ -3830,6 +3830,9 @@
       button("filter:excludePrevious", "이전 추첨 당첨자 제외", { pressed: f.excludePrevious }),
     ]);
     const draw = [{ type: "count", value: obsDrawShown(raffle) }, button("draw", "뽑기", { tone: "primary", disabled: !raffle.eligible })];
+    // 당첨자 복사(리모컨 '당첨자 복사'와 같은 양식). 누르면 2초 동안 결과를 단추 글자로 알린다.
+    const copied = Date.now() - (state.obsCopied?.at || 0) < 2000 ? state.obsCopied.text : "";
+    draw.push(button("copyWinners", copied || "당첨자 복사", { disabled: !raffle.winners.length }));
     // (예전 '마지막 당첨자 다시 뽑기'는 뺐다 — 누구를 다시 뽑는지 헷갈려, 다시 뽑기는 리모컨 당첨자 카드마다 있는 단추로 한다.)
     group("is-draw", "뽑기", draw);
     // 한 명씩 뽑는 중: 남은 수와 '남은 뽑기 그만'(리모컨과 같다). '직접 누르기'면 '다음 한 명 뽑기'를 늘 강조해 두고,
@@ -4374,6 +4377,19 @@
       const next = Math.min(max, RAFFLE.clampWinners((raffle ? obsDrawShown(raffle) : state.obsDrawCount) + (action === "count+1" ? 1 : -1)));
       state.obsDrawCount = next;
       renderObsControls();
+      return;
+    }
+    if (action === "copyWinners") {
+      // 양식은 리모컨에서 바꿀 수 있어(같은 localStorage) 누를 때 다시 읽는다.
+      try {
+        const raw = JSON.parse(localStorage.getItem(COPY_KEY) || "null");
+        if (raw) state.copy = { marker: ["number", "dash", "dot", "custom"].includes(raw.marker) ? raw.marker : "number", custom: String(raw.custom || "").slice(0, 4) };
+      } catch {}
+      if (!raffle?.winners.length) return;
+      const done = await copyToClipboard(copyText(raffle), "");
+      state.obsCopied = { at: Date.now(), text: done ? "복사했어요" : "복사하지 못했어요" };
+      renderObsControls();
+      setTimeout(renderObsControls, 2100);
       return;
     }
     if (action === "new" || action === "remote") {
