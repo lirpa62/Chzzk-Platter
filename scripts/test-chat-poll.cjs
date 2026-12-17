@@ -536,8 +536,8 @@ const cleanup = () => {
     ok(await ext.ev(`!!document.querySelector('.cp-header .cp-header-hide [data-hide-target="obs"]') && !document.querySelector('.cp-obs-settings [data-hide-target]') && !document.querySelector('[data-fold="viewSettings"], [data-close-mode]') && !document.querySelector('.cp-header-card, [data-card-show]')`), "결과 가리기는 머리줄, '보기 설정' 묶음·채팅창 카드 설정은 없다");
     ok(await ext.ev(`!document.getElementById('cpShowTransparent') && !document.getElementById('crShowTransparent') && !document.querySelector('[data-obs-transparent]')`), "투명 닉네임 보기 옵션은 없다(늘 실제 닉네임)");
     // '결과 가리기'와 'OBS 내용 크기'는 머리줄 간격(10px)으로 붙는다. ⚠ 예전에는 둘이 빈 자리를 나눠 가져 크게 떨어졌다.
-    const hideGap = await ext.ev(`(() => { const h = document.querySelector('.cp-header-hide').getBoundingClientRect(), s = document.getElementById('cpObsScale').getBoundingClientRect(); return { create: document.getElementById('cpControl').classList.contains('is-create'), gap: Math.round(s.left - h.right) }; })()`);
-    ok(hideGap.create || hideGap.gap === 10, `머리줄 '결과 가리기'와 'OBS 내용 크기'는 붙어 있다(${JSON.stringify(hideGap)})`);
+    const hideGap = await ext.ev(`(() => { const head = document.querySelector('.cp-header').getBoundingClientRect(), s = document.getElementById('cpObsScale'); return { below: !s.closest('.cp-header') && !!s.closest('#cpObsRow') && s.getBoundingClientRect().top >= head.bottom }; })()`);
+    ok(hideGap.below, `'OBS 내용 크기'는 머리줄이 아니라 그 아래 OBS 줄에 있다(${JSON.stringify(hideGap)})`);
     await ext.ev(`(() => { for (const t of document.querySelectorAll('.cp-fold-toggle')) t.click(); return 1; })()`);
     ok(await ext.until(`[...document.querySelectorAll('[data-fold]')].every((f) => !f.querySelector('.cp-fold-body').hidden && f.querySelector('.cp-fold-toggle').getAttribute('aria-expanded') === 'true') && JSON.parse(localStorage.getItem('cheeseChatPollFolds')).ttsSettings === true`), "접기 묶음을 누르면 펼쳐지고 펼침 상태를 기억한다");
     // 리모컨에는 OBS 결과 창 설정 팝오버가 없다: 머리줄에는 'OBS 창 열기' 단추만, 설정은 OBS 창 조작 줄에서 바꾼다.
@@ -810,7 +810,7 @@ const cleanup = () => {
       await call('Emulation.setDeviceMetricsOverride',{...lobsViewport,deviceScaleFactor:1,mobile:false},lobs.s);
       await clickLadder('[data-ladder-preset="order"]');
       // 저장한 목록은 룰렛처럼 머리줄 단추 + 팝오버(⚠ 예전에는 참가자·결과 칸 맨 아래)
-      ok(await ext.ev(`(() => { const b = document.getElementById('clListsButton'), s = document.getElementById('cpObsScale'); return !!b.closest('.cp-header') && !b.hidden && document.getElementById('clListsPop').hidden && !document.querySelector('#clInputs #clListSelect') && Math.round(s.getBoundingClientRect().left - b.getBoundingClientRect().right) === 10; })()`), "사다리 머리줄: '저장한 목록' 단추(팝오버), 'OBS 내용 크기'와 붙어 있다");
+      ok(await ext.ev(`(() => { const b = document.getElementById('clListsButton'), s = document.getElementById('cpObsScale'); return !!b.closest('.cp-header') && !b.hidden && document.getElementById('clListsPop').hidden && !document.querySelector('#clInputs #clListSelect') && !!s.closest('#cpObsRow') && !s.hidden && document.getElementById('cpOpenObs').hidden; })()`), "사다리 머리줄: '저장한 목록' 단추(팝오버), OBS 줄에는 'OBS 내용 크기'만");
       await clickLadder('#clListsButton');
       ok(await ext.until(`!document.getElementById('clListsPop').hidden && document.getElementById('clListsButton').getAttribute('aria-expanded') === 'true' && document.getElementById('clListSave').getBoundingClientRect().height > 0`), "사다리 '저장한 목록' 단추를 누르면 팝오버");
       await ext.ev(`document.getElementById('clListName').value = '가짜 팀 목록'; 1`);
@@ -1198,6 +1198,8 @@ const cleanup = () => {
     ok(await ext.until(`[...document.querySelectorAll('[data-option-keyword]')].map((i) => i.value).join() === '!가짜하나,!가짜둘'`), "방식을 바꿨다 돌아와도 항목마다 적은 명령어가 남는다");
     await ext.ev(`document.querySelector('[data-mode="number"]').click(); 1`);
 
+    // 만들기 중에는 OBS 줄(OBS 창 열기·내용 크기)을 숨기고, 시작한 뒤에 보인다.
+    ok(await ext.ev(`document.getElementById('cpControl').classList.contains('is-create') && getComputedStyle(document.getElementById('cpObsRow')).display === 'none'`), "투표 만들기 중에는 OBS 줄을 숨긴다");
     // 만들기 → 시작
     await ext.ev(`(() => {
       const set = (el, v) => { el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); };
@@ -1215,6 +1217,7 @@ const cleanup = () => {
       return 1;
     })()`);
     ok(await ext.until(`!document.getElementById('cpResult').hidden && document.getElementById('cpResultTitle').textContent === '가짜 저녁 메뉴' && /^4:0[0-5]$/.test(document.getElementById('cpTime').textContent)`), "시작하면 진행 화면('직접' 4분 5초로 시작)");
+    ok(await ext.ev(`!document.getElementById('cpControl').classList.contains('is-create') && getComputedStyle(document.getElementById('cpObsRow')).display !== 'none' && getComputedStyle(document.getElementById('cpOpenObs')).display !== 'none'`), "투표를 시작하면 OBS 줄이 보인다");
     ok(await ext.ev(`[...document.querySelectorAll('#cpRunningActions [data-extend]')].map((b) => b.textContent + '=' + b.dataset.extend).join(',')`) === "+10초=10,+30초=30,+1분=60", "연장 버튼은 +10초 · +30초 · +1분");
     await ext.ev(`document.querySelector('[data-extend="10"]').click(); 1`);
     await wait(300);
@@ -2177,7 +2180,7 @@ const cleanup = () => {
     ok(await ext.until(`(() => { const p = document.getElementById('cwListsPop'), b = document.getElementById('cwListsButton'); if (p.hidden) return false; const r = p.getBoundingClientRect(); return b.getAttribute('aria-expanded') === 'true' && r.top >= b.getBoundingClientRect().bottom && r.left >= 0 && r.right <= innerWidth + 1 && document.getElementById('cwListSave').getBoundingClientRect().height > 0; })()`), "'저장한 목록' 단추를 누르면 아래로 팝오버(창 안)");
     await ext.ev(`document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); 1`);
     ok(await ext.until(`document.getElementById('cwListsPop').hidden`), "바깥을 누르면 닫는다");
-    ok(await ext.ev(`document.getElementById('cwListDelete').classList.contains('is-danger') && document.getElementById('cwListNew').closest('.cw-items-head') && (() => { const add = document.getElementById('cwAdd').getBoundingClientRect(), row = document.querySelector('.cw-add-row').getBoundingClientRect(), n = document.getElementById('cwListNew').getBoundingClientRect(), h = document.querySelector('.cw-items-head').getBoundingClientRect(); return Math.abs(add.width - row.width) < 2 && Math.abs(n.right - h.right) < 2; })() && document.getElementById('cwListNew').textContent.trim() === '모두 지우기' && !!document.getElementById('cwOpenObs').closest('.cp-header')`), "목록 지우기는 붉은 단추, 모두 지우기는 항목 머리 오른쪽 끝·항목 추가는 폭 전체, 룰렛 OBS 창 열기는 머리줄");
+    ok(await ext.ev(`document.getElementById('cwListDelete').classList.contains('is-danger') && document.getElementById('cwListNew').closest('.cw-items-head') && (() => { const add = document.getElementById('cwAdd').getBoundingClientRect(), row = document.querySelector('.cw-add-row').getBoundingClientRect(), n = document.getElementById('cwListNew').getBoundingClientRect(), h = document.querySelector('.cw-items-head').getBoundingClientRect(); return Math.abs(add.width - row.width) < 2 && Math.abs(n.right - h.right) < 2; })() && document.getElementById('cwListNew').textContent.trim() === '모두 지우기' && !!document.getElementById('cwOpenObs').closest('#cpObsRow')`), "목록 지우기는 붉은 단추, 모두 지우기는 항목 머리 오른쪽 끝·항목 추가는 폭 전체, 룰렛 OBS 창 열기는 OBS 줄");
     ok(await ext.ev(`document.querySelectorAll('#cwItems .cw-item').length === 2 && document.getElementById('cwSpin').disabled && !!document.querySelector('#cwStage .cw-stage-empty')`), "처음: 빈 항목 두 줄, 돌리기 잠김");
     // 이름·넓이 적기: 3 : 1 : 0.01 → 74.8% · 24.9% · 0.25%
     await ext.ev(`(() => {
@@ -2507,8 +2510,8 @@ const cleanup = () => {
       // 들어온 후원 메시지는 다 보인다(말줄임 없음)
       ok(await ext.ev(`(() => { const m = document.querySelector('#cwDonationLog .cw-donation-msg'); return !m || (getComputedStyle(m).textOverflow !== 'ellipsis' && getComputedStyle(m).whiteSpace === 'pre-wrap'); })()`), "들어온 후원 메시지는 줄을 바꿔 다 보인다");
       // 룰렛 OBS 창 열기 단추는 머리줄 'OBS 결과 창' 단추 왼쪽
-      ok(await ext.ev(`(() => { const o = document.getElementById('cwOpenObs'), p = document.getElementById('cwListsButton'); return !!o.closest('.cp-header') && !o.hidden && !p.hidden && p.getBoundingClientRect().right <= o.getBoundingClientRect().left && !document.querySelector('#cwItemsSection #cwOpenObs'); })()`), "룰렛 머리줄: '저장한 목록' 단추가 'OBS 창 열기' 왼쪽");
-      ok(await ext.ev(`Math.round(document.getElementById('cpObsScale').getBoundingClientRect().left - document.getElementById('cwListsButton').getBoundingClientRect().right) === 10`), "룰렛 머리줄: '저장한 목록'과 'OBS 내용 크기'는 붙어 있다(머리줄 간격 10px)");
+      ok(await ext.ev(`(() => { const o = document.getElementById('cwOpenObs'), p = document.getElementById('cwListsButton'); return !!o.closest('#cpObsRow') && !o.hidden && !!p.closest('.cp-header') && !p.hidden && document.getElementById('cpOpenObs').hidden && !document.querySelector('#cwItemsSection #cwOpenObs'); })()`), "룰렛: '저장한 목록'은 머리줄, 'OBS 창 열기'는 OBS 줄");
+      ok(await ext.ev(`(() => { const o = document.getElementById('cwOpenObs').getBoundingClientRect(), s = document.getElementById('cpObsScale').getBoundingClientRect(); return o.right <= s.left && Math.abs(o.top + o.height / 2 - (s.top + s.height / 2)) < 2; })()`), "룰렛 OBS 줄: 'OBS 창 열기' 오른쪽에 'OBS 내용 크기'");
       // 목록 고르기 단추: 이름이 짧아도 ▾ 는 오른쪽 끝
       const chevron = await ext.ev(`(() => { const b = document.querySelector('#cwListSelect .cp-select-button'); const s = b.querySelector('svg').getBoundingClientRect(), r = b.getBoundingClientRect(); return Math.round(r.right - s.right); })()`);
       ok(chevron <= 12, `목록 고르기 단추의 ▾ 는 오른쪽 끝(${chevron}px)`);
@@ -3259,8 +3262,8 @@ const cleanup = () => {
     // 내용 크기: 리모컨 머리줄 'OBS 내용 크기'(직접 그린 펼침 메뉴, 50~200% 10씩). OBS 조작 줄에는 없다.
     // ⚠ 예전에는 OBS 조작 줄 끝 [−][100%][+]였다(그 묶음이 마우스 밑에 있게 창을 옮겼는데 줄 수·화면 끝에 따라 어긋났다).
     ok(await obs.ev(`!document.querySelector('[data-obs-ctl^="obsScale"], .cp-obs-ctl-group.is-scale')`), "OBS 조작 줄에는 내용 크기 단추가 없다");
-    const scaleMenu = await ext.ev(`(() => { const s = document.getElementById('cpObsScale'); const open = document.getElementById('cpOpenObs'); const step = s.querySelector('.cp-stepper'); return { shown: !s.hidden, left: s.getBoundingClientRect().right <= open.getBoundingClientRect().left + 1, stepper: !!step && [...step.children].map((n) => n.tagName + (n.dataset.obsScaleStep || '')).join(), value: document.getElementById('cpObsScaleInput').value, help: s.querySelectorAll('[data-help]').length, native: document.querySelectorAll('.cp-header select').length, h: Math.round(step.getBoundingClientRect().height) }; })()`);
-    ok(scaleMenu.shown && scaleMenu.left && scaleMenu.stepper === "BUTTON-10,LABEL,BUTTON10" && scaleMenu.value === "100" && scaleMenu.help === 0 && scaleMenu.native === 0 && scaleMenu.h === 28, `리모컨 머리줄 'OBS 창 열기' 왼쪽에 'OBS 내용 크기' [−] 숫자 % [+] 칸('뽑을 인원'과 같은 모양, 말풍선 없음)(${JSON.stringify(scaleMenu)})`);
+    const scaleMenu = await ext.ev(`(() => { const s = document.getElementById('cpObsScale'); const open = document.getElementById('cpOpenObs'); const step = s.querySelector('.cp-stepper'); return { shown: !s.hidden, left: open.getBoundingClientRect().right <= s.getBoundingClientRect().left + 1, stepper: !!step && [...step.children].map((n) => n.tagName + (n.dataset.obsScaleStep || '')).join(), value: document.getElementById('cpObsScaleInput').value, help: s.querySelectorAll('[data-help]').length, native: document.querySelectorAll('.cp-header select').length, h: Math.round(step.getBoundingClientRect().height) }; })()`);
+    ok(scaleMenu.shown && scaleMenu.left && scaleMenu.stepper === "BUTTON-10,LABEL,BUTTON10" && scaleMenu.value === "100" && scaleMenu.help === 0 && scaleMenu.native === 0 && scaleMenu.h === 28, `리모컨 OBS 줄 'OBS 창 열기' 오른쪽에 'OBS 내용 크기' [−] 숫자 % [+] 칸('뽑을 인원'과 같은 모양, 말풍선 없음)(${JSON.stringify(scaleMenu)})`);
     await ext.ev(`document.querySelector('[data-obs-scale-step="10"]').click(); 1`);
     ok(await obs.until(`document.getElementById('cpObs').style.zoom === '1.1'`) && (await ext.ev(`document.getElementById('cpObsScaleInput').value === '110'`)), "[+] 를 누르면 10% 크게(OBS 창도)");
     await ext.ev(`document.querySelector('[data-obs-scale-step="-10"]').click(); 1`);

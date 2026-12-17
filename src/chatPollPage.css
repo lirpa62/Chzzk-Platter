@@ -1255,7 +1255,7 @@ body[data-obs-hide="1"] .cp-obs-fill,
   display: none;
 }
 
-/* 머리줄 'OBS 창 열기' 단추(투표·추첨·대화는 #cpOpenObs, 룰렛은 .cw-open-obs) */
+/* 머리줄 단추('저장한 목록')와 OBS 줄 'OBS 창 열기'(투표·추첨·대화는 #cpOpenObs, 룰렛은 .cw-open-obs) 공용 모양 */
 .cp-header-obs-button {
   align-items: center;
   background: transparent;
@@ -1275,49 +1275,53 @@ body[data-obs-hide="1"] .cp-obs-fill,
 .cp-header-obs-button[hidden] {
   display: none;
 }
-.cp-header .cw-open-obs,
-.cp-header #cpOpenObs {
-  flex: none;
-  margin-left: 0;
-  padding: 0 10px;
-}
 .cp-header-obs-button:hover,
 .cp-header-obs-button[aria-expanded="true"] {
   border-color: var(--popup-brand);
 }
-/* 좁은 창은 머리줄이 넘치지 않게 아이콘만(⚠ 1000px 투표 탭에서 글자까지 두면 42px 넘쳐 좌우 스크롤이 생겼다) */
+/* 좁은 창은 머리줄이 넘치지 않게 머리줄 단추는 아이콘만(⚠ 1000px 투표 탭에서 글자까지 두면 42px 넘쳐 좌우 스크롤이 생겼다).
+   OBS 줄은 줄 하나를 다 쓰므로 늘 글자까지 보인다. */
 @media (max-width: 1179px) {
-  .cp-header-obs-button > span {
+  .cp-header .cp-header-obs-button > span {
     display: none;
   }
-  .cp-header .cw-open-obs,
-  .cp-header #cpOpenObs {
-    padding: 0 8px;
-  }
 }
-/* 머리줄 'OBS 내용 크기': 이름 + '뽑을 인원'과 같은 [−] 숫자 % [+] 칸(OBS 창 열기 단추와 같은 높이). 좁으면 이름 글자는 숨기고 아이콘만. */
-.cp-header .cp-obs-scale {
+
+/* ── OBS 줄(머리줄 아래): [OBS 창 열기]  OBS 내용 크기 [−] 숫자 % [+] ──────────────────────
+   ⚠ 예전에는 둘 다 머리줄에 있어 좁으면 아이콘만 남았다(무슨 단추인지 알기 어려웠고, 내용 크기는 리모컨 크기로 오해). */
+.cp-remote-obs-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin-top: -6px;
+}
+
+.cp-remote-obs-row[hidden] {
+  display: none;
+}
+
+.cp-remote-obs-row .cp-header-obs-button {
+  flex: none;
+  margin-left: 0; /* 룰렛 .cw-open-obs 의 margin-left: auto 를 끈다 */
+  padding: 0 12px 0 10px;
+}
+
+/* 'OBS 내용 크기': 이름 + '뽑을 인원'과 같은 [−] 숫자 % [+] 칸(OBS 창 열기 단추와 같은 높이) */
+.cp-remote-obs-row .cp-obs-scale {
   align-items: center;
   display: inline-flex;
   flex: none;
   gap: 6px;
-  margin-left: auto;
 }
 
-.cp-header .cp-obs-scale[hidden] {
+.cp-remote-obs-row .cp-obs-scale[hidden] {
   display: none;
 }
 
-/* '결과 가리기'(투표)·'저장한 목록'(룰렛·사다리)이 있으면 빈 자리는 그 앞에 두고 'OBS 내용 크기'와 붙인다.
-   ⚠ 예전에는 'OBS 내용 크기'만 margin-left:auto 라, 탭 묶음의 margin-right:auto 와 빈 자리를 나눠 가져
-   창이 넓든 좁든 두 묶음 사이가 크게 떨어졌다. */
+/* '결과 가리기'(투표)·'저장한 목록'(룰렛·사다리)은 머리줄 오른쪽(창 닫기·테마 앞)에 붙인다. */
 .cp-header > :is(.cp-header-hide, .cw-lists-wrap):not([hidden]) {
   margin-left: auto;
-}
-
-.cp-shell:not(.is-create) .cp-header > .cp-header-hide:not([hidden]) ~ .cp-obs-scale,
-.cp-header > .cw-lists-wrap:not([hidden]) ~ .cp-obs-scale {
-  margin-left: 0;
 }
 
 .cp-obs-scale-name {
@@ -1330,22 +1334,16 @@ body[data-obs-hide="1"] .cp-obs-fill,
   white-space: nowrap;
 }
 
-.cp-header .cp-obs-scale .cp-stepper {
+.cp-remote-obs-row .cp-obs-scale .cp-stepper {
   height: 28px;
 }
 
-.cp-header .cp-obs-scale .cp-stepper > button {
+.cp-remote-obs-row .cp-obs-scale .cp-stepper > button {
   min-width: 28px;
 }
 
-.cp-shell .cp-header .cp-obs-scale .cp-stepper-value input[type="number"] {
+.cp-shell .cp-remote-obs-row .cp-obs-scale .cp-stepper-value input[type="number"] {
   width: 30px;
-}
-
-@media (max-width: 1179px) {
-  .cp-obs-scale-name > span {
-    display: none;
-  }
 }
 
 .cp-close-window {
@@ -4780,6 +4778,12 @@ body[data-obs-layout="raffle"] .cp-obs-top {
 .cp-shell.is-create .cp-header-hide,
 .cp-shell.is-create .cp-columns > .cp-col:last-child,
 .cp-shell.is-create #cpHistorySection {
+  display: none;
+}
+
+/* 투표·추첨 만들기(불러오기) 중에는 OBS 줄을 숨긴다: 만들기를 마친 뒤(진행·결과 화면)에만 보인다.
+   (만들기 마지막 화면의 'OBS 결과 창도 열기' 스위치로 시작과 함께 열 수 있다) */
+.cp-shell.is-create .cp-remote-obs-row {
   display: none;
 }
 
