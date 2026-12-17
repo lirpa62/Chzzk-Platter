@@ -3390,14 +3390,14 @@
       removeObsPopover();
       return;
     }
-    // 새 뽑기: 한 명이면 슬롯, 두 명 이상이면 '추첨 연출' 옵션대로(한 명씩 슬롯 | 바로 발표).
+    // 새 뽑기: '추첨 연출' 옵션대로(한 명씩 슬롯 | 바로 발표). 한 명(다시 뽑기 포함)도 같다. 50명을 넘으면 늘 바로 발표.
     // 연출 중에 또 뽑으면(다시 뽑기를 연달아 누름) 줄을 세워 두고, 앞 연출이 끝난 뒤 차례로 돌린다.
     // ⚠ 예전에는 새 뽑기가 오면 돌던 슬롯을 끊고 새 슬롯으로 바꿨다(실기기).
     if (!snap.isHistory && snap.drawSeq > state.slotSeq) {
       state.slotSeq = snap.drawSeq;
       const fresh = snap.winners.filter((winner) => winner.fresh);
       if (fresh.length) {
-        const job = { targets: fresh, pool: snap.pool, instant: (fresh.length > 1 && state.raffleReveal === "instant") || fresh.length > RAFFLE.SLOT_MAX, drawSeq: snap.drawSeq };
+        const job = { targets: fresh, pool: snap.pool, instant: state.raffleReveal === "instant" || fresh.length > RAFFLE.SLOT_MAX, drawSeq: snap.drawSeq };
         if (Date.now() < state.slotUntil) {
           state.slotQueue.push(job);
           return;

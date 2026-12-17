@@ -35,7 +35,7 @@
   const TALK_NOTICE_HIDDEN_KEY = "cheeseChatTalkNoticeHidden";
   // 봇 목록(방장·매니저 채팅·채팅 하이라이트·배지 채팅이 같이 쓰는 목록). 추첨 대상에서 봇을 뺄 때 쓴다.
   const BOTS_KEY = "cheeseVodRoleChatBots";
-  // OBS 추첨 연출(두 명 이상): slot | instant. 자동 다시 뽑기를 언제부터 셀지(카드가 다 뜬 뒤) 정하는 데 쓴다.
+  // OBS 추첨 연출(한 명·다시 뽑기 포함): slot | instant. 자동 다시 뽑기를 언제부터 셀지(카드가 다 뜬 뒤) 정하는 데 쓴다.
   const REVEAL_KEY = "cheeseChatRaffleReveal";
   // 룰렛 후원 연동 설정(리모컨이 저장한다, 설정 백업에 들어감). 켜기·쌓인 넓이·센 후원 id·남은 리롤은 이 탭의 sessionStorage
   // (새로고침은 넘기고 탭을 닫으면 사라진다). 들어온 후원 기록(닉네임·메시지)은 메모리에만 둔다.

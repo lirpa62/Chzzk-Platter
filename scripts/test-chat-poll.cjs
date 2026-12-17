@@ -330,7 +330,7 @@ const R = sandbox.CheeseChatRaffleEngine;
   R.applyChats(late, [c("l1", "!참여"), c("l2", "!참여"), c("l3", "!참여"), c("l4", "!참여"), c("l5", "!참여")], { channelId: CH, isBot }, T0 + 10);
   const revealAt = T0 + 1000 + R.revealDuration(2, false);
   R.draw(late, 2, new Set(), T0 + 1000, () => 0, revealAt);
-  ok(R.revealDuration(1, false) === 3400 + 720 && R.revealDuration(2, false) === 3400 + 2400 + 1800 + 720 && R.revealDuration(2, true) === 0, "OBS 연출 시간(한 명 4.1초, 두 명이면 한 명씩 이어서, 바로 발표면 0)");
+  ok(R.revealDuration(1, false) === 3400 + 720 && R.revealDuration(2, false) === 3400 + 2400 + 1800 + 720 && R.revealDuration(2, true) === 0 && R.revealDuration(1, true) === 0, "OBS 연출 시간(한 명 4.1초, 두 명이면 한 명씩 이어서, 바로 발표면 한 명이어도 0)");
   ok(R.MAX_WINNERS >= 1000 && R.clampWinners(300) === 300 && R.revealDuration(R.SLOT_MAX, false) > 0 && R.revealDuration(R.SLOT_MAX + 1, false) === 0, "뽑기 인원은 상한 없이(대상 수까지), 50명을 넘으면 슬롯 없이 바로 발표");
   {
     const ro = R.createRaffle({ ...def, durationSec: 60 }, T0);
@@ -3596,6 +3596,9 @@ const cleanup = () => {
     // OBS 크기를 줄인 채로 뽑아도 슬롯은 실제 당첨자에서 멈춘다(⚠ 예전에는 zoom 때문에 다른 칸에서 멈췄다).
     await pickObsScale(ext, 50);
     await obs.until(`document.getElementById('cpObs').style.zoom === '0.5'`);
+    // 연출은 '한 명씩 슬롯'(바로 발표면 한 명·다시 뽑기도 슬롯 없이 뜬다)
+    await ext.ev(`chrome.storage.local.set({ cheeseChatRaffleReveal: 'slot' }).then(() => 1)`);
+    await obs.until(`window.__cheeseChatPollPage.state.raffleReveal === 'slot'`);
     await ext.ev(`(() => { const i = document.getElementById('crDrawCount'); i.value = '1'; i.dispatchEvent(new Event('change', { bubbles: true })); document.getElementById('crDraw').click(); return 1; })()`);
     await ext.until(`document.querySelectorAll('#crWinners .cr-winner').length === 1`);
     await wait(800);

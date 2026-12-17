@@ -70,10 +70,10 @@
   // OBS 슬롯 연출 시간(ms). 조작 창·OBS 창(chatPollPage.js)과 치지직 탭(자동 다시 뽑기 시작 시각)이 같이 쓴다.
   // first: 첫 슬롯, next: 다음 슬롯, gap: 한 사람이 멈춘 뒤 다음까지 쉼, tail: 마지막이 멈추고 카드가 뜰 때까지.
   const REVEAL_TIMING = Object.freeze({ first: 3400, next: 2400, gap: 1800, tail: 720 });
-  // 한 번의 뽑기를 OBS 가 다 보여 주는 데 걸리는 시간. 두 명 이상을 '바로 발표'하면 0.
+  // 한 번의 뽑기를 OBS 가 다 보여 주는 데 걸리는 시간. '바로 발표'(한 명·다시 뽑기도)이거나 50명을 넘으면 0.
+  // ⚠ 예전에는 한 명이면 '바로 발표'여도 슬롯을 돌려, 채팅 없으면 다시 뽑기로 한 명을 새로 뽑을 때 슬롯이 돌았다.
   function revealDuration(count, instantPick) {
-    const instant = instantPick || count > SLOT_MAX;
-    if (!count || (instant && count > 1)) return 0;
+    if (!count || instantPick || count > SLOT_MAX) return 0;
     return REVEAL_TIMING.first + (count - 1) * (REVEAL_TIMING.next + REVEAL_TIMING.gap) + REVEAL_TIMING.tail;
   }
 
