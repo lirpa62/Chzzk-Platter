@@ -3203,7 +3203,7 @@
               ? make(ICONS.play, "타이머 이어서\n멈춘 곳부터 다시 셉니다.", { waitAction: "resume", waitIndex: String(index) })
               : make(ICONS.pause, "타이머 멈추기\n남은 시간을 멈춥니다(그동안 다시 뽑지 않음).", { waitAction: "pause", waitIndex: String(index) }),
             make(ICONS.circleCheck, "당첨 확정\n채팅을 기다리지 않고 이 사람을 당첨으로 정합니다(채팅이 없어도 자동으로 다시 뽑지 않음).", { waitAction: "clear", waitIndex: String(index) }),
-            make(ICONS.userX, "당첨 취소\n다시 뽑지 않고 이 사람의 당첨을 취소합니다(이번 추첨에서 다시 뽑히지 않음).", { removeWinner: String(index) }),
+            make(ICONS.userX, "당첨 취소\n이 사람의 당첨을 취소하고 그 자리를 바로 한 명 다시 뽑습니다(취소한 사람은 이번 추첨에서 다시 뽑히지 않음, 뽑을 사람이 없으면 취소만).", { removeWinner: String(index) }),
           );
           meta.append(tools);
         }

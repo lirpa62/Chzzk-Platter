@@ -3571,9 +3571,23 @@ const cleanup = () => {
     const waitCount = await ext.ev(`document.querySelectorAll('#crWinners .cr-winner-wait').length`);
     await ext.ev(`document.querySelector('#crWinners [data-wait-action="clear"]').click(); 1`);
     ok(await ext.until(`document.querySelectorAll('#crWinners .cr-winner-wait').length === ${waitCount} - 1`), "당첨 확정: 그 당첨자는 기다리지 않는다");
+    // 당첨 취소: '채팅 없으면 다시 뽑기'를 켠 추첨이면 그 자리를 바로 다시 뽑아 인원을 지킨다(뽑을 사람이 없으면 취소만).
+    // 대상이 모자라지 않게 잠깐 '이미 뽑힌 사람 제외'를 끈다(취소한 사람은 그래도 다시 뽑히지 않는다).
+    const cancelDrawnOn = await ext.ev(`window.__cheeseChatPollPage.state.raffle.filters.excludeDrawn !== false`);
+    if (cancelDrawnOn) {
+      await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-filter="excludeDrawn"]').click(); 1`);
+      await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.excludeDrawn === false`);
+    }
     const winnersBefore = await ext.ev(`document.querySelectorAll('#crWinners .cr-winner').length`);
+    const cancelIdx = await ext.ev(`Number(document.querySelector('#crWinners [data-remove-winner]').dataset.removeWinner)`);
+    const seqBefore = await ext.ev(`window.__cheeseChatPollPage.state.raffle.drawSeq`);
+    const canRefill = await ext.ev(`window.__cheeseChatPollPage.state.raffle.eligible > 0`);
     await ext.ev(`document.querySelector('#crWinners [data-remove-winner]').click(); 1`);
-    ok(await ext.until(`document.querySelectorAll('#crWinners .cr-winner').length === ${winnersBefore} - 1`), "당첨자 제외: 다시 뽑지 않고 뺀다");
+    ok(canRefill && await ext.until(`window.__cheeseChatPollPage.state.raffle.winners.length === ${winnersBefore} && window.__cheeseChatPollPage.state.raffle.drawSeq === ${seqBefore} + 1`, 6000), `당첨 취소: 다시 뽑기를 켠 추첨이면 그 자리를 바로 한 명 다시 뽑는다(인원 ${winnersBefore} 유지)`);
+    if (cancelDrawnOn) {
+      await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-filter="excludeDrawn"]').click(); 1`);
+      await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.excludeDrawn === true`);
+    }
     // '직접': 투표 시간 '직접'과 같은 분·초 조절판이 나오고, 바꾸면 이 추첨에 바로 적용한다.
     await ext.ev(`document.querySelector('[data-auto-redraw-group="result"] [data-auto-redraw="custom"]').click(); 1`);
     ok(await ext.until(`document.querySelector('[data-auto-redraw-group="result"] [data-auto-redraw="custom"]').getAttribute('aria-pressed') === 'true' && !document.querySelector('[data-redraw-clock="result"]').hidden && document.querySelector('[data-redraw-clock="result"]').classList.contains('cp-clock') && document.querySelector('[data-redraw-clock="result"] [data-clock-part="60"]').textContent === '0' && document.querySelector('[data-redraw-clock="result"] [data-clock-part="1"]').textContent === '45' && window.__cheeseChatPollPage.state.raffle.autoRedrawSec === 45 && [...document.querySelectorAll('#crWinners .cr-winner-wait')].every((w) => w.dataset.waitSec === '45')`), "다시 뽑기 '직접': 투표 시간과 같은 분·초 조절판(기본 45초), 바로 적용(남은 시간도 45초 기준)");
