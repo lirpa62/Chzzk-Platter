@@ -24375,11 +24375,13 @@
   const BADGE_CHAT_ROW_ATTR = "data-cheese-badge-chat-row";
   const BADGE_CHAT_ROW_LABELS = ["배지 채팅 모아보기", "배지 채팅"];
   const BADGE_CHAT_COACH_KEY = "cheeseBadgeChatCoachSeen";
+  // '방송 편의 도구' 안내를 봤는지(내 방송에서 배지 채팅 안내와 한 카드로). 확인 기록이라 백업하지 않는다.
+  const CHAT_POLL_COACH_KEY = "cheeseChatPollCoachSeen";
   const BADGE_CHAT_PANEL_KEY = "cheeseBadgeChatPanel";
   const MULTIVIEW_BADGE_CHAT_KEY = "cheeseMultiviewBadgeChat";
   const MULTIVIEW_BADGE_CHAT_PANEL_KEY = "cheeseMultiviewBadgeChatPanel";
   const BADGE_CHAT_STATE_KEYS = [
-    "cheeseBadgeChatLive", "cheeseBadgeChatVod", "cheeseBadgeChatToast", "cheeseBadgeChatMenu", BADGE_CHAT_COACH_KEY,
+    "cheeseBadgeChatLive", "cheeseBadgeChatVod", "cheeseBadgeChatToast", "cheeseBadgeChatMenu", BADGE_CHAT_COACH_KEY, CHAT_POLL_COACH_KEY,
     BADGE_CHAT_PANEL_KEY, "cheeseMultiviewBadgeChatCompactPill", "cheeseMultiviewBadgeChatRoleBadgesOnly",
     "cheeseMultiviewBadgeChatDisplayStyle", "cheeseBadgeChatToastStyle", "cheeseBadgeChatExcludeBots",
     "cheeseMultiviewBadgeChatHidePillButton", "cheeseMultiviewBadgeChatButton",
@@ -24388,7 +24390,7 @@
     MULTIVIEW_BADGE_CHAT_KEY, MULTIVIEW_BADGE_CHAT_PANEL_KEY,
   ];
   const badgeChatState = {
-    live: false, vod: false, multiview: true, toast: false, menu: true, coachSeen: true, loaded: false,
+    live: false, vod: false, multiview: true, toast: false, menu: true, coachSeen: true, toolCoachSeen: true, loaded: false,
     panel: null, compactPill: false, roleBadgesOnly: false, displayStyle: "inline",
     toastStyle: "inline", excludeBots: true, hideMessageBg: false, hideMessageBorder: false,
     // 배지 알림 버튼 숨김(저장 키 cheeseMultiviewBadgeChatHidePillButton, 없으면 옛 키 Button=false 를 숨김으로 본다).
@@ -25183,6 +25185,7 @@
     if (Object.hasOwn(values, "cheeseBadgeChatToast")) badgeChatState.toast = values.cheeseBadgeChatToast === true;
     if (Object.hasOwn(values, "cheeseBadgeChatMenu")) badgeChatState.menu = values.cheeseBadgeChatMenu !== false;
     if (Object.hasOwn(values, BADGE_CHAT_COACH_KEY)) badgeChatState.coachSeen = values[BADGE_CHAT_COACH_KEY] === true;
+    if (Object.hasOwn(values, CHAT_POLL_COACH_KEY)) badgeChatState.toolCoachSeen = values[CHAT_POLL_COACH_KEY] === true;
     if (Object.hasOwn(values, MULTIVIEW_BADGE_CHAT_KEY))
       badgeChatState.multiview = values[MULTIVIEW_BADGE_CHAT_KEY] !== false;
     // 패널 위치는 이 화면의 키(멀티뷰 채팅 칸은 멀티뷰 키)만 본다.
@@ -25247,32 +25250,55 @@
     document.getElementById(BADGE_CHAT_COACH_ID)?.remove();
   }
   function markBadgeChatCoachSeen() {
-    hideBadgeChatCoach();
     if (badgeChatState.coachSeen) return;
     badgeChatState.coachSeen = true;
     try {
       chrome.storage.local.set({ [BADGE_CHAT_COACH_KEY]: true }).catch(() => {});
     } catch {}
   }
-  function pulseBadgeChatMenuRow(tries = 8) {
-    const row = document.querySelector(`[${BADGE_CHAT_ROW_ATTR}]`);
-    if (!row) {
-      if (tries > 0) setTimeout(() => pulseBadgeChatMenuRow(tries - 1), 150);
+  // '방송 편의 도구' 안내(내 방송에서만): 배지 채팅 안내와 같은 카드에 함께 싣는다(둘 다 아직이면 '새 기능 2개').
+  function markChatPollCoachSeen() {
+    if (badgeChatState.toolCoachSeen) return;
+    badgeChatState.toolCoachSeen = true;
+    try {
+      chrome.storage.local.set({ [CHAT_POLL_COACH_KEY]: true }).catch(() => {});
+    } catch {}
+  }
+  function pulseCoachMenuRows(attrs, tries = 8) {
+    const rows = attrs.map((attr) => document.querySelector(`[${attr}]`)).filter(Boolean);
+    if (!rows.length) {
+      if (tries > 0) setTimeout(() => pulseCoachMenuRows(attrs, tries - 1), 150);
       return;
     }
-    row.scrollIntoView?.({ block: "nearest" });
-    row.setAttribute("data-cheese-coach-pulse", "");
-    setTimeout(() => row.removeAttribute("data-cheese-coach-pulse"), 2600);
+    rows[0].scrollIntoView?.({ block: "nearest" });
+    for (const row of rows) {
+      row.setAttribute("data-cheese-coach-pulse", "");
+      setTimeout(() => row.removeAttribute("data-cheese-coach-pulse"), 2600);
+    }
   }
+  // 지금 카드에 실을 안내: badge(배지 채팅 모아보기) · tool(방송 편의 도구, 내 방송에서만). 이미 켜서 쓰면 본 것으로 친다.
+  function chatMenuCoachWants() {
+    const own = !IS_MULTIVIEW_CHAT_FRAME && canAddChatPollMenuRow();
+    if (own && featureFlags.chatPoll === true) markChatPollCoachSeen();
+    const badgeRow = canAddBadgeChatMenuRow();
+    if (badgeRow && badgeChatState.live) markBadgeChatCoachSeen();
+    return { badge: badgeRow && !badgeChatState.coachSeen, tool: own && !badgeChatState.toolCoachSeen };
+  }
+  function markChatMenuCoachSeen(wants) {
+    if (wants.badge) markBadgeChatCoachSeen();
+    if (wants.tool) markChatPollCoachSeen();
+    hideBadgeChatCoach();
+  }
+  const CHAT_MENU_COACH_TEXT = {
+    badge: "방장·매니저·운영자·인증 마크 채팅을 채팅창 위쪽 버튼에 모아 봅니다.",
+    tool: "내 방송에서 투표·추첨·대화·룰렛·사다리·타이머 등을 리모컨으로 진행합니다.",
+  };
   function ensureBadgeChatCoach() {
     const kind = badgeChatPageKey();
-    if (IS_MULTIVIEW_CHAT_FRAME || !canAddBadgeChatMenuRow() || badgeChatState.coachSeen || kind !== "live" ||
+    const wants = chatMenuCoachWants();
+    if (IS_MULTIVIEW_CHAT_FRAME || (!wants.badge && !wants.tool) || kind !== "live" ||
         !chatHlCoachLoaded || !chatHlCoachSeen || document.getElementById(CHAT_HL_COACH_ID)) {
       hideBadgeChatCoach();
-      return;
-    }
-    if (badgeChatState.live) {
-      markBadgeChatCoachSeen(); // 이미 켜서 쓰고 있다
       return;
     }
     const button = findLiveChatMoreButton();
@@ -25291,11 +25317,12 @@
     if (!badgeChatCoachBound) {
       badgeChatCoachBound = true;
       document.addEventListener("click", (event) => {
-        if (badgeChatState.coachSeen) return;
+        const now = chatMenuCoachWants();
+        if (!now.badge && !now.tool) return;
         const more = findLiveChatMoreButton();
         if (more && event.target?.closest?.("button") === more) {
-          markBadgeChatCoachSeen();
-          pulseBadgeChatMenuRow();
+          markChatMenuCoachSeen(now);
+          pulseCoachMenuRows([...(now.tool ? [CHAT_POLL_ROW_ATTR] : []), ...(now.badge ? [BADGE_CHAT_ROW_ATTR] : [])]);
         }
       }, true);
       window.addEventListener("resize", () => ensureBadgeChatCoach(), { passive: true });
@@ -25307,30 +25334,50 @@
       badgeChatCoachTimer = setTimeout(ensureBadgeChatCoach, badgeChatCoachReadyAt - now + 30);
       return;
     }
+    // 내 방송인지(방송 편의 도구 안내)는 늦게 알 수 있어, 실을 안내가 바뀌면 카드를 다시 만든다.
+    const mode = wants.badge && wants.tool ? "both" : wants.tool ? "tool" : "badge";
     let coach = document.getElementById(BADGE_CHAT_COACH_ID);
+    if (coach && coach.dataset.mode !== mode) {
+      coach.remove();
+      coach = null;
+    }
     if (!coach) {
       coach = document.createElement("div");
       coach.id = BADGE_CHAT_COACH_ID;
       coach.className = "cheese-chat-hl-coach";
+      coach.dataset.mode = mode;
       coach.setAttribute("role", "dialog");
-      coach.setAttribute("aria-label", "새 기능 안내: 배지 채팅 모아보기");
-      coach.innerHTML =
-        `<div class="cheese-chat-hl-coach-title"><span class="cheese-chat-hl-coach-new">NEW</span>배지 채팅 모아보기</div>` +
-        `<p class="cheese-chat-hl-coach-text">방장·매니저·운영자·인증 마크 채팅을 채팅창 위쪽 버튼에 모아 봅니다. ` +
-        `<b>채팅 더보기 메뉴</b>에서 켜고 끌 수 있어요.</p>` +
+      const menuLine = `<b>채팅 더보기 메뉴</b>에서 켜고 끌 수 있어요.`;
+      if (mode === "both") {
+        coach.setAttribute("aria-label", "새 기능 안내: 방송 편의 도구, 배지 채팅 모아보기");
+        coach.innerHTML =
+          `<div class="cheese-chat-hl-coach-title"><span class="cheese-chat-hl-coach-new">NEW</span>새 기능 2개</div>` +
+          `<ul class="cheese-chat-hl-coach-list">` +
+          `<li><b>방송 편의 도구</b> ${CHAT_MENU_COACH_TEXT.tool}</li>` +
+          `<li><b>배지 채팅 모아보기</b> ${CHAT_MENU_COACH_TEXT.badge}</li></ul>` +
+          `<p class="cheese-chat-hl-coach-text">둘 다 ${menuLine}</p>`;
+      } else {
+        const title = mode === "tool" ? "방송 편의 도구" : "배지 채팅 모아보기";
+        coach.setAttribute("aria-label", `새 기능 안내: ${title}`);
+        coach.innerHTML =
+          `<div class="cheese-chat-hl-coach-title"><span class="cheese-chat-hl-coach-new">NEW</span>${title}</div>` +
+          `<p class="cheese-chat-hl-coach-text">${CHAT_MENU_COACH_TEXT[mode]} ${menuLine}</p>`;
+      }
+      coach.insertAdjacentHTML("beforeend",
         `<div class="cheese-chat-hl-coach-actions">` +
         `<button type="button" data-coach-close>닫기</button>` +
-        `<button type="button" class="is-primary" data-coach-open>메뉴 열기</button></div>`;
+        `<button type="button" class="is-primary" data-coach-open>메뉴 열기</button></div>`);
       coach.addEventListener("click", (event) => {
         // 치지직 메뉴의 '바깥 누르면 닫기'가 이 클릭을 보고 방금 연 메뉴를 닫지 않게 여기서 멈춘다.
         event.stopPropagation();
+        const shown = { badge: mode !== "tool", tool: mode !== "badge" };
         if (event.target.closest("[data-coach-close]")) {
-          markBadgeChatCoachSeen();
+          markChatMenuCoachSeen(shown);
         } else if (event.target.closest("[data-coach-open]")) {
-          markBadgeChatCoachSeen();
+          markChatMenuCoachSeen(shown);
           setTimeout(() => {
             findLiveChatMoreButton()?.click();
-            pulseBadgeChatMenuRow();
+            pulseCoachMenuRows([...(shown.tool ? [CHAT_POLL_ROW_ATTR] : []), ...(shown.badge ? [BADGE_CHAT_ROW_ATTR] : [])]);
           }, 0);
         }
       });
@@ -64404,7 +64451,7 @@ html.cheese-sidebar-resizing div#layout-body {
     applyChatStackedClass(); // 상하 분할 시 채팅 입력창 높이 제한(채팅 기능 무관, 항상)
     chatHighlightController?.sync(); // 새로 생긴 채팅창에 하이라이트 감시자를 붙인다(꺼져 있으면 바로 끝)
     ensureChatHighlightCoach(); // 채팅 하이라이트 안내(한 번만, 본 뒤에는 바로 끝)
-    ensureBadgeChatCoach(); // 배지 채팅 모아보기 안내(하이라이트 안내를 본 뒤 한 번만)
+    ensureBadgeChatCoach(); // 배지 채팅 모아보기 안내(내 방송이면 방송 편의 도구도 한 카드로, 하이라이트 안내를 본 뒤 한 번만)
     ensureChatPopupPipButton(); // 독립 채팅 팝업의 항상 위 Document PiP 버튼 보장
     applyChatFoldPersist(); // 채팅창 접힘 상태 유지(옵션 시, 라이브 진입 1회 복원)
     applyPopupPlayerInitialChatFold(); // 새 팝업을 채팅 없이 시작(옵션 시, 초기 네이티브 접힘 안정화)
