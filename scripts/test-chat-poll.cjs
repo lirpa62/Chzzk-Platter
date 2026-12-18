@@ -3228,10 +3228,21 @@ const cleanup = () => {
     await wait(2300);
     await obs.ev(`document.querySelector('#cpObsControls [data-obs-ctl="tts"]').click(); 1`);
     await ext.until(`window.__cheeseChatPollPage.state.tts.cards.raffle === false`);
+    const cardSpk0 = `document.querySelector('.cr-obs-pop .cr-obs-winner[data-index="0"] .cr-obs-winner-name > [data-obs-tts]')`;
+    ok(await obs.until(`${cardSpk0}?.getAttribute('aria-pressed') === 'false'`), "스위치를 끄면 OBS 카드 스피커도 꺼져 보인다");
     await sayAndWait("스위치 끈 동안 소감");
     ok((await spokenLast()) !== "스위치 끈 동안 소감", "추첨 읽어 주기 스위치를 끄면 OBS 카드 채팅도 읽지 않는다");
+    // 스위치를 꺼 둔 채 그 카드 스피커만 켜면 그 사람은 읽는다.
+    await obs.ev(`${cardSpk0}.click(); 1`);
+    await obs.until(`${cardSpk0}?.getAttribute('aria-pressed') === 'true'`);
+    await wait(2300);
+    await sayAndWait("카드만 켠 소감");
+    ok(await ext.until(`window.__spoken.length && window.__spoken.at(-1).text === '카드만 켠 소감'`), `스위치를 꺼 두어도 카드 스피커로 켠 사람은 읽는다(${await spokenLast()})`);
+    await obs.ev(`${cardSpk0}.click(); 1`);
+    await obs.until(`${cardSpk0}?.getAttribute('aria-pressed') === 'false'`);
     await obs.ev(`document.querySelector('#cpObsControls [data-obs-ctl="tts"]').click(); 1`);
     await ext.until(`window.__cheeseChatPollPage.state.tts.cards.raffle === true`);
+    ok(await obs.until(`${cardSpk0}?.getAttribute('aria-pressed') === 'true'`), "스위치를 다시 켜면 카드 스피커도 켜져 보인다");
     // OBS 카드 닉네임 옆 스피커(기본 켬): 끄면 그 사람 채팅을 읽지 않는다(카드는 그대로).
     const obsSpk = `document.querySelector('.cr-obs-pop .cr-obs-winner[data-index="0"] .cr-obs-winner-name > [data-obs-tts]')`;
     const obsSpkLook = `(() => { const b = ${obsSpk}; if (!b) return 'none'; const shown = (sel) => getComputedStyle(b.querySelector(sel)).display !== 'none'; return [b.getAttribute('aria-pressed'), shown('.is-off'), shown('.is-on'), getComputedStyle(b).cursor].join(); })()`;

@@ -7477,6 +7477,10 @@
       // OBS 조작 줄에서 바꾼 음량을 읽던 AI 목소리에도 바로(컴퓨터 목소리는 다음 채팅부터).
       if (ttsIsReader()) BUILTIN?.setVolume(state.tts.volume);
       render();
+      if (VIEW === "obs") {
+        syncObsTtsButtons();
+        obsSendFocus();
+      }
     }
     if (changes[TALK_LAYOUT_KEY]) {
       state.talkLayout = readTalkLayout(changes[TALK_LAYOUT_KEY].newValue);
@@ -8987,8 +8991,7 @@
   function ttsWants(item) {
     if (item.source === "talk") return state.tts.sources.talk === true;
     if (tts.people[item.source]?.has(item.person)) return true;
-    // 탭 스위치를 끄면 OBS 카드 채팅은 읽지 않는다(리모컨 🔊 로 켠 사람은 위에서 읽는다).
-    if (!ttsSourceOn(item.source)) return false;
+    // 탭 스위치를 끄면 OBS 창이 카드 목록(focus)에서 스피커가 꺼진 사람을 뺀다(카드 스피커로 켠 사람만 남는다).
     const focus = tts.focus[item.source];
     return Boolean(focus?.key) && focus.key.split("\n").includes(item.person) && Date.now() - focus.at < TTS_FOCUS_STALE_MS;
   }
@@ -9041,30 +9044,37 @@
   }
   const TTS_PERSON_ICONS = '<svg class="is-off" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 9a5 5 0 0 1 .95 2.293"/><path d="M19.364 5.636a9 9 0 0 1 1.889 9.96"/><path d="m2 2 20 20"/><path d="m7 7-.587.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298V11"/><path d="M9.828 4.172A.686.686 0 0 1 11 4.657v.686"/></svg><svg class="is-on" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 4.702a.705.705 0 0 0-1.203-.498L6.413 7.587A1.4 1.4 0 0 1 5.416 8H3a1 1 0 0 0-1 1v6a1 1 0 0 0 1 1h2.416a1.4 1.4 0 0 1 .997.413l3.383 3.384A.705.705 0 0 0 11 19.298z"/><path d="M16 9a5 5 0 0 1 0 6"/><path d="M19.364 18.364a9 9 0 0 0 0-12.728"/></svg>';
 
-  // ── OBS 카드 읽어 주기(닉네임 옆 스피커, 기본 켬) ──
-  // 끈 사람은 OBS 창이 읽는 창에 알리는 카드 목록(obsFocusKey)에서 뺀다. 같은 종류 OBS 창이 여럿이어도(추첨 당첨자 목록 따로 띄우기)
-  // 같게 보이게 chrome.storage.session 에 둔다(브라우저를 닫으면 비워짐, 백업 제외). 사람 키에 투표·추첨 id 가 들어 있어
-  // 다음 투표·추첨에는 넘어가지 않는다. { poll: [사람], raffle: [사람] }
+  // ── OBS 카드 읽어 주기(닉네임 옆 스피커) ──
+  // 스피커는 탭 '읽어 주기' 스위치를 따른다(켬이면 켜져 보이고, 끔이면 꺼져 보인다). 사람마다 반대로 바꿀 수 있다:
+  // 스위치가 켜져 있을 때 끈 사람(mute) · 꺼져 있을 때 켠 사람(force — 그 카드는 읽는다).
+  // ⚠ 예전에는 스위치를 꺼도 카드 스피커가 켜진 채로 보여 읽을 것처럼 보였다.
+  // 꺼진(읽지 않을) 사람은 OBS 창이 읽는 창에 알리는 카드 목록(obsFocusKey)에서 뺀다. 같은 종류 OBS 창이 여럿이어도(추첨 당첨자
+  // 목록 따로 띄우기) 같게 보이게 chrome.storage.session 에 둔다(브라우저를 닫으면 비워짐, 백업 제외). 사람 키에 투표·추첨 id 가
+  // 들어 있어 다음 투표·추첨에는 넘어가지 않는다. { poll: [끈 사람], raffle: [끈 사람], pollOn: [켠 사람], raffleOn: [켠 사람] }
   const OBS_TTS_MUTE_KEY = "cheeseChatObsTtsMute";
   const OBS_TTS_MUTE_MAX = 200;
   const obsTtsMute = { poll: new Set(), raffle: new Set() };
+  const obsTtsForce = { poll: new Set(), raffle: new Set() };
   function readObsTtsMute(value) {
+    const list = (raw) => new Set((Array.isArray(raw) ? raw : []).filter((item) => typeof item === "string").slice(-OBS_TTS_MUTE_MAX));
     for (const kind of ["poll", "raffle"]) {
-      const list = Array.isArray(value?.[kind]) ? value[kind] : [];
-      obsTtsMute[kind] = new Set(list.filter((item) => typeof item === "string").slice(-OBS_TTS_MUTE_MAX));
+      obsTtsMute[kind] = list(value?.[kind]);
+      obsTtsForce[kind] = list(value?.[`${kind}On`]);
     }
   }
-  function obsTtsMuted(kind, person) {
-    return obsTtsMute[kind]?.has(person) === true;
+  // 이 사람 OBS 카드 채팅을 읽는지(스피커가 켜져 보이는지).
+  function obsTtsCardOn(kind, person) {
+    return ttsSourceOn(kind) ? obsTtsMute[kind]?.has(person) !== true : obsTtsForce[kind]?.has(person) === true;
   }
   function obsTtsToggle(kind, person) {
-    const set = obsTtsMute[kind];
+    const set = ttsSourceOn(kind) ? obsTtsMute[kind] : obsTtsForce[kind];
     if (!set || !person) return;
     if (set.has(person)) set.delete(person);
     else set.add(person);
     syncObsTtsButtons();
     obsSendFocus();
-    void chrome.storage.session?.set({ [OBS_TTS_MUTE_KEY]: { poll: [...obsTtsMute.poll].slice(-OBS_TTS_MUTE_MAX), raffle: [...obsTtsMute.raffle].slice(-OBS_TTS_MUTE_MAX) } }).catch(() => {});
+    const keep = (set) => [...set].slice(-OBS_TTS_MUTE_MAX);
+    void chrome.storage.session?.set({ [OBS_TTS_MUTE_KEY]: { poll: keep(obsTtsMute.poll), raffle: keep(obsTtsMute.raffle), pollOn: keep(obsTtsForce.poll), raffleOn: keep(obsTtsForce.raffle) } }).catch(() => {});
   }
   function obsTtsButton(kind, person) {
     const button = el("button", "cr-obs-tts");
@@ -9076,7 +9086,7 @@
   }
   function syncObsTtsButton(button) {
     const [kind, person] = button.dataset.obsTts.split("|");
-    const on = !obsTtsMuted(kind, person);
+    const on = obsTtsCardOn(kind, person);
     button.setAttribute("aria-pressed", String(on));
     button.setAttribute("aria-label", on ? "이 사람 채팅 읽어 주기 끄기" : "이 사람 채팅 읽어 주기 켜기");
   }
@@ -9189,12 +9199,12 @@
     if (kind === "raffle") {
       const raffle = state.raffle;
       if (!raffle || obsViewingHistory()) return "";
-      return raffle.winners.filter((winner) => winner.card).map((winner) => ttsRafflePerson(raffle, winner)).filter((who) => !obsTtsMuted("raffle", who)).join("\n");
+      return raffle.winners.filter((winner) => winner.card).map((winner) => ttsRafflePerson(raffle, winner)).filter((who) => obsTtsCardOn("raffle", who)).join("\n");
     }
     if (kind === "poll") {
       const snap = state.snapshot;
       if (!snap || obsViewingHistory()) return "";
-      return (snap.spotlight || []).map((person) => ttsPollPerson(snap, person.vid)).filter((who) => !obsTtsMuted("poll", who)).join("\n");
+      return (snap.spotlight || []).map((person) => ttsPollPerson(snap, person.vid)).filter((who) => obsTtsCardOn("poll", who)).join("\n");
     }
     return "";
   }
