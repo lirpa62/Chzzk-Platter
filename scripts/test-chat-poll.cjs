@@ -548,14 +548,19 @@ const cleanup = () => {
     ok(await ext.ev(`document.querySelector('[data-hide-target="obs"]').getAttribute('aria-pressed') === 'false' && document.querySelector('[data-hide-target="control"]').getAttribute('aria-pressed') === 'false' && !document.querySelector('[data-hide-target="card"]')`), "결과 가리기 기본값: 리모컨·OBS 모두 보임(만들기 질문은 아무것도 고르지 않은 채, 채팅창 카드는 없앰)");
     // 한 번 정하면 되는 설정은 접어 두고 요약 칩만: 추첨 옵션·보기 설정·OBS 모양 설정(만들기 옵션은 질문 하나씩).
     const folds0 = await ext.ev(`[...document.querySelectorAll('[data-fold]')].map((f) => ({ key: f.dataset.fold, hidden: f.querySelector('.cp-fold-body').hidden, chips: f.querySelectorAll('.cp-fold-summary .cp-fold-chip').length }))`);
-    ok(folds0.length === 2 && !folds0.some((f) => f.key === "viewSettings" || f.key === "obsSettings") && folds0.every((f) => f.hidden) && folds0.filter((f) => f.key !== "raffleOptions").every((f) => f.chips > 0), `접기 묶음은 기본으로 접혀 있고 요약 칩이 보인다('보기 설정'은 없앰)(${JSON.stringify(folds0)})`);
+    ok(folds0.length === 2 && !folds0.some((f) => f.key === "viewSettings" || f.key === "obsSettings") && folds0.every((f) => f.hidden === (f.key !== "ttsSettings")) && folds0.filter((f) => f.key !== "raffleOptions").every((f) => f.chips > 0), `접기 묶음은 기본으로 접혀 있고 요약 칩이 보인다('읽기 설정'만 처음부터 펼침, '보기 설정'은 없앰)(${JSON.stringify(folds0)})`);
     ok(await ext.ev(`!!document.querySelector('.cp-header .cp-header-hide [data-hide-target="obs"]') && !document.querySelector('.cp-obs-settings [data-hide-target]') && !document.querySelector('[data-fold="viewSettings"], [data-close-mode]') && !document.querySelector('.cp-header-card, [data-card-show]')`), "결과 가리기는 머리줄, '보기 설정' 묶음·채팅창 카드 설정은 없다");
     ok(await ext.ev(`!document.getElementById('cpShowTransparent') && !document.getElementById('crShowTransparent') && !document.querySelector('[data-obs-transparent]')`), "투명 닉네임 보기 옵션은 없다(늘 실제 닉네임)");
     // '결과 가리기'와 'OBS 내용 크기'는 머리줄 간격(10px)으로 붙는다. ⚠ 예전에는 둘이 빈 자리를 나눠 가져 크게 떨어졌다.
     const hideGap = await ext.ev(`(() => { const head = document.querySelector('.cp-header').getBoundingClientRect(), s = document.getElementById('cpObsScale'); return { below: !s.closest('.cp-header') && !!s.closest('#cpObsRow') && s.getBoundingClientRect().top >= head.bottom }; })()`);
     ok(hideGap.below, `'OBS 내용 크기'는 머리줄이 아니라 그 아래 OBS 줄에 있다(${JSON.stringify(hideGap)})`);
-    await ext.ev(`(() => { for (const t of document.querySelectorAll('.cp-fold-toggle')) t.click(); return 1; })()`);
-    ok(await ext.until(`[...document.querySelectorAll('[data-fold]')].every((f) => !f.querySelector('.cp-fold-body').hidden && f.querySelector('.cp-fold-toggle').getAttribute('aria-expanded') === 'true') && JSON.parse(localStorage.getItem('cheeseChatPollFolds')).ttsSettings === true`), "접기 묶음을 누르면 펼쳐지고 펼침 상태를 기억한다");
+    await ext.ev(`(() => { for (const t of document.querySelectorAll('.cp-fold-toggle[aria-expanded="false"]')) t.click(); return 1; })()`);
+    ok(await ext.until(`[...document.querySelectorAll('[data-fold]')].every((f) => !f.querySelector('.cp-fold-body').hidden && f.querySelector('.cp-fold-toggle').getAttribute('aria-expanded') === 'true') && JSON.parse(localStorage.getItem('cheeseChatPollFolds')).raffleOptions === true`), "접기 묶음을 누르면 펼쳐지고 펼침 상태를 기억한다");
+    // 처음부터 펼친 '읽기 설정'도 접으면 접힌 채로 기억한다.
+    await ext.ev(`document.querySelector('[data-fold="ttsSettings"] .cp-fold-toggle').click(); 1`);
+    ok(await ext.until(`document.querySelector('[data-fold="ttsSettings"] .cp-fold-body').hidden && JSON.parse(localStorage.getItem('cheeseChatPollFolds')).ttsSettings === false`), "처음 펼친 '읽기 설정'도 접으면 접힌 채로 기억한다");
+    await ext.ev(`document.querySelector('[data-fold="ttsSettings"] .cp-fold-toggle').click(); 1`);
+    await ext.until(`!document.querySelector('[data-fold="ttsSettings"] .cp-fold-body').hidden`);
     // 리모컨에는 OBS 결과 창 설정 팝오버가 없다: 머리줄에는 'OBS 창 열기' 단추만, 설정은 OBS 창 조작 줄에서 바꾼다.
     ok(await ext.ev(`!document.getElementById('cpObsPop') && !document.querySelector('.cp-obs-settings') && !document.getElementById('cpOpenObs').closest('.cp-header') && !!document.getElementById('cpOpenObs').closest('#cpObsRow') && !document.getElementById('cpOpenObs').hidden && getComputedStyle(document.querySelector('#cpOpenObs > span')).display !== 'none' && /OBS 창 열기/.test(document.getElementById('cpOpenObs').textContent)`), "머리줄 아래 OBS 줄에 'OBS 창 열기' 단추(글자까지, 설정 팝오버 없음)");
     // 긴 설명은 늘 펼쳐 두지 않고 '?' 단추 말풍선으로 보인다(창이 길어져 스크롤하지 않게).

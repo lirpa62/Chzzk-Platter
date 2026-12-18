@@ -5083,9 +5083,12 @@
       return {};
     }
   })();
+  // 처음(펼침을 정한 적 없을 때) 펼쳐 둘 묶음: 읽어 주기 '읽기 설정'(AI 목소리가 있다는 것을 처음부터 보이게).
+  const FOLD_DEFAULT_OPEN = new Set(["ttsSettings"]);
+  const isFoldOpen = (key) => (Object.hasOwn(foldOpen, key) ? foldOpen[key] === true : FOLD_DEFAULT_OPEN.has(key));
   function syncFolds() {
     for (const fold of document.querySelectorAll("[data-fold]")) {
-      const open = foldOpen[fold.dataset.fold] === true;
+      const open = isFoldOpen(fold.dataset.fold);
       fold.classList.toggle("is-open", open);
       const body = fold.querySelector(":scope > .cp-fold-body");
       if (body.hidden === open) body.hidden = !open;
@@ -5097,7 +5100,7 @@
       const toggle = event.target.closest?.(".cp-fold-toggle");
       if (!toggle) return;
       const key = toggle.closest("[data-fold]").dataset.fold;
-      foldOpen[key] = !foldOpen[key];
+      foldOpen[key] = !isFoldOpen(key);
       try {
         localStorage.setItem(FOLDS_KEY, JSON.stringify(foldOpen));
       } catch {}
