@@ -161,6 +161,15 @@ for (const key of [
   'cheeseSidebarShortcutOff',
   'cheeseFollowingLiveSectionsSwitch',
   'cheeseSearchVideoFollowFilter',
+  'cheeseChatTimer',
+  'cheeseChatTimerObsBg',
+  'cheeseChatTimerObsScale',
+  'cheeseChatTimerObsSize',
+  'cheeseChatTimerObsCustomSize',
+  'cheeseChatWheelDonation',
+  'cheeseLiveAutoOpen',
+  'cheeseLiveAutoOpenChannels',
+  'cheeseLiveAutoOpenMode',
 ]) {
   assert.match(settingsSource, new RegExp(`SETTINGS_STORAGE_KEYS[\\s\\S]*?"${key}"`));
 }
