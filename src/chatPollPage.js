@@ -3731,6 +3731,20 @@
   const OBS_CTL_ICONS = {
     stop: '<svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>',
     skip: '<svg viewBox="0 0 24 24" width="15" height="15" fill="currentColor" aria-hidden="true"><path d="M5 5.5v13a1 1 0 0 0 1.55.83l9.5-6.5a1 1 0 0 0 0-1.66l-9.5-6.5A1 1 0 0 0 5 5.5Z"/><rect x="17" y="5" width="2.6" height="14" rx="1.1"/></svg>',
+    // 다시 뽑기 대기 줄(사람마다 한 줄일 때): 리모컨 당첨자 카드와 같은 아이콘
+    pause: ICONS.pause,
+    play: ICONS.play,
+    circleCheck: ICONS.circleCheck,
+    userX: ICONS.userX,
+  };
+  // 다시 뽑기를 기다리는 사람이 이만큼까지는 조작 줄에 한 사람씩 한 줄(아이콘 단추)로 보이고, 더 많으면
+  // 사람 고르는 메뉴 + 단추 셋으로 접는다(줄이 방송 영역을 너무 많이 가리지 않게).
+  const OBS_WAIT_ROWS_MAX = 3;
+  const WAIT_TOOL_HELP = {
+    pause: "타이머 멈추기\n남은 시간을 멈춥니다(그동안 다시 뽑지 않음).",
+    resume: "타이머 이어서\n멈춘 곳부터 다시 셉니다.",
+    clear: "당첨 확정\n채팅을 기다리지 않고 이 사람을 당첨으로 정합니다(채팅이 없어도 자동으로 다시 뽑지 않음).",
+    remove: "당첨 취소\n이 사람의 당첨을 취소하고 그 자리를 바로 한 명 다시 뽑습니다(취소한 사람은 이번 추첨에서 다시 뽑히지 않음, 뽑을 사람이 없으면 취소만).",
   };
 
   // 항목: button(action, label, tone, pressed, disabled) | count | menu(action, label, value, options) | seg(action, value, options) |
@@ -3858,23 +3872,51 @@
       items.push(button("seqCancel", "남은 뽑기 그만"));
       group("is-seq", "한 명씩", items);
     }
-    // 채팅 없으면 다시 뽑기를 기다리는 당첨자: 먼저 끝나는 한 명의 이름·남은 시간과 멈추기(이어서)·지우기·당첨자 제외.
+    // 채팅 없으면 다시 뽑기를 기다리는 당첨자(먼저 끝나는 차례): 멈추기(이어서)·당첨 확정·당첨 취소.
+    // - OBS_WAIT_ROWS_MAX 명까지: 한 사람씩 한 줄(이름·남은 시간·아이콘 단추 셋, 말풍선으로 설명).
+    // - 더 많으면: 사람 고르는 메뉴(기본은 먼저 끝나는 사람) + 남은 시간 + 글자 단추 셋.
+    // ⚠ 예전에는 먼저 끝나는 한 명만 보여, 여러 명이 기다리면 앞사람을 처리해야 다음 사람을 조작할 수 있었다.
     // 남은 시간 글자는 1초마다 tickWaits 가 바꾼다(줄을 매초 다시 그리지 않게 값에는 시작 시각만 넣는다).
     const waiting = raffle.winners
       .map((winner, index) => ({ winner, index }))
       .filter(({ winner }) => redrawLeft(raffle, winner) >= 0)
       .sort((x, y) => (x.winner.waitFrom ?? x.winner.at) - (y.winner.waitFrom ?? y.winner.at));
-    if (waiting.length) {
-      const { winner, index } = waiting[0];
-      group("is-wait", "다시 뽑기 대기", [
+    const waitItem = ({ winner }, extra) => ({
+      type: "wait",
+      name: obsName(winner),
+      from: winner.waitFrom ?? winner.at,
+      sec: raffle.autoRedrawSec,
+      paused: winner.pausedAt ? redrawLeft(raffle, winner) : -1,
+      ...extra,
+    });
+    if (waiting.length && waiting.length <= OBS_WAIT_ROWS_MAX) {
+      const rows = waiting.map((entry) => {
+        const { winner, index } = entry;
+        const how = winner.pausedAt ? "resume" : "pause";
+        return {
+          type: "row",
+          items: [
+            waitItem(entry),
+            button(`wait:${how}:${index}`, "", { icon: winner.pausedAt ? "play" : "pause", title: WAIT_TOOL_HELP[how], tone: "warn" }),
+            button(`wait:clear:${index}`, "", { icon: "circleCheck", title: WAIT_TOOL_HELP.clear, tone: "confirm" }),
+            button(`removeWinner:${index}`, "", { icon: "userX", title: WAIT_TOOL_HELP.remove, tone: "danger" }),
+          ],
+        };
+      });
+      group("is-wait is-rows", "다시 뽑기 대기", rows);
+    } else if (waiting.length) {
+      const picked = waiting.find(({ winner }) => winnerKey(winner) === state.obsWaitPick) || waiting[0];
+      const { winner, index } = picked;
+      group("is-wait is-pick", "다시 뽑기 대기", [
         {
-          type: "wait",
-          name: obsName(winner),
-          from: winner.waitFrom ?? winner.at,
-          sec: raffle.autoRedrawSec,
-          paused: winner.pausedAt ? redrawLeft(raffle, winner) : -1,
-          more: waiting.length - 1,
+          type: "menu",
+          action: "waitPick",
+          label: "",
+          aria: `기다리는 당첨자 ${waiting.length}명`,
+          value: winnerKey(winner),
+          options: waiting.map(({ winner: who }) => [winnerKey(who), `${obsName(who)}${who.pausedAt ? " (멈춤)" : ""}`]),
         },
+        waitItem(picked, { name: "", more: waiting.length - 1 }),
         button(`wait:${winner.pausedAt ? "resume" : "pause"}:${index}`, winner.pausedAt ? "타이머 이어서" : "타이머 멈추기", { tone: "warn" }),
         button(`wait:clear:${index}`, "당첨 확정", { tone: "confirm" }),
         button(`removeWinner:${index}`, "당첨 취소", { tone: "danger" }),
@@ -3916,9 +3958,14 @@
   function obsControlNode(item) {
     if (item.type === "gap") return el("span", "cp-obs-ctl-gap");
     if (item.type === "label") return el("span", "cp-obs-ctl-label", item.text);
+    if (item.type === "row") {
+      const row = el("div", "cp-obs-ctl-wait-row");
+      row.append(...item.items.map(obsControlNode));
+      return row;
+    }
     if (item.type === "wait") {
       const node = el("span", "cp-obs-ctl-wait");
-      node.append(el("b", "", item.name));
+      if (item.name) node.append(el("b", "", item.name));
       const time = el("span", "cp-obs-ctl-wait-time");
       if (item.paused >= 0) {
         time.classList.add("is-paused");
@@ -4041,7 +4088,8 @@
     if (item.type === "menu") {
       // 고르는 칸: 이름 + 지금 값 단추, 누르면 위로 목록이 펼쳐진다(OBS 창 맨 아래라 위로). 브라우저 기본 목록 대신 직접 그린다.
       const wrap = el("div", "cp-obs-ctl-menu");
-      wrap.append(el("span", "cp-obs-ctl-menu-label", item.label));
+      // 이름 없는 칸(다시 뽑기 대기 사람 고르기)은 글자 이름 대신 aria 로만 알린다.
+      if (item.label) wrap.append(el("span", "cp-obs-ctl-menu-label", item.label));
       const open = state.obsMenuOpen === item.action && !item.disabled;
       const current = item.options.find(([value]) => value === item.value);
       const toggle = el("button", "cp-obs-ctl-menu-button");
@@ -4050,7 +4098,7 @@
       toggle.disabled = Boolean(item.disabled);
       toggle.setAttribute("aria-haspopup", "listbox");
       toggle.setAttribute("aria-expanded", String(open));
-      toggle.setAttribute("aria-label", `${item.label}: ${current ? current[1] : item.placeholder || ""}`);
+      toggle.setAttribute("aria-label", `${item.label || item.aria || ""}: ${current ? current[1] : item.placeholder || ""}`);
       toggle.append(el("span", "", current ? current[1] : item.placeholder || ""));
       toggle.insertAdjacentHTML("beforeend", '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>');
       wrap.append(toggle);
@@ -4078,7 +4126,7 @@
       node.insertAdjacentHTML("afterbegin", OBS_CTL_ICONS[item.icon] || "");
       // 말풍선은 직접 그린 것(data-help). 잠겨도 말풍선이 뜨게 disabled 대신 aria-disabled.
       node.dataset.help = item.soft ? `${item.title} — 읽는 채팅이 있을 때 누를 수 있어요` : item.title || "";
-      node.setAttribute("aria-label", item.title || "");
+      node.setAttribute("aria-label", (item.title || "").split("\n")[0]);
     }
     else if (item.title) node.dataset.help = item.title;
     if (item.soft) node.setAttribute("aria-disabled", "true");
@@ -4388,6 +4436,12 @@
     }
     const kind = obsShownKind();
     const raffle = state.raffle;
+    // 다시 뽑기 대기(여러 명): 조작할 사람 고르기(이 창에서만, 그 사람이 기다리지 않게 되면 먼저 끝나는 사람으로)
+    if (action === "waitPick") {
+      state.obsWaitPick = value;
+      renderObsControls();
+      return;
+    }
     if (action === "count-1" || action === "count+1") {
       const max = Math.max(1, Math.min(RAFFLE.MAX_WINNERS, raffle?.eligible || 0));
       const next = Math.min(max, RAFFLE.clampWinners((raffle ? obsDrawShown(raffle) : state.obsDrawCount) + (action === "count+1" ? 1 : -1)));

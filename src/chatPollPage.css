@@ -6673,6 +6673,27 @@ body[data-obs-bg="chroma"] .cp-obs-ctl.is-confirm {
   font-weight: 700;
 }
 
+/* 다시 뽑기 대기가 몇 명일 때: 한 사람씩 한 줄. 이름·남은 시간·단추가 줄마다 같은 세로 줄에 서게 표(grid)로 놓는다. */
+.cp-obs-ctl-group.is-wait.is-rows {
+  align-items: center;
+  display: grid;
+  gap: 4px 6px;
+  grid-template-columns: auto auto repeat(3, auto);
+}
+
+.cp-obs-ctl-group.is-wait.is-rows :is(.cp-obs-ctl-wait-row, .cp-obs-ctl-wait) {
+  display: contents;
+}
+
+.cp-obs-ctl-group.is-wait.is-rows .cp-obs-ctl-wait-time {
+  margin-right: 4px;
+}
+
+.cp-obs-ctl-group.is-wait.is-rows .cp-obs-ctl.is-icon {
+  height: 28px;
+  min-width: 28px;
+}
+
 
 /* 고르는 칸: 이름 + 지금 값 단추, 위로 펼쳐지는 목록(직접 그림) */
 .cp-obs-ctl-menu {
