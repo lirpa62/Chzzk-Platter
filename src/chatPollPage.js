@@ -3740,6 +3740,11 @@
     userX: ICONS.userX,
     refreshCw: ICONS.refreshCw,
   };
+  // 리모컨 단추: 창이 좁으면 글자 대신 아이콘(lucide sliders-vertical)만.
+  const OBS_REMOTE_BUTTON = { compact: "remote", title: "리모컨 창 열기(열려 있으면 앞으로 가져옵니다)" };
+  const OBS_COMPACT_ICONS = {
+    remote: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" x2="4" y1="21" y2="14"/><line x1="4" x2="4" y1="10" y2="3"/><line x1="12" x2="12" y1="21" y2="12"/><line x1="12" x2="12" y1="8" y2="3"/><line x1="20" x2="20" y1="21" y2="16"/><line x1="20" x2="20" y1="12" y2="3"/><line x1="2" x2="6" y1="14" y2="14"/><line x1="10" x2="14" y1="8" y2="8"/><line x1="18" x2="22" y1="16" y2="16"/></svg>',
+  };
   // 다시 뽑기를 기다리는 사람이 이만큼까지는 조작 줄에 한 사람씩 한 줄(아이콘 단추)로 보이고, 더 많으면
   // 사람 고르는 메뉴 + 단추 셋으로 접는다(줄이 방송 영역을 너무 많이 가리지 않게).
   const OBS_WAIT_ROWS_MAX = 3;
@@ -3772,9 +3777,11 @@
       raffle: "당첨자 카드 채팅 읽어 주기 켜고 끄기(리모컨 스위치와 같은 값)\n끄면 카드 스피커로 켠 당첨자만 읽습니다.",
       poll: "투표자 채팅 카드 읽어 주기 켜고 끄기(리모컨 스위치와 같은 값)\n끄면 카드 스피커로 켠 투표자만 읽습니다.",
     };
+    // 리모컨 단추 바로 오른쪽에 둔다(창이 좁으면 스피커 아이콘만).
     const ttsButton = (source) => button("tts", "읽어 주기", {
       pressed: ttsSourceOn(source),
       tone: "tts",
+      compact: "tts",
       help: `${TTS_BUTTON_HELP[source]}\n리모컨이 열려 있으면 리모컨이, 닫혀 있으면 열려 있는 OBS 창 하나가 읽습니다.`,
     });
     if (kind === "ladder") {
@@ -3791,29 +3798,31 @@
     }
     // 대화: [리모컨] [대화: 무작위 1명 · 대화 끝내기]
     if (kind === "talk") {
-      group("is-make", "", [button("remote", "리모컨")]);
+      group("is-make", "", [button("remote", "리모컨", OBS_REMOTE_BUTTON), ttsButton("talk")]);
       const partners = state.talk?.partners.length || 0;
       const items = [button("talkPick", partners ? "무작위 1명 더" : "무작위 1명", { tone: "primary", disabled: !state.talk?.eligible || partners >= (state.talk?.partnerMax || 10) })];
       if (partners) items.push(button("talkEnd", "대화 끝내기", { tone: "danger" }));
       group("is-talk", "대화", items);
       group("is-view", "보기", [{ type: "seg", action: "talkLayout", value: state.talkLayout, options: [["room", "단톡방"], ["cards", "1:1 칸"]] }]);
-      // 읽어 주기를 켜면: 멈추기·다음으로(플레이어 단추처럼)·빠르기·음량. 읽기는 리모컨 창이 맡는다(BroadcastChannel 로 보낸다).
-      const ttsItems = [ttsButton("talk")];
+      // 읽어 주기를 켜면(켜고 끄는 단추는 리모컨 옆): 멈추기·다음으로(플레이어 단추처럼)·빠르기·음량.
+      // 읽기는 리모컨 창이, 없으면 OBS 창 하나가 맡는다.
       if (state.tts.sources.talk) {
-        ttsItems.push(
+        group("is-tts", "", [
           button("ttsStop", "", { icon: "stop", title: "읽던 채팅 멈추기(기다리는 채팅도 비움)", soft: !state.ttsReading }),
           button("ttsSkip", "", { icon: "skip", title: "읽던 채팅을 넘기고 다음 채팅 읽기", soft: !state.ttsReading }),
           { type: "menu", action: "ttsRate", label: "빠르기", value: String(state.tts.rate), options: ttsChoiceList(TTS_RATE_CHOICES, state.tts.rate).map((v) => [String(v), `${v.toFixed(1)}배`]) },
           // 음량은 끌어서(5%씩, 리모컨 음량 막대·휠과 같은 단위)
           { type: "range", action: "ttsVolume", label: "음량", value: Math.round(state.tts.volume * 100), min: 0, max: 100, step: 5, unit: "%" },
-        );
+        ]);
       }
-      group("is-tts", "", ttsItems);
       return groups;
     }
     if (kind === "poll") {
       const snap = state.snapshot;
-      group("is-make", "", [button("new", "새 투표"), button("remote", "리모컨")]);
+      // 읽어 주기(투표자 채팅 카드): 리모컨 '읽어 주기' 스위치와 같은 값. 익명 투표·룰렛을 띄운 동안은 카드가 없어 두지 않는다.
+      const make = [button("new", "새 투표"), button("remote", "리모컨", OBS_REMOTE_BUTTON)];
+      if (!snap?.anonymous && !snap?.roulette) make.push(ttsButton("poll"));
+      group("is-make", "", make);
       if (snap) {
         const timer = ENGINE.timerState(snap);
         if (timer.running) {
@@ -3844,14 +3853,13 @@
         if (snap?.endsAt) view.push({ type: "menu", action: "runner", label: "진행 바", value: state.obsRunner, options: [["cat", "고양이"], ["dog", "강아지"], ["off", "없음"]] });
         group("is-view", "보기", view);
       }
-      // 읽어 주기(투표자 채팅 카드): 리모컨 '읽어 주기' 스위치와 같은 값. 익명 투표·룰렛을 띄운 동안은 카드가 없어 두지 않는다.
-      if (!snap?.anonymous && !snap?.roulette) group("is-tts", "", [ttsButton("poll")]);
       return groups;
     }
     // 추첨: [새 추첨·리모컨] [모집] [대상: 구독자만 ▾·이미 뽑힌 사람 제외·이전 추첨 당첨자 제외] [뽑기] [한 명씩] [다시 뽑기 대기] [설정] [보기].
     // 구독 개월은 '구독자만' 옆 ▾ 팝오버에서 고른다(⚠ 예전에는 줄이 펼쳐지고 접혀, 좁은 창에서 줄이 바뀌며 깜빡였다).
     const raffle = state.raffle;
-    group("is-make", "", [button("new", "새 추첨"), button("remote", "리모컨")]);
+    // 읽어 주기(당첨자 카드 채팅): 리모컨 '읽어 주기' 스위치와 같은 값(끄면 새 당첨자도 읽지 않는다).
+    group("is-make", "", [button("new", "새 추첨"), button("remote", "리모컨", OBS_REMOTE_BUTTON), ...(raffle ? [ttsButton("raffle")] : [])]);
     if (!raffle) return groups;
     const collecting = RAFFLE.timerState(raffle).running;
     const f = RAFFLE.normalizeFilters(raffle.filters);
@@ -3945,8 +3953,6 @@
       { type: "menu", action: "obsList", label: "참여자 많을 때", value: state.obsListMode, options: [["shrink", "작게 줄이기"], ["scroll", "스크롤"]] },
       { type: "menu", action: "cardChats", label: "당첨자 카드 채팅", value: state.obsCardChats ? "on" : "off", options: [["on", "보이기"], ["off", "카드만"]] },
     ]);
-    // 읽어 주기(당첨자 카드 채팅): 리모컨 '읽어 주기' 스위치와 같은 값(끄면 새 당첨자도 읽지 않는다).
-    group("is-tts", "", [ttsButton("raffle")]);
     return groups;
   }
 
@@ -4124,8 +4130,14 @@
       }
       return wrap;
     }
-    const node = el("button", `cp-obs-ctl${item.tone ? ` is-${item.tone}` : ""}${item.ready ? " is-ready" : ""}`, item.label);
+    // compact: 창이 좁으면(CSS) 글자를 숨기고 아이콘만 — 글자는 따로 감싸 둔다(리모컨은 그때만 아이콘이 보인다).
+    const node = el("button", `cp-obs-ctl${item.tone ? ` is-${item.tone}` : ""}${item.ready ? " is-ready" : ""}${item.compact ? " is-compactable" : ""}`, item.compact ? "" : item.label);
     node.type = "button";
+    if (item.compact) {
+      node.append(el("span", "cp-obs-ctl-text", item.label));
+      if (OBS_COMPACT_ICONS[item.compact]) node.insertAdjacentHTML("afterbegin", `<span class="cp-obs-ctl-compact-icon">${OBS_COMPACT_ICONS[item.compact]}</span>`);
+      node.setAttribute("aria-label", item.label);
+    }
     node.dataset.obsCtl = item.action;
     if (item.icon) {
       node.classList.add("is-icon");
@@ -11076,7 +11088,7 @@
   }
 
   function ladderObsControls(group, button) {
-    group("is-make", "", [button("remote", "리모컨")]);
+    group("is-make", "", [button("remote", "리모컨", OBS_REMOTE_BUTTON)]);
     const ladder = state.ladder;
     const left = (ladder?.board?.rows.length || 0) - (ladder?.runs.length || 0);
     const disabled = !state.allowed || !left || LADDER.isRevealing(ladder);
@@ -13030,7 +13042,7 @@
 
   // OBS 조작 줄: [리모컨] [룰렛: 돌리기 · 당첨 빼고 다시 · 뺀 항목 되돌리기]
   function wheelObsControls(group, button) {
-    group("is-make", "", [button("remote", "리모컨")]);
+    group("is-make", "", [button("remote", "리모컨", OBS_REMOTE_BUTTON)]);
     const wheelState = state.wheel;
     const spinning = Boolean(wheelState && WHEEL.isSpinning(wheelState));
     const active = wheelState ? WHEEL.activeItems(wheelState) : [];
@@ -13646,7 +13658,7 @@
 
   // OBS 조작 줄: [리모컨] [타이머: 시작·멈춤·이어서 · +1분 · 구간 기록 · 초기화]
   function timerObsControls(group, button) {
-    group("is-make", "", [button("remote", "리모컨")]);
+    group("is-make", "", [button("remote", "리모컨", OBS_REMOTE_BUTTON)]);
     const t = state.timer;
     if (!t || t.mode === "clock") return;
     const off = !state.allowed;

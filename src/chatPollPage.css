@@ -8838,6 +8838,30 @@ body[data-obs-bg="chroma"] .ct-typing {
   gap: 5px;
 }
 
+/* 리모컨·읽어 주기: 창이 좁으면 글자를 숨기고 아이콘만(리모컨 아이콘은 그때만 보인다). 설명은 말풍선. */
+.cp-obs-ctl-compact-icon {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .cp-obs-ctl.is-compactable {
+    align-items: center;
+    display: inline-flex;
+    justify-content: center;
+    min-width: 34px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .cp-obs-ctl.is-compactable .cp-obs-ctl-text {
+    display: none;
+  }
+
+  .cp-obs-ctl.is-compactable .cp-obs-ctl-compact-icon {
+    display: inline-flex;
+  }
+}
+
 /* 조작 줄 아이콘 단추(읽어 주기 멈추기·다음으로): 플레이어 단추처럼 정사각 */
 .cp-obs-ctl.is-icon {
   align-items: center;
