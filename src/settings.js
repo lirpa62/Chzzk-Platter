@@ -11973,6 +11973,8 @@
       const off = value.on === false;
       return {
         sources: { talk: !off && sources.talk !== false, raffle: !off && sources.raffle === true, poll: !off && sources.poll === true },
+        // 투표·추첨 탭 읽어 주기(OBS 카드 채팅, 기본 켬)
+        cards: { raffle: value.cards?.raffle !== false, poll: value.cards?.poll !== false },
         voice: typeof value.voice === "string" ? value.voice.slice(0, 200) : "",
         multi: value.multi !== false,
         rate: Number.isFinite(rate) ? Math.min(2, Math.max(0.5, rate)) : 1,
