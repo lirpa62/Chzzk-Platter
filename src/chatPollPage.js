@@ -3071,12 +3071,29 @@
     } catch {}
   }
 
+  // 추첨 도중 '구독자만'(개월·티어 조건 포함)을 바꿔 조건이 다른 뽑기가 섞이면, 뽑을 때 조건(winner.sub)으로 나눠 묶는다:
+  //   제목 / [구독자만] 1. … / (빈 줄) / [구독 조건 없음] 1. …  — 번호는 묶음마다 1부터. 조건이 하나뿐이면 예전처럼 한 목록.
   function copyText(snap) {
     const custom = state.copy.custom.trim() || "-";
     const mark = (index) =>
       state.copy.marker === "number" ? `${index + 1}.` : state.copy.marker === "dash" ? "-" : state.copy.marker === "dot" ? "·" : custom;
-    const lines = snap.winners.map((winner, index) => `${mark(index)} ${winner.name}`);
-    return [snap.title, ...lines].join("\n");
+    const groups = new Map();
+    for (const winner of snap.winners) {
+      const label = winnerSubLabel(winner);
+      if (!groups.has(label)) groups.set(label, []);
+      groups.get(label).push(winner.name);
+    }
+    const list = (names) => names.map((name, index) => `${mark(index)} ${name}`);
+    if (groups.size <= 1) return [snap.title, ...list(snap.winners.map((winner) => winner.name))].join("\n");
+    const blocks = [...groups].map(([label, names]) => [`[${label}]`, ...list(names)].join("\n"));
+    return [snap.title, blocks.join("\n\n")].join("\n");
+  }
+
+  // 당첨자를 뽑을 때의 구독 조건 글자(구독자만 · 구독 N개월 이상 · 2티어 등). 구독자만이 아니었으면 '구독 조건 없음'.
+  function winnerSubLabel(winner) {
+    const sub = winner?.sub;
+    if (!sub) return "구독 조건 없음";
+    return subMonthText({ subscribersOnly: true, subMonthMode: sub.mode, subMonths: sub.months, subTier: sub.tier });
   }
 
   // 글자를 클립보드에 넣고 옆 알림 칸(doneId)에 결과를 2초 보인다.

@@ -384,7 +384,9 @@
       picked.push(rest.splice(index, 1)[0]);
     }
     if (!picked.length) return [];
-    for (const uid of picked) raffle.winners.push({ uid, at: now, waitFrom: Math.max(now, revealAt), chats: [], card: true });
+    // sub: 뽑을 때의 구독 조건(구독자만이 아니면 null). 당첨자 복사가 조건이 다른 뽑기를 나눠 묶는다.
+    const sub = subCondition(raffle.def.filters);
+    for (const uid of picked) raffle.winners.push({ uid, at: now, waitFrom: Math.max(now, revealAt), chats: [], card: true, sub });
     // 슬롯에 돌릴 이름: 당첨자 + 추첨 대상에서 고른 사람들. 대상에서 빠진 사람(스트리머·이전 당첨자 등)은 넣지
     // 않는다 — 슬롯을 스쳐 지나가면 그 사람도 대상인 것처럼 보인다. 이름이 적으면 슬롯이 같은 이름을 되풀이한다.
     raffle.pool = [...new Set([...picked, ...shuffle(pool, random).slice(0, SLOT_POOL_MAX)])].slice(0, SLOT_POOL_MAX);
@@ -395,6 +397,13 @@
 
   // 당첨자 하나를 빼고(응답이 없을 때 등) 한 명 다시 뽑는다. 뺀 사람은 이번 추첨에서 다시 뽑히지 않는다.
   // 대신 뽑을 사람이 없으면 아무것도 바꾸지 않는다(⚠ 예전에는 먼저 빼서 당첨자가 그냥 사라졌다).
+  // 뽑을 때의 구독 조건: 구독자만이면 { mode, months, tier }(개월·티어 조건), 아니면 null.
+  function subCondition(filters) {
+    const f = normalizeFilters(filters);
+    if (!f.subscribersOnly) return null;
+    return { mode: f.subMonthMode, months: f.subMonths, tier: f.subTier };
+  }
+
   function redraw(raffle, index, previous, now = Date.now(), random, revealAt = now) {
     return redrawMany(raffle, [index], previous, now, random, revealAt);
   }
@@ -624,6 +633,7 @@
         waitOff: Boolean(winner.waitOff) || earlySkipped(raffle, winner), // 켜기 전 당첨자 빼기면 타이머를 보이지 않는다
         early: Boolean(winner.early),
         pausedAt: earlySkipped(raffle, winner) ? 0 : winner.pausedAt || 0,
+        sub: winner.sub ? { ...winner.sub } : null,
       })),
       drawSeq: raffle.drawSeq,
       seq: {
@@ -690,6 +700,7 @@
     compact,
     normalizeDefinition,
     normalizeFilters,
+    subCondition,
     definitionError,
     isEntry,
     roleOf,
