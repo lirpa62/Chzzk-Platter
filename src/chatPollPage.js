@@ -4819,6 +4819,12 @@
       item.append(el("em", "", "당첨"), name);
       // 닉네임 아래: 자동 다시 뽑기까지 채팅을 기다리는 시간(켜 두었을 때).
       const wait = state.raffle ? waitNode(state.raffle, winner, "cr-obs-wait") : null;
+      // 띄운 카드의 남은 시간을 누르면 타이머 멈추기(멈춰 있으면 이어서) — 조작 줄 '다시 뽑기 대기'의 ⏸·▶ 와 같다.
+      // 말풍선은 달지 않는다(방송 화면에 잡힌다), 손가락 모양만.
+      if (wait && closable && VIEW === "obs" && winner.index !== undefined && !obsViewingHistory() && redrawLeft(state.raffle, winner) >= 0) {
+        wait.dataset.obsCtl = `wait:${winner.pausedAt ? "resume" : "pause"}:${winner.index}`;
+        wait.classList.add("is-toggle");
+      }
       if (wait) item.append(wait);
       if (chatLines) {
         // 당첨자 채팅: 대화 OBS 카드와 같은 말풍선. 모두 넣고 카드 안에서 일정 높이(둘까지는 약 4개, 더 많으면 약 2개)까지만

@@ -3602,6 +3602,14 @@ const cleanup = () => {
     ok(await obs.until(`/멈춤/.test(document.querySelector('#cpObsControls .cp-obs-ctl-wait-time').textContent) && !!document.querySelector('#cpObsControls [data-obs-ctl^="wait:resume:"]')`) && (await ext.until(`[...document.querySelectorAll('#crWinners .cr-winner-wait')].filter((w) => /멈춤/.test(w.textContent)).length === 1`)), "OBS 조작 줄 '타이머 멈추기' → 리모컨에도 그 당첨자가 멈춤, 단추는 이어서로");
     await obs.ev(`document.querySelector('#cpObsControls [data-obs-ctl^="wait:resume:"]').click(); 1`);
     ok(await ext.until(`![...document.querySelectorAll('#crWinners .cr-winner-wait')].some((w) => /멈춤/.test(w.textContent))`), "OBS 조작 줄 '타이머 이어서'");
+    // OBS 당첨 카드의 남은 시간을 누르면 타이머 멈추기, 다시 누르면 이어서(카드는 닫히지 않는다, 말풍선 없음).
+    const cardWait = `document.querySelector('.cr-obs-pop .cr-obs-wait.is-toggle')`;
+    ok(await obs.until(`(() => { const w = ${cardWait}; return !!w && getComputedStyle(w).cursor === 'pointer' && /^wait:pause:/.test(w.dataset.obsCtl) && !w.dataset.help; })()`), "OBS 당첨 카드의 남은 시간: 손가락 모양, 누르면 멈추기");
+    const cardsBeforeWait = await obs.ev(`document.querySelectorAll('.cr-obs-pop .cr-obs-winner').length`);
+    await obs.ev(`${cardWait}.click(); 1`);
+    ok(await obs.until(`/멈춤/.test(${cardWait}?.textContent || '') && /^wait:resume:/.test(${cardWait}.dataset.obsCtl)`) && (await ext.until(`[...document.querySelectorAll('#crWinners .cr-winner-wait')].filter((w) => /멈춤/.test(w.textContent)).length === 1`)) && (await obs.ev(`document.querySelectorAll('.cr-obs-pop .cr-obs-winner').length === ${cardsBeforeWait}`)), "카드 남은 시간을 누르면 멈춤(리모컨도), 카드는 그대로");
+    await obs.ev(`[...document.querySelectorAll('.cr-obs-pop .cr-obs-wait.is-toggle')].find((w) => /멈춤/.test(w.textContent)).click(); 1`);
+    ok(await ext.until(`![...document.querySelectorAll('#crWinners .cr-winner-wait')].some((w) => /멈춤/.test(w.textContent))`), "멈춘 남은 시간을 다시 누르면 이어서");
     // 기다리는 사람이 3명보다 많으면 사람 고르는 메뉴(기본은 먼저 끝나는 사람) + 남은 시간 + 글자 단추 셋으로 접는다.
     // (OBS 창 상태에 기다리는 가짜 당첨자를 잠깐 더해 본다 — 조작 줄만 다시 그리고, 누르는 것은 고르기까지만.)
     await obs.ev(`(() => { const s = window.__cheeseChatPollPage.state; window.__realRaffle = s.raffle; const now = Date.now(); s.raffle = { ...s.raffle, winners: [...s.raffle.winners, ...[1, 2, 3, 4].map((i) => ({ name: '가짜대기' + i, at: now + i, waitFrom: now + i, chats: [], card: false }))] }; s.obsMenuOpen = 'x'; document.getElementById('cpObsControls').click(); return 1; })()`);

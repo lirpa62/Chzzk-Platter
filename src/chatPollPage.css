@@ -2969,6 +2969,16 @@ body[data-obs-bg="chroma"] .cp-obs-voters > span:not(.is-more) {
   color: #adb5bd;
 }
 
+/* 띄운 카드의 남은 시간: 누르면 타이머 멈추기·이어서(말풍선 없이 손가락 모양과 살짝 밝아지는 것만) */
+.cr-obs-wait.is-toggle {
+  cursor: pointer;
+  user-select: none;
+}
+
+.cr-obs-wait.is-toggle:hover {
+  background: rgba(250, 176, 5, 0.3);
+}
+
 /* OBS 당첨자 카드 두 장 이상: 모두 닫기(오른쪽 위) */
 .cr-obs-pop-group {
   display: flex;
