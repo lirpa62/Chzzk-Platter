@@ -3072,7 +3072,8 @@
   }
 
   // 추첨 도중 '구독자만'(개월·티어 조건 포함)을 바꿔 조건이 다른 뽑기가 섞이면, 뽑을 때 조건(winner.sub)으로 나눠 묶는다:
-  //   제목 / [구독자만] 1. … / (빈 줄) / [구독 조건 없음] 1. …  — 번호는 묶음마다 1부터. 조건이 하나뿐이면 예전처럼 한 목록.
+  //   제목 / [구독자만] 1. … / (빈 줄) / [구독 조건 없음] 1. …  — 번호는 묶음마다 1부터.
+  // 조건이 하나뿐이면 한 목록이고, 그 조건이 구독자만이면 목록 위에 '[구독자만]'(개월·티어 조건 글자)을 붙인다.
   function copyText(snap) {
     const custom = state.copy.custom.trim() || "-";
     const mark = (index) =>
@@ -3084,7 +3085,10 @@
       groups.get(label).push(winner.name);
     }
     const list = (names) => names.map((name, index) => `${mark(index)} ${name}`);
-    if (groups.size <= 1) return [snap.title, ...list(snap.winners.map((winner) => winner.name))].join("\n");
+    if (groups.size <= 1) {
+      const head = snap.winners.some((winner) => winner.sub) ? [`[${winnerSubLabel(snap.winners[0])}]`] : [];
+      return [snap.title, ...head, ...list(snap.winners.map((winner) => winner.name))].join("\n");
+    }
     const blocks = [...groups].map(([label, names]) => [`[${label}]`, ...list(names)].join("\n"));
     return [snap.title, blocks.join("\n\n")].join("\n");
   }

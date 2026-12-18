@@ -50,7 +50,8 @@ const copy = (winners, marker = "number") => {
 };
 const sub3 = { mode: "min", months: 3, tier: "any" };
 ok(copy([{ name: "가짜하나", sub: null }, { name: "가짜둘", sub: null }]) === "가짜 추첨\n1. 가짜하나\n2. 가짜둘", "조건이 하나뿐(구독 조건 없음)이면 예전처럼 한 목록");
-ok(copy([{ name: "가짜하나", sub: sub3 }, { name: "가짜둘", sub: sub3 }]) === "가짜 추첨\n1. 가짜하나\n2. 가짜둘", "모두 같은 구독 조건이어도 한 목록");
+ok(copy([{ name: "가짜하나", sub: sub3 }, { name: "가짜둘", sub: sub3 }]) === "가짜 추첨\n[구독 3개월 이상]\n1. 가짜하나\n2. 가짜둘", "모두 같은 구독 조건이면 한 목록 위에 그 조건([구독 3개월 이상])");
+ok(copy([{ name: "가짜하나", sub: { mode: "any", months: 1, tier: "any" } }], "dot") === "가짜 추첨\n[구독자만]\n· 가짜하나", "개월·티어 조건 없는 구독자만이면 [구독자만]");
 const mixed = copy([{ name: "가짜하나", sub: sub3 }, { name: "가짜둘", sub: null }, { name: "가짜셋", sub: sub3 }, { name: "가짜넷", sub: { mode: "any", months: 1, tier: "2" } }]);
 ok(mixed === "가짜 추첨\n[구독 3개월 이상]\n1. 가짜하나\n2. 가짜셋\n\n[구독 조건 없음]\n1. 가짜둘\n\n[구독자만(2티어)]\n1. 가짜넷", `조건이 섞이면 먼저 나온 조건 순으로 묶고 번호는 묶음마다 1부터(${JSON.stringify(mixed)})`);
 ok(copy([{ name: "가짜하나", sub: sub3 }, { name: "가짜둘" }], "dash") === "가짜 추첨\n[구독 3개월 이상]\n- 가짜하나\n\n[구독 조건 없음]\n- 가짜둘", "다른 양식('-')도 같고, sub 가 없는 예전 당첨자는 구독 조건 없음");
