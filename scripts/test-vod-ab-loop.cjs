@@ -42,7 +42,7 @@ assert.match(settings, /abLoop: "구간 반복",/);
 assert.match(settings, /VOD_ONLY_KEYS = new Set\(\[[^\]]*"abLoop"/);
 // 기본 숨김(두 곳), 멀티뷰 칸에서는 두지 않는다, 설정 스위치는 숨김 값을 뒤집어 저장한다
 assert.match(content, /"speedButton",\n\s*\/\/[^\n]*\n\s*"abLoopButton",/);
-assert.match(settings, /"speedButton",\n\s*"abLoopButton",\n\s*\]\);/);
+assert.match(settings, /"speedButton",\n\s*"abLoopButton",\n/); // 뒤에 다른 기본 켬 항목이 붙어도 된다
 assert.match(content, /flags\.abLoopButton = true;/);
 assert.match(settings, /map\.abLoopButton = !vodAbLoopButtonInput\.checked;/);
 assert.ok(html.includes("data-vod-ab-loop-button") && html.includes('data-new-feature="vod-ab-loop"'));
