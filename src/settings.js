@@ -8006,7 +8006,7 @@
   async function loadLiveAutoOpen() {
     try {
       const data = await cachedStorageGet([LIVE_AUTO_OPEN_KEY, LIVE_AUTO_OPEN_CHANNELS_KEY]);
-      if (liveAutoOpenInput) liveAutoOpenInput.checked = data?.[LIVE_AUTO_OPEN_KEY] !== false;
+      if (liveAutoOpenInput) liveAutoOpenInput.checked = data?.[LIVE_AUTO_OPEN_KEY] === true; // 기본 끔
       liveAutoOpenChannels = normalizeLiveAutoOpenChannels(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]) || [];
     } catch {}
     renderLiveAutoOpenChannels();

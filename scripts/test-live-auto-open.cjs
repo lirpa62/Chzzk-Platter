@@ -77,6 +77,11 @@ function makeEnv() {
   console.log("[알람]");
   {
     const env = makeEnv();
+    env.local.cheeseLiveAutoOpenChannels = [{ id: A, name: "가짜하나", image: "" }];
+    await env.sync();
+    ok(!env.alarms.size, "스위치를 켠 적이 없으면(기본 끔) 채널이 있어도 알람을 두지 않는다");
+    env.local.cheeseLiveAutoOpen = true;
+    env.local.cheeseLiveAutoOpenChannels = [];
     await env.sync();
     ok(!env.alarms.size, "고른 채널이 없으면 알람을 두지 않는다");
     env.local.cheeseLiveAutoOpenChannels = [{ id: A, name: "가짜하나", image: "" }];
@@ -90,6 +95,7 @@ function makeEnv() {
   console.log("[열기]");
   {
     const env = makeEnv();
+    env.local.cheeseLiveAutoOpen = true;
     env.local.cheeseLiveAutoOpenChannels = [{ id: A }, { id: B }, { id: C }];
     env.live = { [A]: "OPEN", [B]: "CLOSE", [C]: "CLOSE" };
     await env.check();
@@ -121,6 +127,7 @@ function makeEnv() {
     ok(env.created.length === 0, "스위치를 끄면 열지 않는다");
     const many = Array.from({ length: 25 }, (_, i) => ({ id: i.toString(16).padStart(32, "0") }));
     const env2 = makeEnv();
+    env2.local.cheeseLiveAutoOpen = true;
     env2.local.cheeseLiveAutoOpenChannels = many;
     let asked = 0;
     const realFetch = env2.fetch;

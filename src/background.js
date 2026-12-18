@@ -6118,7 +6118,7 @@ function liveAutoOpenChannelIds(list) {
 async function syncLiveAutoOpenAlarm() {
   try {
     const data = await chrome.storage.local.get([LIVE_AUTO_OPEN_KEY, LIVE_AUTO_OPEN_CHANNELS_KEY]);
-    const on = data?.[LIVE_AUTO_OPEN_KEY] !== false && liveAutoOpenChannelIds(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]).length > 0;
+    const on = data?.[LIVE_AUTO_OPEN_KEY] === true && liveAutoOpenChannelIds(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]).length > 0;
     if (!on) {
       await chrome.alarms.clear(LIVE_AUTO_OPEN_ALARM);
       return;
@@ -6167,7 +6167,7 @@ async function checkLiveAutoOpen() {
   liveAutoOpenRunning = true;
   try {
     const data = await chrome.storage.local.get([LIVE_AUTO_OPEN_KEY, LIVE_AUTO_OPEN_CHANNELS_KEY, LIVE_AUTO_OPEN_MODE_KEY]);
-    const ids = data?.[LIVE_AUTO_OPEN_KEY] === false ? [] : liveAutoOpenChannelIds(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]);
+    const ids = data?.[LIVE_AUTO_OPEN_KEY] !== true ? [] : liveAutoOpenChannelIds(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]);
     if (!ids.length) {
       await syncLiveAutoOpenAlarm();
       return;

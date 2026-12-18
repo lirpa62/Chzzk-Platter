@@ -33214,7 +33214,7 @@ html.cheese-sidebar-resizing div#layout-body {
   const LIVE_AUTO_OPEN_CHANNELS_KEY = "cheeseLiveAutoOpenChannels";
   const LIVE_AUTO_OPEN_MAX = 20;
   const LIVE_AUTO_OPEN_BUTTON_CLASS = "cheese-live-auto-open-button";
-  let liveAutoOpenOn = true; // 미설정/true = 단추를 보이고 확인한다
+  let liveAutoOpenOn = false; // 기본 끔: 설정에서 켠(true) 때만 단추를 보이고 확인한다
   let liveAutoOpenChannels = [];
   // 채널별 라이브 상태 캐시 {channelId: {live:boolean, at:ms}} + in-flight 가드.
   const channelLiveStatus = new Map();
@@ -33593,7 +33593,7 @@ html.cheese-sidebar-resizing div#layout-body {
         LIVE_AUTO_OPEN_CHANNELS_KEY,
       ]);
       channelLiveButtonOn = data?.[CHANNEL_LIVE_BUTTON_KEY] !== false; // 미설정/true=표시
-      liveAutoOpenOn = data?.[LIVE_AUTO_OPEN_KEY] !== false;
+      liveAutoOpenOn = data?.[LIVE_AUTO_OPEN_KEY] === true;
       liveAutoOpenChannels = normalizeLiveAutoOpenChannels(data?.[LIVE_AUTO_OPEN_CHANNELS_KEY]);
     } catch {}
     ensureChannelLiveButton();
@@ -63300,7 +63300,7 @@ html.cheese-sidebar-resizing div#layout-body {
         ensureChannelLiveButton();
       }
       if (changes[LIVE_AUTO_OPEN_KEY] || changes[LIVE_AUTO_OPEN_CHANNELS_KEY]) {
-        if (changes[LIVE_AUTO_OPEN_KEY]) liveAutoOpenOn = changes[LIVE_AUTO_OPEN_KEY].newValue !== false;
+        if (changes[LIVE_AUTO_OPEN_KEY]) liveAutoOpenOn = changes[LIVE_AUTO_OPEN_KEY].newValue === true;
         if (changes[LIVE_AUTO_OPEN_CHANNELS_KEY]) liveAutoOpenChannels = normalizeLiveAutoOpenChannels(changes[LIVE_AUTO_OPEN_CHANNELS_KEY].newValue);
         ensureLiveAutoOpenButton();
       }
