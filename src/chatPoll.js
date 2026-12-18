@@ -1099,13 +1099,14 @@
       else if (message.cmd === "raffleWait") {
         if (state.raffle && RAFFLE.setWait(state.raffle, Number(message.index), message.action)) afterRaffleChange();
       } else if (message.cmd === "raffleRemoveWinner") {
-        // 당첨 취소: '채팅 없으면 다시 뽑기'를 켠 추첨이면 그 자리를 바로 한 명 다시 뽑아 정한 인원을 지킨다(취소한 사람은
-        // 이번 추첨에서 다시 뽑히지 않는다). 대신 뽑을 사람이 없거나 다시 뽑기를 끈 추첨이면 취소만 한다.
-        // ⚠ 예전에는 늘 취소만 해, 다시 뽑기를 켜 두고 기다리던 당첨자를 취소하면 당첨 인원이 줄었다.
+        // 당첨 취소(redraw 없음): 취소만 한다(당첨 인원이 한 명 준다).
+        // 다시 뽑기(redraw: true, 기다리는 당첨자 조작): '채팅 없으면 다시 뽑기'를 켠 추첨이면 그 자리를 바로 한 명 다시 뽑아
+        // 정한 인원을 지킨다(취소한 사람은 이번 추첨에서 다시 뽑히지 않는다). 뽑을 사람이 없으면 취소만 한다.
+        // ⚠ 한때 당첨 취소가 늘 다시 뽑아, 인원을 줄이려고 취소해도 새 당첨자가 나왔다 → 두 단추로 나눴다.
         const raffle = state.raffle;
         const index = Number(message.index);
         if (raffle?.winners[index]) {
-          const replaced = (raffle.def.autoRedrawSec || 0) > 0 && RAFFLE.eligibleIds(raffle, state.previous).length > 0
+          const replaced = message.redraw === true && (raffle.def.autoRedrawSec || 0) > 0 && RAFFLE.eligibleIds(raffle, state.previous).length > 0
             && RAFFLE.redraw(raffle, index, state.previous, Date.now(), undefined, revealAtFor(1)).length > 0;
           if (replaced || RAFFLE.removeWinner(raffle, index)) afterRaffleChange();
         }

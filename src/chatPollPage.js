@@ -120,6 +120,8 @@
     // 당첨 확정(기다리던 당첨자를 다시 뽑지 않음): lucide circle-check
     circleCheck: lucide('<circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/>'),
     userX: lucide('<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" x2="22" y1="8" y2="13"/><line x1="22" x2="17" y1="8" y2="13"/>'),
+    // 다시 뽑기(기다리는 당첨자 자리를 새로 뽑기): lucide refresh-cw
+    refreshCw: lucide('<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/>'),
   };
   const X_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
   // OBS 창 크기(%): 50~200, 10씩. 조작 창에서만 바꾼다(참여자가 많으면 줄여 한 화면에).
@@ -3203,7 +3205,7 @@
               ? make(ICONS.play, "타이머 이어서\n멈춘 곳부터 다시 셉니다.", { waitAction: "resume", waitIndex: String(index) })
               : make(ICONS.pause, "타이머 멈추기\n남은 시간을 멈춥니다(그동안 다시 뽑지 않음).", { waitAction: "pause", waitIndex: String(index) }),
             make(ICONS.circleCheck, "당첨 확정\n채팅을 기다리지 않고 이 사람을 당첨으로 정합니다(채팅이 없어도 자동으로 다시 뽑지 않음).", { waitAction: "clear", waitIndex: String(index) }),
-            make(ICONS.userX, "당첨 취소\n이 사람의 당첨을 취소하고 그 자리를 바로 한 명 다시 뽑습니다(취소한 사람은 이번 추첨에서 다시 뽑히지 않음, 뽑을 사람이 없으면 취소만).", { removeWinner: String(index) }),
+            make(ICONS.userX, WAIT_TOOL_HELP.remove, { removeWinner: String(index) }),
           );
           meta.append(tools);
         }
@@ -3736,6 +3738,7 @@
     play: ICONS.play,
     circleCheck: ICONS.circleCheck,
     userX: ICONS.userX,
+    refreshCw: ICONS.refreshCw,
   };
   // 다시 뽑기를 기다리는 사람이 이만큼까지는 조작 줄에 한 사람씩 한 줄(아이콘 단추)로 보이고, 더 많으면
   // 사람 고르는 메뉴 + 단추 셋으로 접는다(줄이 방송 영역을 너무 많이 가리지 않게).
@@ -3744,7 +3747,8 @@
     pause: "타이머 멈추기\n남은 시간을 멈춥니다(그동안 다시 뽑지 않음).",
     resume: "타이머 이어서\n멈춘 곳부터 다시 셉니다.",
     clear: "당첨 확정\n채팅을 기다리지 않고 이 사람을 당첨으로 정합니다(채팅이 없어도 자동으로 다시 뽑지 않음).",
-    remove: "당첨 취소\n이 사람의 당첨을 취소하고 그 자리를 바로 한 명 다시 뽑습니다(취소한 사람은 이번 추첨에서 다시 뽑히지 않음, 뽑을 사람이 없으면 취소만).",
+    redraw: "다시 뽑기\n이 사람의 당첨을 취소하고 그 자리를 바로 한 명 다시 뽑습니다(취소한 사람은 이번 추첨에서 다시 뽑히지 않음, 뽑을 사람이 없으면 취소만).",
+    remove: "당첨 취소\n이 사람의 당첨만 취소합니다(다시 뽑지 않아 당첨 인원이 한 명 줄어듦).",
   };
 
   // 항목: button(action, label, tone, pressed, disabled) | count | menu(action, label, value, options) | seg(action, value, options) |
@@ -3899,6 +3903,7 @@
             waitItem(entry),
             button(`wait:${how}:${index}`, "", { icon: winner.pausedAt ? "play" : "pause", title: WAIT_TOOL_HELP[how], tone: "warn" }),
             button(`wait:clear:${index}`, "", { icon: "circleCheck", title: WAIT_TOOL_HELP.clear, tone: "confirm" }),
+            button(`redrawWait:${index}`, "", { icon: "refreshCw", title: WAIT_TOOL_HELP.redraw }),
             button(`removeWinner:${index}`, "", { icon: "userX", title: WAIT_TOOL_HELP.remove, tone: "danger" }),
           ],
         };
@@ -3918,8 +3923,9 @@
         },
         waitItem(picked, { name: "", more: waiting.length - 1 }),
         button(`wait:${winner.pausedAt ? "resume" : "pause"}:${index}`, winner.pausedAt ? "타이머 이어서" : "타이머 멈추기", { tone: "warn" }),
-        button(`wait:clear:${index}`, "당첨 확정", { tone: "confirm" }),
-        button(`removeWinner:${index}`, "당첨 취소", { tone: "danger" }),
+        button(`wait:clear:${index}`, "당첨 확정", { tone: "confirm", title: WAIT_TOOL_HELP.clear }),
+        button(`redrawWait:${index}`, "다시 뽑기", { title: WAIT_TOOL_HELP.redraw }),
+        button(`removeWinner:${index}`, "당첨 취소", { tone: "danger", title: WAIT_TOOL_HELP.remove }),
       ]);
     }
     const redraw = Number(raffle.autoRedrawSec) || 0;
@@ -4643,6 +4649,7 @@
         const [, how, index] = action.split(":");
         message = { cmd: "raffleWait", index: Number(index), action: how };
       } else if (action.startsWith("removeWinner:")) message = { cmd: "raffleRemoveWinner", index: Number(action.split(":")[1]) };
+      else if (action.startsWith("redrawWait:")) message = { cmd: "raffleRemoveWinner", index: Number(action.split(":")[1]), redraw: true };
       else if (action.startsWith("filter:")) {
         const key = action.slice(7);
         if (key === "subscribersOnly" && !f.subscribersOnly && !(await confirmSubscribersOnly())) return;

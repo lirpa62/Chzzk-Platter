@@ -3587,8 +3587,8 @@ const cleanup = () => {
     ok(await ext.until(`!/멈춤/.test(document.querySelector('#crWinners .cr-winner-wait').textContent)`), "이어서");
     // OBS 조작 줄에도 기다리는 당첨자: 이름·남은 시간 + 타이머 멈추기(이어서)·당첨 확정·당첨 취소.
     // 몇 명(3명까지)이면 한 사람씩 한 줄: 이름·남은 시간·아이콘 단추 셋(말풍선), 줄마다 그 사람을 조작한다.
-    const waitRowsLook = `(() => { const g = document.querySelector('#cpObsControls .is-wait.is-rows'); if (!g) return 'none'; const rows = [...g.querySelectorAll('.cp-obs-ctl-wait-row')]; return rows.length + '|' + rows.every((r) => r.querySelector('.cp-obs-ctl-wait b')?.textContent && /채팅 기다리는 중 [0-9]+:[0-9]{2}/.test(r.querySelector('.cp-obs-ctl-wait-time').textContent) && [...r.querySelectorAll('[data-obs-ctl]')].map((b) => b.getAttribute('aria-label')).join() === '타이머 멈추기,당첨 확정,당첨 취소' && r.querySelectorAll('[data-obs-ctl] svg').length === 3 && [...r.querySelectorAll('[data-obs-ctl]')].every((b) => b.dataset.help && !b.textContent.trim())) + '|' + new Set(rows.map((r) => r.querySelector('[data-obs-ctl^="wait:clear:"]').dataset.obsCtl)).size; })()`;
-    ok(await obs.until(`/^[123]\\|true\\|[123]$/.test(${waitRowsLook}) && ${waitRowsLook}.split('|')[0] === ${waitRowsLook}.split('|')[2]`), `OBS 조작 줄: 기다리는 당첨자마다 한 줄(이름·남은 시간·아이콘 단추 셋)(${await obs.ev(waitRowsLook)})`);
+    const waitRowsLook = `(() => { const g = document.querySelector('#cpObsControls .is-wait.is-rows'); if (!g) return 'none'; const rows = [...g.querySelectorAll('.cp-obs-ctl-wait-row')]; return rows.length + '|' + rows.every((r) => r.querySelector('.cp-obs-ctl-wait b')?.textContent && /채팅 기다리는 중 [0-9]+:[0-9]{2}/.test(r.querySelector('.cp-obs-ctl-wait-time').textContent) && [...r.querySelectorAll('[data-obs-ctl]')].map((b) => b.getAttribute('aria-label')).join() === '타이머 멈추기,당첨 확정,다시 뽑기,당첨 취소' && r.querySelectorAll('[data-obs-ctl] svg').length === 4 && [...r.querySelectorAll('[data-obs-ctl]')].every((b) => b.dataset.help && !b.textContent.trim())) + '|' + new Set(rows.map((r) => r.querySelector('[data-obs-ctl^="wait:clear:"]').dataset.obsCtl)).size; })()`;
+    ok(await obs.until(`/^[123]\\|true\\|[123]$/.test(${waitRowsLook}) && ${waitRowsLook}.split('|')[0] === ${waitRowsLook}.split('|')[2]`), `OBS 조작 줄: 기다리는 당첨자마다 한 줄(이름·남은 시간·아이콘 단추 넷: 멈추기·확정·다시 뽑기·취소)(${await obs.ev(waitRowsLook)})`);
     ok(await obs.ev(`(() => { const rows = [...document.querySelectorAll('#cpObsControls .is-wait .cp-obs-ctl-wait-row')]; const xs = rows.map((r) => Math.round(r.querySelector('[data-obs-ctl^="wait:clear:"]').getBoundingClientRect().left)); return xs.every((x) => x === xs[0]); })()`), "한 줄씩일 때 단추가 줄마다 같은 세로 줄");
     await obs.ev(`document.querySelector('#cpObsControls .is-wait [data-obs-ctl^="wait:pause:"]').click(); 1`);
     // 기다리는 사람이 여럿이면 가장 먼저 끝나는 한 명(같으면 앞사람)을 보인다 → 그 사람이 멈춤.
@@ -3598,7 +3598,7 @@ const cleanup = () => {
     // 기다리는 사람이 3명보다 많으면 사람 고르는 메뉴(기본은 먼저 끝나는 사람) + 남은 시간 + 글자 단추 셋으로 접는다.
     // (OBS 창 상태에 기다리는 가짜 당첨자를 잠깐 더해 본다 — 조작 줄만 다시 그리고, 누르는 것은 고르기까지만.)
     await obs.ev(`(() => { const s = window.__cheeseChatPollPage.state; window.__realRaffle = s.raffle; const now = Date.now(); s.raffle = { ...s.raffle, winners: [...s.raffle.winners, ...[1, 2, 3, 4].map((i) => ({ name: '가짜대기' + i, at: now + i, waitFrom: now + i, chats: [], card: false }))] }; s.obsMenuOpen = 'x'; document.getElementById('cpObsControls').click(); return 1; })()`);
-    const pickLook = `(() => { const g = document.querySelector('#cpObsControls .is-wait.is-pick'); if (!g) return 'none'; const menu = g.querySelector('[data-obs-menu="waitPick"]'); return [!!menu, /기다리는 당첨자 [4-9]명/.test(menu?.getAttribute('aria-label') || ''), !g.querySelector('.cp-obs-ctl-wait b'), /채팅 기다리는 중/.test(g.querySelector('.cp-obs-ctl-wait-time')?.textContent || ''), /외 [3-9]명 기다리는 중/.test(g.textContent), [...g.querySelectorAll('.cp-obs-ctl[data-obs-ctl]')].map((b) => b.textContent).join() === '타이머 멈추기,당첨 확정,당첨 취소', !g.querySelector('.cp-obs-ctl-wait-row')].join(); })()`;
+    const pickLook = `(() => { const g = document.querySelector('#cpObsControls .is-wait.is-pick'); if (!g) return 'none'; const menu = g.querySelector('[data-obs-menu="waitPick"]'); return [!!menu, /기다리는 당첨자 [4-9]명/.test(menu?.getAttribute('aria-label') || ''), !g.querySelector('.cp-obs-ctl-wait b'), /채팅 기다리는 중/.test(g.querySelector('.cp-obs-ctl-wait-time')?.textContent || ''), /외 [3-9]명 기다리는 중/.test(g.textContent), [...g.querySelectorAll('.cp-obs-ctl[data-obs-ctl]')].map((b) => b.textContent).join() === '타이머 멈추기,당첨 확정,다시 뽑기,당첨 취소', !g.querySelector('.cp-obs-ctl-wait-row')].join(); })()`;
     ok(await obs.until(`${pickLook} === 'true,true,true,true,true,true,true'`), `기다리는 사람이 많으면 고르는 메뉴 + 단추 셋(${await obs.ev(pickLook)})`);
     await obs.ev(`document.querySelector('[data-obs-menu="waitPick"]').click(); 1`);
     ok(await obs.until(`[...document.querySelectorAll('#cpObsControls .cp-obs-ctl-list [role="option"]')].some((o) => o.textContent === '가짜대기3')`), "메뉴를 펼치면 기다리는 사람 목록");
@@ -3606,13 +3606,14 @@ const cleanup = () => {
     ok(await obs.ev(`(() => { const r = document.querySelector('#cpObsControls .cp-obs-ctl-list').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0; })()`), `펼친 사람 목록이 창 밖으로 나가지 않는다(${await obs.ev(pickListBox)})`);
     await obs.ev(`[...document.querySelectorAll('#cpObsControls .cp-obs-ctl-list [role="option"]')].find((o) => o.textContent === '가짜대기3').click(); 1`);
     const fake3Index = await obs.ev(`window.__cheeseChatPollPage.state.raffle.winners.findIndex((w) => w.name === '가짜대기3')`);
-    ok(await obs.until(`(() => { const g = document.querySelector('#cpObsControls .is-wait.is-pick'); return /가짜대기3/.test(g.querySelector('[data-obs-menu="waitPick"]').textContent) && g.querySelector('[data-obs-ctl^="wait:clear:"]').dataset.obsCtl === 'wait:clear:${fake3Index}' && g.querySelector('[data-obs-ctl^="removeWinner:"]').dataset.obsCtl === 'removeWinner:${fake3Index}'; })()`), "고른 사람을 단추가 조작한다");
+    ok(await obs.until(`(() => { const g = document.querySelector('#cpObsControls .is-wait.is-pick'); return /가짜대기3/.test(g.querySelector('[data-obs-menu="waitPick"]').textContent) && g.querySelector('[data-obs-ctl^="wait:clear:"]').dataset.obsCtl === 'wait:clear:${fake3Index}' && g.querySelector('[data-obs-ctl^="removeWinner:"]').dataset.obsCtl === 'removeWinner:${fake3Index}' && g.querySelector('[data-obs-ctl^="redrawWait:"]').dataset.obsCtl === 'redrawWait:${fake3Index}'; })()`), "고른 사람을 단추가 조작한다");
     await obs.ev(`(() => { const s = window.__cheeseChatPollPage.state; s.raffle = window.__realRaffle; s.obsWaitPick = ''; s.obsMenuOpen = 'x'; document.getElementById('cpObsControls').click(); return 1; })()`);
     ok(await obs.until(`!!document.querySelector('#cpObsControls .is-wait.is-rows')`), "다시 3명 이하가 되면 한 사람씩 한 줄로 돌아온다");
     const waitCount = await ext.ev(`document.querySelectorAll('#crWinners .cr-winner-wait').length`);
     await ext.ev(`document.querySelector('#crWinners [data-wait-action="clear"]').click(); 1`);
     ok(await ext.until(`document.querySelectorAll('#crWinners .cr-winner-wait').length === ${waitCount} - 1`), "당첨 확정: 그 당첨자는 기다리지 않는다");
-    // 당첨 취소: '채팅 없으면 다시 뽑기'를 켠 추첨이면 그 자리를 바로 다시 뽑아 인원을 지킨다(뽑을 사람이 없으면 취소만).
+    // 다시 뽑기(OBS 조작 줄 기다리는 줄): '채팅 없으면 다시 뽑기'를 켠 추첨이면 그 자리를 바로 다시 뽑아 인원을 지킨다(뽑을 사람이 없으면 취소만).
+    // 당첨 취소: 취소만 한다(인원이 한 명 준다).
     // 대상이 모자라지 않게 잠깐 '이미 뽑힌 사람 제외'를 끈다(취소한 사람은 그래도 다시 뽑히지 않는다).
     const cancelDrawnOn = await ext.ev(`window.__cheeseChatPollPage.state.raffle.filters.excludeDrawn !== false`);
     if (cancelDrawnOn) {
@@ -3620,11 +3621,16 @@ const cleanup = () => {
       await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.excludeDrawn === false`);
     }
     const winnersBefore = await ext.ev(`document.querySelectorAll('#crWinners .cr-winner').length`);
-    const cancelIdx = await ext.ev(`Number(document.querySelector('#crWinners [data-remove-winner]').dataset.removeWinner)`);
     const seqBefore = await ext.ev(`window.__cheeseChatPollPage.state.raffle.drawSeq`);
     const canRefill = await ext.ev(`window.__cheeseChatPollPage.state.raffle.eligible > 0`);
+    const hasRedrawRow = await obs.until(`!!document.querySelector('#cpObsControls .is-wait [data-obs-ctl^="redrawWait:"]')`);
+    await obs.ev(`document.querySelector('#cpObsControls .is-wait [data-obs-ctl^="redrawWait:"]').click(); 1`);
+    ok(hasRedrawRow && canRefill && await ext.until(`window.__cheeseChatPollPage.state.raffle.winners.length === ${winnersBefore} && window.__cheeseChatPollPage.state.raffle.drawSeq === ${seqBefore} + 1`, 6000), `OBS 조작 줄 '다시 뽑기': 그 자리를 바로 한 명 다시 뽑는다(인원 ${winnersBefore} 유지)`);
+    const remoteRemove = await ext.until(`!!document.querySelector('#crWinners [data-remove-winner]')`);
+    const seqBeforeCancel = await ext.ev(`window.__cheeseChatPollPage.state.raffle.drawSeq`);
+    ok(remoteRemove && /당첨만 취소/.test(await ext.ev(`document.querySelector('#crWinners [data-remove-winner]').dataset.help`)), "리모컨 '당첨 취소' 말풍선: 당첨만 취소(다시 뽑지 않음)");
     await ext.ev(`document.querySelector('#crWinners [data-remove-winner]').click(); 1`);
-    ok(canRefill && await ext.until(`window.__cheeseChatPollPage.state.raffle.winners.length === ${winnersBefore} && window.__cheeseChatPollPage.state.raffle.drawSeq === ${seqBefore} + 1`, 6000), `당첨 취소: 다시 뽑기를 켠 추첨이면 그 자리를 바로 한 명 다시 뽑는다(인원 ${winnersBefore} 유지)`);
+    ok(await ext.until(`window.__cheeseChatPollPage.state.raffle.winners.length === ${winnersBefore} - 1`, 6000) && (await ext.ev(`window.__cheeseChatPollPage.state.raffle.drawSeq === ${seqBeforeCancel}`)), "당첨 취소: 다시 뽑지 않고 취소만 한다(인원이 한 명 준다)");
     if (cancelDrawnOn) {
       await ext.ev(`document.querySelector('[data-raffle-filters="result"] [data-filter="excludeDrawn"]').click(); 1`);
       await ext.until(`window.__cheeseChatPollPage.state.raffle.filters.excludeDrawn === true`);
