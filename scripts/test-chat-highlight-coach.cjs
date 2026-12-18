@@ -45,34 +45,6 @@ check(!SETTINGS.includes("cheeseChatHighlightCoachSeen"), "확인 기록이라 �
 check(/\.cheese-chat-hl-coach::before \{[^}]*right: var\(--cheese-coach-tail-right/.test(CSS) &&
   /\[data-cheese-chat-hl-row\]\[data-cheese-coach-pulse\]/.test(CSS), "꼬리가 버튼을 가리키고, 열린 메뉴의 줄이 빛난다");
 
-// 배지 채팅 모아보기 안내 카드: 내 방송이면 '방송 편의 도구'도 한 카드로(둘 다 아직이면 '새 기능 2개'), 남의 방송은 배지만.
-{
-  const vm = require("node:vm");
-  const run = (opts) => {
-    const ctx = {
-      IS_MULTIVIEW_CHAT_FRAME: false,
-      canAddChatPollMenuRow: () => opts.own,
-      canAddBadgeChatMenuRow: () => opts.badgeRow !== false,
-      featureFlags: { chatPoll: opts.toolOn === true },
-      badgeChatState: { live: opts.badgeOn === true, coachSeen: opts.badgeSeen === true, toolCoachSeen: opts.toolSeen === true },
-      BADGE_CHAT_COACH_KEY: "b", CHAT_POLL_COACH_KEY: "t", saved: {},
-      chrome: { storage: { local: { set: (v) => { Object.assign(ctx.saved, v); return Promise.resolve(); } } } },
-    };
-    vm.runInNewContext(`${fn("markBadgeChatCoachSeen")}\n  }\n${fn("markChatPollCoachSeen")}\n  }\n${fn("chatMenuCoachWants")}\n  }\nglobalThis.out = chatMenuCoachWants();`, ctx);
-    return { ...ctx.out, saved: ctx.saved };
-  };
-  const both = run({ own: true });
-  const others = run({ own: false });
-  const toolOnly = run({ own: true, badgeSeen: true });
-  const usingTool = run({ own: true, toolOn: true });
-  check(both.badge && both.tool && others.badge && !others.tool && !toolOnly.badge && toolOnly.tool && !usingTool.tool && usingTool.saved.t === true && usingTool.badge,
-    `내 방송은 배지·도구 둘 다, 남의 방송은 배지만, 이미 켠 도구는 본 것으로 친다(${JSON.stringify({ both, others, toolOnly, usingTool })})`);
-  const ensureCoach = fn("ensureBadgeChatCoach");
-  check(/새 기능 2개/.test(ensureCoach) && /coach\.dataset\.mode !== mode/.test(ensureCoach) && /CHAT_POLL_ROW_ATTR/.test(ensureCoach),
-    "둘 다면 '새 기능 2개' 한 카드, 실을 안내가 바뀌면 카드를 다시 만들고, 메뉴를 열면 두 줄을 빛낸다");
-  check(!SETTINGS.includes("cheeseChatPollCoachSeen") && /\[data-cheese-chat-poll-row\]\[data-cheese-coach-pulse\]/.test(CSS), "도구 안내 확인 기록은 백업에 넣지 않고, 메뉴 줄도 빛난다");
-}
-
 if (failed) {
   console.log(`\n${failed}개 실패`);
   process.exit(1);

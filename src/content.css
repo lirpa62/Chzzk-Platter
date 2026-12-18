@@ -10619,17 +10619,6 @@ button.cheese-chat-flyout-row:focus-visible {
   margin: 0;
   color: rgba(255, 255, 255, 0.78);
 }
-.cheese-chat-hl-coach-list {
-  display: grid;
-  gap: 4px;
-  margin: 0 0 6px;
-  padding-left: 16px;
-  color: rgba(255, 255, 255, 0.78);
-}
-.cheese-chat-hl-coach-list b {
-  color: #fff;
-  font-weight: 700;
-}
 .cheese-chat-hl-coach-text b {
   color: #fff;
   font-weight: 700;
@@ -10664,8 +10653,7 @@ button.cheese-chat-flyout-row:focus-visible {
 
 /* 코치마크로 메뉴를 열었을 때 하이라이트 줄을 잠깐 빛나게 한다. */
 [data-cheese-chat-hl-row][data-cheese-coach-pulse],
-[data-cheese-badge-chat-row][data-cheese-coach-pulse],
-[data-cheese-chat-poll-row][data-cheese-coach-pulse] {
+[data-cheese-badge-chat-row][data-cheese-coach-pulse] {
   border-radius: 8px;
   animation: cheese-chat-hl-coach-pulse 0.8s ease-in-out 3;
 }
