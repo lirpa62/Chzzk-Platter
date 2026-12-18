@@ -7632,8 +7632,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .then(async (tabs) => {
         // 투표용·추첨용 OBS 창을 모두 센다(닫을 때도 모두). kind 를 주면 그 종류 창만(끝난 쪽만 닫기).
         const kind = message.kind === "poll" || message.kind === "raffle" ? message.kind : "";
+        // 추첨은 따로 연 목록 창(&kind=raffle&list=…)도 그 종류로 센다(⚠ 예전에는 닫을 때 남았다).
+        const kindUrl = `${chatPollObsBase(tabId)}&kind=${kind}`;
         const open = tabs.filter((tab) =>
-          kind ? String(tab.url || "") === `${chatPollObsBase(tabId)}&kind=${kind}` : isChatPollObsUrl(tab.url, tabId));
+          kind ? String(tab.url || "") === kindUrl || String(tab.url || "").startsWith(`${kindUrl}&`) : isChatPollObsUrl(tab.url, tabId));
         if (message.type === "chatPoll:closeObs") {
           await Promise.all(open.map((tab) => chrome.tabs.remove(tab.id).catch(() => {})));
         }

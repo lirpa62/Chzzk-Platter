@@ -571,9 +571,26 @@
     }
   }
 
-  async function onControlClosed() {
+  // 진행 중인 투표·추첨 모집(종류 목록).
+  function runningKinds() {
+    const kinds = [];
+    if (state.poll && ENGINE.isOpen(state.poll)) kinds.push("poll");
+    if (state.raffle && RAFFLE.isCollecting(state.raffle)) kinds.push("raffle");
+    return kinds;
+  }
+
+  // skipRunning: 진행 중 질문에 '계속하기'로 답한 뒤(그다음 끝난 쪽만 닫을지 묻는다).
+  async function onControlClosed(skipRunning = false) {
     if (controlPorts.size || !state.own) return;
     if (Date.now() < skipClosePromptUntil) return;
+    // 진행 중이면 대화 OBS 창을 닫을 때처럼 채팅창 위에서 마감할지 묻는다(OBS 창이 없어도, '다음부터 바로 닫기'여도 늘 묻는다 —
+    // 방송 중 실수로 닫아 투표·추첨이 끝나면 안 된다). ⚠ 예전에는 진행 중이면 묻지 않고 그대로 두어, 모집 중에 리모컨을 닫으면
+    // 추첨이 이어지는 것도(당첨자 채팅 강조도 남는 것도) 알기 어려웠다.
+    const running = runningKinds();
+    if (!skipRunning && running.length) {
+      showRunningPrompt(running);
+      return;
+    }
     const finished = finishedKind();
     if (finished === "busy") return;
     const obsOpen = await obsWindowOpen(finished);
@@ -605,6 +622,43 @@
     } catch {}
     clearPoll();
     if (state.raffle) clearRaffle();
+  }
+
+  // 리모컨을 닫았는데 투표·추첨 모집이 진행 중: [마감하기] 뒤에는 평소처럼 OBS 결과 창을 닫을지 묻고, [계속하기]면 그대로 둔다.
+  function showRunningPrompt(running) {
+    const aside = chatAside();
+    if (!aside) return;
+    removeClosePrompt();
+    const names = running.map((kind) => (kind === "poll" ? "투표" : "추첨 모집"));
+    const subject = names.length > 1 ? "투표와 추첨 모집이" : names[0] === "투표" ? "투표가" : "추첨 모집이";
+    const box = el("section", PROMPT_CLASS);
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "진행 중인 투표·추첨");
+    box.dataset.runningPrompt = running.join(" ");
+    const title = el("strong", "", "방송 편의 도구 리모컨을 닫았습니다.");
+    title.insertAdjacentHTML("afterbegin", PROMPT_ICON);
+    box.append(title, el("p", "", `${subject} 아직 진행 중입니다. 마감할까요?`));
+    const actions = el("div", "cheese-chat-poll-prompt-actions");
+    for (const [choice, label] of [["end", "마감하기"], ["keep", "계속하기"]]) {
+      const button = el("button", `cheese-chat-poll-mini${choice === "end" ? " is-primary" : ""}`, label);
+      button.type = "button";
+      button.dataset.runningChoice = choice;
+      actions.append(button);
+    }
+    box.append(actions);
+    box.addEventListener("click", (event) => {
+      const choice = event.target.closest?.("[data-running-choice]")?.dataset.runningChoice;
+      if (!choice) return;
+      event.preventDefault();
+      removeClosePrompt();
+      if (choice === "end") {
+        if (running.includes("poll")) stopPoll();
+        if (running.includes("raffle")) closeRaffleNow();
+        void onControlClosed();
+      } else void onControlClosed(true);
+    });
+    placePrompt(aside, box);
+    box.querySelector("[data-running-choice='end']")?.focus({ preventScroll: true });
   }
 
   function removeClosePrompt() {
