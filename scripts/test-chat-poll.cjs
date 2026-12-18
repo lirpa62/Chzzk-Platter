@@ -428,6 +428,18 @@ const TK = sandbox.CheeseChatTalkEngine;
   TK.setFilters(tk, { subscribersOnly: true });
   ok(TK.pick(tk, 3, T0 + 6000, () => 0).length === 0, "조건에 맞는 사람이 없으면 고르지 않는다");
   TK.setFilters(tk, { subscribersOnly: false });
+  // 채팅봇은 칩 없이 늘 뺀다(옛 저장값 bots: true 여도), 구독 티어는 추첨과 같다(티어를 모르면 티어 조건에서 빠짐).
+  {
+    const t2 = TK.createTalk(T0);
+    TK.applyChats(t2, [c("s1", "1티어", T0, { subscribed: true, subMonths: 3, subTier: 1 }), c("s2", "2티어", T0, { subscribed: true, subMonths: 12, subTier: 2 }), c("s3", "모름", T0, { subscribed: true, subMonths: 5 }), c("bb", "봇", T0, { nick: "가짜봇" })], { channelId: CH, isBot }, T0 + 1000);
+    TK.setFilters(t2, { bots: true });
+    const noBot = TK.snapshot(t2, T0 + 1000);
+    TK.setFilters(t2, { subscribersOnly: true, subTier: "2" });
+    const tier2 = TK.snapshot(t2, T0 + 1000);
+    TK.setFilters(t2, { subTier: "any", subMonthMode: "min", subMonths: 4 });
+    const min4 = TK.snapshot(t2, T0 + 1000);
+    ok(!("bots" in t2.filters) && noBot.eligible === 3 && noBot.excluded.bot === 1 && tier2.eligible === 1 && tier2.excluded.subTier === 2 && tier2.recent.find((p) => p.n === "가짜s2")?.k === 2 && min4.eligible === 2, `대화: 채팅봇은 늘 빼고, 구독자만이면 구독 티어·개월로 거른다(${JSON.stringify({ noBot: noBot.eligible, tier2: tier2.eligible, min4: min4.eligible })})`);
+  }
   ok(TK.pick(tk, 99, T0 + 6000, () => 0).length === 2 && TK.clampCount(99) === TK.PARTNER_MAX, "한 번에 여럿(대상 수까지, 10명까지)");
   // 스트리머 본인 채팅: 첫 상대를 정한 뒤 것만 모으고(OBS 대화방 오른쪽), 대화가 끝나면 비운다.
   const t2 = TK.createTalk(T0);
@@ -2016,7 +2028,7 @@ const cleanup = () => {
     await sock([msg("k1", "첫 인사", "가짜대화하나"), msg("k2", "반가워요", "가짜대화둘"), msg("k3", "ㅎㅇ", "가짜대화셋")]);
     ok(await ext.until(`['가짜대화하나', '가짜대화둘', '가짜대화셋'].every((n) => [...document.querySelectorAll('#ctRecent li')].some((li) => li.textContent.includes(n))) && /대화 후보 [0-9]+명\\(최근 5분 채팅\\)/.test(document.getElementById('ctCounts').textContent)`), "리모컨이 열려 있으면 대화 후보(최근 채팅한 사람)를 모은다");
     // '무작위로 고를 때 조건' 칩은 추첨처럼 '포함'을 붙이고, '대화 후보로 볼 채팅 친 시간'에 '제한 없음'이 있다.
-    ok(await ext.ev(`[...document.querySelectorAll('[data-talk-filter]')].map((b) => b.textContent).join() === '매니저 포함,채팅봇 포함,구독자만,이미 대화한 사람 제외' && [...document.querySelectorAll('[data-talk-window]')].map((b) => b.textContent).join() === '1분,3분,5분,10분,30분,제한 없음'`), "대화 조건 칩은 '포함'을 붙이고, 후보 시간에 '제한 없음'");
+    ok(await ext.ev(`[...document.querySelectorAll('[data-talk-filter]')].map((b) => b.textContent).join() === '매니저 포함,구독자만,이미 대화한 사람 제외' && [...document.querySelectorAll('[data-talk-window]')].map((b) => b.textContent).join() === '1분,3분,5분,10분,30분,제한 없음'`), "대화 조건 칩은 '포함'을 붙이고, 후보 시간에 '제한 없음'");
     await ext.ev(`document.querySelector('[data-talk-window="0"]').click(); 1`);
     ok(await ext.until(`document.querySelector('[data-talk-window="0"]').getAttribute('aria-pressed') === 'true' && /\\(시간 제한 없음\\)/.test(document.getElementById('ctCounts').textContent)`), "'제한 없음'을 고르면 후보 수에 '(시간 제한 없음)'");
     await ext.ev(`document.querySelector('[data-talk-window="5"]').click(); 1`);
@@ -2574,8 +2586,18 @@ const cleanup = () => {
     // 무작위로 더 고르기 · 조건
     await ext.ev(`document.querySelector('[data-talk-filter="subscribersOnly"]').click(); 1`);
     ok(await ext.until(`document.getElementById('ctPickButton').disabled && /고를 수 있는 사람 0명/.test(document.getElementById('ctCounts').textContent)`), "조건 칩(구독자만): 맞는 사람이 없으면 무작위 단추가 잠긴다");
+    // 구독자만을 켜면 추첨과 같은 구독 개월·구독 티어 줄이 보이고, 바꾸면 치지직 탭 조건에 들어간다.
+    ok(await ext.until(`!document.getElementById('ctSubRows').hidden && document.querySelectorAll('#ctSubRows [data-talk-sub-mode]').length === 4 && [...document.querySelectorAll('#ctSubRows [data-talk-sub-tier]')].map((b) => b.textContent).join() === '상관없음,1티어,2티어' && document.querySelector('#ctSubRows .cr-sub-stepper').hidden`), "대화 구독자만: 구독 개월·구독 티어 줄(추첨과 같은 모양)");
+    await ext.ev(`document.querySelector('[data-talk-sub-tier="2"]').click(); 1`);
+    await ext.until(`window.__cheeseChatPollPage.state.talk?.filters?.subTier === '2'`);
+    await ext.ev(`document.querySelector('[data-talk-sub-mode="min"]').click(); 1`);
+    await ext.until(`window.__cheeseChatPollPage.state.talk?.filters?.subMonthMode === 'min'`);
+    await ext.ev(`document.querySelector('#ctSubRows [data-talk-sub-step="1"]').click(); 1`);
+    ok(await ext.until(`(() => { const f = window.__cheeseChatPollPage.state.talk?.filters; return f?.subTier === '2' && f.subMonthMode === 'min' && f.subMonths === 7 && !document.querySelector('#ctSubRows .cr-sub-stepper').hidden && document.getElementById('ctSubMonths').value === '7' && window.__cheeseChatPollPage.state.raffleDraft.filters.subTier !== '2'; })()`), "대화 구독 티어·개월을 바꾸면 대화 조건에만 들어간다(추첨 값은 그대로)");
+    await ext.ev(`document.querySelector('[data-talk-sub-tier="any"]').click(); document.querySelector('[data-talk-sub-mode="any"]').click(); 1`);
+    await ext.until(`window.__cheeseChatPollPage.state.talk?.filters?.subMonthMode === 'any' && window.__cheeseChatPollPage.state.talk?.filters?.subTier === 'any'`);
     await ext.ev(`document.querySelector('[data-talk-filter="subscribersOnly"]').click(); 1`);
-    await ext.until(`!document.getElementById('ctPickButton').disabled`);
+    await ext.until(`!document.getElementById('ctPickButton').disabled && document.getElementById('ctSubRows').hidden`);
     await ext.ev(`document.getElementById('ctPickButton').click(); 1`);
     ok(await ext.until(`document.querySelectorAll('#ctPartners .ct-partner').length === 2 && /2명과 대화 중/.test(document.getElementById('ctTalkCount').textContent)`), "무작위로 더 고르기: 1:N");
     // 무작위 상대는 앞 시험에서 채팅한 누구든 될 수 있다 → 가짜대화둘이 아니면 그 사람을 빼고 가짜대화둘을 목록에서 고른다.

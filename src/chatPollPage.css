@@ -1671,8 +1671,14 @@ body[data-obs-hide="1"] .cp-obs-fill,
 }
 
 .cr-submonth[hidden],
-.cr-sub-stepper[hidden] {
+.cr-sub-stepper[hidden],
+.ct-sub-rows[hidden] {
   display: none;
+}
+
+/* 대화 '구독자만' 아래 구독 개월·티어 줄(칩 줄과 조금 띄운다) */
+.ct-sub-rows {
+  margin-top: 6px;
 }
 
 /* 만들기 질문 안에서는 옆 칩 높이에 맞춘다 */

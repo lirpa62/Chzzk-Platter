@@ -2563,7 +2563,8 @@
   }
 
   // '구독 개월' 줄 아래 한 줄: 구독 티어 [상관없음 | 1티어 | 2티어]. 구독자만을 켰을 때만 보인다.
-  function buildSubTierRow() {
+  // talk: 대화 탭(속성을 data-talk-sub-* 로 — 추첨 칩 처리와 섞이지 않게)
+  function buildSubTierRow({ talk = false } = {}) {
     const row = el("div", "cr-submonth cr-subtier");
     row.append(el("span", "cr-submonth-label", "구독 티어"));
     const chips = el("div", "cp-chips");
@@ -2572,7 +2573,7 @@
     for (const [tier, label] of SUB_TIERS) {
       const chip = el("button", "", label);
       chip.type = "button";
-      chip.dataset.subTier = tier;
+      chip.dataset[talk ? "talkSubTier" : "subTier"] = tier;
       chips.append(chip);
     }
     row.append(chips);
@@ -2580,8 +2581,8 @@
   }
 
   // '구독자만' 아래 한 줄: 구독 개월 [상관없음 | 이상 | 이하 | 정확히] [− N개월 +]. 구독자만을 켰을 때만 보인다.
-  function buildSubMonthRow(container) {
-    const where = container.dataset.raffleFilters;
+  function buildSubMonthRow(container, { talk = false } = {}) {
+    const where = talk ? "talk" : container.dataset.raffleFilters;
     const row = el("div", "cr-submonth");
     row.append(el("span", "cr-submonth-label", "구독 개월"));
     const chips = el("div", "cp-chips");
@@ -2590,7 +2591,7 @@
     for (const [mode, label] of SUB_MONTH_MODES) {
       const chip = el("button", "", label);
       chip.type = "button";
-      chip.dataset.subMode = mode;
+      chip.dataset[talk ? "talkSubMode" : "subMode"] = mode;
       chips.append(chip);
     }
     const stepper = el("div", "cp-stepper cr-sub-stepper");
@@ -2599,18 +2600,18 @@
     const stepButton = (delta, label, path) => {
       const button = el("button");
       button.type = "button";
-      button.dataset.subStep = String(delta);
+      button.dataset[talk ? "talkSubStep" : "subStep"] = String(delta);
       button.setAttribute("aria-label", label);
       button.dataset.help = label;
       button.innerHTML = `<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="${path}"/></svg>`;
       return button;
     };
     const value = el("label", "cp-stepper-value");
-    const input = el("input", "cr-sub-input");
+    const input = el("input", talk ? "ct-sub-input" : "cr-sub-input");
     input.type = "number";
     input.min = "1";
     input.max = String(RAFFLE.SUB_MONTHS_MAX);
-    input.id = `crSubMonths-${where}`;
+    input.id = talk ? "ctSubMonths" : `crSubMonths-${where}`;
     input.setAttribute("aria-label", "구독 개월 수");
     value.append(input, el("span", "", "개월"));
     stepper.append(stepButton(-1, "한 달 줄이기", "M6 12h12"), value, stepButton(1, "한 달 늘리기", "M6 12h12M12 6v12"));
@@ -6609,6 +6610,12 @@
       } catch {}
       return;
     }
+    if (event.target.classList?.contains("ct-sub-input")) {
+      const months = RAFFLE.clampSubMonths(event.target.value);
+      event.target.value = String(months);
+      await talkCommand({ cmd: "talkFilters", filters: { subMonths: months } });
+      return;
+    }
     if (event.target.classList?.contains("cr-sub-input")) {
       const where = event.target.closest("[data-raffle-filters]")?.dataset.raffleFilters;
       const months = RAFFLE.clampSubMonths(event.target.value);
@@ -7485,8 +7492,23 @@
 
 
   // ── 대화(1:1·1:N): 리모컨 ─────────────────────────────────────────────
-  const TALK_CLICK_SELECTOR = "[data-talk-window], [data-talk-filter], #ctTalkedClear, #ctPickButton, #ctEnd, [data-talk-remove], #ctRecent li[data-vid], [data-talk-layout], [data-talk-view], [data-tts-multi], [data-tts-beep], #cpTtsBeepAddButton, #cpTtsBeepFold, [data-beep-toggle], [data-beep-remove], [data-tts-slot], [data-tts-voice-of], [data-tts-adjust], #cpTtsTest, #cpTtsStop, #cpTtsSkip, #cpTtsBuiltinGet, #cpTtsBuiltinRemove, #ctVoiceShuffle, #ctPeopleFold, #ctPartners li[data-tts-key], #ctRoom [data-tts-key], [data-tts-person], #cpSpotlight .cr-winner-chats li[data-tts-key] > span, #crWinners .cr-winner-chats li[data-tts-key] > span";
-  const TALK_REASON = { talked: "이미 대화함", manager: "매니저", bot: "채팅봇", notSub: "구독자 아님", subMonths: "구독 개월" };
+  const TALK_CLICK_SELECTOR = "[data-talk-window], [data-talk-filter], [data-talk-sub-mode], [data-talk-sub-step], [data-talk-sub-tier], #ctTalkedClear, #ctPickButton, #ctEnd, [data-talk-remove], #ctRecent li[data-vid], [data-talk-layout], [data-talk-view], [data-tts-multi], [data-tts-beep], #cpTtsBeepAddButton, #cpTtsBeepFold, [data-beep-toggle], [data-beep-remove], [data-tts-slot], [data-tts-voice-of], [data-tts-adjust], #cpTtsTest, #cpTtsStop, #cpTtsSkip, #cpTtsBuiltinGet, #cpTtsBuiltinRemove, #ctVoiceShuffle, #ctPeopleFold, #ctPartners li[data-tts-key], #ctRoom [data-tts-key], [data-tts-person], #cpSpotlight .cr-winner-chats li[data-tts-key] > span, #crWinners .cr-winner-chats li[data-tts-key] > span";
+  const TALK_REASON = { talked: "이미 대화함", manager: "매니저", bot: "채팅봇", notSub: "구독자 아님", subMonths: "구독 개월", subTier: "구독 티어" };
+
+  // 대화 '구독자만'을 켠 동안 보이는 구독 개월·구독 티어 줄(추첨과 같은 모양·값).
+  function renderTalkSubRows(filters) {
+    const box = $("ctSubRows");
+    if (!box) return;
+    if (!box.childElementCount) box.append(buildSubMonthRow(box, { talk: true }), buildSubTierRow({ talk: true }));
+    const f = RAFFLE.normalizeFilters(filters);
+    box.hidden = !f.subscribersOnly;
+    for (const chip of box.querySelectorAll("[data-talk-sub-mode]")) chip.setAttribute("aria-pressed", String(chip.dataset.talkSubMode === f.subMonthMode));
+    for (const chip of box.querySelectorAll("[data-talk-sub-tier]")) chip.setAttribute("aria-pressed", String(chip.dataset.talkSubTier === f.subTier));
+    const stepper = box.querySelector(".cr-sub-stepper");
+    stepper.hidden = f.subMonthMode === "any";
+    const input = $("ctSubMonths");
+    if (document.activeElement !== input && input.value !== String(f.subMonths)) input.value = String(f.subMonths);
+  }
   // 대화 상대 이름 색(OBS 대화방에서 누가 말했는지 구분). 상대를 정한 순서대로 비어 있는 가장 앞 색.
   const TALK_COLORS = ["#74c0fc", "#ffa94d", "#b197fc", "#63e6be", "#ff8787", "#ffd43b", "#f783ac", "#a9e34b", "#66d9e8", "#e599f7", "#ffc078", "#91a7ff"];
   const talkColorMap = { talkId: "", map: new Map() };
@@ -7542,6 +7564,7 @@
     for (const button of document.querySelectorAll("[data-talk-filter]")) {
       button.setAttribute("aria-pressed", String(talk?.filters?.[button.dataset.talkFilter] === true));
     }
+    renderTalkSubRows(talk?.filters);
     // 이미 대화한 사람 기억 지우기: '이전 추첨 당첨자 기억 지우기'와 같은 붉은 테두리 단추, 한 번 누르면 묻는다.
     const talked = talk?.talkedCount || 0;
     const clear = $("ctTalkedClear");
@@ -7898,6 +7921,16 @@
     if (filter) {
       const key = filter.dataset.talkFilter;
       return talkCommand({ cmd: "talkFilters", filters: { [key]: state.talk?.filters?.[key] !== true } });
+    }
+    // 구독자만일 때 구독 개월·구독 티어(추첨과 같은 값)
+    const subTier = target.closest("[data-talk-sub-tier]");
+    if (subTier) return talkCommand({ cmd: "talkFilters", filters: { subTier: subTier.dataset.talkSubTier } });
+    const subMode = target.closest("[data-talk-sub-mode]");
+    if (subMode) return talkCommand({ cmd: "talkFilters", filters: { subMonthMode: subMode.dataset.talkSubMode } });
+    const subStep = target.closest("[data-talk-sub-step]");
+    if (subStep) {
+      const base = RAFFLE.normalizeFilters(state.talk?.filters);
+      return talkCommand({ cmd: "talkFilters", filters: { subMonths: RAFFLE.clampSubMonths(base.subMonths + Number(subStep.dataset.talkSubStep)) } });
     }
     const clear = target.closest("#ctTalkedClear");
     if (clear) {

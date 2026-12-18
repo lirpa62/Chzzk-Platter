@@ -18,20 +18,22 @@
   const PARTNER_MAX = 10; // 한 번에 대화할 수 있는 사람 수(AI 목소리 10개 — 사람마다 다른 목소리로 읽을 수 있는 만큼)
   const PARTNER_CHAT_MAX = 200; // 상대마다 모아 두는 채팅 수(최근 것만)
 
-  // 대화 상대 조건: 추첨과 같은 칩. 기본은 채팅봇을 빼고 매니저는 넣는다.
+  // 무작위로 고를 때 조건: 추첨과 같은 칩. 기본은 매니저를 넣는다. 채팅봇은 늘 뺀다(⚠ 예전에는 '채팅봇 포함' 칩이 있었다).
+  // 구독자만이면 추첨처럼 구독 개월(subMonthMode·subMonths)·구독 티어(subTier: any | 1 | 2)로 더 거른다.
   // 스트리머 본인은 조건과 상관없이 상대가 되지 않는다(대화의 다른 한쪽 — 채팅은 host 로 모아 오른쪽에 둔다).
   // ⚠ 예전에는 '스트리머 본인' 칩·목록 클릭으로 상대가 될 수 있었고, 그러면 방장 채팅이 상대 채팅(왼쪽·상대 색)으로
   // 보이고 채팅창에도 상대 배경이 칠해졌다.
   // excludeTalked: 이 탭에서 이미 대화한 사람을 무작위 뽑기에서 뺀다(켬).
   const DEFAULT_FILTERS = Object.freeze({
     managers: true,
-    bots: false,
     subscribersOnly: false,
     subMonthMode: "any",
     subMonths: 6,
+    subTier: "any",
     excludeTalked: true,
   });
   const SUB_MONTH_MODES = ["any", "min", "max", "exact"];
+  const SUB_TIERS = ["any", "1", "2"];
 
   function normalizeFilters(raw) {
     const src = raw && typeof raw === "object" ? raw : {};
@@ -39,6 +41,7 @@
     for (const key of Object.keys(DEFAULT_FILTERS)) {
       if (key === "subMonthMode") out[key] = SUB_MONTH_MODES.includes(src[key]) ? src[key] : DEFAULT_FILTERS[key];
       else if (key === "subMonths") out[key] = src[key] === undefined ? DEFAULT_FILTERS[key] : RAFFLE.clampSubMonths(src[key]);
+      else if (key === "subTier") out[key] = SUB_TIERS.includes(String(src[key])) ? String(src[key]) : DEFAULT_FILTERS[key];
       else out[key] = typeof src[key] === "boolean" ? src[key] : DEFAULT_FILTERS[key];
     }
     return out;
@@ -94,7 +97,7 @@
       let person = talk.recent.get(uid);
       if (!person) {
         talk.vidSeq += 1;
-        person = { vid: talk.vidSeq, nick: "", transparent: false, tIndex: 0, badges: [], role: "", subscribed: false, subMonths: 0, bot: false, firstAt: at, lastAt: at, count: 0, last: "" };
+        person = { vid: talk.vidSeq, nick: "", transparent: false, tIndex: 0, badges: [], role: "", subscribed: false, subMonths: 0, subTier: 0, bot: false, firstAt: at, lastAt: at, count: 0, last: "" };
       } else {
         talk.recent.delete(uid); // 넣은 순서 = 최근 채팅 순(가장 오래된 사람이 맨 앞)
       }
@@ -110,6 +113,8 @@
       person.subscribed = Boolean(item.subscribed) || person.subscribed;
       const months = Math.round(Number(item.subMonths));
       if (months > 0) person.subMonths = Math.min(9999, months);
+      const tier = Math.round(Number(item.subTier));
+      if (tier > 0) person.subTier = Math.min(9, tier);
       // ⚠ 투명 닉네임은 이름을 봇 목록과 비교하지 않는다(추첨과 같다).
       person.bot = !person.transparent && typeof ctx.isBot === "function" ? Boolean(ctx.isBot(person.nick)) : false;
       person.lastAt = Math.max(person.lastAt, at);
@@ -163,9 +168,11 @@
     if (f.excludeTalked && talk.talked.has(uid)) return "talked";
     if (person.role === "streamer") return "streamer";
     if (person.role === "manager" && !f.managers) return "manager";
-    if (person.bot && !f.bots) return "bot";
+    if (person.bot) return "bot";
     if (f.subscribersOnly && !person.subscribed) return "notSub";
     if (f.subscribersOnly && !subMonthsOk(f, person.subMonths || 0)) return "subMonths";
+    // 티어를 모르면(0) 티어를 고른 조건에서 빠진다(추첨과 같다).
+    if (f.subscribersOnly && f.subTier !== "any" && String(person.subTier || 0) !== f.subTier) return "subTier";
     return "";
   }
 
@@ -233,7 +240,7 @@
     let person = talk.recent.get(uid);
     if (!person) {
       talk.vidSeq += 1;
-      person = { vid: talk.vidSeq, nick: "", transparent: false, tIndex: 0, badges: [], role: "", subscribed: false, subMonths: 0, bot: false, firstAt: now, lastAt: now, count: 0, last: "" };
+      person = { vid: talk.vidSeq, nick: "", transparent: false, tIndex: 0, badges: [], role: "", subscribed: false, subMonths: 0, subTier: 0, bot: false, firstAt: now, lastAt: now, count: 0, last: "" };
       talk.recent.set(uid, person);
     }
     if (profile.transparent && !person.tIndex) {
@@ -330,7 +337,7 @@
   //   s 구독, m 구독 개월, b 배지, c 채팅 수, l 마지막 채팅 시각 }.
   function snapshot(talk, now = Date.now()) {
     if (!talk) return null;
-    const excluded = { talked: 0, manager: 0, bot: 0, notSub: 0, subMonths: 0 };
+    const excluded = { talked: 0, manager: 0, bot: 0, notSub: 0, subMonths: 0, subTier: 0 };
     let eligible = 0;
     let inWindow = 0;
     const recent = [];
@@ -353,6 +360,7 @@
       if (person.bot) item.x = 1;
       if (person.subscribed) item.s = 1;
       if (person.subscribed && person.subMonths) item.m = person.subMonths;
+      if (person.subscribed && person.subTier) item.k = person.subTier;
       if (view.badges.length) item.b = view.badges;
       recent.push(item);
     }
