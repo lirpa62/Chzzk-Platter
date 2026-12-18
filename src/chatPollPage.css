@@ -9204,6 +9204,22 @@ body[data-obs-bg="chroma"] .ct-typing {
   padding-left: 18px;
 }
 
+/* 제목 앞 경고 아이콘·본문 굵은 글자: 붉은 계열(경고 색, 다크·라이트 같은 토큰) */
+.cr-sub-modal-title {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+}
+
+.cr-sub-modal-title svg {
+  color: var(--popup-alert-text);
+  flex: none;
+}
+
+.cr-sub-modal-points b {
+  color: var(--popup-alert-text);
+}
+
 .cr-sub-modal-skip {
   align-items: center;
   color: var(--popup-muted);

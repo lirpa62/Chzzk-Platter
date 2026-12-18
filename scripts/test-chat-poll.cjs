@@ -1842,6 +1842,9 @@ const cleanup = () => {
     const subChip = `document.querySelector('[data-raffle-filters="form"] [data-filter="subscribersOnly"]')`;
     await ext.ev(`${subChip}.click(); 1`);
     ok(await ext.until(`!document.getElementById('crSubModal').hidden && /우연한 방법으로 현물/.test(document.getElementById('crSubModalText').textContent) && /유료 결제/.test(document.getElementById('crSubModalText').textContent) && /한 사람당 한 번/.test(document.getElementById('crSubModalText').textContent) && !/구독자 전원/.test(document.getElementById('crSubModalText').textContent)`), "'구독자만'을 켜면 확인 창(치지직 현물 공지·구독 유도 주의·한 사람당 한 번, 전원 뽑기 강제 안내는 없음)");
+    // 제목 앞 경고 아이콘(같은 줄, 붉은 계열)과 본문 굵은 글자는 붉은 계열
+    const subModalLook = `(() => { const t = document.getElementById('crSubModalTitle'), svg = t.querySelector('svg'), bs = [...document.querySelectorAll('#crSubModalText b')]; const red = (c) => { const [r, g, b] = c.match(/\\d+/g).map(Number); return r > 200 && g < 120 && b < 120; }; const sr = svg?.getBoundingClientRect(), tr = t.getBoundingClientRect(); return [!!svg && svg === t.firstElementChild, !!svg && red(getComputedStyle(svg).color), !!sr && Math.abs(sr.top + sr.height / 2 - (tr.top + tr.height / 2)) < 4, bs.length === 3 && bs.every((b) => red(getComputedStyle(b).color)), !red(getComputedStyle(t).color)].join(); })()`;
+    ok((await ext.ev(subModalLook)) === "true,true,true,true,true", `확인 창: 제목 앞 붉은 경고 아이콘, 본문 굵은 글자는 붉은 계열, 제목 글자는 그대로(${await ext.ev(subModalLook)})`);
     await ext.ev(`document.querySelector('[data-sub-modal="cancel"]').click(); 1`);
     ok(await ext.until(`document.getElementById('crSubModal').hidden && ${subChip}.getAttribute('aria-pressed') === 'false'`), "확인 창에서 취소하면 켜지지 않는다");
     await ext.ev(`${subChip}.click(); 1`);
