@@ -3602,6 +3602,8 @@ const cleanup = () => {
     ok(await obs.until(`${pickLook} === 'true,true,true,true,true,true,true'`), `기다리는 사람이 많으면 고르는 메뉴 + 단추 셋(${await obs.ev(pickLook)})`);
     await obs.ev(`document.querySelector('[data-obs-menu="waitPick"]').click(); 1`);
     ok(await obs.until(`[...document.querySelectorAll('#cpObsControls .cp-obs-ctl-list [role="option"]')].some((o) => o.textContent === '가짜대기3')`), "메뉴를 펼치면 기다리는 사람 목록");
+    const pickListBox = `(() => { const r = document.querySelector('#cpObsControls .cp-obs-ctl-list').getBoundingClientRect(); return [Math.round(r.left), Math.round(r.right), Math.round(r.top), innerWidth].join(); })()`;
+    ok(await obs.ev(`(() => { const r = document.querySelector('#cpObsControls .cp-obs-ctl-list').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0; })()`), `펼친 사람 목록이 창 밖으로 나가지 않는다(${await obs.ev(pickListBox)})`);
     await obs.ev(`[...document.querySelectorAll('#cpObsControls .cp-obs-ctl-list [role="option"]')].find((o) => o.textContent === '가짜대기3').click(); 1`);
     const fake3Index = await obs.ev(`window.__cheeseChatPollPage.state.raffle.winners.findIndex((w) => w.name === '가짜대기3')`);
     ok(await obs.until(`(() => { const g = document.querySelector('#cpObsControls .is-wait.is-pick'); return /가짜대기3/.test(g.querySelector('[data-obs-menu="waitPick"]').textContent) && g.querySelector('[data-obs-ctl^="wait:clear:"]').dataset.obsCtl === 'wait:clear:${fake3Index}' && g.querySelector('[data-obs-ctl^="removeWinner:"]').dataset.obsCtl === 'removeWinner:${fake3Index}'; })()`), "고른 사람을 단추가 조작한다");

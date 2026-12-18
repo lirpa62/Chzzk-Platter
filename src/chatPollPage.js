@@ -4211,6 +4211,32 @@
       else hideHelp();
     }
     syncObsBarVar();
+    fitObsCtlPopups(bar);
+  }
+
+  // 조작 줄 펼친 목록·팝오버가 창 밖으로 나가지 않게: 기본은 단추 오른쪽 끝에 맞춰 왼쪽으로 펼치고, 왼쪽이 모자라면
+  // 단추 왼쪽 끝에 맞춘다(그래도 넘치면 창 안으로 민다). 위로 모자라면 그 높이까지만 보이고 스크롤.
+  // ⚠ 줄 앞쪽 칸(다시 뽑기 대기 사람 고르기)은 목록이 단추보다 넓어 왼쪽 창 밖으로 나갔다.
+  function fitObsCtlPopups(bar) {
+    const margin = 6;
+    for (const pop of bar.querySelectorAll(".cp-obs-ctl-list, .cp-obs-ctl-pop")) {
+      pop.style.removeProperty("left");
+      pop.style.removeProperty("right");
+      pop.style.removeProperty("max-height");
+      let rect = pop.getBoundingClientRect();
+      if (rect.left < margin) {
+        pop.style.left = "0";
+        pop.style.right = "auto";
+        rect = pop.getBoundingClientRect();
+        if (rect.right > innerWidth - margin) pop.style.left = `${innerWidth - margin - rect.right}px`;
+      }
+      rect = pop.getBoundingClientRect();
+      if (rect.left < margin) pop.style.left = `${parseFloat(getComputedStyle(pop).left) + margin - rect.left}px`;
+      if (rect.top < margin) {
+        pop.style.maxHeight = `${Math.max(80, rect.bottom - margin)}px`;
+        pop.style.overflowY = "auto";
+      }
+    }
   }
 
   // OBS 창 모서리 단추: 오른쪽 위 '배경'(마우스를 올린 동안만 또렷, 누르면 어두운 → 밝은 → 크로마키),
