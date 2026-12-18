@@ -206,10 +206,11 @@
   }
 
   // 당첨자 채팅 줄 강조: MAIN(commentBlock.js)이 채팅 줄의 보낸 사람 해시를 보고 표시한다(이름을 읽지 않는다).
+  // 강조할 사람은 최근 뽑기 당첨자 + 채팅을 기다리는 당첨자(RAFFLE.highlightIds).
   let sentWinners = "";
   let sentTalkers = "";
   function postWinners() {
-    const uids = state.own ? RAFFLE.winnerIds(state.raffle) : [];
+    const uids = state.own ? RAFFLE.highlightIds(state.raffle) : [];
     const key = uids.join(",");
     if (key !== sentWinners) {
       sentWinners = key;
@@ -260,7 +261,10 @@
     const items = event.data.items;
     let changed = false;
     if (state.poll && ENGINE.applyChats(state.poll, items)) changed = true;
-    if (state.raffle && RAFFLE.applyChats(state.raffle, items, { channelId: state.channelId, isBot })) changed = true;
+    if (state.raffle && RAFFLE.applyChats(state.raffle, items, { channelId: state.channelId, isBot })) {
+      changed = true;
+      postWinners(); // 기다리던 당첨자가 채팅하면(최근 뽑기가 아니면) 강조를 끈다
+    }
     // 대화: 상대나 스트리머(대화 중)가 채팅하면 바로(0.3초 묶음), 최근 채팅한 사람만 바뀌었으면 1초에 한 번 보낸다(채팅이 많은 방송).
     const talkChatBefore = state.talk.chatSeq;
     if (TALK.applyChats(state.talk, items, { channelId: state.channelId, isBot })) {

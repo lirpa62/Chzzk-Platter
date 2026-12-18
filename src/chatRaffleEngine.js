@@ -664,6 +664,20 @@
     return raffle ? raffle.winners.map((winner) => winner.uid) : [];
   }
 
+  // 치지직 채팅창에서 강조할 당첨자: 가장 최근 뽑기의 당첨자(한 번에 여럿이면 모두) + '채팅 없으면 다시 뽑기'로
+  // 채팅을 기다리는 당첨자. 새로 뽑으면 앞 뽑기 당첨자는 (기다리는 중이 아니면) 강조를 끈다. 목표 인원을 다 뽑아도
+  // 마지막 뽑기는 남는다(한 번에 다 뽑으면 볼 틈이 없으므로). 추첨을 닫거나 새 추첨이면 모두 끈다(raffle 이 없다).
+  // OBS 당첨자 카드를 닫은 사람(card false — OBS 창 닫기 단추·리모컨 'OBS 카드 닫기')도 강조를 끈다.
+  // ⚠ 예전에는 그 추첨의 당첨자 전원을 끝까지 강조해, 새 당첨자가 나와도 앞 당첨자 채팅이 계속 노랗게 보였다.
+  function highlightIds(raffle) {
+    if (!raffle) return [];
+    const last = new Set(raffle.lastDraw || []);
+    const waits = (raffle.def.autoRedrawSec || 0) > 0;
+    return raffle.winners
+      .filter((winner) => winner.card !== false && (last.has(winner.uid) || (waits && waitingIn(raffle, winner))))
+      .map((winner) => winner.uid);
+  }
+
   globalThis.CheeseChatRaffleEngine = Object.freeze({
     DEFAULT_COMMAND,
     MAX_WINNERS,
@@ -690,6 +704,7 @@
     redraw,
     setWinnerCard,
     setAutoRedraw,
+    highlightIds,
     dueRedraws,
     nextRedrawAt,
     redrawMany,

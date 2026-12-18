@@ -370,6 +370,28 @@ const R = sandbox.CheeseChatRaffleEngine;
     const snap = R.snapshot(r, new Set(), T0 + 70000);
     ok(!("redrawSkipEarly" in R.normalizeDefinition({})) && typeof R.setRedrawSkipEarly === "undefined" && R.dueRedraws(r, T0 + 999000).join() === "1" && R.nextRedrawAt(r) === T0 + 91000 && snap.winners[0].waitOff && !snap.winners[1].waitOff && !R.setWait(r, 0, "pause", T0 + 70000), "켜기 전 당첨자는 늘 빼기: 그 사람은 기다리지 않고(타이머 없음) 켠 뒤 당첨자만 다시 뽑는다(옛 저장값 false 여도)");
   }
+  // 채팅창 강조(highlightIds): 최근 뽑기 당첨자 + 채팅을 기다리는 당첨자. 새로 뽑으면 앞 당첨자는 끈다.
+  {
+    const h = R.createRaffle({ ...def, durationSec: 0, autoRedrawSec: 0 }, T0);
+    R.applyChats(h, ["h1", "h2", "h3", "h4", "h5"].map((id) => c(id, "!참여")), { channelId: CH, isBot }, T0 + 10);
+    R.draw(h, 2, new Set(), T0 + 1000, () => 0, T0 + 1000);
+    const first = R.highlightIds(h).join();
+    R.draw(h, 1, new Set(), T0 + 2000, () => 0, T0 + 2000);
+    const second = R.highlightIds(h);
+    const hw = R.createRaffle({ ...def, durationSec: 0, autoRedrawSec: 30 }, T0);
+    R.applyChats(hw, ["w1", "w2", "w3"].map((id) => c(id, "!참여")), { channelId: CH, isBot }, T0 + 10);
+    R.draw(hw, 1, new Set(), T0 + 1000, () => 0, T0 + 1000);
+    const waiter = hw.winners[0].uid;
+    R.draw(hw, 1, new Set(), T0 + 2000, () => 0, T0 + 2000);
+    const both = R.highlightIds(hw).length;
+    R.applyChats(hw, [c(waiter, "저요", { time: T0 + 3000 })], { channelId: CH, isBot }, T0 + 3000);
+    const afterChat = R.highlightIds(hw);
+    R.setWinnerCard(h, 2, false);
+    const cardClosed = R.highlightIds(h).length;
+    R.setWinnerCard(h, 2, true);
+    ok(cardClosed === 0 && first.split(",").length === 2 && second.length === 1 && second[0] === h.winners[2].uid && both === 2 && afterChat.length === 1 && !afterChat.includes(waiter) && R.highlightIds(null).length === 0,
+      `채팅창 강조: 최근 뽑기만(${first} → ${second.length}명), 채팅을 기다리는 앞 당첨자는 남고 채팅하면 끈다(${both} → ${afterChat.length})`);
+  }
   const free = R.createRaffle({ ...def, durationSec: 0 }, T0);
   ok(free.endsAt === 0 && R.isCollecting(free, T0 + 9e9) && !R.extendRaffle(free, 60, T0), "직접 마감 추첨은 연장하지 않는다");
   ok(R.timerState({ status: "open", startedAt: 0, endsAt: 0 }).text === "모집 중" && R.timerState({ status: "closed" }).text === "모집 마감", "모집 시간 글자");
