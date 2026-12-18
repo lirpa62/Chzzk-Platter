@@ -3747,7 +3747,18 @@
     const button = (action, label, extra = {}) => ({ type: "button", action, label, ...extra });
     // 대화 읽어 주기 켜고 끄기(리모컨 '읽어 주기' 대화 스위치와 같은 저장값 — 읽기는 리모컨 창, 없으면 OBS 창 하나가 맡는다).
     // 투표·추첨은 조작 줄 단추 대신 OBS 카드 닉네임 옆 스피커로 사람마다 켜고 끈다(obsTtsButton).
-    const ttsButton = (source) => button("tts", "읽어 주기", { pressed: ttsSourceOn(source), tone: "tts" });
+    // 말풍선: 무엇을 읽는지 + 리모컨이 닫혀 있으면 OBS 창이 대신 읽는다는 것.
+    // ⚠ 예전 말풍선 '리모컨 창이 열려 있어야 읽습니다'는 OBS 창 혼자서도 읽게 된 뒤로 틀린 말이 됐다.
+    const TTS_BUTTON_HELP = {
+      talk: "대화 상대·스트리머 채팅 읽어 주기 켜고 끄기(리모컨 스위치와 같은 값)",
+      raffle: "당첨자 카드 채팅 읽어 주기 켜고 끄기(리모컨 스위치와 같은 값)\n끄면 카드 스피커로 켠 당첨자만 읽습니다.",
+      poll: "투표자 채팅 카드 읽어 주기 켜고 끄기(리모컨 스위치와 같은 값)\n끄면 카드 스피커로 켠 투표자만 읽습니다.",
+    };
+    const ttsButton = (source) => button("tts", "읽어 주기", {
+      pressed: ttsSourceOn(source),
+      tone: "tts",
+      help: `${TTS_BUTTON_HELP[source]}\n리모컨이 열려 있으면 리모컨이, 닫혀 있으면 열려 있는 OBS 창 하나가 읽습니다.`,
+    });
     if (kind === "ladder") {
       ladderObsControls(group, button);
       return groups;
@@ -4073,7 +4084,7 @@
     if (item.soft) node.setAttribute("aria-disabled", "true");
     if (item.tone === "tts") {
       node.insertAdjacentHTML("afterbegin", '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>');
-      node.dataset.help = "리모컨 창이 열려 있어야 읽습니다";
+      if (item.help) node.dataset.help = item.help;
     }
     if (item.pressed !== undefined) node.setAttribute("aria-pressed", String(item.pressed));
     if (item.disabled) node.disabled = true;

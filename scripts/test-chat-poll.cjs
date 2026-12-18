@@ -3236,7 +3236,7 @@ const cleanup = () => {
     const obsSpk = `document.querySelector('.cr-obs-pop .cr-obs-winner[data-index="0"] .cr-obs-winner-name > [data-obs-tts]')`;
     const obsSpkLook = `(() => { const b = ${obsSpk}; if (!b) return 'none'; const shown = (sel) => getComputedStyle(b.querySelector(sel)).display !== 'none'; return [b.getAttribute('aria-pressed'), shown('.is-off'), shown('.is-on'), getComputedStyle(b).cursor].join(); })()`;
     ok(await obs.until(`${obsSpkLook} === 'true,false,true,pointer'`), `OBS 당첨자 카드 닉네임 옆에 읽어 주기 스피커(기본 켬, volume-2)(${await obs.ev(obsSpkLook)})`);
-    ok(await obs.ev(`document.querySelector('#cpObsControls [data-obs-ctl="tts"]')?.getAttribute('aria-pressed') === 'true'`), "추첨 OBS 조작 줄 '읽어 주기'(리모컨 스위치와 같은 값, 기본 켬)");
+    ok(await obs.ev(`(() => { const b = document.querySelector('#cpObsControls [data-obs-ctl="tts"]'); return b?.getAttribute('aria-pressed') === 'true' && /당첨자 카드 채팅/.test(b.dataset.help) && /닫혀 있으면 열려 있는 OBS 창/.test(b.dataset.help) && !/열려 있어야/.test(b.dataset.help); })()`), "추첨 OBS 조작 줄 '읽어 주기'(리모컨 스위치와 같은 값, 기본 켬), 말풍선은 리모컨 없이도 읽는다고 알린다");
     await obs.ev(`${obsSpk}.click(); 1`);
     ok(await obs.until(`${obsSpkLook}.startsWith('false,true,false,')`) && (await obs.ev(`chrome.storage.session.get('cheeseChatObsTtsMute').then((d) => (d.cheeseChatObsTtsMute?.raffle || []).length === 1)`)) && (await obs.ev(`!!document.querySelector('.cr-obs-pop .cr-obs-winner[data-index="0"]')`)), `OBS 카드 스피커를 누르면 꺼진다(volume-off, 카드는 그대로)(${await obs.ev(obsSpkLook)})`);
     await wait(2300);
