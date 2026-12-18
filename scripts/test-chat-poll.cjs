@@ -3770,7 +3770,7 @@ const cleanup = () => {
     await openControl();
     await closeControl();
     await live.until(`!!${runPrompt}`, 4000);
-    await live.ev(`${runPrompt}.querySelector('[data-running-choice="end"]').click(); 1`);
+    await live.ev(`${runPrompt}.querySelector('[data-running-choice="poll"]').click(); 1`);
     ok(await tabUntil(`r.snapshot?.status === 'ended'`, 3000) && (await live.until(`!!${prompt} && /OBS 결과 창을 함께 닫을까요/.test(${prompt}.textContent)`, 4000)), "마감하기: 투표를 마감하고 OBS 결과 창을 닫을지 이어서 묻는다");
     await live.ev(`document.querySelector('[data-close-choice="keep"]').click(); 1`);
     await openControl();
@@ -3877,6 +3877,27 @@ const cleanup = () => {
     await openControl();
     ok(await live.until(`!document.querySelector('.cheese-chat-poll-button').classList.contains('is-busy')`, 4000), "리모컨을 열면 '도구' 버튼 진행 중 표시를 끈다");
     ok(await ext.until(`!window.__cheeseChatPollPage.state.snapshot && !!window.__cheeseChatPollPage.state.raffle`), "투표는 정리되고 추첨은 남는다");
+    // 투표·추첨이 둘 다 진행 중이면 하나씩 고른다: [투표 마감]·[추첨 마감]·[계속하기]. 하나를 마감하면 남은 것을 다시 묻는다.
+    {
+      const runQ = `document.querySelector('.cheese-chat-poll-prompt[data-running-prompt]')`;
+      await cmd({ cmd: "start", def: { title: "가짜 둘다 투표", options: [{ label: "가" }, { label: "나" }] } });
+      await tabUntil(`r.snapshot?.title === '가짜 둘다 투표' && r.snapshot.status !== 'ended' && !!r.raffle`);
+      await closeControl();
+      ok(await live.until(`!!${runQ} && /투표와 추첨 모집이 아직 진행 중/.test(${runQ}.textContent) && [...${runQ}.querySelectorAll('button')].map((b) => b.textContent).join() === '투표 마감,추첨 마감,계속하기'`, 4000), "둘 다 진행 중이면 [투표 마감]·[추첨 마감]·[계속하기]");
+      await live.ev(`${runQ}.querySelector('[data-running-choice="poll"]').click(); 1`);
+      ok(await tabUntil(`r.snapshot?.status === 'ended' && !!r.raffle && r.raffle.status !== 'closed'`, 3000) && (await live.until(`${runQ}?.dataset.runningPrompt === 'raffle' && /추첨 모집이 아직 진행 중/.test(${runQ}.textContent)`, 3000)), "투표만 마감하면 추첨은 이어지고, 남은 추첨을 다시 묻는다");
+      await live.ev(`${runQ}.querySelector('[data-running-choice="keep"]').click(); 1`);
+      await wait(400);
+      await live.ev(`document.querySelector('[data-close-choice="keep"]')?.click(); 1`);
+      // 리모컨을 닫아 둔 채 진행 중인 추첨을 보이던 마지막 OBS 창을 닫으면 다시 묻는다(대화 OBS 창과 같다).
+      await openObsWin("raffle");
+      await wait(1200);
+      await probe.ev(`chrome.tabs.query({}).then((tabs) => Promise.all(tabs.filter((t) => (t.url || '').includes('chatPoll.html?tab=${tabId}&view=obs')).map((t) => chrome.tabs.remove(t.id)))).then(() => 1)`);
+      ok(await live.until(`${runQ}?.dataset.runningObs === 'raffle' && /추첨 OBS 창을 닫았습니다/.test(${runQ}.textContent) && /추첨 모집이 아직 진행 중/.test(${runQ}.textContent)`, 4000), "리모컨을 닫아 둔 채 OBS 창까지 닫으면 채팅창 위에서 마감할지 묻는다");
+      await live.ev(`${runQ}.querySelector('[data-running-choice="keep"]').click(); 1`);
+      ok(await tabUntil(`!!r.raffle && r.raffle.status !== 'closed'`, 2000), "계속하기: 추첨 모집은 이어진다");
+      await openControl();
+    }
     // '창 닫기' 버튼(조작 창 안): 투표 진행 중 + 추첨 끝남 → 끝난 추첨만 닫기.
     await cmd({ cmd: "raffleClose" });
     await cmd({ cmd: "start", def: { title: "가짜 진행 투표", options: [{ label: "가" }, { label: "나" }] } });

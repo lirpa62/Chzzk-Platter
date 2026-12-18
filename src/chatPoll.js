@@ -588,7 +588,7 @@
     // 추첨이 이어지는 것도(당첨자 채팅 강조도 남는 것도) 알기 어려웠다.
     const running = runningKinds();
     if (!skipRunning && running.length) {
-      showRunningPrompt(running);
+      showRunningPrompt(running, { after: (keep) => void onControlClosed(keep) });
       return;
     }
     const finished = finishedKind();
@@ -624,8 +624,11 @@
     if (state.raffle) clearRaffle();
   }
 
-  // 리모컨을 닫았는데 투표·추첨 모집이 진행 중: [마감하기] 뒤에는 평소처럼 OBS 결과 창을 닫을지 묻고, [계속하기]면 그대로 둔다.
-  function showRunningPrompt(running) {
+  // 리모컨(또는 리모컨을 닫아 둔 채 OBS 창)을 닫았는데 투표·추첨 모집이 진행 중: 마감할지 묻는다.
+  // 하나면 [마감하기]·[계속하기], 둘 다면 [투표 마감]·[추첨 마감]·[계속하기](하나를 마감하면 남은 것을 다시 묻는다).
+  // after(keep): 답한 뒤 이어서 할 일(리모컨을 닫은 때는 OBS 결과 창을 닫을지 묻기). obsClosed: 닫힌 OBS 창 종류(제목에 쓴다).
+  // ⚠ 예전에는 둘 다 진행 중이면 [마감하기] 하나로 둘 다 마감했다.
+  function showRunningPrompt(running, { after = () => {}, obsClosed = null } = {}) {
     const aside = chatAside();
     if (!aside) return;
     removeClosePrompt();
@@ -635,12 +638,15 @@
     box.setAttribute("role", "dialog");
     box.setAttribute("aria-label", "진행 중인 투표·추첨");
     box.dataset.runningPrompt = running.join(" ");
-    const title = el("strong", "", "방송 편의 도구 리모컨을 닫았습니다.");
+    if (obsClosed !== null) box.dataset.runningObs = obsClosed;
+    const what = obsClosed === null ? "방송 편의 도구 리모컨을" : `${obsClosed === "poll" ? "투표" : obsClosed === "raffle" ? "추첨" : "투표·추첨"} OBS 창을`;
+    const title = el("strong", "", `${what} 닫았습니다.`);
     title.insertAdjacentHTML("afterbegin", PROMPT_ICON);
     box.append(title, el("p", "", `${subject} 아직 진행 중입니다. 마감할까요?`));
     const actions = el("div", "cheese-chat-poll-prompt-actions");
-    for (const [choice, label] of [["end", "마감하기"], ["keep", "계속하기"]]) {
-      const button = el("button", `cheese-chat-poll-mini${choice === "end" ? " is-primary" : ""}`, label);
+    const choices = running.length > 1 ? [["poll", "투표 마감"], ["raffle", "추첨 마감"], ["keep", "계속하기"]] : [[running[0], "마감하기"], ["keep", "계속하기"]];
+    for (const [choice, label] of choices) {
+      const button = el("button", `cheese-chat-poll-mini${choice !== "keep" ? " is-primary" : ""}`, label);
       button.type = "button";
       button.dataset.runningChoice = choice;
       actions.append(button);
@@ -651,14 +657,27 @@
       if (!choice) return;
       event.preventDefault();
       removeClosePrompt();
-      if (choice === "end") {
-        if (running.includes("poll")) stopPoll();
-        if (running.includes("raffle")) closeRaffleNow();
-        void onControlClosed();
-      } else void onControlClosed(true);
+      if (choice === "poll") stopPoll();
+      else if (choice === "raffle") closeRaffleNow();
+      after(choice === "keep");
     });
     placePrompt(aside, box);
-    box.querySelector("[data-running-choice='end']")?.focus({ preventScroll: true });
+    box.querySelector("[data-running-choice]:not([data-running-choice='keep'])")?.focus({ preventScroll: true });
+  }
+
+  // ── 투표·추첨 OBS 창을 닫았을 때 ─────────────────────────────────────────────
+  // 리모컨을 닫아 둔 채 진행 중인 것을 보이던 마지막 OBS 창까지 닫으면, 대화 OBS 창처럼 채팅창 위에서 마감할지 묻는다.
+  // 리모컨이 열려 있으면 리모컨에서 보이므로 묻지 않는다. 새로 고침 같은 잠깐 끊김은 0.8초 기다려 거른다.
+  // obsPorts: 연결된 OBS 창 → 종류(poll | raffle | "" = 종류를 정하지 않은 창, 둘 다 보인다).
+  const obsPorts = new Map();
+  let pollObsClosedTimer = 0;
+  function onPollObsClosed(kind) {
+    if (controlPorts.size || !state.own) return;
+    const running = runningKinds().filter((item) => !kind || item === kind);
+    const shown = new Set(obsPorts.values());
+    const unseen = running.filter((item) => !shown.has(item) && !shown.has(""));
+    if (!unseen.length) return;
+    showRunningPrompt(unseen, { obsClosed: kind, after: (keep) => { if (!keep) onPollObsClosed(kind); } });
   }
 
   function removeClosePrompt() {
@@ -944,6 +963,19 @@
           talkObsPorts.delete(port);
           clearTimeout(talkObsClosedTimer);
           talkObsClosedTimer = setTimeout(() => void onTalkObsClosed(), 800);
+        });
+        return;
+      }
+      if (port.name.startsWith("chatPollObs:")) {
+        const kind = port.name.slice("chatPollObs:".length);
+        obsPorts.set(port, kind === "poll" || kind === "raffle" ? kind : "");
+        clearTimeout(pollObsClosedTimer);
+        document.querySelector(`.${PROMPT_CLASS}[data-running-obs]`)?.remove(); // OBS 창을 다시 열면 묻던 것을 걷는다
+        port.onDisconnect.addListener(() => {
+          const closedKind = obsPorts.get(port) ?? "";
+          obsPorts.delete(port);
+          clearTimeout(pollObsClosedTimer);
+          pollObsClosedTimer = setTimeout(() => onPollObsClosed(closedKind), 800);
         });
         return;
       }

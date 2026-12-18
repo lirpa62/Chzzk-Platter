@@ -13975,7 +13975,10 @@
   // (투표가 끝났거나 없으면) OBS 창을 함께 닫을지 묻는다. 탭이 새로 읽히면 다시 붙는다.
   // 대화 OBS 창도 같은 식으로 붙는다: 대화 중에 닫으면 탭이 대화도 끝낼지 묻는다.
   function connectControlPort() {
-    const name = VIEW === "control" ? "chatPollControl" : VIEW === "obs" && OBS_KIND === "talk" ? "chatPollTalkObs" : "";
+    // 투표·추첨 OBS 창(종류를 정하지 않은 창 포함)도 붙는다: 리모컨을 닫아 둔 채 진행 중에 닫으면 탭이 마감할지 묻는다.
+    const name = VIEW === "control" ? "chatPollControl"
+      : VIEW === "obs" && OBS_KIND === "talk" ? "chatPollTalkObs"
+      : VIEW === "obs" && ["poll", "raffle", ""].includes(OBS_KIND) ? `chatPollObs:${OBS_KIND}` : "";
     if (!name || !TAB_ID) return;
     try {
       const port = chrome.tabs.connect(TAB_ID, { name });
