@@ -12648,6 +12648,98 @@ body.cp-obs-body .cp-obs-card.is-timer > .ck-stage {
   white-space: nowrap;
 }
 
+/* ── 숫자 효과(숫자에만) ────────────────────────────────────────────────
+   네온: 글자색 빛이 여러 겹 번진다(디지털 시계 글자는 SVG 라 drop-shadow).
+   앰비언트: 숫자 칸 뒤에 글자색 빛(가장자리로 갈수록 투명해지는 타원). 숨쉬기는 그 빛이 천천히 밝아졌다 어두워진다.
+   세기(--ck-glow-k): 약하게·보통·강하게. 빛 색은 글자색(자동이면 남은 시간 색)을 따른다.
+   ⚠ 숫자 칸은 넘친 글자를 자르려고 overflow: hidden 이라 빛이 칸 끝에서 잘렸다 → 효과를 켜면 칸 밖 여유까지만 자른다. */
+.ck-stage { --ck-glow-k: 1; }
+.ck-stage[data-glow="s"] { --ck-glow-k: 0.6; }
+.ck-stage[data-glow="l"] { --ck-glow-k: 1.6; }
+
+.ck-stage:is([data-neon], [data-ambient]) .ck-num-box {
+  overflow: clip;
+  overflow-clip-margin: 56px;
+}
+
+.ck-stage[data-neon] .ck-num {
+  text-shadow:
+    0 0 calc(0.03em * var(--ck-glow-k)) var(--ck-tone),
+    0 0 calc(0.1em * var(--ck-glow-k)) var(--ck-tone),
+    0 0 calc(0.26em * var(--ck-glow-k)) color-mix(in srgb, var(--ck-tone) 75%, transparent);
+}
+
+.ck-stage[data-neon][data-font="digital"] .ck-num {
+  text-shadow: none;
+}
+
+/* ⚠ SVG 통째로 빛을 주면 꺼진 막대(흐린 8)도 같이 빛나 또렷이 드러났다 → 막대마다 준다(꺼진 막대는 투명도만큼만) */
+.ck-stage[data-neon][data-font="digital"] .ck-g :is(path, rect) {
+  filter:
+    drop-shadow(0 0 calc(0.03em * var(--ck-glow-k)) var(--ck-tone))
+    drop-shadow(0 0 calc(0.12em * var(--ck-glow-k)) color-mix(in srgb, var(--ck-tone) 80%, transparent));
+}
+
+/* 밝은 카드: 진한 글자색이 바로 옆에 번지면 글자가 뿌옇게 보였다 → 안쪽 번짐은 빼고 바깥 빛만 옅게 */
+:is(.ck-stage[data-bg="light"]:not([data-card-tone="dark"]), .ck-stage[data-card-tone="light"])[data-neon] .ck-num {
+  text-shadow:
+    0 0 calc(0.14em * var(--ck-glow-k)) color-mix(in srgb, var(--ck-tone) 45%, transparent),
+    0 0 calc(0.32em * var(--ck-glow-k)) color-mix(in srgb, var(--ck-tone) 30%, transparent);
+}
+
+:is(.ck-stage[data-bg="light"]:not([data-card-tone="dark"]), .ck-stage[data-card-tone="light"])[data-neon][data-font="digital"] .ck-num {
+  text-shadow: none;
+}
+
+:is(.ck-stage[data-bg="light"]:not([data-card-tone="dark"]), .ck-stage[data-card-tone="light"])[data-neon][data-font="digital"] .ck-g :is(path, rect) {
+  filter: drop-shadow(0 0 calc(0.12em * var(--ck-glow-k)) color-mix(in srgb, var(--ck-tone) 45%, transparent));
+}
+
+.ck-stage[data-ambient] .ck-num-box {
+  isolation: isolate;
+  position: relative;
+}
+
+.ck-stage[data-ambient] .ck-num-box::before {
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--ck-tone) calc(30% * var(--ck-glow-k)), transparent), transparent);
+  content: "";
+  inset: -48px -8%;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+.ck-stage[data-breathe] .ck-num-box::before {
+  animation: ck-breathe 4.5s ease-in-out infinite;
+}
+
+@keyframes ck-breathe {
+  0%, 100% { opacity: 0.55; transform: scale(0.94); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ck-stage[data-breathe] .ck-num-box::before {
+    animation: none;
+  }
+}
+
+/* 크로마키(카드 없음): 번진 빛이 초록과 섞여 키잉 가장자리가 지저분해진다 → 앰비언트는 끄고 네온은 검은 테두리 위에 약하게 */
+.ck-stage[data-bg="chroma"]:not([data-custom-card]) .ck-num-box::before {
+  display: none;
+}
+
+.ck-stage[data-bg="chroma"]:not([data-custom-card])[data-neon]:not([data-font="digital"]) .ck-num {
+  text-shadow:
+    0 2px 0 #000,
+    0 0 6px #000,
+    0 0 0.05em var(--ck-tone);
+}
+
+.ck-stage[data-bg="chroma"]:not([data-custom-card])[data-neon][data-font="digital"] .ck-g :is(path, rect) {
+  filter: drop-shadow(0 0 0.03em var(--ck-tone));
+}
+
 .ck-stage[data-shape="bar"] .ck-num { font-size: 76px; }
 .ck-stage[data-shape="ring"] .ck-num { font-size: 60px; }
 

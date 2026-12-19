@@ -1,4 +1,5 @@
-// 타이머 OBS 보기 글꼴: 디지털 시계 글자 모양(둥근 꼭짓점)과 숫자·제목 '내 글꼴'(이 컴퓨터 글꼴) 고르기.
+// 타이머 OBS 보기 글꼴·효과: 디지털 시계 글자 모양(둥근 꼭짓점), 숫자·제목 '내 글꼴'(이 컴퓨터 글꼴) 고르기,
+// 숫자 효과(네온·앰비언트·숨쉬기·세기).
 // 실행: node scripts/test-chat-timer-font.cjs
 const fs = require("fs");
 const os = require("os");
@@ -25,8 +26,12 @@ ok(n({ font: "system", fontFamily: "가짜 글꼴" }).font === "system" && n({ f
 ok(n({ font: "system" }).font === "default" && n({ titleFont: "system" }).titleFont === "default", "이름이 없으면 기본 글꼴");
 ok(n({ font: "digital", fontFamily: "가짜 글꼴" }).fontFamily === "가짜 글꼴", "다른 글꼴을 골라도 고른 이름은 남는다(다시 누르면 바로 씀)");
 ok(TIMER.fontFamilyName(`가"짜';{x}<b>(c)\\ 글꼴\n`) === "가짜xbc 글꼴" && TIMER.fontFamilyName("x".repeat(100)).length === TIMER.FAMILY_MAX, "이름에서 따옴표·괄호·역빗금·줄바꿈을 빼고 64자까지");
+const fx = n({});
+ok(fx.neon === false && fx.ambient === false && fx.breathe === true && fx.glowLevel === "m", "숫자 효과 기본: 네온·앰비언트 끔, 숨쉬기 켬(앰비언트를 켤 때 쓰임), 세기 보통");
+ok(n({ neon: true, ambient: true, breathe: false, glowLevel: "l" }).glowLevel === "l" && n({ glowLevel: "x" }).glowLevel === "m", "효과 세기는 약하게·보통·강하게만");
 const settingsJs = fs.readFileSync(path.join(ROOT, "src/settings.js"), "utf8");
 ok(/fontFamily: family\(value\.fontFamily\)/.test(settingsJs) && /titleFamily: family\(value\.titleFamily\)/.test(settingsJs), "설정 불러오기도 글꼴 이름을 같은 규칙으로 검사");
+ok(/neon: value\.neon === true/.test(settingsJs) && /ambient: value\.ambient === true/.test(settingsJs) && /breathe: value\.breathe !== false/.test(settingsJs) && /glowLevel: \["s", "m", "l"\]/.test(settingsJs), "설정 불러오기도 숫자 효과를 검사");
 
 // ── 헤드리스: 리모컨 타이머 탭 ──
 const CHROME = process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -154,6 +159,46 @@ const cleanup = () => {
     await until(`!document.getElementById('ckFontPop').hidden`);
     await ev(`document.querySelector('.ck-look-head h3').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); 1`);
     ok(await until(`document.getElementById('ckFontPop').hidden`), "바깥을 누르면 닫힌다");
+
+    // 숫자 효과: 네온·앰비언트는 따로 켜고 끄고, 숨쉬기는 앰비언트를 켤 때만, 세기는 효과를 켤 때만
+    const fxState = () => ev(`(() => { const st = document.querySelector('#ckPreview .ck-stage'); const box = st.querySelector('.ck-num-box'); const before = getComputedStyle(box, '::before'); return { neon: st.hasAttribute('data-neon'), ambient: st.hasAttribute('data-ambient'), breathe: st.hasAttribute('data-breathe'), glow: st.dataset.glow, shadow: getComputedStyle(st.querySelector('.ck-num')).textShadow, overflow: getComputedStyle(box).overflow, beforeBg: before.content !== 'none' ? before.backgroundImage : '', beforeAnim: before.animationName, breatheChip: !document.getElementById('ckBreathe').hidden, levelRow: !document.getElementById('ckGlowLevelRow').hidden }; })()`);
+    let fxNow = await fxState();
+    ok(!fxNow.neon && !fxNow.ambient && fxNow.shadow === "none" && fxNow.overflow === "hidden" && !fxNow.breatheChip && !fxNow.levelRow, `효과를 켜기 전: 빛 없음·숨쉬기·세기 줄 숨김(${JSON.stringify(fxNow)})`);
+    await ev(`document.querySelector('[data-timer-toggle="neon"]').click(); 1`);
+    await until(`document.querySelector('#ckPreview .ck-stage').hasAttribute('data-neon')`);
+    fxNow = await fxState();
+    ok(fxNow.neon && !fxNow.ambient && /\d+px/.test(fxNow.shadow) && fxNow.overflow === "clip" && fxNow.levelRow && !fxNow.breatheChip, `네온: 숫자에 빛 번짐, 칸 밖 여유까지만 자름, 세기 줄(${JSON.stringify(fxNow)})`);
+    const titleShadow = await ev(`getComputedStyle(document.querySelector('#ckPreview .ck-title')).textShadow`);
+    ok(titleShadow === "none", `제목에는 효과가 없다(${titleShadow})`);
+    await ev(`document.querySelector('[data-timer-toggle="ambient"]').click(); 1`);
+    await until(`document.querySelector('#ckPreview .ck-stage').hasAttribute('data-ambient')`);
+    fxNow = await fxState();
+    ok(fxNow.neon && fxNow.ambient && fxNow.breathe && /radial-gradient/.test(fxNow.beforeBg) && fxNow.beforeAnim === "ck-breathe" && fxNow.breatheChip, `네온과 앰비언트를 함께 켠다(숨쉬기 기본 켬)(${JSON.stringify(fxNow)})`);
+    await ev(`document.getElementById('ckBreathe').click(); 1`);
+    await until(`!document.querySelector('#ckPreview .ck-stage').hasAttribute('data-breathe')`);
+    fxNow = await fxState();
+    ok(fxNow.ambient && !fxNow.breathe && fxNow.beforeAnim === "none", `숨쉬기를 끄면 빛은 남고 움직임만 멈춘다(${JSON.stringify(fxNow)})`);
+    const shadowM = fxNow.shadow;
+    await ev(`document.querySelector('[data-timer-glow-level="l"]').click(); 1`);
+    await until(`document.querySelector('#ckPreview .ck-stage').dataset.glow === 'l'`);
+    fxNow = await fxState();
+    const blur = (sh) => Math.max(...(sh.match(/(\d+(?:\.\d+)?)px/g) || []).map(parseFloat));
+    ok(blur(fxNow.shadow) > blur(shadowM), `강하게: 빛 번짐이 더 넓다(${blur(shadowM)} → ${blur(fxNow.shadow)})`);
+    saved = await look();
+    ok(saved.neon === true && saved.ambient === true && saved.breathe === false && saved.glowLevel === "l", `효과 저장(${JSON.stringify([saved.neon, saved.ambient, saved.breathe, saved.glowLevel])})`);
+    await ev(`document.querySelector('[data-timer-font="digital"]').click(); 1`);
+    await until(`!!document.querySelector('#ckPreview .ck-g-d')`);
+    const digitalFx = await ev(`(() => { const st = document.querySelector('#ckPreview .ck-stage'); return { num: getComputedStyle(st.querySelector('.ck-num')).textShadow, svg: getComputedStyle(st.querySelector('.ck-g-d')).filter, seg: getComputedStyle(st.querySelector('.ck-g-d path')).filter }; })()`);
+    ok(digitalFx.num === "none" && digitalFx.svg === "none" && /drop-shadow/.test(digitalFx.seg), `디지털 시계 글자는 막대마다 drop-shadow(꺼진 막대가 같이 빛나지 않게)(${JSON.stringify(digitalFx)})`);
+    // 크로마키(카드 없음): 앰비언트는 끄고 네온은 검은 테두리 위에 약하게, 안내 글자
+    await ev(`document.querySelector('.ck-bg-chips [data-obs-bg="chroma"]').click(); 1`);
+    await until(`document.querySelector('#ckPreview .ck-stage').dataset.bg === 'chroma'`);
+    const chroma = await ev(`(() => { const st = document.querySelector('#ckPreview .ck-stage'); return { before: getComputedStyle(st.querySelector('.ck-num-box'), '::before').display, g: getComputedStyle(st.querySelector('.ck-g-d')).filter, seg: getComputedStyle(st.querySelector('.ck-g-d path')).filter, note: !document.getElementById('ckGlowNote').hidden }; })()`);
+    ok(chroma.before === "none" && /rgb\(0, 0, 0\)/.test(chroma.g) && /drop-shadow/.test(chroma.seg) && chroma.note, `크로마키: 앰비언트 끔, 네온은 검은 테두리를 남기고 약하게, 안내(${JSON.stringify(chroma)})`);
+    await ev(`document.querySelector('.ck-bg-chips [data-obs-bg="auto"]')?.click(); 1`);
+    await ev(`document.querySelector('[data-font-pick="num"]').click(); 1`);
+    await until(`!document.getElementById('ckFontPop').hidden`);
+    await ev(`document.querySelector('.ck-look-head h3').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); 1`);
 
     // OBS 창도 같은 글꼴
     const { targetId: obsId } = await call("Target.createTarget", { url: `chrome-extension://${extId}/chatPoll.html?tab=0&view=obs&kind=timer` });

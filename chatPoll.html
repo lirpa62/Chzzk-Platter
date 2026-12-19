@@ -1308,6 +1308,23 @@
                 <button type="button" class="ck-font-pick" data-timer-font="system" data-font-pick="num" aria-pressed="false" aria-haspopup="listbox" aria-expanded="false" data-help="이 컴퓨터에 있는 글꼴로 숫자를 그립니다"><span class="ck-font-pick-name">내 글꼴</span><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
               </div>
             </div>
+            <!-- 숫자 효과: 네온·앰비언트는 따로 켜고 끈다. 숨쉬기는 앰비언트를 켤 때만, 세기는 효과를 켤 때만 보인다. -->
+            <div class="ck-row">
+              <span class="ck-label">숫자 효과 <small id="ckGlowNote" hidden>크로마키에서는 네온만 약하게</small></span>
+              <div class="cp-chips" role="group" aria-label="숫자 효과">
+                <button type="button" data-timer-toggle="neon" aria-pressed="false" data-help="숫자 둘레에 글자색 빛이 번집니다">네온</button>
+                <button type="button" data-timer-toggle="ambient" aria-pressed="false" data-help="숫자 뒤로 글자색 빛이 은은하게 퍼집니다">앰비언트</button>
+                <button type="button" data-timer-toggle="breathe" id="ckBreathe" aria-pressed="true" data-help="앰비언트 빛이 천천히 밝아졌다 어두워집니다" hidden>숨쉬기</button>
+              </div>
+            </div>
+            <div class="ck-row" id="ckGlowLevelRow" hidden>
+              <span class="ck-label">효과 세기</span>
+              <div class="cp-chips" role="group" aria-label="효과 세기">
+                <button type="button" data-timer-glow-level="s" aria-pressed="false">약하게</button>
+                <button type="button" data-timer-glow-level="m" aria-pressed="true">보통</button>
+                <button type="button" data-timer-glow-level="l" aria-pressed="false">강하게</button>
+              </div>
+            </div>
             <div class="ck-colors">
               <div class="ck-color">
                 <span class="ck-label">글자색</span>

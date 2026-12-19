@@ -13264,7 +13264,7 @@
     const look = timerLook();
     const mode = timerShown().mode;
     const shape = timerShape(look, mode);
-    const key = JSON.stringify([shape, look.font, look.fontFamily, look.titleFont, look.titleFamily, look.title, look.titleSize, look.titleAlign, look.titleColor, look.runner, look.color, look.cardColor, mode, bg]);
+    const key = JSON.stringify([shape, look.font, look.fontFamily, look.titleFont, look.titleFamily, look.neon, look.ambient, look.breathe, look.glowLevel, look.title, look.titleSize, look.titleAlign, look.titleColor, look.runner, look.color, look.cardColor, mode, bg]);
     const cached = timerStages.get(stage);
     if (cached?.key === key) return cached.refs;
     stage.dataset.shape = shape;
@@ -13279,6 +13279,11 @@
     stage.style.setProperty("--ck-title-family", look.titleFont === "system" ? timerFontStack(look.titleFamily) : "inherit");
     stage.dataset.mode = mode;
     stage.dataset.bg = bg;
+    // 숫자 효과(네온·앰비언트·숨쉬기·세기). 크로마키(카드 없음)에서는 CSS 가 네온만 약하게 남긴다.
+    stage.toggleAttribute("data-neon", look.neon);
+    stage.toggleAttribute("data-ambient", look.ambient);
+    stage.toggleAttribute("data-breathe", look.ambient && look.breathe);
+    stage.dataset.glow = look.glowLevel;
     stage.toggleAttribute("data-custom-color", Boolean(look.color));
     stage.toggleAttribute("data-custom-card", Boolean(look.cardColor));
     stage.style.setProperty("--ck-custom", look.color || "transparent");
@@ -13898,6 +13903,10 @@
     for (const button of document.querySelectorAll("[data-timer-runner]")) button.setAttribute("aria-pressed", String(button.dataset.timerRunner === look.runner));
     for (const button of document.querySelectorAll("[data-timer-font]")) button.setAttribute("aria-pressed", String(button.dataset.timerFont === look.font));
     for (const button of document.querySelectorAll("[data-timer-title-font]")) button.setAttribute("aria-pressed", String(button.dataset.timerTitleFont === look.titleFont));
+    for (const button of document.querySelectorAll("[data-timer-glow-level]")) button.setAttribute("aria-pressed", String(button.dataset.timerGlowLevel === look.glowLevel));
+    $("ckBreathe").hidden = !look.ambient;
+    $("ckGlowLevelRow").hidden = !look.neon && !look.ambient;
+    $("ckGlowNote").hidden = !(look.neon || look.ambient) || state.obsBg !== "chroma" || Boolean(look.cardColor);
     for (const button of document.querySelectorAll("[data-font-pick]")) {
       const family = button.dataset.fontPick === "title" ? look.titleFamily : look.fontFamily;
       setText(button.querySelector(".ck-font-pick-name"), family || "내 글꼴");
@@ -14055,6 +14064,11 @@
       const hour = target.closest("[data-timer-hour]");
       if (hour) {
         saveTimerLook({ hour: hour.dataset.timerHour });
+        return;
+      }
+      const glowLevel = target.closest("[data-timer-glow-level]");
+      if (glowLevel) {
+        saveTimerLook({ glowLevel: glowLevel.dataset.timerGlowLevel });
         return;
       }
       const titleSize = target.closest("[data-timer-title-size]");

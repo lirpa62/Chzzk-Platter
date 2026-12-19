@@ -266,6 +266,7 @@
   const SHAPES = ["number", "bar", "ring"];
   const HEX_RE = /^#[0-9a-f]{6}$/i;
   const TITLE_SIZES = ["s", "m", "l", "xl"];
+  const GLOW_LEVELS = ["s", "m", "l"];
   // 이 컴퓨터 글꼴 이름: CSS 따옴표 안에 넣으므로 따옴표·역빗금·괄호·줄바꿈을 뺀다.
   const FAMILY_MAX = 64;
   function fontFamilyName(raw) {
@@ -293,6 +294,11 @@
       fontFamily: fontFamilyName(v.fontFamily),
       titleFont: v.titleFont === "system" && fontFamilyName(v.titleFamily) ? "system" : "default",
       titleFamily: fontFamilyName(v.titleFamily),
+      // 숫자 효과: 네온(글자 빛 번짐)·앰비언트(숫자 뒤 은은한 빛)는 따로 켜고 끈다. 숨쉬기 = 앰비언트가 천천히 밝아졌다 어두워짐.
+      neon: v.neon === true,
+      ambient: v.ambient === true,
+      breathe: v.breathe !== false,
+      glowLevel: GLOW_LEVELS.includes(v.glowLevel) ? v.glowLevel : "m",
       color: typeof v.color === "string" && HEX_RE.test(v.color) ? v.color.toLowerCase() : "",
       cardColor: typeof v.cardColor === "string" && HEX_RE.test(v.cardColor) ? v.cardColor.toLowerCase() : "",
       title: typeof v.title === "string" ? v.title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX) : "",
@@ -311,7 +317,7 @@
   }
 
   globalThis.CheeseChatTimerEngine = Object.freeze({
-    MAX_MS, MIN_DOWN_MS, DEFAULT_DOWN_MS, MODES, LAP_MAX, TITLE_MAX, SHAPES, TITLE_SIZES, FAMILY_MAX,
+    MAX_MS, MIN_DOWN_MS, DEFAULT_DOWN_MS, MODES, LAP_MAX, TITLE_MAX, SHAPES, TITLE_SIZES, GLOW_LEVELS, FAMILY_MAX,
     createTimer, normalizeTimer, elapsed, isIdle, endsAt, settle, setup, start, pause, reset, adjust, lap, clearLaps,
     formatDuration, formatClock, toneFor, view, shapeKey, normalizeSettings, fontFamilyName, snapshot,
   });
