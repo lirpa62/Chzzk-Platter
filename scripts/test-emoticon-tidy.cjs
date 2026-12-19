@@ -1,0 +1,385 @@
+// 이모티콘 창 정리(emoticonTidy.js, ISOLATED)와 최근 이모티콘 최대 개수 감싸기(emoticonRecentMax.js, MAIN).
+// 1) 숨은 이모티콘 판정·값 정리 함수(vm)  2) 50개 넘게 남기는 setItem 감싸기(vm)
+// 3) 치지직 이모티콘 창 구조(2026-12-20 실측)를 흉내 낸 가짜 창에서 편집·전체 삭제·되돌리기·자동 정리·높이·크기·양보(헤드리스).
+// 이모티콘 이름·팩 id·주소는 모두 지어낸 값이다.
+const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const vm = require("node:vm");
+
+const ROOT = path.join(__dirname, "..");
+const TIDY = fs.readFileSync(path.join(ROOT, "src", "emoticonTidy.js"), "utf8");
+const TIDY_CSS = fs.readFileSync(path.join(ROOT, "src", "emoticonTidy.css"), "utf8");
+const MAXJS = fs.readFileSync(path.join(ROOT, "src", "emoticonRecentMax.js"), "utf8");
+const MANIFEST = JSON.parse(fs.readFileSync(path.join(ROOT, "manifest.json"), "utf8"));
+const CHROME = process.env.CHROME_BIN || "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+
+let fails = 0;
+const ok = (cond, name) => {
+  console.log(`  ${cond ? "PASS" : "FAIL"} ${name}`);
+  if (!cond) fails += 1;
+};
+
+const P1 = "a".repeat(32);
+const P2 = "b".repeat(32);
+const P3 = "c".repeat(32);
+const HASH = "f".repeat(32);
+const subUrl = (pack, name) => `https://nng-phinf.pstatic.net/glive/subscription/emoji/${pack}/1/${name}.png?type=f60_60`;
+const TIER1 = Array.from({ length: 27 }, (_, i) => ({ emojiId: `fakeA${i + 1}`, imageUrl: subUrl(P1, `fakeA${i + 1}`) }));
+const PACKS = {
+  emojiPacks: [{ emojiPackId: "dp_1", emojis: [{ emojiId: "d_1", imageUrl: "https://ssl.pstatic.net/static/nng/glive/icon/b_01.gif" }] }],
+  cheatKeyEmojiPacks: [{ emojiPackId: "ck_1", emojis: [{ emojiId: "fakeCheat", imageUrl: subUrl(P3, "cheat") }] }],
+  subscriptionEmojiPacks: [
+    {
+      emojiPackId: P1,
+      emojiPackLocked: false,
+      emojiTier2Locked: true,
+      tier1Emojis: [...TIER1, { emojiId: "fakeNewName", imageUrl: subUrl(P1, "renamed") }, { emojiId: "fakeRedraw", imageUrl: subUrl(P1, "redraw_v2") }],
+      tier2Emojis: [{ emojiId: "fakeTop", imageUrl: subUrl(P1, "top") }],
+    },
+    { emojiPackId: P2, emojiPackLocked: true, tier1Emojis: [{ emojiId: "fakeEnded", imageUrl: subUrl(P2, "ended") }], tier2Emojis: [] },
+  ],
+};
+
+// ── 1) 판정·값 정리 함수 ───────────────────────────────────────────────────
+console.log("[판정·값 정리]");
+const pick = (name) => {
+  const m = TIDY.match(new RegExp(`\\n  function ${name}\\([\\s\\S]*?\\n  }\\n`));
+  if (!m) throw Error(`함수 없음: ${name}`);
+  return m[0];
+};
+const ctx = { CHZZK_LIMIT: 50, MAX_MIN: 3, MAX_MAX: 100, SIZE_DEFAULT: 32, SIZE_MIN: 20, SIZE_MAX: 56, HEIGHT_MIN: 150, HEIGHT_MAX: 1200 };
+vm.runInNewContext(
+  ["normalizeRecentMax", "normalizeEmoticonSize", "normalizeWindowHeight", "normEmojiUrl", "classifyHiddenEmoticon", "mergeRestore"].map(pick).join("\n") +
+    "\nthis.f = { normalizeRecentMax, normalizeEmoticonSize, normalizeWindowHeight, normEmojiUrl, classifyHiddenEmoticon, mergeRestore };",
+  ctx,
+);
+const f = ctx.f;
+ok(f.normalizeRecentMax(undefined) === 50 && f.normalizeRecentMax(1) === 3 && f.normalizeRecentMax(250) === 100 && f.normalizeRecentMax("70") === 70, "최대 개수는 3~100, 없으면 50");
+ok(f.normalizeEmoticonSize(null) === 32 && f.normalizeEmoticonSize(41) === 42 && f.normalizeEmoticonSize(10) === 20 && f.normalizeEmoticonSize(99) === 56, "크기는 20~56 짝수, 없으면 32");
+ok(f.normalizeWindowHeight(null) === null && f.normalizeWindowHeight(90) === 150 && f.normalizeWindowHeight(5000) === 1200, "직접 높이는 150~1200, 없으면 자동(null)");
+ok(f.normEmojiUrl("https://x.net/a/b.png?type=f60_60") === f.normEmojiUrl("http://x.net/a/b.png"), "주소 비교는 프로토콜·쿼리를 뗀다");
+const cls = (emojiId, imageUrl) => f.classifyHiddenEmoticon({ emojiId, imageUrl }, PACKS);
+ok(cls("fakeA1", subUrl(P1, "fakeA1")) === "usable", "쓸 수 있는 것은 usable(지우지 않음)");
+ok(cls("fakeTop", subUrl(P1, "top")) === "tier", "윗 등급 전용은 tier(남김)");
+ok(cls("fakeEnded", subUrl(P2, "ended")) === "ended", "잠긴 구독 팩은 ended");
+ok(cls("fakeRedraw", subUrl(P1, "redraw_v1")) === "image", "이름은 같고 그림 주소가 바뀌면 image");
+ok(cls("fakeOldName", subUrl(P1, "renamed")) === "name", "그림은 같고 이름(emojiId)이 바뀌면 name");
+ok(cls("fakeGone", subUrl(P1, "gone")) === "gone", "열린 팩에서 빠진 것은 gone");
+ok(cls("fakeNoPack", subUrl("d".repeat(32), "x")) === "ended", "목록에 없는 구독 팩은 ended");
+ok(cls("fakeCheat", subUrl(P3, "cheat")) === "cheat", "치트키 이모티콘은 cheat(남김)");
+ok(cls("fakeOdd", "https://nng-phinf.pstatic.net/glive/cheatkey/x.png") === "unknown", "어느 팩인지 모르는 주소는 unknown(남김)");
+ok(cls("d_999", "https://ssl.pstatic.net/static/nng/glive/icon/b_99.gif") === "gone", "기본 팩에서 빠진 기본 이모티콘은 gone");
+ok(cls("d_1", "https://ssl.pstatic.net/static/nng/glive/icon/b_01.gif") === "usable", "기본 이모티콘은 usable");
+const restored = f.mergeRestore([{ emojiId: "a" }, { emojiId: "b" }], [{ emojiId: "n" }, { emojiId: "a" }], 50);
+ok(restored.map((e) => e.emojiId).join() === "n,a,b", "되돌리기는 그사이 새로 쓴 것을 앞에 두고 원래 목록을 되살린다");
+
+// ── 2) MAIN 감싸기 ─────────────────────────────────────────────────────────
+console.log("[50개 넘게 남기기 — Storage.prototype.setItem 감싸기]");
+{
+  class Storage {
+    constructor() { this.m = new Map(); }
+    getItem(k) { return this.m.has(k) ? this.m.get(k) : null; }
+    setItem(k, v) { this.m.set(k, String(v)); }
+  }
+  const listeners = [];
+  const win = { Storage, addEventListener: (t, fn) => t === "message" && listeners.push(fn), postMessage: () => {} };
+  win.window = win;
+  win.localStorage = new Storage();
+  const original = Storage.prototype.setItem;
+  vm.createContext(win);
+  vm.runInContext(MAXJS, win);
+  // vm 안의 window 는 넘긴 객체와 다른 전역 대리자라, 메시지 출처도 그것으로 준다.
+  const ctxWindow = vm.runInContext("window", win);
+  const send = (max) => listeners.forEach((fn) => fn({ source: ctxWindow, data: { source: "cheese-emoticon-recent-max", max } }));
+  send(50);
+  ok(Storage.prototype.setItem === original, "최대 50 이하이면 setItem 을 감싸지 않는다");
+  send(80);
+  ok(Storage.prototype.setItem !== original, "50보다 크면 Storage.prototype 을 감싼다(localStorage 에 대입하지 않음)");
+  const key = `livechat-emoticon#${HASH}`;
+  const items = (n, p = "e") => Array.from({ length: n }, (_, i) => ({ emojiId: `${p}${i}`, imageUrl: "" }));
+  win.localStorage.m.set(key, JSON.stringify(items(70)));
+  // 치지직 쓰기: [새것, ...기존.filter].slice(0, 50)
+  const chzzk = [{ emojiId: "new", imageUrl: "" }, ...items(70).slice(0, 49)];
+  win.localStorage.setItem(key, JSON.stringify(chzzk));
+  const after = JSON.parse(win.localStorage.getItem(key));
+  ok(after.length === 71 && after[0].emojiId === "new" && after[70].emojiId === "e69", `치지직이 50개로 잘라 써도 기존 뒤쪽을 붙여 남긴다(${after.length}개)`);
+  win.localStorage.setItem(key, JSON.stringify(items(60, "z")));
+  ok(JSON.parse(win.localStorage.getItem(key)).length === 80, "최대 개수(80)에서 자른다");
+  win.localStorage.setItem(key, "[]");
+  ok(win.localStorage.getItem(key) === "[]", "빈 목록(전체 삭제)은 그대로 쓴다");
+  win.localStorage.setItem("other", "x");
+  ok(win.localStorage.getItem("other") === "x", "다른 키는 건드리지 않는다");
+  const other = new Storage();
+  other.setItem(key, JSON.stringify(items(1, "s")));
+  ok(JSON.parse(other.getItem(key)).length === 1, "이 창의 localStorage 가 아니면 건드리지 않는다");
+}
+
+console.log("[매니페스트]");
+{
+  const tidy = MANIFEST.content_scripts.find((c) => c.js.includes("src/emoticonTidy.js"));
+  const main = MANIFEST.content_scripts.find((c) => c.js.includes("src/emoticonRecentMax.js"));
+  ok(tidy && !tidy.world && tidy.css?.includes("src/emoticonTidy.css") && tidy.all_frames === true, "정리 스크립트는 격리 월드·CSS 함께·모든 프레임");
+  ok(main && main.world === "MAIN" && main.all_frames === true, "감싸기 스크립트는 MAIN 월드·모든 프레임");
+}
+
+// ── 3) 가짜 이모티콘 창 ────────────────────────────────────────────────────
+const stored = [
+  ...TIER1,
+  { emojiId: "fakeTop", imageUrl: subUrl(P1, "top") },
+  { emojiId: "fakeEnded", imageUrl: subUrl(P2, "ended") },
+  { emojiId: "fakeOldName", imageUrl: subUrl(P1, "renamed") },
+];
+// 깨진 이미지는 대체 글자로 그려져 width 가 먹지 않으므로 1×1 그림을 넣는다.
+const GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+const li = (e) => `<li class="_item_x_177" id="emoji_${e.emojiId}"><button type="button" class="_emoticon_x_182"><img src="${GIF}" alt="{:${e.emojiId}:}" width="32" height="32"></button></li>`;
+const page = `<!doctype html><html><head><style>
+body { margin: 0; background: #141517; color: #dfe2ea; font: 14px sans-serif; }
+#aside-chatting { position: relative; width: 353px; height: 898px; }
+._area_nu1j9_49 { position: absolute; left: 0; right: 0; bottom: 0; height: 104px; }
+._container_jao35_20 { position: absolute; left: 8px; right: 12px; bottom: 104px; display: flex; flex-direction: column; max-height: 698px; padding-top: 20px; box-sizing: border-box; background: #222326; }
+._header_jao35_63 { height: 20px; padding: 0 20px; }
+#popup_contents { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+._menu_4vgxl_17 { height: 52px; flex: none; }
+#emoji_area { flex: 1; min-height: 0; overflow-y: auto; margin: 20px 20px 0; }
+._subtitle_x_127 { display: block; height: 26px; margin-bottom: 10px; }
+._list_x_162 { display: grid; grid-template-columns: repeat(auto-fill, 40px); gap: 6px 5px; padding: 0 5px; margin: 0; list-style: none; }
+._list_x_162 li, ._list_x_162 button { width: 40px; height: 40px; padding: 0; }
+._list_x_162 img { width: 32px; height: 32px; }
+</style><style>${TIDY_CSS}</style></head><body><div id="root">
+<aside id="aside-chatting"><div class="_area_nu1j9_49">
+  <button id="open" type="button" class="_input_button_x_90" aria-haspopup="true" aria-expanded="false">이모티콘</button>
+</div></aside>
+<div id="sub" role="alertdialog" aria-modal="true" class="_container_jao35_20 _container_4d0zk_2" style="width:450px;height:495px;position:fixed;left:400px;top:0;bottom:auto"><div class="_header_jao35_63"><strong>내 정기구독 관리</strong></div><div id="popup_contents"><ul class="_emoticon_4d0zk_306"><li></li></ul></div></div>
+</div></body></html>`;
+const dialogHtml = `<div role="alertdialog" aria-modal="true" class="_container_jao35_20 _emoticon_nu1j9_75" style="height: 298px;">
+  <div class="_header_jao35_63"><strong>이모티콘</strong></div>
+  <div class="_contents_jao35_54" id="popup_contents"><div class="_menu_4vgxl_17"><div class="flicking-camera"></div></div>
+    <div class="_area_4vgxl_104" id="emoji_area"><div class="_group_4vgxl_123" id="recent_emoticon"><strong class="_subtitle_x_127">최근 사용한 이모티콘</strong>
+      <ul class="_list_x_162">${TIER1.map(li).join("")}</ul></div></div></div></div>`;
+
+const prof = fs.mkdtempSync(path.join(os.tmpdir(), "cheese-emo-tidy-"));
+const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-pipe", `--user-data-dir=${prof}`, "--no-first-run", "--window-size=1000,1000"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+let buf = "";
+let seq = 0;
+const pending = new Map();
+chrome.stdio[4].on("data", (chunk) => {
+  buf += chunk;
+  for (let end; (end = buf.indexOf("\0")) >= 0;) {
+    const raw = buf.slice(0, end);
+    buf = buf.slice(end + 1);
+    if (!raw) continue;
+    const msg = JSON.parse(raw);
+    if (msg.id && pending.has(msg.id)) {
+      const p = pending.get(msg.id);
+      pending.delete(msg.id);
+      msg.error ? p.reject(Error(JSON.stringify(msg.error))) : p.resolve(msg.result);
+    }
+  }
+});
+const call = (method, params = {}, sessionId) => new Promise((resolve, reject) => {
+  const id = ++seq;
+  pending.set(id, { resolve, reject });
+  chrome.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + "\0");
+});
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+(async () => {
+  try {
+    const { targetId } = await call("Target.createTarget", { url: "about:blank" });
+    const { sessionId: s } = await call("Target.attachToTarget", { targetId, flatten: true });
+    const ev = async (expression) => {
+      const r = await call("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true }, s);
+      if (r.exceptionDetails) throw Error(JSON.stringify(r.exceptionDetails).slice(0, 400));
+      return r.result.value;
+    };
+    // localStorage 를 쓰려면 http(s) 문서가 필요하다. 요청을 가로채 가짜 페이지를 준다.
+    await call("Fetch.enable", { patterns: [{ urlPattern: "https://chzzk.test/*" }] }, s);
+    const onPaused = (chunk) => {};
+    void onPaused;
+    const navigate = call("Page.navigate", { url: "https://chzzk.test/live/x" }, s);
+    // Fetch.requestPaused 이벤트를 기다려 응답을 채운다.
+    await new Promise((resolve) => {
+      const handler = (chunk) => {
+        const text = chunk.toString();
+        for (const raw of text.split("\0")) {
+          if (!raw.includes("Fetch.requestPaused")) continue;
+          const msg = JSON.parse(raw);
+          call("Fetch.fulfillRequest", {
+            requestId: msg.params.requestId,
+            responseCode: 200,
+            responseHeaders: [{ name: "Content-Type", value: "text/html; charset=utf-8" }],
+            body: Buffer.from(page).toString("base64"),
+          }, s).then(resolve);
+          chrome.stdio[4].off("data", handler);
+        }
+      };
+      chrome.stdio[4].on("data", handler);
+    });
+    await navigate;
+    await wait(300);
+    await call("Fetch.disable", {}, s);
+
+    // 가짜 chrome.storage·팩 API·치지직 클릭 처리(루트에서 받는다)를 세운다.
+    await ev(`(() => {
+      localStorage.setItem('userStatus.idhash', '${HASH}');
+      localStorage.setItem('livechat-emoticon#${HASH}', ${JSON.stringify(JSON.stringify(stored))});
+      const data = { cheeseFeatureHidden: {} };
+      const listeners = [];
+      const fire = (changes) => listeners.forEach((fn) => fn(changes, 'local'));
+      window.__store = data;
+      window.__setStore = (obj) => { const ch = {}; for (const [k, v] of Object.entries(obj)) { ch[k] = { oldValue: data[k], newValue: v }; data[k] = v; } fire(ch); };
+      Object.defineProperty(window, 'chrome', { configurable: true, value: { storage: {
+        local: {
+          get: async (keys) => Object.fromEntries((Array.isArray(keys) ? keys : [keys]).filter((k) => k in data).map((k) => [k, data[k]])),
+          set: async (obj) => window.__setStore(obj),
+          remove: async (k) => { const ch = { [k]: { oldValue: data[k] } }; delete data[k]; fire(ch); },
+        },
+        onChanged: { addListener: (fn) => listeners.push(fn) },
+      } } });
+      window.__fetches = 0;
+      window.fetch = async (url) => { window.__fetches += 1; return { ok: true, json: async () => ({ content: ${JSON.stringify(PACKS)} }) }; };
+      window.__chzzkClicks = [];
+      document.getElementById('root').addEventListener('click', (e) => { const b = e.target.closest('button[class*="_emoticon_"]'); if (b) window.__chzzkClicks.push(b.closest('li').id); });
+      // 이모티콘 버튼을 누르면 창을 새로 만든다(치지직처럼).
+      document.getElementById('open').addEventListener('click', () => {
+        const old = document.querySelector('[class*="_emoticon_nu1j9_"]');
+        if (old) { old.remove(); return; }
+        const area = document.querySelector('._area_nu1j9_49');
+        area.insertAdjacentHTML('beforeend', ${JSON.stringify(dialogHtml)});
+      });
+      const sc = document.createElement('script'); sc.textContent = ${JSON.stringify(TIDY)}; document.head.append(sc);
+      return new Promise((r) => setTimeout(() => r(1), 100));
+    })()`);
+    const dlg = `document.querySelector('[class*="_emoticon_nu1j9_"]')`;
+    const recent = () => ev(`JSON.parse(localStorage.getItem('livechat-emoticon#${HASH}')).map((e) => e.emojiId)`);
+    const open = async () => { await ev(`document.getElementById('open').click(), 1`); await wait(450); };
+    const closeIfOpen = async () => { if (await ev(`!!${dlg}`)) { await ev(`document.getElementById('open').click(), 1`); await wait(100); } };
+
+    console.log("[창 열기·자동 정리]");
+    await open();
+    ok(await ev(`${dlg}.dataset.cheeseEmoTidy === '1'`), "이모티콘 창에 표시를 붙인다");
+    ok(await ev(`!document.getElementById('sub').dataset.cheeseEmoTidy`), "같은 공용 팝업인 구독권 관리 패널은 건드리지 않는다");
+    await wait(300);
+    const afterClean = await recent();
+    ok(!afterClean.includes("fakeEnded") && !afterClean.includes("fakeOldName"), "구독 끝남·이름 바뀜은 저장값에서 지운다");
+    ok(afterClean.includes("fakeTop") && afterClean.length === 28, `윗 등급 전용은 남긴다(${afterClean.length}개)`);
+    const toast = await ev(`${dlg}.querySelector('.cheese-emo-toast')?.textContent || ''`);
+    ok(/2개를 정리했어요/.test(toast) && /구독 끝남 1/.test(toast) && /이름 바뀜 1/.test(toast) && /되돌리기/.test(toast), `정리 알림에 개수·까닭·되돌리기(${toast})`);
+    await ev(`${dlg}.querySelector('.cheese-emo-undo').click(), 1`);
+    ok((await recent()).length === 30, "정리 되돌리기는 지운 것을 되살린다");
+    ok(await ev(`${dlg}.querySelector('.cheese-emo-count')?.textContent === '27/50'`), "제목 옆에 보이는 개수/최대 개수");
+    ok(await ev(`${dlg}.querySelector('.cheese-emo-tools .cheese-emo-btn')?.textContent === '편집'`), "평소에는 '편집' 단추 하나");
+    ok((await ev(`${dlg}.querySelector('.cheese-emo-chip')?.textContent`)) === "자동 정리 중", "자동 정리가 켜져 있으면 '자동 정리 중' 표시");
+    ok(await ev(`!!${dlg}.querySelector('#recent_emoticon > strong > .cheese-emo-tools')`), "단추 줄은 제목 줄 안에 둔다(가려지지 않게)");
+    ok(await ev(`(() => { const t = ${dlg}.querySelector('.cheese-emo-tools'); const r = t.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width - 4, r.y + r.height / 2); return t.contains(hit); })()`), "단추 줄이 화면 맨 위에 보인다(다른 요소에 가리지 않음)");
+    const h = await ev(`${dlg}.getBoundingClientRect().height`);
+    ok(h > 298 && h <= 698, `자동 높이는 최근 칸 줄 수에 맞춰 늘어난다(${Math.round(h)}px)`);
+    const scroll = await ev(`(() => { const a = ${dlg}.querySelector('#emoji_area'); return a.scrollHeight - a.clientHeight; })()`);
+    ok(scroll <= 1, `자동 높이에서는 최근 칸을 스크롤하지 않아도 다 보인다(넘침 ${scroll}px)`);
+    ok((await ev(`window.__fetches`)) === 1, "팩 API 는 한 번만 부른다");
+
+    console.log("[편집]");
+    await ev(`${dlg}.querySelector('.cheese-emo-tools .cheese-emo-btn').click(), 1`);
+    await wait(50);
+    ok(await ev(`${dlg}.dataset.cheeseEmoEditing === '1'`), "편집을 누르면 편집 모드");
+    const labels = await ev(`[...${dlg}.querySelectorAll('.cheese-emo-tools .cheese-emo-btn')].map((b) => b.textContent).join()`);
+    ok(labels === "전체 삭제,완료", `편집 중 머리줄은 전체 삭제·완료(${labels})`);
+    await ev(`window.__chzzkClicks = []; document.getElementById('emoji_fakeA3').querySelector('button').click(), 1`);
+    await wait(50);
+    ok(!(await recent()).includes("fakeA3"), "편집 중에 누른 이모티콘은 저장값에서 지운다");
+    ok((await ev(`window.__chzzkClicks.length`)) === 0, "편집 중 클릭은 치지직(채팅에 넣기)에 닿지 않는다");
+    ok(await ev(`getComputedStyle(document.getElementById('emoji_fakeA3')).display === 'none'`), "지운 칸은 바로 숨긴다");
+    ok(await ev(`${dlg}.querySelector('.cheese-emo-count').textContent === '26/50'`), "개수도 바로 줄어든다");
+    await ev(`[...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '완료').click(), 1`);
+    await wait(50);
+    await ev(`document.getElementById('emoji_fakeA4').querySelector('button').click(), 1`);
+    ok((await ev(`window.__chzzkClicks.join()`)) === "emoji_fakeA4", "편집을 끝내면 클릭은 다시 치지직으로 간다");
+
+    console.log("[전체 삭제·되돌리기]");
+    const beforeClear = await recent();
+    await ev(`${dlg}.querySelector('.cheese-emo-tools .cheese-emo-btn').click(), 1`);
+    await wait(30);
+    await ev(`[...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '전체 삭제').click(), 1`);
+    await wait(50);
+    ok((await recent()).length === 0, "전체 삭제는 묻지 않고 바로 비운다");
+    ok(await ev(`!!${dlg}.querySelector('.cheese-emo-empty')`), "비면 '최근 사용한 이모티콘이 없어요'");
+    const undoLabel = await ev(`${dlg}.querySelector('.cheese-emo-undo').textContent`);
+    ok(/되돌리기 \(10\)/.test(undoLabel), `10초 되돌리기(${undoLabel})`);
+    await ev(`${dlg}.querySelector('.cheese-emo-undo').click(), 1`);
+    await wait(50);
+    ok((await recent()).join() === beforeClear.join(), "되돌리기를 누르면 원래 목록이 돌아온다");
+    ok(await ev(`!${dlg}.querySelector('.cheese-emo-empty')`), "되돌린 뒤 빈 안내를 걷는다");
+    await ev(`[...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '완료').click(), 1`);
+    await wait(30);
+
+    console.log("[높이 직접 끌기·두 번 눌러 자동]");
+    await ev(`(() => { const g = ${dlg}.querySelector('.cheese-emo-grip'); const r = g.getBoundingClientRect(); const o = { bubbles: true, pointerId: 1, button: 0, clientX: r.x + 5, clientY: r.y + 5 };
+      g.dispatchEvent(new PointerEvent('pointerdown', o)); g.dispatchEvent(new PointerEvent('pointermove', { ...o, clientY: o.clientY + 80 })); g.dispatchEvent(new PointerEvent('pointerup', o)); return 1; })()`);
+    await wait(80);
+    const saved = await ev(`window.__store.cheeseEmoticonWindowHeight`);
+    ok(Math.abs(saved - (h - 80)) <= 2, `끌어 정한 높이를 저장한다(${saved}px)`);
+    await ev(`${dlg}.querySelector('.cheese-emo-grip').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), 1`);
+    await wait(80);
+    ok((await ev(`'cheeseEmoticonWindowHeight' in window.__store`)) === false, "두 번 누르면 자동으로 돌아간다(저장값 지움)");
+
+    console.log("[채팅창 너비·테마]");
+    await ev(`document.getElementById('aside-chatting').style.width = '240px', 1`);
+    await wait(150);
+    const narrowH = await ev(`${dlg}.getBoundingClientRect().height`);
+    ok(narrowH > h + 20, `창이 열린 채로 채팅창을 좁히면 자동 높이를 다시 잰다(${Math.round(h)} → ${Math.round(narrowH)}px)`);
+    const overlap = await ev(`(() => { const st = ${dlg}.querySelector('#recent_emoticon > strong'); const tools = st.querySelector('.cheese-emo-tools').getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(st.firstChild); const text = range.getBoundingClientRect(); return !(tools.bottom <= text.top || tools.top >= text.bottom || tools.left >= text.right || tools.right <= text.left); })()`);
+    ok(!overlap, "좁은 채팅창에서도 단추 줄이 제목 글자와 겹치지 않는다");
+    await ev(`document.getElementById('aside-chatting').style.width = '', 1`);
+    await wait(150);
+    await ev(`${dlg}.querySelector('.cheese-emo-tools .cheese-emo-btn').click(), 1`);
+    await wait(30);
+    const doneLight = await ev(`getComputedStyle([...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '완료')).color`);
+    await ev(`document.getElementById('root').classList.add('theme_dark'), 1`);
+    const doneDark = await ev(`getComputedStyle([...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '완료')).color`);
+    ok(doneLight === "rgb(255, 255, 255)" && doneDark === "rgb(14, 15, 16)", `'완료' 글자: 밝은 화면 흰색·어두운 화면 검은색(${doneLight} / ${doneDark})`);
+    await ev(`[...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '완료').click(), 1`);
+    await ev(`document.getElementById('root').classList.remove('theme_dark'), 1`);
+
+    console.log("[크기·최대 개수]");
+    await ev(`window.__setStore({ cheeseEmoticonSize: 40 }), 1`);
+    await wait(80);
+    const cell = await ev(`document.getElementById('emoji_fakeA1').offsetWidth`);
+    const img = await ev(`parseFloat(getComputedStyle(document.getElementById('emoji_fakeA1').querySelector('img')).width)`);
+    ok(cell === 48 && img === 40, `크기 40px → 칸 48px·그림 40px(${cell}/${img})`);
+    const sub = await ev(`getComputedStyle(document.querySelector('#sub li')).width`);
+    ok(sub !== "48px", "구독권 패널 이모티콘 크기는 바꾸지 않는다");
+    await ev(`window.__setStore({ cheeseEmoticonSize: 32 }), 1`);
+    await wait(80);
+    ok(await ev(`!document.getElementById('cheese-emo-tidy-size')`), "32px(치지직 기본)이면 크기 규칙을 걷는다");
+    await ev(`window.__setStore({ cheeseEmoticonRecentMax: 3 }), 1`);
+    await wait(80);
+    await closeIfOpen();
+    await open();
+    ok((await recent()).length === 3, "최대 3개로 줄이면 창을 열 때 저장값을 자른다");
+    const visible = await ev(`[...${dlg}.querySelectorAll('#recent_emoticon li')].filter((li) => getComputedStyle(li).display !== 'none').length`);
+    ok(visible === 3 && (await ev(`${dlg}.querySelector('.cheese-emo-count').textContent === '3/3'`)), `이번 창에서도 3개만 보인다(${visible})`);
+    await ev(`window.__setStore({ cheeseEmoticonRecentMax: 50 }), 1`);
+    await wait(50);
+
+    console.log("[끄기·치모티콘 정리 양보]");
+    await ev(`window.__setStore({ cheeseFeatureHidden: { chatEmoticonTidy: false } }), 1`);
+    await wait(80);
+    ok(await ev(`!${dlg}.dataset.cheeseEmoTidy && !${dlg}.querySelector('.cheese-emo-tools, .cheese-emo-grip, .cheese-emo-count')`), "끄면 붙인 것을 모두 걷는다");
+    await ev(`window.__setStore({ cheeseFeatureHidden: {} }), 1`);
+    await wait(80);
+    ok(await ev(`${dlg}.dataset.cheeseEmoTidy === '1'`), "다시 켜면 열린 창에 바로 붙는다");
+    await ev(`(() => { const st = document.createElement('style'); st.id = 'cheemoticon-size-style'; document.head.append(st); return 1; })()`);
+    await closeIfOpen();
+    await open();
+    ok(await ev(`!${dlg}.dataset.cheeseEmoTidy && !${dlg}.querySelector('.cheese-emo-tools')`), "치모티콘 정리가 있으면 쉰다");
+  } catch (error) {
+    console.log("  FAIL 예외", error.message);
+    fails += 1;
+  }
+  chrome.kill();
+  try { fs.rmSync(prof, { recursive: true, force: true }); } catch {}
+  console.log(fails ? `${fails} FAIL` : "모두 통과");
+  process.exit(fails ? 1 : 0);
+})();

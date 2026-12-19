@@ -20,6 +20,10 @@
     "cheeseChatHistoryLimit",
     // '이전 채팅' 패널 높이(px, 손잡이로 끌어 정한다).
     "cheeseChatHistoryPanelHeight",
+    // 이모티콘 창 정리: 최근 이모티콘 최대 개수(3~100)·크기(20~56px)·직접 끈 창 높이(px).
+    "cheeseEmoticonRecentMax",
+    "cheeseEmoticonSize",
+    "cheeseEmoticonWindowHeight",
     "cheeseChatRecapChannelColors",
     "cheeseChatRecapChannelColorsCustom",
     "cheeseChatRecapChannelTrendCumulative",
@@ -1629,6 +1633,10 @@
     // 채팅 자동 복구와 복구 알림(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "chatAutoRecover",
     "chatAutoRecoverNotice",
+    // 이모티콘 창 정리와 하위 옵션(emoticonTidy.js 가 '!== false' 로 읽는다).
+    "chatEmoticonTidy",
+    "chatEmoticonAutoHeight",
+    "chatEmoticonAutoClean",
     // 채널 메모 하위 옵션(채널 메모 자체는 기본 끔, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "channelMemoFollowLog",
     "channelMemoLists",
@@ -5270,6 +5278,48 @@
     reflectLsbBottom(v);
     reflectLsbAvailability();
   })();
+
+  // ── 이모티콘 창 정리: 최근 이모티콘 최대 개수(3~100, 기본 50)·크기(20~56px, 기본 32) ──
+  // 슬라이더와 숫자 입력이 같은 값을 쓴다. emoticonTidy.js 의 normalize* 와 범위를 맞춘다.
+  function bindEmoticonNumber({ key, min, max, step, def, attr }) {
+    const range = document.querySelector(`[data-${attr}]`);
+    const num = document.querySelector(`[data-${attr}-num]`);
+    const reset = document.querySelector(`[data-${attr}-reset]`);
+    if (!range && !num) return;
+    const normalize = (value) => {
+      if (value == null || value === "") return def;
+      const n = Math.round(Number(value) / step) * step;
+      return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def;
+    };
+    const reflect = (value) => {
+      const v = String(normalize(value));
+      if (range) range.value = v;
+      if (num) num.value = v;
+    };
+    const save = (value) => {
+      const v = normalize(value);
+      reflect(v);
+      try {
+        cachedStorageSet({ [key]: v });
+      } catch {}
+    };
+    range?.addEventListener("input", () => save(range.value));
+    num?.addEventListener("change", () => save(num.value));
+    reset?.addEventListener("click", () => save(def));
+    reflect(def);
+    (async () => {
+      try {
+        const data = await cachedStorageGet(key);
+        if (data?.[key] != null) reflect(data[key]);
+      } catch {}
+    })();
+  }
+  bindEmoticonNumber({
+    key: "cheeseEmoticonRecentMax", min: 3, max: 100, step: 1, def: 50, attr: "emoticon-recent-max",
+  });
+  bindEmoticonNumber({
+    key: "cheeseEmoticonSize", min: 20, max: 56, step: 2, def: 32, attr: "emoticon-size",
+  });
 
   // ── 멀티뷰 라이브 따라잡기 기준 시간(초, 2~8, 기본 8) ────────────────────
   // 시청 화면이 같은 범위로 다시 자른다(multiviewSync catchUpLimit). 따라잡기가 꺼져 있으면 잠근다.
@@ -10756,8 +10806,9 @@
   //   탭마다 따로 보고, 확인한 탭이 하나도 없으면 치지직 페이지가 마지막으로 기록한 값(content.js)을 쓴다.
   const CHEEMO_SEEN_KEY = "cheeseCheemoticonSeen";
   async function detectCheemoticonCleaner() {
-    const notice = document.querySelector("[data-cheemo-notice]");
-    if (!notice) return;
+    // 이모티콘 차단 목록 줄과 '이모티콘 창' 묶음(정리 기능이 쉬는 중) 두 곳에 안내가 있다.
+    const notices = Array.from(document.querySelectorAll("[data-cheemo-notice]"));
+    if (!notices.length) return;
     let checked = 0;
     let found = false;
     try {
@@ -10786,10 +10837,10 @@
         found = data?.[CHEEMO_SEEN_KEY] === true;
       } catch {}
     }
-    notice.hidden = !found;
+    for (const notice of notices) notice.hidden = !found;
   }
 
-  if (document.querySelector("[data-emoticon-block-row]")) {
+  if (document.querySelector("[data-cheemo-notice]")) {
     void detectCheemoticonCleaner();
   }
 
@@ -12066,6 +12117,19 @@
         if (out.length >= 200) break;
       }
       return out;
+    }
+    // 이모티콘 창 정리(emoticonTidy.js normalize* 와 같은 범위).
+    if (key === "cheeseEmoticonRecentMax") {
+      const n = Number(value);
+      return Number.isInteger(n) && n >= 3 && n <= 100 ? n : undefined;
+    }
+    if (key === "cheeseEmoticonSize") {
+      const n = Number(value);
+      return Number.isInteger(n) && n >= 20 && n <= 56 && n % 2 === 0 ? n : undefined;
+    }
+    if (key === "cheeseEmoticonWindowHeight") {
+      const n = Number(value);
+      return Number.isFinite(n) ? Math.round(Math.min(1200, Math.max(150, n))) : undefined;
     }
     // '이전 채팅' 패널 높이(px). content.js CHAT_HISTORY_PANEL_MIN_PX~MAX_PX 와 같게.
     if (key === "cheeseChatHistoryPanelHeight") {

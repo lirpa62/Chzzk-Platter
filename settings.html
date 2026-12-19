@@ -13875,6 +13875,167 @@
           <section
             class="settings-group"
             data-panel="chatBlock"
+            aria-label="이모티콘 창"
+          >
+            <h2 class="settings-group-title">이모티콘 창</h2>
+            <ul class="settings-list">
+              <li class="settings-item" data-new-feature="emoticon-window-tidy">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="최근 사용한 이모티콘 삭제 지우기 편집 전체 삭제 치모티콘 정리 이모티콘 창"
+                    >최근 이모티콘 정리</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="이모티콘 창의 최근 칸에서 이모티콘을 하나씩·전체 지웁니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >이모티콘 창의 최근 칸 <b>편집</b>을 눌러 <b>하나씩·전체 지우기</b>를 합니다.</span
+                      ><span
+                        >아래에서 <b>최대 개수·크기·창 높이</b>를 정합니다.</span
+                      ><span
+                        >'치모티콘 정리' 확장이 켜져 있으면 겹치지 않도록 <b>이 기능은 쉽니다</b>.</span></span
+                    ></span
+                  >
+                  <span class="settings-item-desc" data-cheemo-notice hidden
+                    ><span class="settings-cheemo-notice-lead"
+                      >'치모티콘 정리' 확장이 감지되어 <b>이모티콘 창 정리는 쉬는 중</b>입니다. </span
+                    >그쪽을 끄면 다시 동작합니다.</span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-feature="chatEmoticonTidy" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item settings-item-stacked" data-new-feature="emoticon-window-tidy">
+                <div>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="최근 이모티콘 개수 최대 50 100"
+                    >└ 최근 이모티콘 최대 개수</span
+                  >
+                  <span class="settings-item-desc"
+                    >3~100개. 치지직은 50개까지 저장합니다. 50개보다 크게 하면 치지직이 저장할 때
+                    잘라 내는 것을 막아 더 많이 남깁니다.</span
+                  >
+                </div>
+                <div class="settings-osd-row">
+                  <input
+                    type="range"
+                    min="3"
+                    max="100"
+                    step="1"
+                    data-emoticon-recent-max
+                    aria-label="최근 이모티콘 최대 개수"
+                  />
+                  <span class="settings-custom-input">
+                    <input
+                      type="number"
+                      min="3"
+                      max="100"
+                      step="1"
+                      data-emoticon-recent-max-num
+                      aria-label="최근 이모티콘 최대 개수 직접 입력"
+                    />
+                    개
+                  </span>
+                  <button type="button" class="settings-order-reset" data-emoticon-recent-max-reset>
+                    기본값
+                  </button>
+                </div>
+              </li>
+              <li class="settings-item settings-item-stacked" data-new-feature="emoticon-window-tidy">
+                <div>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="이모티콘 크기 크게 작게"
+                    >└ 이모티콘 크기</span
+                  >
+                  <span class="settings-item-desc"
+                    >이모티콘 창 안의 그림 크기(px)입니다. 치지직은 32px이고, 창 너비에 맞춰 한 줄
+                    개수가 바뀝니다.</span
+                  >
+                </div>
+                <div class="settings-osd-row">
+                  <input
+                    type="range"
+                    min="20"
+                    max="56"
+                    step="2"
+                    data-emoticon-size
+                    aria-label="이모티콘 크기(px)"
+                  />
+                  <span class="settings-custom-input">
+                    <input
+                      type="number"
+                      min="20"
+                      max="56"
+                      step="2"
+                      data-emoticon-size-num
+                      aria-label="이모티콘 크기 직접 입력(px)"
+                    />
+                    px
+                  </span>
+                  <button type="button" class="settings-order-reset" data-emoticon-size-reset>
+                    기본값
+                  </button>
+                </div>
+              </li>
+              <li class="settings-item" data-new-feature="emoticon-window-tidy">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="이모티콘 창 높이 자동 끌기 크기 조절"
+                    >└ 창 높이 자동 맞춤</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="최근 이모티콘 개수와 크기에 맞춰 이모티콘 창 높이를 맞춥니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >개수와 크기에 맞춰 이모티콘 창 높이를 맞춥니다. 채팅창보다 길면 스크롤합니다.</span
+                      ><span
+                        >창 위 가장자리 막대를 <b>끌어서 직접</b> 정할 수 있고, <b>두 번 누르면</b>
+                        다시 자동으로 돌아갑니다.</span></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-feature="chatEmoticonAutoHeight" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item" data-new-feature="emoticon-window-tidy">
+                <label>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="만료 구독 이모티콘 자동 정리 못 쓰는 이모티콘"
+                    >└ 못 쓰는 이모티콘 자동 정리</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="최근 칸에서 숨지만 자리를 차지하는 이모티콘을 창을 열 때 치웁니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        >창을 열 때, 치지직이 최근 칸에서 숨기지만 자리는 차지하는 이모티콘을 치웁니다.</span
+                      ><span
+                        ><b>지움</b>: 구독이 끝난 것, 스트리머가 <b>그림이나 이름을 바꾼</b> 것, 팩에서
+                        빠진 것.</span
+                      ><span
+                        ><b>남김</b>: 윗 등급 전용(등급을 올리면 다시 보입니다).</span></span
+                    ></span
+                  >
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-feature="chatEmoticonAutoClean" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+            </ul>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="chatBlock"
             aria-label="단어·정규식으로 채팅 숨김"
           >
             <h2 class="settings-group-title">단어·정규식</h2>

@@ -122,8 +122,8 @@
   // 채팅 이모티콘 숨김/차단.
   //  - hideChatEmoticon: 채팅 스트림의 이모티콘을 전부 숨긴다.
   //  - blockedEmoticons: 특정 이모티콘만 숨긴다(Alt+클릭으로 추가).
-  // ⚠ 이모티콘 창이 아니라 '채팅 스트림'이 대상이다. 이모티콘 창 정리는 별도
-  //   확장(치모티콘 정리)의 영역이라 건드리지 않는다.
+  // ⚠ 이모티콘 창이 아니라 '채팅 스트림'이 대상이다. 이모티콘 창(최근 이모티콘 정리)은
+  //   emoticonTidy.js 가 맡고, 치모티콘 정리가 켜져 있으면 그쪽에 양보한다.
   let hideChatEmoticon = false;
   let blockedEmoticons = new Set();
   // Alt+클릭 차단 사용 여부(설정, 기본 꺼짐 — content.js FEATURE_DEFAULT_TRUE 에 없다).

@@ -114,6 +114,28 @@
     },
     {
       "matches": ["https://chzzk.naver.com/*"],
+      "exclude_matches": [
+        "https://chzzk.naver.com/embed/clip/*",
+        "https://chzzk.naver.com/clip-editor*"
+      ],
+      "js": ["src/emoticonTidy.js"],
+      "css": ["src/emoticonTidy.css"],
+      "run_at": "document_idle",
+      "all_frames": true
+    },
+    {
+      "matches": ["https://chzzk.naver.com/*"],
+      "exclude_matches": [
+        "https://chzzk.naver.com/embed/clip/*",
+        "https://chzzk.naver.com/clip-editor*"
+      ],
+      "js": ["src/emoticonRecentMax.js"],
+      "run_at": "document_idle",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": ["https://chzzk.naver.com/*"],
       "js": ["src/verifiedMark.js", "src/logPowerPrediction.js"],
       "run_at": "document_idle",
       "all_frames": false

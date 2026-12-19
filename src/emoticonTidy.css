@@ -1,0 +1,208 @@
+/* 이모티콘 창 정리(emoticonTidy.js). 창에 data-cheese-emo-tidy 가 붙었을 때만 적용한다. */
+
+/* 높이: 치지직이 인라인 height 를 넣으므로 !important 로 덮는다. max-height(채팅 높이 − 200)는 그대로 둔다. */
+[data-cheese-emo-tidy][data-cheese-emo-h] {
+  height: var(--cheese-emo-h) !important;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-grip {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 72px;
+  height: 14px;
+  transform: translateX(-50%);
+  cursor: ns-resize;
+  z-index: 2;
+  touch-action: none;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-grip::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: 18px;
+  right: 18px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--color-content-06, rgba(127, 127, 127, 0.45));
+  opacity: 0.55;
+  transition: opacity 0.15s, background-color 0.15s;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-grip:hover::after,
+[data-cheese-emo-tidy][data-cheese-emo-dragging] .cheese-emo-grip::after {
+  opacity: 1;
+  background: var(--color-content-chzzk-02, #00d564);
+}
+
+/* 최근 칸 머리줄: 제목(strong) 안에 개수·단추 줄을 넣고, 좁으면 단추 줄이 아래 줄로 내려간다. */
+[data-cheese-emo-tidy] #recent_emoticon > strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 4px;
+  height: auto;
+  min-height: 26px;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-count {
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--cheese-platter-content-brand-base, #00d564);
+}
+
+[data-cheese-emo-tidy] .cheese-emo-tools {
+  position: relative;
+  z-index: 2;
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-chip {
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  padding: 0 6px;
+  border-radius: 8px;
+  white-space: nowrap;
+  color: var(--cheese-platter-content-brand-base, #00d564);
+  background: color-mix(in srgb, var(--cheese-platter-content-brand-base, #00d564) 14%, transparent);
+  cursor: default;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-content-02, #dfe2ea);
+  background: var(--color-bg-04, rgba(127, 127, 127, 0.18));
+  cursor: pointer;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-btn:hover {
+  filter: brightness(1.15);
+}
+
+[data-cheese-emo-tidy] .cheese-emo-btn.is-danger {
+  color: #ff5e5e;
+}
+
+/* '완료': 밝은 화면은 흰 글자, 어두운 화면은 검은 글자. */
+[data-cheese-emo-tidy] .cheese-emo-btn.is-primary {
+  color: #fff;
+  background: var(--cheese-platter-content-brand-base, #00d564);
+}
+
+.theme_dark [data-cheese-emo-tidy] .cheese-emo-btn.is-primary {
+  color: #0e0f10;
+}
+
+/* 지운 것·최대 개수를 넘는 것은 숨긴다(치지직 화면 상태는 다음에 열 때 맞는다). */
+[data-cheese-emo-tidy] #recent_emoticon li[data-cheese-emo-hide] {
+  display: none !important;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-empty {
+  padding: 28px 0 24px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--color-content-05, #7d8494);
+}
+
+/* 편집 모드: 칸마다 × 를 그리고 살짝 흔든다. 누르면 채팅에 넣지 않고 지운다. */
+[data-cheese-emo-editing] #recent_emoticon li {
+  position: relative;
+  animation: cheese-emo-wobble 0.28s ease-in-out infinite alternate;
+}
+
+[data-cheese-emo-editing] #recent_emoticon li:nth-child(2n) {
+  animation-delay: 0.14s;
+}
+
+[data-cheese-emo-editing] #recent_emoticon li::after {
+  content: "✕";
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 9px;
+  line-height: 15px;
+  text-align: center;
+  color: #fff;
+  background: rgba(20, 21, 23, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  pointer-events: none;
+}
+
+[data-cheese-emo-editing] #recent_emoticon li:hover::after {
+  background: #e5484d;
+  border-color: #e5484d;
+}
+
+@keyframes cheese-emo-wobble {
+  from { transform: rotate(-2deg); }
+  to { transform: rotate(2deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-cheese-emo-editing] #recent_emoticon li {
+    animation: none;
+  }
+}
+
+/* 알림 줄(자동 정리·전체 삭제 되돌리기) */
+[data-cheese-emo-tidy] .cheese-emo-toast {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+  /* 치지직 색 변수는 테마마다 글자·배경이 같은 쪽으로 겹칠 수 있어 직접 정한다. */
+  color: #fff;
+  background: #2b2d31;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+.theme_dark [data-cheese-emo-tidy] .cheese-emo-toast {
+  color: #f2f4f5;
+  background: #3a3d42;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-toast > span {
+  flex: 1;
+  min-width: 0;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-toast small {
+  display: block;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+[data-cheese-emo-tidy] .cheese-emo-undo {
+  flex: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: #00e693;
+  cursor: pointer;
+}
