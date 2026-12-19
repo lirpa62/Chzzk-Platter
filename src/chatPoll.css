@@ -246,7 +246,9 @@ html.theme_dark .cheese-chat-poll-prompt {
   padding: 5px 8px;
   pointer-events: none;
   position: fixed;
-  white-space: nowrap;
+  /* 글자 안 줄바꿈(\n)만 줄을 나눈다(BUTTON_TIP). 줄마다는 꺾지 않는다. */
+  text-align: center;
+  white-space: pre;
   z-index: 2147483000;
 }
 

@@ -21,6 +21,8 @@
   const LIVE_PATH_RE = /^\/live\/([0-9a-f]{32})(?:\/chat)?\/?$/i;
   const HOST_CLASS = "cheese-chat-poll-host";
   const BUTTON_CLASS = "cheese-chat-poll-button";
+  // '도구' 버튼 말풍선 기본 글자. 한 줄이면 너무 길어 괄호(도구 목록)는 다음 줄로 내린다(CSS white-space: pre).
+  const BUTTON_TIP = "방송 편의 도구 리모컨 열기\n(투표·추첨·대화·TTS·룰렛·사다리·타이머)";
   const BUTTON_COMPACT_CLASS = "is-compact";
   const BROADCAST_GAP_MS = 300;
   // 조작 창을 닫았을 때(투표가 끝났거나 없을 때) OBS 결과 창: ask(묻기, 기본) | close(묻지 않고 모두 닫기).
@@ -1627,7 +1629,7 @@
     } catch {}
     // 말풍선은 직접 그린다(기본 title 말풍선 대신). body 에 붙인 고정 위치 말풍선으로 띄운다.
     // ⚠ 예전에는 버튼 ::after 로 그려 채팅 머리의 쌓임 맥락에 갇혀, 고정 메시지가 있으면 그 아래로 가려졌다.
-    button.dataset.cheeseTip = "방송 편의 도구 리모컨 열기(투표·추첨·대화·TTS·룰렛·사다리·타이머)";
+    button.dataset.cheeseTip = BUTTON_TIP;
     button.addEventListener("mouseenter", () => showButtonTip(button));
     button.addEventListener("focus", () => {
       if (button.matches(":focus-visible")) showButtonTip(button);
@@ -1667,7 +1669,7 @@
     const kinds = controlPorts.size ? [] : busyKinds();
     const busy = kinds.length > 0;
     button.classList.toggle("is-busy", busy);
-    const tip = busy ? `${kinds.join(" · ")} — 리모컨 열기` : "방송 편의 도구 리모컨 열기(투표·추첨·대화·TTS·룰렛·사다리·타이머)";
+    const tip = busy ? `${kinds.join(" · ")} — 리모컨 열기` : BUTTON_TIP;
     if (button.dataset.cheeseTip !== tip) {
       button.dataset.cheeseTip = tip;
       button.setAttribute("aria-label", busy ? `방송 편의 도구(${kinds.join(", ")})` : "방송 편의 도구");

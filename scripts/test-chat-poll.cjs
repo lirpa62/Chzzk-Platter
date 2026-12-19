@@ -654,11 +654,11 @@ const cleanup = () => {
     await call("Page.navigate", { url: `https://chzzk.naver.com/live/${MY}` }, live.s);
     ok(await live.until(`!!document.querySelector('aside#aside-chatting > .cheese-chat-poll-button')`, 15000), "내 방송이면 채팅창에 '투표' 버튼");
     ok(await live.ev(`document.documentElement.hasAttribute('data-cheese-chat-poll-eligible')`), "내 방송이면 채팅 메뉴 '채팅 투표' 줄을 넣어도 된다는 표시");
-    ok(await live.ev(`(() => { const b = document.querySelector('.cheese-chat-poll-button'); return !b.hasAttribute('title') && b.dataset.cheeseTip === '방송 편의 도구 리모컨 열기(투표·추첨·대화·TTS·룰렛·사다리·타이머)' && b.getAttribute('aria-label') === '방송 편의 도구'; })()`), "'도구' 버튼 말풍선은 직접 그린 것(title 없음)");
+    ok(await live.ev(`(() => { const b = document.querySelector('.cheese-chat-poll-button'); return !b.hasAttribute('title') && b.dataset.cheeseTip === '방송 편의 도구 리모컨 열기\\n(투표·추첨·대화·TTS·룰렛·사다리·타이머)' && b.getAttribute('aria-label') === '방송 편의 도구'; })()`), "'도구' 버튼 말풍선은 직접 그린 것(title 없음)");
     // 말풍선은 body 에 붙인 고정 위치 요소(채팅 머리 쌓임 맥락 밖 → 고정 메시지에 가려지지 않음).
     await live.ev(`document.querySelector('.cheese-chat-poll-button').dispatchEvent(new MouseEvent('mouseenter')); 1`);
-    const btnTip = await live.ev(`(() => { const t = document.querySelector('body > .cheese-chat-poll-tip'); const b = document.querySelector('.cheese-chat-poll-button').getBoundingClientRect(); if (!t || t.hidden) return null; const cs = getComputedStyle(t); const r = t.getBoundingClientRect(); return { pos: cs.position, z: Number(cs.zIndex), below: r.top >= b.bottom, text: t.textContent }; })()`);
-    ok(btnTip && btnTip.pos === "fixed" && btnTip.z > 100000 && btnTip.below && btnTip.text === "방송 편의 도구 리모컨 열기(투표·추첨·대화·TTS·룰렛·사다리·타이머)", `'참여' 버튼 말풍선은 body 에 고정 위치로(고정 메시지에 가려지지 않게): ${JSON.stringify(btnTip)}`);
+    const btnTip = await live.ev(`(() => { const t = document.querySelector('body > .cheese-chat-poll-tip'); const b = document.querySelector('.cheese-chat-poll-button').getBoundingClientRect(); if (!t || t.hidden) return null; const cs = getComputedStyle(t); const r = t.getBoundingClientRect(); return { pos: cs.position, z: Number(cs.zIndex), below: r.top >= b.bottom, text: t.textContent, lines: Math.round((r.height - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / parseFloat(cs.lineHeight)) }; })()`);
+    ok(btnTip && btnTip.pos === "fixed" && btnTip.z > 100000 && btnTip.below && btnTip.text === "방송 편의 도구 리모컨 열기\n(투표·추첨·대화·TTS·룰렛·사다리·타이머)" && btnTip.lines === 2, `'도구' 버튼 말풍선은 body 에 고정 위치로(고정 메시지에 가려지지 않게), 괄호는 다음 줄로 두 줄: ${JSON.stringify(btnTip)}`);
     await live.ev(`document.querySelector('.cheese-chat-poll-button').dispatchEvent(new MouseEvent('mouseleave')); 1`);
     ok(await live.ev(`document.querySelector('.cheese-chat-poll-tip').hidden`), "마우스가 떠나면 말풍선을 내린다");
     // 머리줄 오른쪽 단추 묶음(채팅 크기·메뉴) 바로 왼쪽, 제목과 같은 줄.
