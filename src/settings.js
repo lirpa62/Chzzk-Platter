@@ -1636,9 +1636,8 @@
     // 이모티콘 창 정리와 자동 높이(emoticonTidy.js 가 '!== false' 로 읽는다). 자동 정리는 기본 끔이라 넣지 않는다.
     "chatEmoticonTidy",
     "chatEmoticonAutoHeight",
-    // 창의 '편집'·'자동 정리' 단추 표시(기본 표시).
+    // 창의 '편집' 단추 표시(기본 표시). '자동 정리' 단추는 기본 숨김이라 넣지 않는다.
     "chatEmoticonEditButton",
-    "chatEmoticonCleanChip",
     // 채널 메모 하위 옵션(채널 메모 자체는 기본 끔, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "channelMemoFollowLog",
     "channelMemoLists",

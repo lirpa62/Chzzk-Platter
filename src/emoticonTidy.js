@@ -152,7 +152,7 @@
   let autoHeight = true;
   let autoClean = true;
   let showEditButton = true; // 창의 '편집' 단추(숨겨도 개수 숫자로 편집한다)
-  let showCleanChip = true; // 창의 '자동 정리' 단추
+  let showCleanChip = false; // 창의 '자동 정리' 단추(기본 숨김, 편집 중에는 늘 보인다)
   let recentMax = CHZZK_LIMIT;
   let emoSize = SIZE_DEFAULT;
   let manualHeight = null;
@@ -237,7 +237,7 @@
     // 자동 정리는 기본 끔. 창의 '자동 정리' 칩을 눌러 켜고 끌 수 있다.
     autoClean = flags.chatEmoticonAutoClean === true;
     showEditButton = flags.chatEmoticonEditButton !== false;
-    showCleanChip = flags.chatEmoticonCleanChip !== false;
+    showCleanChip = flags.chatEmoticonCleanChip === true;
     recentMax = normalizeRecentMax(data?.[MAX_KEY]);
     emoSize = normalizeEmoticonSize(data?.[SIZE_KEY]);
     manualHeight = normalizeWindowHeight(data?.[HEIGHT_KEY]);
@@ -535,8 +535,9 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       });
       tools.appendChild(b);
     };
-    // 자동 정리 칩: 눌러서 켜고 끈다(기본 끔이라 여기서 기능을 알아보고 켤 수 있게). 설정에서 숨길 수 있다.
-    if (showCleanChip) mk(
+    // 자동 정리 칩: 눌러서 켜고 끈다. 평소에는 설정을 켰을 때만, 편집 중에는 늘 보인다
+    // (자동 정리가 기본 끔이라 편집하다가 기능을 알아보고 켤 수 있게).
+    if (showCleanChip || editing) mk(
       autoClean ? "자동 정리 중" : "자동 정리 꺼짐",
       "broom",
       `cheese-emo-chip${autoClean ? " is-on" : ""}`,
