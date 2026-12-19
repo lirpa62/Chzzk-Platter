@@ -491,7 +491,10 @@ ok(/if \(pollFeedOn\) \{[\s\S]{0,80}forwardPollChats\(data\)[\s\S]{0,80}if \(!ch
 ok(/transparent,\s*nick: String\(profile\?\.nickname/.test(block), "투명 닉네임도 이름을 넘기되 '투명' 표시를 붙인다(조작 창에서만 쓴다)");
 ok(/badges: pollBadges\(profile\)/.test(block) && /viewerBadges/.test(block) && /subscription\?\.badge/.test(block), "닉네임 앞 배지(역할·구독·시청자 배지)를 넘긴다");
 const settings = read("settings.html");
-ok(/data-new-feature="chat-poll"[\s\S]{0,40}data-settings-search-aliases[\s\S]{0,3000}data-feature="chatPoll"/.test(settings), "설정 채팅 탭에 NEW·검색어를 단 채팅 투표 스위치");
+ok(/data-new-feature="chat-poll"[\s\S]{0,40}data-settings-search-aliases[\s\S]{0,3000}data-feature="chatPoll"/.test(settings), "설정에 NEW·검색어를 단 채팅 투표 스위치");
+ok(/data-tab="emoticon"[^>]*>\s*최근 이모티콘\s*<\/button>\s*<button[^>]*data-tab="streamTools"[^>]*>\s*방송 편의 도구\(내 방송\)\s*<\/button>/.test(settings) &&
+  /data-panel="streamTools"\s+aria-label="방송 편의 도구"[\s\S]{0,3000}data-feature="chatPoll"/.test(settings) &&
+  !/data-panel="chat"\s+aria-label="방송 편의 도구"/.test(settings), "방송 편의 도구 설정은 '최근 이모티콘' 아래 따로 된 탭 '방송 편의 도구(내 방송)'");
 const settingsJs = read("src/settings.js");
 ok(/"cheeseChatPollObsLayout"/.test(settingsJs) && /"cheeseChatPollObsBg"/.test(settingsJs) && /key === "cheeseChatPollObsLayout"/.test(settingsJs), "OBS 모양·배경은 설정 백업에 넣고 값 검사");
 ok(!/cheeseChatPollDraft/.test(settingsJs), "만들기 폼 기억은 이 브라우저 편의값이라 백업에 넣지 않는다");
