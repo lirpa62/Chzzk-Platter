@@ -34,7 +34,14 @@ class FakeElement {
     this.attributes.delete(name);
   }
 
+  toggleAttribute(name, force) {
+    if (force) this.attributes.set(name, "");
+    else this.attributes.delete(name);
+    return Boolean(force);
+  }
+
   closest(selector) {
+    if (selector === "#mvChat") return this.inChat ? {} : null;
     return selector === "[data-tooltip]" && this.hasAttribute("data-tooltip")
       ? this
       : null;
@@ -118,5 +125,15 @@ assert.equal(tooltip.hidden, false, "키보드 포커스에는 툴팁을 띄운�
 assert.equal(tooltip.textContent, "메인으로");
 listeners.get("focusout")({ target: keyboardButton, relatedTarget: null });
 assert.equal(tooltip.hidden, true, "키보드 포커스가 떠나면 닫는다");
+
+// 채팅 패널 안(방송 시각 전환 등)의 말풍선만 테마 색 표시를 단다. 영상 칸 위는 어두운 색 그대로.
+const chatButton = new FakeElement({ "data-tooltip": "재생 시간과 실제 방송 시각 전환" });
+chatButton.inChat = true;
+listeners.get("pointerover")({ target: chatButton, relatedTarget: null });
+assert.equal(tooltip.hidden, false);
+assert.equal(tooltip.hasAttribute("data-tone-chat"), true, "채팅 패널 안 말풍선은 테마 색");
+listeners.get("pointerout")({ target: chatButton, relatedTarget: {} });
+listeners.get("pointerover")({ target: button, relatedTarget: null });
+assert.equal(tooltip.hasAttribute("data-tone-chat"), false, "채팅 밖으로 옮기면 표시를 뗀다");
 
 console.log("multiview tooltip tests passed");

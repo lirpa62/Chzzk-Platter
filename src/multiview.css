@@ -3068,6 +3068,10 @@ button.mv-live-more {
   overflow-wrap: anywhere;
   z-index: 2147483647;
 }
+.mv-tooltip[data-tone-chat] {
+  background-color: var(--sem-color-surface-neutral-base, var(--cheese-platter-surface-neutral-base));
+  color: var(--sem-color-content-neutral-cool-stronger, var(--cheese-platter-content-neutral-cool-stronger));
+}
 .mv-tooltip[hidden] {
   display: none;
 }

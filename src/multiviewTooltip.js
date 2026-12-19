@@ -92,6 +92,9 @@
       }
     }
     tooltip.textContent = text;
+    // 채팅 패널 안(방송 시각 전환 등)에서는 치지직 채팅 쪽 말풍선처럼 테마 색을 쓴다.
+    // 영상 칸 위 말풍선은 치지직 플레이어처럼 테마와 상관없이 어두운 색 그대로다.
+    tooltip.toggleAttribute("data-tone-chat", Boolean(target.closest("#mvChat")));
     tooltip.hidden = false;
     position(target);
   }
