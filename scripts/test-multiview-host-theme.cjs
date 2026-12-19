@@ -87,6 +87,18 @@ const check = (condition, label) => {
     check(afterChzzkDark.theme === "light" && afterChzzkDark.scheme === "light",
       `치지직이 "theme_dark" 를 써도 멀티뷰는 라이트 그대로 ${JSON.stringify(afterChzzkDark)}`);
 
+    // 치지직 다크가 붙인 html.theme_dark 도 멀티뷰 테마를 따른다(그 클래스로 테마를 가르는
+    // 배지 채팅 모아보기·content.css 색 변수가 라이트 멀티뷰에서 다크로 보였다).
+    const hasDarkClass = `new Promise((r) => setTimeout(() => r(document.documentElement.classList.contains('theme_dark')), 0))`;
+    await ev(`document.documentElement.classList.add('theme_dark')`);
+    check((await ev(hasDarkClass)) === false, "라이트 멀티뷰에서 치지직이 붙인 theme_dark 를 뗀다");
+    await ev(`document.getElementById('mvTheme').click()`);
+    check((await ev(hasDarkClass)) === true, "멀티뷰를 다크로 바꾸면 theme_dark 를 붙인다");
+    await ev(`document.documentElement.classList.remove('theme_dark')`);
+    check((await ev(hasDarkClass)) === true, "다크 멀티뷰에서 theme_dark 가 빠지면 되돌린다");
+    await ev(`document.getElementById('mvTheme').click()`);
+    check((await ev(hasDarkClass)) === false && (await ev(state)).theme === "light", "다시 라이트로");
+
     // 서로 덮어쓰기가 이어져도 멈추지 않는다.
     const fight = await ev(`new Promise((resolve) => {
       let writes = 0;

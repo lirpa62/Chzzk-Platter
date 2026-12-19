@@ -58,6 +58,22 @@ html[data-cheese-multiview-host][data-theme="dark"] {
 html[data-cheese-multiview-host]:not([data-theme="dark"]) {
   color-scheme: light !important;
 }
+/* 말풍선 색 변수(배지 채팅 머리줄·채팅 패널 말풍선 등)도 멀티뷰 테마를 따른다.
+   ⚠ 치지직 테마가 다크면 html 에 theme_dark 가 남아, content.css 의 .theme_dark 값(다크)이
+   멀티뷰를 라이트로 바꿔도 그대로 쓰였다. 치지직 스타일은 꺼져 있어 --sem-color 도 여기서 정한다.
+   확장 페이지로 열린 화면(content.css 없음)에서도 값이 있게 host 표시 없이도 정한다. */
+html[data-theme="dark"] {
+  --sem-color-surface-neutral-base: #2e3033;
+  --sem-color-content-neutral-cool-stronger: #dfe2ea;
+  --cheese-platter-surface-neutral-base: #2e3033;
+  --cheese-platter-content-neutral-cool-stronger: #dfe2ea;
+}
+html:not([data-theme="dark"]) {
+  --sem-color-surface-neutral-base: #e1e1e5;
+  --sem-color-content-neutral-cool-stronger: #202224;
+  --cheese-platter-surface-neutral-base: #e1e1e5;
+  --cheese-platter-content-neutral-cool-stronger: #202224;
+}
 
 .mv-theme-toggle {
   align-items: center;

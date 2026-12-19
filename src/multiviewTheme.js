@@ -15,6 +15,12 @@
     const isDark = theme === "dark";
     current = isDark ? "dark" : "light";
     document.documentElement.dataset.theme = current;
+    // 치지직 페이지 위 멀티뷰는 html 의 theme_dark 클래스도 멀티뷰 테마에 맞춘다.
+    // ⚠ 치지직이 다크면 숨겨 둔 앱이 붙인 theme_dark 가 남아, 그 클래스로 테마를 가르는 스타일
+    //   (배지 채팅 모아보기 팝업·패널·토스트, content.css 색 변수)이 멀티뷰를 라이트로 바꿔도 다크로 보였다.
+    if (globalThis.__cheeseMultiviewHost) {
+      document.documentElement.classList.toggle("theme_dark", isDark);
+    }
     button?.setAttribute("aria-pressed", String(isDark));
     button?.setAttribute(
       "aria-label",
@@ -51,7 +57,8 @@
     let windowStart = 0;
     let restores = 0;
     new MutationObserver(() => {
-      if (document.documentElement.dataset.theme === current) return;
+      const root = document.documentElement;
+      if (root.dataset.theme === current && root.classList.contains("theme_dark") === (current === "dark")) return;
       const now = Date.now();
       if (now - windowStart > 1000) {
         windowStart = now;
@@ -61,7 +68,7 @@
       applyTheme(current);
     }).observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ["data-theme"],
+      attributeFilter: ["data-theme", "class"],
     });
   }
 
