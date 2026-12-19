@@ -256,7 +256,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     })()`);
     const dlg = `document.querySelector('[class*="_emoticon_nu1j9_"]')`;
     const btn = (label) => `[...${dlg}.querySelectorAll('.cheese-emo-tools .cheese-emo-btn')].find((b) => b.getAttribute('aria-label') === '${label}')`;
-    const labelsOf = () => ev(`[...${dlg}.querySelectorAll('.cheese-emo-tools .cheese-emo-btn:not(.cheese-emo-chip)')].map((b) => b.getAttribute('aria-label')).join()`);
+    const labelsOf = () => ev(`[...${dlg}.querySelectorAll('.cheese-emo-tools .cheese-emo-btn:not(.cheese-emo-chip):not(.is-fixed-icon)')].map((b) => b.getAttribute('aria-label')).join()`);
     const recent = () => ev(`JSON.parse(localStorage.getItem('livechat-emoticon#${HASH}')).map((e) => e.emojiId)`);
     const open = async () => { await ev(`document.getElementById('open').click(), 1`); await wait(450); };
     const closeIfOpen = async () => { if (await ev(`!!${dlg}`)) { await ev(`document.getElementById('open').click(), 1`); await wait(100); } };
@@ -355,7 +355,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       for (let w = 460; w >= 220; w -= 10) {
         await ev(`document.getElementById('aside-chatting').style.width = '${w}px', 1`);
         await wait(40);
-        const st = await ev(`(() => { const st = ${dlg}.querySelector('#recent_emoticon > strong'); const tools = st.querySelector('.cheese-emo-tools'); const t = tools.getBoundingClientRect(); const c = st.querySelector('.cheese-emo-count').getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(st.firstChild); const text = range.getBoundingClientRect(); const overlap = !(t.bottom <= text.top || t.top >= text.bottom || t.left >= text.right || t.right <= text.left); return { icons: [...tools.querySelectorAll('.cheese-emo-btn.is-icon')].map((b) => b.classList.contains('cheese-emo-chip') ? '칩' : b.getAttribute('aria-label')).join('+'), wrapped: t.top >= c.bottom - 2, overlap }; })()`);
+        const st = await ev(`(() => { const st = ${dlg}.querySelector('#recent_emoticon > strong'); const tools = st.querySelector('.cheese-emo-tools'); const t = tools.getBoundingClientRect(); const c = st.querySelector('.cheese-emo-count').getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(st.firstChild); const text = range.getBoundingClientRect(); const overlap = !(t.bottom <= text.top || t.top >= text.bottom || t.left >= text.right || t.right <= text.left); return { icons: [...tools.querySelectorAll('.cheese-emo-btn.is-icon:not(.is-fixed-icon)')].map((b) => b.classList.contains('cheese-emo-chip') ? '칩' : b.getAttribute('aria-label')).join('+'), wrapped: t.top >= c.bottom - 2, overlap }; })()`);
         const key = st.wrapped ? "글자 줄바꿈" : st.icons || "글자";
         if (seq.at(-1) !== key) seq.push(key);
         if (st.overlap) bad = `${w}px 겹침`;
@@ -396,6 +396,100 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     const toastDark = await ev(`(() => { const t = ${dlg}.querySelector('.cheese-emo-toast'); const cs = getComputedStyle(t); return cs.backgroundColor + '|' + cs.color; })()`);
     await ev(`document.getElementById('root').classList.remove('theme_dark'); ${dlg}.querySelector('.cheese-emo-toast').remove(), 1`);
     ok(toastLight === "rgb(255, 255, 255)|rgb(29, 31, 34)" && toastDark === "rgb(58, 61, 66)|rgb(242, 244, 245)", `알림: 밝은 화면은 흰 바탕·짙은 글자, 어두운 화면은 회색 바탕·밝은 글자(${toastLight} / ${toastDark})`);
+
+    console.log("[하나씩 지우고 마지막 것부터 되돌리기]");
+    {
+      const orig = await recent();
+      await ev(`${btn("편집")}.click(), 1`);
+      await wait(30);
+      for (const id of ["fakeA5", "fakeA8", "fakeA2"]) {
+        await ev(`document.getElementById('emoji_${id}').querySelector('button').click(), 1`);
+        await wait(40);
+      }
+      const t1 = await ev(`${dlg}.querySelector('.cheese-emo-toast')?.textContent || ''`);
+      ok(!(await recent()).some((id) => ["fakeA5", "fakeA8", "fakeA2"].includes(id)) && /3개/.test(t1) && /되돌리기 \(15\)/.test(t1), `세 개를 지우면 알림에 되돌릴 수 있는 개수(${t1})`);
+      ok(await ev(`!!${dlg}.querySelector('.cheese-emo-toast img.cheese-emo-toast-img')`), "알림에 마지막에 지운 이모티콘 그림");
+      const order = [];
+      for (let i = 0; i < 3; i += 1) {
+        const before = new Set(await recent());
+        await ev(`${dlg}.querySelector('.cheese-emo-undo').click(), 1`);
+        await wait(40);
+        order.push((await recent()).find((id) => !before.has(id)));
+      }
+      ok(order.join() === "fakeA2,fakeA8,fakeA5", `지운 차례의 반대로 하나씩 되돌린다(${order.join()})`);
+      ok((await recent()).join() === orig.join(), "모두 되돌리면 원래 자리·순서 그대로");
+      ok(await ev(`!${dlg}.querySelector('.cheese-emo-toast')`), "다 되돌리면 알림을 닫는다");
+      await ev(`document.getElementById('emoji_fakeA6').querySelector('button').click(), 1`);
+      await wait(40);
+      await ev(`${btn("전체 삭제")}.click(), 1`);
+      await wait(40);
+      await ev(`${dlg}.querySelector('.cheese-emo-undo').click(), 1`);
+      await wait(40);
+      ok(!(await recent()).includes("fakeA6") && (await recent()).length === orig.length - 1 && (await ev(`!${dlg}.querySelector('.cheese-emo-toast')`)),
+        "전체 삭제를 하면 그전 하나씩 지운 되돌리기는 버린다(전체 삭제 되돌리기는 그 직전 목록으로)");
+      await ev(`localStorage.setItem('livechat-emoticon#${HASH}', ${JSON.stringify(JSON.stringify(stored.slice(0, 28)))}), 1`);
+      await ev(`${btn("완료")}.click(), 1`);
+      await wait(40);
+    }
+
+    console.log("[크기·최대 개수 칸]");
+    {
+      await ev(`${btn("편집")}.click(), 1`);
+      await wait(30);
+      ok(await ev(`(() => { const b = ${btn("크기·최대 개수")}; return !!b && b.classList.contains('is-icon'); })()`), "편집 중에는 크기·최대 개수 단추가 있고 넓어도 아이콘");
+      const h0 = await ev(`${dlg}.getBoundingClientRect().height`);
+      await ev(`${btn("크기·최대 개수")}.click(), 1`);
+      await wait(60);
+      ok(await ev(`!!${dlg}.querySelector('#recent_emoticon > strong > .cheese-emo-panel') && ${btn("크기·최대 개수")}.getAttribute('aria-expanded') === 'true'`), "누르면 제목 아래에 칸이 펼쳐진다");
+      const h1 = await ev(`${dlg}.getBoundingClientRect().height`);
+      ok(h1 > h0 + 60, `칸이 그리드를 밀어 내려 자동 높이가 늘어난다(${Math.round(h0)} → ${Math.round(h1)}px)`);
+      const range = (k) => `${dlg}.querySelector('[data-emo-${k}]')`;
+      const setRange = (k, v) => ev(`(() => { const r = ${range(k)}; r.value = '${v}'; r.dispatchEvent(new Event('input', { bubbles: true })); return 1; })()`);
+      await setRange("size", 40);
+      await wait(20);
+      ok((await ev(`document.getElementById('emoji_fakeA1').offsetWidth`)) === 48, "크기는 움직이는 대로 그리드에 바로 반영");
+      await wait(320);
+      ok((await ev(`window.__store.cheeseEmoticonSize`)) === 40, "크기를 저장한다(설정 화면과 같은 값)");
+      await ev(`${dlg}.querySelector('[data-emo-reset="size"]').click(), 1`);
+      await wait(320);
+      ok((await ev(`window.__store.cheeseEmoticonSize`)) === 32, "크기 기본값(32px)");
+      await setRange("max", 60);
+      await wait(40);
+      ok((await ev(`window.__store.cheeseEmoticonRecentMax`)) === 60 && !(await ev(`${dlg}.querySelector('[data-emo-help]').hidden`)), "올리면 바로 저장하고 50개 초과 안내를 보인다");
+      const listBefore = await recent();
+      await setRange("max", 5);
+      await wait(40);
+      const drops = await ev(`${dlg}.querySelectorAll('#recent_emoticon li[data-cheese-emo-drop]').length`);
+      const warn = await ev(`(() => { const w = ${dlg}.querySelector('[data-emo-warn]'); return w.hidden ? '' : w.textContent; })()`);
+      ok(drops > 0 && /개가 지워집니다/.test(warn) && /적용/.test(warn), `보이는 것보다 낮추면 지워질 칸 ${drops}개를 표시하고 경고·적용(${warn})`);
+      ok((await ev(`window.__store.cheeseEmoticonRecentMax`)) === 60 && (await recent()).length === listBefore.length, "적용 전에는 저장값·목록을 그대로 둔다");
+      await ev(`${btn("크기·최대 개수")}.click(), 1`);
+      await wait(40);
+      ok(await ev(`!${dlg}.querySelector('.cheese-emo-panel') && !${dlg}.querySelector('[data-cheese-emo-drop]')`), "적용하지 않고 닫으면 표시를 걷고 원래 값");
+      await ev(`${btn("크기·최대 개수")}.click(), 1`);
+      await wait(40);
+      ok((await ev(`${range("max")}.value`)) === "60", "다시 열면 저장된 값(60)");
+      await setRange("max", 5);
+      await wait(40);
+      await ev(`${dlg}.querySelector('[data-emo-apply]').click(), 1`);
+      await wait(60);
+      const applied = await ev(`${dlg}.querySelector('.cheese-emo-toast')?.textContent || ''`);
+      ok((await ev(`window.__store.cheeseEmoticonRecentMax`)) === 5 && (await recent()).length === 5 && /5개로 줄여/.test(applied), `적용하면 저장하고 지운다(${applied})`);
+      await ev(`${dlg}.querySelector('.cheese-emo-undo').click(), 1`);
+      await wait(60);
+      ok((await ev(`window.__store.cheeseEmoticonRecentMax`)) === 60 && (await recent()).join() === listBefore.join(), "되돌리면 목록과 최대 개수가 돌아온다");
+      await setRange("max", 50);
+      await wait(40);
+      await ev(`${btn("완료")}.click(), 1`);
+      await wait(40);
+      ok(await ev(`!${dlg}.querySelector('.cheese-emo-panel') && !${btn("크기·최대 개수")}`), "편집을 끝내면 칸과 단추를 걷는다");
+      await ev(`${dlg}.querySelector('.cheese-emo-count').click(), 1`);
+      await wait(40);
+      ok(await ev(`${dlg}.dataset.cheeseEmoEditing === '1' && !!${dlg}.querySelector('.cheese-emo-panel')`), "개수 숫자를 누르면 편집 모드로 들어가며 칸을 연다");
+      ok((await ev(`${dlg}.querySelector('.cheese-emo-count').dataset.cheeseEmoTip`)) === "최대 개수 바꾸기", "개수 숫자 툴팁 '최대 개수 바꾸기'");
+      await ev(`${btn("완료")}.click(), 1`);
+      await wait(40);
+    }
 
     console.log("[크기·최대 개수]");
     await ev(`window.__setStore({ cheeseEmoticonSize: 40 }), 1`);

@@ -1,6 +1,6 @@
 // 이모티콘 창 정리 (ISOLATED)
 // 채팅 입력창의 이모티콘 창에서 '최근 사용한 이모티콘'을 정리한다.
-// - 편집 모드: 하나씩·전체 지우기(전체 삭제는 15초 되돌리기).
+// - 편집 모드: 하나씩·전체 지우기(15초 되돌리기, 하나씩 지운 것은 마지막 것부터 차례로), 크기·최대 개수 칸.
 // - 최대 개수(3~100): 50 이하는 창을 열 때 저장값을 자르고, 50 초과는 emoticonRecentMax.js(MAIN)가
 //   치지직의 저장을 감싼다.
 // - 이모티콘 크기(20~56px), 창 높이 자동 맞춤·직접 끌기(두 번 누르면 자동).
@@ -51,7 +51,9 @@
     pencil: '<path d="M13 21h8"/><path d="m15 5 4 4"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
     trash: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     check: '<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>',
+    sliders: '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
   };
+  const PANEL_LABEL = "크기·최대 개수";
   const AUTO_CLEAN_TIP = "구독이 끝났거나 그림·이름이 바뀐 이모티콘을 창을 열 때 정리합니다";
   const GRIP_TIP = "끌어서 높이 조절 · 두 번 눌러 자동";
 
@@ -366,9 +368,14 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     delete dialog.dataset.cheeseEmoEditing;
     dialog.style.removeProperty("--cheese-emo-h");
     dialog.removeAttribute("data-cheese-emo-h");
-    dialog.querySelectorAll(".cheese-emo-grip, .cheese-emo-tools, .cheese-emo-count, .cheese-emo-empty, .cheese-emo-toast, .cheese-emo-tooltip")
+    delete dialog.dataset.cheeseEmoPanel;
+    dialog._cheeseEmoPendingMax = null;
+    dialog.querySelectorAll(".cheese-emo-grip, .cheese-emo-tools, .cheese-emo-count, .cheese-emo-panel, .cheese-emo-empty, .cheese-emo-toast, .cheese-emo-tooltip")
       .forEach((el) => el.remove());
-    dialog.querySelectorAll("[data-cheese-emo-hide]").forEach((el) => el.removeAttribute("data-cheese-emo-hide"));
+    dialog.querySelectorAll("[data-cheese-emo-hide], [data-cheese-emo-drop]").forEach((el) => {
+      el.removeAttribute("data-cheese-emo-hide");
+      el.removeAttribute("data-cheese-emo-drop");
+    });
   }
 
   let refreshing = false;
@@ -425,6 +432,8 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
   function decorateRecent(dialog, group) {
     const list = readRecent() || [];
     const stored = new Set(list.map((e) => e?.emojiId));
+    const storeIndex = new Map(list.map((e, i) => [e?.emojiId, i]));
+    const pending = dialog._cheeseEmoPendingMax;
     let shown = 0;
     for (const li of recentItems(group)) {
       // 저장값에서 지운 것은 이번에 열린 창에도 숨긴다(치지직 화면 상태는 다음에 열 때 맞는다).
@@ -435,6 +444,10 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       }
       if (hide) li.setAttribute("data-cheese-emo-hide", "");
       else li.removeAttribute("data-cheese-emo-hide");
+      // 최대 개수를 낮추는 중이면 적용했을 때 지워질 칸(저장 순서가 새 개수 밖)을 표시한다.
+      const drop = !hide && pending != null && storeIndex.get(liEmojiId(li)) >= pending;
+      if (drop) li.setAttribute("data-cheese-emo-drop", "");
+      else li.removeAttribute("data-cheese-emo-drop");
     }
     const visible = Math.min(shown, recentMax);
     const title = group.querySelector("strong");
@@ -443,13 +456,28 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       if (!count) {
         count = document.createElement("span");
         count.className = "cheese-emo-count";
+        count.dataset.cheeseEmoTip = "최대 개수 바꾸기";
+        count.dataset.cheeseEmoTipAlways = "1";
+        count.setAttribute("role", "button");
+        count.tabIndex = 0;
+        // 숫자를 누르면 편집 모드로 들어가며 크기·최대 개수 칸을 연다.
+        count.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          hideTip();
+          dialog.dataset.cheeseEmoEditing = "1";
+          setPanel(dialog, true);
+        });
         title.appendChild(count);
       }
       const text = `${visible}/${recentMax}`;
       if (count.textContent !== text) count.textContent = text;
     }
     renderTools(dialog, group, title);
-    if (title) watchTitle(title);
+    if (title) {
+      watchTitle(title);
+      renderPanel(dialog, title, group);
+    }
     let empty = group.querySelector(".cheese-emo-empty");
     if (visible === 0) {
       if (!empty) {
@@ -468,7 +496,8 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
   function renderTools(dialog, group, title) {
     const host = title || group;
     const editing = dialog.dataset.cheeseEmoEditing === "1";
-    const sig = `${editing ? 1 : 0}${autoClean ? 1 : 0}`;
+    const panelOpen = dialog.dataset.cheeseEmoPanel === "1";
+    const sig = `${editing ? 1 : 0}${autoClean ? 1 : 0}${panelOpen ? 1 : 0}`;
     let tools = host.querySelector(":scope > .cheese-emo-tools");
     if (tools?.dataset.sig === sig) return;
     if (!tools) {
@@ -507,6 +536,10 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       () => toggleAutoClean(dialog),
     );
     if (editing) {
+      // 크기·최대 개수 칸 열기: 늘 아이콘이다(fitTools 가 글자로 되돌리지 않는다).
+      mk(PANEL_LABEL, "sliders", `is-icon is-fixed-icon${panelOpen ? " is-on" : ""}`, PANEL_LABEL,
+        () => setPanel(dialog, !panelOpen));
+      tools.lastChild.setAttribute("aria-expanded", String(panelOpen));
       mk("전체 삭제", "trash", "is-danger", "", () => clearAll(dialog));
       mk("완료", "check", "is-primary", "", () => setEditing(dialog, false));
     } else {
@@ -523,7 +556,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       const b = tools.getBoundingClientRect();
       return b.top >= a.bottom - 2;
     };
-    const btns = Array.from(tools.querySelectorAll(".cheese-emo-btn"));
+    const btns = Array.from(tools.querySelectorAll(".cheese-emo-btn:not(.is-fixed-icon)"));
     const order = [
       btns.find((b) => b.classList.contains("cheese-emo-chip")),
       btns.find((b) => b.classList.contains("is-danger")),
@@ -603,8 +636,139 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
 
   function setEditing(dialog, on) {
     if (on) dialog.dataset.cheeseEmoEditing = "1";
-    else delete dialog.dataset.cheeseEmoEditing;
+    else {
+      delete dialog.dataset.cheeseEmoEditing;
+      delete dialog.dataset.cheeseEmoPanel;
+      dialog._cheeseEmoPendingMax = null;
+    }
     refresh(dialog);
+  }
+
+  // ── 크기·최대 개수 칸(편집 중 제목 아래에 펼친다) ────────────────────────
+  // 크기는 움직이는 대로 바로 반영·저장한다. 최대 개수는 지금 보이는 것이 지워지지 않으면 바로
+  // 저장하고, 지워지면 지워질 칸을 표시한 채 '적용'을 기다린다(닫으면 원래 값).
+  function setPanel(dialog, open) {
+    if (open) dialog.dataset.cheeseEmoPanel = "1";
+    else delete dialog.dataset.cheeseEmoPanel;
+    dialog._cheeseEmoPendingMax = null;
+    refresh(dialog);
+  }
+
+  function saveSetting(key, value) {
+    try {
+      void chrome.storage.local.set({ [key]: value });
+    } catch {}
+  }
+
+  function renderPanel(dialog, title, group) {
+    let panel = title.querySelector(":scope > .cheese-emo-panel");
+    if (dialog.dataset.cheeseEmoPanel !== "1" || dialog.dataset.cheeseEmoEditing !== "1") {
+      panel?.remove();
+      return;
+    }
+    if (!panel) {
+      panel = document.createElement("span");
+      panel.className = "cheese-emo-panel";
+      panel.innerHTML = `
+        <span class="cheese-emo-prow"><span class="cheese-emo-plabel">이모티콘 크기<small>치지직 ${SIZE_DEFAULT}px</small></span>
+          <span class="cheese-emo-pctrl"><input type="range" min="${SIZE_MIN}" max="${SIZE_MAX}" step="2" data-emo-size aria-label="이모티콘 크기"><b data-emo-size-val></b></span>
+          <button type="button" class="cheese-emo-preset" data-emo-reset="size">기본값</button></span>
+        <span class="cheese-emo-prow"><span class="cheese-emo-plabel">최근 이모티콘 최대 개수<small>치지직 ${CHZZK_LIMIT}개</small></span>
+          <span class="cheese-emo-pctrl"><input type="range" min="${MAX_MIN}" max="${MAX_MAX}" step="1" data-emo-max aria-label="최근 이모티콘 최대 개수"><b data-emo-max-val></b></span>
+          <button type="button" class="cheese-emo-preset" data-emo-reset="max">기본값</button>
+          <span class="cheese-emo-phelp" data-emo-help>50개보다 크면 치지직이 저장할 때 잘라 내는 것을 막아 더 많이 남깁니다.</span>
+          <span class="cheese-emo-pwarn" data-emo-warn><span data-emo-warn-text></span><button type="button" class="cheese-emo-papply" data-emo-apply>적용</button></span></span>`;
+      // 방향키 등이 치지직 단축키로 새지 않게 칸 안의 입력은 여기서 멈춘다.
+      for (const type of ["keydown", "keyup", "click", "pointerdown"]) {
+        panel.addEventListener(type, (e) => e.stopPropagation());
+      }
+      panel.querySelector("[data-emo-size]").addEventListener("input", (e) => setSizeLive(dialog, e.target.value));
+      panel.querySelector("[data-emo-max]").addEventListener("input", (e) => setMaxDraft(dialog, e.target.value));
+      panel.querySelector('[data-emo-reset="size"]').addEventListener("click", () => setSizeLive(dialog, SIZE_DEFAULT));
+      panel.querySelector('[data-emo-reset="max"]').addEventListener("click", () => setMaxDraft(dialog, CHZZK_LIMIT));
+      panel.querySelector("[data-emo-apply]").addEventListener("click", () => applyPendingMax(dialog));
+      title.appendChild(panel);
+    }
+    const sizeInput = panel.querySelector("[data-emo-size]");
+    const maxInput = panel.querySelector("[data-emo-max]");
+    const draft = dialog._cheeseEmoPendingMax ?? recentMax;
+    if (document.activeElement !== sizeInput) sizeInput.value = String(emoSize);
+    if (document.activeElement !== maxInput) maxInput.value = String(draft);
+    // ⚠ 글자는 달라졌을 때만 넣는다. 같은 값이라도 넣으면 창 감시(MutationObserver)가 다시 깨어
+    //   refresh → renderPanel 이 끝없이 돈다.
+    const setText = (sel, text) => {
+      const el = panel.querySelector(sel);
+      if (el.textContent !== text) el.textContent = text;
+    };
+    setText("[data-emo-size-val]", `${emoSize}px`);
+    setText("[data-emo-max-val]", `${draft}개`);
+    panel.querySelector("[data-emo-help]").hidden = draft <= CHZZK_LIMIT;
+    const drops = group.querySelectorAll("li[data-cheese-emo-drop]").length;
+    const warn = panel.querySelector("[data-emo-warn]");
+    warn.hidden = !drops;
+    if (drops) {
+      const visible = recentItems(group).filter((li) => !li.hasAttribute("data-cheese-emo-hide")).length;
+      const warnText = panel.querySelector("[data-emo-warn-text]");
+      const html = `지금 ${visible}개 중 <b>${drops}개</b>가 지워집니다`;
+      if (warnText.innerHTML !== html) warnText.innerHTML = html;
+    }
+  }
+
+  let sizeSaveTimer = 0;
+  function setSizeLive(dialog, value) {
+    emoSize = normalizeEmoticonSize(value);
+    applySizeStyle();
+    refresh(dialog);
+    clearTimeout(sizeSaveTimer);
+    sizeSaveTimer = setTimeout(() => saveSetting(SIZE_KEY, emoSize), 250);
+  }
+
+  function setMaxDraft(dialog, value) {
+    const v = normalizeRecentMax(value);
+    const list = readRecent() || [];
+    const group = dialog.querySelector("#recent_emoticon");
+    const visibleIds = new Set(group ? recentItems(group)
+      .filter((li) => !li.hasAttribute("data-cheese-emo-hide")).map(liEmojiId) : []);
+    // 새 개수 밖으로 밀려나는 것 중 지금 보이는 것이 있는지(숨은 못 쓰는 이모티콘만 밀리면 바로 저장).
+    const dropsVisible = list.slice(v).some((e) => visibleIds.has(e?.emojiId));
+    if (dropsVisible) {
+      dialog._cheeseEmoPendingMax = v;
+    } else {
+      dialog._cheeseEmoPendingMax = null;
+      commitMax(v);
+    }
+    refresh(dialog);
+  }
+
+  function commitMax(v) {
+    recentMax = v;
+    saveSetting(MAX_KEY, v);
+    postMaxToMain();
+    trimToMax();
+  }
+
+  function applyPendingMax(dialog) {
+    const v = dialog._cheeseEmoPendingMax;
+    if (v == null) return;
+    const before = readRecent() || [];
+    const prevMax = recentMax;
+    dialog._cheeseEmoPendingMax = null;
+    commitMax(v);
+    const removed = before.length - (readRecent() || []).length;
+    refresh(dialog);
+    showToast(dialog, {
+      html: `최대 개수를 <b>${v}개</b>로 줄여 <b>${removed}개</b>를 지웠어요`,
+      undo: () => {
+        recentMax = prevMax;
+        saveSetting(MAX_KEY, prevMax);
+        postMaxToMain();
+        const cur = readRecent() || [];
+        writeRecent(mergeRestore(before, cur, Math.max(prevMax, before.length)));
+        if (dialog.isConnected) refresh(dialog);
+      },
+      ms: UNDO_MS,
+      countdown: true,
+    });
   }
 
   // 편집 중에는 이모티콘을 눌러도 채팅에 넣지 않고 최근 목록에서 지운다. 치지직은 루트 컨테이너에서
@@ -622,11 +786,48 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       const id = liEmojiId(li);
       const list = readRecent();
       if (!list) return;
-      writeRecent(list.filter((x) => x?.emojiId !== id));
+      const index = list.findIndex((x) => x?.emojiId === id);
+      if (index < 0) return;
+      const [entry] = list.splice(index, 1);
+      writeRecent(list);
+      deletedStack.push({ entry, index });
       refresh(dialog);
+      showDeleteUndo(dialog);
     },
     true,
   );
+
+  // 하나씩 지운 것은 지운 차례대로 쌓아, 마지막에 지운 것부터 하나씩 원래 자리에 되돌린다.
+  // 알림 줄이 사라지면(15초·다른 알림·창 닫힘) 쌓인 것도 버린다.
+  const deletedStack = [];
+  function restoreDeleted({ entry, index }) {
+    const cur = readRecent() || [];
+    if (cur.some((e) => e?.emojiId === entry.emojiId)) return;
+    cur.splice(Math.min(index, cur.length), 0, entry);
+    writeRecent(cur);
+  }
+
+  function showDeleteUndo(dialog) {
+    const top = deletedStack.at(-1);
+    if (!top) return;
+    const n = deletedStack.length;
+    showToast(dialog, {
+      html: `<img class="cheese-emo-toast-img" alt="">이모티콘을 지웠어요${n > 1 ? ` <small>되돌릴 수 있는 것 ${n}개 · 마지막에 지운 것부터</small>` : ""}`,
+      img: top.entry.imageUrl,
+      undo: () => {
+        const item = deletedStack.pop();
+        if (item) restoreDeleted(item);
+        if (dialog.isConnected) refresh(dialog);
+        if (deletedStack.length && dialog.isConnected) showDeleteUndo(dialog);
+      },
+      onClose: () => {
+        deletedStack.length = 0;
+      },
+      keepStack: true,
+      ms: UNDO_MS,
+      countdown: true,
+    });
+  }
 
   function clearAll(dialog) {
     const before = readRecent();
@@ -710,18 +911,31 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
   }
 
   // ── 알림 줄 ─────────────────────────────────────────────────────────────
-  function showToast(dialog, { html, undo, ms, countdown }) {
-    dialog.querySelector(".cheese-emo-toast")?._cheeseClose?.();
+  // onClose 는 알림이 사라질 때(시간·다른 알림·되돌리기 끝·창 닫힘) 한 번 부른다. keepStack 이면
+  // 다음 알림이 같은 쌓인 되돌리기를 이어 보여 주므로, 바꿔 그릴 때는 onClose 를 부르지 않는다.
+  function showToast(dialog, { html, img, undo, ms, countdown, onClose, keepStack }) {
+    const prev = dialog.querySelector(".cheese-emo-toast");
+    if (prev) prev._cheeseClose?.(keepStack && prev._cheeseKeepStack);
     const toast = document.createElement("div");
     toast.className = "cheese-emo-toast";
+    toast._cheeseKeepStack = Boolean(keepStack);
     const text = document.createElement("span");
     text.innerHTML = html;
+    const image = text.querySelector(".cheese-emo-toast-img");
+    if (image) {
+      if (img) image.src = img;
+      else image.remove();
+    }
     toast.appendChild(text);
     let left = Math.round(ms / 1000);
     let timer = 0;
-    const close = () => {
+    let closed = false;
+    const close = (handover = false) => {
+      if (closed) return;
+      closed = true;
       clearInterval(timer);
       toast.remove();
+      if (!handover) onClose?.();
     };
     toast._cheeseClose = close;
     if (undo) {
@@ -733,13 +947,15 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       b.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
-        close();
+        // 쌓인 되돌리기는 undo 가 다음 것을 다시 그리므로 넘겨준다(onClose 로 비우지 않게).
+        close(Boolean(keepStack));
         undo();
+        if (keepStack && !dialog.querySelector(".cheese-emo-toast")) onClose?.();
       });
       toast.appendChild(b);
       timer = setInterval(() => {
         left -= 1;
-        if (left <= 0) close();
+        if (left <= 0 || !toast.isConnected) close();
         else b.textContent = label();
       }, 1000);
     } else {
