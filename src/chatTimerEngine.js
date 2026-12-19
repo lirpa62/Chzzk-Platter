@@ -266,6 +266,11 @@
   const SHAPES = ["number", "bar", "ring"];
   const HEX_RE = /^#[0-9a-f]{6}$/i;
   const TITLE_SIZES = ["s", "m", "l", "xl"];
+  // 이 컴퓨터 글꼴 이름: CSS 따옴표 안에 넣으므로 따옴표·역빗금·괄호·줄바꿈을 뺀다.
+  const FAMILY_MAX = 64;
+  function fontFamilyName(raw) {
+    return typeof raw === "string" ? raw.replace(/["'\\;{}<>()\r\n\t]/g, "").replace(/\s+/g, " ").trim().slice(0, FAMILY_MAX) : "";
+  }
 
   function normalizeSettings(raw) {
     const v = raw && typeof raw === "object" ? raw : {};
@@ -283,7 +288,11 @@
       centis: v.centis === true,
       shape: SHAPES.includes(v.shape) ? v.shape : "number",
       runner: v.runner === "dog" || v.runner === "off" ? v.runner : "cat",
-      font: v.font === "digital" ? "digital" : "default",
+      // 숫자 글꼴: 기본 · 디지털 시계 · 이 컴퓨터 글꼴(fontFamily). 제목 글꼴은 따로(titleFont·titleFamily).
+      font: v.font === "digital" ? "digital" : v.font === "system" && fontFamilyName(v.fontFamily) ? "system" : "default",
+      fontFamily: fontFamilyName(v.fontFamily),
+      titleFont: v.titleFont === "system" && fontFamilyName(v.titleFamily) ? "system" : "default",
+      titleFamily: fontFamilyName(v.titleFamily),
       color: typeof v.color === "string" && HEX_RE.test(v.color) ? v.color.toLowerCase() : "",
       cardColor: typeof v.cardColor === "string" && HEX_RE.test(v.cardColor) ? v.cardColor.toLowerCase() : "",
       title: typeof v.title === "string" ? v.title.replace(/\s+/g, " ").trim().slice(0, TITLE_MAX) : "",
@@ -302,8 +311,8 @@
   }
 
   globalThis.CheeseChatTimerEngine = Object.freeze({
-    MAX_MS, MIN_DOWN_MS, DEFAULT_DOWN_MS, MODES, LAP_MAX, TITLE_MAX, SHAPES, TITLE_SIZES,
+    MAX_MS, MIN_DOWN_MS, DEFAULT_DOWN_MS, MODES, LAP_MAX, TITLE_MAX, SHAPES, TITLE_SIZES, FAMILY_MAX,
     createTimer, normalizeTimer, elapsed, isIdle, endsAt, settle, setup, start, pause, reset, adjust, lap, clearLaps,
-    formatDuration, formatClock, toneFor, view, shapeKey, normalizeSettings, snapshot,
+    formatDuration, formatClock, toneFor, view, shapeKey, normalizeSettings, fontFamilyName, snapshot,
   });
 })();

@@ -13184,11 +13184,30 @@
   // 켜진 막대는 CSS 가 숫자(data-d)로 정한다(chatPollPage.css .ck-g-d).
   // 막대 끝을 모서리에서 45°로 맞물린다(가운데는 화살촉). 빈틈은 막대 사이 가는 금만 남겨 굵고 또렷하게 보인다.
   // ⚠ 예전에는 막대마다 끝이 뾰족한 육각형이라 네 모서리에 빈 삼각형이 생겨 글자가 가늘고 흐려 보였다.
+  // 꼭짓점은 SEG_ROUND 만큼 둥글리고 막대 사이 금도 조금 넓혀 전체가 둥근 LCD 글자처럼 보이게 한다
+  // (⚠ 각진 끝은 날카로워 보였다. 금이 1.4 일 때는 둥글린 막대끼리 붙어 보였다).
   const SEG_T = 13; // 막대 두께
-  const SEG_GAP = 1.4; // 막대 사이 금(45° 방향으로 이만큼씩 물린다)
+  const SEG_GAP = 2.2; // 막대 사이 금(45° 방향으로 이만큼씩 물린다)
+  const SEG_ROUND = 3.5; // 꼭짓점 둥글림(꼭짓점에서 양쪽 변으로 이만큼 물러나 곡선으로 잇는다)
+  // 볼록 다각형 꼭짓점을 둥글린 path. 짧은 변에서는 변 길이의 32%까지만 물러난다
+  // (⚠ 45%면 막대 끝 45° 빗변이 다 깎여 가운데 막대가 타원처럼 보였다).
+  function roundedPath(list, r = SEG_ROUND) {
+    const n = list.length;
+    const num = (v) => +v.toFixed(2);
+    const toward = ([x1, y1], [x2, y2]) => {
+      const len = Math.hypot(x2 - x1, y2 - y1);
+      const k = Math.min(r, len * 0.32) / len;
+      return [x1 + (x2 - x1) * k, y1 + (y2 - y1) * k];
+    };
+    const parts = list.map((v, i) => {
+      const a = toward(v, list[(i + n - 1) % n]);
+      const b = toward(v, list[(i + 1) % n]);
+      return `${i ? "L" : "M"}${num(a[0])},${num(a[1])}Q${num(v[0])},${num(v[1])} ${num(b[0])},${num(b[1])}`;
+    });
+    return `${parts.join("")}Z`;
+  }
   const SEG_DIGIT = (() => {
     const [L, R, TOP, BOT, MID, T, h, g] = [2, 58, 2, 98, 50, SEG_T, SEG_T / 2, SEG_GAP];
-    const pts = (list) => list.map(([x, y]) => `${+x.toFixed(2)},${+y.toFixed(2)}`).join(" ");
     // 왼쪽 세로 막대(f·e)를 좌우로 뒤집으면 오른쪽(b·c), 위아래로 뒤집으면 아래(e·c)
     const upperLeft = [[L, TOP + g], [L + T, TOP + T + g], [L + T, MID - h - g], [L + h, MID - g], [L, MID - h - g]];
     const flipX = (list) => list.map(([x, y]) => [60 - x, y]);
@@ -13198,22 +13217,22 @@
     return [
       ["a", top], ["b", flipX(upperLeft)], ["c", flipY(flipX(upperLeft))], ["d", flipY(top)],
       ["e", flipY(upperLeft)], ["f", upperLeft], ["g", mid],
-    ].map(([name, list]) => `<polygon class="s-${name}" points="${pts(list)}"/>`).join("");
+    ].map(([name, list]) => `<path class="s-${name}" d="${roundedPath(list)}"/>`).join("");
   })();
-  // +·− 기호용 막대(끝이 뾰족한 육각형)
+  // +·− 기호용 막대(끝이 뾰족한 육각형, 꼭짓점은 숫자와 같이 둥글린다)
   function segH(y, x1, x2) {
     const h = SEG_T / 2;
-    return `${x1},${y} ${x1 + h},${y - h} ${x2 - h},${y - h} ${x2},${y} ${x2 - h},${y + h} ${x1 + h},${y + h}`;
+    return roundedPath([[x1, y], [x1 + h, y - h], [x2 - h, y - h], [x2, y], [x2 - h, y + h], [x1 + h, y + h]]);
   }
   function segV(x, y1, y2) {
     const h = SEG_T / 2;
-    return `${x},${y1} ${x + h},${y1 + h} ${x + h},${y2 - h} ${x},${y2} ${x - h},${y2 - h} ${x - h},${y1 + h}`;
+    return roundedPath([[x, y1], [x + h, y1 + h], [x + h, y2 - h], [x, y2], [x - h, y2 - h], [x - h, y1 + h]]);
   }
   const SEG_GLYPHS = {
-    ":": '<svg class="ck-g ck-g-colon" viewBox="0 0 20 100" aria-hidden="true"><rect x="3.5" y="27" width="13" height="13"/><rect x="3.5" y="60" width="13" height="13"/></svg>',
-    ".": '<svg class="ck-g ck-g-dot" viewBox="0 0 16 100" aria-hidden="true"><rect x="1.5" y="85" width="13" height="13"/></svg>',
-    "+": `<svg class="ck-g ck-g-sign" viewBox="0 0 50 100" aria-hidden="true"><polygon points="${segH(50, 4, 46)}"/><polygon points="${segV(25, 29, 71)}"/></svg>`,
-    "-": `<svg class="ck-g ck-g-sign" viewBox="0 0 50 100" aria-hidden="true"><polygon points="${segH(50, 4, 46)}"/></svg>`,
+    ":": `<svg class="ck-g ck-g-colon" viewBox="0 0 20 100" aria-hidden="true"><rect x="3.5" y="27" width="13" height="13" rx="3"/><rect x="3.5" y="60" width="13" height="13" rx="3"/></svg>`,
+    ".": `<svg class="ck-g ck-g-dot" viewBox="0 0 16 100" aria-hidden="true"><rect x="1.5" y="85" width="13" height="13" rx="3"/></svg>`,
+    "+": `<svg class="ck-g ck-g-sign" viewBox="0 0 50 100" aria-hidden="true"><path d="${segH(50, 4, 46)}"/><path d="${segV(25, 29, 71)}"/></svg>`,
+    "-": `<svg class="ck-g ck-g-sign" viewBox="0 0 50 100" aria-hidden="true"><path d="${segH(50, 4, 46)}"/></svg>`,
   };
 
   // 글자 칸 하나에 text 를 디지털 글자로. 모양(숫자 자리)이 같으면 숫자 칸의 data-d 만 바꾼다.
@@ -13245,7 +13264,7 @@
     const look = timerLook();
     const mode = timerShown().mode;
     const shape = timerShape(look, mode);
-    const key = JSON.stringify([shape, look.font, look.title, look.titleSize, look.titleAlign, look.titleColor, look.runner, look.color, look.cardColor, mode, bg]);
+    const key = JSON.stringify([shape, look.font, look.fontFamily, look.titleFont, look.titleFamily, look.title, look.titleSize, look.titleAlign, look.titleColor, look.runner, look.color, look.cardColor, mode, bg]);
     const cached = timerStages.get(stage);
     if (cached?.key === key) return cached.refs;
     stage.dataset.shape = shape;
@@ -13254,6 +13273,10 @@
     stage.toggleAttribute("data-custom-title", Boolean(look.titleColor));
     stage.style.setProperty("--ck-title-custom", look.titleColor || "transparent");
     stage.dataset.font = look.font;
+    // 이 컴퓨터 글꼴(숫자·제목 따로): 없는 글꼴이면 뒤의 기본 글꼴로 그린다.
+    stage.style.setProperty("--ck-num-family", look.font === "system" ? timerFontStack(look.fontFamily) : "inherit");
+    stage.dataset.titleFont = look.titleFont;
+    stage.style.setProperty("--ck-title-family", look.titleFont === "system" ? timerFontStack(look.titleFamily) : "inherit");
     stage.dataset.mode = mode;
     stage.dataset.bg = bg;
     stage.toggleAttribute("data-custom-color", Boolean(look.color));
@@ -13264,7 +13287,8 @@
     if (look.cardColor) stage.dataset.cardTone = hexIsDark(look.cardColor) ? "dark" : "light";
     else delete stage.dataset.cardTone;
     const card = el("div", "ck-card");
-    if (look.title) card.append(el("p", "ck-title", look.title));
+    const title = look.title ? el("p", "ck-title", look.title) : null;
+    if (title) card.append(title);
     const box = el("div", "ck-num-box");
     const num = el("div", "ck-num");
     const ampm = el("span", "ck-ampm");
@@ -13300,7 +13324,8 @@
     laps.hidden = true; // 구간 기록이 생길 때만(빈 목록 여백이 카드 높이에 들어가지 않게)
     card.append(laps);
     stage.replaceChildren(card);
-    const refs = { card, ring, box, num, ampm, main, cs, sub, fg, bar, fill, runner, laps, fitKey: "", lapsKey: "", shown: {} };
+    const refs = { card, title, ring, box, num, ampm, main, cs, sub, fg, bar, fill, runner, laps, fitKey: "", lapsKey: "", shown: {} };
+    placeTimerFontBoxes(refs, look);
     timerStages.set(stage, { key, refs });
     // 칸 너비가 바뀌면(창 크기·내용 크기) 글자 크기를 다시 맞춘다.
     // OBS 창은 설계 너비로 그려 칸 너비가 바뀌지 않는다(창 크기는 fitKey 가 본다) → 리모컨 미리보기에서만.
@@ -13312,7 +13337,252 @@
     observer.observe(box);
     refs.observer = observer;
     cached?.refs.observer?.disconnect();
+    // 고른 글꼴을 처음 쓸 때는 글꼴을 읽어 온 뒤에야 글자 폭이 정해진다 → 읽은 뒤 크기를 다시 맞춘다.
+    const families = [look.font === "system" && look.fontFamily, look.titleFont === "system" && look.titleFamily].filter(Boolean);
+    if (families.length && document.fonts?.load) {
+      void Promise.all(families.map((family) => document.fonts.load(`800 48px "${family}"`).catch(() => null))).then(() => {
+        if (timerStages.get(stage)?.refs !== refs) return;
+        placeTimerFontBoxes(refs, look);
+        refs.fitKey = "";
+        paintTimerStage(stage, refs, timerViewNow());
+      });
+    }
     return refs;
+  }
+
+  // ── 글꼴 고르기(숫자·제목 공용 펼침 목록) ─────────────────────────────────
+  // 목록: Chrome 은 이 컴퓨터 글꼴 전체(queryLocalFonts, 처음 한 번 권한을 묻는다).
+  // 그 기능이 없거나(Firefox) 권한을 거절하면 흔한 글꼴 가운데 이 컴퓨터에 있는 것만(글자 폭을 재어 판정).
+  // 목록에 없는 글꼴은 찾기 칸에 이름을 적어 쓴다.
+  const TIMER_FONT_GUESS = [
+    "Pretendard", "Pretendard Variable", "Apple SD Gothic Neo", "AppleGothic", "AppleMyungjo", "Malgun Gothic", "맑은 고딕",
+    "Gulim", "굴림", "Dotum", "돋움", "Batang", "바탕", "Gungsuh", "궁서", "NanumGothic", "나눔고딕", "NanumMyeongjo", "나눔명조",
+    "NanumSquare", "NanumSquareRound", "NanumBarunGothic", "NanumGothicCoding", "Noto Sans KR", "Noto Serif KR",
+    "Spoqa Han Sans Neo", "IBM Plex Sans KR", "SUIT", "Gmarket Sans", "GmarketSans", "Black Han Sans", "Do Hyeon", "Jua",
+    "Arial", "Arial Black", "Helvetica", "Helvetica Neue", "Verdana", "Tahoma", "Trebuchet MS", "Segoe UI", "Bahnschrift",
+    "Impact", "Georgia", "Times New Roman", "Courier New", "Consolas", "Lucida Console", "Menlo", "Monaco", "SF Mono",
+    "Andale Mono", "Futura", "Avenir Next", "Avenir", "Gill Sans", "Optima", "DIN Alternate", "DIN Condensed",
+    "Century Gothic", "Franklin Gothic Medium", "Rockwell", "Copperplate", "American Typewriter", "Chalkboard SE",
+    "Comic Sans MS", "Roboto", "Roboto Mono", "Inter", "Montserrat", "Oswald", "JetBrains Mono", "Fira Code",
+  ];
+  const timerFonts = { list: null, source: "", loading: null, target: "", active: -1 };
+
+  function timerFontInstalled(family) {
+    const ctx = (timerFontInstalled.ctx ||= document.createElement("canvas").getContext("2d"));
+    if (!ctx) return true;
+    const text = "가나다라 mmmwwwlli 0123456789";
+    return ["monospace", "serif", "sans-serif"].some((base) => {
+      ctx.font = `72px ${base}`;
+      const plain = ctx.measureText(text).width;
+      ctx.font = `72px "${family}", ${base}`;
+      return ctx.measureText(text).width !== plain;
+    });
+  }
+
+  // ⚠ queryLocalFonts 는 누른 순간(사용자 동작)에 불러야 권한을 물을 수 있다 → 클릭 처리 안에서 바로 부른다.
+  function loadTimerFonts() {
+    if (timerFonts.list) return Promise.resolve();
+    if (timerFonts.loading) return timerFonts.loading;
+    const guess = (source) => {
+      timerFonts.list = [...new Set(TIMER_FONT_GUESS.filter(timerFontInstalled))].sort((a, b) => a.localeCompare(b, "ko"));
+      timerFonts.source = source;
+    };
+    if (typeof window.queryLocalFonts !== "function") {
+      guess("unsupported");
+      return Promise.resolve();
+    }
+    timerFonts.loading = window.queryLocalFonts().then((fonts) => {
+      const families = [...new Set(fonts.map((font) => font.family).filter(Boolean))].sort((a, b) => a.localeCompare(b, "ko"));
+      if (families.length) {
+        timerFonts.list = families;
+        timerFonts.source = "local";
+      } else guess("denied");
+    }, () => guess("denied")).finally(() => {
+      timerFonts.loading = null;
+    });
+    return timerFonts.loading;
+  }
+
+  function toggleTimerFontPop(button) {
+    const pop = $("ckFontPop");
+    const target = button.dataset.fontPick;
+    if (!pop.hidden && timerFonts.target === target) {
+      closeTimerFontPop();
+      return;
+    }
+    closeTimerFontPop();
+    timerFonts.target = target;
+    button.setAttribute("aria-expanded", "true");
+    pop.hidden = false;
+    pop.dataset.target = target;
+    $("ckFontSearch").value = "";
+    timerFonts.active = -1;
+    placeTimerFontPop(button);
+    renderTimerFontList();
+    $("ckFontSearch").focus({ preventScroll: true });
+    void loadTimerFonts().then(() => {
+      if (!pop.hidden) renderTimerFontList();
+    });
+  }
+
+  function closeTimerFontPop() {
+    const pop = $("ckFontPop");
+    if (!pop || pop.hidden) return;
+    pop.hidden = true;
+    for (const button of document.querySelectorAll("[data-font-pick]")) button.setAttribute("aria-expanded", "false");
+    timerFonts.target = "";
+  }
+
+  // 단추 아래(아래가 모자라면 위)에, 창 안으로. 섹션 기준 absolute.
+  function placeTimerFontPop(button) {
+    const pop = $("ckFontPop");
+    const host = pop.offsetParent || pop.parentElement;
+    const hostRect = host.getBoundingClientRect();
+    const r = button.getBoundingClientRect();
+    pop.style.left = "0px";
+    pop.style.top = "0px";
+    const width = pop.offsetWidth;
+    const height = pop.offsetHeight;
+    // ⚠ innerWidth 는 세로 스크롤바까지 넣은 폭이라 오른쪽 끝 목록이 스크롤바만큼 넘쳐 가로 스크롤이 생겼다 → clientWidth
+    const viewW = document.documentElement.clientWidth || window.innerWidth;
+    const viewH = document.documentElement.clientHeight || window.innerHeight;
+    const left = Math.max(8, Math.min(r.left, viewW - width - 8));
+    let top = r.bottom + 4;
+    if (top + height > viewH - 8 && r.top - 4 - height > 8) top = r.top - 4 - height;
+    pop.style.left = `${Math.round(left - hostRect.left)}px`;
+    pop.style.top = `${Math.round(top - hostRect.top)}px`;
+  }
+
+  function timerFontChosen() {
+    const look = timerLook();
+    return timerFonts.target === "title" ? look.titleFamily : look.fontFamily;
+  }
+
+  function renderTimerFontList() {
+    const list = $("ckFontList");
+    const query = TIMER.fontFamilyName($("ckFontSearch").value);
+    const lower = query.toLowerCase();
+    const all = timerFonts.list || [];
+    const chosen = timerFontChosen();
+    let names = lower ? all.filter((name) => name.toLowerCase().includes(lower)) : all.slice();
+    // 고른 글꼴은 맨 위에(목록에 없어도 — 직접 적은 글꼴)
+    if (chosen && !lower) names = [chosen, ...names.filter((name) => name !== chosen)];
+    const exact = lower && all.some((name) => name.toLowerCase() === lower);
+    const items = [];
+    if (query && !exact) items.push({ family: query, typed: true });
+    for (const name of names.slice(0, 400)) items.push({ family: name });
+    const sample = timerFonts.target === "title" ? "제목 Aa" : "12:34";
+    list.replaceChildren(...items.map((item, index) => {
+      const node = el("li", "ck-font-item");
+      node.setAttribute("role", "option");
+      node.id = `ckFontItem${index}`;
+      node.dataset.family = item.family;
+      node.setAttribute("aria-selected", String(item.family === chosen));
+      const preview = el("span", "ck-font-sample", sample);
+      preview.style.fontFamily = timerFontStack(item.family);
+      const label = el("span", "ck-font-label", item.typed ? `'${item.family}' 쓰기` : item.family);
+      node.append(preview, label);
+      if (item.typed && !timerFontInstalled(item.family)) node.append(el("small", "ck-font-missing", "이 컴퓨터에 없음"));
+      return node;
+    }));
+    timerFonts.active = Math.min(timerFonts.active, items.length - 1);
+    markTimerFontActive();
+    let note = "";
+    if (timerFonts.loading) note = "이 컴퓨터 글꼴을 불러오는 중…";
+    else if (timerFonts.source === "local") note = names.length ? `이 컴퓨터 글꼴 ${all.length}개` : "맞는 글꼴이 없습니다. 이름을 그대로 적어 쓸 수 있습니다.";
+    else if (timerFonts.source === "denied") note = "글꼴 권한을 허락하지 않아 흔한 글꼴만 보입니다. 다른 글꼴은 이름을 적어 쓰세요.";
+    else if (timerFonts.source === "unsupported") note = "이 브라우저는 글꼴 목록을 주지 않아 흔한 글꼴만 보입니다. 다른 글꼴은 이름을 적어 쓰세요.";
+    setText($("ckFontNote"), note);
+  }
+
+  function markTimerFontActive() {
+    const items = $("ckFontList").children;
+    for (let i = 0; i < items.length; i += 1) items[i].classList.toggle("is-active", i === timerFonts.active);
+    const active = items[timerFonts.active];
+    if (active) {
+      active.scrollIntoView({ block: "nearest" });
+      $("ckFontSearch").setAttribute("aria-activedescendant", active.id);
+    } else $("ckFontSearch").removeAttribute("aria-activedescendant");
+  }
+
+  function chooseTimerFont(family) {
+    const name = TIMER.fontFamilyName(family);
+    if (!name) return;
+    const target = timerFonts.target;
+    closeTimerFontPop();
+    saveTimerLook(target === "title" ? { titleFont: "system", titleFamily: name } : { font: "system", fontFamily: name });
+    document.querySelector(`[data-font-pick="${target}"]`)?.focus({ preventScroll: true });
+  }
+
+  function bindTimerFontPop() {
+    const pop = $("ckFontPop");
+    if (!pop) return;
+    $("ckFontSearch").addEventListener("input", () => {
+      timerFonts.active = $("ckFontSearch").value.trim() ? 0 : -1;
+      renderTimerFontList();
+    });
+    $("ckFontSearch").addEventListener("keydown", (event) => {
+      const count = $("ckFontList").children.length;
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        event.preventDefault();
+        if (!count) return;
+        const step = event.key === "ArrowDown" ? 1 : -1;
+        timerFonts.active = timerFonts.active < 0 ? (step > 0 ? 0 : count - 1) : Math.max(0, Math.min(count - 1, timerFonts.active + step));
+        markTimerFontActive();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        const active = $("ckFontList").children[timerFonts.active];
+        const typed = TIMER.fontFamilyName($("ckFontSearch").value);
+        if (active) chooseTimerFont(active.dataset.family);
+        else if (typed) chooseTimerFont(typed);
+      } else if (event.key === "Escape") {
+        event.preventDefault();
+        const target = timerFonts.target;
+        closeTimerFontPop();
+        document.querySelector(`[data-font-pick="${target}"]`)?.focus({ preventScroll: true });
+      }
+    });
+    $("ckFontList").addEventListener("click", (event) => {
+      const item = event.target.closest(".ck-font-item");
+      if (item) chooseTimerFont(item.dataset.family);
+    });
+    // 바깥을 누르거나 창 크기가 바뀌면 닫는다(단추 클릭은 단추 처리에서 여닫는다)
+    document.addEventListener("pointerdown", (event) => {
+      if (pop.hidden || pop.contains(event.target) || event.target.closest?.("[data-font-pick]")) return;
+      closeTimerFontPop();
+    });
+    window.addEventListener("resize", closeTimerFontPop);
+  }
+
+  // 이 컴퓨터 글꼴은 글꼴마다 위·아래 여백(글꼴 줄 높이)이 크게 달라, 같은 줄 높이면 글자가 칸 위·아래로 밀려 잘렸다
+  // (실측 100px 기준 위·아래 여백: Arial 91·21, Noto Nastaliq Urdu 190·60 → 기준선이 숫자 칸(108) 아래로 내려가 숫자 아래가 잘림).
+  // 실제 글자 높이(canvas)를 재어 글자가 들어갈 줄 높이를 정하고, 글자 가운데가 줄 가운데에 오게 옮긴다.
+  function timerFontBox(family, text, minLine, pad) {
+    const ctx = (timerFontBox.ctx ||= document.createElement("canvas").getContext("2d"));
+    if (!ctx) return null;
+    ctx.font = `800 100px ${timerFontStack(family)}`;
+    const m = ctx.measureText(text || "0");
+    const [a, d, A, D] = [m.actualBoundingBoxAscent, m.actualBoundingBoxDescent, m.fontBoundingBoxAscent, m.fontBoundingBoxDescent].map((value) => value / 100);
+    if (![a, d, A, D].every(Number.isFinite) || A + D <= 0) return null;
+    const line = Math.max(minLine, a + d + pad);
+    const base = (line - (A + D)) / 2 + A; // 줄 위에서 기준선까지
+    const shift = line / 2 - (base + (d - a) / 2);
+    return { line: Number(line.toFixed(3)), shift: Number(shift.toFixed(3)) };
+  }
+
+  function placeTimerFontBoxes(refs, look) {
+    const place = (node, box) => {
+      if (!node) return;
+      node.style.lineHeight = box ? String(box.line) : "";
+      node.style.position = box ? "relative" : "";
+      node.style.top = box ? `${box.shift}em` : "";
+    };
+    place(refs.num, look.font === "system" ? timerFontBox(look.fontFamily, "0123456789:", 1.08, 0.08) : null);
+    place(refs.title, look.titleFont === "system" && look.title ? timerFontBox(look.titleFamily, look.title, 1.25, 0.12) : null);
+  }
+
+  function timerFontStack(family) {
+    return `"${TIMER.fontFamilyName(family)}", "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
   }
 
   // 막대는 거꾸로 세기에서만 뜻이 있다(스톱워치·시각은 끝이 없다) → 그때는 큰 숫자로 그린다.
@@ -13627,6 +13897,14 @@
     $("ckShapeNote").hidden = t.mode === "down";
     for (const button of document.querySelectorAll("[data-timer-runner]")) button.setAttribute("aria-pressed", String(button.dataset.timerRunner === look.runner));
     for (const button of document.querySelectorAll("[data-timer-font]")) button.setAttribute("aria-pressed", String(button.dataset.timerFont === look.font));
+    for (const button of document.querySelectorAll("[data-timer-title-font]")) button.setAttribute("aria-pressed", String(button.dataset.timerTitleFont === look.titleFont));
+    for (const button of document.querySelectorAll("[data-font-pick]")) {
+      const family = button.dataset.fontPick === "title" ? look.titleFamily : look.fontFamily;
+      setText(button.querySelector(".ck-font-pick-name"), family || "내 글꼴");
+      // 긴 이름은 칩에서 말줄임 → 말풍선에 전체 이름
+      const what = button.dataset.fontPick === "title" ? "제목" : "숫자";
+      button.dataset.help = family ? `이 컴퓨터 글꼴로 ${what}를 그립니다\n고른 글꼴: ${family}` : `이 컴퓨터에 있는 글꼴로 ${what}를 그립니다`;
+    }
     for (const button of document.querySelectorAll("[data-timer-title-size]")) button.setAttribute("aria-pressed", String(button.dataset.timerTitleSize === look.titleSize));
     for (const button of document.querySelectorAll("[data-timer-title-align]")) button.setAttribute("aria-pressed", String(button.dataset.timerTitleAlign === look.titleAlign));
     $("ckRunnerRow").hidden = shape !== "bar";
@@ -13799,15 +14077,32 @@
         saveTimerLook({ runner: runner.dataset.timerRunner });
         return;
       }
+      // 내 글꼴: 고른 글꼴이 있으면 바로 바꾸고, 목록을 열어 다른 글꼴도 고르게 한다(다시 누르면 닫음).
+      const pick = target.closest("[data-font-pick]");
+      if (pick) {
+        const forTitle = pick.dataset.fontPick === "title";
+        const look = timerLook();
+        if (forTitle ? look.titleFamily && look.titleFont !== "system" : look.fontFamily && look.font !== "system") {
+          saveTimerLook(forTitle ? { titleFont: "system" } : { font: "system" });
+        }
+        toggleTimerFontPop(pick);
+        return;
+      }
       const font = target.closest("[data-timer-font]");
       if (font) {
         saveTimerLook({ font: font.dataset.timerFont });
+        return;
+      }
+      const titleFont = target.closest("[data-timer-title-font]");
+      if (titleFont) {
+        saveTimerLook({ titleFont: titleFont.dataset.timerTitleFont });
         return;
       }
       const reset = target.closest("[data-timer-color-reset]");
       if (reset) saveTimerLook({ [reset.dataset.timerColorReset]: "" });
     });
     $("ckLapClear").addEventListener("click", () => void timerCommand("timerLapClear"));
+    bindTimerFontPop();
     for (const id of ["ckAddHour", "ckAddMin", "ckAddSec"]) {
       $(id).addEventListener("change", () => {
         const sec = timerCustomAddSec();

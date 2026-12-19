@@ -12405,6 +12405,8 @@
       return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
     };
     const hex = (raw) => typeof raw === "string" && /^#[0-9a-f]{6}$/i.test(raw) ? raw.toLowerCase() : "";
+    // 이 컴퓨터 글꼴 이름(엔진 fontFamilyName 과 같다: 64자, 따옴표·괄호·줄바꿈 뺌)
+    const family = (raw) => typeof raw === "string" ? raw.replace(/["'\\;{}<>()\r\n\t]/g, "").replace(/\s+/g, " ").trim().slice(0, 64) : "";
     return {
       mode: ["down", "up", "clock"].includes(value.mode) ? value.mode : "down",
       downSec: sec(value.downSec, 1, 300),
@@ -12415,7 +12417,10 @@
       centis: value.centis === true,
       shape: ["number", "bar", "ring"].includes(value.shape) ? value.shape : "number",
       runner: value.runner === "dog" || value.runner === "off" ? value.runner : "cat",
-      font: value.font === "digital" ? "digital" : "default",
+      font: value.font === "digital" ? "digital" : value.font === "system" && family(value.fontFamily) ? "system" : "default",
+      fontFamily: family(value.fontFamily),
+      titleFont: value.titleFont === "system" && family(value.titleFamily) ? "system" : "default",
+      titleFamily: family(value.titleFamily),
       color: hex(value.color),
       cardColor: hex(value.cardColor),
       title: typeof value.title === "string" ? value.title.replace(/\s+/g, " ").trim().slice(0, 30) : "",

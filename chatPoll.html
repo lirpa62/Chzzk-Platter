@@ -1276,6 +1276,12 @@
 
           <!-- 타이머 OBS 보기: 모양·동물·글꼴·색·제목과 미리보기(OBS 창과 같은 그림) -->
           <section class="cp-voters ck-look" id="ckLookSection" aria-label="타이머 OBS 보기" hidden>
+            <!-- 글꼴 고르기(숫자·제목 공용): 찾기 칸 + 이 컴퓨터 글꼴 목록. 'ck-font-pick' 단추 아래에 띄운다. -->
+            <div class="ck-font-pop" id="ckFontPop" role="dialog" aria-label="글꼴 고르기" hidden>
+              <input type="text" class="cp-step-input ck-font-search" id="ckFontSearch" placeholder="글꼴 이름 찾기 · 직접 적기" autocomplete="off" spellcheck="false" aria-label="글꼴 이름 찾기" aria-controls="ckFontList" />
+              <ul class="ck-font-list" id="ckFontList" role="listbox" aria-label="이 컴퓨터 글꼴"></ul>
+              <p class="ck-font-note" id="ckFontNote"></p>
+            </div>
             <div class="cp-voters-head ck-look-head"><h3>OBS 보기</h3><button type="button" class="cp-button ck-open-obs" id="ckOpenObs" aria-label="타이머 OBS 창 열기" data-help="타이머 OBS 창을 엽니다(방송 프로그램에서 창 캡처로 잡습니다).&#10;- 다른 창으로 완전히 덮거나 최소화하면 브라우저가 이 창을 그리지 않아 방송 화면이 멈춥니다. 한쪽이라도 보이게 두세요."><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M8 21h8"/><path d="M12 17v4"/></svg><span>OBS 창 열기</span></button></div>
             <div class="ck-row">
               <span class="ck-label">모양 <small id="ckShapeNote" hidden>막대는 타이머에서만</small></span>
@@ -1294,10 +1300,12 @@
               </div>
             </div>
             <div class="ck-row">
-              <span class="ck-label">글꼴</span>
-              <div class="cp-chips" role="group" aria-label="글꼴">
+              <span class="ck-label">숫자 글꼴</span>
+              <div class="cp-chips" role="group" aria-label="숫자 글꼴">
                 <button type="button" data-timer-font="default" aria-pressed="true">기본</button>
                 <button type="button" data-timer-font="digital" aria-pressed="false" class="ck-font-digital-chip">디지털 시계</button>
+                <!-- 이 컴퓨터 글꼴: 누르면 고른 글꼴로 바꾸고 글꼴 목록(#ckFontPop)을 연다 -->
+                <button type="button" class="ck-font-pick" data-timer-font="system" data-font-pick="num" aria-pressed="false" aria-haspopup="listbox" aria-expanded="false" data-help="이 컴퓨터에 있는 글꼴로 숫자를 그립니다"><span class="ck-font-pick-name">내 글꼴</span><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
               </div>
             </div>
             <div class="ck-colors">
@@ -1321,6 +1329,13 @@
                   <button type="button" data-timer-title-size="m" aria-pressed="true">보통</button>
                   <button type="button" data-timer-title-size="l" aria-pressed="false">크게</button>
                   <button type="button" data-timer-title-size="xl" aria-pressed="false">아주 크게</button>
+                </div>
+              </div>
+              <div class="ck-row">
+                <span class="ck-label">제목 글꼴</span>
+                <div class="cp-chips" role="group" aria-label="제목 글꼴">
+                  <button type="button" data-timer-title-font="default" aria-pressed="true">기본</button>
+                  <button type="button" class="ck-font-pick" data-timer-title-font="system" data-font-pick="title" aria-pressed="false" aria-haspopup="listbox" aria-expanded="false" data-help="이 컴퓨터에 있는 글꼴로 제목을 그립니다"><span class="ck-font-pick-name">내 글꼴</span><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
                 </div>
               </div>
               <div class="ck-colors">
