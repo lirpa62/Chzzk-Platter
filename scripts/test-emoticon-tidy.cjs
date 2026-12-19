@@ -603,6 +603,22 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await ev(`window.__setStore({ cheeseEmoticonRecentMax: 50 }), 1`);
     await wait(50);
 
+    console.log("[창 단추 표시 설정]");
+    await ev(`window.__setStore({ cheeseFeatureHidden: { chatEmoticonAutoClean: true, chatEmoticonCleanChip: false } }), 1`);
+    await wait(80);
+    ok(await ev(`!${dlg}.querySelector('.cheese-emo-chip') && !!${btn("편집")}`), "'자동 정리' 단추를 숨기면 칩이 없다(편집은 그대로)");
+    await ev(`window.__setStore({ cheeseFeatureHidden: { chatEmoticonAutoClean: true, chatEmoticonEditButton: false } }), 1`);
+    await wait(80);
+    ok(await ev(`!${btn("편집")} && !!${dlg}.querySelector('.cheese-emo-chip')`), "'편집' 단추를 숨기면 편집 단추가 없다(칩은 그대로)");
+    await ev(`${dlg}.querySelector('.cheese-emo-count').click(), 1`);
+    await wait(60);
+    ok(await ev(`${dlg}.dataset.cheeseEmoEditing === '1' && !!${btn("완료")} && !!${btn("전체 삭제")}`), "편집 단추를 숨겨도 개수 숫자로 편집 모드에 들어가 완료·전체 삭제를 쓴다");
+    await ev(`${btn("완료")}.click(), 1`);
+    await wait(40);
+    await ev(`window.__setStore({ cheeseFeatureHidden: { chatEmoticonAutoClean: true } }), 1`);
+    await wait(80);
+    ok(await ev(`!!${btn("편집")} && !!${dlg}.querySelector('.cheese-emo-chip')`), "다시 켜면 둘 다 보인다");
+
     console.log("[끄기·치모티콘 정리 양보]");
     await ev(`window.__setStore({ cheeseFeatureHidden: { chatEmoticonTidy: false } }), 1`);
     await wait(80);

@@ -151,6 +151,8 @@
   let enabled = false;
   let autoHeight = true;
   let autoClean = true;
+  let showEditButton = true; // 창의 '편집' 단추(숨겨도 개수 숫자로 편집한다)
+  let showCleanChip = true; // 창의 '자동 정리' 단추
   let recentMax = CHZZK_LIMIT;
   let emoSize = SIZE_DEFAULT;
   let manualHeight = null;
@@ -234,6 +236,8 @@
     autoHeight = flags.chatEmoticonAutoHeight !== false;
     // 자동 정리는 기본 끔. 창의 '자동 정리' 칩을 눌러 켜고 끌 수 있다.
     autoClean = flags.chatEmoticonAutoClean === true;
+    showEditButton = flags.chatEmoticonEditButton !== false;
+    showCleanChip = flags.chatEmoticonCleanChip !== false;
     recentMax = normalizeRecentMax(data?.[MAX_KEY]);
     emoSize = normalizeEmoticonSize(data?.[SIZE_KEY]);
     manualHeight = normalizeWindowHeight(data?.[HEIGHT_KEY]);
@@ -501,7 +505,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     const host = title || group;
     const editing = dialog.dataset.cheeseEmoEditing === "1";
     const panelOpen = dialog.dataset.cheeseEmoPanel === "1";
-    const sig = `${editing ? 1 : 0}${autoClean ? 1 : 0}${panelOpen ? 1 : 0}`;
+    const sig = `${editing ? 1 : 0}${autoClean ? 1 : 0}${panelOpen ? 1 : 0}${showEditButton ? 1 : 0}${showCleanChip ? 1 : 0}`;
     let tools = host.querySelector(":scope > .cheese-emo-tools");
     if (tools?.dataset.sig === sig) return;
     if (!tools) {
@@ -531,8 +535,8 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       });
       tools.appendChild(b);
     };
-    // 자동 정리 칩: 눌러서 켜고 끈다(기본 끔이라 여기서 기능을 알아보고 켤 수 있게).
-    mk(
+    // 자동 정리 칩: 눌러서 켜고 끈다(기본 끔이라 여기서 기능을 알아보고 켤 수 있게). 설정에서 숨길 수 있다.
+    if (showCleanChip) mk(
       autoClean ? "자동 정리 중" : "자동 정리 꺼짐",
       "broom",
       `cheese-emo-chip${autoClean ? " is-on" : ""}`,
@@ -546,7 +550,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       tools.lastChild.setAttribute("aria-expanded", String(panelOpen));
       mk("전체 삭제", "trash", "is-danger", "", () => clearAll(dialog));
       mk("완료", "check", "is-primary", "", () => setEditing(dialog, false));
-    } else {
+    } else if (showEditButton) {
       mk("편집", "pencil", "", "", () => setEditing(dialog, true));
     }
   }
