@@ -2491,6 +2491,10 @@
 .pzp-pc__volume-button .pzp-button__tooltip[data-cheese-vol-pct]::after {
   content: " · " attr(data-cheese-vol-pct);
 }
+/* '휠로 볼륨'으로 아이콘 위에서 조절하는 동안(슬라이더 위 % 툴팁이 보이는 동안)은 겹치는 버튼 말풍선을 숨긴다. */
+.pzp-pc__volume-button .pzp-button__tooltip[data-cheese-vol-wheel] {
+  display: none !important;
+}
 
 .cheese-volume-tooltip {
   position: absolute;

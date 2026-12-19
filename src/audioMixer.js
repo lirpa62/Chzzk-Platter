@@ -13854,6 +13854,18 @@
     const next = `${volumePercentOf(slider)}%`;
     if (tip.getAttribute("data-cheese-vol-pct") !== next) tip.setAttribute("data-cheese-vol-pct", next);
   }
+  // '휠로 볼륨'으로 아이콘 위에서 조절하면 슬라이더 위 % 툴팁(flashVolumeTooltip)이 뜨는데, 아이콘 호버로 떠 있는
+  // 치지직 말풍선('음소거 (m) · 30%')과 겹쳤다. 조절 중(우리 툴팁이 보이는 동안)에는 그 말풍선을 숨긴다.
+  // 치지직 요소는 속성만 달고 CSS 로 숨긴다. 우리 툴팁이 사라질 때 같이 뗀다.
+  let volumeButtonTipWheelHidden = null;
+  function setVolumeButtonTipWheelHidden(wrap, on) {
+    const tip = on ? wrap?.querySelector?.(".pzp-pc__volume-button .pzp-button__tooltip") || null : null;
+    if (volumeButtonTipWheelHidden && volumeButtonTipWheelHidden !== tip) {
+      volumeButtonTipWheelHidden.removeAttribute("data-cheese-vol-wheel");
+    }
+    volumeButtonTipWheelHidden = tip;
+    if (tip && !tip.hasAttribute("data-cheese-vol-wheel")) tip.setAttribute("data-cheese-vol-wheel", "");
+  }
   function hideVolumeTooltipNow(wrap) {
     const tip = volumeTipOf(wrap);
     if (volumeTooltipHideTimer) {
@@ -13861,6 +13873,7 @@
       volumeTooltipHideTimer = 0;
     }
     tip?.classList.remove("is-visible");
+    setVolumeButtonTipWheelHidden(null, false);
   }
 
   // 이미 보이는 중이면 is-visible 재부여 안 함(transform transition 재시작 방지=떨림).
@@ -13870,6 +13883,7 @@
     if (!volumePctOn) {
       // 표시 끔 → 떠 있으면 즉시 숨기고 종료.
       tip.classList.remove("is-visible");
+      setVolumeButtonTipWheelHidden(null, false);
       return;
     }
     setVolumeTooltipText(wrap, percent);
@@ -13886,6 +13900,7 @@
     volumeTooltipHideTimer = setTimeout(() => {
       tip.classList.remove("is-visible");
       volumeTooltipHideTimer = 0;
+      setVolumeButtonTipWheelHidden(null, false);
     }, VOLUME_TOOLTIP_HIDE_MS);
   }
 
@@ -14101,6 +14116,8 @@
     if (!wrap) return;
     ensureVolumeTooltip(slider);
     showVolumeTooltip(wrap, percent);
+    // 아이콘 위 휠: 슬라이더 % 툴팁과 겹치는 치지직 버튼 말풍선을 조절하는 동안 숨긴다.
+    if (volumePctOn && isVolumeIconTarget(target)) setVolumeButtonTipWheelHidden(wrap, true);
   }
   function onWheelVolumeContextMenu(e) {
     if (!wheelVolumeOn || !wheelVolumeRightClick) return;
