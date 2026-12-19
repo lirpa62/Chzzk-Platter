@@ -377,6 +377,29 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(/정리합니다/.test(tip) && !/끕니다|켭니다|치웁니다/.test(tip), `칩에 올리면 짧은 직접 그린 툴팁(${tip})`);
     const cover = await ev(`(() => { const a = ${btn("자동 정리 중")}.getBoundingClientRect(); const t = ${dlg}.querySelector('.cheese-emo-tooltip').getBoundingClientRect(); return { gap: Math.round(a.top - t.bottom), overlap: !(t.bottom <= a.top || t.top >= a.bottom || t.left >= a.right || t.right <= a.left) }; })()`);
     ok(!cover.overlap && cover.gap >= 0 && cover.gap <= 10, `툴팁은 단추 바로 위에 뜨고 가리지 않는다(바깥 transform 이 있어도, 간격 ${cover.gap}px)`);
+    // 다른 단추(오른쪽 끝)에 먼저 올렸다가 자동 정리 단추에 올리면 툴팁이 엉뚱한 자리에 뜨던 문제.
+    {
+      await ev(`${btn("편집")}.click(), 1`);
+      await wait(30);
+      await ev(`document.getElementById('aside-chatting').style.width = '300px', 1`);
+      await wait(120);
+      const place = async (first) => {
+        if (first) await ev(`${first}.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 1`);
+        await ev(`${dlg}.querySelector('.cheese-emo-chip').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 1`);
+        return ev(`(() => { const a = ${dlg}.querySelector('.cheese-emo-chip').getBoundingClientRect(); const t = ${dlg}.querySelector('.cheese-emo-tooltip').getBoundingClientRect(); return { gap: Math.round(a.top - t.bottom), dx: Math.round((t.left + t.right) / 2 - (a.left + a.right) / 2), w: Math.round(t.width), h: Math.round(t.height) }; })()`);
+      };
+      await ev(`document.body.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 1`);
+      const fresh = await place(null);
+      await ev(`document.body.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 1`);
+      const after = await place(btn("크기·최대 개수"));
+      ok(JSON.stringify(fresh) === JSON.stringify(after) && after.gap >= 0 && after.gap <= 10,
+        `다른 단추에 올렸다가 와도 툴팁 자리·크기가 같다(처음 ${JSON.stringify(fresh)} / 다른 단추 뒤 ${JSON.stringify(after)})`);
+      await ev(`document.body.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 1`);
+      await ev(`document.getElementById('aside-chatting').style.width = '', 1`);
+      await wait(120);
+      await ev(`${btn("완료")}.click(), 1`);
+      await wait(30);
+    }
     const tipLight = await ev(`(() => { const cs = getComputedStyle(${dlg}.querySelector('.cheese-emo-tooltip')); return cs.backgroundColor + '|' + cs.color; })()`);
     await ev(`document.getElementById('root').classList.add('theme_dark'), 1`);
     const tipDark = await ev(`(() => { const cs = getComputedStyle(${dlg}.querySelector('.cheese-emo-tooltip')); return cs.backgroundColor + '|' + cs.color; })()`);

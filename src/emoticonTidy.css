@@ -148,6 +148,7 @@
 /* 툴팁(title 대신). 밝은 화면은 흰 말풍선, 어두운 화면은 짙은 회색 말풍선. 창 기준 absolute(JS 주석 참고). */
 [data-cheese-emo-tidy] .cheese-emo-tooltip {
   position: absolute;
+  box-sizing: border-box;
   z-index: 10000;
   max-width: 240px;
   padding: 6px 9px;

@@ -638,11 +638,18 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     tipEl.textContent = text;
     tipEl.hidden = false;
     tipTarget = target;
-    const r = target.getBoundingClientRect();
+    // ⚠ 직전 자리에 둔 채로 재면 안 된다. 너비가 내용에 맞춰 줄어드는(absolute) 상자라 놓인 자리의 오른쪽
+    //   남은 폭에 따라 줄바꿈·높이가 달라져, 잰 값으로 옮긴 뒤 크기가 또 바뀌어 단추에서 어긋났다
+    //   (다른 단추에 올렸다 오면 자리가 달라졌다). 창 왼쪽 위에서 제 너비로 재고, 그 너비를 고정한 뒤 옮긴다.
+    tipEl.style.left = "0px";
+    tipEl.style.top = "0px";
+    tipEl.style.width = "";
     const t = tipEl.getBoundingClientRect();
+    tipEl.style.width = `${Math.ceil(t.width)}px`;
+    const r = target.getBoundingClientRect();
     const d = dialog.getBoundingClientRect();
     let left = r.left + r.width / 2 - t.width / 2;
-    left = Math.max(8, Math.min(window.innerWidth - t.width - 8, left));
+    left = Math.max(d.left + 4, Math.min(d.right - t.width - 4, left));
     let top = r.top - t.height - 6;
     if (top < 8) top = r.bottom + 6;
     tipEl.style.left = `${Math.round(left - d.left - dialog.clientLeft)}px`;
