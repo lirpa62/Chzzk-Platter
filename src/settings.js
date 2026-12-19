@@ -1638,6 +1638,8 @@
     "chatEmoticonAutoHeight",
     // 창의 '편집' 단추 표시(기본 표시). '자동 정리' 단추는 기본 숨김이라 넣지 않는다.
     "chatEmoticonEditButton",
+    // 지운 뒤 되돌리기 알림(기본 켬).
+    "chatEmoticonDeleteUndo",
     // 채널 메모 하위 옵션(채널 메모 자체는 기본 끔, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "channelMemoFollowLog",
     "channelMemoLists",

@@ -649,6 +649,29 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await wait(80);
     ok(await ev(`!!${btn("편집")} && !!${dlg}.querySelector('.cheese-emo-chip')`), "다시 켜면 둘 다 보인다");
 
+    console.log("[지운 뒤 되돌리기 끄기]");
+    {
+      await ev(`window.__setStore({ cheeseFeatureHidden: { chatEmoticonAutoClean: true, chatEmoticonCleanChip: true, chatEmoticonDeleteUndo: false } }), 1`);
+      await wait(80);
+      await ev(`${btn("편집")}.click(), 1`);
+      await wait(30);
+      await ev(`document.getElementById('emoji_fakeA7').querySelector('button').click(), 1`);
+      await wait(40);
+      ok(!(await recent()).includes("fakeA7") && (await ev(`!${dlg}.querySelector('.cheese-emo-toast')`)), "끄면 하나씩 지울 때 되돌리기 알림 없이 지운다");
+      await ev(`${btn("전체 삭제")}.click(), 1`);
+      await wait(40);
+      ok((await recent()).length === 0 && (await ev(`!${dlg}.querySelector('.cheese-emo-toast')`)), "끄면 전체 삭제도 알림 없이 지운다");
+      await ev(`localStorage.setItem('livechat-emoticon#${HASH}', ${JSON.stringify(JSON.stringify(stored.slice(0, 28)))}), 1`);
+      await ev(`window.__setStore({ cheeseFeatureHidden: { chatEmoticonAutoClean: true, chatEmoticonCleanChip: true } }), 1`);
+      await wait(80);
+      await ev(`document.getElementById('emoji_fakeA7').querySelector('button').click(), 1`);
+      await wait(40);
+      ok(await ev(`!!${dlg}.querySelector('.cheese-emo-undo')`), "설정값이 없으면(기본) 되돌리기 알림을 보인다");
+      await ev(`${dlg}.querySelector('.cheese-emo-undo').click(), 1`);
+      await ev(`${btn("완료")}.click(), 1`);
+      await wait(40);
+    }
+
     console.log("[끄기·치모티콘 정리 양보]");
     await ev(`window.__setStore({ cheeseFeatureHidden: { chatEmoticonTidy: false } }), 1`);
     await wait(80);

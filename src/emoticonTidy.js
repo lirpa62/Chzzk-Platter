@@ -153,6 +153,7 @@
   let autoClean = true;
   let showEditButton = true; // 창의 '편집' 단추(숨겨도 개수 숫자로 편집한다)
   let showCleanChip = false; // 창의 '자동 정리' 단추(기본 숨김, 편집 중에는 늘 보인다)
+  let deleteUndo = true; // 하나씩 지우기·전체 삭제 뒤 되돌리기 알림(기본 켬)
   let recentMax = CHZZK_LIMIT;
   let emoSize = SIZE_DEFAULT;
   let manualHeight = null;
@@ -238,6 +239,7 @@
     autoClean = flags.chatEmoticonAutoClean === true;
     showEditButton = flags.chatEmoticonEditButton !== false;
     showCleanChip = flags.chatEmoticonCleanChip === true;
+    deleteUndo = flags.chatEmoticonDeleteUndo !== false;
     recentMax = normalizeRecentMax(data?.[MAX_KEY]);
     emoSize = normalizeEmoticonSize(data?.[SIZE_KEY]);
     manualHeight = normalizeWindowHeight(data?.[HEIGHT_KEY]);
@@ -859,9 +861,12 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       if (index < 0) return;
       const [entry] = list.splice(index, 1);
       writeRecent(list);
-      deletedStack.push({ entry, index });
       refresh(dialog);
-      showDeleteUndo(dialog);
+      // 되돌리기를 끈 설정이면 알림 없이 지우기만 한다.
+      if (deleteUndo) {
+        deletedStack.push({ entry, index });
+        showDeleteUndo(dialog);
+      }
     },
     true,
   );
@@ -903,6 +908,11 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     if (!before || !before.length) return;
     writeRecent([]);
     refresh(dialog);
+    if (!deleteUndo) {
+      // 앞서 하나씩 지운 되돌리기 알림이 떠 있으면 함께 닫는다(전체 삭제 뒤에는 의미가 없다).
+      dialog.querySelector(".cheese-emo-toast")?._cheeseClose?.();
+      return;
+    }
     showToast(dialog, {
       html: `최근 이모티콘 <b>${before.length}개</b>를 지웠어요`,
       undo: () => {
