@@ -104,10 +104,10 @@
   display: none;
 }
 
-/* 아이콘 단추는 정사각형(가로·세로 24px). 글자 단추보다 조금 크지만 줄 가운데에 맞춘다. */
+/* 아이콘 단추는 정사각형(가로·세로 22px, 글자 단추와 같은 높이). */
 [data-cheese-emo-tidy] .cheese-emo-btn.is-icon {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   padding: 0;
 }
 
@@ -128,9 +128,21 @@
 }
 
 [data-cheese-emo-tidy] .cheese-emo-btn.cheese-emo-chip.is-icon {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
+}
+
+/* 자동 정리 꺼짐이 아이콘이면 글자가 없어 켜짐과 구별이 약하다 → 흐리게, 점선 테. */
+[data-cheese-emo-tidy] .cheese-emo-btn.cheese-emo-chip.is-icon:not(.is-on) {
+  opacity: 0.5;
+  box-shadow: none;
+  outline: 1px dashed currentColor;
+  outline-offset: -1px;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-btn.cheese-emo-chip.is-icon:not(.is-on):hover {
+  opacity: 0.85;
 }
 
 /* 툴팁(title 대신). 밝은 화면은 흰 말풍선, 어두운 화면은 짙은 회색 말풍선. 창 기준 absolute(JS 주석 참고). */
@@ -333,7 +345,7 @@
   min-width: 0;
 }
 
-/* 이전값: 글자 단추, 자리가 모자라면 rotate-ccw 아이콘(fitPanel 이 .is-icon). */
+/* 원래 값(칸을 열 때의 값): 글자 단추, 자리가 모자라면 rotate-ccw 아이콘(fitPanel 이 .is-icon). */
 [data-cheese-emo-tidy] .cheese-emo-prev {
   display: inline-flex;
   align-items: center;

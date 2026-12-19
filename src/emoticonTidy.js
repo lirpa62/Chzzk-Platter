@@ -155,10 +155,6 @@
   let emoSize = SIZE_DEFAULT;
   let manualHeight = null;
   let packsCache = null; // { hash, at, content }
-  // '이전값': 직전에 설정한 값(이 페이지에서 바꾼 것·설정 화면에서 바꾼 것 모두). 없으면 단추를 숨긴다.
-  let prevSize = null;
-  let prevMax = null;
-  let settingsLoaded = false;
   const cleanedDialogs = new WeakSet();
   const dialogObservers = new WeakMap();
   let parentObserver = null;
@@ -238,14 +234,8 @@
     autoHeight = flags.chatEmoticonAutoHeight !== false;
     // 자동 정리는 기본 끔. 창의 '자동 정리' 칩을 눌러 켜고 끌 수 있다.
     autoClean = flags.chatEmoticonAutoClean === true;
-    const nextMax = normalizeRecentMax(data?.[MAX_KEY]);
-    const nextSize = normalizeEmoticonSize(data?.[SIZE_KEY]);
-    // 이 페이지에서 바꾼 값은 먼저 반영돼 같다. 다르면 설정 화면 등 밖에서 바꾼 것이라 이전값으로 남긴다.
-    if (settingsLoaded && nextMax !== recentMax) prevMax = recentMax;
-    if (settingsLoaded && nextSize !== emoSize) prevSize = emoSize;
-    settingsLoaded = true;
-    recentMax = nextMax;
-    emoSize = nextSize;
+    recentMax = normalizeRecentMax(data?.[MAX_KEY]);
+    emoSize = normalizeEmoticonSize(data?.[SIZE_KEY]);
     manualHeight = normalizeWindowHeight(data?.[HEIGHT_KEY]);
     applyAll();
   }
@@ -596,7 +586,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     }
   }
 
-  // 칸의 이름 줄(이름 · 이전값 · 치지직 기본값)이 한 줄에 안 들어가면 '이전값'을 아이콘으로 바꾼다.
+  // 칸의 이름 줄(이름 · 원래 값 · 치지직 기본값)이 한 줄에 안 들어가면 '원래 값'을 아이콘으로 바꾼다.
   function fitPanel(panel) {
     for (const row of panel.querySelectorAll(".cheese-emo-plabel")) {
       const prev = row.querySelector(".cheese-emo-prev");
@@ -684,9 +674,13 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
   function setPanel(dialog, open) {
     if (open) {
       dialog.dataset.cheeseEmoPanel = "1";
+      dialog._cheeseEmoOrig = { size: emoSize, max: recentMax };
       const area = dialog.querySelector("#emoji_area");
       if (area) area.scrollTop = 0;
-    } else delete dialog.dataset.cheeseEmoPanel;
+    } else {
+      delete dialog.dataset.cheeseEmoPanel;
+      dialog._cheeseEmoOrig = null;
+    }
     dialog._cheeseEmoPendingMax = null;
     refresh(dialog);
   }
@@ -709,7 +703,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       const prevBtn = (k) =>
         `<button type="button" class="cheese-emo-prev" data-emo-prev="${k}" data-cheese-emo-tip-always="1">` +
         `<svg class="cheese-emo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS.rotate}</svg>` +
-        `<span class="cheese-emo-label">이전값</span></button>`;
+        `<span class="cheese-emo-label">원래 값</span></button>`;
       panel.innerHTML = `
         <span class="cheese-emo-prow"><span class="cheese-emo-plabel"><span class="cheese-emo-pname">이모티콘 크기</span>${prevBtn("size")}
             <button type="button" class="cheese-emo-preset" data-emo-reset="size">치지직 ${SIZE_DEFAULT}px</button></span>
@@ -723,34 +717,18 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       for (const type of ["keydown", "keyup", "click", "pointerdown"]) {
         panel.addEventListener(type, (e) => e.stopPropagation());
       }
-      // 슬라이더는 끄는 동안 값이 여러 번 바뀐다. 끌기 시작한 값을 잡아 두었다가 놓을 때(change) 이전값으로 남긴다.
-      const sizeInput0 = panel.querySelector("[data-emo-size]");
-      const maxInput0 = panel.querySelector("[data-emo-max]");
-      let sizeStart = null;
-      let maxStart = null;
-      for (const type of ["pointerdown", "keydown"]) {
-        sizeInput0.addEventListener(type, () => { sizeStart ??= emoSize; });
-        maxInput0.addEventListener(type, () => { maxStart ??= recentMax; });
-      }
-      sizeInput0.addEventListener("input", (e) => setSizeLive(dialog, e.target.value));
-      maxInput0.addEventListener("input", (e) => setMaxDraft(dialog, e.target.value));
-      sizeInput0.addEventListener("change", () => {
-        if (sizeStart != null && emoSize !== sizeStart) prevSize = sizeStart;
-        sizeStart = null;
-        refresh(dialog);
-      });
-      maxInput0.addEventListener("change", () => {
-        if (maxStart != null && recentMax !== maxStart) prevMax = maxStart;
-        maxStart = null;
-        refresh(dialog);
-      });
-      panel.querySelector('[data-emo-reset="size"]').addEventListener("click", () => setSizeLive(dialog, SIZE_DEFAULT, true));
-      panel.querySelector('[data-emo-reset="max"]').addEventListener("click", () => setMaxDraft(dialog, CHZZK_LIMIT, true));
+      panel.querySelector("[data-emo-size]").addEventListener("input", (e) => setSizeLive(dialog, e.target.value));
+      panel.querySelector("[data-emo-max]").addEventListener("input", (e) => setMaxDraft(dialog, e.target.value));
+      panel.querySelector('[data-emo-reset="size"]').addEventListener("click", () => setSizeLive(dialog, SIZE_DEFAULT));
+      panel.querySelector('[data-emo-reset="max"]').addEventListener("click", () => setMaxDraft(dialog, CHZZK_LIMIT));
+      // '원래 값': 칸을 열 때 설정돼 있던 값(설정을 마친 값)으로 돌아간다.
       panel.querySelector('[data-emo-prev="size"]').addEventListener("click", () => {
-        if (prevSize != null) setSizeLive(dialog, prevSize, true);
+        const orig = dialog._cheeseEmoOrig;
+        if (orig) setSizeLive(dialog, orig.size);
       });
       panel.querySelector('[data-emo-prev="max"]').addEventListener("click", () => {
-        if (prevMax != null) setMaxDraft(dialog, prevMax, true);
+        const orig = dialog._cheeseEmoOrig;
+        if (orig) setMaxDraft(dialog, orig.max);
       });
       panel.querySelector("[data-emo-apply]").addEventListener("click", () => applyPendingMax(dialog));
       title.appendChild(panel);
@@ -768,16 +746,18 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     };
     setText("[data-emo-size-val]", `${emoSize}px`);
     setText("[data-emo-max-val]", `${draft}개`);
+    // 칸을 연 뒤 값을 바꿨을 때만 '원래 값'을 보인다.
+    const orig = dialog._cheeseEmoOrig;
     const showPrev = (k, prev, cur, unit) => {
       const b = panel.querySelector(`[data-emo-prev="${k}"]`);
       const on = prev != null && prev !== cur;
       b.hidden = !on;
-      const tip = on ? `이전값 ${prev}${unit}` : "";
+      const tip = on ? `원래 값 ${prev}${unit}로` : "";
       if (b.dataset.cheeseEmoTip !== tip) b.dataset.cheeseEmoTip = tip;
-      b.setAttribute("aria-label", tip || "이전값");
+      b.setAttribute("aria-label", tip || "원래 값");
     };
-    showPrev("size", prevSize, emoSize, "px");
-    showPrev("max", prevMax, draft, "개");
+    showPrev("size", orig?.size, emoSize, "px");
+    showPrev("max", orig?.max, draft, "개");
     fitPanel(panel);
     panel.querySelector("[data-emo-help]").hidden = draft <= CHZZK_LIMIT;
     const drops = group.querySelectorAll("li[data-cheese-emo-drop]").length;
@@ -792,17 +772,15 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
   }
 
   let sizeSaveTimer = 0;
-  function setSizeLive(dialog, value, record = false) {
-    const v = normalizeEmoticonSize(value);
-    if (record && v !== emoSize) prevSize = emoSize;
-    emoSize = v;
+  function setSizeLive(dialog, value) {
+    emoSize = normalizeEmoticonSize(value);
     applySizeStyle();
     refresh(dialog);
     clearTimeout(sizeSaveTimer);
     sizeSaveTimer = setTimeout(() => saveSetting(SIZE_KEY, emoSize), 250);
   }
 
-  function setMaxDraft(dialog, value, record = false) {
+  function setMaxDraft(dialog, value) {
     const v = normalizeRecentMax(value);
     const list = readRecent() || [];
     const group = dialog.querySelector("#recent_emoticon");
@@ -814,13 +792,12 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       dialog._cheeseEmoPendingMax = v;
     } else {
       dialog._cheeseEmoPendingMax = null;
-      commitMax(v, record);
+      commitMax(v);
     }
     refresh(dialog);
   }
 
-  function commitMax(v, record = false) {
-    if (record && v !== recentMax) prevMax = recentMax;
+  function commitMax(v) {
     recentMax = v;
     saveSetting(MAX_KEY, v);
     postMaxToMain();
@@ -833,7 +810,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     const before = readRecent() || [];
     const prevMax = recentMax;
     dialog._cheeseEmoPendingMax = null;
-    commitMax(v, true);
+    commitMax(v);
     const removed = before.length - (readRecent() || []).length;
     refresh(dialog);
     showToast(dialog, {
