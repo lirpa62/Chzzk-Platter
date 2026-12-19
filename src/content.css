@@ -7988,14 +7988,14 @@ html.cheese-cf-favstyle #cheese-custom-follow .cheese-cf-fav + .cheese-cf-fav {
     var(--cheese-platter-background-neutral-strongest, #303136)
   );
 }
-/* 전용 팔로잉 말풍선(data-cf-tip). 치지직 버튼 말풍선과 같은 바탕·크기. */
+/* 전용 팔로잉 말풍선(data-cf-tip). 치지직 버튼 말풍선과 같은 바탕·글자색(변수)·크기. */
 .cheese-cf-tip {
   animation: cheese-cf-tip-in 0.12s ease-out;
-  background: #2e3033;
+  background-color: var(--sem-color-surface-neutral-base, var(--cheese-platter-surface-neutral-base));
   border-radius: 6px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
   box-sizing: border-box;
-  color: #fff;
+  color: var(--sem-color-content-neutral-cool-stronger, var(--cheese-platter-content-neutral-cool-stronger));
   font-family: inherit;
   font-size: 12px;
   font-weight: 500;
@@ -8813,8 +8813,8 @@ button.cheese-live-auto-open-button[aria-disabled="true"] {
   height: 24px;
   padding: 0 9px;
   border-radius: 6px;
-  background-color: var(--color-bg-04, #2e3033);
-  color: var(--color-content-02, #dfe2ea);
+  background-color: var(--sem-color-surface-neutral-base, var(--cheese-platter-surface-neutral-base));
+  color: var(--sem-color-content-neutral-cool-stronger, var(--cheese-platter-content-neutral-cool-stronger));
   font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", "맑은 고딕", Helvetica, Arial, sans-serif;
   font-size: 12px;
   font-weight: 400;

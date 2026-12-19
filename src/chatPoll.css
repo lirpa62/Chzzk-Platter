@@ -233,12 +233,13 @@ html.theme_dark .cheese-chat-poll-prompt {
   border-color: #c92a2a;
 }
 
-/* '투표·추첨' 버튼 말풍선(직접 그린 것): body 에 붙인 고정 위치 요소로 버튼 아래 가운데.
-   ⚠ 버튼 ::after 로 그리면 채팅 머리의 쌓임 맥락에 갇혀 고정 메시지 아래로 가려졌다. */
+/* '도구' 버튼 말풍선(직접 그린 것): body 에 붙인 고정 위치 요소로 버튼 아래 가운데.
+   ⚠ 버튼 ::after 로 그리면 채팅 머리의 쌓임 맥락에 갇혀 고정 메시지 아래로 가려졌다.
+   색은 치지직 말풍선과 같은 변수(테마를 따른다). */
 .cheese-chat-poll-tip {
-  background: rgba(20, 21, 23, 0.92);
+  background-color: var(--sem-color-surface-neutral-base, var(--cheese-platter-surface-neutral-base));
   border-radius: 6px;
-  color: #fff;
+  color: var(--sem-color-content-neutral-cool-stronger, var(--cheese-platter-content-neutral-cool-stronger));
   font-size: 11px;
   font-weight: 600;
   line-height: 1.4;
@@ -251,11 +252,6 @@ html.theme_dark .cheese-chat-poll-prompt {
 
 .cheese-chat-poll-tip[hidden] {
   display: none;
-}
-
-html.theme_dark .cheese-chat-poll-tip {
-  background: rgba(240, 242, 245, 0.95);
-  color: #141517;
 }
 
 /* 당첨자 채팅 줄(commentBlock.js 가 보낸 사람 해시로 표시, 내 화면에서만) */

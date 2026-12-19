@@ -46,8 +46,8 @@ check(HTML.includes('data-feature="searchChatButton"') && /"searchChatButton",/.
 check(/button\.dataset\.tip = tipText;/.test(ensure) && /button\.removeAttribute\("title"\)/.test(ensure) &&
   /addEventListener\("mouseenter", showTip\)/.test(ensure) && /addEventListener\("focus", showTip\)/.test(ensure),
   "기본 말풍선(title) 대신 호버·포커스 때 치지직 모양 말풍선");
-check(/\.cheese-search-chat-tip \{[^}]*top: calc\(100% \+ 2px\);[^}]*height: 24px;[^}]*border-radius: 6px;[^}]*background-color: var\(--color-bg-04/.test(CSS),
-  "말풍선 값은 치지직 _label_hkeol_ + _bottom_hkeol_ 과 같다");
+check(/\.cheese-search-chat-tip \{[^}]*top: calc\(100% \+ 2px\);[^}]*height: 24px;[^}]*border-radius: 6px;[^}]*background-color: var\(--sem-color-surface-neutral-base, var\(--cheese-platter-surface-neutral-base\)\);[^}]*color: var\(--sem-color-content-neutral-cool-stronger, var\(--cheese-platter-content-neutral-cool-stronger\)\);/.test(CSS),
+  "말풍선 크기는 치지직 _label_hkeol_ + _bottom_hkeol_ 과 같고, 색은 치지직 말풍선 변수");
 check(SRC.includes('".cheese-search-chat-button",\n    ".cheese-memo-window"'), "버튼·말풍선 변화로 페이지 점검을 다시 돌리지 않는다");
 if (failed) {
   console.log(`\n${failed}개 실패`);

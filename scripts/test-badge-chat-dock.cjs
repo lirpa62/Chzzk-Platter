@@ -19,6 +19,8 @@ const watchJs = readFileSync(join(root, "src/multiviewWatch.js"), "utf8");
 
 const PAGE = `<!doctype html><html class="theme_dark"><head><style>
   body { margin:0; background:#141517; color:#fff; font:13px sans-serif; }
+  /* content.css 의 어두운 화면 대비 변수(말풍선 색). */
+  :root { --cheese-platter-surface-neutral-base:#2e3033; --cheese-platter-content-neutral-cool-stronger:#dfe2ea; }
   aside { display:flex; flex-direction:column; width:340px; position:relative; }
   .h { height:44px; position:relative; display:flex; justify-content:center; align-items:center; }
   .h h2 { margin:0; font-size:15px; }
@@ -237,10 +239,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         const t = tip?.getBoundingClientRect();
         const b = btn.getBoundingClientRect();
         done({ text: tip?.textContent, title: btn.hasAttribute("title"), above: t ? t.bottom <= b.top : null,
-          inView: t ? t.left >= 0 && t.right <= innerWidth : null, bg: tip && getComputedStyle(tip).backgroundColor });
+          inView: t ? t.left >= 0 && t.right <= innerWidth : null, bg: tip && getComputedStyle(tip).backgroundColor, fg: tip && getComputedStyle(tip).color });
       }, 250));
     })()`);
-    ok(tipOn.text === "블록보기" && !tipOn.title && tipOn.above && tipOn.inView && tipOn.bg === "rgb(46, 48, 51)",
+    ok(tipOn.text === "블록보기" && !tipOn.title && tipOn.above && tipOn.inView && tipOn.bg === "rgb(46, 48, 51)" && tipOn.fg === "rgb(223, 226, 234)",
       `머리줄 아이콘에 올리면 우리 말풍선을 띄우고 기본 title 말풍선은 막는다 ${JSON.stringify(tipOn)}`);
     const tipOff = await ev(`(() => {
       const btn = document.querySelector('.cheese-mv-badge-chat-popover-head .cheese-mv-badge-chat-view-mode[data-mode="block"]');

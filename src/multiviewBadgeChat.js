@@ -2531,9 +2531,11 @@
       `.${p}-popover.${p}-docked.is-collapsed { height:0 !important; opacity:0; border-width:0 !important; pointer-events:none;}` +
       `.${p}-popover.${p}-docked.is-dock-bottom .${p}-resize { order:-1;}` +
       `.${p}-popover.${p}-docked.is-dock-bottom .${p}-resize::after { margin:4px auto 0;}` +
-      // 머리줄 아이콘 말풍선(createHeadTooltip): 치지직 버튼 말풍선과 같은 바탕·크기.
-      `.${p}-tip { animation:${p}-tip-in .12s ease-out; background:#2e3033; border-radius:6px;` +
-      `box-shadow:0 2px 8px rgba(0,0,0,.24); box-sizing:border-box; color:#fff; font-size:12px; font-weight:500;` +
+      // 머리줄 아이콘 말풍선(createHeadTooltip): 치지직 버튼 말풍선과 같은 바탕·글자색(변수)·크기.
+      `.${p}-tip { animation:${p}-tip-in .12s ease-out;` +
+      `background-color:var(--sem-color-surface-neutral-base,var(--cheese-platter-surface-neutral-base)); border-radius:6px;` +
+      `box-shadow:0 2px 8px rgba(0,0,0,.24); box-sizing:border-box;` +
+      `color:var(--sem-color-content-neutral-cool-stronger,var(--cheese-platter-content-neutral-cool-stronger)); font-size:12px; font-weight:500;` +
       // 길면 말줄임 대신 줄을 바꾼다(다시보기 알림 버튼 '읽지 않은 배지 채팅 N개 · 패널 펼치기'가 잘렸다).
       `left:0; letter-spacing:0; line-height:16px; max-width:min(260px,calc(100vw - 8px)); overflow-wrap:anywhere; padding:5px 8px;` +
       `pointer-events:none; position:fixed; text-wrap:balance; top:0; white-space:normal; width:max-content; z-index:2147483000;}` +
