@@ -1,6 +1,6 @@
 // 이모티콘 창 정리 (ISOLATED)
 // 채팅 입력창의 이모티콘 창에서 '최근 사용한 이모티콘'을 정리한다.
-// - 편집 모드: 하나씩·전체 지우기(전체 삭제는 10초 되돌리기).
+// - 편집 모드: 하나씩·전체 지우기(전체 삭제는 15초 되돌리기).
 // - 최대 개수(3~100): 50 이하는 창을 열 때 저장값을 자르고, 50 초과는 emoticonRecentMax.js(MAIN)가
 //   치지직의 저장을 감싼다.
 // - 이모티콘 크기(20~56px), 창 높이 자동 맞춤·직접 끌기(두 번 누르면 자동).
@@ -34,7 +34,7 @@
   const AREA_BOTTOM_PAD = 20;
   const PACKS_TTL_MS = 5 * 60 * 1000;
   const CLEAN_TOAST_MS = 6000;
-  const UNDO_MS = 10000;
+  const UNDO_MS = 15000;
   const DIALOG_SEL = '[role="alertdialog"][class*="_emoticon_"]';
   const STYLE_ID = "cheese-emo-tidy-size";
 
@@ -44,6 +44,16 @@
     name: "이름 바뀜",
     gone: "팩에서 빠짐",
   };
+
+  // lucide-static 1.94.0 아이콘(stroke 2, 24×24).
+  const ICONS = {
+    broom: '<path d="M11 2v2"/><path d="M12 3h-2"/><path d="M13.5 10.5 22 2"/><path d="M14.734 13.841a2 2 0 0 0-.314-2.42L12.58 9.58a2 2 0 0 0-2.421-.314l-7.657 4.461A1 1 0 0 0 2.3 15.3l6.403 6.403a1 1 0 0 0 1.571-.204z"/><path d="M20 15v4"/><path d="M22 17h-4"/><path d="M4 4v4"/><path d="m5 18 2-2"/><path d="M6 6H2"/><path d="m7.699 10.7 5.602 5.601"/>',
+    pencil: '<path d="M13 21h8"/><path d="m15 5 4 4"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
+    trash: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
+    check: '<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>',
+  };
+  const AUTO_CLEAN_TIP = "구독이 끝났거나 그림·이름이 바뀐 이모티콘을 창을 열 때 정리합니다";
+  const GRIP_TIP = "끌어서 높이 조절 · 두 번 눌러 자동";
 
   function normalizeRecentMax(value) {
     if (value == null || value === "") return CHZZK_LIMIT;
@@ -218,7 +228,8 @@
     const flags = data?.[FEATURE_HIDDEN_KEY] || {};
     enabled = data?.[MASTER_ENABLED_KEY] !== false && flags.chatEmoticonTidy !== false;
     autoHeight = flags.chatEmoticonAutoHeight !== false;
-    autoClean = flags.chatEmoticonAutoClean !== false;
+    // 자동 정리는 기본 끔. 창의 '자동 정리' 칩을 눌러 켜고 끌 수 있다.
+    autoClean = flags.chatEmoticonAutoClean === true;
     recentMax = normalizeRecentMax(data?.[MAX_KEY]);
     emoSize = normalizeEmoticonSize(data?.[SIZE_KEY]);
     manualHeight = normalizeWindowHeight(data?.[HEIGHT_KEY]);
@@ -355,7 +366,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     delete dialog.dataset.cheeseEmoEditing;
     dialog.style.removeProperty("--cheese-emo-h");
     dialog.removeAttribute("data-cheese-emo-h");
-    dialog.querySelectorAll(".cheese-emo-grip, .cheese-emo-tools, .cheese-emo-count, .cheese-emo-empty, .cheese-emo-toast")
+    dialog.querySelectorAll(".cheese-emo-grip, .cheese-emo-tools, .cheese-emo-count, .cheese-emo-empty, .cheese-emo-toast, .cheese-emo-tooltip")
       .forEach((el) => el.remove());
     dialog.querySelectorAll("[data-cheese-emo-hide]").forEach((el) => el.removeAttribute("data-cheese-emo-hide"));
   }
@@ -371,9 +382,31 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
         void runAutoClean(dialog);
       }
       applyHeight(dialog, group);
+      // 높이가 바뀌면 #emoji_area 스크롤바가 생기거나 없어져 제목 줄 너비가 달라진다. 그래서 높이 뒤에 맞춘다.
+      const title = group?.querySelector(":scope > strong");
+      const tools = title?.querySelector(":scope > .cheese-emo-tools");
+      if (tools) fitTools(title, tools);
     } finally {
       refreshing = false;
     }
+  }
+
+  // 제목 줄 너비가 바뀌면(채팅창 너비·스크롤바) 단추 줄 모양만 다시 맞춘다.
+  const watchedTitles = new WeakSet();
+  const titleObserver = new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const title = entry.target;
+      const w = Math.round(entry.contentRect.width);
+      if (title._cheeseEmoW === w) continue;
+      title._cheeseEmoW = w;
+      const tools = title.querySelector(":scope > .cheese-emo-tools");
+      if (tools && title.isConnected && active()) fitTools(title, tools);
+    }
+  });
+  function watchTitle(title) {
+    if (watchedTitles.has(title)) return;
+    watchedTitles.add(title);
+    titleObserver.observe(title);
   }
 
   function trimToMax() {
@@ -416,6 +449,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       if (count.textContent !== text) count.textContent = text;
     }
     renderTools(dialog, group, title);
+    if (title) watchTitle(title);
     let empty = group.querySelector(".cheese-emo-empty");
     if (visible === 0) {
       if (!empty) {
@@ -444,32 +478,128 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     }
     tools.dataset.sig = sig;
     tools.textContent = "";
-    if (autoClean) {
-      const chip = document.createElement("span");
-      chip.className = "cheese-emo-chip";
-      chip.textContent = "자동 정리 중";
-      chip.title = "창을 열 때 구독이 끝났거나 그림·이름이 바뀐 이모티콘을 최근 목록에서 치웁니다.";
-      tools.appendChild(chip);
-    }
-    const mk = (label, cls, onClick) => {
+    // 단추마다 아이콘과 글자를 함께 넣고, 좁을 때 하나씩 아이콘으로 바꾼다(fitTools).
+    const mk = (label, icon, cls, tip, onClick) => {
       const b = document.createElement("button");
       b.type = "button";
       b.className = `cheese-emo-btn ${cls}`;
-      b.textContent = label;
+      b.setAttribute("aria-label", label);
+      b.dataset.cheeseEmoTip = tip || label;
+      if (tip) b.dataset.cheeseEmoTipAlways = "1";
+      b.innerHTML =
+        `<svg class="cheese-emo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[icon]}</svg>` +
+        `<span class="cheese-emo-label"></span>`;
+      b.querySelector(".cheese-emo-label").textContent = label;
       b.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
+        hideTip();
         onClick();
       });
       tools.appendChild(b);
     };
+    // 자동 정리 칩: 눌러서 켜고 끈다(기본 끔이라 여기서 기능을 알아보고 켤 수 있게).
+    mk(
+      autoClean ? "자동 정리 중" : "자동 정리 꺼짐",
+      "broom",
+      `cheese-emo-chip${autoClean ? " is-on" : ""}`,
+      AUTO_CLEAN_TIP,
+      () => toggleAutoClean(dialog),
+    );
     if (editing) {
-      mk("전체 삭제", "is-danger", () => clearAll(dialog));
-      mk("완료", "is-primary", () => setEditing(dialog, false));
+      mk("전체 삭제", "trash", "is-danger", "", () => clearAll(dialog));
+      mk("완료", "check", "is-primary", "", () => setEditing(dialog, false));
     } else {
-      mk("편집", "", () => setEditing(dialog, true));
+      mk("편집", "pencil", "", "", () => setEditing(dialog, true));
     }
   }
+
+  // 한 줄에 글자로 다 들어가면 글자. 넘치면 자동 정리 칩 → 전체 삭제 → 완료(편집) 차례로 하나씩
+  // 아이콘으로 바꾸고, 모두 아이콘이어도 넘치면 다시 글자로 아랫줄에 둔다.
+  function fitTools(title, tools) {
+    const count = title.querySelector(".cheese-emo-count");
+    const wrapped = () => {
+      const a = (count || title).getBoundingClientRect();
+      const b = tools.getBoundingClientRect();
+      return b.top >= a.bottom - 2;
+    };
+    const btns = Array.from(tools.querySelectorAll(".cheese-emo-btn"));
+    const order = [
+      btns.find((b) => b.classList.contains("cheese-emo-chip")),
+      btns.find((b) => b.classList.contains("is-danger")),
+      ...btns.filter((b) => !b.classList.contains("cheese-emo-chip") && !b.classList.contains("is-danger")),
+    ].filter(Boolean);
+    const setText = () => {
+      for (const b of btns) b.classList.remove("is-icon");
+      tools.dataset.mode = "text";
+    };
+    setText();
+    if (!wrapped()) return;
+    for (let i = 0; i < order.length; i += 1) {
+      order[i].classList.add("is-icon");
+      tools.dataset.mode = i === order.length - 1 ? "icon" : "partial";
+      if (!wrapped()) return;
+    }
+    setText();
+  }
+
+  async function toggleAutoClean(dialog) {
+    autoClean = !autoClean;
+    refresh(dialog);
+    try {
+      const data = await chrome.storage.local.get(FEATURE_HIDDEN_KEY);
+      const flags = { ...(data?.[FEATURE_HIDDEN_KEY] || {}) };
+      flags.chatEmoticonAutoClean = autoClean;
+      await chrome.storage.local.set({ [FEATURE_HIDDEN_KEY]: flags });
+    } catch {}
+  }
+
+  // ── 툴팁(title 대신 직접 그린다) ────────────────────────────────────────
+  // 창 안에 붙여 치지직 테마(.theme_dark) 범위 안에 있게 한다. ⚠ fixed 로 두면 안 된다 — 치지직 본문
+  // section 에 transform 이 걸려 있어 fixed 의 기준이 그 section 이 되고, 툴팁이 그만큼 아래로 밀려
+  // 단추를 가렸다. 창(position: absolute) 기준 absolute 로 놓는다.
+  let tipEl = null;
+  let tipTarget = null;
+  function showTip(target) {
+    const text = target.dataset.cheeseEmoTip;
+    const dialog = target.closest(DIALOG_SEL);
+    if (!text || !dialog) return;
+    // 단추의 글자 말풍선은 그 단추가 아이콘으로 보일 때만 띄운다.
+    if (!target.dataset.cheeseEmoTipAlways && target.classList.contains("cheese-emo-btn") &&
+      !target.classList.contains("is-icon")) return;
+    if (!tipEl) {
+      tipEl = document.createElement("div");
+      tipEl.className = "cheese-emo-tooltip";
+      tipEl.setAttribute("role", "tooltip");
+    }
+    if (tipEl.parentElement !== dialog) dialog.appendChild(tipEl);
+    tipEl.textContent = text;
+    tipEl.hidden = false;
+    tipTarget = target;
+    const r = target.getBoundingClientRect();
+    const t = tipEl.getBoundingClientRect();
+    const d = dialog.getBoundingClientRect();
+    let left = r.left + r.width / 2 - t.width / 2;
+    left = Math.max(8, Math.min(window.innerWidth - t.width - 8, left));
+    let top = r.top - t.height - 6;
+    if (top < 8) top = r.bottom + 6;
+    tipEl.style.left = `${Math.round(left - d.left - dialog.clientLeft)}px`;
+    tipEl.style.top = `${Math.round(top - d.top - dialog.clientTop)}px`;
+  }
+  function hideTip() {
+    if (tipEl) tipEl.hidden = true;
+    tipTarget = null;
+  }
+  document.addEventListener("mouseover", (e) => {
+    const t = e.target instanceof Element ? e.target.closest("[data-cheese-emo-tip]") : null;
+    if (t === tipTarget) return;
+    if (!t) {
+      if (tipTarget) hideTip();
+      return;
+    }
+    if (t.closest("[data-cheese-emo-dragging]")) return;
+    showTip(t);
+  }, true);
 
   function setEditing(dialog, on) {
     if (on) dialog.dataset.cheeseEmoEditing = "1";
@@ -655,7 +785,8 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     if (dialog.querySelector(":scope > .cheese-emo-grip")) return;
     const grip = document.createElement("div");
     grip.className = "cheese-emo-grip";
-    grip.title = "끌어서 높이 조절 · 두 번 눌러 자동";
+    grip.dataset.cheeseEmoTip = GRIP_TIP;
+    grip.dataset.cheeseEmoTipAlways = "1";
     grip.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
@@ -665,6 +796,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       const maxH = parseFloat(getComputedStyle(dialog).maxHeight) || HEIGHT_MAX;
       let last = startH;
       dialog.dataset.cheeseEmoDragging = "1";
+      hideTip();
       grip.setPointerCapture?.(e.pointerId);
       const move = (ev) => {
         last = Math.min(maxH, Math.max(HEIGHT_MIN, startH + (startY - ev.clientY)));

@@ -62,19 +62,11 @@
   gap: 4px;
 }
 
-[data-cheese-emo-tidy] .cheese-emo-chip {
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 16px;
-  padding: 0 6px;
-  border-radius: 8px;
-  white-space: nowrap;
-  color: var(--cheese-platter-content-brand-base, #00d564);
-  background: color-mix(in srgb, var(--cheese-platter-content-brand-base, #00d564) 14%, transparent);
-  cursor: default;
-}
-
 [data-cheese-emo-tidy] .cheese-emo-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
   height: 22px;
   padding: 0 8px;
   border: 0;
@@ -82,6 +74,7 @@
   font: inherit;
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
   color: var(--color-content-02, #dfe2ea);
   background: var(--color-bg-04, rgba(127, 127, 127, 0.18));
   cursor: pointer;
@@ -93,6 +86,78 @@
 
 [data-cheese-emo-tidy] .cheese-emo-btn.is-danger {
   color: #ff5e5e;
+}
+
+/* 좁을 때 아이콘으로 바꾼 단추(.is-icon)는 글자를 숨긴 네모 단추가 된다. */
+[data-cheese-emo-tidy] .cheese-emo-ico {
+  display: none;
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-btn.is-icon .cheese-emo-ico {
+  display: block;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-btn.is-icon .cheese-emo-label {
+  display: none;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-btn.is-icon {
+  width: 24px;
+  padding: 0;
+}
+
+/* 자동 정리 칩: 누르면 켜고 끈다. 켜짐은 브랜드 색, 꺼짐은 흐린 테두리. */
+[data-cheese-emo-tidy] .cheese-emo-btn.cheese-emo-chip {
+  height: 20px;
+  border-radius: 10px;
+  font-size: 11px;
+  color: var(--color-content-05, #7d8494);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-btn.cheese-emo-chip.is-on {
+  color: var(--cheese-platter-content-brand-base, #00d564);
+  background: color-mix(in srgb, var(--cheese-platter-content-brand-base, #00d564) 14%, transparent);
+  box-shadow: none;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-btn.cheese-emo-chip.is-icon {
+  width: 22px;
+  border-radius: 50%;
+}
+
+/* 툴팁(title 대신). 밝은 화면은 흰 말풍선, 어두운 화면은 짙은 회색 말풍선. 창 기준 absolute(JS 주석 참고). */
+[data-cheese-emo-tidy] .cheese-emo-tooltip {
+  position: absolute;
+  z-index: 10000;
+  max-width: 240px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: normal;
+  word-break: keep-all;
+  pointer-events: none;
+  color: #1d1f22;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.theme_dark [data-cheese-emo-tidy] .cheese-emo-tooltip {
+  color: #f2f4f5;
+  background: #3a3d42;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+[data-cheese-emo-tidy] .cheese-emo-tooltip[hidden] {
+  display: none;
 }
 
 /* '완료': 밝은 화면은 흰 글자, 어두운 화면은 검은 글자. */
@@ -175,14 +240,17 @@
   font-size: 12px;
   line-height: 1.5;
   /* 치지직 색 변수는 테마마다 글자·배경이 같은 쪽으로 겹칠 수 있어 직접 정한다. */
-  color: #fff;
-  background: #2b2d31;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  color: #1d1f22;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
 }
 
 .theme_dark [data-cheese-emo-tidy] .cheese-emo-toast {
   color: #f2f4f5;
   background: #3a3d42;
+  border-color: transparent;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
 }
 
 [data-cheese-emo-tidy] .cheese-emo-toast > span {
@@ -193,6 +261,10 @@
 [data-cheese-emo-tidy] .cheese-emo-toast small {
   display: block;
   font-size: 11px;
+  color: rgba(0, 0, 0, 0.55);
+}
+
+.theme_dark [data-cheese-emo-tidy] .cheese-emo-toast small {
   color: rgba(255, 255, 255, 0.62);
 }
 
@@ -203,6 +275,6 @@
   background: none;
   font: inherit;
   font-weight: 700;
-  color: #00e693;
+  color: var(--cheese-platter-content-brand-base, #00d564);
   cursor: pointer;
 }

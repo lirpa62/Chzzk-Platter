@@ -419,6 +419,15 @@
           <button
             type="button"
             class="settings-tab"
+            data-tab="emoticon"
+            role="tab"
+            aria-selected="false"
+          >
+            최근 이모티콘
+          </button>
+          <button
+            type="button"
+            class="settings-tab"
             data-tab="badgeChat"
             role="tab"
             aria-selected="false"
@@ -13874,10 +13883,10 @@
 
           <section
             class="settings-group"
-            data-panel="chatBlock"
-            aria-label="이모티콘 창"
+            data-panel="emoticon"
+            aria-label="최근 이모티콘"
           >
-            <h2 class="settings-group-title">이모티콘 창</h2>
+            <h2 class="settings-group-title">최근 이모티콘</h2>
             <ul class="settings-list">
               <li class="settings-item" data-new-feature="emoticon-window-tidy">
                 <label>
@@ -14013,15 +14022,16 @@
                     >└ 못 쓰는 이모티콘 자동 정리</span
                   >
                   <span class="settings-item-desc settings-desc-rich"
-                    data-settings-summary="최근 칸에서 숨지만 자리를 차지하는 이모티콘을 창을 열 때 치웁니다."
+                    data-settings-summary="최근 칸에서 숨지만 자리를 차지하는 이모티콘을 창을 열 때 정리합니다."
                     ><span class="settings-desc-points"
                       ><span
-                        >창을 열 때, 치지직이 최근 칸에서 숨기지만 자리는 차지하는 이모티콘을 치웁니다.</span
+                        >창을 열 때, 치지직이 최근 칸에서 숨기지만 자리는 차지하는 이모티콘을 정리합니다.
+                        이모티콘 창의 <b>자동 정리</b> 칩으로도 켜고 끕니다.</span
                       ><span
                         ><b>지움</b>: 구독이 끝난 것, 스트리머가 <b>그림이나 이름을 바꾼</b> 것, 팩에서
                         빠진 것.</span
                       ><span
-                        ><b>남김</b>: 윗 등급 전용(등급을 올리면 다시 보입니다).</span></span
+                        ><b>남김</b>: 2티어 전용(티어를 올리면 다시 보입니다).</span></span
                     ></span
                   >
                 </label>

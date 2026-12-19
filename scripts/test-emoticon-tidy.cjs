@@ -136,6 +136,8 @@ const GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABA
 const li = (e) => `<li class="_item_x_177" id="emoji_${e.emojiId}"><button type="button" class="_emoticon_x_182"><img src="${GIF}" alt="{:${e.emojiId}:}" width="32" height="32"></button></li>`;
 const page = `<!doctype html><html><head><style>
 body { margin: 0; background: #141517; color: #dfe2ea; font: 14px sans-serif; }
+/* 치지직 본문 section 처럼 바깥에 transform 을 건다(fixed 툴팁이 밀려 단추를 가리던 조건). */
+#root { transform: translate(0px, 0px); margin-top: 60px; }
 #aside-chatting { position: relative; width: 353px; height: 898px; }
 ._area_nu1j9_49 { position: absolute; left: 0; right: 0; bottom: 0; height: 104px; }
 ._container_jao35_20 { position: absolute; left: 8px; right: 12px; bottom: 104px; display: flex; flex-direction: column; max-height: 698px; padding-top: 20px; box-sizing: border-box; background: #222326; }
@@ -225,7 +227,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await ev(`(() => {
       localStorage.setItem('userStatus.idhash', '${HASH}');
       localStorage.setItem('livechat-emoticon#${HASH}', ${JSON.stringify(JSON.stringify(stored))});
-      const data = { cheeseFeatureHidden: {} };
+      const data = { cheeseFeatureHidden: { chatEmoticonAutoClean: true } };
       const listeners = [];
       const fire = (changes) => listeners.forEach((fn) => fn(changes, 'local'));
       window.__store = data;
@@ -253,6 +255,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       return new Promise((r) => setTimeout(() => r(1), 100));
     })()`);
     const dlg = `document.querySelector('[class*="_emoticon_nu1j9_"]')`;
+    const btn = (label) => `[...${dlg}.querySelectorAll('.cheese-emo-tools .cheese-emo-btn')].find((b) => b.getAttribute('aria-label') === '${label}')`;
+    const labelsOf = () => ev(`[...${dlg}.querySelectorAll('.cheese-emo-tools .cheese-emo-btn:not(.cheese-emo-chip)')].map((b) => b.getAttribute('aria-label')).join()`);
     const recent = () => ev(`JSON.parse(localStorage.getItem('livechat-emoticon#${HASH}')).map((e) => e.emojiId)`);
     const open = async () => { await ev(`document.getElementById('open').click(), 1`); await wait(450); };
     const closeIfOpen = async () => { if (await ev(`!!${dlg}`)) { await ev(`document.getElementById('open').click(), 1`); await wait(100); } };
@@ -270,7 +274,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await ev(`${dlg}.querySelector('.cheese-emo-undo').click(), 1`);
     ok((await recent()).length === 30, "정리 되돌리기는 지운 것을 되살린다");
     ok(await ev(`${dlg}.querySelector('.cheese-emo-count')?.textContent === '27/50'`), "제목 옆에 보이는 개수/최대 개수");
-    ok(await ev(`${dlg}.querySelector('.cheese-emo-tools .cheese-emo-btn')?.textContent === '편집'`), "평소에는 '편집' 단추 하나");
+    ok((await labelsOf()) === "편집", "평소에는 자동 정리 칩과 '편집' 단추 하나");
     ok((await ev(`${dlg}.querySelector('.cheese-emo-chip')?.textContent`)) === "자동 정리 중", "자동 정리가 켜져 있으면 '자동 정리 중' 표시");
     ok(await ev(`!!${dlg}.querySelector('#recent_emoticon > strong > .cheese-emo-tools')`), "단추 줄은 제목 줄 안에 둔다(가려지지 않게)");
     ok(await ev(`(() => { const t = ${dlg}.querySelector('.cheese-emo-tools'); const r = t.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width - 4, r.y + r.height / 2); return t.contains(hit); })()`), "단추 줄이 화면 맨 위에 보인다(다른 요소에 가리지 않음)");
@@ -281,10 +285,10 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     ok((await ev(`window.__fetches`)) === 1, "팩 API 는 한 번만 부른다");
 
     console.log("[편집]");
-    await ev(`${dlg}.querySelector('.cheese-emo-tools .cheese-emo-btn').click(), 1`);
+    await ev(`${btn("편집")}.click(), 1`);
     await wait(50);
     ok(await ev(`${dlg}.dataset.cheeseEmoEditing === '1'`), "편집을 누르면 편집 모드");
-    const labels = await ev(`[...${dlg}.querySelectorAll('.cheese-emo-tools .cheese-emo-btn')].map((b) => b.textContent).join()`);
+    const labels = await labelsOf();
     ok(labels === "전체 삭제,완료", `편집 중 머리줄은 전체 삭제·완료(${labels})`);
     await ev(`window.__chzzkClicks = []; document.getElementById('emoji_fakeA3').querySelector('button').click(), 1`);
     await wait(50);
@@ -292,26 +296,26 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     ok((await ev(`window.__chzzkClicks.length`)) === 0, "편집 중 클릭은 치지직(채팅에 넣기)에 닿지 않는다");
     ok(await ev(`getComputedStyle(document.getElementById('emoji_fakeA3')).display === 'none'`), "지운 칸은 바로 숨긴다");
     ok(await ev(`${dlg}.querySelector('.cheese-emo-count').textContent === '26/50'`), "개수도 바로 줄어든다");
-    await ev(`[...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '완료').click(), 1`);
+    await ev(`${btn("완료")}.click(), 1`);
     await wait(50);
     await ev(`document.getElementById('emoji_fakeA4').querySelector('button').click(), 1`);
     ok((await ev(`window.__chzzkClicks.join()`)) === "emoji_fakeA4", "편집을 끝내면 클릭은 다시 치지직으로 간다");
 
     console.log("[전체 삭제·되돌리기]");
     const beforeClear = await recent();
-    await ev(`${dlg}.querySelector('.cheese-emo-tools .cheese-emo-btn').click(), 1`);
+    await ev(`${btn("편집")}.click(), 1`);
     await wait(30);
-    await ev(`[...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '전체 삭제').click(), 1`);
+    await ev(`${btn("전체 삭제")}.click(), 1`);
     await wait(50);
     ok((await recent()).length === 0, "전체 삭제는 묻지 않고 바로 비운다");
     ok(await ev(`!!${dlg}.querySelector('.cheese-emo-empty')`), "비면 '최근 사용한 이모티콘이 없어요'");
     const undoLabel = await ev(`${dlg}.querySelector('.cheese-emo-undo').textContent`);
-    ok(/되돌리기 \(10\)/.test(undoLabel), `10초 되돌리기(${undoLabel})`);
+    ok(/되돌리기 \(15\)/.test(undoLabel), `15초 되돌리기(${undoLabel})`);
     await ev(`${dlg}.querySelector('.cheese-emo-undo').click(), 1`);
     await wait(50);
     ok((await recent()).join() === beforeClear.join(), "되돌리기를 누르면 원래 목록이 돌아온다");
     ok(await ev(`!${dlg}.querySelector('.cheese-emo-empty')`), "되돌린 뒤 빈 안내를 걷는다");
-    await ev(`[...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '완료').click(), 1`);
+    await ev(`${btn("완료")}.click(), 1`);
     await wait(30);
 
     console.log("[높이 직접 끌기·두 번 눌러 자동]");
@@ -333,14 +337,65 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     ok(!overlap, "좁은 채팅창에서도 단추 줄이 제목 글자와 겹치지 않는다");
     await ev(`document.getElementById('aside-chatting').style.width = '', 1`);
     await wait(150);
-    await ev(`${dlg}.querySelector('.cheese-emo-tools .cheese-emo-btn').click(), 1`);
+    await ev(`${btn("편집")}.click(), 1`);
     await wait(30);
-    const doneLight = await ev(`getComputedStyle([...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '완료')).color`);
+    const doneLight = await ev(`getComputedStyle(${btn("완료")}).color`);
     await ev(`document.getElementById('root').classList.add('theme_dark'), 1`);
-    const doneDark = await ev(`getComputedStyle([...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '완료')).color`);
+    const doneDark = await ev(`getComputedStyle(${btn("완료")}).color`);
     ok(doneLight === "rgb(255, 255, 255)" && doneDark === "rgb(14, 15, 16)", `'완료' 글자: 밝은 화면 흰색·어두운 화면 검은색(${doneLight} / ${doneDark})`);
-    await ev(`[...${dlg}.querySelectorAll('.cheese-emo-btn')].find((b) => b.textContent === '완료').click(), 1`);
+    await ev(`${btn("완료")}.click(), 1`);
     await ev(`document.getElementById('root').classList.remove('theme_dark'), 1`);
+
+    console.log("[좁은 창: 글자 → 아이콘 → 줄바꿈]");
+    for (const editing of [false, true]) {
+      if (editing) { await ev(`${btn("편집")}.click(), 1`); await wait(30); }
+      const seq = [];
+      let bad = "";
+      // 210px 아래는 제목 글자('최근 사용한 이모티콘')부터 두 줄로 접혀 비교 기준이 없다(실제 채팅창은 그만큼 좁아지지 않는다).
+      for (let w = 460; w >= 220; w -= 10) {
+        await ev(`document.getElementById('aside-chatting').style.width = '${w}px', 1`);
+        await wait(40);
+        const st = await ev(`(() => { const st = ${dlg}.querySelector('#recent_emoticon > strong'); const tools = st.querySelector('.cheese-emo-tools'); const t = tools.getBoundingClientRect(); const c = st.querySelector('.cheese-emo-count').getBoundingClientRect(); const range = document.createRange(); range.selectNodeContents(st.firstChild); const text = range.getBoundingClientRect(); const overlap = !(t.bottom <= text.top || t.top >= text.bottom || t.left >= text.right || t.right <= text.left); return { icons: [...tools.querySelectorAll('.cheese-emo-btn.is-icon')].map((b) => b.classList.contains('cheese-emo-chip') ? '칩' : b.getAttribute('aria-label')).join('+'), wrapped: t.top >= c.bottom - 2, overlap }; })()`);
+        const key = st.wrapped ? "글자 줄바꿈" : st.icons || "글자";
+        if (seq.at(-1) !== key) seq.push(key);
+        if (st.overlap) bad = `${w}px 겹침`;
+        if (st.icons && st.wrapped) bad = `${w}px 아이콘인데 줄바꿈`;
+      }
+      const want = editing ? "글자 → 칩 → 칩+전체 삭제 → 칩+전체 삭제+완료 → 글자 줄바꿈" : "글자 → 칩 → 칩+편집 → 글자 줄바꿈";
+      ok(seq.join(" → ") === want && !bad, `${editing ? "편집 중" : "평소"}: 자동 정리 → 전체 삭제 → 완료(편집) 차례로 아이콘, 모두 아이콘이어도 넘치면 글자로 줄바꿈(${seq.join(" → ")}${bad ? ", " + bad : ""})`);
+      if (editing) { await ev(`${btn("완료")}.click(), 1`); await wait(30); }
+    }
+    await ev(`document.getElementById('aside-chatting').style.width = '', 1`);
+    await wait(80);
+
+    console.log("[자동 정리 칩·툴팁·알림 색]");
+    ok(await ev(`!${dlg}.querySelector('[title]')`), "창 안에 붙인 것에는 title 말풍선을 쓰지 않는다");
+    await ev(`${btn("자동 정리 중")}.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 1`);
+    const tip = await ev(`(() => { const t = ${dlg}.querySelector('.cheese-emo-tooltip'); return t && !t.hidden ? t.textContent : ''; })()`);
+    ok(/정리합니다/.test(tip) && !/끕니다|켭니다|치웁니다/.test(tip), `칩에 올리면 짧은 직접 그린 툴팁(${tip})`);
+    const cover = await ev(`(() => { const a = ${btn("자동 정리 중")}.getBoundingClientRect(); const t = ${dlg}.querySelector('.cheese-emo-tooltip').getBoundingClientRect(); return { gap: Math.round(a.top - t.bottom), overlap: !(t.bottom <= a.top || t.top >= a.bottom || t.left >= a.right || t.right <= a.left) }; })()`);
+    ok(!cover.overlap && cover.gap >= 0 && cover.gap <= 10, `툴팁은 단추 바로 위에 뜨고 가리지 않는다(바깥 transform 이 있어도, 간격 ${cover.gap}px)`);
+    const tipLight = await ev(`(() => { const cs = getComputedStyle(${dlg}.querySelector('.cheese-emo-tooltip')); return cs.backgroundColor + '|' + cs.color; })()`);
+    await ev(`document.getElementById('root').classList.add('theme_dark'), 1`);
+    const tipDark = await ev(`(() => { const cs = getComputedStyle(${dlg}.querySelector('.cheese-emo-tooltip')); return cs.backgroundColor + '|' + cs.color; })()`);
+    await ev(`document.getElementById('root').classList.remove('theme_dark'), 1`);
+    ok(tipLight === "rgb(255, 255, 255)|rgb(29, 31, 34)" && tipDark === "rgb(58, 61, 66)|rgb(242, 244, 245)", `툴팁: 밝은 화면 흰 바탕·짙은 글자, 어두운 화면 회색 바탕·밝은 글자(${tipLight} / ${tipDark})`);
+    await ev(`${dlg}.querySelector('.cheese-emo-grip').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 1`);
+    ok((await ev(`${dlg}.querySelector('.cheese-emo-tooltip').textContent`)) === "끌어서 높이 조절 · 두 번 눌러 자동", "높이 막대도 직접 그린 툴팁");
+    await ev(`document.body.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 1`);
+    ok(await ev(`${dlg}.querySelector('.cheese-emo-tooltip').hidden`), "밖으로 나가면 툴팁을 숨긴다");
+    await ev(`${btn("자동 정리 중")}.click(), 1`);
+    await wait(80);
+    ok((await ev(`window.__store.cheeseFeatureHidden.chatEmoticonAutoClean`)) === false && (await ev(`!!${btn("자동 정리 꺼짐")}`)), "칩을 누르면 자동 정리를 끄고 '자동 정리 꺼짐'으로 바뀐다");
+    await ev(`${btn("자동 정리 꺼짐")}.click(), 1`);
+    await wait(80);
+    ok((await ev(`window.__store.cheeseFeatureHidden.chatEmoticonAutoClean`)) === true && (await ev(`!!${btn("자동 정리 중")}`)), "다시 누르면 켠다");
+    await ev(`(() => { const d = ${dlg}; const t = document.createElement('div'); t.className = 'cheese-emo-toast'; t.innerHTML = '<span>가짜 알림<small>까닭</small></span>'; d.append(t); return 1; })()`);
+    const toastLight = await ev(`(() => { const t = ${dlg}.querySelector('.cheese-emo-toast'); const cs = getComputedStyle(t); return cs.backgroundColor + '|' + cs.color; })()`);
+    await ev(`document.getElementById('root').classList.add('theme_dark'), 1`);
+    const toastDark = await ev(`(() => { const t = ${dlg}.querySelector('.cheese-emo-toast'); const cs = getComputedStyle(t); return cs.backgroundColor + '|' + cs.color; })()`);
+    await ev(`document.getElementById('root').classList.remove('theme_dark'); ${dlg}.querySelector('.cheese-emo-toast').remove(), 1`);
+    ok(toastLight === "rgb(255, 255, 255)|rgb(29, 31, 34)" && toastDark === "rgb(58, 61, 66)|rgb(242, 244, 245)", `알림: 밝은 화면은 흰 바탕·짙은 글자, 어두운 화면은 회색 바탕·밝은 글자(${toastLight} / ${toastDark})`);
 
     console.log("[크기·최대 개수]");
     await ev(`window.__setStore({ cheeseEmoticonSize: 40 }), 1`);
