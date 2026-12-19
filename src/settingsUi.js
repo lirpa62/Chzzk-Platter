@@ -81,7 +81,7 @@
     ['[data-feature="chatHideInputPlaceholder"]', '[data-feature="chatInputLatencyPlaceholder"]'],
     ['[data-feature="chatInputLatencyPlaceholder"]', '[data-feature="chatInputLatencyBuffer"]'],
     ['[data-feature="chatAutoRecover"]', '[data-feature="chatAutoRecoverNotice"]'],
-    ['[data-feature="chatEmoticonTidy"]', '[data-emoticon-recent-max], [data-emoticon-size], [data-feature="chatEmoticonAutoHeight"], [data-feature="chatEmoticonAutoClean"], [data-feature="chatEmoticonEditButton"], [data-feature="chatEmoticonCleanChip"], [data-feature="chatEmoticonDeleteUndo"]'],
+    ['[data-feature="chatEmoticonTidy"]', '[data-emoticon-recent-max], [data-emoticon-size], [data-feature="chatEmoticonAutoHeight"], [data-feature="chatEmoticonAutoClean"], [data-feature="chatEmoticonEditButton"], [data-feature="chatEmoticonCleanChip"], [data-feature="chatEmoticonDeleteUndo"], [data-feature="chatEmoticonPackOrder"], [data-feature="chatEmoticonShortcuts"]'],
     ['[data-feature="channelMemo"]', '[data-feature="channelMemoFollowLog"], [data-feature="channelMemoLists"], [data-cmemo-manage-search]'],
     ['[data-feature="channelMemoLists"]', '[data-feature="channelMemoListSidebar"], [data-feature="channelMemoListHeader"], [data-feature="channelMemoListFollowing"], [data-feature="channelMemoListSearch"]'],
     // 채팅 하이라이트. '채팅 메뉴에 하이라이트 표시'는 꺼진 하이라이트를 메뉴에서 켜는 데도 쓰여 잠그지 않는다.

@@ -5,6 +5,8 @@
 //   치지직의 저장을 감싼다.
 // - 이모티콘 크기(20~56px), 창 높이 자동 맞춤·직접 끌기(두 번 누르면 자동).
 // - 못 쓰는 이모티콘 자동 정리: 치지직이 최근 칸에서 숨기지만 자리(50칸)는 차지하는 항목.
+// - 팩 순서: 편집 중 위쪽 팩 줄을 여러 줄로 펼쳐 끌어 옮긴다. 지금 채널 팩은 맨 앞에 고정한다.
+// - 단축키: E 창 열고 닫기 · Esc 닫기(빈 입력칸이면 입력칸에서 나가기) · J 입력칸(팝업 채팅에서만).
 // 실측(2026-12-20): 창은 `[role=alertdialog]._container_jao35_._emoticon_nu1j9_` 이고 열 때마다 새로
 // 만든다. 구독권 관리 패널도 같은 공용 팝업(jao35)이라 `_emoticon_` 클래스와 #emoji_area 로 가린다.
 // 저장값 `livechat-emoticon#<userStatus.idhash>` = [{emojiId,imageUrl}], 치지직은 그릴 때 팩 API 와
@@ -58,6 +60,15 @@
   const PANEL_LABEL = "크기·최대 개수";
   const AUTO_CLEAN_TIP = "구독이 끝났거나 그림·이름이 바뀐 이모티콘을 창을 열 때 정리합니다";
   const GRIP_TIP = "끌어서 높이 조절 · 두 번 눌러 자동";
+  // 팩 순서: 저장값은 팩 id(emojiPackId) 목록이고 모든 채널에 공통이다.
+  const ORDER_KEY = "cheeseEmoticonPackOrder";
+  const ORDER_MAX_IDS = 200;
+  const PACK_BTN_PREFIX = "emoji_pack_id_";
+  const PACK_HINT = "팩을 끌어 순서를 바꿉니다 · 지금 채널 팩은 맨 앞";
+  // 채팅 입력줄의 이모티콘 창 단추(치지직 번들: aria-haspopup·aria-expanded 를 단 _input_button_).
+  const EMO_BUTTON_SEL = '#aside-chatting [class*="_input_button_"][aria-haspopup="true"]';
+  const KEY_HINT_E = "이모티콘 (E)";
+  const KEY_HINT_J = " (J)";
 
   function normalizeRecentMax(value) {
     if (value == null || value === "") return CHZZK_LIMIT;
@@ -140,6 +151,52 @@
     return "unknown";
   }
 
+  function normalizePackOrder(value) {
+    if (!Array.isArray(value)) return [];
+    const out = [];
+    for (const raw of value) {
+      const id = typeof raw === "string" ? raw.trim() : "";
+      if (!/^[\w-]{1,64}$/.test(id) || out.includes(id)) continue;
+      out.push(id);
+      if (out.length >= ORDER_MAX_IDS) break;
+    }
+    return out;
+  }
+
+  // 팩 줄의 보이는 차례를 정한다. ids = 치지직이 그린 차례의 팩 id(최근 칸처럼 id 가 없으면 "").
+  // 돌려주는 값은 보이는 차례대로 놓은 원래 자리 번호 목록이다.
+  // [id 없는 칸(최근)] + [지금 채널 팩] + [저장한 차례] + [나머지(치지직 차례)].
+  function computePackOrder(ids, saved, pinnedId) {
+    const out = [];
+    ids.forEach((id, i) => {
+      if (!id) out.push(i);
+    });
+    const pin = pinnedId ? ids.indexOf(pinnedId) : -1;
+    if (pin >= 0) out.push(pin);
+    const at = new Map(ids.map((id, i) => [id, i]));
+    for (const id of saved || []) {
+      const i = at.get(id);
+      if (i != null && id && !out.includes(i)) out.push(i);
+    }
+    ids.forEach((_, i) => {
+      if (!out.includes(i)) out.push(i);
+    });
+    return out;
+  }
+
+  // 끌어 옮긴 뒤 저장할 목록. moved = 지금 보이는 옮길 수 있는 팩의 새 차례(고정 팩 제외).
+  // 고정 팩(지금 채널)은 예전 저장 자리를 지키고, 지금 창에 없는 팩의 저장값은 뒤에 남긴다.
+  function mergePackOrder(moved, saved, pinnedId) {
+    const out = moved.slice();
+    const prev = saved || [];
+    if (pinnedId && !out.includes(pinnedId)) {
+      const k = prev.indexOf(pinnedId);
+      if (k >= 0) out.splice(Math.min(k, out.length), 0, pinnedId);
+    }
+    for (const id of prev) if (!out.includes(id)) out.push(id);
+    return normalizePackOrder(out);
+  }
+
   // 되돌리기: 지우기 전 목록을 되살리되, 그사이 새로 쓴 이모티콘은 앞에 둔다.
   function mergeRestore(before, current, limit) {
     const beforeIds = new Set(before.map((e) => e?.emojiId));
@@ -154,6 +211,9 @@
   let showEditButton = true; // 창의 '편집' 단추(숨겨도 개수 숫자로 편집한다)
   let showCleanChip = false; // 창의 '자동 정리' 단추(기본 숨김, 편집 중에는 늘 보인다)
   let deleteUndo = true; // 하나씩 지우기·전체 삭제 뒤 되돌리기 알림(기본 켬)
+  let packOrderOn = true; // 팩 순서 바꾸기(기본 켬)
+  let shortcutsOn = true; // 단축키 E·Esc·J(기본 켬)
+  let packOrder = [];
   let recentMax = CHZZK_LIMIT;
   let emoSize = SIZE_DEFAULT;
   let manualHeight = null;
@@ -228,6 +288,7 @@
         MAX_KEY,
         SIZE_KEY,
         HEIGHT_KEY,
+        ORDER_KEY,
       ]);
     } catch {
       return;
@@ -240,6 +301,9 @@
     showEditButton = flags.chatEmoticonEditButton !== false;
     showCleanChip = flags.chatEmoticonCleanChip === true;
     deleteUndo = flags.chatEmoticonDeleteUndo !== false;
+    packOrderOn = flags.chatEmoticonPackOrder !== false;
+    shortcutsOn = flags.chatEmoticonShortcuts !== false;
+    packOrder = normalizePackOrder(data?.[ORDER_KEY]);
     recentMax = normalizeRecentMax(data?.[MAX_KEY]);
     emoSize = normalizeEmoticonSize(data?.[SIZE_KEY]);
     manualHeight = normalizeWindowHeight(data?.[HEIGHT_KEY]);
@@ -253,7 +317,8 @@
       changes[FEATURE_HIDDEN_KEY] ||
       changes[MAX_KEY] ||
       changes[SIZE_KEY] ||
-      changes[HEIGHT_KEY]
+      changes[HEIGHT_KEY] ||
+      changes[ORDER_KEY]
     ) {
       void loadSettings();
     }
@@ -300,6 +365,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       if (active()) enhance(dialog);
       else teardown(dialog);
     }
+    updateKeyHints();
   }
 
   // 창은 열 때마다 새로 만든다. 처음 한 번은 클릭 뒤에 찾고, 찾은 뒤에는 부모의 자식 변화만 본다
@@ -384,6 +450,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       el.removeAttribute("data-cheese-emo-hide");
       el.removeAttribute("data-cheese-emo-drop");
     });
+    clearPackOrder(dialog);
   }
 
   let refreshing = false;
@@ -391,6 +458,8 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     if (refreshing) return;
     refreshing = true;
     try {
+      // 편집 중 팩 줄이 여러 줄로 펼쳐지면 창 머리가 길어진다. 그래서 높이를 재기 전에 둔다.
+      applyPackOrder(dialog);
       const group = dialog.querySelector("#recent_emoticon");
       if (group) {
         decorateRecent(dialog, group);
@@ -668,7 +737,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       if (tipTarget) hideTip();
       return;
     }
-    if (t.closest("[data-cheese-emo-dragging]")) return;
+    if (t.closest("[data-cheese-emo-dragging], [data-cheese-emo-pack-dragging]")) return;
     showTip(t);
   }, true);
 
@@ -1154,6 +1223,577 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     });
     dialog.appendChild(grip);
   }
+
+  // ── 팩 순서 ─────────────────────────────────────────────────────────────
+  // 치지직은 팩 줄을 egjs Flicking 으로 넘긴다(번들 실측 2026-12-20). Flicking 은 칸 위치를 DOM 자리가
+  // 아니라 내부 순번대로 앞 칸 끝에 이어 붙여 계산하고(Panel.updatePosition), 팩을 누르면
+  // moveTo(내부 순번)으로 줄을 넘긴다. 그래서 DOM 을 옮겨 순서를 바꾸면, 뒤에 있던 팩을 앞으로 옮긴 뒤
+  // 누를 때 줄이 그 팩의 원래 자리(맨 뒤)로 넘어갔다(치모티콘 정리도 같은 문제). 치지직의 다른 경로는
+  // DOM 자식 순번으로 getPanel 을 부르므로 DOM 을 옮기면 엉뚱한 팩을 고를 수도 있다.
+  // → DOM 은 그대로 두고 보이는 차례만 CSS order 로 바꾼다. 바꾼 동안에는 줄 넘김(transform)을 우리가
+  //   맡는다(화살표·끌기·고른 팩 보이기). 치지직 차례와 같으면 손대지 않는다.
+  function currentChannelId() {
+    const m = location.pathname.match(/(?:^|\/)([0-9a-f]{32})(?:\/|$)/i);
+    return m ? m[1].toLowerCase() : "";
+  }
+
+  function packCamera(dialog) {
+    const camera = dialog.querySelector(".flicking-camera");
+    return camera?.parentElement?.classList.contains("flicking-viewport") ? camera : null;
+  }
+
+  function itemPackId(item) {
+    const b = item.querySelector(`button[id^="${PACK_BTN_PREFIX}"]`);
+    return b ? b.id.slice(PACK_BTN_PREFIX.length) : "";
+  }
+
+  function pinnedPackId(ids) {
+    const cur = currentChannelId();
+    return (cur && ids.find((id) => id.toLowerCase() === cur)) || "";
+  }
+
+  function toggleAttr(el, name, on) {
+    if (on) {
+      if (!el.hasAttribute(name)) el.setAttribute(name, "");
+    } else if (el.hasAttribute(name)) {
+      el.removeAttribute(name);
+    }
+  }
+
+  function applyPackOrder(dialog) {
+    const camera = packCamera(dialog);
+    if (!camera) return;
+    const viewport = camera.parentElement;
+    const menu = viewport.parentElement;
+    const items = Array.from(camera.children);
+    const ids = items.map(itemPackId);
+    const pinnedId = packOrderOn ? pinnedPackId(ids) : "";
+    const editing = packOrderOn && dialog.dataset.cheeseEmoEditing === "1";
+    let rank = null;
+    if (packOrderOn) {
+      const order = computePackOrder(ids, packOrder, pinnedId);
+      if (order.some((n, pos) => n !== pos)) rank = new Map(order.map((n, pos) => [n, pos]));
+    }
+    items.forEach((item, i) => {
+      const want = rank ? String(rank.get(i)) : "";
+      if (item.style.order !== want) item.style.order = want;
+      const id = ids[i];
+      toggleAttr(item, "data-cheese-emo-pinned", editing && Boolean(pinnedId) && id === pinnedId);
+      toggleAttr(item, "data-cheese-emo-movable", editing && Boolean(id) && id !== pinnedId);
+      // 편집 중에는 팩 이름 말풍선(아이콘만으로는 비슷한 팩을 헷갈린다).
+      const name = editing && id ? (item.querySelector(".blind")?.textContent || "").trim() : "";
+      const tip = name ? (id === pinnedId ? `${name} · 지금 채널(맨 앞 고정)` : name) : "";
+      if (tip) {
+        if (item.dataset.cheeseEmoTip !== tip) item.dataset.cheeseEmoTip = tip;
+        if (!item.dataset.cheeseEmoTipAlways) item.dataset.cheeseEmoTipAlways = "1";
+      } else if (item.dataset.cheeseEmoTip != null) {
+        delete item.dataset.cheeseEmoTip;
+        delete item.dataset.cheeseEmoTipAlways;
+      }
+    });
+    toggleAttr(menu, "data-cheese-emo-menu", true);
+    toggleAttr(dialog, "data-cheese-emo-packedit", editing);
+    // 편집 중에는 여러 줄로 펼치므로(넘김 없음) 맡지 않는다.
+    if (rank && !editing) {
+      const fresh = !viewport.hasAttribute("data-cheese-emo-order");
+      if (fresh) {
+        viewport.setAttribute("data-cheese-emo-order", "");
+        viewport._cheeseEmoX = 0;
+      }
+      watchPackSelection(camera);
+      setPackScroll(viewport, viewport._cheeseEmoX || 0);
+      if (fresh) showSelectedPack(viewport);
+    } else {
+      releasePackScroll(viewport);
+    }
+    renderPackHint(dialog, menu, editing);
+  }
+
+  function clearPackOrder(dialog) {
+    cancelPackDrag();
+    const camera = packCamera(dialog);
+    if (camera) {
+      for (const item of camera.children) {
+        if (item.style.order) item.style.order = "";
+        item.removeAttribute("data-cheese-emo-pinned");
+        item.removeAttribute("data-cheese-emo-movable");
+        delete item.dataset.cheeseEmoTip;
+        delete item.dataset.cheeseEmoTipAlways;
+      }
+      releasePackScroll(camera.parentElement);
+      camera.parentElement.parentElement?.removeAttribute("data-cheese-emo-menu");
+    }
+    dialog.removeAttribute("data-cheese-emo-packedit");
+    dialog.querySelectorAll(".cheese-emo-packhint").forEach((el) => el.remove());
+  }
+
+  // 줄 넘김 위치(x = 왼쪽으로 민 px)를 정한다. 카메라 transform 은 CSS(!important)가 이 값으로 덮는다.
+  function setPackScroll(viewport, x) {
+    const camera = viewport.querySelector(":scope > .flicking-camera");
+    if (!camera) return;
+    const max = Math.max(0, camera.scrollWidth - camera.clientWidth);
+    const v = Math.round(Math.min(max, Math.max(0, x)));
+    viewport._cheeseEmoX = v;
+    const css = `${-v}px`;
+    if (viewport.style.getPropertyValue("--cheese-emo-x") !== css) viewport.style.setProperty("--cheese-emo-x", css);
+    toggleAttr(viewport, "data-cheese-emo-at-start", v <= 0);
+    toggleAttr(viewport, "data-cheese-emo-at-end", v >= max - 1);
+  }
+
+  function releasePackScroll(viewport) {
+    if (!viewport?.hasAttribute("data-cheese-emo-order")) return;
+    for (const name of ["data-cheese-emo-order", "data-cheese-emo-at-start", "data-cheese-emo-at-end", "data-cheese-emo-panning"]) {
+      viewport.removeAttribute(name);
+    }
+    viewport.style.removeProperty("--cheese-emo-x");
+    viewport._cheeseEmoX = 0;
+  }
+
+  // 고른 팩(aria-current)이 가려져 있으면 다 보이게 민다.
+  function showSelectedPack(viewport) {
+    const camera = viewport.querySelector(":scope > .flicking-camera");
+    const btn = camera?.querySelector('button[aria-current="true"]');
+    const item = btn ? Array.from(camera.children).find((c) => c.contains(btn)) : null;
+    if (!item) return;
+    const x = viewport._cheeseEmoX || 0;
+    const w = camera.clientWidth;
+    const left = item.offsetLeft;
+    const right = left + item.offsetWidth;
+    if (left < x) setPackScroll(viewport, left);
+    else if (right > x + w) setPackScroll(viewport, right - w);
+  }
+
+  const watchedCameras = new WeakSet();
+  function watchPackSelection(camera) {
+    if (watchedCameras.has(camera)) return;
+    watchedCameras.add(camera);
+    new MutationObserver(() => {
+      const viewport = camera.parentElement;
+      if (viewport?.hasAttribute("data-cheese-emo-order")) showSelectedPack(viewport);
+    }).observe(camera, { attributes: true, subtree: true, attributeFilter: ["aria-current"] });
+  }
+
+  // 순서를 바꾼 동안의 화살표: Flicking 화살표(내부 위치 기준)에 닿기 전에 받아 한 화면씩 민다.
+  document.addEventListener(
+    "click",
+    (e) => {
+      const t = e.target instanceof Element ? e.target : null;
+      const arrow = t?.closest(".flicking-arrow-prev, .flicking-arrow-next");
+      const viewport = arrow?.closest(".flicking-viewport[data-cheese-emo-order]");
+      if (!viewport || !active()) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      const camera = viewport.querySelector(":scope > .flicking-camera");
+      const dir = arrow.classList.contains("flicking-arrow-prev") ? -1 : 1;
+      setPackScroll(viewport, (viewport._cheeseEmoX || 0) + dir * (camera?.clientWidth || 0));
+    },
+    true,
+  );
+
+  // 순서를 바꾼 동안의 끌어 넘기기. 치지직의 누름 처리(팩 고르기)는 그대로 둔다.
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (e.button !== 0 || !active()) return;
+      const t = e.target instanceof Element ? e.target : null;
+      const viewport = t?.closest(".flicking-viewport[data-cheese-emo-order]");
+      if (!viewport || t.closest(".flicking-arrow-prev, .flicking-arrow-next")) return;
+      const startX = e.clientX;
+      const startScroll = viewport._cheeseEmoX || 0;
+      let moved = false;
+      const move = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        const dx = ev.clientX - startX;
+        if (!moved && Math.abs(dx) < 4) return;
+        moved = true;
+        toggleAttr(viewport, "data-cheese-emo-panning", true);
+        setPackScroll(viewport, startScroll - dx);
+      };
+      const up = (ev) => {
+        if (ev.pointerId !== e.pointerId) return;
+        window.removeEventListener("pointermove", move, true);
+        window.removeEventListener("pointerup", up, true);
+        window.removeEventListener("pointercancel", up, true);
+        viewport.removeAttribute("data-cheese-emo-panning");
+      };
+      window.addEventListener("pointermove", move, true);
+      window.addEventListener("pointerup", up, true);
+      window.addEventListener("pointercancel", up, true);
+    },
+    true,
+  );
+
+  // 편집 중 팩 줄: 치지직의 팩 고르기(Flicking 누름)와 줄 끌기에 닿지 않게 하고, 끌어 옮기기만 받는다.
+  function packEditHit(e) {
+    const t = e.target instanceof Element ? e.target : null;
+    const dialog = t?.closest(DIALOG_SEL);
+    if (!dialog?.hasAttribute("data-cheese-emo-packedit") || !active()) return null;
+    const camera = packCamera(dialog);
+    if (!camera || !camera.parentElement.contains(t)) return null;
+    return { dialog, camera, t };
+  }
+
+  for (const type of ["mousedown", "touchstart"]) {
+    document.addEventListener(
+      type,
+      (e) => {
+        if (packEditHit(e)) e.stopPropagation();
+      },
+      { capture: true, passive: true },
+    );
+  }
+
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      const hit = packEditHit(e);
+      if (!hit) return;
+      e.stopPropagation();
+      if (e.button !== 0) return;
+      e.preventDefault();
+      const item = Array.from(hit.camera.children).find((c) => c.contains(hit.t));
+      if (item?.hasAttribute("data-cheese-emo-movable")) startPackDrag(hit.dialog, hit.camera, item, e);
+    },
+    true,
+  );
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      if (!packEditHit(e)) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    },
+    true,
+  );
+
+  let packDrag = null;
+
+  function startPackDrag(dialog, camera, item, e) {
+    cancelPackDrag();
+    const r = item.getBoundingClientRect();
+    packDrag = {
+      dialog,
+      camera,
+      item,
+      pointerId: e.pointerId,
+      x0: e.clientX,
+      y0: e.clientY,
+      offX: e.clientX - r.left,
+      offY: e.clientY - r.top,
+      on: false,
+      index: -1,
+      cands: [],
+      ghost: null,
+      slot: null,
+    };
+    window.addEventListener("pointermove", onPackDragMove, true);
+    window.addEventListener("pointerup", onPackDragUp, true);
+    window.addEventListener("pointercancel", cancelPackDrag, true);
+  }
+
+  // 놓을 수 있는 자리 후보(끄는 팩·고정 팩·최근 칸 제외)를 보이는 차례(줄 → 왼쪽부터)로.
+  function packCandidates(camera, src) {
+    return Array.from(camera.children)
+      .filter((c) => c !== src && c.hasAttribute("data-cheese-emo-movable"))
+      .map((el) => ({ el, id: itemPackId(el), r: el.getBoundingClientRect() }))
+      .sort((a, b) => (Math.abs(a.r.top - b.r.top) > 4 ? a.r.top - b.r.top : a.r.left - b.r.left));
+  }
+
+  // 포인터 자리 → 후보 몇 번째 앞에 놓을지. 위 줄이면 그 줄 끝, 같은 줄이면 칸 가운데를 기준으로.
+  function packDropIndex(cands, x, y) {
+    for (let i = 0; i < cands.length; i += 1) {
+      const r = cands[i].r;
+      if (y < r.top) return i;
+      if (y <= r.bottom && x < r.left + r.width / 2) return i;
+    }
+    return cands.length;
+  }
+
+  function placeInDialog(el, dialog, left, top) {
+    const d = dialog.getBoundingClientRect();
+    el.style.left = `${Math.round(left - d.left - dialog.clientLeft)}px`;
+    el.style.top = `${Math.round(top - d.top - dialog.clientTop)}px`;
+  }
+
+  function onPackDragMove(ev) {
+    const d = packDrag;
+    if (!d || ev.pointerId !== d.pointerId) return;
+    if (!d.on) {
+      if (Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 4) return;
+      d.on = true;
+      d.cands = packCandidates(d.camera, d.item);
+      hideTip();
+      d.dialog.setAttribute("data-cheese-emo-pack-dragging", "");
+      d.item.setAttribute("data-cheese-emo-pack-src", "");
+      d.ghost = document.createElement("div");
+      d.ghost.className = "cheese-emo-pack-ghost";
+      const img = d.item.querySelector("img");
+      if (img) d.ghost.appendChild(img.cloneNode(false));
+      d.slot = document.createElement("div");
+      d.slot.className = "cheese-emo-pack-slot";
+      d.dialog.append(d.ghost, d.slot);
+    }
+    ev.preventDefault();
+    placeInDialog(d.ghost, d.dialog, ev.clientX - d.offX, ev.clientY - d.offY);
+    d.index = packDropIndex(d.cands, ev.clientX, ev.clientY);
+    const at = d.cands[d.index]?.r;
+    const last = d.cands[d.cands.length - 1]?.r;
+    d.slot.hidden = !at && !last;
+    if (at) {
+      placeInDialog(d.slot, d.dialog, at.left - 2, at.top + 4);
+      d.slot.style.height = `${Math.max(8, at.height - 8)}px`;
+    } else if (last) {
+      placeInDialog(d.slot, d.dialog, last.right - 1, last.top + 4);
+      d.slot.style.height = `${Math.max(8, last.height - 8)}px`;
+    }
+  }
+
+  function onPackDragUp(ev) {
+    const d = packDrag;
+    if (!d || ev.pointerId !== d.pointerId) return;
+    const commit = d.on && d.index >= 0 && d.cands.length > 0;
+    cancelPackDrag();
+    if (!commit) return;
+    const moved = d.cands.map((c) => c.id);
+    moved.splice(d.index, 0, itemPackId(d.item));
+    savePackOrder(d.dialog, moved);
+  }
+
+  function cancelPackDrag() {
+    const d = packDrag;
+    if (!d) return;
+    packDrag = null;
+    window.removeEventListener("pointermove", onPackDragMove, true);
+    window.removeEventListener("pointerup", onPackDragUp, true);
+    window.removeEventListener("pointercancel", cancelPackDrag, true);
+    d.ghost?.remove();
+    d.slot?.remove();
+    d.item.removeAttribute("data-cheese-emo-pack-src");
+    d.dialog.removeAttribute("data-cheese-emo-pack-dragging");
+  }
+
+  function savePackOrder(dialog, moved) {
+    const camera = packCamera(dialog);
+    if (!camera) return;
+    const ids = Array.from(camera.children).map(itemPackId);
+    const pinnedId = pinnedPackId(ids);
+    // 제자리에 놓았으면 저장하지 않는다(치지직 차례를 그대로 굳혀 두지 않게).
+    const shown = computePackOrder(ids, packOrder, pinnedId)
+      .map((i) => ids[i])
+      .filter((id) => id && id !== pinnedId);
+    if (shown.join() === moved.join()) return;
+    packOrder = mergePackOrder(moved, packOrder, pinnedId);
+    saveSetting(ORDER_KEY, packOrder);
+    refresh(dialog);
+  }
+
+  function resetPackOrder(dialog) {
+    const before = packOrder.slice();
+    if (!before.length) return;
+    packOrder = [];
+    try {
+      void chrome.storage.local.remove(ORDER_KEY);
+    } catch {}
+    refresh(dialog);
+    showToast(dialog, {
+      html: "팩 순서를 <b>치지직 순서</b>로 되돌렸어요",
+      undo: () => {
+        packOrder = before;
+        saveSetting(ORDER_KEY, before);
+        if (dialog.isConnected) refresh(dialog);
+      },
+      ms: UNDO_MS,
+      countdown: true,
+    });
+  }
+
+  // 편집 중 팩 줄 아래 안내 줄(+ 저장한 순서가 있으면 '순서 초기화').
+  function renderPackHint(dialog, menu, editing) {
+    let hint = menu.querySelector(":scope > .cheese-emo-packhint");
+    if (!editing) {
+      hint?.remove();
+      return;
+    }
+    if (!hint) {
+      hint = document.createElement("div");
+      hint.className = "cheese-emo-packhint";
+      const text = document.createElement("span");
+      text.textContent = PACK_HINT;
+      const reset = document.createElement("button");
+      reset.type = "button";
+      reset.className = "cheese-emo-packreset";
+      reset.textContent = "순서 초기화";
+      reset.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        resetPackOrder(dialog);
+      });
+      hint.append(text, reset);
+      menu.appendChild(hint);
+    }
+    const reset = hint.querySelector(".cheese-emo-packreset");
+    const hide = !packOrder.length;
+    if (reset.hidden !== hide) reset.hidden = hide;
+  }
+
+  // ── 단축키 E · Esc · J ─────────────────────────────────────────────────
+  // 치지직 번들 실측(2026-12-20): 플레이어 단축키 j/ㅓ 는 라이브 채팅 접기, Esc 는 넓은 화면 등에서
+  // 빠져나오기다. 이모티콘 창은 Esc 로 닫히지 않고 E 는 쓰지 않는다. 그래서 J 는 채팅 접기가 없는
+  // 팝업 채팅에서만 쓴다(멀티뷰 채팅 칸은 content.js 가 이미 J 로 입력칸에 간다).
+  // 키는 물리 키(code)로 본다(한글 입력 상태에서도 같게).
+  function isTypingTarget(t) {
+    return Boolean(t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "")));
+  }
+
+  function isPopupChatPage() {
+    return /\/chat\/?$/.test(location.pathname);
+  }
+
+  function chatEmoticonButton() {
+    return Array.from(document.querySelectorAll(EMO_BUTTON_SEL)).find((b) => b.getClientRects().length > 0) || null;
+  }
+
+  // 채팅 입력칸: 포커스가 있으면 pre[contenteditable], 없으면 textarea(사용자 확인 2026-12-20).
+  function chatInputTarget(t) {
+    if (!t?.closest?.("#aside-chatting")) return null;
+    return t.isContentEditable || t.tagName === "TEXTAREA" ? t : null;
+  }
+
+  function chatTextarea() {
+    return Array.from(document.querySelectorAll('#aside-chatting textarea[class*="_input_"]'))
+      .find((el) => el.getClientRects().length > 0 && !el.disabled) || null;
+  }
+
+  function closeEmoticonDialog(dialog) {
+    const btn = chatEmoticonButton();
+    if (btn?.getAttribute("aria-expanded") === "true" && btn.closest("#aside-chatting")?.contains(dialog)) {
+      btn.click();
+      return;
+    }
+    const action = dialog.querySelector('[class*="_action_"]');
+    (action?.tagName === "BUTTON" ? action : action?.querySelector("button"))?.click();
+  }
+
+  function onEscapeKey(e, t) {
+    const dialogs = findDialogs();
+    const input = chatInputTarget(t);
+    if (input) {
+      const empty = input.tagName === "TEXTAREA"
+        ? !input.value.trim()
+        : !input.textContent.trim() && !input.querySelector("img");
+      if (empty) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        input.blur();
+        dialogs.forEach(closeEmoticonDialog);
+        return;
+      }
+    } else if (isTypingTarget(t) && !t.closest(DIALOG_SEL)) {
+      return; // 다른 입력칸(검색 등)의 Esc 는 그대로
+    }
+    if (!dialogs.length) return;
+    // 창을 닫는 Esc 가 치지직의 넓은 화면 빠져나오기까지 하지 않게 여기서 멈춘다.
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    dialogs.forEach(closeEmoticonDialog);
+  }
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if (!e.isTrusted) return;
+      if (packDrag && e.key === "Escape") {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        cancelPackDrag();
+        return;
+      }
+      if (!active() || !shortcutsOn) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const t = e.target instanceof Element ? e.target : null;
+      if (e.key === "Escape") {
+        onEscapeKey(e, t);
+        return;
+      }
+      if (e.shiftKey || e.repeat || isTypingTarget(t)) return;
+      if (e.code === "KeyE") {
+        const b = chatEmoticonButton();
+        if (!b) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        hideKeyTip();
+        b.click();
+      } else if (e.code === "KeyJ" && isPopupChatPage()) {
+        const input = chatTextarea();
+        if (!input) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        input.focus();
+      }
+    },
+    true,
+  );
+
+  // 이모티콘 단추에 '(E)' 말풍선, 팝업 채팅 입력칸 안내 글에 '(J)'.
+  function updateKeyHints() {
+    if (!document.getElementById("aside-chatting")) return;
+    const on = active() && shortcutsOn;
+    for (const b of document.querySelectorAll(EMO_BUTTON_SEL)) toggleAttr(b, "data-cheese-emo-keyhint", on);
+    if (!on) hideKeyTip();
+    if (!isPopupChatPage()) return;
+    for (const ta of document.querySelectorAll('#aside-chatting textarea[class*="_input_"][placeholder]')) {
+      const p = ta.getAttribute("placeholder") || "";
+      const has = p.endsWith(KEY_HINT_J);
+      if (on && !has && p) ta.setAttribute("placeholder", p + KEY_HINT_J);
+      else if (!on && has) ta.setAttribute("placeholder", p.slice(0, -KEY_HINT_J.length));
+    }
+  }
+
+  // 입력줄은 채팅을 접고 펼치거나 팝업 채팅이 다시 그릴 때 새로 생긴다. 가볍게 2초마다 맞춘다.
+  setInterval(() => {
+    if (enabled) updateKeyHints();
+  }, 2000);
+
+  // E 말풍선은 body 에 붙인다(본문 section 의 transform 밖이라 자리가 밀리지 않는다).
+  let keyTipEl = null;
+  let keyTipTarget = null;
+  function hideKeyTip() {
+    if (keyTipEl) keyTipEl.hidden = true;
+    keyTipTarget = null;
+  }
+  document.addEventListener(
+    "mouseover",
+    (e) => {
+      const b = e.target instanceof Element ? e.target.closest("[data-cheese-emo-keyhint]") : null;
+      if (b === keyTipTarget) return;
+      if (!b || !active() || !shortcutsOn || b.getAttribute("aria-expanded") === "true") {
+        hideKeyTip();
+        return;
+      }
+      if (!keyTipEl) {
+        keyTipEl = document.createElement("div");
+        keyTipEl.className = "cheese-emo-keytip";
+        keyTipEl.setAttribute("role", "tooltip");
+        keyTipEl.textContent = KEY_HINT_E;
+      }
+      if (keyTipEl.parentElement !== document.body) document.body.appendChild(keyTipEl);
+      const dark = document.documentElement.classList.contains("theme_dark") || Boolean(b.closest(".theme_dark"));
+      toggleAttr(keyTipEl, "data-dark", dark);
+      keyTipEl.hidden = false;
+      keyTipTarget = b;
+      const r = b.getBoundingClientRect();
+      const t = keyTipEl.getBoundingClientRect();
+      const vw = document.documentElement.clientWidth;
+      const left = Math.max(4, Math.min(vw - t.width - 4, r.left + r.width / 2 - t.width / 2));
+      let top = r.top - t.height - 6;
+      if (top < 4) top = r.bottom + 6;
+      keyTipEl.style.left = `${Math.round(left + window.scrollX)}px`;
+      keyTipEl.style.top = `${Math.round(top + window.scrollY)}px`;
+    },
+    true,
+  );
+  document.addEventListener("click", () => hideKeyTip(), true);
 
   void loadSettings();
 })();

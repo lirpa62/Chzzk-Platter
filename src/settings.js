@@ -24,6 +24,8 @@
     "cheeseEmoticonRecentMax",
     "cheeseEmoticonSize",
     "cheeseEmoticonWindowHeight",
+    // 이모티콘 창 팩 순서(팩 id 목록, 모든 채널 공통).
+    "cheeseEmoticonPackOrder",
     "cheeseChatRecapChannelColors",
     "cheeseChatRecapChannelColorsCustom",
     "cheeseChatRecapChannelTrendCumulative",
@@ -1640,6 +1642,9 @@
     "chatEmoticonEditButton",
     // 지운 뒤 되돌리기 알림(기본 켬).
     "chatEmoticonDeleteUndo",
+    // 이모티콘 창 팩 순서 바꾸기·단축키 E·Esc·J(기본 켬).
+    "chatEmoticonPackOrder",
+    "chatEmoticonShortcuts",
     // 채널 메모 하위 옵션(채널 메모 자체는 기본 끔, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "channelMemoFollowLog",
     "channelMemoLists",
@@ -12133,6 +12138,18 @@
     if (key === "cheeseEmoticonWindowHeight") {
       const n = Number(value);
       return Number.isFinite(n) ? Math.round(Math.min(1200, Math.max(150, n))) : undefined;
+    }
+    // 팩 순서(emoticonTidy.js normalizePackOrder 와 같게): 팩 id 문자열, 겹침 없이 200개까지.
+    if (key === "cheeseEmoticonPackOrder") {
+      if (!Array.isArray(value)) return undefined;
+      const out = [];
+      for (const raw of value) {
+        const id = typeof raw === "string" ? raw.trim() : "";
+        if (!/^[\w-]{1,64}$/.test(id) || out.includes(id)) continue;
+        out.push(id);
+        if (out.length >= 200) break;
+      }
+      return out;
     }
     // '이전 채팅' 패널 높이(px). content.js CHAT_HISTORY_PANEL_MIN_PX~MAX_PX 와 같게.
     if (key === "cheeseChatHistoryPanelHeight") {

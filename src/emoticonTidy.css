@@ -562,3 +562,197 @@
   width: 14px;
   height: 14px;
 }
+
+/* ── 팩 순서 ─────────────────────────────────────────────────────────────
+   순서를 바꾼 동안 팩 줄 넘김은 우리가 맡는다(Flicking 은 내부 순번으로 위치를 계산해 CSS order 로
+   바꾼 자리와 어긋난다 — JS 주석). Flicking 이 넣는 인라인 transform 을 우리 값으로 덮는다. */
+.flicking-viewport[data-cheese-emo-order] > .flicking-camera {
+  transform: translateX(var(--cheese-emo-x, 0px)) !important;
+  transition: transform 0.3s ease;
+}
+
+.flicking-viewport[data-cheese-emo-order][data-cheese-emo-panning] > .flicking-camera {
+  transition: none;
+}
+
+/* 화살표 막힘 표시도 우리 위치로 정한다(치지직: .flicking-arrow-disabled = 흐린 색·누르기 막음). */
+.flicking-viewport[data-cheese-emo-order] .flicking-arrow-prev,
+.flicking-viewport[data-cheese-emo-order] .flicking-arrow-next {
+  pointer-events: auto !important;
+  cursor: pointer !important;
+  color: var(--color-content-04) !important;
+}
+
+.flicking-viewport[data-cheese-emo-order][data-cheese-emo-at-start] .flicking-arrow-prev,
+.flicking-viewport[data-cheese-emo-order][data-cheese-emo-at-end] .flicking-arrow-next {
+  pointer-events: none !important;
+  cursor: default !important;
+  color: var(--color-content-05) !important;
+}
+
+.flicking-viewport[data-cheese-emo-order]:not([data-cheese-emo-at-start]) .flicking-arrow-prev:hover [class*="_icon_arrow_"],
+.flicking-viewport[data-cheese-emo-order]:not([data-cheese-emo-at-end]) .flicking-arrow-next:hover [class*="_icon_arrow_"] {
+  background-color: var(--sem-color-surface-interaction-lighten-hovered);
+  color: var(--color-content-02);
+  border-radius: 6px;
+}
+
+/* 편집 중: 팩 줄을 여러 줄로 펼쳐 다 보이게 하고 끌어 옮긴다. */
+[data-cheese-emo-packedit] [data-cheese-emo-menu] {
+  height: auto !important;
+  padding-bottom: 6px !important;
+}
+
+[data-cheese-emo-packedit] [data-cheese-emo-menu] > .flicking-viewport {
+  padding: 0 14px !important;
+}
+
+[data-cheese-emo-packedit] [data-cheese-emo-menu] .flicking-camera {
+  flex-wrap: wrap !important;
+  height: auto !important;
+  transform: none !important;
+}
+
+[data-cheese-emo-packedit] [data-cheese-emo-menu] .flicking-arrow-prev,
+[data-cheese-emo-packedit] [data-cheese-emo-menu] .flicking-arrow-next {
+  display: none !important;
+}
+
+/* 고를 때만 색을 넣는 치지직 흑백 처리를 풀어 팩을 알아보기 쉽게 한다. */
+[data-cheese-emo-packedit] [data-cheese-emo-menu] .flicking-camera button {
+  filter: none !important;
+}
+
+[data-cheese-emo-packedit] [data-cheese-emo-movable],
+[data-cheese-emo-packedit] [data-cheese-emo-movable] button {
+  cursor: grab !important;
+  touch-action: none;
+}
+
+[data-cheese-emo-pack-dragging],
+[data-cheese-emo-pack-dragging] * {
+  cursor: grabbing !important;
+}
+
+[data-cheese-emo-packedit] [data-cheese-emo-pinned] {
+  position: relative;
+}
+
+[data-cheese-emo-packedit] [data-cheese-emo-pinned] > button {
+  box-shadow: inset 0 0 0 2px var(--cheese-platter-content-brand-base, #00d564);
+}
+
+/* 지금 채널 팩: 핀(lucide-static 1.94.0 pin). */
+[data-cheese-emo-packedit] [data-cheese-emo-pinned]::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--cheese-platter-content-brand-base, #00d564);
+  pointer-events: none;
+}
+
+[data-cheese-emo-packedit] [data-cheese-emo-pinned]::before {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 10px;
+  height: 10px;
+  z-index: 1;
+  background: #0e0f10;
+  pointer-events: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+[data-cheese-emo-pack-src] {
+  opacity: 0.25;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-pack-ghost {
+  position: absolute;
+  z-index: 10001;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  pointer-events: none;
+  background: var(--color-bg-05, #33363c);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35);
+  transform: rotate(-6deg) scale(1.08);
+}
+
+[data-cheese-emo-tidy] .cheese-emo-pack-ghost img {
+  width: 28px;
+  height: 28px;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-pack-slot {
+  position: absolute;
+  z-index: 10000;
+  width: 3px;
+  border-radius: 2px;
+  pointer-events: none;
+  background: var(--cheese-platter-content-brand-base, #00d564);
+}
+
+[data-cheese-emo-tidy] .cheese-emo-pack-slot[hidden] {
+  display: none;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-packhint {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 18px 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--color-content-05, #7d8494);
+}
+
+[data-cheese-emo-tidy] .cheese-emo-packreset {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 700;
+  color: var(--cheese-platter-content-brand-base, #00d564);
+  cursor: pointer;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-packreset[hidden] {
+  display: none;
+}
+
+/* 이모티콘 단추 '(E)' 말풍선(body 에 붙인다). 창 안 툴팁과 같은 색. */
+.cheese-emo-keytip {
+  position: absolute;
+  z-index: 2147483000;
+  padding: 5px 8px;
+  border-radius: 6px;
+  font: 500 12px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  color: #1d1f22;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+}
+
+.cheese-emo-keytip[data-dark] {
+  color: #f2f4f5;
+  background: #3a3d42;
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+}
+
+.cheese-emo-keytip[hidden] {
+  display: none;
+}

@@ -25,6 +25,7 @@ const P1 = "a".repeat(32);
 const P2 = "b".repeat(32);
 const P3 = "c".repeat(32);
 const HASH = "f".repeat(32);
+const CH = "1".repeat(32); // 지금 보는 채널(주소의 32자리 id)
 const subUrl = (pack, name) => `https://nng-phinf.pstatic.net/glive/subscription/emoji/${pack}/1/${name}.png?type=f60_60`;
 const TIER1 = Array.from({ length: 27 }, (_, i) => ({ emojiId: `fakeA${i + 1}`, imageUrl: subUrl(P1, `fakeA${i + 1}`) }));
 const PACKS = {
@@ -49,12 +50,9 @@ const pick = (name) => {
   if (!m) throw Error(`함수 없음: ${name}`);
   return m[0];
 };
-const ctx = { CHZZK_LIMIT: 50, MAX_MIN: 3, MAX_MAX: 100, SIZE_DEFAULT: 32, SIZE_MIN: 20, SIZE_MAX: 56, HEIGHT_MIN: 150, HEIGHT_MAX: 1200 };
-vm.runInNewContext(
-  ["normalizeRecentMax", "normalizeEmoticonSize", "normalizeWindowHeight", "normEmojiUrl", "classifyHiddenEmoticon", "mergeRestore"].map(pick).join("\n") +
-    "\nthis.f = { normalizeRecentMax, normalizeEmoticonSize, normalizeWindowHeight, normEmojiUrl, classifyHiddenEmoticon, mergeRestore };",
-  ctx,
-);
+const ctx = { CHZZK_LIMIT: 50, MAX_MIN: 3, MAX_MAX: 100, SIZE_DEFAULT: 32, SIZE_MIN: 20, SIZE_MAX: 56, HEIGHT_MIN: 150, HEIGHT_MAX: 1200, ORDER_MAX_IDS: 200 };
+const FNS = ["normalizeRecentMax", "normalizeEmoticonSize", "normalizeWindowHeight", "normEmojiUrl", "classifyHiddenEmoticon", "mergeRestore", "normalizePackOrder", "computePackOrder", "mergePackOrder"];
+vm.runInNewContext(FNS.map(pick).join("\n") + `\nthis.f = { ${FNS.join(", ")} };`, ctx);
 const f = ctx.f;
 ok(f.normalizeRecentMax(undefined) === 50 && f.normalizeRecentMax(1) === 3 && f.normalizeRecentMax(250) === 100 && f.normalizeRecentMax("70") === 70, "최대 개수는 3~100, 없으면 50");
 ok(f.normalizeEmoticonSize(null) === 32 && f.normalizeEmoticonSize(41) === 42 && f.normalizeEmoticonSize(10) === 20 && f.normalizeEmoticonSize(99) === 56, "크기는 20~56 짝수, 없으면 32");
@@ -74,6 +72,18 @@ ok(cls("d_999", "https://ssl.pstatic.net/static/nng/glive/icon/b_99.gif") === "g
 ok(cls("d_1", "https://ssl.pstatic.net/static/nng/glive/icon/b_01.gif") === "usable", "기본 이모티콘은 usable");
 const restored = f.mergeRestore([{ emojiId: "a" }, { emojiId: "b" }], [{ emojiId: "n" }, { emojiId: "a" }], 50);
 ok(restored.map((e) => e.emojiId).join() === "n,a,b", "되돌리기는 그사이 새로 쓴 것을 앞에 두고 원래 목록을 되살린다");
+ok(f.normalizePackOrder(["a", "a", " b ", 3, "x y", "", "c"]).join() === "a,b,c", "팩 순서 값은 id 문자열만, 겹침 없이");
+ok(f.normalizePackOrder("a").length === 0 && f.normalizePackOrder(Array.from({ length: 300 }, (_, i) => `p${i}`)).length === 200, "목록이 아니면 비우고 200개까지");
+{
+  const ids = ["", "ch", "b1", "b2", "s1", "s2"];
+  const vis = (saved, pin) => f.computePackOrder(ids, saved, pin).map((i) => ids[i] || "R").join();
+  ok(vis([], "ch") === "R,ch,b1,b2,s1,s2", "저장한 순서가 없으면 치지직 차례 그대로");
+  ok(vis(["s2", "b2"], "ch") === "R,ch,s2,b2,b1,s1", "최근 칸 → 지금 채널 팩 → 저장한 차례 → 나머지");
+  ok(vis(["s2", "ch", "b2"], "ch") === "R,ch,s2,b2,b1,s1", "지금 채널 팩은 저장 자리와 상관없이 맨 앞");
+  ok(vis(["s2", "ch", "zz"], "") === "R,s2,ch,b1,b2,s1", "다른 채널에서는 그 팩도 저장한 차례대로(없는 id 는 건너뜀)");
+  ok(f.mergePackOrder(["s2", "b1"], ["b1", "ch", "s2", "old"], "ch").join() === "s2,ch,b1,old", "옮긴 뒤 저장: 고정 팩은 예전 자리, 창에 없는 팩은 뒤에 남김");
+  ok(f.mergePackOrder(["s2", "b1"], [], "ch").join() === "s2,b1", "고정 팩이 저장값에 없으면 넣지 않는다");
+}
 
 // ── 2) MAIN 감싸기 ─────────────────────────────────────────────────────────
 console.log("[50개 넘게 남기기 — Storage.prototype.setItem 감싸기]");
@@ -144,6 +154,16 @@ body { margin: 0; background: #141517; color: #dfe2ea; font: 14px sans-serif; }
 ._header_jao35_63 { height: 20px; padding: 0 20px; }
 #popup_contents { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 ._menu_4vgxl_17 { height: 52px; flex: none; }
+/* 치지직 팩 줄(Flicking) 실측 CSS 를 줄인 것 */
+.flicking-viewport { position: relative; overflow: hidden; padding: 0 29px; }
+.flicking-camera { position: relative; display: flex; width: 100%; height: 100%; z-index: 1; }
+.flicking-camera > * { flex-shrink: 0; padding: 4px; }
+._category_x_70 { display: flex; width: 32px; height: 32px; padding: 0; border: 0; align-items: center; justify-content: center; }
+._category_x_70 img { width: 28px; height: 28px; pointer-events: none; }
+.blind { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.flicking-arrow-prev, .flicking-arrow-next { position: absolute; top: 0; z-index: 2; width: 26px; height: 40px; padding: 0; }
+.flicking-arrow-prev { left: 0; } .flicking-arrow-next { right: 0; }
+.flicking-arrow-disabled { pointer-events: none; opacity: 0.4; }
 #emoji_area { flex: 1; min-height: 0; overflow-y: auto; margin: 20px 20px 0; }
 ._subtitle_x_127 { display: block; height: 26px; margin-bottom: 10px; }
 ._list_x_162 { display: grid; grid-template-columns: repeat(auto-fill, 40px); gap: 6px 5px; padding: 0 5px; margin: 0; list-style: none; }
@@ -151,13 +171,21 @@ body { margin: 0; background: #141517; color: #dfe2ea; font: 14px sans-serif; }
 ._list_x_162 img { width: 32px; height: 32px; }
 </style><style>${TIDY_CSS}</style></head><body><div id="root">
 <aside id="aside-chatting"><div class="_area_nu1j9_49">
+  <textarea id="chatInput" class="_input_x_19" placeholder="채팅을 입력해주세요"></textarea>
   <button id="open" type="button" class="_input_button_x_90" aria-haspopup="true" aria-expanded="false">이모티콘</button>
 </div></aside>
 <div id="sub" role="alertdialog" aria-modal="true" class="_container_jao35_20 _container_4d0zk_2" style="width:450px;height:495px;position:fixed;left:400px;top:0;bottom:auto"><div class="_header_jao35_63"><strong>내 정기구독 관리</strong></div><div id="popup_contents"><ul class="_emoticon_4d0zk_306"><li></li></ul></div></div>
 </div></body></html>`;
+// 팩 줄: 최근 → 지금 채널 팩 → 기본 팩 → 다른 구독 팩(치지직 차례). 팩 id·이름은 지어낸 값이다.
+const PACK_IDS = [CH, "dp_1", "dp_2", "dp_3", "ck_1", ..."234567".split("").map((c) => c.repeat(32))];
+const packItem = (id, i) => `<div class="_flicking_item_x_66"><button type="button" class="_category_x_70" id="emoji_pack_id_${id}" aria-current="false"><img src="${GIF}" alt=""><span class="blind">가짜팩${i + 1}</span></button></div>`;
+const packMenu = `<div class="_menu_4vgxl_17"><div class="flicking-viewport _flicking_x_24"><div class="flicking-camera">` +
+  `<div class="_flicking_item_x_66"><button type="button" class="_category_x_70" aria-current="true"><span class="blind">최근</span></button></div>` +
+  PACK_IDS.map(packItem).join("") +
+  `</div><button type="button" class="flicking-arrow-prev flicking-arrow-disabled">‹</button><button type="button" class="flicking-arrow-next">›</button></div></div>`;
 const dialogHtml = `<div role="alertdialog" aria-modal="true" class="_container_jao35_20 _emoticon_nu1j9_75" style="height: 298px;">
   <div class="_header_jao35_63"><strong>이모티콘</strong></div>
-  <div class="_contents_jao35_54" id="popup_contents"><div class="_menu_4vgxl_17"><div class="flicking-camera"></div></div>
+  <div class="_contents_jao35_54" id="popup_contents">${packMenu}
     <div class="_area_4vgxl_104" id="emoji_area"><div class="_group_4vgxl_123" id="recent_emoticon"><strong class="_subtitle_x_127">최근 사용한 이모티콘</strong>
       <ul class="_list_x_162">${TIER1.map(li).join("")}</ul></div></div></div></div>`;
 
@@ -200,7 +228,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await call("Fetch.enable", { patterns: [{ urlPattern: "https://chzzk.test/*" }] }, s);
     const onPaused = (chunk) => {};
     void onPaused;
-    const navigate = call("Page.navigate", { url: "https://chzzk.test/live/x" }, s);
+    const navigate = call("Page.navigate", { url: `https://chzzk.test/live/${CH}` }, s);
     // Fetch.requestPaused 이벤트를 기다려 응답을 채운다.
     await new Promise((resolve) => {
       const handler = (chunk) => {
@@ -246,12 +274,36 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       window.__chzzkClicks = [];
       document.getElementById('root').addEventListener('click', (e) => { const b = e.target.closest('button[class*="_emoticon_"]'); if (b) window.__chzzkClicks.push(b.closest('li').id); });
       // 이모티콘 버튼을 누르면 창을 새로 만든다(치지직처럼).
-      document.getElementById('open').addEventListener('click', () => {
+      const openBtn = document.getElementById('open');
+      openBtn.addEventListener('click', () => {
         const old = document.querySelector('[class*="_emoticon_nu1j9_"]');
-        if (old) { old.remove(); return; }
+        if (old) { old.remove(); openBtn.setAttribute('aria-expanded', 'false'); return; }
         const area = document.querySelector('._area_nu1j9_49');
         area.insertAdjacentHTML('beforeend', ${JSON.stringify(dialogHtml)});
+        openBtn.setAttribute('aria-expanded', 'true');
       });
+      // 가짜 Flicking(치지직 번들의 동작을 줄인 것): 칸 위치는 DOM 차례로 앞 칸 끝에 이어 붙여 계산하고,
+      // 팩을 누르고 떼면 그 팩을 고른 뒤 moveTo(내부 순번)으로 넘긴다. 화살표는 한 화면씩.
+      window.__flick = { selects: 0, arrows: 0, pos: 0 };
+      const camOf = (el) => el.closest('.flicking-viewport')?.querySelector('.flicking-camera');
+      const internalPos = (cam, item) => { let p = 0; for (const c of cam.children) { if (c === item) break; p += c.offsetWidth; } return p; };
+      const moveTo = (cam, p) => { const max = Math.max(0, [...cam.children].reduce((a, c) => a + c.offsetWidth, 0) - cam.clientWidth); window.__flick.pos = Math.min(max, Math.max(0, p)); cam.style.transform = 'translate(' + (-window.__flick.pos) + 'px)'; };
+      let hold = null;
+      document.getElementById('root').addEventListener('mousedown', (e) => { const cam = camOf(e.target); if (!cam || e.target.closest('[class^="flicking-arrow"]')) return; hold = [...cam.children].find((c) => c.contains(e.target)) || null; });
+      window.addEventListener('mouseup', () => {
+        const item = hold; hold = null; if (!item) return;
+        const cam = item.parentElement; window.__flick.selects += 1;
+        cam.querySelectorAll('button[aria-current]').forEach((b) => b.setAttribute('aria-current', String(item.contains(b))));
+        moveTo(cam, internalPos(cam, item));
+      });
+      document.getElementById('root').addEventListener('click', (e) => {
+        const a = e.target.closest('.flicking-arrow-prev, .flicking-arrow-next'); if (!a) return;
+        const cam = camOf(a); window.__flick.arrows += 1;
+        moveTo(cam, window.__flick.pos + (a.classList.contains('flicking-arrow-prev') ? -1 : 1) * cam.clientWidth);
+      });
+      // 치지직 플레이어처럼 Esc 를 받는 곳(넓은 화면 빠져나오기)을 센다.
+      window.__escSeen = 0;
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.__escSeen += 1; });
       const sc = document.createElement('script'); sc.textContent = ${JSON.stringify(TIDY)}; document.head.append(sc);
       return new Promise((r) => setTimeout(() => r(1), 100));
     })()`);
@@ -670,6 +722,197 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       await ev(`${dlg}.querySelector('.cheese-emo-undo').click(), 1`);
       await ev(`${btn("완료")}.click(), 1`);
       await wait(40);
+    }
+
+    // 신뢰된 입력(CDP): 끌기·단축키는 isTrusted·포인터 순서를 그대로 거친다.
+    const mouse = (type, x, y, buttons = 1) =>
+      call("Input.dispatchMouseEvent", { type, x, y, button: buttons || type !== "mouseMoved" ? "left" : "none", buttons, clickCount: 1 }, s);
+    const key = async (code, keyName) => {
+      const vk = { KeyE: 69, KeyJ: 74, Escape: 27 }[code];
+      await call("Input.dispatchKeyEvent", { type: "rawKeyDown", code, key: keyName, windowsVirtualKeyCode: vk }, s);
+      await call("Input.dispatchKeyEvent", { type: "keyUp", code, key: keyName, windowsVirtualKeyCode: vk }, s);
+      await wait(120);
+    };
+    const center = (sel) => ev(`(() => { const r = ${sel}.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+    const flags = () => ev(`JSON.stringify(window.__store.cheeseFeatureHidden || {})`);
+
+    console.log("[팩 순서]");
+    {
+      const item = (id) => `document.getElementById('emoji_pack_id_${id}').parentElement`;
+      const cam = `${dlg}.querySelector('.flicking-camera')`;
+      const vp = `${dlg}.querySelector('.flicking-viewport')`;
+      const visualIds = () => ev(`[...${cam}.children].map((c) => ({ id: c.querySelector('button').id.replace('emoji_pack_id_', '') || 'R', r: c.getBoundingClientRect() }))
+        .sort((a, b) => Math.abs(a.r.top - b.r.top) > 4 ? a.r.top - b.r.top : a.r.left - b.r.left).map((x) => x.id)`);
+      const inView = (id) => ev(`(() => { const v = ${vp}.getBoundingClientRect(); const r = ${item(id)}.getBoundingClientRect(); return r.left >= v.left - 1 && r.right <= v.right + 1; })()`);
+      const savedFlags = await flags();
+      await closeIfOpen();
+      await open();
+      ok(await ev(`!${vp}.hasAttribute('data-cheese-emo-order') && ![...${cam}.children].some((c) => c.style.order)`), "저장한 순서가 없으면 팩 줄을 건드리지 않는다");
+      await ev(`${btn("편집")}.click(), 1`);
+      await wait(60);
+      ok(await ev(`${dlg}.hasAttribute('data-cheese-emo-packedit') && getComputedStyle(${cam}).flexWrap === 'wrap'`), "편집 중에는 팩 줄을 여러 줄로 펼친다");
+      ok(await ev(`(() => { const v = ${vp}.getBoundingClientRect(); return [...${cam}.children].every((c) => { const r = c.getBoundingClientRect(); return r.left >= v.left - 1 && r.right <= v.right + 1 && r.bottom <= v.bottom + 1; }); })()`), "펼치면 팩이 모두 보인다");
+      ok(await ev(`getComputedStyle(${vp}.querySelector('.flicking-arrow-next')).display === 'none'`), "편집 중에는 화살표를 숨긴다");
+      ok(await ev(`${item(CH)}.hasAttribute('data-cheese-emo-pinned') && !${item(CH)}.hasAttribute('data-cheese-emo-movable')`), "지금 채널 팩은 고정(끌 수 없음)");
+      ok(await ev(`${item(CH)}.dataset.cheeseEmoTip === '가짜팩1 · 지금 채널(맨 앞 고정)' && ${item("dp_1")}.dataset.cheeseEmoTip === '가짜팩2'`), "편집 중 팩 이름 말풍선");
+      const hint = await ev(`${dlg}.querySelector('.cheese-emo-packhint')?.textContent || ''`);
+      ok(/팩을 끌어/.test(hint) && (await ev(`${dlg}.querySelector('.cheese-emo-packreset').hidden`)), `안내 줄을 보이고, 저장한 순서가 없으면 초기화는 숨긴다(${hint})`);
+      const LAST = PACK_IDS[PACK_IDS.length - 1];
+      const from = await center(item(LAST));
+      const to = await ev(`(() => { const r = ${item("dp_1")}.getBoundingClientRect(); return { x: r.left + 6, y: r.top + r.height / 2 }; })()`);
+      await ev(`window.__flick.selects = 0, 1`);
+      await mouse("mousePressed", from.x, from.y);
+      await mouse("mouseMoved", from.x - 10, from.y);
+      await mouse("mouseMoved", to.x, to.y);
+      ok(await ev(`!!${dlg}.querySelector('.cheese-emo-pack-ghost') && !${dlg}.querySelector('.cheese-emo-pack-slot').hidden`), "끄는 동안 따라오는 그림과 놓일 자리 막대");
+      await mouse("mouseReleased", to.x, to.y, 0);
+      await wait(80);
+      const savedOrder = await ev(`window.__store.cheeseEmoticonPackOrder || []`);
+      ok(savedOrder[0] === LAST && !savedOrder.includes(CH), `옮긴 순서를 저장한다(맨 앞 ${String(savedOrder[0]).slice(0, 6)}…, 고정 팩 제외)`);
+      ok((await ev(`window.__flick.selects`)) === 0, "편집 중 끌기는 치지직 팩 고르기에 닿지 않는다");
+      ok(await ev(`!${dlg}.querySelector('.cheese-emo-pack-ghost, .cheese-emo-pack-slot')`), "놓으면 그림·막대를 걷는다");
+      const v1 = await visualIds();
+      ok(v1[0] === "R" && v1[1] === CH && v1[2] === LAST && v1[3] === "dp_1", `보이는 차례: 최근 → 지금 채널 → 옮긴 팩 → 나머지`);
+      ok(await ev(`${cam}.lastElementChild === ${item(LAST)}`), "DOM 차례는 그대로 둔다(CSS order 만)");
+      ok(!(await ev(`${dlg}.querySelector('.cheese-emo-packreset').hidden`)), "저장한 순서가 있으면 '순서 초기화'를 보인다");
+      // 제자리에 놓으면 저장하지 않는다.
+      const same = await center(item("dp_2"));
+      await mouse("mousePressed", same.x, same.y);
+      await mouse("mouseMoved", same.x + 6, same.y);
+      await mouse("mouseMoved", same.x + 2, same.y);
+      await mouse("mouseReleased", same.x + 2, same.y, 0);
+      await wait(60);
+      ok((await ev(`JSON.stringify(window.__store.cheeseEmoticonPackOrder)`)) === JSON.stringify(savedOrder), "제자리에 놓으면 저장값을 바꾸지 않는다");
+      await ev(`${btn("완료")}.click(), 1`);
+      await wait(80);
+      ok(await ev(`${vp}.hasAttribute('data-cheese-emo-order') && ${vp}.hasAttribute('data-cheese-emo-at-start')`), "순서를 바꾼 동안 줄 넘김을 맡는다(처음은 맨 왼쪽)");
+      ok(await inView(LAST), "완료 뒤 옮긴 팩이 앞쪽에 보인다");
+      // 문제 재현: 옮긴 팩을 누르면 치지직(Flicking)은 원래 자리(맨 뒤) 기준으로 줄을 넘긴다.
+      const p = await center(item(LAST));
+      await mouse("mousePressed", p.x, p.y);
+      await mouse("mouseReleased", p.x, p.y, 0);
+      await wait(400);
+      ok((await ev(`window.__flick.selects`)) === 1 && (await ev(`${item(LAST)}.querySelector('button').getAttribute('aria-current')`)) === "true", "평소에는 누른 팩을 치지직이 고른다");
+      ok((await ev(`window.__flick.pos`)) > 0, "가짜 Flicking 은 원래 자리로 넘기려 한다(문제 재현 조건)");
+      ok(await inView(LAST), "옮긴 팩을 눌러도 줄이 원래 자리로 넘어가지 않고 그 팩이 보인다");
+      // 화살표는 우리가 한 화면씩 민다.
+      await ev(`window.__flick.arrows = 0, ${vp}.querySelector('.flicking-arrow-next').click(), 1`);
+      await wait(350);
+      const xv = await ev(`parseFloat(${vp}.style.getPropertyValue('--cheese-emo-x'))`);
+      ok(xv < 0 && (await ev(`window.__flick.arrows`)) === 0, `다음 화살표는 우리가 민다(${xv}px, 치지직 화살표 처리에는 닿지 않음)`);
+      ok(await ev(`!${vp}.hasAttribute('data-cheese-emo-at-start') && getComputedStyle(${vp}.querySelector('.flicking-arrow-prev')).pointerEvents === 'auto'`), "민 뒤에는 이전 화살표를 누를 수 있다(치지직의 막힘 표시를 덮음)");
+      ok((await ev(`new DOMMatrix(getComputedStyle(${cam}).transform).m41`)) === xv, "카메라 이동은 우리 값(치지직이 넣은 인라인 값을 덮음)");
+      ok(await ev(`${vp}.hasAttribute('data-cheese-emo-at-end')`), "끝까지 밀면 다음 화살표를 막는다");
+      // 끝 쪽에 보이는 팩(치지직 차례로는 앞쪽)을 누르면 그 자리에 머문다.
+      const tail = await visualIds();
+      const tailId = tail[tail.length - 1];
+      ok(await inView(tailId), "끝으로 밀면 마지막 팩이 보인다");
+      const tp = await center(item(tailId));
+      await mouse("mousePressed", tp.x, tp.y);
+      await mouse("mouseReleased", tp.x, tp.y, 0);
+      await wait(400);
+      ok(await inView(tailId), "끝의 팩을 눌러도 보이는 자리 그대로");
+      await ev(`${vp}.querySelector('.flicking-arrow-prev').click(), 1`);
+      await wait(350);
+      ok(await ev(`${vp}.hasAttribute('data-cheese-emo-at-start')`), "이전 화살표로 맨 앞으로 돌아온다");
+      // 끌어 넘기기(빈 곳 없이 칸 위에서 시작해도 넘어간다).
+      const vc = await ev(`(() => { const r = ${vp}.getBoundingClientRect(); return { x: r.right - 40, y: r.top + r.height / 2 }; })()`);
+      await mouse("mousePressed", vc.x, vc.y);
+      await mouse("mouseMoved", vc.x - 30, vc.y);
+      await mouse("mouseMoved", vc.x - 70, vc.y);
+      await mouse("mouseReleased", vc.x - 70, vc.y, 0);
+      await wait(60);
+      ok((await ev(`parseFloat(${vp}.style.getPropertyValue('--cheese-emo-x'))`)) < 0, "팩 줄을 끌어 넘긴다");
+      // 순서 초기화·되돌리기.
+      await ev(`${btn("편집")}.click(), 1`);
+      await wait(60);
+      ok(await ev(`!${vp}.hasAttribute('data-cheese-emo-order')`), "편집 중에는 줄 넘김을 맡지 않는다(펼침)");
+      await ev(`${dlg}.querySelector('.cheese-emo-packreset').click(), 1`);
+      await wait(80);
+      ok(!(await ev(`'cheeseEmoticonPackOrder' in window.__store`)) && (await visualIds())[2] === "dp_1", "순서 초기화는 저장값을 지우고 치지직 차례로");
+      ok(/치지직 순서/.test(await ev(`${dlg}.querySelector('.cheese-emo-toast')?.textContent || ''`)), "초기화 알림");
+      await ev(`${dlg}.querySelector('.cheese-emo-undo').click(), 1`);
+      await wait(80);
+      ok((await ev(`window.__store.cheeseEmoticonPackOrder?.[0]`)) === LAST && (await visualIds())[2] === LAST, "초기화도 되돌릴 수 있다");
+      // Esc 로 끌기를 그만둔다.
+      const e1 = await center(item("dp_3"));
+      await mouse("mousePressed", e1.x, e1.y);
+      await mouse("mouseMoved", e1.x - 60, e1.y);
+      await key("Escape", "Escape");
+      await mouse("mouseReleased", e1.x - 60, e1.y, 0);
+      await wait(60);
+      ok((await ev(`window.__store.cheeseEmoticonPackOrder?.[0]`)) === LAST && (await ev(`!!${dlg}`)) && (await ev(`!${dlg}.querySelector('.cheese-emo-pack-ghost')`)), "끄는 중 Esc 는 끌기만 그만둔다(창은 그대로)");
+      await ev(`${btn("완료")}.click(), 1`);
+      await wait(40);
+      await ev(`window.__setStore({ cheeseFeatureHidden: { ...JSON.parse(${JSON.stringify(savedFlags)}), chatEmoticonPackOrder: false } }), 1`);
+      await wait(100);
+      ok(await ev(`![...${cam}.children].some((c) => c.style.order) && !${vp}.hasAttribute('data-cheese-emo-order')`), "팩 순서를 끄면 치지직 차례로 돌아간다");
+      await ev(`${btn("편집")}.click(), 1`);
+      await wait(50);
+      ok(await ev(`!${dlg}.hasAttribute('data-cheese-emo-packedit') && !${dlg}.querySelector('.cheese-emo-packhint')`), "끄면 편집 중에도 팩 줄을 펼치지 않는다");
+      await ev(`${btn("완료")}.click(), 1`);
+      await ev(`window.__setStore({ cheeseFeatureHidden: JSON.parse(${JSON.stringify(savedFlags)}), cheeseEmoticonPackOrder: [] }), 1`);
+      await wait(80);
+    }
+
+    console.log("[단축키]");
+    {
+      const savedFlags = await flags();
+      const input = `document.getElementById('chatInput')`;
+      await closeIfOpen();
+      await ev(`document.activeElement?.blur(), 1`);
+      await key("KeyE", "e");
+      await wait(300);
+      ok(await ev(`!!${dlg}`), "E 로 이모티콘 창을 연다");
+      await key("KeyE", "e");
+      ok(await ev(`!${dlg}`), "E 를 다시 누르면 닫는다");
+      await key("KeyE", "ㄷ");
+      await wait(200);
+      ok(await ev(`!!${dlg}`), "한글 입력 상태(ㄷ)에서도 물리 키로 연다");
+      await ev(`window.__escSeen = 0, 1`);
+      await key("Escape", "Escape");
+      ok((await ev(`!${dlg}`)) && (await ev(`window.__escSeen`)) === 0, "Esc 로 창을 닫고, 치지직의 Esc(넓은 화면 빠져나오기)에는 넘기지 않는다");
+      await key("Escape", "Escape");
+      ok((await ev(`window.__escSeen`)) === 1, "창이 없으면 Esc 는 치지직 그대로");
+      await ev(`${input}.focus(), 1`);
+      await key("KeyE", "e");
+      ok(await ev(`!${dlg}`), "입력칸에서 E 는 글자(창을 열지 않음)");
+      await ev(`document.getElementById('open').click(), 1`);
+      await wait(300);
+      await ev(`${input}.focus(), 1`);
+      await key("Escape", "Escape");
+      ok((await ev(`document.activeElement !== ${input}`)) && (await ev(`!${dlg}`)), "빈 입력칸에서 Esc 는 입력칸에서 나가며 창도 닫는다");
+      await ev(`(() => { const t = ${input}; t.value = '가나'; t.focus(); return 1; })()`);
+      await key("Escape", "Escape");
+      ok(await ev(`document.activeElement === ${input}`), "글자가 있으면 입력칸에 그대로 둔다");
+      await ev(`(() => { const t = ${input}; t.value = ''; t.blur(); return 1; })()`);
+      await key("KeyJ", "j");
+      ok(await ev(`document.activeElement !== ${input}`), "방송 화면의 J 는 치지직(채팅 접기)에 맡긴다");
+      await ev(`history.pushState(null, '', '/live/${CH}/chat'), 1`);
+      await ev(`window.__setStore({ cheeseFeatureHidden: JSON.parse(${JSON.stringify(savedFlags)}) }), 1`);
+      await wait(100);
+      await key("KeyJ", "ㅓ");
+      ok(await ev(`document.activeElement === ${input}`), "팝업 채팅에서는 J 로 입력칸에 간다");
+      ok(await ev(`${input}.placeholder === '채팅을 입력해주세요 (J)'`), "팝업 채팅 입력칸 안내 글에 (J)");
+      await ev(`${input}.blur(), 1`);
+      ok(await ev(`document.getElementById('open').hasAttribute('data-cheese-emo-keyhint')`), "이모티콘 단추에 단축키 표시");
+      const ob = await center(`document.getElementById('open')`);
+      await mouse("mouseMoved", ob.x, ob.y, 0);
+      await wait(50);
+      ok((await ev(`document.querySelector('.cheese-emo-keytip:not([hidden])')?.textContent || ''`)) === "이모티콘 (E)", "단추에 올리면 '이모티콘 (E)' 말풍선");
+      ok(await ev(`(() => { const t = document.querySelector('.cheese-emo-keytip').getBoundingClientRect(); const b = document.getElementById('open').getBoundingClientRect(); return t.bottom <= b.top + 1 && Math.abs((t.left + t.right) / 2 - (b.left + b.right) / 2) < 40; })()`), "말풍선은 단추 바로 위");
+      await mouse("mouseMoved", 900, 900, 0);
+      await wait(50);
+      ok(await ev(`!document.querySelector('.cheese-emo-keytip:not([hidden])')`), "단추에서 벗어나면 말풍선을 숨긴다");
+      await ev(`window.__setStore({ cheeseFeatureHidden: { ...JSON.parse(${JSON.stringify(savedFlags)}), chatEmoticonShortcuts: false } }), 1`);
+      await wait(100);
+      await key("KeyE", "e");
+      ok(await ev(`!${dlg}`), "단축키를 끄면 E 가 동작하지 않는다");
+      ok(await ev(`${input}.placeholder === '채팅을 입력해주세요' && !document.getElementById('open').hasAttribute('data-cheese-emo-keyhint')`), "끄면 (J)·단추 표시를 걷는다");
+      await ev(`history.pushState(null, '', '/live/${CH}'), 1`);
+      await ev(`window.__setStore({ cheeseFeatureHidden: JSON.parse(${JSON.stringify(savedFlags)}) }), 1`);
+      await wait(80);
+      await open();
     }
 
     console.log("[끄기·치모티콘 정리 양보]");
