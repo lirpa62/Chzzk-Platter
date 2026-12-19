@@ -104,8 +104,10 @@
   display: none;
 }
 
+/* 아이콘 단추는 정사각형(가로·세로 24px). 글자 단추보다 조금 크지만 줄 가운데에 맞춘다. */
 [data-cheese-emo-tidy] .cheese-emo-btn.is-icon {
   width: 24px;
+  height: 24px;
   padding: 0;
 }
 
@@ -126,7 +128,8 @@
 }
 
 [data-cheese-emo-tidy] .cheese-emo-btn.cheese-emo-chip.is-icon {
-  width: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
 }
 
@@ -288,6 +291,10 @@
 /* 크기·최대 개수 칸: 제목(strong, flex wrap) 안에서 한 줄을 다 차지해 단추 줄 아래로 펼쳐진다. */
 [data-cheese-emo-tidy] .cheese-emo-panel {
   flex: 1 0 100%;
+  /* 아주 좁은 채팅창에서도 칸이 제목 폭을 넘어 잘리지 않게 한다(내용 너비로 늘어나지 않게). */
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -315,9 +322,54 @@
 
 [data-cheese-emo-tidy] .cheese-emo-plabel {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 6px;
+  row-gap: 2px;
   font-weight: 700;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-pname {
+  min-width: 0;
+}
+
+/* 이전값: 글자 단추, 자리가 모자라면 rotate-ccw 아이콘(fitPanel 이 .is-icon). */
+[data-cheese-emo-tidy] .cheese-emo-prev {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--cheese-platter-content-brand-base, #00d564);
+  background: color-mix(in srgb, var(--cheese-platter-content-brand-base, #00d564) 12%, transparent);
+  cursor: pointer;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-prev[hidden] {
+  display: none;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-prev .cheese-emo-ico {
+  width: 12px;
+  height: 12px;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-prev.is-icon {
+  width: 20px;
+  padding: 0;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-prev.is-icon .cheese-emo-ico {
+  display: block;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-prev.is-icon .cheese-emo-label {
+  display: none;
 }
 
 [data-cheese-emo-tidy] .cheese-emo-plabel small,
@@ -346,8 +398,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* '치지직 32px'·'치지직 50개': 누르면 치지직 기본값으로. */
 [data-cheese-emo-tidy] .cheese-emo-preset {
-  align-self: flex-start;
+  margin-left: auto;
+  white-space: nowrap;
   border: 0;
   padding: 0;
   background: none;
@@ -440,4 +494,58 @@
   margin-right: 6px;
   vertical-align: middle;
   object-fit: contain;
+}
+
+/* 알림의 되돌리기: 좁으면(알림 폭 260px 이하) 글자 대신 rotate-ccw 아이콘과 남은 초. 닫기 단추. */
+[data-cheese-emo-tidy] .cheese-emo-toast {
+  container-type: inline-size;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-undo .cheese-emo-ico {
+  display: none;
+  width: 15px;
+  height: 15px;
+}
+
+@container (max-width: 260px) {
+  [data-cheese-emo-tidy] .cheese-emo-undo .cheese-emo-ico {
+    display: block;
+  }
+
+  [data-cheese-emo-tidy] .cheese-emo-undo .cheese-emo-label {
+    display: none;
+  }
+}
+
+[data-cheese-emo-tidy] .cheese-emo-toast-x {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-right: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  opacity: 0.55;
+  cursor: pointer;
+}
+
+[data-cheese-emo-tidy] .cheese-emo-toast-x:hover {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.18);
+}
+
+[data-cheese-emo-tidy] .cheese-emo-toast-x svg {
+  width: 14px;
+  height: 14px;
 }

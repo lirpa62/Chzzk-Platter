@@ -51,6 +51,8 @@
     pencil: '<path d="M13 21h8"/><path d="m15 5 4 4"/><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/>',
     trash: '<path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>',
     check: '<circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/>',
+    rotate: '<path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/>',
+    x: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
     sliders: '<path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/>',
   };
   const PANEL_LABEL = "크기·최대 개수";
@@ -153,6 +155,10 @@
   let emoSize = SIZE_DEFAULT;
   let manualHeight = null;
   let packsCache = null; // { hash, at, content }
+  // '이전값': 직전에 설정한 값(이 페이지에서 바꾼 것·설정 화면에서 바꾼 것 모두). 없으면 단추를 숨긴다.
+  let prevSize = null;
+  let prevMax = null;
+  let settingsLoaded = false;
   const cleanedDialogs = new WeakSet();
   const dialogObservers = new WeakMap();
   let parentObserver = null;
@@ -232,8 +238,14 @@
     autoHeight = flags.chatEmoticonAutoHeight !== false;
     // 자동 정리는 기본 끔. 창의 '자동 정리' 칩을 눌러 켜고 끌 수 있다.
     autoClean = flags.chatEmoticonAutoClean === true;
-    recentMax = normalizeRecentMax(data?.[MAX_KEY]);
-    emoSize = normalizeEmoticonSize(data?.[SIZE_KEY]);
+    const nextMax = normalizeRecentMax(data?.[MAX_KEY]);
+    const nextSize = normalizeEmoticonSize(data?.[SIZE_KEY]);
+    // 이 페이지에서 바꾼 값은 먼저 반영돼 같다. 다르면 설정 화면 등 밖에서 바꾼 것이라 이전값으로 남긴다.
+    if (settingsLoaded && nextMax !== recentMax) prevMax = recentMax;
+    if (settingsLoaded && nextSize !== emoSize) prevSize = emoSize;
+    settingsLoaded = true;
+    recentMax = nextMax;
+    emoSize = nextSize;
     manualHeight = normalizeWindowHeight(data?.[HEIGHT_KEY]);
     applyAll();
   }
@@ -408,6 +420,8 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       title._cheeseEmoW = w;
       const tools = title.querySelector(":scope > .cheese-emo-tools");
       if (tools && title.isConnected && active()) fitTools(title, tools);
+      const panel = title.querySelector(":scope > .cheese-emo-panel");
+      if (panel && title.isConnected) fitPanel(panel);
     }
   });
   function watchTitle(title) {
@@ -574,6 +588,26 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       if (!wrapped()) return;
     }
     setText();
+    // 아랫줄에 글자로 내려도 제목 폭을 넘으면(아주 좁은 채팅창) 같은 차례로 아이콘으로 바꾼다.
+    const overflow = () => tools.getBoundingClientRect().right > title.getBoundingClientRect().right + 1;
+    for (const b of order) {
+      if (!overflow()) return;
+      b.classList.add("is-icon");
+    }
+  }
+
+  // 칸의 이름 줄(이름 · 이전값 · 치지직 기본값)이 한 줄에 안 들어가면 '이전값'을 아이콘으로 바꾼다.
+  function fitPanel(panel) {
+    for (const row of panel.querySelectorAll(".cheese-emo-plabel")) {
+      const prev = row.querySelector(".cheese-emo-prev");
+      if (!prev) continue;
+      prev.classList.remove("is-icon");
+      if (prev.hidden) continue;
+      const name = row.querySelector(".cheese-emo-pname").getBoundingClientRect();
+      const preset = row.querySelector(".cheese-emo-preset").getBoundingClientRect();
+      const wrapped = preset.top >= name.bottom - 2 || prev.getBoundingClientRect().top >= name.bottom - 2;
+      if (wrapped || row.scrollWidth > row.clientWidth + 1) prev.classList.add("is-icon");
+    }
   }
 
   async function toggleAutoClean(dialog) {
@@ -648,8 +682,11 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
   // 크기는 움직이는 대로 바로 반영·저장한다. 최대 개수는 지금 보이는 것이 지워지지 않으면 바로
   // 저장하고, 지워지면 지워질 칸을 표시한 채 '적용'을 기다린다(닫으면 원래 값).
   function setPanel(dialog, open) {
-    if (open) dialog.dataset.cheeseEmoPanel = "1";
-    else delete dialog.dataset.cheeseEmoPanel;
+    if (open) {
+      dialog.dataset.cheeseEmoPanel = "1";
+      const area = dialog.querySelector("#emoji_area");
+      if (area) area.scrollTop = 0;
+    } else delete dialog.dataset.cheeseEmoPanel;
     dialog._cheeseEmoPendingMax = null;
     refresh(dialog);
   }
@@ -669,23 +706,52 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     if (!panel) {
       panel = document.createElement("span");
       panel.className = "cheese-emo-panel";
+      const prevBtn = (k) =>
+        `<button type="button" class="cheese-emo-prev" data-emo-prev="${k}" data-cheese-emo-tip-always="1">` +
+        `<svg class="cheese-emo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS.rotate}</svg>` +
+        `<span class="cheese-emo-label">이전값</span></button>`;
       panel.innerHTML = `
-        <span class="cheese-emo-prow"><span class="cheese-emo-plabel">이모티콘 크기<small>치지직 ${SIZE_DEFAULT}px</small></span>
-          <span class="cheese-emo-pctrl"><input type="range" min="${SIZE_MIN}" max="${SIZE_MAX}" step="2" data-emo-size aria-label="이모티콘 크기"><b data-emo-size-val></b></span>
-          <button type="button" class="cheese-emo-preset" data-emo-reset="size">기본값</button></span>
-        <span class="cheese-emo-prow"><span class="cheese-emo-plabel">최근 이모티콘 최대 개수<small>치지직 ${CHZZK_LIMIT}개</small></span>
+        <span class="cheese-emo-prow"><span class="cheese-emo-plabel"><span class="cheese-emo-pname">이모티콘 크기</span>${prevBtn("size")}
+            <button type="button" class="cheese-emo-preset" data-emo-reset="size">치지직 ${SIZE_DEFAULT}px</button></span>
+          <span class="cheese-emo-pctrl"><input type="range" min="${SIZE_MIN}" max="${SIZE_MAX}" step="2" data-emo-size aria-label="이모티콘 크기"><b data-emo-size-val></b></span></span>
+        <span class="cheese-emo-prow"><span class="cheese-emo-plabel"><span class="cheese-emo-pname">최근 이모티콘 최대 개수</span>${prevBtn("max")}
+            <button type="button" class="cheese-emo-preset" data-emo-reset="max">치지직 ${CHZZK_LIMIT}개</button></span>
           <span class="cheese-emo-pctrl"><input type="range" min="${MAX_MIN}" max="${MAX_MAX}" step="1" data-emo-max aria-label="최근 이모티콘 최대 개수"><b data-emo-max-val></b></span>
-          <button type="button" class="cheese-emo-preset" data-emo-reset="max">기본값</button>
-          <span class="cheese-emo-phelp" data-emo-help>50개보다 크면 치지직이 저장할 때 잘라 내는 것을 막아 더 많이 남깁니다.</span>
+          <span class="cheese-emo-phelp" data-emo-help>치지직 한도(50개)보다 많이 남깁니다</span>
           <span class="cheese-emo-pwarn" data-emo-warn><span data-emo-warn-text></span><button type="button" class="cheese-emo-papply" data-emo-apply>적용</button></span></span>`;
       // 방향키 등이 치지직 단축키로 새지 않게 칸 안의 입력은 여기서 멈춘다.
       for (const type of ["keydown", "keyup", "click", "pointerdown"]) {
         panel.addEventListener(type, (e) => e.stopPropagation());
       }
-      panel.querySelector("[data-emo-size]").addEventListener("input", (e) => setSizeLive(dialog, e.target.value));
-      panel.querySelector("[data-emo-max]").addEventListener("input", (e) => setMaxDraft(dialog, e.target.value));
-      panel.querySelector('[data-emo-reset="size"]').addEventListener("click", () => setSizeLive(dialog, SIZE_DEFAULT));
-      panel.querySelector('[data-emo-reset="max"]').addEventListener("click", () => setMaxDraft(dialog, CHZZK_LIMIT));
+      // 슬라이더는 끄는 동안 값이 여러 번 바뀐다. 끌기 시작한 값을 잡아 두었다가 놓을 때(change) 이전값으로 남긴다.
+      const sizeInput0 = panel.querySelector("[data-emo-size]");
+      const maxInput0 = panel.querySelector("[data-emo-max]");
+      let sizeStart = null;
+      let maxStart = null;
+      for (const type of ["pointerdown", "keydown"]) {
+        sizeInput0.addEventListener(type, () => { sizeStart ??= emoSize; });
+        maxInput0.addEventListener(type, () => { maxStart ??= recentMax; });
+      }
+      sizeInput0.addEventListener("input", (e) => setSizeLive(dialog, e.target.value));
+      maxInput0.addEventListener("input", (e) => setMaxDraft(dialog, e.target.value));
+      sizeInput0.addEventListener("change", () => {
+        if (sizeStart != null && emoSize !== sizeStart) prevSize = sizeStart;
+        sizeStart = null;
+        refresh(dialog);
+      });
+      maxInput0.addEventListener("change", () => {
+        if (maxStart != null && recentMax !== maxStart) prevMax = maxStart;
+        maxStart = null;
+        refresh(dialog);
+      });
+      panel.querySelector('[data-emo-reset="size"]').addEventListener("click", () => setSizeLive(dialog, SIZE_DEFAULT, true));
+      panel.querySelector('[data-emo-reset="max"]').addEventListener("click", () => setMaxDraft(dialog, CHZZK_LIMIT, true));
+      panel.querySelector('[data-emo-prev="size"]').addEventListener("click", () => {
+        if (prevSize != null) setSizeLive(dialog, prevSize, true);
+      });
+      panel.querySelector('[data-emo-prev="max"]').addEventListener("click", () => {
+        if (prevMax != null) setMaxDraft(dialog, prevMax, true);
+      });
       panel.querySelector("[data-emo-apply]").addEventListener("click", () => applyPendingMax(dialog));
       title.appendChild(panel);
     }
@@ -702,6 +768,17 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     };
     setText("[data-emo-size-val]", `${emoSize}px`);
     setText("[data-emo-max-val]", `${draft}개`);
+    const showPrev = (k, prev, cur, unit) => {
+      const b = panel.querySelector(`[data-emo-prev="${k}"]`);
+      const on = prev != null && prev !== cur;
+      b.hidden = !on;
+      const tip = on ? `이전값 ${prev}${unit}` : "";
+      if (b.dataset.cheeseEmoTip !== tip) b.dataset.cheeseEmoTip = tip;
+      b.setAttribute("aria-label", tip || "이전값");
+    };
+    showPrev("size", prevSize, emoSize, "px");
+    showPrev("max", prevMax, draft, "개");
+    fitPanel(panel);
     panel.querySelector("[data-emo-help]").hidden = draft <= CHZZK_LIMIT;
     const drops = group.querySelectorAll("li[data-cheese-emo-drop]").length;
     const warn = panel.querySelector("[data-emo-warn]");
@@ -715,15 +792,17 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
   }
 
   let sizeSaveTimer = 0;
-  function setSizeLive(dialog, value) {
-    emoSize = normalizeEmoticonSize(value);
+  function setSizeLive(dialog, value, record = false) {
+    const v = normalizeEmoticonSize(value);
+    if (record && v !== emoSize) prevSize = emoSize;
+    emoSize = v;
     applySizeStyle();
     refresh(dialog);
     clearTimeout(sizeSaveTimer);
     sizeSaveTimer = setTimeout(() => saveSetting(SIZE_KEY, emoSize), 250);
   }
 
-  function setMaxDraft(dialog, value) {
+  function setMaxDraft(dialog, value, record = false) {
     const v = normalizeRecentMax(value);
     const list = readRecent() || [];
     const group = dialog.querySelector("#recent_emoticon");
@@ -735,12 +814,13 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       dialog._cheeseEmoPendingMax = v;
     } else {
       dialog._cheeseEmoPendingMax = null;
-      commitMax(v);
+      commitMax(v, record);
     }
     refresh(dialog);
   }
 
-  function commitMax(v) {
+  function commitMax(v, record = false) {
+    if (record && v !== recentMax) prevMax = recentMax;
     recentMax = v;
     saveSetting(MAX_KEY, v);
     postMaxToMain();
@@ -753,7 +833,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     const before = readRecent() || [];
     const prevMax = recentMax;
     dialog._cheeseEmoPendingMax = null;
-    commitMax(v);
+    commitMax(v, true);
     const removed = before.length - (readRecent() || []).length;
     refresh(dialog);
     showToast(dialog, {
@@ -939,11 +1019,20 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     };
     toast._cheeseClose = close;
     if (undo) {
+      // 되돌리기: 글자(좁으면 rotate-ccw 아이콘, CSS 컨테이너 쿼리) + 남은 초.
       const b = document.createElement("button");
       b.type = "button";
       b.className = "cheese-emo-undo";
-      const label = () => (countdown ? `되돌리기 (${left})` : "되돌리기");
-      b.textContent = label();
+      b.setAttribute("aria-label", "되돌리기");
+      b.innerHTML =
+        `<svg class="cheese-emo-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS.rotate}</svg>` +
+        `<span class="cheese-emo-label">되돌리기</span><span class="cheese-emo-sec"></span>`;
+      const sec = b.querySelector(".cheese-emo-sec");
+      const label = () => {
+        const t = countdown ? ` (${left})` : "";
+        if (sec.textContent !== t) sec.textContent = t;
+      };
+      label();
       b.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -956,11 +1045,22 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
       timer = setInterval(() => {
         left -= 1;
         if (left <= 0 || !toast.isConnected) close();
-        else b.textContent = label();
+        else label();
       }, 1000);
     } else {
       timer = setTimeout(close, ms);
     }
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "cheese-emo-toast-x";
+    x.setAttribute("aria-label", "닫기");
+    x.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS.x}</svg>`;
+    x.addEventListener("click", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      close();
+    });
+    toast.appendChild(x);
     dialog.appendChild(toast);
   }
 
@@ -976,14 +1076,26 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     if (!dialog.hasAttribute("data-cheese-emo-h")) dialog.setAttribute("data-cheese-emo-h", "");
   }
 
+  // 크기·최대 개수 칸이 열려 있으면 칸 아래 끝까지 한 번에 보이는 높이(창 위 머리·카테고리 줄 포함).
+  function panelNeed(dialog, group) {
+    const panel = group?.querySelector(".cheese-emo-panel");
+    const area = dialog.querySelector("#emoji_area");
+    if (!panel || !area) return 0;
+    const a = area.getBoundingClientRect();
+    const overhead = dialog.getBoundingClientRect().height - a.height;
+    return Math.ceil(overhead + panel.getBoundingClientRect().bottom - a.top + area.scrollTop + 12);
+  }
+
   function applyHeight(dialog, group) {
     if (dialog.dataset.cheeseEmoDragging === "1") return;
+    // 칸이 열려 있는 동안만 직접 정한 높이(또는 치지직 높이)보다 키운다. 닫으면 원래 높이로 돌아간다.
+    const need = panelNeed(dialog, group);
     if (manualHeight != null) {
-      setDialogHeight(dialog, manualHeight);
+      setDialogHeight(dialog, Math.max(manualHeight, need));
       return;
     }
     if (!autoHeight) {
-      setDialogHeight(dialog, null);
+      setDialogHeight(dialog, need > CHZZK_WINDOW_HEIGHT ? need : null);
       return;
     }
     // 최근 칸이 보일 때만 다시 잰다. 팩 화면에서는 그 높이를 그대로 둔다(창이 들썩이지 않게).
@@ -992,6 +1104,7 @@ ${root} ul[class*="_list_"] img { width: ${emoSize}px !important; height: ${emoS
     const overhead = dialog.getBoundingClientRect().height - area.getBoundingClientRect().height;
     const want = Math.max(
       CHZZK_WINDOW_HEIGHT,
+      need,
       Math.ceil(overhead + group.getBoundingClientRect().height + AREA_BOTTOM_PAD),
     );
     setDialogHeight(dialog, want);
