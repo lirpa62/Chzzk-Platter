@@ -146,6 +146,9 @@ const GIF = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABA
 const li = (e) => `<li class="_item_x_177" id="emoji_${e.emojiId}"><button type="button" class="_emoticon_x_182"><img src="${GIF}" alt="{:${e.emojiId}:}" width="32" height="32"></button></li>`;
 const page = `<!doctype html><html><head><style>
 body { margin: 0; background: #141517; color: #dfe2ea; font: 14px sans-serif; }
+/* 우리 content.css 의 대비 변수(밝은/어두운). 치지직 --sem-color-* 은 시험에서 따로 넣어 본다. */
+:root { --cheese-platter-surface-neutral-base: #e1e1e5; --cheese-platter-content-neutral-cool-stronger: #202224; }
+.theme_dark { --cheese-platter-surface-neutral-base: #2e3033; --cheese-platter-content-neutral-cool-stronger: #dfe2ea; }
 /* 치지직 본문 section 처럼 바깥에 transform 을 건다(fixed 툴팁이 밀려 단추를 가리던 조건). */
 #root { transform: translate(0px, 0px); margin-top: 60px; }
 #aside-chatting { position: relative; width: 353px; height: 898px; }
@@ -456,7 +459,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     await ev(`document.getElementById('root').classList.add('theme_dark'), 1`);
     const tipDark = await ev(`(() => { const cs = getComputedStyle(${dlg}.querySelector('.cheese-emo-tooltip')); return cs.backgroundColor + '|' + cs.color; })()`);
     await ev(`document.getElementById('root').classList.remove('theme_dark'), 1`);
-    ok(tipLight === "rgb(255, 255, 255)|rgb(29, 31, 34)" && tipDark === "rgb(58, 61, 66)|rgb(242, 244, 245)", `툴팁: 밝은 화면 흰 바탕·짙은 글자, 어두운 화면 회색 바탕·밝은 글자(${tipLight} / ${tipDark})`);
+    ok(tipLight === "rgb(225, 225, 229)|rgb(32, 34, 36)" && tipDark === "rgb(46, 48, 51)|rgb(223, 226, 234)", `툴팁 색은 테마별 대비 변수(${tipLight} / ${tipDark})`);
+    await ev(`document.documentElement.style.cssText = '--sem-color-surface-neutral-base: #010203; --sem-color-content-neutral-cool-stronger: #040506', 1`);
+    const tipSem = await ev(`(() => { const cs = getComputedStyle(${dlg}.querySelector('.cheese-emo-tooltip')); return cs.backgroundColor + '|' + cs.color; })()`);
+    await ev(`document.documentElement.style.cssText = '', 1`);
+    ok(tipSem === "rgb(1, 2, 3)|rgb(4, 5, 6)", `치지직 말풍선 변수(--sem-color-*)가 있으면 그것을 쓴다(${tipSem})`);
     await ev(`${dlg}.querySelector('.cheese-emo-grip').dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 1`);
     ok((await ev(`${dlg}.querySelector('.cheese-emo-tooltip').textContent`)) === "끌어서 높이 조절 · 두 번 눌러 자동", "높이 막대도 직접 그린 툴팁");
     await ev(`document.body.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })), 1`);
@@ -754,6 +761,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
       ok(await ev(`(() => { const v = ${vp}.getBoundingClientRect(); return [...${cam}.children].every((c) => { const r = c.getBoundingClientRect(); return r.left >= v.left - 1 && r.right <= v.right + 1 && r.bottom <= v.bottom + 1; }); })()`), "펼치면 팩이 모두 보인다");
       ok(await ev(`getComputedStyle(${vp}.querySelector('.flicking-arrow-next')).display === 'none'`), "편집 중에는 화살표를 숨긴다");
       ok(await ev(`${item(CH)}.hasAttribute('data-cheese-emo-pinned') && !${item(CH)}.hasAttribute('data-cheese-emo-movable')`), "지금 채널 팩은 고정(끌 수 없음)");
+      const pinColor = () => ev(`getComputedStyle(${item(CH)}, '::before').backgroundColor`);
+      const pinLight = await pinColor();
+      await ev(`document.getElementById('root').classList.add('theme_dark'), 1`);
+      const pinDark = await pinColor();
+      await ev(`document.getElementById('root').classList.remove('theme_dark'), 1`);
+      ok(pinLight === "rgb(255, 255, 255)" && pinDark === "rgb(14, 15, 16)", `고정 핀은 밝은 화면 흰색, 어두운 화면 검은색(${pinLight} / ${pinDark})`);
       ok(await ev(`${item(CH)}.dataset.cheeseEmoTip === '가짜팩1 · 지금 채널(맨 앞 고정)' && ${item("dp_1")}.dataset.cheeseEmoTip === '가짜팩2'`), "편집 중 팩 이름 말풍선");
       const hint = await ev(`${dlg}.querySelector('.cheese-emo-packhint')?.textContent || ''`);
       ok(/팩을 끌어/.test(hint) && (await ev(`${dlg}.querySelector('.cheese-emo-packreset').hidden`)), `안내 줄을 보이고, 저장한 순서가 없으면 초기화는 숨긴다(${hint})`);

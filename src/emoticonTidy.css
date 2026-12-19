@@ -145,7 +145,7 @@
   opacity: 0.85;
 }
 
-/* 툴팁(title 대신). 밝은 화면은 흰 말풍선, 어두운 화면은 짙은 회색 말풍선. 창 기준 absolute(JS 주석 참고). */
+/* 툴팁(title 대신). 색은 치지직 말풍선과 같은 변수(테마를 따른다). 창 기준 absolute(JS 주석 참고). */
 [data-cheese-emo-tidy] .cheese-emo-tooltip {
   position: absolute;
   box-sizing: border-box;
@@ -159,15 +159,13 @@
   white-space: normal;
   word-break: keep-all;
   pointer-events: none;
-  color: #1d1f22;
-  background: #fff;
+  background-color: var(--sem-color-surface-neutral-base, var(--cheese-platter-surface-neutral-base));
+  color: var(--sem-color-content-neutral-cool-stronger, var(--cheese-platter-content-neutral-cool-stronger));
   border: 1px solid rgba(0, 0, 0, 0.1);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
 
 .theme_dark [data-cheese-emo-tidy] .cheese-emo-tooltip {
-  color: #f2f4f5;
-  background: #3a3d42;
   border-color: rgba(255, 255, 255, 0.08);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
@@ -642,7 +640,7 @@
   box-shadow: inset 0 0 0 2px var(--cheese-platter-content-brand-base, #00d564);
 }
 
-/* 지금 채널 팩: 핀(lucide-static 1.94.0 pin). */
+/* 지금 채널 팩: 핀(lucide-static 1.94.0 pin). 핀 색은 밝은 화면 흰색, 어두운 화면 검은색('완료' 글자와 같게). */
 [data-cheese-emo-packedit] [data-cheese-emo-pinned]::after {
   content: "";
   position: absolute;
@@ -663,10 +661,14 @@
   width: 10px;
   height: 10px;
   z-index: 1;
-  background: #0e0f10;
+  background: #fff;
   pointer-events: none;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 17v5'/%3E%3Cpath d='M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+
+.theme_dark [data-cheese-emo-packedit] [data-cheese-emo-pinned]::before {
+  background: #0e0f10;
 }
 
 [data-cheese-emo-pack-src] {
@@ -731,7 +733,7 @@
   display: none;
 }
 
-/* 이모티콘 단추 '(E)' 말풍선(body 에 붙인다). 창 안 툴팁과 같은 색. */
+/* 이모티콘 단추 '(E)' 말풍선(body 에 붙인다). 창 안 툴팁과 같은 색(치지직 말풍선 변수). */
 .cheese-emo-keytip {
   position: absolute;
   z-index: 2147483000;
@@ -740,15 +742,13 @@
   font: 500 12px/1.4 -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", sans-serif;
   white-space: nowrap;
   pointer-events: none;
-  color: #1d1f22;
-  background: #fff;
+  background-color: var(--sem-color-surface-neutral-base, var(--cheese-platter-surface-neutral-base));
+  color: var(--sem-color-content-neutral-cool-stronger, var(--cheese-platter-content-neutral-cool-stronger));
   border: 1px solid rgba(0, 0, 0, 0.1);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
 }
 
 .cheese-emo-keytip[data-dark] {
-  color: #f2f4f5;
-  background: #3a3d42;
   border-color: rgba(255, 255, 255, 0.08);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
 }
