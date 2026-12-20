@@ -267,7 +267,41 @@
       }
     });
     const root = template.content.firstElementChild;
+    if (root) fitOriginalChatCopy(root);
     return root || null;
+  }
+
+  // "rgb(1, 2, 3)" / "rgba(1, 2, 3, .5)" → [r, g, b]. 아니면 null.
+  function parseRgb(value) {
+    const match = String(value || "").match(/^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i);
+    return match ? [Number(match[1]), Number(match[2]), Number(match[3])] : null;
+  }
+
+  // 떠 둔 카드 사본을 모아보기 안에 맞춘다.
+  // ⚠ 인증 마크(i._icon_._mark_)는 치지직이 CSS 가 아니라 인라인 style 로 크기를 준다: 글자 크기 n 이 19px 아래면
+  //   n, 24px 아래면 21, 그 밖은 26 이고 margin-top 은 (줄 높이 − 크기)/2 내림이다(번들 nd={SMALL:19,MEDIUM:24,…}).
+  //   채팅 크기 130% 에서 뜬 사본은 16px·위 4px 이 박혀 있어, 글자 13px·줄 19px 인 모아보기에서 마크만 크고 처졌다
+  //   (2026-12-21 실측). 인라인 크기를 지우고 CSS 가 글자 크기(1em)·줄 높이로 같은 계산을 한다.
+  // ⚠ 글자색은 뜰 때 그려진 색을 요소마다 인라인으로 적어 두는데(카드 바깥 규칙이 칠하는 색 때문), 라이트에서 뜬
+  //   사본을 다크에서 보면 짙은 글자(rgb 32,34,36 · 46,48,51)가 그대로 남았다(실측). 회색 계열 색은 변수로 옮기고
+  //   뜬 때의 테마(바깥 줄 색의 밝기)와 지금 테마가 같을 때만 쓴다. 보라 닉네임처럼 색이 있는 글자는 그대로 둔다.
+  function fitOriginalChatCopy(root) {
+    root.querySelectorAll('i[class*="_icon_"][class*="_mark_"]').forEach((mark) => {
+      mark.style.removeProperty("width");
+      mark.style.removeProperty("height");
+      mark.style.removeProperty("margin-top");
+    });
+    const rootRgb = parseRgb(root.style.color);
+    if (!rootRgb) return;
+    const luma = (rgb) => (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) / 255;
+    root.setAttribute("data-cap-tone", luma(rootRgb) < 0.5 ? "light" : "dark");
+    [root, ...root.querySelectorAll("*")].forEach((element) => {
+      const rgb = parseRgb(element.style.color);
+      if (!rgb || Math.max(...rgb) - Math.min(...rgb) > 24) return;
+      element.style.setProperty("--cheese-cap-color", element.style.color);
+      element.style.removeProperty("color");
+      element.setAttribute("data-cap-neutral", "");
+    });
   }
 
   function normalizeCapturedMessage(message) {
@@ -1427,6 +1461,7 @@
   // item > head > head-main > [시간] + user(배지·닉네임·마크) (+ 블록보기는 시간이 뒤) / message > body
   // 한줄보기는 머리(head)를 왼쪽에 띄우고(float) 메시지가 옆으로 이어진다.
   const BADGE_LIGHT_HTML = 'html:not(.theme_dark):not([data-theme="dark"]):not([data-theme="theme_dark"])';
+  const BADGE_DARK_HTML = 'html:is(.theme_dark, [data-theme="dark"], [data-theme="theme_dark"])';
 
   function formatClockTime(ms) {
     const date = new Date(ms);
@@ -2147,6 +2182,12 @@
       `.${p}-original-chat > [class*="_item_"], .${p}-original-chat > [class*="_container_"] { box-sizing:border-box !important;` +
       `margin:0 !important; max-width:100% !important; padding-left:0 !important; padding-right:0 !important; width:100% !important;}` +
       `.${p}-original-chat :is(button, a) { pointer-events:none !important;}` +
+      // 인증 마크: 치지직과 같은 계산(크기 = 글자 크기, 위 여백 = (줄 높이 − 크기)/2)을 모아보기 글자 크기로(fitOriginalChatCopy).
+      `.${p}-original-chat i[class*="_icon_"][class*="_mark_"] { height:1em; margin-top:calc((1lh - 1em) / 2); width:1em;}` +
+      // 회색 계열 글자색: 뜬 때와 지금 테마가 같을 때만 그때 색을 쓰고, 다르면 지금 테마 글자색을 따른다.
+      `${L} .${p}-original-chat :is([data-cap-tone="light"][data-cap-neutral], [data-cap-tone="light"] [data-cap-neutral]),` +
+      `${BADGE_DARK_HTML} .${p}-original-chat :is([data-cap-tone="dark"][data-cap-neutral], [data-cap-tone="dark"] [data-cap-neutral])` +
+      ` { color:var(--cheese-cap-color);}` +
       // ⚠ 챌린저·공식 줄도 파트너 표시를 함께 달고 이 규칙이 그 뒤에 있어, 라이트 모드 챌린저 글자가 초록(#15803d)으로 덮였다
       //   → 인증 마크 줄은 뺀다(마크 색이 이긴다).
       `${L} .${p}-item.${p}-item-highlight-partner:not(.is-special):not(.${p}-item-mark-challenger):not(.${p}-item-mark-official) :is(.${p}-item-nickname,.${p}-item-message) { color:#15803d !important;}` +
