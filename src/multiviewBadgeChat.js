@@ -3363,8 +3363,10 @@
       `.cheese-mv-badge-chat-trigger.is-empty { --pill-bg:linear-gradient(135deg,rgba(255,255,255,.76),` +
       `rgba(233,242,255,.42)); --pill-text-color:#3e4c66; --pill-border-color:rgba(120,138,173,.35);` +
       `--pill-hover-bg:linear-gradient(135deg,rgba(255,255,255,.84),rgba(239,246,255,.52));` +
-      `--pill-shadow:0 10px 26px rgba(64,85,128,.2),inset 0 14px 16px -9px rgba(255,255,255,.9);` +
-      `--pill-hover-shadow:0 12px 30px rgba(64,85,128,.26),inset 0 16px 18px -10px rgba(255,255,255,.96);` +
+      // '새 채팅 없음'은 안쪽 흰 빛 없이 두고, 마우스를 올릴 때만 위쪽 가장자리에 옅게 띄운다(다크도 이 값을 물려받는다).
+      // 예전 값(inset 0 14px 16px -9px .9)은 다크에서 버튼 위쪽 절반이 하얗게 번져 비어 있는데도 눈에 띄었다.
+      `--pill-shadow:0 10px 26px rgba(64,85,128,.2);` +
+      `--pill-hover-shadow:0 12px 30px rgba(64,85,128,.26),inset 0 3px 10px -4px rgba(255,255,255,.5);` +
       `--pill-count-bg:rgba(232,240,255,.95); --pill-count-color:#3b557a; --pill-count-border:rgba(150,171,214,.52);}` +
       `.cheese-mv-badge-chat-trigger:focus-visible { outline:2px solid #8b6ce8; outline-offset:2px;}` +
       `.cheese-mv-badge-chat-trigger:active { transform:translateY(1px) scale(.995);}` +
