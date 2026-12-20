@@ -7854,6 +7854,8 @@
       .then((json) => {
         const c = json?.content;
         if (!c) return null;
+        // 다시보기 시작 시각을 잴 때 상세를 다시 받지 않게 넘겨 둔다(vodStartTime.js).
+        if (!live) globalThis.CheeseVodStartTime?.noteDetail(ref.id, c);
         return {
           protected: isProtectedContentMeta(c, live),
           channel: String(c.channel?.channelName || ""),
@@ -7885,11 +7887,21 @@
     const timeout = new Promise((resolve) => {
       timer = window.setTimeout(() => resolve(null), SCREENSHOT_META_TIMEOUT_MS);
     });
-    return Promise.race([fetchScreenshotMeta(ref), timeout]).then((meta) => {
+    // ⚠ 17시간 넘는 방송의 나뉜 다시보기는 모든 조각의 liveOpenDate 가 같다. 장면 시각은
+    //   이 영상(조각)의 시작 시각 + 재생 위치로 낸다(공용 vodStartTime.js, 영상 번호별 기억).
+    const metaPromise = fetchScreenshotMeta(ref);
+    const startPromise = ref?.kind === "video" && globalThis.CheeseVodStartTime
+      ? metaPromise.then(() => globalThis.CheeseVodStartTime.resolve(ref.id)).catch(() => null)
+      : Promise.resolve(null);
+    return Promise.all([
+      Promise.race([metaPromise, timeout]),
+      Promise.race([startPromise, timeout]),
+    ]).then(([meta, start]) => {
       window.clearTimeout(timer);
+      const videoStartAt = Number(start?.at) > 0 ? Number(start.at) : meta?.openAt || 0;
       const broadcastAt = ref?.kind === "live"
         ? at - (Number.isFinite(latency) ? latency * 1000 : 0)
-        : meta?.openAt && Number.isFinite(position) ? meta.openAt + position * 1000 : 0;
+        : videoStartAt && Number.isFinite(position) ? videoStartAt + position * 1000 : 0;
       const values = {
         channel: meta?.channel || "",
         title: meta?.title || pageTitle,

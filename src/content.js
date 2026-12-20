@@ -704,7 +704,8 @@
     `:not(.${ROLE_CHAT_PANEL_CLASS}):not(.${PEAK_POPOVER_CLASS_NAME})`;
   // ── seek preview 방송 당시 추정 시각 병기 ───────────────────────────────────
   // 다시보기 재생바 호버 시 뜨는 seek preview의 시간(.pzp-seeking-preview__time) 아래에
-  // 시작 추정 시각(liveOpenDate) + preview 시간으로 계산한 당시 추정 시각을 병기.
+  // 이 영상의 시작 시각(videoStartAt) + preview 시간으로 계산한 실제 시각을 병기.
+  // ⚠ 17시간 넘는 방송은 조각마다 시작이 다르다(liveOpenDate 는 모든 조각이 같다).
   const SEEK_PREVIEW_TIME_SELECTOR = ".pzp-seeking-preview__time";
   const SEEK_PREVIEW_REALTIME_CLASS = "cheese-search-seek-realtime";
   const VOD_TITLE_PROGRESS_CLASS = "cheese-vod-title-progress";
@@ -715,7 +716,10 @@
   const LIVE_DETAIL_START_TARGET_CLASS = "cheese-live-start-tooltip-target";
   const seekPreviewState = {
     videoNo: "",
-    liveOpenAt: 0, // 라이브 시작 시각(ms). 0이면 미확보/없음
+    liveOpenAt: 0, // 라이브 시작 시각(ms, liveOpenDate). 0이면 미확보/없음
+    // 이 영상 0초의 실제 시각(ms). 1부는 liveOpenAt 과 거의 같고, 나뉜 다시보기의
+    // 2부부터는 (k−1)×61200초 뒤다. 재생 위치 → 실제 시각은 이 값으로 낸다.
+    videoStartAt: 0,
     publishAt: 0, // 등록일(ms). 0이면 미확보/없음
     titleChanges: [], // 재생 위치별 확정된 방송 제목 변경 이력
     fetching: false,
@@ -2055,6 +2059,8 @@
   const CHAT_RECAP_CHUNK_MAX = 5000;
   const CHAT_RECAP_STORE_API = globalThis.CheeseChatRecapStore;
   const CHAT_ACTIVITY_ANALYSIS_API = globalThis.CheeseChatActivityAnalysis;
+  // 다시보기 영상의 실제 시작 시각(17시간 넘는 방송은 조각마다 다르다). vodStartTime.js 참고.
+  const VOD_START_API = globalThis.CheeseVodStartTime;
   let chatRecapOn = false;
   let chatRecapRetentionDays = 0;
   let chatRecapPlayerButtonHidden = false;
@@ -7479,6 +7485,7 @@
       teardownSeekPreviewObserver();
       seekPreviewState.videoNo = "";
       seekPreviewState.liveOpenAt = 0;
+      seekPreviewState.videoStartAt = 0;
       seekPreviewState.publishAt = 0;
       seekPreviewState.titleChanges = [];
       hideVideoInfoTooltip(); // 다시보기 이탈 → 우리 툴팁 숨김
@@ -7487,6 +7494,7 @@
     if (seekPreviewState.videoNo !== videoNo) {
       seekPreviewState.videoNo = videoNo;
       seekPreviewState.liveOpenAt = 0;
+      seekPreviewState.videoStartAt = 0;
       seekPreviewState.publishAt = 0;
       seekPreviewState.titleChanges = [];
       hideVideoInfoTooltip(); // 영상 전환 → 이전 영상 툴팁 숨김
@@ -7704,6 +7712,18 @@
     return title;
   }
 
+  // 다시보기 영상의 시작 시각. 공용 모듈이 없으면(있을 수 없지만) liveOpenDate 로 둔다.
+  //   반환: { at, openAt, part, source } — vodStartTime.js resolve 와 같다.
+  async function resolveVodVideoStart(videoNo, detail) {
+    if (VOD_START_API) {
+      try {
+        return await VOD_START_API.resolve(videoNo, detail ? { detail } : {});
+      } catch {}
+    }
+    const openAt = parsePublishDate(detail?.liveOpenDate) || 0;
+    return { at: openAt, openAt, part: 1, source: openAt ? "open" : "none" };
+  }
+
   async function fetchVideoDates(videoNo) {
     if (seekPreviewState.fetching) return;
     seekPreviewState.fetching = true;
@@ -7723,6 +7743,15 @@
       // 이미 떠 있는 seek preview / 정보 툴팁에 즉시 반영.
       updateSeekPreviewRealtime();
       updateVideoInfoLabel();
+      // ⚠ 나뉜 다시보기는 모든 조각의 liveOpenDate 가 같다. 이 영상의 시작 시각을 따로 잰다.
+      //   fetching 표시를 붙잡지 않게 기다리지 않는다(그 사이 영상을 옮기면 새 영상 날짜를 못 받는다).
+      if (seekPreviewState.liveOpenAt) {
+        void resolveVodVideoStart(videoNo, c).then((start) => {
+          if (seekPreviewState.videoNo !== videoNo) return;
+          seekPreviewState.videoStartAt = start.at || seekPreviewState.liveOpenAt;
+          updateSeekPreviewRealtime();
+        });
+      }
     } catch {
       // 실패 시 교체 생략(원래 표기 유지).
     } finally {
@@ -7739,7 +7768,7 @@
   function onSeekPreviewPointerMove() {
     if (
       !seekPreviewState.videoNo ||
-      (!seekPreviewState.liveOpenAt && !vodTitleChangesOn)
+      (!seekPreviewState.videoStartAt && !vodTitleChangesOn)
     ) {
       return;
     }
@@ -7877,8 +7906,8 @@
     const showRealtime = !featureFlags.seekPreviewRealtime;
     const broadcastTitle = vodTitleChangesOn ? vodTitleAtOffset(seconds) : "";
     const clock =
-      showRealtime && seekPreviewState.liveOpenAt
-        ? vodClockParts(seekPreviewState.liveOpenAt + seconds * 1000)
+      showRealtime && seekPreviewState.videoStartAt
+        ? vodClockParts(seekPreviewState.videoStartAt + seconds * 1000)
         : { label: "", extra: "" };
     const label = clock.label;
     // '둘 다' 면 셋째 줄에 KST 를 더한다(한 줄에 이으면 미리보기 폭이 넓어져 화면 밖으로 잘린다).
@@ -7887,8 +7916,9 @@
       existing?.remove();
       return;
     }
-    // ⚠ liveOpenDate 는 라이브 당시의 실제 방송 시작 시각이다(실측 확인). 예전에는
-    //   추정으로 보고 다시보기 채팅으로 보정했지만, 그럴 필요가 없어 표기도 단순화했다.
+    // ⚠ liveOpenDate 는 라이브 당시의 실제 방송 시작 시각이다(실측 확인). 다만 17시간 넘는
+    //   방송의 나뉜 다시보기는 모든 조각이 같은 값을 가져, 2부부터는 채팅으로 잰
+    //   조각 시작 시각(videoStartAt)을 쓴다.
     const source = "live-open";
     const tooltip = label
       ? "라이브 방송 시작 시각과 재생 위치로 계산한 실제 시각입니다."
@@ -12145,6 +12175,8 @@
         }
         if (pageResult.state !== "ok" || shouldStop()) break;
         const content = pageResult.content;
+        // 같은 채팅으로 이 영상의 시작 시각을 잰다(재생바 실제 시각 등이 따로 받지 않게).
+        VOD_START_API?.noteChats(videoNo, content?.videoChats);
         const list = Array.isArray(content?.videoChats)
           ? content.videoChats
           : Array.isArray(content?.previousVideoChats)
@@ -12843,6 +12875,7 @@
         aborted = true;
         break;
       }
+      VOD_START_API?.noteChats(videoNo, content?.videoChats);
       const list = Array.isArray(content?.videoChats)
         ? content.videoChats
         : content?.previousVideoChats;
@@ -14443,40 +14476,19 @@
     }
   }
 
-  // 이 다시보기의 방송 시작 시각. seek preview 가 이미 받아 뒀으면 그걸 쓰고,
-  // 아직이면(패널을 먼저 열었을 때) 직접 한 번 받아 온다. 보정값이 있으면 우선한다.
-  // 같은 영상에서 두 경로(캐시 로드·신규 수집)가 각각 부르므로 결과를 한 칸만
-  // 들고 있는다. 영상을 옮기면 덮어써져 누적되지 않는다.
-  const recapVodStartAtCache = { videoNo: "", at: 0 };
-
+  // 이 다시보기 0초의 실제 시각. seek preview 가 이미 재 뒀으면 그걸 쓰고, 아직이면
+  // (패널을 먼저 열었을 때) 공용 모듈로 잰다(영상 번호별로 기억하고 같은 요청은 합친다).
+  // ⚠ 17시간 넘는 방송의 나뉜 다시보기는 모든 조각의 liveOpenDate 가 같아 그대로 쓰면
+  //   2부부터 (k−1)×61200초 어긋난다. 업로드 영상은 0(환산 불가, 건너뛴다).
   async function recapVodStartAt(videoNo) {
     if (
       seekPreviewState.videoNo === String(videoNo) &&
-      Number(seekPreviewState.liveOpenAt) > 0
+      Number(seekPreviewState.videoStartAt) > 0
     ) {
-      return Number(seekPreviewState.liveOpenAt);
+      return Number(seekPreviewState.videoStartAt);
     }
-    if (
-      recapVodStartAtCache.videoNo === String(videoNo) &&
-      recapVodStartAtCache.at > 0
-    ) {
-      return recapVodStartAtCache.at;
-    }
-    try {
-      const res = await fetch(
-        `https://api.chzzk.naver.com/service/v2/videos/${videoNo}`,
-        { credentials: "include", headers: { accept: "application/json" } },
-      );
-      if (!res.ok) return 0;
-      const c = (await res.json())?.content || {};
-      // 업로드 영상은 liveOpenDate 가 없다 → 환산 불가(0을 돌려 건너뛴다).
-      const at = parsePublishDate(c.liveOpenDate) || 0;
-      recapVodStartAtCache.videoNo = String(videoNo);
-      recapVodStartAtCache.at = at;
-      return at;
-    } catch {
-      return 0;
-    }
+    const start = await resolveVodVideoStart(videoNo);
+    return Number(start?.at) > 0 ? Number(start.at) : 0;
   }
 
   // 채팅에 뜨지 않는 기록(구독권 선물 받음, 대기 미션 등)은 다시보기 채팅 API 로는
@@ -14890,6 +14902,7 @@
       }
       if (pageResult.state !== "ok") break;
       const content = pageResult.content;
+      VOD_START_API?.noteChats(videoNo, content?.videoChats);
       // ⚠ 응답 키가 두 가지다(videoChats / previousVideoChats).
       const list = Array.isArray(content?.videoChats)
         ? content.videoChats
@@ -26092,7 +26105,9 @@
     }
 
     // ── 다시보기 싱크(멀티뷰 그룹) ───────────────────────────────────────
-    // 다시보기끼리 묶은 그룹을 실제 방송 시각(liveOpenDate + 재생 위치)으로 맞춘다.
+    // 다시보기끼리 묶은 그룹을 실제 방송 시각(영상 시작 시각 + 재생 위치)으로 맞춘다.
+    // ⚠ 영상 시작 시각은 recapVodStartAt(조각마다 다르다 — 나뉜 다시보기는 모든 조각의
+    //   liveOpenDate 가 같아 그대로 쓰면 2부부터 어긋난다). 이름(liveOpenAt)은 예전 그대로다.
     // 판단은 부모(multiviewVodSync)가 하고, 여기서는 재생 상태를 알리고 명령만 따른다.
     // 사용자가 이 칸을 직접 움직였는지(클릭·키 입력 직후의 seek·재생·일시정지)도 알려
     // 부모가 그 칸을 기준으로 삼게 한다. 우리 명령으로 생긴 변화와 자동 재생은 뺀다.
@@ -35986,6 +36001,28 @@ html.cheese-sidebar-resizing div#layout-body {
   const memoItemSec = (session, item) =>
     Math.max(0, Math.round(Number(item?.sec) || 0) + (session?.offsetSec || 0));
 
+  // 나뉜 다시보기(17시간 넘는 방송)에서 메모를 보는 법.
+  // ⚠ 항목의 sec 은 '방송 시작부터'의 초다(라이브 메모가 그렇다). 2부 다시보기의 0초는
+  //   방송 시작 + 61200초 + 몇 초라, 그대로 쓰면 이동·댓글 시각이 조각 길이만큼 밀린다.
+  //   지금 보는 다시보기와 같은 방송이면 그 조각 시작만큼 빼서 보이고, 이 조각 밖의
+  //   항목은 숨긴다(그 조각의 다시보기에서 보인다). 그 밖에는 그대로(shift 0, 모두 보임).
+  const MEMO_PART_SEC = 61200;
+  const MEMO_PLAIN_VIEW = Object.freeze({ shift: 0, part: 1, limited: false });
+  function memoView(session, context = memoContext()) {
+    const plain = MEMO_PLAIN_VIEW;
+    if (!session || context?.kind !== "vod" || !context.startAt) return plain;
+    if (session.channelId !== context.channelId) return plain;
+    if (Math.abs(session.startAt - context.startAt) > MEMO_MATCH_WINDOW_MS) return plain;
+    // 조각 길이는 61200초(2부부터 61201 로 나온다). 1부도 그 뒤 항목은 2부 것이다.
+    return { shift: context.partOffsetSec || 0, part: context.part || 1, limited: true };
+  }
+  const memoViewSec = (session, item, view) => memoItemSec(session, item) - view.shift;
+  const memoInView = (session, item, view) => {
+    if (!view.limited) return true;
+    const sec = memoViewSec(session, item, view);
+    return sec >= 0 && sec <= MEMO_PART_SEC + 1;
+  };
+
   // "9/1(월) 20:14" — 같은 채널의 여러 방송을 고르기 위한 표기.
   const memoSessionLabel = (session) => {
     const d = new Date(session.startAt);
@@ -36000,16 +36037,17 @@ html.cheese-sidebar-resizing div#layout-body {
       .filter((s) => s.channelId === channelId && s.items.length)
       .sort((a, b) => b.startAt - a.startAt);
 
-  const memoLine = (session, item) =>
-    `${memoTime(memoItemSec(session, item))} ${String(item?.text || "").trim()}`;
+  const memoLine = (session, item, view = memoView(session)) =>
+    `${memoTime(memoViewSec(session, item, view))} ${String(item?.text || "").trim()}`;
 
   // 시간과 내용은 한 항목으로 유지한다. 글자 수 상한을 넘는 항목은 자르지 않고
   // 별도 페이지에 배치한 뒤 UI에서 초과 상태를 알린다.
-  function memoPaginate(session, limit = MEMO_COPY_LIMIT) {
+  function memoPaginate(session, limit = MEMO_COPY_LIMIT, view = memoView(session)) {
     const pages = [];
     let current = "";
     for (const item of session?.items || []) {
-      const line = memoLine(session, item);
+      if (!memoInView(session, item, view)) continue;
+      const line = memoLine(session, item, view);
       const next = current ? `${current}\n${line}` : line;
       if (next.length <= limit) {
         current = next;
@@ -36197,7 +36235,7 @@ html.cheese-sidebar-resizing div#layout-body {
             const s = entry.session;
             const peek = s.items
               .slice(0, 2)
-              .map((item) => memoLine(s, item))
+              .map((item) => memoLine(s, item, MEMO_PLAIN_VIEW))
               .join("\n");
             return (
               `<li class="cheese-memo-trash-row">` +
@@ -36270,7 +36308,18 @@ html.cheese-sidebar-resizing div#layout-body {
 
   // 지금 페이지의 방송 맥락. 라이브면 openDate, 다시보기면 liveOpenDate 를 쓴다.
   //   live : sec = (지금 − 방송 시작) / 1000
-  //   vod  : sec = video.currentTime
+  //   vod  : sec = video.currentTime + partOffsetSec
+  // ⚠ 나뉜 다시보기는 모든 조각의 liveOpenDate 가 같다(같은 방송으로 묶이는 것은 맞다).
+  //   2부부터는 그 조각의 시작이 방송 시작보다 (k−1)×61200초 남짓 늦어, 그만큼을
+  //   partOffsetSec 으로 더해 '방송 시작부터'의 초로 맞춘다. 1부는 0(예전과 같다).
+  function memoPartOffset() {
+    const open = Number(seekPreviewState.liveOpenAt) || 0;
+    const start = Number(seekPreviewState.videoStartAt) || 0;
+    if (!open || !start) return { offset: 0, part: 1 };
+    const part = VOD_START_API ? VOD_START_API.partOf(open, start) : 1;
+    return part > 1 ? { offset: Math.round((start - open) / 1000), part } : { offset: 0, part: 1 };
+  }
+
   function memoContext() {
     const liveId = getCurrentLiveChannelId();
     if (liveId) {
@@ -36280,10 +36329,13 @@ html.cheese-sidebar-resizing div#layout-body {
     }
     const videoNo = getCurrentVideoNo();
     if (videoNo) {
+      const { offset, part } = memoPartOffset();
       return {
         kind: "vod",
         channelId: currentRecapChannelId(),
         startAt: seekPreviewState.liveOpenAt || 0,
+        partOffsetSec: offset,
+        part,
       };
     }
     return null;
@@ -36305,10 +36357,13 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!currentRecapChannelId()) {
       await ensureRecapVodChannel().catch(() => {});
     }
-    if (!seekPreviewState.liveOpenAt) {
-      const startAt = await recapVodStartAt(videoNo);
-      if (startAt && getCurrentVideoNo() === videoNo) {
-        seekPreviewState.liveOpenAt = startAt;
+    if (!seekPreviewState.liveOpenAt || !seekPreviewState.videoStartAt) {
+      // 방송 묶기는 liveOpenDate, 조각 위치는 이 영상의 시작 시각으로 한다.
+      const start = await resolveVodVideoStart(videoNo);
+      if (start?.openAt && getCurrentVideoNo() === videoNo &&
+          seekPreviewState.videoNo === String(videoNo)) {
+        if (!seekPreviewState.liveOpenAt) seekPreviewState.liveOpenAt = start.openAt;
+        if (!seekPreviewState.videoStartAt) seekPreviewState.videoStartAt = start.at || start.openAt;
       }
     }
     return memoContext();
@@ -36319,7 +36374,7 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!context) return null;
     if (context.kind === "vod") {
       const t = Number(document.querySelector("video")?.currentTime);
-      return Number.isFinite(t) && t >= 0 ? Math.round(t) : null;
+      return Number.isFinite(t) && t >= 0 ? Math.round(t) + (context.partOffsetSec || 0) : null;
     }
     if (!context.startAt) return null;
     return Math.max(0, Math.round((Date.now() - context.startAt) / 1000));
@@ -36400,22 +36455,31 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!win) return;
     const context = memoContext();
     const session = memoActiveSession();
-    const pages = session ? memoPaginate(session) : [];
+    const view = memoView(session, context);
+    const pages = session ? memoPaginate(session, MEMO_COPY_LIMIT, view) : [];
     const over = pages.some((p) => p.length > MEMO_COPY_LIMIT);
     const canAdd = memoCurrentSec(context) !== null;
 
-    const rows = session?.items.length
-      ? session.items
+    // ⚠ 줄 번호(index)는 전체 목록 기준으로 둔다(입력·삭제가 그 번호로 항목을 찾는다).
+    const visible = (session?.items || [])
+      .map((item, index) => ({ item, index }))
+      .filter(({ item }) => memoInView(session, item, view));
+    const hiddenCount = (session?.items.length || 0) - visible.length;
+    const hiddenNote = hiddenCount
+      ? `<li class="cheese-memo-empty">이 다시보기(${view.part}부) 밖의 메모 ${hiddenCount}개는 그 조각의 다시보기에서 보입니다.</li>`
+      : "";
+    const rows = visible.length
+      ? visible
           .map(
-            (item, index) =>
+            ({ item, index }) =>
               `<li data-memo-row="${index}">` +
-              `<button type="button" data-memo-seek="${memoItemSec(session, item)}" title="이 위치로 이동">${escapeHtml(memoTime(memoItemSec(session, item)))}</button>` +
+              `<button type="button" data-memo-seek="${memoViewSec(session, item, view)}" title="이 위치로 이동">${escapeHtml(memoTime(memoViewSec(session, item, view)))}</button>` +
               `<input type="text" data-memo-text="${index}" value="${escapeAttribute(item.text)}" maxlength="${MEMO_TEXT_MAX}" placeholder="내용을 입력하세요">` +
               `<button type="button" data-memo-del="${index}" aria-label="삭제" title="삭제">✕</button>` +
               `</li>`,
           )
-          .join("")
-      : `<li class="cheese-memo-empty">아직 메모가 없습니다. ${
+          .join("") + hiddenNote
+      : hiddenNote || `<li class="cheese-memo-empty">아직 메모가 없습니다. ${
           context?.kind === "live"
             ? "방송을 보다가 '지금 시각 추가'를 누르세요."
             : "재생 중 '지금 시각 추가'를 누르세요."

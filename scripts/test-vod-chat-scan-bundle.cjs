@@ -70,7 +70,7 @@ const settle = async (n = 40) => {
 
 // 가짜 채팅 API: 5쪽. 각 쪽에 일반 채팅 2개 + 매니저 채팅 1개.
 function makeWorld({ pages = 5, failOnce = -1, emptyAt = -1, pageDelay = 0, floorPages = 1500, pagesPerHour = 600 } = {}) {
-  const log = { fetches: 0, roleOwnLoop: 0, recapAdds: 0, recapFinish: null, roleSaved: null, titleSaved: 0, graphSaved: 0 };
+  const log = { fetches: 0, roleOwnLoop: 0, recapAdds: 0, recapFinish: null, roleSaved: null, titleSaved: 0, graphSaved: 0, startNoted: [] };
   let failedOnce = false;
   const fetch = async (url) => {
     log.fetches += 1;
@@ -112,6 +112,10 @@ function makeWorld({ pages = 5, failOnce = -1, emptyAt = -1, pageDelay = 0, floo
     CHAT_TYPE_DONATION: 10,
     CHAT_TYPE_SUBSCRIPTION: 11,
     CHAT_ACTIVITY_ANALYSIS_API: null,
+    // 영상 시작 시각(vodStartTime.js)에 같은 채팅을 넘긴다.
+    VOD_START_API: {
+      noteChats: (videoNo, list) => log.startNoted.push({ videoNo, n: Array.isArray(list) ? list.length : -1 }),
+    },
     recapChatEmojis: () => null,
     recapChatHash: () => "",
     chatGraphState: { videoNo: "", bins: null, loading: false },
@@ -176,6 +180,8 @@ function makeWorld({ pages = 5, failOnce = -1, emptyAt = -1, pageDelay = 0, floo
     await settle();
     check(result.complete === true, "순회가 끝까지 간다");
     check(log.fetches === 5, `채팅을 한 번만 받는다 (요청 ${log.fetches}번, 5쪽)`);
+    check(log.startNoted.length > 0 && log.startNoted.every((x) => x.videoNo === "100" && x.n >= 0),
+      `받은 채팅을 영상 시작 시각 계산에 넘긴다 (${log.startNoted.length}번)`);
     check(Array.isArray(log.roleSaved) && log.roleSaved.length === 5, `방장·매니저 채팅을 같은 순회에서 모아 저장한다 (${JSON.stringify(log.roleSaved)})`);
     check(log.recapAdds === 5 && log.recapFinish === true, "내 채팅 기록도 같은 순회의 모든 쪽을 받고 완료로 정리한다");
     check(log.titleSaved === 1 && log.graphSaved === 1, "제목 변경·활성도 집계도 함께 저장한다");

@@ -71,7 +71,7 @@ const content = read("src/content.js");
 const settingsJs = read("src/settings.js");
 const settingsHtml = read("settings.html");
 const settingsUi = read("src/settingsUi.js");
-check(/vodClockParts\(seekPreviewState\.liveOpenAt \+ seconds \* 1000\)/.test(content) &&
+check(/vodClockParts\(seekPreviewState\.videoStartAt \+ seconds \* 1000\)/.test(content) &&
   /setSeekRealtimeContent\(span, label, broadcastTitle, extra\)/.test(content) &&
   /k\.className = "cheese-seek-realtime-time cheese-seek-realtime-kst";/.test(content),
   "재생바 썸네일은 시간대 설정을 따르고, 둘 다면 KST 를 한 줄 더 쓴다");

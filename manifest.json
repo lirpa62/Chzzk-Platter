@@ -95,6 +95,7 @@
         "src/timelineMemoStore.js",
         "src/channelMemo.js",
         "src/chatHighlight.js",
+        "src/vodStartTime.js",
         "src/content.js",
         "src/subscribeBadge.js"
       ],
@@ -165,7 +166,7 @@
         "https://chzzk.naver.com/embed/clip/*",
         "https://chzzk.naver.com/clip-editor*"
       ],
-      "js": ["src/screenshotName.js", "src/audioMixer.js", "src/videoFilter.js", "src/transparentNick.js", "src/chatTimestamp.js", "src/chatRecovery.js"],
+      "js": ["src/screenshotName.js", "src/vodStartTime.js", "src/audioMixer.js", "src/videoFilter.js", "src/transparentNick.js", "src/chatTimestamp.js", "src/chatRecovery.js"],
       "css": ["src/audioMixer.css", "src/videoFilter.css"],
       "run_at": "document_idle",
       "world": "MAIN",

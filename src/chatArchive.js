@@ -753,12 +753,19 @@
   }
 
   // ── 다시보기 그 시점 ───────────────────────────────────────────────────────
-  // 다시보기 목록의 publishDateAt 은 방송이 끝나 올라온 시각, duration 은 길이다(실측: 시작 시각 + 길이 ≈
-  // 올린 시각 - 몇 분). 그래서 [올린 시각 - 길이 - 여유, 올린 시각] 에 채팅 시각이 드는 영상을 고르고,
-  // 상세의 liveOpenDate 로 정확한 위치를 잰다. 치지직은 /video/<번호>?currentTime=<초> 를 그대로 받는다.
+  // 다시보기 목록의 publishDateAt 은 방송이 끝나 올라온 시각, duration 은 길이다. 채팅 뒤에 올라온
+  // 영상을 가까운 것부터 보며, 상세의 liveOpenDate 가 채팅보다 늦은 영상은 건너뛰고, 그 밖에는
+  // 영상 시작 시각(vodStartTime.js)으로 정확한 위치를 잰다. 치지직은 /video/<번호>?currentTime=<초> 를
+  // 그대로 받는다.
+  // ⚠ 17시간 넘는 방송은 61200초마다 나뉘고, 모든 조각이 같은 liveOpenDate 를 가진다. 조각의
+  //   duration 은 그 조각 길이뿐이고 등록도 늦다(실측: 2부가 방송 끝난 뒤 33시간). 그래서 예전처럼
+  //   '올린 시각 − 길이 − 1시간' 안에 채팅이 드는 영상만 고르면 나뉜 방송의 조각을 놓쳤다. 채팅 뒤
+  //   REPLAY_WINDOW_MS 안에 올라온 영상을 모두 후보로 보고, 위치는 조각 시작 시각으로 잰다.
   const replayCache = new Map(); // channelId → { videos: [], page, done }
   const replayDetailCache = new Map(); // videoNo → { open, duration } | null
-  const REPLAY_SLACK_MS = 60 * 60 * 1000;
+  const REPLAY_WINDOW_MS = 8 * 24 * 60 * 60 * 1000;
+  // 조각 1부는 liveOpenDate 보다 몇 초 늦게 시작한다. 그 사이 채팅은 0초로 연다.
+  const REPLAY_EARLY_SLACK_SEC = 15;
   const REPLAY_MAX_PAGES = 20;
 
   async function replayPage(channelId) {
@@ -796,30 +803,47 @@
       if (res.ok) {
         const c = (await res.json())?.content || {};
         const open = parseKst(c.liveOpenDate);
-        if (Number.isFinite(open)) detail = { open, duration: Number(c.duration) || 0 };
+        if (Number.isFinite(open)) {
+          detail = { open, duration: Number(c.duration) || 0 };
+          // 시작 시각을 잴 때 상세를 다시 받지 않게 넘겨 둔다.
+          globalThis.CheeseVodStartTime?.noteDetail(no, c);
+        }
       }
     } catch {}
     replayDetailCache.set(no, detail);
     return detail;
   }
 
+  // 이 영상 0초의 실제 시각. 공용 모듈이 없으면 liveOpenDate.
+  async function replayStartAt(no, detail) {
+    try {
+      const start = await globalThis.CheeseVodStartTime?.resolve(no);
+      if (Number(start?.at) > 0) return Number(start.at);
+    } catch {}
+    return detail.open;
+  }
+
   async function findReplay(channelId, t) {
+    // 목록은 최신순이다. 채팅보다 먼저 올라온 영상이 보일 때까지 받아 후보를 모두 모은 뒤,
+    // 채팅에 가까운(먼저 올라온) 영상부터 본다. 대개 첫 후보가 그 방송이다.
     for (let guard = 0; guard <= REPLAY_MAX_PAGES; guard++) {
       const entry = replayCache.get(channelId);
-      const videos = entry?.videos || [];
-      const candidates = videos.filter((v) => v.at >= t && v.at - v.duration * 1000 - REPLAY_SLACK_MS <= t);
-      for (const video of candidates) {
-        const detail = await replayDetail(video.no);
-        if (!detail) continue;
-        const offset = (t - detail.open) / 1000;
-        if (offset >= 0 && offset <= (detail.duration || video.duration) + 5) {
-          return { videoNo: video.no, offset };
-        }
+      const oldest = entry?.videos.at(-1);
+      if (entry?.done || (oldest && oldest.at < t)) break;
+      if (!(await replayPage(channelId))) break;
+    }
+    const candidates = (replayCache.get(channelId)?.videos || [])
+      .filter((v) => v.at >= t && v.at - t <= REPLAY_WINDOW_MS)
+      .sort((a, b) => a.at - b.at);
+    for (const video of candidates) {
+      const detail = await replayDetail(video.no);
+      // 채팅보다 늦게 시작한 방송이면 시작 시각을 재지 않는다(채팅 요청을 아낀다).
+      if (!detail || detail.open > t + REPLAY_EARLY_SLACK_SEC * 1000) continue;
+      const start = await replayStartAt(video.no, detail);
+      const offset = (t - start) / 1000;
+      if (offset >= -REPLAY_EARLY_SLACK_SEC && offset <= (detail.duration || video.duration) + 5) {
+        return { videoNo: video.no, offset: Math.max(0, offset) };
       }
-      // 목록은 최신순이다. 가장 오래된 영상이 채팅보다 먼저 올라왔으면 더 볼 필요가 없다.
-      const oldest = videos.at(-1);
-      if (entry?.done || (oldest && oldest.at < t)) return null;
-      if (!(await replayPage(channelId))) return null;
     }
     return null;
   }

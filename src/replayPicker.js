@@ -45,8 +45,10 @@
     return dateLabel(item.start);
   };
 
-  // ── 방송 시작 시각(다시보기 상세의 liveOpenDate, KST 문자열) ──────────────────────
+  // ── 영상 시작 시각(다시보기 상세의 liveOpenDate, KST 문자열) ──────────────────────
   // 목록에는 시작 시각이 없다. 화면에 보이는 카드만 상세를 받아 채운다(동시에 4개, 한 번 받은 값은 기억).
+  // ⚠ 17시간 넘는 방송은 61200초마다 나뉘고 모든 조각이 같은 liveOpenDate 를 가진다. 같은 방송의
+  //   앞 영상이 있는 카드만 공용 vodStartTime.js 로 그 조각의 시작 시각을 잰다(빠른 판정).
   const openDates = new Map(); // videoNo → ms | 0(실패)
   const openWaiters = new Map(); // videoNo → Promise
   const openQueue = [];
@@ -64,7 +66,14 @@
         let ms = 0;
         try {
           const res = await fetch(`${API}/service/v2/videos/${job.no}`, { credentials: "include", headers: { accept: "application/json" } });
-          if (res.ok) ms = parseKst((await res.json())?.content?.liveOpenDate);
+          if (res.ok) {
+            const content = (await res.json())?.content;
+            ms = parseKst(content?.liveOpenDate);
+            if (ms && globalThis.CheeseVodStartTime) {
+              const start = await globalThis.CheeseVodStartTime.resolve(job.no, { detail: content, quick: true });
+              if (Number(start?.at) > 0) ms = Number(start.at);
+            }
+          }
         } catch {}
         openDates.set(job.no, ms);
         openWaiters.delete(job.no);
@@ -86,7 +95,7 @@
 
   // ── 다시보기 목록(채널별, 페이지 단위로 이어 받는다) ────────────────────────────
   // ⚠ 목록의 publishDateAt 은 방송이 끝나 올라온 시각이다(실측: 올린 시각 - 길이가 실제 시작보다 11분 늦음).
-  //   기간 거르기는 이 어림값(start)으로 하고, 보이는 카드의 시각은 상세의 liveOpenDate(open)로 바꾼다.
+  //   기간 거르기는 이 어림값(start)으로 하고, 보이는 카드의 시각은 상세로 잰 영상 시작 시각(open)으로 바꾼다.
   const lists = new Map(); // channelId → { items, page, done, loading, failed }
   function listOf(channelId) {
     if (!lists.has(channelId)) lists.set(channelId, { items: [], page: 0, done: false, loading: null, failed: false });
