@@ -48140,7 +48140,9 @@ html.cheese-sidebar-resizing div#layout-body {
   const CARD_INFO_SEL =
     '[class*="_information_"]:not([class*="_link_"]), [class*="_channel_"]';
   let cardDateTooltipBound = false;
-  const cardDateCache = new Map(); // videoNo → {publishAt, liveOpenAt} (null=실패/없음)
+  // videoNo → {publishAt, liveOpenAt, videoStartAt, part} (null=실패/없음)
+  // videoStartAt·part 는 17시간 넘게 나뉜 다시보기의 2부부터만 채운다(1부는 0).
+  const cardDateCache = new Map();
   const cardDateFetching = new Set(); // 중복 요청 방지
 
   // 정보 줄 요소가 속한 카드에서 videoNo를 추출한다(_information_은 /video/ 앵커의
@@ -48211,10 +48213,24 @@ html.cheese-sidebar-resizing div#layout-body {
       }
       const json = await res.json();
       const c = json?.content || {};
-      cardDateCache.set(videoNo, {
+      const dates = {
         publishAt: parsePublishDate(c.publishDate) || 0,
         liveOpenAt: parsePublishDate(c.liveOpenDate) || 0,
-      });
+        videoStartAt: 0,
+        part: 1,
+      };
+      cardDateCache.set(videoNo, dates);
+      // ⚠ 나뉜 다시보기는 모든 조각의 liveOpenDate 가 같다. 빠른 판정이라 같은 방송의 앞
+      //   영상이 있는 카드만 채팅 한 묶음을 더 받는다(대부분의 카드는 추가 요청 없음).
+      if (dates.liveOpenAt && VOD_START_API) {
+        try {
+          const start = await VOD_START_API.resolve(videoNo, { detail: c, quick: true });
+          if (Number(start?.part) > 1 && Number(start?.at) > 0) {
+            dates.videoStartAt = Number(start.at);
+            dates.part = Number(start.part);
+          }
+        } catch {}
+      }
     } catch {
       cardDateCache.set(videoNo, null);
     } finally {
@@ -48278,6 +48294,10 @@ html.cheese-sidebar-resizing div#layout-body {
       parts.push(`등록일 : ${formatVodClock(dates.publishAt)}`);
     if (dates.liveOpenAt) {
       parts.push(`방송 시작 시각 : ${formatVodClock(dates.liveOpenAt)}`);
+    }
+    // 나뉜 다시보기의 2부부터는 이 조각(영상 0초)의 실제 시작 시각도 보인다.
+    if (dates.videoStartAt && dates.part > 1) {
+      parts.push(`영상 시작 시각 : ${formatVodClock(dates.videoStartAt)} (${dates.part}부)`);
     }
     if (!parts.length) return;
     const label = getCardDateFloatEl();

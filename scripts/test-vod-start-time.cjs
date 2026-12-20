@@ -67,7 +67,7 @@ function makeWorld(videos, { now = Date.now() } = {}) {
   const ctx = { console, Promise, Math, Number, Array, Set, Map, Object, String, URL, JSON, Error, Date: FakeDate, fetch };
   ctx.globalThis = ctx;
   vm.runInNewContext(SOURCE, ctx);
-  return { api: ctx.CheeseVodStartTime, log, clock };
+  return { api: ctx.CheeseVodStartTime, log, clock, ctx };
 }
 
 // 조각 k 의 채팅(재생 위치 ms 들). 시작 = OPEN + (k−1)×61200초 + 4초.
@@ -251,6 +251,48 @@ const detailOf = (no, { prev = null, livePv = 777, open = OPEN_TEXT } = {}) => (
     check(/globalThis\.CheeseVodStartTime\.resolve\(ref\.id\)/.test(read("src/audioMixer.js")), "스크린샷 장면 시각도 영상 시작 시각");
     check(/CheeseVodStartTime\?\.resolve\(no\)/.test(read("src/chatArchive.js")), "채팅 보관함 '다시보기 그 시점'도 영상 시작 시각");
     check(/CheeseVodStartTime\.resolve\(job\.no, \{ detail: content, quick: true \}\)/.test(read("src/replayPicker.js")), "다시보기 고르기 카드는 빠른 판정");
+  }
+
+  console.log("[12] 다시보기 카드 날짜 툴팁: 2부부터 '영상 시작 시각'");
+  {
+    const content = fs.readFileSync(path.join(ROOT, "src/content.js"), "utf8");
+    const pick = (re) => content.match(re)[0];
+    const videos = {
+      100: { detail: { ...detailOf(100, { prev: { no: 90, livePv: 1 } }), publishDate: "2026-12-02 12:00:00" }, chats: [chatsFor(1, [100])] },
+      200: { detail: { ...detailOf(200, { prev: { no: 100 } }), publishDate: "2026-12-04 21:00:00" }, chats: [chatsFor(2, [100])] },
+      700: { detail: { videoNo: 700, publishDate: "2026-12-01 10:00:00", duration: 300 } },
+    };
+    const world = makeWorld(videos);
+    const ctx = {
+      Map, Set, Number, String, Promise, JSON,
+      VOD_START_API: world.api,
+      cardDateHoverInfo: null,
+      cardDateHoverTarget: null,
+      cardDateHoverVideoNo: "",
+      renderCardDateTooltip() {},
+    };
+    // 카드도 같은 가짜 API 를 쓴다(상세 요청은 카드가 직접 한다).
+    ctx.fetch = world.ctx.fetch;
+    vm.runInNewContext(
+      `${pick(/  function parsePublishDate\(value\) \{[\s\S]*?\n  \}\n/)}
+      const cardDateCache = new Map();
+      const cardDateFetching = new Set();
+      ${pick(/  async function fetchCardVideoDates\(videoNo\) \{[\s\S]*?\n  \}\n/)}
+      this.fetchCardVideoDates = fetchCardVideoDates; this.cache = cardDateCache;`,
+      ctx,
+    );
+    await ctx.fetchCardVideoDates("100");
+    await ctx.fetchCardVideoDates("200");
+    await ctx.fetchCardVideoDates("700");
+    const c1 = ctx.cache.get("100");
+    const c2 = ctx.cache.get("200");
+    const c7 = ctx.cache.get("700");
+    check(c1.liveOpenAt === OPEN && c1.videoStartAt === 0 && c1.part === 1, "1부 카드는 영상 시작 시각을 따로 두지 않는다");
+    check(c2.liveOpenAt === OPEN && c2.videoStartAt === partStart(2) && c2.part === 2, "2부 카드는 그 조각의 시작 시각과 조각 번호");
+    check(c7.liveOpenAt === 0 && c7.videoStartAt === 0, "업로드 영상은 그대로");
+    check(!world.log.chats.some((x) => x.no === "100"), "1부(같은 방송의 앞 영상 없음) 카드는 채팅을 받지 않는다");
+    check(/if \(dates\.videoStartAt && dates\.part > 1\) \{\s*parts\.push\(`영상 시작 시각 : \$\{formatVodClock\(dates\.videoStartAt\)\} \(\$\{dates\.part\}부\)`\);/.test(content),
+      "툴팁에 '영상 시작 시각 : … (N부)' 줄을 '방송 시작 시각' 아래에 더한다");
   }
 
   console.log(failures ? `\n${failures}개 실패` : "\n모두 통과");
