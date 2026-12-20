@@ -285,11 +285,26 @@
   // ⚠ 글자색은 뜰 때 그려진 색을 요소마다 인라인으로 적어 두는데(카드 바깥 규칙이 칠하는 색 때문), 라이트에서 뜬
   //   사본을 다크에서 보면 짙은 글자(rgb 32,34,36 · 46,48,51)가 그대로 남았다(실측). 회색 계열 색은 변수로 옮기고
   //   뜬 때의 테마(바깥 줄 색의 밝기)와 지금 테마가 같을 때만 쓴다. 보라 닉네임처럼 색이 있는 글자는 그대로 둔다.
+  // ⚠ 후원 카드 닉네임 앞 역할·업적 배지 칸(span._icon_ > img)도 치지직이 18px × 채팅 크기를 인라인 style·img
+  //   width/height 속성으로 준다(배지 크기 CSS 는 :not(._is_donation_) 라 후원 카드에 닿지 않음). 150% 에서 뜬 사본은
+  //   27px 이 박혀 모아보기에서 배지만 컸다(2026-12-21 실측) → 지우고 CSS 가 18px × --chat-scale 로 준다.
   function fitOriginalChatCopy(root) {
     root.querySelectorAll('i[class*="_icon_"][class*="_mark_"]').forEach((mark) => {
       mark.style.removeProperty("width");
       mark.style.removeProperty("height");
       mark.style.removeProperty("margin-top");
+    });
+    // 구독권 선물 카드는 한 겹 더 싸여 있다(span._icon_ > span._container_ > img, 실측) → 안쪽 img 를 모두 본다.
+    root.querySelectorAll('span[class*="_icon_"]').forEach((icon) => {
+      const images = icon.querySelectorAll("img");
+      if (!images.length || !icon.style.width) return;
+      icon.style.removeProperty("width");
+      icon.style.removeProperty("height");
+      images.forEach((image) => {
+        image.removeAttribute("width");
+        image.removeAttribute("height");
+      });
+      icon.setAttribute("data-cap-badge", "");
     });
     const rootRgb = parseRgb(root.style.color);
     if (!rootRgb) return;
@@ -2177,8 +2192,14 @@
       `flex-shrink:0; overflow:visible; padding:0 !important; position:relative;}` +
       // ⚠ 사본은 치지직 채팅 크기가 100% 가 아니면 붙는 _is_scaled_ 를 그대로 갖는데, 그 규칙 일부는 대체값 없는
       //   calc(18px * var(--chat-scale)) 라 --chat-scale 이 없는 모아보기 안에서 무효가 된다 → 배지가 img 속성 크기(23px)로
-      //   커지고 글자(13px)와 줄이 어긋났다(2026-12-06 실측: 120% 에서 배지 23×23·글자 13px). 기본 1 을 준다.
-      `.${p}-original-chat { --chat-scale:1; min-width:0; overflow:visible; pointer-events:none; width:100%;}` +
+      //   커지고 글자(13px)와 줄이 어긋났다(2026-12-06 실측: 120% 에서 배지 23×23·글자 13px). 늘 값을 준다(아래).
+      // ⚠ 카드 글자는 종류마다 일부만 바깥 글자 크기를 물려받아(후원 본문 calc(1em × --chat-scale), 선물 닉네임 줄 등)
+      //   모아보기 글자 크기를 바꾸면 카드 안 한쪽만 커졌다 → 기준 글자를 치지직 채팅과 같은 14px 로 고정하고 --chat-scale 을
+      //   모아보기 배율로 두어, 카드 전체가 치지직 채팅 크기를 바꿀 때처럼 함께 커지게 한다.
+      `.${p}-original-chat { --chat-scale:var(--mv-badge-chat-font-scale, 1); font-size:14px; min-width:0; overflow:visible;` +
+      ` pointer-events:none; width:100%;}` +
+      `.${p}-original-chat [data-cap-badge] { height:calc(18px * var(--chat-scale, 1)); width:calc(18px * var(--chat-scale, 1));}` +
+      `.${p}-original-chat [data-cap-badge] :is(span, img) { display:block; height:100%; width:100%;}` +
       `.${p}-original-chat > [class*="_item_"], .${p}-original-chat > [class*="_container_"] { box-sizing:border-box !important;` +
       `margin:0 !important; max-width:100% !important; padding-left:0 !important; padding-right:0 !important; width:100% !important;}` +
       `.${p}-original-chat :is(button, a) { pointer-events:none !important;}` +

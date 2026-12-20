@@ -73,9 +73,42 @@ const ok = (c, label) => { console.log(`${c ? "  PASS" : "  FAIL"} ${label}`); i
     await ev(`document.documentElement.setAttribute("data-theme", "dark"); true`);
     const mv = await read();
     ok(mv.head === "rgb(223, 226, 234)", "멀티뷰 data-theme=dark 도 다크로 본다");
+
+    // 후원 카드(채팅 크기 150% 에서 뜸): 배지 칸에 27px 이 박혀 있다. 치지직 카드 규칙은 calc(… × --chat-scale).
+    await ev(`(() => {
+      const style = document.createElement("style");
+      style.textContent = "._container_120bf_1 { font-size: calc(1em * var(--chat-scale, 1)); }" +
+        "._profile_120bf_56 { font-size: calc(13px * var(--chat-scale, 1)); }" +
+        "._container_a6uv5_2 { display: inline-flex; } ._wrapper_a6uv5_31 { display: inline-flex; }";
+      document.head.append(style);
+      const wrap = document.getElementById("wrap"); wrap.textContent = "";
+      wrap.append(CheeseMultiviewBadgeChat.sanitizeOriginalChat(document,
+        '<div class="_item_ab12c_1" style="color: rgb(255, 255, 255);"><div class="_container_120bf_1"><div class="_profile_120bf_56">' +
+        '<span class="_container_a6uv5_2 _is_donation_a6uv5_5 _is_scaled_a6uv5_19"><span class="_icon_a6uv5_15" style="width: 27px; height: 27px;">' +
+        '<img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="27" height="27" alt=""></span></span>' +
+        '<span class="_container_a6uv5_2 _is_subscription_a6uv5_5 _is_scaled_a6uv5_19"><span class="_wrapper_a6uv5_31"><span class="_icon_a6uv5_15" style="width: 23px; height: 23px;">' +
+        '<span class="_container_zz9zz_1"><img class="gift-badge" src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="23" height="23" alt=""></span></span></span></span>' +
+        '<span class="_text_1pcsq_2">라마바</span></div><p class="_text_120bf_41">본문</p></div></div>'));
+      return true; })()`);
+    const donation = () => ev(`(() => {
+      const wrap = document.getElementById("wrap");
+      const icon = wrap.querySelector("[class*=_icon_a6uv5]").getBoundingClientRect();
+      const img = wrap.querySelector("img").getBoundingClientRect();
+      const gift = wrap.querySelector("img.gift-badge").getBoundingClientRect();
+      return { icon: Math.round(icon.width) + "x" + Math.round(icon.height), img: Math.round(img.width) + "x" + Math.round(img.height), gift: Math.round(gift.width) + "x" + Math.round(gift.height),
+        profile: getComputedStyle(wrap.querySelector("[class*=_profile_]")).fontSize, body: getComputedStyle(wrap.querySelector("p")).fontSize };
+    })()`);
+    const d1 = await donation();
+    ok(d1.icon === "18x18" && d1.img === "18x18", `후원 배지: 뜬 때 크기(27px) 대신 18px ${d1.icon} / ${d1.img}`);
+    ok(d1.gift === "18x18", `구독권 선물 배지(한 겹 더 싸인 img): 뜬 때 크기(23px) 대신 18px ${d1.gift}`);
+    ok(d1.profile === "13px" && d1.body === "14px", `100%: 닉네임 줄 13px·본문 14px(치지직 채팅 100% 와 같음) ${d1.profile} / ${d1.body}`);
+    await ev(`document.querySelector(".cheese-mv-badge-chat-item").style.setProperty("--mv-badge-chat-font-scale", "1.5"); true`);
+    const d2 = await donation();
+    ok(d2.icon === "27x27" && d2.gift === "27x27" && d2.profile === "19.5px" && d2.body === "21px",
+      `모아보기 150%: 배지·닉네임 줄·본문이 함께 커진다 ${d2.icon}·${d2.gift} / ${d2.profile} / ${d2.body}`);
   } catch (e) { console.log("ERR", e); failed += 1; } finally {
     await new Promise((resolve) => { chrome.once("exit", resolve); chrome.kill(); });
-    rmSync(dir, { recursive: true, force: true });
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {}
   }
   console.log(failed ? `FAIL ${failed}` : "전부 통과");
   process.exit(failed ? 1 : 0);
