@@ -170,6 +170,10 @@ for (const key of [
   'cheeseLiveAutoOpen',
   'cheeseLiveAutoOpenChannels',
   'cheeseLiveAutoOpenMode',
+  'cheeseEmoticonRecentMax',
+  'cheeseEmoticonSize',
+  'cheeseEmoticonWindowHeight',
+  'cheeseEmoticonPackOrder',
 ]) {
   assert.match(settingsSource, new RegExp(`SETTINGS_STORAGE_KEYS[\\s\\S]*?"${key}"`));
 }
