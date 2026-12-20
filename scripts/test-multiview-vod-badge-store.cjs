@@ -63,5 +63,31 @@ check(/const hasNewVisibleChat = vodBadgeChatHasBaseline && movedForward && Bool
   "새로 쌓인 채팅이 있을 때만 알린다(되감아 다시 보여도 알리지 않는다)");
 check(/\.mv-badge-chat-list \.is-vod-ahead \{\s*opacity: 0\.38;/.test(read("src/multiview.css")), "흐림 정도는 본 페이지와 같다");
 
+// 알림 버튼·토스트 이름: 받는 사람 마크로만 모은 선물은 받는 사람
+{
+  const vm = require("node:vm");
+  const src = watch.match(/const vodBadgeChatActorName = \(message\) => \{[\s\S]*?\n    \};/)?.[0];
+  check(Boolean(src), "알림 버튼 이름 함수가 있다");
+  const actorName = vm.runInNewContext(`const BADGE_CHAT_ROLES = new Set(["streamer","manager","operator","partner"]); ${src}; vodBadgeChatActorName`);
+  check(actorName({ ...gift, nickname: "익명의 후원자" }) === "가나다", "익명 선물: 알림 버튼에 받는 사람 이름");
+  check(actorName({ ...gift, nickname: "라마바", roles: ["manager"] }) === "라마바", "보낸 사람이 매니저면 보낸 사람 이름");
+  check(actorName({ ...gift, nickname: "사아자", mark: "challenger" }) === "사아자", "보낸 사람에게 마크가 있으면 보낸 사람 이름");
+  check(/nickname: vodBadgeChatActorName\(message\), roles: vodBadgeChatRoles\(message\)/.test(render) &&
+    /vodBadgeChatToast\?\.show\(\{ nickname: vodBadgeChatActorName\(newest\)/.test(render), "알림 버튼과 토스트가 같은 이름을 쓴다");
+}
+
+// 패널 고정 단추·팝업 자리
+check(/function start\(selectedId\) \{\s*stopVodChat\(\);\s*feed\.hidden = false;[\s\S]{0,200}vodBadgeChatDock\?\.refresh\(\);/.test(watch),
+  "채팅 묶음이 보이면 패널로 쓸 수 있는지 다시 잰다");
+const open = watch.slice(watch.indexOf("function openVodBadgeChatPopover("), watch.indexOf("function openVodBadgeChatPopover(") + 900);
+check(/vodBadgeChatDock\?\.refresh\(\);\s*if \(vodBadgeChatDock\?\.isDocked\(\)\)/.test(open), "팝업을 열 때도 다시 잰다");
+const position = watch.slice(watch.indexOf("function positionVodBadgeChatPopover("), watch.indexOf("function renderVodBadgeChat("));
+check(/const width = Math\.max\(0, Math\.min\(bounds\.width - inset \* 2/.test(position) &&
+  /Math\.max\(margin, bounds\.left \+ inset\)/.test(position) &&
+  /const bottomLimit = Math\.min\(window\.innerHeight - margin, bounds\.bottom - inset\);/.test(position),
+  "팝업은 채팅 칸 안(안쪽 6px)에 너비·왼쪽·아래 끝을 맞춘다");
+check(/const height = Math\.min\(vodBadgeChatHeight, maxHeight\);/.test(position) && !/vodBadgeChatHeight = Math\.min\(vodBadgeChatHeight, maxHeight\)/.test(position),
+  "칸에 맞춰 띄울 때 저장된 높이는 줄이지 않는다");
+
 console.log(checks.map((label) => `  PASS ${label}`).join("\n"));
 console.log("전부 통과");

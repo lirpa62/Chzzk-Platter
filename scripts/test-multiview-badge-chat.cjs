@@ -237,7 +237,7 @@ assert.match(watch, /renderVodBadgeChat\(visible\)/);
 assert.match(watch, /CheeseMultiviewBadgeChat\.createBadgePill\(/);
 assert.match(watch, /CheeseMultiviewBadgeChat\.createPopoverMotion\(vodBadgeChatPopover\)/);
 // 다시보기 데이터 roles 에는 파트너 마크만 있어 챌린저·공식은 vodBadgeChatRoles 로 partner 를 더해 넘긴다.
-assert.match(watch, /collectPillActors\(\s*unreadEntries\.map\(\(message\) => \(\{ \.\.\.message, roles: vodBadgeChatRoles\(message\), markVariant: vodBadgeChatMark\(message\) \}\)\)/);
+assert.match(watch, /collectPillActors\(\s*unreadEntries\.map\(\(message\) => \(\{ \.\.\.message, nickname: vodBadgeChatActorName\(message\), roles: vodBadgeChatRoles\(message\),\s*markVariant: vodBadgeChatMark\(message\) \}\)\)/);
 assert.match(watch, /unreadEntries = entries\.filter\(\(message\) => !vodBadgeChatSeenIds\.has\(message\.id\)\)/);
 assert.match(watch, /cheeseMultiviewBadgeChatHidePopupTime/);
 assert.doesNotMatch(watch, /cheeseMultiviewBadgeChatHideChat(?:Background|Border)/);
@@ -258,7 +258,7 @@ assert.match(watch, /hideBackground: vodBadgeChatSettings\.hidePopupBackground/)
 assert.match(watch, /hideBorder: vodBadgeChatSettings\.hidePopupBorder/);
 assert.doesNotMatch(watch, /vodBadgeChatPopover\?\.classList\.toggle\("is-(?:bg|border)-hidden"/);
 assert.match(watch, /isShowing: \(sourceId, videoNo\) => vodChatSourceId === sourceId && Boolean\(videoNo\)/);
-assert.match(watch, /chatBounds\?\.width/);
+assert.match(watch, /const bounds = chatRect\?\.width/); // 팝업 너비는 채팅 칸 기준
 // 시청 화면은 치지직 /lives 위에 세워지고 표시 없는 style 은 꺼진다(multiviewHostBoot.js) → 시청 화면이 붙이는 style 은 모두 표시를 단다.
 for (const match of watch.matchAll(/createElement\("style"\)/g)) {
   assert.match(watch.slice(match.index, match.index + 700), /setAttribute\("data-cheese-multiview-own", "1"\)/,

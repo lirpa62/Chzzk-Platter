@@ -852,6 +852,13 @@
       return (Array.isArray(message?.roles) && message.roles.some((role) => BADGE_CHAT_ROLES.has(role))) ||
         Boolean(vodBadgeChatMark(message));
     }
+    // 받는 사람 마크로만 모은 선물(보낸 사람 역할·마크 없음, 익명 선물 등)은 알림 버튼·토스트에 받는 사람을 보인다.
+    // ⚠ 예전에는 보낸 사람 이름 '익명의 후원자'가 알림 버튼에 나왔다.
+    const vodBadgeChatActorName = (message) => {
+      const senderBadged = message?.mark || (message?.roles || []).some((role) => BADGE_CHAT_ROLES.has(role));
+      const receiver = message?.donation?.receiverMark ? String(message.donation.receiverNickname || "") : "";
+      return !senderBadged && receiver ? receiver : message?.nickname;
+    };
     const vodBadgeChatRoles = (message) => {
       const roles = (message.roles || []).filter((role) => BADGE_CHAT_ROLES.has(role));
       if (vodBadgeChatMark(message) && !roles.includes("partner")) roles.push("partner");
@@ -924,33 +931,41 @@
       const anchor = triggerRect.width
         ? triggerRect
         : vodBadgeChatAnchor?.parentElement?.getBoundingClientRect() || triggerRect;
+      // 팝업은 채팅 칸 안에 둔다(안쪽 6px).
+      // ⚠ 예전에는 너비만 채팅 칸과 같게 두고 왼쪽은 창 여백 8px 부터, 높이는 창 높이로만 막아 채팅 칸(0~316px)
+      //   오른쪽으로 8px 넘치고 아래로도 넘칠 수 있었다(실측: 칸 316px, 팝업 left 8·폭 316).
       const margin = 8;
+      const inset = 6;
       const chatPanel = vodBadgeChatAnchor?.closest(".mv-chat, .mv-extra-chat");
-      const chatBounds = chatPanel?.getBoundingClientRect();
-      const width = Math.max(0, Math.min(
-        chatBounds?.width || 370,
-        window.innerWidth - margin * 2,
-      ));
+      const chatRect = chatPanel?.getBoundingClientRect();
+      const bounds = chatRect?.width
+        ? chatRect
+        : { left: margin, top: margin, right: window.innerWidth - margin, bottom: window.innerHeight - margin,
+          width: window.innerWidth - margin * 2 };
+      const width = Math.max(0, Math.min(bounds.width - inset * 2, window.innerWidth - margin * 2));
       vodBadgeChatPopover.style.width = `${width}px`;
-      const maxHeight = Math.max(120, Math.min(720, window.innerHeight - margin * 2));
-      vodBadgeChatHeight = Math.min(vodBadgeChatHeight, maxHeight);
-      vodBadgeChatPopover.style.height = `${vodBadgeChatHeight}px`;
+      const topLimit = Math.max(margin, bounds.top + inset);
+      const bottomLimit = Math.min(window.innerHeight - margin, bounds.bottom - inset);
+      const spaceBelow = bottomLimit - (anchor.bottom + 6);
+      const spaceAbove = anchor.top - 6 - topLimit;
+      const maxHeight = Math.max(120, Math.min(720, Math.max(spaceBelow, spaceAbove)));
+      // 저장된 높이는 줄이지 않고, 이번에 띄울 높이만 칸에 맞춘다.
+      const height = Math.min(vodBadgeChatHeight, maxHeight);
+      vodBadgeChatPopover.style.height = `${height}px`;
       // ⚠ 펼침 애니메이션(scaleY) 중에도 맞는 높이를 쓰도록 변형 없는 레이아웃 크기를 읽는다.
       const panel = { height: vodBadgeChatPopover.offsetHeight };
-      const maxLeft = Math.max(margin, window.innerWidth - width - margin);
-      const left = Math.min(maxLeft, Math.max(margin, chatBounds?.left ?? anchor.left));
-      let top = anchor.bottom + 6;
-      const above = top + panel.height > window.innerHeight - margin;
-      if (above) top = anchor.top - panel.height - 6;
-      top = Math.min(
-        Math.max(margin, window.innerHeight - panel.height - margin),
-        Math.max(margin, top),
+      const left = Math.min(
+        Math.max(margin, window.innerWidth - width - margin),
+        Math.max(margin, bounds.left + inset),
       );
+      const above = panel.height > spaceBelow && spaceAbove > spaceBelow;
+      let top = above ? anchor.top - panel.height - 6 : anchor.bottom + 6;
+      top = Math.min(Math.max(topLimit, bottomLimit - panel.height), Math.max(topLimit, top));
       vodBadgeChatPopover.classList.toggle("is-above", above);
       vodBadgeChatPopover.style.left = `${left}px`;
       vodBadgeChatPopover.style.top = `${top}px`;
       const resize = q("mvVodBadgeChatResize");
-      if (resize) resize.setAttribute("aria-valuenow", String(Math.round(vodBadgeChatHeight)));
+      if (resize) resize.setAttribute("aria-valuenow", String(Math.round(height)));
     }
 
     function renderVodBadgeChat(visible) {
@@ -987,7 +1002,8 @@
       }
       const unreadEntries = entries.filter((message) => !vodBadgeChatSeenIds.has(message.id));
       const actors = globalThis.CheeseMultiviewBadgeChat?.collectPillActors(
-        unreadEntries.map((message) => ({ ...message, roles: vodBadgeChatRoles(message), markVariant: vodBadgeChatMark(message) })),
+        unreadEntries.map((message) => ({ ...message, nickname: vodBadgeChatActorName(message), roles: vodBadgeChatRoles(message),
+          markVariant: vodBadgeChatMark(message) })),
       ) || [];
       vodBadgeChatPill?.render({
         actors,
@@ -1023,7 +1039,7 @@
         if (vodBadgeChatSettings.toast && newest && vodBadgeChatDock?.available()) {
           const role = ["streamer", "manager", "operator", "partner"].find((item) => newest.roles.includes(item)) ||
             (vodBadgeChatMark(newest) ? "partner" : "");
-          vodBadgeChatToast?.show({ nickname: newest.nickname, text: newest.text || newest.message || "", role,
+          vodBadgeChatToast?.show({ nickname: vodBadgeChatActorName(newest), text: newest.text || newest.message || "", role,
             markVariant: vodBadgeChatMark(newest) });
         }
       }
@@ -1081,6 +1097,9 @@
         return;
       }
       if (vodBadgeChatSettings.hidePillButton && !fromToast) return;
+      // ⚠ 패널로 쓸 수 있는지(채팅 묶음 높이 420px 이상)는 시작할 때 한 번 재는데, 그때 다시보기 채팅 묶음이
+      //   숨어 있어 '쓸 수 없음'으로 굳고 '패널 고정' 단추가 안 보였다(실측: 묶음 873px). 열 때 다시 잰다.
+      vodBadgeChatDock?.refresh();
       if (vodBadgeChatDock?.isDocked()) {
         vodBadgeChatDock.expand();
         return;
@@ -1243,7 +1262,8 @@
       if (event.button !== 0) return;
       vodBadgeChatResizeStart = {
         y: event.clientY,
-        height: vodBadgeChatHeight,
+        // 칸에 맞춰 줄여 띄운 높이에서 시작한다(저장된 높이와 다를 수 있다).
+        height: vodBadgeChatPopover.offsetHeight || vodBadgeChatHeight,
         top: Number.parseFloat(vodBadgeChatPopover.style.top) || 8,
         pointerId: event.pointerId,
       };
@@ -1252,7 +1272,10 @@
     });
     vodBadgeChatResize?.addEventListener("pointermove", (event) => {
       if (!vodBadgeChatResizeStart || vodBadgeChatResizeStart.pointerId !== event.pointerId) return;
-      const maxHeight = Math.max(120, Math.min(720, window.innerHeight - vodBadgeChatResizeStart.top - 8));
+      // 채팅 칸 아래 끝(안쪽 6px)을 넘지 않는다.
+      const chatRect = vodBadgeChatAnchor?.closest(".mv-chat, .mv-extra-chat")?.getBoundingClientRect();
+      const bottomLimit = Math.min(window.innerHeight - 8, chatRect?.height ? chatRect.bottom - 6 : Infinity);
+      const maxHeight = Math.max(120, Math.min(720, bottomLimit - vodBadgeChatResizeStart.top));
       vodBadgeChatHeight = Math.max(120, Math.min(maxHeight,
         vodBadgeChatResizeStart.height + event.clientY - vodBadgeChatResizeStart.y));
       vodBadgeChatPopover.style.height = `${vodBadgeChatHeight}px`;
@@ -1759,6 +1782,8 @@
     function start(selectedId) {
       stopVodChat();
       feed.hidden = false;
+      // 채팅 묶음이 보였으니 패널로 쓸 수 있는지 다시 잰다(숨어 있을 때 잰 값으로 굳지 않게).
+      vodBadgeChatDock?.refresh();
       vodChatSourceId = selectedId;
       vodChatRenderSignature = "";
       const videoChannel = state.chosen.find((item) => item.channelId === selectedId);
