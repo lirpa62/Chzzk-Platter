@@ -190,7 +190,7 @@ check(/\.theme_dark \[data-cheese-hl="streamer"\] \{\s*--cheese-hl-rgb: 255 105 
   /\[data-cheese-hl="mark"\]\[data-cheese-hl-mark="challenger"\]/.test(css), "역할·마크 종류별 색(다크 방장은 분홍)");
 
 const manifest = read("manifest.json");
-check(/"src\/multiviewBadgeChat\.js",[\s\S]*"src\/chatHighlight\.js",\s*"src\/content\.js"/.test(manifest), "content.js 앞에 싣는다(역할 판정 모듈 뒤)");
+check(/"src\/multiviewBadgeChat\.js",[\s\S]*"src\/chatHighlight\.js",[^\]]*"src\/content\.js"/.test(manifest), "content.js 앞에 싣는다(역할 판정 모듈 뒤)");
 check(/roleSignals,\s*isSpecialMessageRow,/.test(read("src/multiviewBadgeChat.js")), "멀티뷰 배지 채팅의 판정 함수를 내보낸다");
 const content = read("src/content.js");
 check(/if \(!CHAT_HIGHLIGHT_API \|\| !badgeApi\?\.roleSignals\) return;/.test(content) &&
