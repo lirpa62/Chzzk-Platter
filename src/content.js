@@ -7750,6 +7750,13 @@
           if (seekPreviewState.videoNo !== videoNo) return;
           seekPreviewState.videoStartAt = start.at || seekPreviewState.liveOpenAt;
           updateSeekPreviewRealtime();
+          // 정보 툴팁이 이미 떠 있으면 '영상 시작 시각' 줄을 바로 더한다.
+          if (
+            videoInfoHoverTrigger?.isConnected &&
+            document.getElementById(VIDEO_INFO_TOOLTIP_ID)?.classList.contains("is-visible")
+          ) {
+            showVideoInfoTooltip(videoInfoHoverTrigger);
+          }
         });
       }
     } catch {
@@ -8007,6 +8014,16 @@
     if (seekPreviewState.liveOpenAt) {
       parts.push(
         `방송 시작 시각 : ${escapeHtml(formatVodClock(seekPreviewState.liveOpenAt))}`,
+      );
+    }
+    // 17시간 넘게 나뉜 다시보기의 2부부터는 이 조각(영상 0초)의 실제 시작 시각도 보인다.
+    //   1부는 방송 시작 시각과 몇 초 차이뿐이라 넣지 않는다(카드 날짜 툴팁과 같다).
+    const open = Number(seekPreviewState.liveOpenAt) || 0;
+    const start = Number(seekPreviewState.videoStartAt) || 0;
+    const part = open && start && VOD_START_API ? VOD_START_API.partOf(open, start) : 1;
+    if (part > 1) {
+      parts.push(
+        `영상 시작 시각 : ${escapeHtml(formatVodClock(start))} (${part}부)`,
       );
     }
     return parts.join("<br>");

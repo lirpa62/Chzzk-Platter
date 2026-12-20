@@ -295,6 +295,37 @@ const detailOf = (no, { prev = null, livePv = 777, open = OPEN_TEXT } = {}) => (
       "툴팁에 '영상 시작 시각 : … (N부)' 줄을 '방송 시작 시각' 아래에 더한다");
   }
 
+  console.log("[13] 다시보기 시청 화면 정보 툴팁: 2부부터 '영상 시작 시각'");
+  {
+    const content = fs.readFileSync(path.join(ROOT, "src/content.js"), "utf8");
+    const fn = content.match(/  function videoInfoDatesHtml\(\) \{[\s\S]*?\n  \}\n/)[0];
+    const { api } = makeWorld({});
+    const html = (state) => {
+      const ctx = {
+        Number,
+        seekPreviewState: state,
+        VOD_START_API: api,
+        escapeHtml: (v) => String(v),
+        formatVodClock: (ms) => `T${(ms - OPEN) / 1000}`,
+      };
+      vm.runInNewContext(`${fn}\nthis.out = videoInfoDatesHtml();`, ctx);
+      return ctx.out;
+    };
+    const publishAt = OPEN + 3 * 86400000;
+    const p2 = html({ publishAt, liveOpenAt: OPEN, videoStartAt: partStart(2) });
+    check(p2.split("<br>").length === 3 && p2.endsWith(`영상 시작 시각 : T${(partStart(2) - OPEN) / 1000} (2부)`),
+      `2부는 '영상 시작 시각 : … (2부)' 줄을 더한다 (${p2})`);
+    check(p2.includes("방송 시작 시각 : T0"), "'방송 시작 시각'은 원래 방송 시작 그대로");
+    const p1 = html({ publishAt, liveOpenAt: OPEN, videoStartAt: partStart(1) });
+    check(p1.split("<br>").length === 2 && !p1.includes("영상 시작 시각"), "1부는 예전처럼 두 줄");
+    const wait = html({ publishAt, liveOpenAt: OPEN, videoStartAt: 0 });
+    check(!wait.includes("영상 시작 시각"), "시작 시각을 재기 전에는 줄을 넣지 않는다");
+    const upload = html({ publishAt, liveOpenAt: 0, videoStartAt: 0 });
+    check(upload.split("<br>").length === 1, "업로드 영상은 등록일만");
+    check(/videoInfoHoverTrigger\?\.isConnected &&[\s\S]{0,160}showVideoInfoTooltip\(videoInfoHoverTrigger\)/.test(content),
+      "툴팁이 떠 있는 동안 시작 시각을 재면 바로 다시 그린다");
+  }
+
   console.log(failures ? `\n${failures}개 실패` : "\n모두 통과");
   process.exit(failures ? 1 : 0);
 })().catch((error) => {
