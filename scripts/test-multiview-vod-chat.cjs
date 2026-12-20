@@ -335,7 +335,7 @@ async function main() {
     extras: JSON.stringify({ giftTierNo: 2, giftTierName: "아코", quantity: 3, receiverNickname: "받는이" }),
   });
   assert.deepEqual({ ...gift.donation }, {
-    kind: "gift", tier: 2, tierName: "아코", quantity: 3, receiverNickname: "받는이",
+    kind: "gift", receiverMark: "", tier: 2, tierName: "아코", quantity: 3, receiverNickname: "받는이",
   });
   assert.equal(normalize({
     playerMessageTime: 1000,

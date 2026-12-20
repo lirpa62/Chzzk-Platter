@@ -237,7 +237,7 @@ assert.match(watch, /renderVodBadgeChat\(visible\)/);
 assert.match(watch, /CheeseMultiviewBadgeChat\.createBadgePill\(/);
 assert.match(watch, /CheeseMultiviewBadgeChat\.createPopoverMotion\(vodBadgeChatPopover\)/);
 // 다시보기 데이터 roles 에는 파트너 마크만 있어 챌린저·공식은 vodBadgeChatRoles 로 partner 를 더해 넘긴다.
-assert.match(watch, /collectPillActors\(\s*unreadEntries\.map\(\(message\) => \(\{ \.\.\.message, roles: vodBadgeChatRoles\(message\), markVariant: message\.mark \|\| "" \}\)\)/);
+assert.match(watch, /collectPillActors\(\s*unreadEntries\.map\(\(message\) => \(\{ \.\.\.message, roles: vodBadgeChatRoles\(message\), markVariant: vodBadgeChatMark\(message\) \}\)\)/);
 assert.match(watch, /unreadEntries = entries\.filter\(\(message\) => !vodBadgeChatSeenIds\.has\(message\.id\)\)/);
 assert.match(watch, /cheeseMultiviewBadgeChatHidePopupTime/);
 assert.doesNotMatch(watch, /cheeseMultiviewBadgeChatHideChat(?:Background|Border)/);

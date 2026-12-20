@@ -3737,6 +3737,10 @@ html.theme_dark .mv-badge-chat-trigger.is-empty {
 .mv-badge-chat-list .mv-vod-chat-row.is-message-border-hidden {
   border-color: transparent !important;
 }
+/* 되감아서 지금 위치보다 뒤에 있는 모은 채팅(본 페이지 모아보기 .cheese-mv-badge-chat-item-ahead 와 같은 흐림). */
+.mv-badge-chat-list .is-vod-ahead {
+  opacity: 0.38;
+}
 /* 블록보기(배지 모아 챗 기본): 첫 줄 닉네임(왼쪽)·시간(오른쪽), 둘째 줄 채팅. 카드 여백 8px.
    한줄보기는 기존 줄 구성(시간·닉네임·채팅 한 줄)을 그대로 쓴다. */
 .mv-badge-chat-list.is-block .mv-vod-chat-row:not(.is-special) {

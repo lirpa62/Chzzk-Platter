@@ -322,8 +322,13 @@
       const receiverProfile = parseObject(
         extras.receiverProfile || receiver.profile || receiver.userProfile,
       );
+      // 받는 사람 인증 마크 종류(PARTNER·CHALLENGER·OFFICIAL). 익명 선물은 보낸 사람 프로필이 없어, 배지 채팅 모아보기가
+      // 받는 사람 마크로 모은다(본 페이지는 카드 사본에 받는 사람 마크 그림이 있어 모인다). 2026-12 실측: 새 다시보기
+      // 데이터에 receiverVerifiedMarkType 이 있고, 예전 데이터에는 receiverVerifiedMark(참/거짓)만 있다.
+      const receiverMarkType = String(extras.receiverVerifiedMarkType || "").toUpperCase();
       return {
         kind: "gift",
+        receiverMark: { PARTNER: "partner", CHALLENGER: "challenger", OFFICIAL: "official" }[receiverMarkType] || "",
         tier: Math.max(0, Number(extras.giftTierNo) || 0),
         tierName: String(extras.giftTierName || "").slice(0, 60),
         quantity: Math.max(1, Number(extras.quantity) || 1),
