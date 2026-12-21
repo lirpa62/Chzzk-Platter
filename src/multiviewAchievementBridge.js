@@ -105,8 +105,14 @@
     return "";
   }
 
+  // 인증 마크 종류. ⚠ 예전 다시보기 데이터는 verifiedMark:true 에 종류(verifiedMarkType)가 null 이다(2026-12-21 실측,
+  //   15736116 6:20 파트너의 후원·채팅). 치지직은 종류로만 마크를 그려 화면에 마크가 없어 모아보기에서 빠졌다.
+  //   확장의 다른 곳(verifiedMark.js 의 kind)처럼 종류 없는 예전 마크는 파트너로 본다(MAIN 이라 그 모듈은 못 쓴다).
+  function markOf(type, verified) {
+    return MARK_TYPES[String(type || "").toUpperCase()] || (verified === true || verified === "true" ? "partner" : "");
+  }
   function senderMark(profile) {
-    return MARK_TYPES[String(profile?.verifiedMarkType || "").toUpperCase()] || "";
+    return markOf(profile?.verifiedMarkType, profile?.verifiedMark);
   }
 
   function setAttr(row, name, value) {
@@ -179,6 +185,14 @@
     return hash ? roleMemory().get(hash) || "" : "";
   }
 
+  // 구독권 선물 받는 사람의 인증 마크(데이터). 새 데이터는 카드에 마크 그림이 있지만, 예전 데이터(receiverVerifiedMark 만)는
+  // 치지직이 그리지 않아 데이터로 남긴다(같은 15736116 6:20:31 일반 시청자가 파트너에게 준 선물).
+  const RECEIVER_MARK_ATTR = "data-cheese-chat-receiver-mark";
+  function receiverMark(chatMessage) {
+    const extras = parsedExtras(chatMessage);
+    return extras ? markOf(extras.receiverVerifiedMarkType, extras.receiverVerifiedMark) : "";
+  }
+
   function stampSpecialRow(row) {
     let message = null;
     try {
@@ -189,6 +203,7 @@
     setAttr(row, ROLE_ATTR, senderRole(profile));
     setAttr(row, MARK_ATTR, senderMark(profile));
     setAttr(row, RECEIVER_ROLE_ATTR, receiverRole(message));
+    setAttr(row, RECEIVER_MARK_ATTR, receiverMark(message));
   }
 
   function stampSpecialWithin(node) {
@@ -245,11 +260,13 @@
     });
     return rows;
   }
-  // 줄마다 메시지 데이터를 한 번 읽어 보낸 사람 역할을 기억하고 표식을 단다.
+  // 줄마다 메시지 데이터를 한 번 읽어 보낸 사람 역할을 기억하고 표식을 단다. 인증 마크도 남긴다: 종류 없는 예전 마크는
+  // 화면에 그림이 없어(senderMark 참고) 일반 채팅도 데이터로만 알 수 있다.
   function stampRowsWithin(node, stamp) {
     chatRowsWithin(node).forEach((row) => {
       const message = readMessage(row);
       rememberRole(message);
+      if (message) setAttr(row, MARK_ATTR, senderMark(parsedProfile(message)));
       stamp(row, message);
     });
   }
@@ -270,8 +287,8 @@
     stampRowsWithin(node, stampMessageTime);
   }
 
-  const api = { ATTR, ROLE_ATTR, MARK_ATTR, RECEIVER_ROLE_ATTR, PLAY_ATTR, MSG_TIME_ATTR, stampPlayTime, stampMessageTime,
-    achievementBadgeId, chatMessageOf, stampRow, senderRole, senderMark, stampSpecialRow, rememberRole, receiverRole,
+  const api = { ATTR, ROLE_ATTR, MARK_ATTR, RECEIVER_ROLE_ATTR, RECEIVER_MARK_ATTR, PLAY_ATTR, MSG_TIME_ATTR, stampPlayTime, stampMessageTime,
+    achievementBadgeId, chatMessageOf, stampRow, senderRole, senderMark, stampSpecialRow, rememberRole, receiverRole, receiverMark,
     stampPlayWithin, stampMessageTimeWithin, stampSpecialWithin };
   root.CheeseMultiviewAchievementBridge = api;
   if (typeof module === "object" && module.exports) module.exports = api;

@@ -92,7 +92,7 @@ const PAGE = `<!doctype html><html class="theme_dark"><head><style>
 
 // 일반 채팅 줄(역할 배지 그림 없음 — 역할은 메시지 데이터로만 안다)과 구독권 선물 카드(실측 사본 모양을 줄인 것).
 const HELPERS = `
-  window.addChat = (nick, text, hash, roleCode) => {
+  window.addChat = (nick, text, hash, roleCode, extraProfile = {}) => {
     const list = document.querySelector("#aside-chatting ._wrapper_list");
     const item = document.createElement("div");
     item.className = "_item_x";
@@ -100,8 +100,9 @@ const HELPERS = `
     item.querySelector("._text_n").textContent = nick;
     item.querySelector("._text_x").textContent = text;
     item.__reactProps$t = { children: { props: { chatMessage: { userIdHash: hash, time: Date.now(),
-      profile: JSON.stringify({ userIdHash: hash, userRoleCode: roleCode }) } } } };
+      profile: JSON.stringify({ userIdHash: hash, userRoleCode: roleCode, ...extraProfile }) } } } };
     list.insertBefore(item, list.firstChild.nextSibling);
+    return item;
   };
   window.addGift = (opts) => {
     const list = document.querySelector("#aside-chatting ._wrapper_list");
@@ -124,7 +125,8 @@ const HELPERS = `
         profile: JSON.stringify({ userIdHash: opts.senderHash || "1".repeat(32), userRoleCode: opts.senderRole || "common_user" }) }
       : { userIdHash: "anonymous", profile: null };
     row.__reactProps$t = { children: { props: { chatMessage: { ...sender, messageTypeCode: 12, time: Date.now(),
-      extras: JSON.stringify({ receiverUserIdHash: opts.to, receiverNickname: opts.receiver || "가나다" }) } } } };
+      extras: JSON.stringify({ receiverUserIdHash: opts.to, receiverNickname: opts.receiver || "가나다",
+        ...(opts.receiverVerified ? { receiverVerifiedMark: true } : {}) }) } } } };
     list.insertBefore(row, list.firstChild.nextSibling);
     return row;
   };
@@ -365,6 +367,26 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     n = await names(TOAST);
     ok(hiddenSides(n) === "sender" && n.pill.startsWith("구독권 선물 ") && !/보낸시청자/.test(n.pill + n.label),
       `받는 사람 이름이 투명하면 알림 버튼은 '구독권 선물' ${JSON.stringify(n)}`);
+    // L) 종류 없는 예전 인증 마크(verifiedMark:true, verifiedMarkType:null): 치지직은 마크를 그리지 않는다. 데이터 표식으로 모은다.
+    await load();
+    await ev(`window.__legacy = addChat("예전파트너", "안녕하세요", "${MANAGER}", "common_user", { verifiedMark: true, verifiedMarkType: null });
+      stampAll(); true`);
+    await sleep(400);
+    const legacy = await ev(`({ mark: __legacy.getAttribute("data-cheese-chat-mark"), role: __legacy.getAttribute("data-cheese-mv-badge-role"),
+      pill: document.querySelector(".cheese-mv-badge-chat-trigger")?.getAttribute("aria-label") || "" })`);
+    ok(legacy.mark === "partner" && legacy.role === "partner" && legacy.pill.startsWith("예전파트너 배지 채팅"),
+      `종류 없는 예전 마크의 일반 채팅도 파트너로 모은다 ${JSON.stringify(legacy)}`);
+
+    // M) 일반 시청자가 예전 마크 파트너(마크 그림 없음)에게 준 선물: 받는 사람 마크 표식으로 모으고, 보낸 사람만 가린다
+    await load();
+    await ev(`addGift({ to: "${OTHER}", sender: "보낸시청자", senderHash: "${"3".repeat(32)}", receiverVerified: true }); stampAll(); true`);
+    await sleep(400);
+    s = await state();
+    n = await names(TOAST);
+    const receiverMarkAttr = await ev(`[...document.querySelectorAll("#aside-chatting ._item_x")].find((row) => row.querySelector("._is_subscription_n"))?.getAttribute("data-cheese-chat-receiver-mark") || ""`);
+    ok(receiverMarkAttr === "partner" && s.role === "partner" && s.pill.startsWith("가나다 배지 채팅") && hiddenSides(n) === "sender",
+      `예전 마크 파트너에게 간 선물을 모으고 보낸 사람만 가린다 ${JSON.stringify({ receiverMarkAttr, s, list: n.list })}`);
+
     const src = SRC;
     ok(/function hideRevealedNames\(\) \{\s*if \(isViewing\(\)\) return;/.test(src) &&
       /dismissListenersAttached = false;\s*hideRevealedNames\(\);\s*\}\s*function handleOutsidePointer/.test(src) &&

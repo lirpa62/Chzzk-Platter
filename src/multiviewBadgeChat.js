@@ -200,6 +200,7 @@
   // 역할 배지 그림이 없어 이것으로만 역할을 안다.
   const SENDER_ROLE_ATTR = "data-cheese-chat-role";
   const SENDER_MARK_ATTR = "data-cheese-chat-mark";
+  const RECEIVER_MARK_ATTR = "data-cheese-chat-receiver-mark"; // 구독권 선물 받는 사람 인증 마크(MAIN 표식, 예전 데이터 포함)
   // 구독권 선물 받는 사람의 역할(MAIN 이 이 페이지에서 본 채팅으로 기억해 단다). 보낸 사람에게 역할·마크가 없을 때만
   // 이것으로 모은다(익명 선물은 보낸 사람 프로필이 없다).
   const RECEIVER_ROLE_ATTR = "data-cheese-chat-receiver-role";
@@ -4977,6 +4978,9 @@
         // 받는 사람 기준: 보낸 사람에게 역할·마크가 없을 때만 받는 사람 역할(MAIN 표식)로 모은다.
         const receiverRole = !senderBadged && special ? row.getAttribute(RECEIVER_ROLE_ATTR) : "";
         if (ROLE_SET.has(receiverRole) && !roles.includes(receiverRole)) roles.push(receiverRole);
+        // 받는 사람 인증 마크(MAIN 표식): 종류 없는 예전 데이터는 카드에 마크 그림이 없어 이것으로만 안다.
+        const receiverMarked = special && MARK_VARIANTS.includes(row.getAttribute(RECEIVER_MARK_ATTR));
+        if (!senderBadged && receiverMarked && !roles.includes("partner")) roles.push("partner");
         // 챌린저·공식 인증 마크도 인증 마크 채팅으로 모은다(배지 모아 챗과 같다). 마크 그림은 클래스로만 갈린다.
         if (!roles.includes("partner") && markVariantOf(row)) roles.push("partner");
         const role =
@@ -4986,7 +4990,7 @@
           if (row.getAttribute("data-cheese-mv-badge-role") !== role)
             row.setAttribute("data-cheese-mv-badge-role", role);
           // 받는 사람에게 역할(MAIN 표식)·인증 마크(카드 본문 em 안 마크 그림)가 있는가. 없으면 그 이름을 가린다.
-          const receiverBadged = ROLE_SET.has(row.getAttribute(RECEIVER_ROLE_ATTR)) ||
+          const receiverBadged = ROLE_SET.has(row.getAttribute(RECEIVER_ROLE_ATTR)) || receiverMarked ||
             Boolean(row.querySelector('p[class*="_text_"] > em i[class*="_mark_"]'));
           collect.push({ row, role, roles: roles.length ? roles : [role], byReceiver: !senderBadged && special, senderBadged, receiverBadged });
         } else {
@@ -5087,6 +5091,7 @@
           SENDER_ROLE_ATTR,
           SENDER_MARK_ATTR,
           RECEIVER_ROLE_ATTR,
+          RECEIVER_MARK_ATTR,
           PLAY_TIME_ATTR,
           MSG_TIME_ATTR,
         ],
@@ -5227,6 +5232,7 @@
     SENDER_ROLE_ATTR,
     SENDER_MARK_ATTR,
     RECEIVER_ROLE_ATTR,
+    RECEIVER_MARK_ATTR,
     giftReceiverName,
     GIFT_NAME_ATTR,
     giftNameNodes,

@@ -85,7 +85,11 @@ check(bridge.senderRole({ userRoleCode: "streamer" }) === "streamer" &&
   bridge.senderRole({ userRoleCode: "common_user" }) === "" &&
   bridge.senderMark({ verifiedMarkType: "CHALLENGER" }) === "challenger" &&
   bridge.senderMark({ verifiedMarkType: "OFFICIAL" }) === "official" &&
-  bridge.senderMark({ verifiedMark: true }) === "",
+  // 종류 없는 예전 마크(verifiedMark:true 만)는 파트너로 본다(치지직은 그리지 않아 데이터로만 안다).
+  bridge.senderMark({ verifiedMark: true }) === "partner" && bridge.senderMark({ verifiedMark: false }) === "" &&
+  bridge.receiverMark({ extras: JSON.stringify({ receiverVerifiedMark: true }) }) === "partner" &&
+  bridge.receiverMark({ extras: { receiverVerifiedMarkType: "CHALLENGER", receiverVerifiedMark: true } }) === "challenger" &&
+  bridge.receiverMark({ extras: { receiverVerifiedMark: false } }) === "",
   "후원 카드 역할 판정(배지 모아 챗 extractRoleInfo·인증 마크 타입과 같다)");
 check(/if \(win === win\.top\) \{[\s\S]*?aside#aside-chatting, aside#vod-aside[\s\S]*?return;\n  \}/.test(bridgeSource),
   "맨 위 창은 채팅창만 지켜보고 후원 카드에 역할을 남긴다");

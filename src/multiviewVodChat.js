@@ -335,7 +335,10 @@
       const receiverMarkType = String(extras.receiverVerifiedMarkType || "").toUpperCase();
       return {
         kind: "gift",
-        receiverMark: { PARTNER: "partner", CHALLENGER: "challenger", OFFICIAL: "official" }[receiverMarkType] || "",
+        // ⚠ 예전 데이터(receiverVerifiedMark 만)는 확장의 다른 곳(CheeseVerifiedMark.kind)처럼 파트너로 본다. 예전에는
+        //   모으지 않아 일반 시청자가 파트너에게 준 선물이 빠졌다(2026-12-21 실측 15736116 6:20:31).
+        receiverMark: { PARTNER: "partner", CHALLENGER: "challenger", OFFICIAL: "official" }[receiverMarkType] ||
+          (extras.receiverVerifiedMark === true || extras.receiverVerifiedMark === "true" ? "partner" : ""),
         // 인증 마크가 있는가(종류가 없는 예전 데이터 포함). 모으는 기준은 아니고, 모아보기가 이름을 가리지 않는 데만 쓴다.
         receiverVerified: Boolean(receiverMarkType) || extras.receiverVerifiedMark === true || extras.receiverVerifiedMark === "true",
         tier: Math.max(0, Number(extras.giftTierNo) || 0),

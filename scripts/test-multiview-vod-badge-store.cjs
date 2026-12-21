@@ -41,7 +41,14 @@ const oldData = normalizeMessage({
   ...anonymousGift,
   extras: JSON.stringify({ ...JSON.parse(anonymousGift.extras), receiverVerifiedMarkType: undefined }),
 });
-check(oldData.donation.receiverMark === "", "예전 데이터(receiverVerifiedMark 참/거짓만)는 마크 종류를 정하지 않는다");
+// 예전 데이터(receiverVerifiedMark 참/거짓만)는 확장의 다른 곳처럼 파트너로 본다(2026-12-21 실측: 일반 시청자가 파트너에게
+// 준 선물이 빠졌다).
+check(oldData.donation.receiverMark === "partner", "예전 데이터(receiverVerifiedMark 참만)는 받는 사람 마크를 파트너로 본다");
+const unmarked = normalizeMessage({
+  ...anonymousGift,
+  extras: JSON.stringify({ ...JSON.parse(anonymousGift.extras), receiverVerifiedMarkType: undefined, receiverVerifiedMark: false }),
+});
+check(unmarked.donation.receiverMark === "" && unmarked.donation.receiverVerified === false, "받는 사람 마크가 없으면 비운다");
 
 // 세션: 이 영상에서 본 채팅의 역할을 해시로 기억해 선물 받는 사람 역할을 찾는다(실측: 받는 사람은 22초 전에 채팅한 매니저).
 async function sessionReceiverRoles() {
@@ -107,11 +114,13 @@ check(/\.mv-badge-chat-list \.is-vod-ahead \{\s*opacity: 0\.38;/.test(read("src/
   check(actorName({ ...gift, nickname: "라마바", roles: ["manager"] }) === "라마바", "보낸 사람이 매니저면 보낸 사람 이름");
   check(actorName({ ...gift, nickname: "사아자", mark: "challenger" }) === "사아자", "보낸 사람에게 마크가 있으면 보낸 사람 이름");
   // 받는 사람이 매니저(마크 없음)인 익명 선물: 세션이 찾아 둔 receiverRole 로 모으고 받는 사람 이름을 쓴다.
-  const managerGift = { ...oldData, nickname: "익명의 후원자", donation: { ...oldData.donation, receiverRole: "manager" } };
+  const managerGift = { ...unmarked, nickname: "익명의 후원자", donation: { ...unmarked.donation, receiverRole: "manager" } };
   check(fns.isEntry(managerGift) && JSON.stringify(fns.roles(managerGift)) === '["manager"]',
     "받는 사람이 매니저인 선물을 매니저로 모은다");
   check(actorName(managerGift) === "가나다", "받는 사람 역할로만 모은 선물: 알림 버튼에 받는 사람 이름");
-  check(!fns.isEntry(oldData), "받는 사람 역할·마크를 모르면 모으지 않는다");
+  check(!fns.isEntry(unmarked), "받는 사람 역할·마크를 모르면 모으지 않는다");
+  check(fns.isEntry(oldData) && actorName({ ...oldData, nickname: "익명의 후원자" }) === "가나다",
+    "예전 데이터(마크 종류 없음) 파트너에게 간 선물도 모으고 받는 사람 이름을 쓴다");
   const senderPartner = { ...managerGift, nickname: "차카타", mark: "partner", roles: ["partner"] };
   check(JSON.stringify(fns.roles(senderPartner)) === '["partner"]' && actorName(senderPartner) === "차카타",
     "보낸 사람에게 마크가 있으면 받는 사람 역할은 쓰지 않는다");
@@ -122,8 +131,8 @@ check(/\.mv-badge-chat-list \.is-vod-ahead \{\s*opacity: 0\.38;/.test(read("src/
   const viewerToManager = { ...managerGift, id: "v1", nickname: "보낸시청자", userHash: "a".repeat(32) };
   check(spoil(viewerToManager) === '["sender"]', "일반 시청자가 매니저에게 준 선물: 보낸 사람을 가린다");
   check(spoil({ ...viewerToManager, transparentNick: true }) === "[]", "투명 닉네임 보낸 사람은 가리지 않는다");
-  const plainReceiver = { ...oldData.donation, receiverVerified: false, receiverMark: "", receiverRole: "" };
-  const managerToViewer = { ...oldData, id: "v2", nickname: "보낸매니저", userHash: "b".repeat(32), roles: ["manager"], donation: plainReceiver };
+  const plainReceiver = { ...unmarked.donation, receiverVerified: false, receiverMark: "", receiverRole: "" };
+  const managerToViewer = { ...unmarked, id: "v2", nickname: "보낸매니저", userHash: "b".repeat(32), roles: ["manager"], donation: plainReceiver };
   check(spoil(managerToViewer) === '["receiver"]', "매니저가 일반 시청자에게 준 선물: 받는 사람을 가린다");
   check(spoil({ ...managerToViewer, donation: { ...plainReceiver, receiverVerified: true } }) === "[]", "받는 사람에게 마크가 있으면 가리지 않는다");
   check(spoil({ ...managerToViewer, donation: { ...plainReceiver, receiverNickname: "" } }) === "[]", "받는 사람이 없는 선물(채널에 무작위)은 가리지 않는다");
