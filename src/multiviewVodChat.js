@@ -12,6 +12,7 @@
   const MAX_BADGES = 12;
   const MAX_FALLBACK_COLOR_VIDEOS = 6;
   const MAX_ROLE_MEMORY = 3000; // 구독권 선물 받는 사람 역할을 찾을 보낸 사람 역할 기억(영상 하나)
+  const TRANSPARENT_NICKNAME = "투명 닉네임";
   const DEFAULT_NICKNAME_COLORS = Object.freeze([
     "#2269d0", "#4659cf", "#842eaa", "#5ca314", "#b44ba2",
     "#b44ba2", "#6433c2", "#2a9b12", "#0b9f82", "#9836b8",
@@ -411,7 +412,7 @@
     // ⚠ 이 채팅은 우리가 직접 그린다. 투명 닉네임의 실제 이름은 받아 두지 않는다(색 코드표를
     //   못 받으면 기본 색으로 그려 이름이 그대로 보인다).
     const transparentNick = globalThis.CheeseTransparentNick.isTransparentCode(nicknameColorCode);
-    const nickname = transparentNick ? "투명 닉네임" : String(
+    const nickname = transparentNick ? TRANSPARENT_NICKNAME : String(
       profile.nickname || user.nickname || message.nickname || message.userNickname ||
       message.userName || userProfile.nickname || (anonymous && donation ? "익명의 후원자" : ""),
     ).trim().slice(0, MAX_NICKNAME_LENGTH);
@@ -499,20 +500,50 @@
     // 영상이 바뀌면 비운다. 받는 사람 채팅을 아직 못 받았으면 찾지 못한다(채팅을 미리 더 받지 않는다).
     const roleByUser = new Map();
     let roleVideoNo = "";
+    // 구독권 선물 받는 사람이 투명 닉네임인가. 선물 데이터에는 받는 사람 색 코드가 없어, 그 사람이 이 영상에서 친 채팅
+    // (선물 뒤 채팅 포함)으로만 안다. 알게 되면 이미 받은 선물의 받는 사람 이름도 '투명 닉네임'으로 바꾼다(방장·매니저
+    // 채팅 패널과 같다). 끝까지 모르면 이름을 그대로 둔다. 저장하지 않고, 영상이 바뀌면 비운다.
+    // ⚠ 예전에는 받는 사람이 투명이어도 실제 이름이 선물 카드·알림 버튼·토스트에 나왔다.
+    const transparentUsers = new Set();
+    const giftsByReceiver = new Map(); // 받는 사람 해시 → 투명인지 아직 모르는 선물(donation) 목록
+    let receiverRevision = 0; // 이미 받은 선물의 받는 사람 이름을 바꾸면 늘린다(그린 목록을 다시 그리게)
+    function hideTransparentReceiver(gift) {
+      gift.receiverTransparent = true;
+      gift.receiverNickname = TRANSPARENT_NICKNAME;
+    }
     function rememberRoles(items) {
       for (const item of items) {
         if (!item.userHash) continue;
         const role = item.roles.find((value) => value !== "partner") || "";
         roleByUser.delete(item.userHash);
         if (role) roleByUser.set(item.userHash, role);
+        if (item.transparentNick && !transparentUsers.has(item.userHash)) {
+          transparentUsers.add(item.userHash);
+          const gifts = giftsByReceiver.get(item.userHash);
+          if (gifts) {
+            gifts.forEach(hideTransparentReceiver);
+            giftsByReceiver.delete(item.userHash);
+            receiverRevision += 1;
+          }
+        }
       }
       while (roleByUser.size > MAX_ROLE_MEMORY) roleByUser.delete(roleByUser.keys().next().value);
+      while (transparentUsers.size > MAX_ROLE_MEMORY) transparentUsers.delete(transparentUsers.values().next().value);
     }
     function resolveReceiverRoles(items) {
       for (const item of items) {
         const gift = item.donation?.kind === "gift" ? item.donation : null;
-        if (gift?.receiverUserIdHash && !gift.receiverRole)
-          gift.receiverRole = roleByUser.get(gift.receiverUserIdHash) || "";
+        if (!gift?.receiverUserIdHash) continue;
+        if (!gift.receiverRole) gift.receiverRole = roleByUser.get(gift.receiverUserIdHash) || "";
+        if (gift.receiverTransparent) continue;
+        if (transparentUsers.has(gift.receiverUserIdHash)) {
+          hideTransparentReceiver(gift);
+          continue;
+        }
+        const gifts = giftsByReceiver.get(gift.receiverUserIdHash) || [];
+        gifts.push(gift);
+        giftsByReceiver.set(gift.receiverUserIdHash, gifts);
+        while (giftsByReceiver.size > MAX_ROLE_MEMORY) giftsByReceiver.delete(giftsByReceiver.keys().next().value);
       }
     }
     const fallbackNicknameColorStates = new Map();
@@ -561,6 +592,7 @@
         loadedThrough: loadedThrough / 1000,
         fetching,
         count: messages.length,
+        receiverRevision,
       };
     }
 
@@ -632,6 +664,8 @@
       activateFallbackNicknameColors(id);
       if (roleVideoNo !== id) {
         roleByUser.clear();
+        transparentUsers.clear();
+        giftsByReceiver.clear();
         roleVideoNo = id;
       }
       active = true;

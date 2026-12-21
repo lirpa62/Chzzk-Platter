@@ -14,7 +14,7 @@ function check(condition, label) {
   checks.push(label);
 }
 
-globalThis.CheeseTransparentNick = { isTransparentCode: () => false };
+globalThis.CheeseTransparentNick = { isTransparentCode: (code) => String(code || "").toUpperCase() === "SS001" };
 require("../src/verifiedMark.js");
 require("../src/multiviewVodChat.js");
 const { normalizeMessage } = globalThis.CheeseMultiviewVodChat;
@@ -78,6 +78,48 @@ async function sessionReceiverRoles() {
   return gifts;
 }
 
+// 세션: 받는 사람이 투명 닉네임이면(그 사람이 이 영상에서 친 채팅의 색 코드 SS001) 받는 사람 이름을 '투명 닉네임'으로
+// 바꾼다. 선물 뒤에 친 채팅으로 알게 되어도 이미 받은 선물을 바꾸고 receiverRevision 을 늘린다(방장·매니저 채팅과 같다).
+async function sessionTransparentReceiver() {
+  const ghostHash = "1".repeat(32);
+  const laterGhostHash = "2".repeat(32);
+  const transparentChat = (at, hash) => ({
+    messageTypeCode: 1, playerMessageTime: at, messageTime: 1790000000000 + at, userIdHash: hash, content: "ㅎㅇ",
+    profile: JSON.stringify({ userIdHash: hash, nickname: "실제이름", userRoleCode: "common_user",
+      streamingProperty: { nicknameColor: { colorCode: "SS001" } } }),
+    extras: "{}",
+  });
+  const giftTo = (at, hash, name) => ({ ...anonymousGift, playerMessageTime: at,
+    extras: JSON.stringify({ ...JSON.parse(anonymousGift.extras), receiverUserIdHash: hash, receiverNickname: name }) });
+  const pages = [
+    [transparentChat(1000, ghostHash), giftTo(2000, ghostHash, "실제이름"), giftTo(3000, laterGhostHash, "나중이름")],
+    [transparentChat(4000, laterGhostHash)],
+  ];
+  let call = 0;
+  let afterFirst = null;
+  const fetchImpl = async () => {
+    const rows = pages[call] || [];
+    call += 1;
+    return { ok: true, status: 200, json: async () => ({ content: {
+      videoChats: rows, nextPlayerMessageTime: rows.length ? Number(rows.at(-1).playerMessageTime) + 1 : null } }) };
+  };
+  const session = globalThis.CheeseMultiviewVodChat.createSession({
+    fetchImpl,
+    onChange: (snapshot) => {
+      if (call === 1 && afterFirst === null && snapshot.count >= 3) afterFirst = {
+        revision: snapshot.receiverRevision,
+        later: session.visible(10, 100).find((message) => message.at === 3)?.donation.receiverNickname,
+      };
+    },
+  });
+  session.start("15203654", 0);
+  for (let i = 0; i < 40 && call < 3; i += 1) await new Promise((resolve) => setTimeout(resolve, 60));
+  const gifts = session.visible(10, 100).filter((message) => message.donation?.kind === "gift");
+  const snapshot = session.snapshot();
+  session.stop();
+  return { gifts, afterFirst, revision: snapshot.receiverRevision };
+}
+
 const watch = read("src/multiviewWatch.js");
 check(/const vodBadgeChatMark = \(message\) => message\?\.mark \|\| message\?\.donation\?\.receiverMark \|\| "";/.test(watch) &&
   /function isVodBadgeChatEntry\(message\) \{[\s\S]{0,200}Boolean\(vodBadgeChatMark\(message\)\)/.test(watch),
@@ -136,6 +178,8 @@ check(/\.mv-badge-chat-list \.is-vod-ahead \{\s*opacity: 0\.38;/.test(read("src/
   check(spoil(managerToViewer) === '["receiver"]', "매니저가 일반 시청자에게 준 선물: 받는 사람을 가린다");
   check(spoil({ ...managerToViewer, donation: { ...plainReceiver, receiverVerified: true } }) === "[]", "받는 사람에게 마크가 있으면 가리지 않는다");
   check(spoil({ ...managerToViewer, donation: { ...plainReceiver, receiverNickname: "" } }) === "[]", "받는 사람이 없는 선물(채널에 무작위)은 가리지 않는다");
+  check(spoil({ ...managerToViewer, id: "v3", donation: { ...plainReceiver, receiverNickname: "투명 닉네임", receiverTransparent: true } }) === "[]",
+    "받는 사람이 투명 닉네임이면 가리지 않는다");
   fns.revealed.add("v2:receiver");
   check(spoil(managerToViewer) === "[]", "눌러 본 이름은 다시 그려도 가리지 않는다");
   check(/class="mv-badge-chat-spoiler" role="button" tabindex="0"[^>]*data-spoil-id="v1" data-spoil-side="sender"><span class="mv-badge-chat-spoiler-text"><b>x<\/b><\/span>/
@@ -174,6 +218,18 @@ check(/const height = Math\.min\(vodBadgeChatHeight, maxHeight\);/.test(position
     gifts[0]?.donation.receiverRole === "manager", "앞서 채팅한 매니저에게 간 선물: 받는 사람 역할 manager");
   check(gifts[1]?.donation.receiverRole === "", "채팅을 못 본 사람에게 간 선물은 역할을 모른다");
   check(gifts[0]?.userHash === "", "익명 선물의 보낸 사람 해시는 비어 있다");
+  const ghost = await sessionTransparentReceiver();
+  const [early, late] = ghost.gifts;
+  check(early?.donation.receiverTransparent === true && early.donation.receiverNickname === "투명 닉네임",
+    "앞서 투명 닉네임으로 채팅한 사람에게 간 선물: 받는 사람 이름을 '투명 닉네임'으로");
+  check(ghost.afterFirst?.later === "나중이름" && ghost.afterFirst?.revision === 0,
+    "받는 사람 채팅을 아직 못 봤으면 이름을 그대로 둔다");
+  check(late?.donation.receiverTransparent === true && late.donation.receiverNickname === "투명 닉네임" && ghost.revision === 1,
+    "선물 뒤에 투명 닉네임 채팅을 보면 이미 받은 선물도 바꾸고 다시 그리게 한다");
+  check(!JSON.stringify(ghost.gifts).includes("실제이름") && !JSON.stringify(ghost.gifts).includes("나중이름"),
+    "바꾼 선물에 실제 이름이 남지 않는다");
+  check(/\$\{snapshotNow\.receiverRevision \|\| 0\}/.test(render) && /\$\{snapshot\.receiverRevision \|\| 0\}/.test(watch),
+    "받는 사람 이름이 바뀌면 모아보기와 채팅 묶음을 다시 그린다");
   console.log(checks.map((label) => `  PASS ${label}`).join("\n"));
   console.log("전부 통과");
 })().catch((error) => {

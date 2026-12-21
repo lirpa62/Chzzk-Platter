@@ -883,7 +883,9 @@
       if (gift?.kind !== "gift" || !gift.receiverNickname) return [];
       const sides = [];
       if (!vodBadgeChatSenderBadged(message) && message.userHash && !message.transparentNick) sides.push("sender");
-      if (!gift.receiverMark && !gift.receiverVerified && !BADGE_CHAT_ROLES.has(gift.receiverRole)) sides.push("receiver");
+      // 받는 사람이 투명 닉네임이면(세션이 그 사람 채팅으로 알아 이름을 '투명 닉네임'으로 바꿔 둠) 가리지 않는다.
+      if (!gift.receiverMark && !gift.receiverVerified && !BADGE_CHAT_ROLES.has(gift.receiverRole) &&
+          !gift.receiverTransparent) sides.push("receiver");
       return sides.filter((side) => !vodBadgeChatRevealed.has(`${message.id}:${side}`));
     };
     const vodGiftSpoiler = (html, message, side) =>
@@ -1073,7 +1075,7 @@
         `${vodBadgeChatSettings.displayStyle}:${vodBadgeChatSettings.hideEmptyText}:` +
         `${vodBadgeChatSettings.hidePopupBackground}:${vodBadgeChatSettings.hidePopupBorder}:` +
         `${vodBadgeChatSettings.hidePopupTime}:${vodBadgeChatSettings.roleBadgesOnly}:` +
-        `${vodChatEmojiRevision}:${theme}:` +
+        `${vodChatEmojiRevision}:${theme}:${snapshotNow.receiverRevision || 0}:` +
         entries.map((message) => `${message.id}${isAhead(message) ? "~" : ""}`).join("\u001f");
       if (hasNewVisibleChat && !vodBadgeChatViewing() && !vodBadgeChatSettings.keepPopupOpen) {
         vodBadgeChatPill?.attention();
@@ -1741,7 +1743,7 @@
         `${vodChatTimeMode}:${vodChatShowTime}:${vodChatTimeFormat}:${vodChatEmojiRevision}:${nicknameColorTheme}:` +
         `${vodTnickMarkOn}:${vodTnickPosition}:${vodChatOsIconPosition}:` +
         `${localIdentityRevision}:${vodHighlightRevision}:` +
-        `${globalThis.CheeseMultiviewVodChat.nicknameColorCodeRevision}:` +
+        `${globalThis.CheeseMultiviewVodChat.nicknameColorCodeRevision}:${snapshot.receiverRevision || 0}:` +
         `${visible.map((message) => message.id).join("\u001f")}`;
       if (signature !== vodChatRenderSignature) {
         // 맨 아래 근처를 보던 중이면 재생에 따라 붙는 새 채팅을 따라간다. 위로 올려 과거를
