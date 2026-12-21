@@ -236,6 +236,84 @@
     return String(name.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
   }
 
+  // 특정 사람에게 준 구독권 선물 카드의 보낸 사람·받는 사람 이름 칸(배지 모아 챗 createGiftNickname 과 같이, 배지 없는
+  // 쪽 이름은 흐리게 가리고 누르면 보인다). 실측 사본: 머리 div._nickname_ > span._text_(보낸 사람), 본문 p._text_ > em >
+  // span._text_(받는 사람). 채널에 무작위로 준 선물(…를 채널에 선물하였습니다)에는 받는 사람이 없어 표시하지 않는다.
+  const GIFT_NAME_ATTR = "data-cap-gift-name";
+  const GIFT_NAME_SIDES = ["sender", "receiver"];
+  const ANONYMOUS_DONOR = "익명의 후원자";
+  function giftNameNodes(root) {
+    const body = root?.querySelector?.('p[class*="_text_"]');
+    if (!body || !/님에게/.test(body.textContent || "")) return {};
+    const receiver = body.querySelector(':scope > em > [class*="_text_"]');
+    const sender = [...root.querySelectorAll('[class*="_nickname_"] [class*="_text_"]')]
+      .find((node) => !body.contains(node)) || null;
+    return { sender, receiver };
+  }
+  // 떠 둔 사본(clone)의 이름 칸에 표시를 단다. 익명의 후원자와 투명하게 그려진 이름(투명 닉네임)은 달지 않는다:
+  // 누르면 보이는 장치가 투명 닉네임을 드러내면 안 된다.
+  function markGiftNames(row, clone, win) {
+    const names = giftNameNodes(row);
+    const copies = giftNameNodes(clone);
+    GIFT_NAME_SIDES.forEach((side) => {
+      const node = names[side];
+      const copy = copies[side];
+      if (!node || !copy) return;
+      const text = String(node.textContent || "").trim();
+      if (!text || (side === "sender" && text === ANONYMOUS_DONOR)) return;
+      try {
+        if (isTransparentColor(win.getComputedStyle(node).color)) return;
+      } catch {}
+      copy.setAttribute(GIFT_NAME_ATTR, side);
+    });
+  }
+  // 그린 카드 사본에서 message.spoil 쪽 이름을 가린다. 누르면(Enter·Space 도) 그 이름만 보이고, 본 것은 그 메시지에만
+  // 기억한다(저장하지 않는다 — 새로고침하면 다시 가린다). 카드·토스트 누르기로 번지지 않게 누르는 순간부터 막는다.
+  function applyGiftNameSpoilers(root, p, message, onReveal) {
+    const spoil = Array.isArray(message?.spoil) ? message.spoil : [];
+    let count = 0;
+    root?.querySelectorAll?.(`[${GIFT_NAME_ATTR}]`).forEach((node) => {
+      const side = node.getAttribute(GIFT_NAME_ATTR);
+      if (!spoil.includes(side) || message.revealedNames?.includes(side)) return;
+      count += 1;
+      // 흐림은 안쪽 글자에만 건다(바깥 칸의 회색 바탕은 또렷하게).
+      const text = node.ownerDocument.createElement("span");
+      text.className = `${p}-spoiler-text`;
+      text.append(...node.childNodes);
+      node.append(text);
+      node.classList.add(`${p}-spoiler`);
+      node.setAttribute("role", "button");
+      node.setAttribute("tabindex", "0");
+      node.setAttribute("aria-label", "가려진 닉네임 보기");
+      node.title = "눌러서 닉네임 보기";
+      const reveal = (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (node.classList.contains("is-revealed")) return;
+        node.classList.add("is-revealed");
+        ["role", "tabindex", "aria-label", "title"].forEach((name) => node.removeAttribute(name));
+        message.revealedNames = [...new Set([...(message.revealedNames || []), side])];
+        onReveal?.();
+      };
+      ["pointerdown", "mousedown"].forEach((type) => node.addEventListener(type, (event) => event.stopPropagation()));
+      node.addEventListener("click", reveal);
+      node.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") reveal(event);
+      });
+    });
+    return count;
+  }
+  // 가린 이름은 '가려진 닉네임'으로 읽히게 한 카드 글(화면 읽기 프로그램 이름표).
+  function spokenGiftText(root, p) {
+    const copy = root.cloneNode(true);
+    copy.querySelectorAll(`.${p}-spoiler:not(.is-revealed)`).forEach((node) => {
+      node.textContent = "가려진 닉네임";
+    });
+    copy.querySelectorAll(".blind").forEach((node) => node.remove());
+    copy.querySelectorAll("div, p").forEach((node) => node.append(" ")); // 머리줄·본문을 붙여 읽지 않게
+    return String(copy.textContent || "").replace(/\s+/g, " ").trim();
+  }
+
   function specialKindOf(row) {
     if (row?.querySelector?.('[class*="_is_mission_"]')) return "mission";
     if (row?.querySelector?.('[class*="_is_subscription_"]')) return "subscription";
@@ -397,6 +475,8 @@
         SPECIAL_KINDS.includes(message.specialKind)) {
       normalized.originalHtml = message.originalHtml;
       normalized.specialKind = message.specialKind;
+      // 구독권 선물 카드에서 가릴 이름 쪽(배지 없는 보낸 사람·받는 사람).
+      if (Array.isArray(message.spoil)) normalized.spoil = message.spoil.filter((side) => GIFT_NAME_SIDES.includes(side));
     }
     return normalized;
   }
@@ -596,6 +676,8 @@
       markVariant: message.markVariant,
       parts: message.parts,
       originalHtml: message.originalHtml?.length || 0,
+      spoil: message.spoil || null,
+      revealedNames: message.revealedNames || null,
     });
   }
 
@@ -1531,6 +1613,8 @@
       wrap.dataset.kind = message.specialKind || "";
       wrap.setAttribute("aria-label", `${message.nickname || ""} ${message.text || ""}`.trim());
       wrap.append(original);
+      const label = () => wrap.setAttribute("aria-label", spokenGiftText(original, p));
+      if (applyGiftNameSpoilers(original, p, message, label)) label();
       item.append(wrap);
       appendExcludeButton(item);
       return item;
@@ -2222,6 +2306,14 @@
       `.${p}-original-chat > [class*="_item_"], .${p}-original-chat > [class*="_container_"] { box-sizing:border-box !important;` +
       `margin:0 !important; max-width:100% !important; padding-left:0 !important; padding-right:0 !important; width:100% !important;}` +
       `.${p}-original-chat :is(button, a) { pointer-events:none !important;}` +
+      // 구독권 선물의 배지 없는 쪽 이름: 흐리게 가리고 누르면 보인다(배지 모아 챗 spoiler). 카드 사본·토스트는 누르기를
+      // 막아 두어(pointer-events:none) 이 칸만 다시 받는다. 멀티뷰 다시보기 카드(.${p}-spoiler)도 같은 모양.
+      `.${p}-spoiler:not(.is-revealed) { background:rgba(127,127,127,.28) !important; border-radius:4px; cursor:pointer !important;` +
+      `pointer-events:auto !important; user-select:none;}` +
+      `.${p}-spoiler:not(.is-revealed):hover { background:rgba(127,127,127,.4) !important;}` +
+      `.${p}-spoiler:focus-visible { outline:2px solid currentColor; outline-offset:1px;}` +
+      `.${p}-spoiler-text { transition:filter .2s ease, opacity .2s ease;}` +
+      `.${p}-spoiler:not(.is-revealed) .${p}-spoiler-text { display:inline-block; filter:blur(5px); opacity:.85; padding:0 2px;}` +
       // 인증 마크: 치지직과 같은 계산(크기 = 글자 크기, 위 여백 = (줄 높이 − 크기)/2)을 모아보기 글자 크기로(fitOriginalChatCopy).
       `.${p}-original-chat i[class*="_icon_"][class*="_mark_"] { height:1em; margin-top:calc((1lh - 1em) / 2); width:1em;}` +
       // 회색 계열 글자색: 뜬 때와 지금 테마가 같을 때만 그때 색을 쓰고, 다르면 지금 테마 글자색을 따른다.
@@ -2440,6 +2532,9 @@
         moreCount.hidden = true;
         card.append(wrap, moreCount);
         card.setAttribute("aria-label", `${message.actorNickname || message.nickname || ""} ${message.text || ""} — 눌러서 배지 채팅 모아보기`.trim());
+        const label = () => card.setAttribute("aria-label",
+          `${message.actorNickname || ""} ${spokenGiftText(original, p)} — 눌러서 배지 채팅 모아보기`.trim());
+        if (applyGiftNameSpoilers(original, p, message, label)) label();
         card.addEventListener("click", (event) => {
           event.stopPropagation();
           remove();
@@ -2855,6 +2950,7 @@
           if (color) copies[index].style.setProperty("color", color);
         });
       }
+      if (specialKind === "subscription") markGiftNames(row, clone, win);
       originalHtml = clone.outerHTML;
       if (!identity) cardText = String(row.querySelector('p[class*="_text_"]')?.textContent || "").trim();
       // ⚠ 후원 카드에도 프로필 단추(_open_profile_button_)가 있는데, 그 안 글자는 화면 읽기용 안내(span.blind)뿐이라
@@ -4873,20 +4969,32 @@
         if (role) {
           if (row.getAttribute("data-cheese-mv-badge-role") !== role)
             row.setAttribute("data-cheese-mv-badge-role", role);
-          collect.push({ row, role, roles: roles.length ? roles : [role], byReceiver: !senderBadged && special });
+          // 받는 사람에게 역할(MAIN 표식)·인증 마크(카드 본문 em 안 마크 그림)가 있는가. 없으면 그 이름을 가린다.
+          const receiverBadged = ROLE_SET.has(row.getAttribute(RECEIVER_ROLE_ATTR)) ||
+            Boolean(row.querySelector('p[class*="_text_"] > em i[class*="_mark_"]'));
+          collect.push({ row, role, roles: roles.length ? roles : [role], byReceiver: !senderBadged && special, senderBadged, receiverBadged });
         } else {
           row.removeAttribute("data-cheese-mv-badge-role");
         }
       });
       const byRow = new Map(collect.map((entry) => [entry.row, entry]));
       orderRowsOldestFirst(collect.map((entry) => entry.row), win).forEach((row) => {
-        const { role, roles, byReceiver } = byRow.get(row);
+        const { role, roles, byReceiver, senderBadged, receiverBadged } = byRow.get(row);
         const captured = rowMessage(row);
         if (!captured || senderFilter.excludes(captured)) return;
         // 받는 사람 기준으로만 모은 구독권 선물은 알림 버튼·토스트에 받는 사람 이름을 쓴다(멀티뷰 다시보기
         // vodBadgeChatActorName 과 같다). ⚠ 예전에는 보낸 사람 이름 '익명의 후원자'가 알림 버튼에 나왔다.
         const receiverName = byReceiver && captured.specialKind === "subscription" ? giftReceiverName(row, win) : "";
         if (receiverName && receiverName !== captured.nickname) captured.actorNickname = receiverName;
+        // 구독권 선물: 배지(역할·인증 마크) 없는 쪽 이름은 가린다(양쪽 방향, 배지 모아 챗과 같다). 이름 칸 표시는
+        // 카드 사본을 뜰 때 달았다(익명의 후원자·투명 닉네임은 달지 않음).
+        if (captured.specialKind === "subscription") {
+          captured.spoil = GIFT_NAME_SIDES.filter((side) => !(side === "sender" ? senderBadged : receiverBadged));
+          // 받는 사람 이름을 못 읽었는데(투명 닉네임) 보낸 사람은 가리는 일반 시청자면, 알림 버튼·토스트에 그 이름을
+          // 쓰지 않는다.
+          if (byReceiver && !captured.actorNickname && captured.spoil.includes("sender") &&
+              captured.nickname && captured.nickname !== ANONYMOUS_DONOR) captured.actorNickname = "구독권 선물";
+        }
         appendRoleMessage(role, captured, row, roles);
       });
       if (firstFlush) {
@@ -5104,6 +5212,11 @@
     SENDER_MARK_ATTR,
     RECEIVER_ROLE_ATTR,
     giftReceiverName,
+    GIFT_NAME_ATTR,
+    giftNameNodes,
+    markGiftNames,
+    applyGiftNameSpoilers,
+    spokenGiftText,
     orderRowsOldestFirst,
     mergeCapturedMessage,
     collectPillActors,

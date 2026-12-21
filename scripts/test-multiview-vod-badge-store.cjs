@@ -81,7 +81,7 @@ check(/vodBadgeChatStore\.set\(message\.id, message\)/.test(render) &&
   !/const entries = visible\.filter/.test(render),
   "보이는 구간만 거르지 않고 지나간 배지 채팅을 쌓아 둔다");
 check(/vodBadgeChatStoreVideo !== String\(snapshotNow\.videoNo/.test(render) &&
-  /vodBadgeChatStore\.clear\(\);\s*vodBadgeChatStoreVideo = "";/.test(watch),
+  /vodBadgeChatStore\.clear\(\);\s*vodBadgeChatRevealed\.clear\(\);\s*vodBadgeChatStoreVideo = "";/.test(watch),
   "영상·채널이 바뀌면 쌓은 채팅을 비운다");
 check(/message\.at > nowSeconds \+ 1/.test(render) && /classList\.add\("is-vod-ahead"\)/.test(render) &&
   /divider\.className = "mv-badge-chat-now-divider"/.test(render),
@@ -98,8 +98,10 @@ check(/\.mv-badge-chat-list \.is-vod-ahead \{\s*opacity: 0\.38;/.test(read("src/
   const end = watch.indexOf("    // 모은 배지 채팅(다시보기).", start);
   const src = start >= 0 && end > start ? watch.slice(start, end) : "";
   check(/const vodBadgeChatActorName = /.test(src), "알림 버튼 이름 함수가 있다");
-  const fns = vm.runInNewContext(`const BADGE_CHAT_ROLES = new Set(["streamer","manager","operator","partner"]); ${src};
-    ({ actorName: vodBadgeChatActorName, isEntry: isVodBadgeChatEntry, roles: vodBadgeChatRoles })`);
+  const fns = vm.runInNewContext(`const BADGE_CHAT_ROLES = new Set(["streamer","manager","operator","partner"]);
+    const vodBadgeChatList = null; const esc = (value) => String(value); ${src};
+    ({ actorName: vodBadgeChatActorName, isEntry: isVodBadgeChatEntry, roles: vodBadgeChatRoles,
+      spoil: vodBadgeChatSpoilSides, revealed: vodBadgeChatRevealed, spoiler: vodGiftSpoiler })`);
   const actorName = fns.actorName;
   check(actorName({ ...gift, nickname: "익명의 후원자" }) === "가나다", "익명 선물: 알림 버튼에 받는 사람 이름");
   check(actorName({ ...gift, nickname: "라마바", roles: ["manager"] }) === "라마바", "보낸 사람이 매니저면 보낸 사람 이름");
@@ -113,6 +115,26 @@ check(/\.mv-badge-chat-list \.is-vod-ahead \{\s*opacity: 0\.38;/.test(read("src/
   const senderPartner = { ...managerGift, nickname: "차카타", mark: "partner", roles: ["partner"] };
   check(JSON.stringify(fns.roles(senderPartner)) === '["partner"]' && actorName(senderPartner) === "차카타",
     "보낸 사람에게 마크가 있으면 받는 사람 역할은 쓰지 않는다");
+  // 구독권 선물: 배지 없는 쪽 이름은 가린다(양쪽 방향). 익명·투명 닉네임 보낸 사람, 마크(예전 데이터 포함)·역할 있는 받는 사람은 가리지 않는다.
+  const spoil = (message) => JSON.stringify(fns.spoil(message));
+  check(oldData.donation.receiverVerified === true && gift.donation.receiverVerified === true, "받는 사람 인증 마크 여부를 읽는다(예전 데이터 포함)");
+  check(spoil(managerGift) === "[]", "익명이 매니저에게 준 선물: 가리지 않는다");
+  const viewerToManager = { ...managerGift, id: "v1", nickname: "보낸시청자", userHash: "a".repeat(32) };
+  check(spoil(viewerToManager) === '["sender"]', "일반 시청자가 매니저에게 준 선물: 보낸 사람을 가린다");
+  check(spoil({ ...viewerToManager, transparentNick: true }) === "[]", "투명 닉네임 보낸 사람은 가리지 않는다");
+  const plainReceiver = { ...oldData.donation, receiverVerified: false, receiverMark: "", receiverRole: "" };
+  const managerToViewer = { ...oldData, id: "v2", nickname: "보낸매니저", userHash: "b".repeat(32), roles: ["manager"], donation: plainReceiver };
+  check(spoil(managerToViewer) === '["receiver"]', "매니저가 일반 시청자에게 준 선물: 받는 사람을 가린다");
+  check(spoil({ ...managerToViewer, donation: { ...plainReceiver, receiverVerified: true } }) === "[]", "받는 사람에게 마크가 있으면 가리지 않는다");
+  check(spoil({ ...managerToViewer, donation: { ...plainReceiver, receiverNickname: "" } }) === "[]", "받는 사람이 없는 선물(채널에 무작위)은 가리지 않는다");
+  fns.revealed.add("v2:receiver");
+  check(spoil(managerToViewer) === "[]", "눌러 본 이름은 다시 그려도 가리지 않는다");
+  check(/class="mv-badge-chat-spoiler" role="button" tabindex="0"[^>]*data-spoil-id="v1" data-spoil-side="sender"><span class="mv-badge-chat-spoiler-text"><b>x<\/b><\/span>/
+    .test(fns.spoiler("<b>x</b>", viewerToManager, "sender")), "가린 이름 모양");
+  check(/spoil: vodBadgeChatSpoilSides\(message\),/.test(watch) && !/renderVodChatRow\(message, vodChatTimeMode, vodChatShowTime[^)]*spoil/.test(watch),
+    "모아보기 카드만 가린다(채팅 묶음은 그대로)");
+  check(/vodBadgeChatList\?\.addEventListener\("click", revealVodGiftName\);/.test(watch) &&
+    /vodBadgeChatList\?\.addEventListener\("keydown", revealVodGiftName\);/.test(watch), "누르거나 Enter·Space 로 본다");
   check(/nickname: vodBadgeChatActorName\(message\), roles: vodBadgeChatRoles\(message\)/.test(render) &&
     /vodBadgeChatToast\?\.show\(\{ nickname: vodBadgeChatActorName\(newest\)/.test(render), "알림 버튼과 토스트가 같은 이름을 쓴다");
 }

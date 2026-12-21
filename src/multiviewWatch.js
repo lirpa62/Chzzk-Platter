@@ -874,6 +874,33 @@
       if (vodBadgeChatMark(message) && !roles.includes("partner")) roles.push("partner");
       return roles;
     };
+    // 특정 사람에게 준 구독권 선물: 배지(역할·인증 마크) 없는 쪽 이름은 흐리게 가리고 누르면 보인다(양쪽 방향, 본 페이지
+    // 모아보기·배지 모아 챗과 같다). 익명의 후원자와 투명 닉네임(보낸 사람)은 가리지 않는다. 본 이름은 이 영상을 보는
+    // 동안만 기억한다(저장하지 않는다).
+    const vodBadgeChatRevealed = new Set(); // "<채팅 id>:sender|receiver"
+    const vodBadgeChatSpoilSides = (message) => {
+      const gift = message?.donation;
+      if (gift?.kind !== "gift" || !gift.receiverNickname) return [];
+      const sides = [];
+      if (!vodBadgeChatSenderBadged(message) && message.userHash && !message.transparentNick) sides.push("sender");
+      if (!gift.receiverMark && !gift.receiverVerified && !BADGE_CHAT_ROLES.has(gift.receiverRole)) sides.push("receiver");
+      return sides.filter((side) => !vodBadgeChatRevealed.has(`${message.id}:${side}`));
+    };
+    const vodGiftSpoiler = (html, message, side) =>
+      `<span class="mv-badge-chat-spoiler" role="button" tabindex="0" aria-label="가려진 닉네임 보기" title="눌러서 닉네임 보기"` +
+      ` data-spoil-id="${esc(message.id)}" data-spoil-side="${side}"><span class="mv-badge-chat-spoiler-text">${html}</span></span>`;
+    function revealVodGiftName(event) {
+      const node = event.target?.closest?.(".mv-badge-chat-spoiler:not(.is-revealed)");
+      if (!node) return;
+      if (event.type === "keydown" && event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      event.stopPropagation();
+      vodBadgeChatRevealed.add(`${node.dataset.spoilId}:${node.dataset.spoilSide}`);
+      node.classList.add("is-revealed");
+      ["role", "tabindex", "aria-label", "title"].forEach((name) => node.removeAttribute(name));
+    }
+    vodBadgeChatList?.addEventListener("click", revealVodGiftName);
+    vodBadgeChatList?.addEventListener("keydown", revealVodGiftName);
     // 모은 배지 채팅(다시보기). 본 페이지 모아보기와 같이 재생하며 지나간 채팅을 쌓아 두고, 되감으면 지금 위치보다
     // 뒤 카드는 흐리게 보인다. ⚠ 예전에는 채팅창에 지금 보이는 구간(visible)만 걸러 그려, 재생 위치를 옮기면 모은
     // 채팅이 모두 사라졌다.
@@ -982,6 +1009,7 @@
       const snapshotNow = vodChatSession.snapshot();
       if (vodBadgeChatStoreVideo !== String(snapshotNow.videoNo || "")) {
         vodBadgeChatStore.clear();
+        vodBadgeChatRevealed.clear();
         vodBadgeChatStoreVideo = String(snapshotNow.videoNo || "");
       }
       // 채팅창에 지금 보이는 구간(재생 위치까지)에서 새로 지나간 배지 채팅을 쌓는다.
@@ -1445,7 +1473,7 @@
       return output + esc(raw.slice(last));
     }
 
-    function renderVodChatSpecialCard(message, identity) {
+    function renderVodChatSpecialCard(message, identity, options = {}) {
       const info = message.donation;
       if (!info) return "";
       const cheeseIcon = '<span class="mv-vod-chat-cheese-icon" aria-hidden="true"></span>';
@@ -1464,7 +1492,9 @@
         const tierClass = info.tier === 1 || info.tier === 2 ? ` is-tier-${info.tier}` : "";
         if (info.receiverNickname) {
           return `<div class="mv-vod-chat-card is-gift is-personal-gift${tierClass}">${header("님이")}` +
-            `<div class="mv-vod-chat-special-copy"><strong>${esc(info.receiverNickname)}</strong>님에게 ` +
+            `<div class="mv-vod-chat-special-copy">${options.spoil?.includes("receiver")
+              ? vodGiftSpoiler(`<strong>${esc(info.receiverNickname)}</strong>`, message, "receiver")
+              : `<strong>${esc(info.receiverNickname)}</strong>`}님에게 ` +
             `<strong>${tierName} 구독권</strong>을 선물했습니다.</div>` +
             `</div>`;
         }
@@ -1580,12 +1610,14 @@
       const tnickSlot = !options.noTransparentMark && !message.donation
         ? vodTransparentMark(message, Boolean(time))
         : {};
+      const nicknameMarkup = `<strong${nicknameStyle}>${esc(message.nickname)}</strong>`;
       const identity = `<span class="mv-vod-chat-identity">${badgeMarkup.before}${tnickSlot.nickname || ""}` +
-        `<strong${nicknameStyle}>${esc(message.nickname)}</strong>${badgeMarkup.after}</span>`;
+        `${options.spoil?.includes("sender") ? vodGiftSpoiler(nicknameMarkup, message, "sender") : nicknameMarkup}` +
+        `${badgeMarkup.after}</span>`;
       if (message.donation) {
         const tone = message.donation.tone ? ` is-tone-${message.donation.tone}` : "";
         return `<article class="mv-vod-chat-row is-special${tone}${roleClass}${popupClasses}" data-chat-time="${message.at}">` +
-          renderVodChatSpecialCard(message, identity) + `</article>`;
+          renderVodChatSpecialCard(message, identity, options) + `</article>`;
       }
       const localClass = message.local ? " is-local" : "";
       const hl = options.highlight ? vodHighlightFor(message) : null;
@@ -1611,6 +1643,7 @@
           hideBorder: vodBadgeChatSettings.hidePopupBorder,
           roleBadgesOnly: vodBadgeChatSettings.roleBadgesOnly,
           noTransparentMark: true,
+          spoil: vodBadgeChatSpoilSides(message),
         });
       }
       const p = "mv-badge-chat";
@@ -1778,6 +1811,7 @@
       vodBadgeChatSignature = "reset";
       vodBadgeChatSeenIds.clear();
       vodBadgeChatStore.clear();
+      vodBadgeChatRevealed.clear();
       vodBadgeChatStoreVideo = "";
       vodBadgeChatPill?.render({
         actors: [],

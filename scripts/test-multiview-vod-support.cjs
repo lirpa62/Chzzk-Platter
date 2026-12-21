@@ -129,7 +129,7 @@ check(/\.mv-vod-chat-special-detail\s*\{[^}]*background:\s*#e1e1e5;[^}]*color:\s
 check(/\.mv-vod-chat-card\.is-subscription\s+\.mv-vod-chat-special-copy strong\s*\{[^}]*color:\s*#23815a/s.test(css) && /html\[data-theme="dark"\]\s+\.mv-vod-chat-card\.is-subscription\s+\.mv-vod-chat-special-copy\s+strong\s*\{[^}]*color:\s*#00ffa3/s.test(css), "구독 안내 강조색을 라이트·다크 모드에 맞춤");
 check(/const header = \(suffix = ""\) =>[\s\S]*?suffix \? `<strong>\$\{esc\(suffix\)\}<\/strong>`/.test(watch), "특수 채팅 헤더의 님이 문구를 strong으로 표시");
 const specialCardRenderer = watch.slice(watch.indexOf("function renderVodChatSpecialCard"), watch.indexOf("function renderVodChatRow"));
-check(/function renderVodChatSpecialCard\(message, identity\)/.test(specialCardRenderer) && !/\$\{time\}/.test(specialCardRenderer), "후원·구독·미션 특수 메시지에서 시간을 숨김");
+check(/function renderVodChatSpecialCard\(message, identity, options = \{\}\)/.test(specialCardRenderer) && !/\$\{time\}/.test(specialCardRenderer), "후원·구독·미션 특수 메시지에서 시간을 숨김");
 check(specialCardRenderer.includes("const content = renderVodChatText(message);") &&
   specialCardRenderer.includes('<strong class="mv-vod-chat-video-label">[영상 후원]</strong>') &&
   specialCardRenderer.includes("${identity}${videoLabel}") &&

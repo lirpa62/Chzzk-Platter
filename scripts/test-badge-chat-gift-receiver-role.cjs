@@ -119,8 +119,9 @@ const HELPERS = `
       mark.className = "_icon_q _mark_q _is_" + opts.receiverMark + "_q";
       name.after(mark);
     }
-    const sender = opts.senderRole
-      ? { userIdHash: "1".repeat(32), profile: JSON.stringify({ userIdHash: "1".repeat(32), userRoleCode: opts.senderRole }) }
+    const sender = opts.senderRole || opts.senderHash
+      ? { userIdHash: opts.senderHash || "1".repeat(32),
+        profile: JSON.stringify({ userIdHash: opts.senderHash || "1".repeat(32), userRoleCode: opts.senderRole || "common_user" }) }
       : { userIdHash: "anonymous", profile: null };
     row.__reactProps$t = { children: { props: { chatMessage: { ...sender, messageTypeCode: 12, time: Date.now(),
       extras: JSON.stringify({ receiverUserIdHash: opts.to, receiverNickname: opts.receiver || "가나다" }) } } } };
@@ -263,6 +264,85 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await sleep(400);
     s = await state();
     ok(!early.role && s.role === "manager" && s.pill.startsWith("가나다 배지 채팅"), `표식이 늦게 붙어도 모은다 ${JSON.stringify({ early, s })}`);
+
+    // ── 배지 없는 쪽 이름 가리기(양쪽 방향, 누르면 보인다) ──
+    const names = (scope) => ev(`(() => {
+      const root = ${scope};
+      const toast = document.querySelector(".cheese-mv-badge-chat-toast");
+      const list = [...(root?.querySelectorAll("[data-cap-gift-name]") || [])].map((node) => {
+        const inner = node.querySelector(".cheese-mv-badge-chat-spoiler-text");
+        return { side: node.getAttribute("data-cap-gift-name"),
+          hidden: node.classList.contains("cheese-mv-badge-chat-spoiler") && !node.classList.contains("is-revealed"),
+          blur: inner ? getComputedStyle(inner).filter : "", pe: getComputedStyle(node).pointerEvents,
+          role: node.getAttribute("role") || "" };
+      });
+      return { list, toast: Boolean(toast), label: toast?.getAttribute("aria-label") || "",
+        pill: document.querySelector(".cheese-mv-badge-chat-trigger")?.getAttribute("aria-label") || "" };
+    })()`);
+    const TOAST = `document.querySelector(".cheese-mv-badge-chat-toast")`;
+    const POPOVER = `document.querySelector(".cheese-mv-badge-chat-popover")`;
+    const hiddenSides = (n) => n.list.filter((item) => item.hidden).map((item) => item.side).join(",");
+
+    // G) 일반 시청자(이름 있음)가 매니저에게: 보낸 사람만 가린다
+    await load();
+    await ev(`addChat("가나다", "안녕", "${MANAGER}", "streaming_chat_manager"); stampAll();
+      addGift({ to: "${MANAGER}", sender: "보낸시청자", senderHash: "${OTHER}" }); stampAll(); true`);
+    await sleep(400);
+    let n = await names(TOAST);
+    ok(hiddenSides(n) === "sender" && n.list.find((item) => item.hidden)?.blur === "blur(5px)" &&
+      n.list.find((item) => item.hidden)?.pe === "auto" && n.list.find((item) => item.hidden)?.role === "button",
+      `일반 시청자가 매니저에게: 토스트에서 보낸 사람 이름만 흐리게 ${JSON.stringify(n.list)}`);
+    ok(n.label.startsWith("가나다 가려진 닉네임님이 가나다님에게 ") && !/보낸시청자/.test(n.label),
+      `토스트 이름표에 가린 이름이 나오지 않는다 ${JSON.stringify(n.label)}`);
+    // 눌러 보기: 신뢰된 마우스 입력으로 가린 이름을 누른다. 토스트는 닫히지 않고(팝업도 열리지 않음) 그 이름만 보인다.
+    const at = await ev(`(() => { const r = ${TOAST}.querySelector(".cheese-mv-badge-chat-spoiler").getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"])
+      await call("Input.dispatchMouseEvent", { type, x: at.x, y: at.y, button: "left", clickCount: 1 }, sessionId);
+    await sleep(200);
+    n = await names(TOAST);
+    const popoverHidden = await ev(`${POPOVER}?.hidden !== false`);
+    ok(n.toast && hiddenSides(n) === "" && popoverHidden, `누르면 그 이름이 보이고 토스트는 그대로 ${JSON.stringify({ n, popoverHidden })}`);
+    await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
+    await sleep(300);
+    n = await names(POPOVER);
+    ok(n.list.length === 2 && hiddenSides(n) === "", `본 이름은 모아보기 카드에서도 보인다 ${JSON.stringify(n.list)}`);
+
+    // H) 매니저가 채팅을 못 본 일반 시청자에게: 받는 사람만 가린다(모아보기 카드에서도)
+    await load();
+    await ev(`addGift({ to: "${OTHER}", sender: "보낸매니저", senderRole: "streaming_channel_manager", receiver: "라마바" }); stampAll(); true`);
+    await sleep(400);
+    n = await names(TOAST);
+    ok(hiddenSides(n) === "receiver" && /가려진 닉네임/.test(n.label) && !/라마바/.test(n.label) && n.pill.startsWith("보낸매니저 "),
+      `매니저가 일반 시청자에게: 받는 사람 이름만 가린다 ${JSON.stringify(n)}`);
+    await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
+    await sleep(300);
+    n = await names(POPOVER);
+    ok(hiddenSides(n) === "receiver", `모아보기 카드에서도 받는 사람을 가린다 ${JSON.stringify(n.list)}`);
+
+    // I) 받는 사람 인증 마크가 있으면 가리지 않는다, 익명의 후원자도 가리지 않는다
+    await load();
+    await ev(`addGift({ to: "${OTHER}", receiverMark: "partner" }); stampAll(); true`);
+    await sleep(400);
+    n = await names(TOAST);
+    ok(n.toast && hiddenSides(n) === "" && !n.list.some((item) => item.side === "sender"),
+      `익명이 파트너에게: 가리지 않는다(익명은 표시도 안 함) ${JSON.stringify(n.list)}`);
+
+    // J) 투명 닉네임 받는 사람은 표시하지 않는다(누르면 보이는 장치를 달지 않음)
+    await load();
+    await ev(`addGift({ to: "${OTHER}", sender: "보낸매니저", senderRole: "streaming_channel_manager", transparent: true }); stampAll(); true`);
+    await sleep(400);
+    n = await names(TOAST);
+    ok(n.toast && !n.list.some((item) => item.side === "receiver"), `투명 닉네임 받는 사람은 가리기 장치를 달지 않는다 ${JSON.stringify(n.list)}`);
+
+    // K) 일반 시청자가 투명 닉네임 매니저에게: 알림 버튼에 가린 보낸 사람 이름을 쓰지 않는다
+    await load();
+    await ev(`addChat("투명", "안녕", "${MANAGER}", "streaming_chat_manager"); stampAll();
+      addGift({ to: "${MANAGER}", sender: "보낸시청자", senderHash: "${OTHER}", transparent: true }); stampAll(); true`);
+    await sleep(400);
+    n = await names(TOAST);
+    ok(hiddenSides(n) === "sender" && n.pill.startsWith("구독권 선물 ") && !/보낸시청자/.test(n.pill + n.label),
+      `받는 사람 이름이 투명하면 알림 버튼은 '구독권 선물' ${JSON.stringify(n)}`);
   } catch (error) {
     console.error(error);
     failed += 1;

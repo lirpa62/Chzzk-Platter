@@ -336,6 +336,8 @@
       return {
         kind: "gift",
         receiverMark: { PARTNER: "partner", CHALLENGER: "challenger", OFFICIAL: "official" }[receiverMarkType] || "",
+        // 인증 마크가 있는가(종류가 없는 예전 데이터 포함). 모으는 기준은 아니고, 모아보기가 이름을 가리지 않는 데만 쓴다.
+        receiverVerified: Boolean(receiverMarkType) || extras.receiverVerifiedMark === true || extras.receiverVerifiedMark === "true",
         tier: Math.max(0, Number(extras.giftTierNo) || 0),
         tierName: String(extras.giftTierName || "").slice(0, 60),
         quantity: Math.max(1, Number(extras.quantity) || 1),
