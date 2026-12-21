@@ -736,7 +736,7 @@
     let lockUntil = 0;
     let paintedKey = "";
     // 채팅창 패널로 붙어 있을 때: "open"(펼침) | "closed"(접힘) | ""(팝업). 펼친 동안은 새 채팅이 바로 패널에 보여
-    // '새 채팅 없음'에 머물렀다 → '배지 채팅 N ▴'(모은 개수·접기)로 보인다. 접힌 동안은 지금처럼 새 채팅 + ▾.
+    // '새 채팅 없음'에 머물렀다 → '모아보기 N ▴'(모은 개수·접기)로 보인다. 패널이 바로 아래 보여 '배지 채팅'은 겹친다. 접힌 동안은 지금처럼 새 채팅 + ▾.
     let panel = "";
     let total = 0;
     // 패널로 붙어 있으면 브라우저 기본 툴팁(title) 대신 커스텀 말풍선(data-cheese-tip, createHeadTooltip)으로.
@@ -809,7 +809,7 @@
         label.replaceChildren();
         const name = doc.createElement("span");
         name.className = `${classPrefix}-name`;
-        name.textContent = "배지 채팅";
+        name.textContent = "모아보기";
         label.append(name);
         count.textContent = total > 99 ? "99+" : String(total);
         count.hidden = total <= 0;
@@ -4002,7 +4002,7 @@
       } else if (!popoverOpen) {
         popoverTrigger?.setAttribute("aria-expanded", "false");
       }
-      updatePopoverCount(); // 알림 버튼: 펼침 '배지 채팅 N ▴' / 접힘 새 채팅 ▾ / 팝업
+      updatePopoverCount(); // 알림 버튼: 펼침 '모아보기 N ▴' / 접힘 새 채팅 ▾ / 팝업
       if (popoverClose) {
         const label = dock.isDocked() ? "팝업으로 보기(패널 고정 풀기)" : "배지 채팅 팝오버 닫기";
         popoverClose.setAttribute("aria-label", label);

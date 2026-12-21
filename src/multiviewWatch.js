@@ -1019,7 +1019,7 @@
         actors,
         compact: vodBadgeChatSettings.compactPill,
         glow: vodBadgeChatSettings.pillGlowEnabled,
-        // 패널로 붙어 있으면 펼침 '배지 채팅 N ▴' / 접힘 새 채팅 ▾(본 페이지 모아보기와 같다).
+        // 패널로 붙어 있으면 펼침 '모아보기 N ▴' / 접힘 새 채팅 ▾(본 페이지 모아보기와 같다).
         panel: vodBadgeChatDock?.isDocked() ? (vodBadgeChatDock.isExpanded() ? "open" : "closed") : "",
         total: entries.length,
       });

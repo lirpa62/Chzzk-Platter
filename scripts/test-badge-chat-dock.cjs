@@ -305,13 +305,13 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await sleep(200);
     s = await state();
     ok(s.toast === "" && s.rows === 5, "펼친 패널이 보이는 동안은 토스트를 띄우지 않고 패널에 바로 넣는다");
-    // 패널로 붙어 있으면 알림 버튼이 '새 채팅 없음'에 머물지 않는다: 펼침 '배지 채팅 N ▴'(모은 개수·접기), 접힘 새 채팅 ▾.
+    // 패널로 붙어 있으면 알림 버튼이 '새 채팅 없음'에 머물지 않는다: 펼침 '모아보기 N ▴'(모은 개수·접기), 접힘 새 채팅 ▾.
     const pillState = () => ev(`(() => { const t = document.querySelector(".cheese-mv-badge-chat-trigger");
       const chev = t.querySelector(".cheese-mv-badge-chat-pill-chevron path");
       return { name: t.querySelector(".cheese-mv-badge-chat-name")?.textContent || "", count: t.querySelector(".cheese-mv-badge-chat-count").hidden ? "" : t.querySelector(".cheese-mv-badge-chat-count").textContent,
         chevron: chev ? (chev.getAttribute("d") === "m6 15 6-6 6 6" ? "up" : "down") : "", open: t.classList.contains("is-panel-open"), label: t.getAttribute("aria-label") }; })()`);
     let pillNow = await pillState();
-    ok(pillNow.name === "배지 채팅" && pillNow.count === "5" && pillNow.chevron === "up" && pillNow.open && /패널 접기/.test(pillNow.label),
+    ok(pillNow.name === "모아보기" && pillNow.count === "5" && pillNow.chevron === "up" && pillNow.open && /패널 접기/.test(pillNow.label),
       `펼친 패널: 알림 버튼은 '배지 채팅 5 ▴' ${JSON.stringify(pillNow)}`);
     // 패널일 때 알림 버튼 툴팁은 커스텀 말풍선(브라우저 title 아님). 마우스를 올리면 뜬다.
     {
