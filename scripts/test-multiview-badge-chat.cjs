@@ -192,7 +192,7 @@ assert.match(source, /message\.nicknameColor/);
 assert.match(source, /message\.messageColor/);
 assert.match(source, /cheese-mv-badge-chat-identity/);
 assert.match(source, /cheese-mv-badge-chat-time/);
-assert.match(source, /collect\.push\(\{ row, role, roles: roles\.length \? roles : \[role\] \}\)/);
+assert.match(source, /collect\.push\(\{ row, role, roles: roles\.length \? roles : \[role\], byReceiver: !senderBadged && special \}\)/);
 assert.match(source, /appendRoleMessage\(role, captured, row, roles\)/);
 assert.match(source, /handleOutsidePointer/);
 assert.match(source, /function watchForAside\(\)[\s\S]*new win\.MutationObserver\(attachAside\)/);

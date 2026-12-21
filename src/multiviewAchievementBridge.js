@@ -117,13 +117,78 @@
     }
   }
 
+  // ── 구독권 선물 받는 사람의 역할 ──
+  // 구독권 선물(messageTypeCode 12) 데이터에는 받는 사람 해시·닉네임·인증 마크만 있고 역할 값이 없다(2026-12 실측,
+  // 다시보기 15203654 2:26:55 익명 선물: 받는 사람은 22초 전에 채팅한 매니저). 그래서 일반 채팅에서 본 사람의 역할을
+  // userIdHash 로 이 페이지 안에서만 기억해 두고, 선물 카드 줄에 받는 사람 역할을 남긴다. 저장하지 않는다.
+  // ⚠ 이름이 아니라 해시로 찾는다(투명 닉네임 이름은 비교하지 않는다). 받는 사람 채팅을 아직 못 봤으면 빠진다.
+  // 역할은 채널마다 다르므로 주소(경로)가 바뀌면 비운다(SPA 로 다른 채널에 가도 이어 쓰지 않는다).
+  const RECEIVER_ROLE_ATTR = "data-cheese-chat-receiver-role";
+  const ROLE_MEMORY_LIMIT = 3000;
+  const roleByUser = new Map(); // userIdHash → "streamer" | "manager" | "operator"
+  let roleMemoryPath = "";
+  function roleMemory() {
+    const path = String(root.location?.pathname || "");
+    if (path !== roleMemoryPath) {
+      roleByUser.clear();
+      roleMemoryPath = path;
+    }
+    return roleByUser;
+  }
+
+  function senderHash(chatMessage, profile) {
+    const hash = String(
+      chatMessage?.userIdHash || chatMessage?.user?.userIdHash || profile?.userIdHash || chatMessage?.uid || "",
+    ).trim().toLowerCase();
+    return hash && hash !== "anonymous" ? hash.slice(0, 80) : "";
+  }
+
+  function parsedExtras(chatMessage) {
+    let extras = chatMessage?.extras;
+    if (typeof extras === "string") {
+      try {
+        extras = JSON.parse(extras);
+      } catch {
+        extras = null;
+      }
+    }
+    return extras && typeof extras === "object" ? extras : null;
+  }
+
+  function receiverHash(chatMessage) {
+    const hash = String(parsedExtras(chatMessage)?.receiverUserIdHash || "").trim().toLowerCase();
+    return hash && hash !== "anonymous" ? hash.slice(0, 80) : "";
+  }
+
+  // 채팅 한 줄의 보낸 사람 역할을 기억한다. 프로필이 있는데 역할이 없으면(역할이 풀림) 지운다.
+  function rememberRole(chatMessage) {
+    const profile = parsedProfile(chatMessage);
+    if (!profile) return;
+    const hash = senderHash(chatMessage, profile);
+    if (!hash) return;
+    const memory = roleMemory();
+    const role = senderRole(profile);
+    memory.delete(hash);
+    if (!role) return;
+    memory.set(hash, role);
+    while (memory.size > ROLE_MEMORY_LIMIT) memory.delete(memory.keys().next().value);
+  }
+
+  function receiverRole(chatMessage) {
+    const hash = receiverHash(chatMessage);
+    return hash ? roleMemory().get(hash) || "" : "";
+  }
+
   function stampSpecialRow(row) {
-    let profile = null;
+    let message = null;
     try {
-      profile = parsedProfile(chatMessageOf(row));
+      message = chatMessageOf(row);
     } catch {}
+    const profile = parsedProfile(message);
+    rememberRole(message);
     setAttr(row, ROLE_ATTR, senderRole(profile));
     setAttr(row, MARK_ATTR, senderMark(profile));
+    setAttr(row, RECEIVER_ROLE_ATTR, receiverRole(message));
   }
 
   function stampSpecialWithin(node) {
@@ -141,11 +206,15 @@
   // 순서대로 끼워 넣는다. 채팅창을 위로 스크롤해 지난 채팅이 불려 와도 제자리에 들어간다(2026-11 실측: 다시보기
   // chatMessage 에 playerMessageTime 이 있다).
   const PLAY_ATTR = "data-cheese-chat-play-ms";
-  function stampPlayTime(row) {
-    let ms = NaN;
+  function readMessage(row) {
     try {
-      ms = Number(chatMessageOf(row)?.playerMessageTime);
-    } catch {}
+      return chatMessageOf(row);
+    } catch {
+      return null;
+    }
+  }
+  function stampPlayTime(row, message = readMessage(row)) {
+    const ms = Number(message?.playerMessageTime);
     const value = Number.isFinite(ms) && ms >= 0 ? String(Math.round(ms)) : "";
     setAttr(row, PLAY_ATTR, value);
   }
@@ -176,8 +245,16 @@
     });
     return rows;
   }
+  // 줄마다 메시지 데이터를 한 번 읽어 보낸 사람 역할을 기억하고 표식을 단다.
+  function stampRowsWithin(node, stamp) {
+    chatRowsWithin(node).forEach((row) => {
+      const message = readMessage(row);
+      rememberRole(message);
+      stamp(row, message);
+    });
+  }
   function stampPlayWithin(node) {
-    chatRowsWithin(node).forEach(stampPlayTime);
+    stampRowsWithin(node, stampPlayTime);
   }
 
   // ── 라이브 채팅 줄의 메시지 시각(chatMessage.time, ms) ──
@@ -185,19 +262,17 @@
   // 새 요소로 또 그린다(2026-11-30 실측: 13줄 ↔ 50줄). 배지 채팅 모아보기가 같은 채팅을 알아보고 시각 순서로
   // 넣을 수 있게 메시지 시각을 줄에 남긴다(실측: 라이브·끝난 방송 chatMessage 에 time·user·key 가 있다).
   const MSG_TIME_ATTR = "data-cheese-chat-msg-ms";
-  function stampMessageTime(row) {
-    let ms = NaN;
-    try {
-      const message = chatMessageOf(row);
-      ms = Number(message?.time ?? message?.msgTime ?? message?.messageTime);
-    } catch {}
+  function stampMessageTime(row, message = readMessage(row)) {
+    const ms = Number(message?.time ?? message?.msgTime ?? message?.messageTime);
     setAttr(row, MSG_TIME_ATTR, Number.isFinite(ms) && ms > 0 ? String(Math.round(ms)) : "");
   }
   function stampMessageTimeWithin(node) {
-    chatRowsWithin(node).forEach(stampMessageTime);
+    stampRowsWithin(node, stampMessageTime);
   }
 
-  const api = { ATTR, ROLE_ATTR, MARK_ATTR, PLAY_ATTR, MSG_TIME_ATTR, stampPlayTime, stampMessageTime, achievementBadgeId, chatMessageOf, stampRow, senderRole, senderMark, stampSpecialRow };
+  const api = { ATTR, ROLE_ATTR, MARK_ATTR, RECEIVER_ROLE_ATTR, PLAY_ATTR, MSG_TIME_ATTR, stampPlayTime, stampMessageTime,
+    achievementBadgeId, chatMessageOf, stampRow, senderRole, senderMark, stampSpecialRow, rememberRole, receiverRole,
+    stampPlayWithin, stampMessageTimeWithin, stampSpecialWithin };
   root.CheeseMultiviewAchievementBridge = api;
   if (typeof module === "object" && module.exports) module.exports = api;
 
@@ -207,9 +282,9 @@
   // 1초마다 채팅창(aside)을 찾고, 붙은 채팅창의 추가 줄만 본다(문서 전체를 지켜보지 않는다).
   if (win === win.top) {
     const watched = new WeakSet();
+    // ⚠ 채팅 줄(보낸 사람 역할 기억)을 먼저 보고 선물 카드에 받는 사람 역할을 단다.
     const observer = new win.MutationObserver((mutations) => {
       for (const mutation of mutations) {
-        mutation.addedNodes.forEach(stampSpecialWithin);
         // 다시보기 채팅: 줄이 새로 그려지거나 안 내용이 바뀌면(같은 줄에 다른 채팅) 재생 시점을 다시 단다.
         if (mutation.target.closest?.("aside#vod-aside")) {
           stampPlayWithin(mutation.target);
@@ -218,6 +293,7 @@
           // 라이브: 새로 그려진 줄에 메시지 시각.
           mutation.addedNodes.forEach(stampMessageTimeWithin);
         }
+        mutation.addedNodes.forEach(stampSpecialWithin);
       }
     });
     const attach = () => {
@@ -225,9 +301,9 @@
         if (watched.has(aside)) return;
         watched.add(aside);
         observer.observe(aside, { childList: true, subtree: true });
-        stampSpecialWithin(aside);
         if (aside.id === "vod-aside") stampPlayWithin(aside);
         else stampMessageTimeWithin(aside);
+        stampSpecialWithin(aside);
       });
     };
     attach();
@@ -269,10 +345,12 @@
 
   // 하이라이터는 다음 애니메이션 프레임에 줄을 읽는다. 이 콜백은 그보다 먼저 돌아
   // 대부분 캡처 전에 표시된다. 늦으면 하이라이터가 속성 변화를 보고 다시 읽는다.
+  // 멀티뷰 라이브 채팅 칸도 본 페이지처럼 후원·구독 카드에 보낸 사람·받는 사람 역할을 단다(채팅 줄을 먼저 본다).
   const observer = new win.MutationObserver((mutations) => {
     for (const mutation of mutations) {
       mutation.addedNodes.forEach(stampWithin);
       mutation.addedNodes.forEach(stampMessageTimeWithin);
+      mutation.addedNodes.forEach(stampSpecialWithin);
     }
   });
   const start = () => {
@@ -281,6 +359,7 @@
     observer.observe(target, { childList: true, subtree: true });
     stampWithin(target);
     stampMessageTimeWithin(target);
+    stampSpecialWithin(target);
   };
   if (win.document.body) start();
   else win.addEventListener("DOMContentLoaded", start, { once: true });

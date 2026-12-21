@@ -200,6 +200,9 @@
   // 역할 배지 그림이 없어 이것으로만 역할을 안다.
   const SENDER_ROLE_ATTR = "data-cheese-chat-role";
   const SENDER_MARK_ATTR = "data-cheese-chat-mark";
+  // 구독권 선물 받는 사람의 역할(MAIN 이 이 페이지에서 본 채팅으로 기억해 단다). 보낸 사람에게 역할·마크가 없을 때만
+  // 이것으로 모은다(익명 선물은 보낸 사람 프로필이 없다).
+  const RECEIVER_ROLE_ATTR = "data-cheese-chat-receiver-role";
   // 다시보기 채팅 줄의 재생 시점(ms, MAIN 표식). 모아보기는 이 시점으로 시간을 쓰고 순서대로 끼워 넣는다.
   const PLAY_TIME_ATTR = "data-cheese-chat-play-ms";
   // 라이브 채팅 줄의 메시지 시각(ms, MAIN multiviewAchievementBridge.js 가 단다). 같은 채팅이 새 요소로 다시 그려져도
@@ -218,6 +221,19 @@
     }
     const stamped = row?.getAttribute?.(SENDER_MARK_ATTR);
     return MARK_VARIANTS.includes(stamped) ? stamped : "";
+  }
+
+  // 구독권 선물 카드의 받는 사람 이름(본문 p._text_ 의 첫 em 안 이름). 실측 사본: <p class="_text_…"><em><span
+  // class="_text_…">이름</span><i …인증 마크></em>님에게 <em>구독권</em>을 선물하였습니다.</p>
+  // 글자가 투명하게 그려졌으면(투명 닉네임) 읽지 않는다.
+  function giftReceiverName(row, win) {
+    const em = row?.querySelector?.('p[class*="_text_"] > em');
+    const name = em?.querySelector('[class*="_text_"]') || null;
+    if (!name) return "";
+    try {
+      if (isTransparentColor(win.getComputedStyle(name).color)) return "";
+    } catch {}
+    return String(name.textContent || "").replace(/\s+/g, " ").trim().slice(0, 80);
   }
 
   function specialKindOf(row) {
@@ -354,6 +370,9 @@
     if (typeof message.messageColor === "string")
       normalized.messageColor = message.messageColor.slice(0, 80);
     if (message.special === true) normalized.special = true;
+    // 알림 버튼·토스트에 쓸 이름(받는 사람 기준으로만 모은 구독권 선물은 받는 사람). 없으면 nickname.
+    const actorNickname = String(message.actorNickname || "").replace(/\s+/g, " ").trim().slice(0, 80);
+    if (actorNickname && actorNickname !== nickname) normalized.actorNickname = actorNickname;
     // 인증 마크 종류(파트너 초록·챌린저 금색·공식 파랑). 카드 색과 닉네임 뒤 마크 그림을 고른다.
     if (MARK_VARIANTS.includes(message.markVariant)) normalized.markVariant = message.markVariant;
     // 글과 이모티콘을 차례대로(이모티콘은 치지직 그림 주소만).
@@ -686,7 +705,7 @@
   function collectPillActors(messages) {
     const actors = new Map();
     messages.forEach((message, order) => {
-      const nickname = String(message.nickname || "알 수 없음");
+      const nickname = String(message.actorNickname || message.nickname || "알 수 없음");
       let actor = actors.get(nickname);
       if (!actor) {
         actor = { nickname, count: 0, roles: new Set(), last: 0, markVariant: "" };
@@ -2420,7 +2439,7 @@
         moreCount.className = `${p}-toast-more`;
         moreCount.hidden = true;
         card.append(wrap, moreCount);
-        card.setAttribute("aria-label", `${message.nickname || ""} ${message.text || ""} — 눌러서 배지 채팅 모아보기`.trim());
+        card.setAttribute("aria-label", `${message.actorNickname || message.nickname || ""} ${message.text || ""} — 눌러서 배지 채팅 모아보기`.trim());
         card.addEventListener("click", (event) => {
           event.stopPropagation();
           remove();
@@ -2440,7 +2459,7 @@
         line.append(image);
       }
       const name = doc.createElement("strong");
-      name.textContent = message.nickname || "알 수 없음";
+      name.textContent = message.actorNickname || message.nickname || "알 수 없음";
       const text = doc.createElement("span");
       text.className = `${p}-toast-text`;
       appendMessageParts(doc, text, message);
@@ -4837,6 +4856,11 @@
         // 후원·구독 카드에는 역할 배지 그림이 없다. MAIN 표식(메시지 데이터의 역할)으로 안다.
         const stampedRole = row.getAttribute(SENDER_ROLE_ATTR);
         if (ROLE_SET.has(stampedRole) && !roles.includes(stampedRole)) roles.push(stampedRole);
+        // 보낸 사람에게 역할·마크가 있는가(구독권 선물 카드 안 마크 그림은 받는 사람 것이라 따로 본다).
+        const senderBadged = roles.length > 0 || MARK_VARIANTS.includes(row.getAttribute(SENDER_MARK_ATTR));
+        // 받는 사람 기준: 보낸 사람에게 역할·마크가 없을 때만 받는 사람 역할(MAIN 표식)로 모은다.
+        const receiverRole = !senderBadged && special ? row.getAttribute(RECEIVER_ROLE_ATTR) : "";
+        if (ROLE_SET.has(receiverRole) && !roles.includes(receiverRole)) roles.push(receiverRole);
         // 챌린저·공식 인증 마크도 인증 마크 채팅으로 모은다(배지 모아 챗과 같다). 마크 그림은 클래스로만 갈린다.
         if (!roles.includes("partner") && markVariantOf(row)) roles.push("partner");
         const role =
@@ -4845,16 +4869,21 @@
         if (role) {
           if (row.getAttribute("data-cheese-mv-badge-role") !== role)
             row.setAttribute("data-cheese-mv-badge-role", role);
-          collect.push({ row, role, roles: roles.length ? roles : [role] });
+          collect.push({ row, role, roles: roles.length ? roles : [role], byReceiver: !senderBadged && special });
         } else {
           row.removeAttribute("data-cheese-mv-badge-role");
         }
       });
       const byRow = new Map(collect.map((entry) => [entry.row, entry]));
       orderRowsOldestFirst(collect.map((entry) => entry.row), win).forEach((row) => {
-        const { role, roles } = byRow.get(row);
+        const { role, roles, byReceiver } = byRow.get(row);
         const captured = rowMessage(row);
-        if (captured && !senderFilter.excludes(captured)) appendRoleMessage(role, captured, row, roles);
+        if (!captured || senderFilter.excludes(captured)) return;
+        // 받는 사람 기준으로만 모은 구독권 선물은 알림 버튼·토스트에 받는 사람 이름을 쓴다(멀티뷰 다시보기
+        // vodBadgeChatActorName 과 같다). ⚠ 예전에는 보낸 사람 이름 '익명의 후원자'가 알림 버튼에 나왔다.
+        const receiverName = byReceiver && captured.specialKind === "subscription" ? giftReceiverName(row, win) : "";
+        if (receiverName && receiverName !== captured.nickname) captured.actorNickname = receiverName;
+        appendRoleMessage(role, captured, row, roles);
       });
       if (firstFlush) {
         initialFlushDone = true;
@@ -4929,6 +4958,7 @@
           ACHIEVEMENT_ID_ATTR,
           SENDER_ROLE_ATTR,
           SENDER_MARK_ATTR,
+          RECEIVER_ROLE_ATTR,
           PLAY_TIME_ATTR,
           MSG_TIME_ATTR,
         ],
@@ -5068,6 +5098,8 @@
     sanitizeOriginalChat,
     SENDER_ROLE_ATTR,
     SENDER_MARK_ATTR,
+    RECEIVER_ROLE_ATTR,
+    giftReceiverName,
     orderRowsOldestFirst,
     mergeCapturedMessage,
     collectPillActors,
