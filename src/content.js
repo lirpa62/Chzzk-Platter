@@ -29077,7 +29077,8 @@ html.cheese-sidebar-resizing div#layout-body {
 
   // 사이드바 메뉴 항목/섹션에 숨김 마커 클래스를 부여/제거한다. 클래스 해시는
   // 빌드마다 바뀌므로 href(메뉴 항목)·제목 텍스트(섹션)로 식별한다.
-  function applySidebarSections() {
+  // onlyNavs: 사이드바 옵저버가 새로 붙은 nav 만 넘길 때 그 nav 만 본다(라벨 읽기 비용을 늘리지 않게).
+  function applySidebarSections(onlyNavs = null) {
     const sidebar = document.getElementById("sidebar");
     if (!sidebar) return;
 
@@ -29086,7 +29087,7 @@ html.cheese-sidebar-resizing div#layout-body {
     // 2) 섹션별 숨김: nav를 제목 텍스트로 식별 → nav 토글. 사이드바 접힘/펼침에 따라
     //    제목이 달라지므로(예: "팔로우"↔"팔로잉 채널", "방송 일정"↔"다가오는 방송 일정")
     //    정확 일치 대신 부분 포함(includes)으로 매칭한다.
-    const sections = sidebar.querySelectorAll('nav[class*="_section_"]');
+    const sections = onlyNavs || sidebar.querySelectorAll('nav[class*="_section_"]');
     sections.forEach((nav) => {
       // 제목(_title_)은 접힘 상태에서 없을 수 있다(서비스 바로가기 등). 그땐 blind
       // 텍스트도 함께 본다. 둘을 합쳐 부분 일치로 식별.
@@ -30435,6 +30436,11 @@ html.cheese-sidebar-resizing div#layout-body {
     const sidebar = document.getElementById("sidebar");
     if (!sidebar) return null;
     const navs = sidebar.querySelectorAll('nav[class*="_section_"]');
+    // 팔로우 nav 는 펼침·접힘 모두 aria-label("팔로우")이 있다(실측). 이것부터 보면 사이드바 옵저버가
+    // 돌 때마다 팔로우 목록 수백 줄의 숨김 글자를 훑지 않는다. 없을 때만 전체 라벨로 찾는다.
+    for (const nav of navs) {
+      if ((nav.getAttribute("aria-label") || "").includes("팔로")) return nav;
+    }
     for (const nav of navs) {
       if (getSidebarNavLabel(nav).includes("팔로")) return nav;
     }
@@ -32921,6 +32927,21 @@ html.cheese-sidebar-resizing div#layout-body {
     return nodes.length > 0 && nodes.every(isCustomFollowOwnedSidebarNode);
   }
 
+  const SIDEBAR_SECTION_NAV_SELECTOR = 'nav[class*="_section_"]';
+  // 변화 묶음에서 새로 붙은 구역 nav 만 모은다. 목록 줄(li) 안에는 구역이 없으므로 들여다보지 않는다.
+  function collectAddedSidebarNavs(mutations) {
+    const navs = new Set();
+    for (const mutation of mutations) {
+      if (mutation.type !== "childList") continue;
+      for (const node of mutation.addedNodes) {
+        if (node.nodeType !== Node.ELEMENT_NODE || node.tagName === "LI") continue;
+        if (node.matches(SIDEBAR_SECTION_NAV_SELECTOR)) navs.add(node);
+        else node.querySelectorAll(SIDEBAR_SECTION_NAV_SELECTOR).forEach((nav) => navs.add(nav));
+      }
+    }
+    return [...navs].filter((nav) => !isCustomFollowOwnedSidebarNode(nav));
+  }
+
   function ensureSidebarObserver() {
     const sidebar = document.getElementById("sidebar");
     if (!sidebar) return;
@@ -32951,6 +32972,11 @@ html.cheese-sidebar-resizing div#layout-body {
       // 섹션·헤더·전용 목록 보정을 계속 담당한다.
       applyFollowOfflineFromMutations(mutations);
       syncFollowAutoExpandVisualState();
+      // 새로 붙은 구역은 30ms 디바운스를 기다리지 않고 바로 숨김 표식을 붙인다. 넓은 화면(T)에서
+      // 돌아오면 #sidebar 가 새로 붙고 구역이 0.1~0.3초 뒤 그려지는데, 디바운스 뒤에 붙이면 숨긴
+      // 인기 카테고리·방송 일정·서비스 바로가기가 그 사이 보였다. 라벨은 새 nav 만 읽는다.
+      const addedNavs = collectAddedSidebarNavs(mutations);
+      if (addedNavs.length) applySidebarSections(addedNavs);
       // 짧은 디바운스로 묶는다(30ms). subtree:true 라 사이드바 재렌더·라이브 채팅 등으로
       // 초당 수십 번 콜백이 올 수 있는데, 각 함수가 멱등이어도 매 콜백 실행은 낭비다. 한
       // 프레임 남짓 모아 1회만 재적용한다. 접힘↔펼침 전환은 최종 상태만 보면 되므로
@@ -65180,6 +65206,14 @@ html.cheese-sidebar-resizing div#layout-body {
   function scheduleInitFromMutations(mutations) {
     if (mutations?.length && cleanupStudioMakeClipViewIfInactive()) {
       return;
+    }
+    // 넓은 화면(T)에서 돌아오면 #sidebar 가 새로 붙는다. 사이드바 옵저버를 init(250ms + 유휴)에서야
+    // 옮겨 달면 그 사이 그려지는 구역을 못 봐 숨긴 구역이 보인다. 바뀐 순간 바로 옮겨 단다.
+    if (sidebarObserver && !IS_POPUP_PLAYER_FRAME) {
+      const sidebar = document.getElementById("sidebar");
+      if (sidebar && sidebar !== sidebarObservedRoot && !isClipEditorContext()) {
+        ensureSidebarObserver();
+      }
     }
     const chatHistoryNeedsReconnect = mutations?.some(
       chatHistoryMutationNeedsReconnect,
