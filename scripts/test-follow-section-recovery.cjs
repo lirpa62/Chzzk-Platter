@@ -62,6 +62,25 @@ test("설정을 껐거나 오프라인이면 시도하지 않는다", () => {
   assert.deepEqual(run(t, 105000, 600000, { present: false, allowed: false }), []);
 });
 
+test("사이드바가 없던 시간(allowed 거짓)은 유예에 쌓지 않는다", () => {
+  const t = R.createTracker();
+  run(t, 0, 100000, { present: true });
+  // 넓은 화면으로 사이드바가 빠져 있던 30초
+  assert.deepEqual(run(t, 105000, 135000, { present: false, allowed: false }), []);
+  // 돌아온 직후 구역이 아직 그려지지 않았어도 곧바로 건드리지 않고 유예를 처음부터 센다
+  const fired = run(t, 140000, 300000, { present: false });
+  assert.equal(fired[0], 140000 + R.MISSING_GRACE_MS);
+});
+
+test("사라진 뒤 잠깐 사이드바가 빠졌다 돌아오면 유예를 처음부터 센다", () => {
+  const t = R.createTracker();
+  run(t, 0, 100000, { present: true });
+  assert.deepEqual(run(t, 105000, 110000, { present: false }), []);
+  assert.deepEqual(run(t, 115000, 115000, { present: false, allowed: false }), []);
+  const fired = run(t, 120000, 300000, { present: false });
+  assert.equal(fired[0], 120000 + R.MISSING_GRACE_MS);
+});
+
 test("사이드바가 있는 어느 페이지에서든 시도하고, 첫 화면(/)만 뺀다", () => {
   for (const pathname of ["/lives", "/following", "/clips", "/video/1", "/search", "/abcd/videos", "/clips/abc"]) {
     const t = R.createTracker();

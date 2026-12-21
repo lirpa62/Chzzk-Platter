@@ -46,8 +46,14 @@
         }
         // 구역을 봤거나 로그인한 경우에만 '사라진' 것이다(비로그인·로딩 중 제외).
         if (!seen && !loggedIn) return false;
+        // 넓은 화면(T)에서는 #sidebar 가 통째로 빠져 allowed 가 거짓이다. 그 시간을 유예에 쌓으면
+        // 사이드바가 돌아와 팔로우 구역을 그리기 전(약 0.2초)의 점검에서 곧바로 주소를 건드린다.
+        if (!allowed) {
+          missingSince = 0;
+          return false;
+        }
         if (!missingSince) missingSince = now;
-        if (!allowed || !canNudgePath(path) || tries >= (seen ? MAX_TRIES : MAX_UNSEEN_TRIES)) return false;
+        if (!canNudgePath(path) || tries >= (seen ? MAX_TRIES : MAX_UNSEEN_TRIES)) return false;
         if (now - missingSince < MISSING_GRACE_MS || now < notBefore) return false;
         notBefore = now + Math.min(REFETCH_GATE_MS * 2 ** tries, MAX_DELAY_MS);
         tries += 1;
