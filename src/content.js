@@ -16342,8 +16342,25 @@
     const source = String(url || "").trim();
     if (!source || source.startsWith("data:")) return source;
     if (!cache.has(source)) {
-      cache.set(source, fetch(source, { credentials: "omit" })
-        .then((res) => (res.ok ? res.blob() : null))
+      const load = (init) =>
+        fetch(source, { credentials: "omit", ...init })
+          .then((res) => (res.ok ? res.blob() : null))
+          .catch(() => null);
+      // ⚠ 구독 배지(nng-phinf.pstatic.net)는 요청에 Origin 이 있을 때만 허용 헤더를 붙이고 Vary: Origin 이 없다.
+      //   페이지가 <img> 로 먼저 불러온 응답(허용 헤더 없음)이 캐시에 남아 fetch 가 그걸 다시 써 CORS 로
+      //   실패했다(PNG 에서 구독 배지가 투명 그림이 됨, 실측). 실패하면 캐시를 건너뛰고 다시 받는다.
+      //   캐시를 건너뛴 새 요청도 가끔(실측 요청 수십 개에 하나꼴, 무작위) 허용 헤더 없이 와서
+      //   (MissingAllowOriginHeader) 배지가 나올 때도 안 나올 때도 있었다 → 잠깐 쉬며 몇 번 더 받는다.
+      const reload = async () => {
+        for (let attempt = 0; attempt < 4; attempt += 1) {
+          if (attempt) await new Promise((resolve) => setTimeout(resolve, 150 * attempt));
+          const blob = await load({ cache: "no-store" });
+          if (blob) return blob;
+        }
+        return null;
+      };
+      cache.set(source, load({})
+        .then((blob) => blob || reload())
         .then((blob) => blob && new Promise((resolve) => {
           const reader = new FileReader();
           reader.onload = () => resolve(String(reader.result || ""));

@@ -50,11 +50,18 @@ const HARNESS = `
     setTimeout(() => cb({ ok: true }), 0);
   } } };
   const red = (() => { const c = document.createElement("canvas"); c.width = c.height = 24; const x = c.getContext("2d"); x.fillStyle = "#f00"; x.fillRect(0, 0, 24, 24); return c.toDataURL(); })();
-  window.fetch = async (url) => {
+  window.fetch = async (url, init) => {
     if (String(url).includes("/service/v2/videos/")) {
       return { ok: true, json: async () => ({ content: { videoTitle: "합방 다시보기", channel: { channelName: "치즈채널" }, liveOpenDate: "2026-10-01 20:05:00" } }) };
     }
-    if (url === ${JSON.stringify(EMOJI)}) return { ok: true, blob: async () => (await (await window.__origFetch(red)).blob()) };
+    // nng-phinf 그림은 페이지가 <img> 로 먼저 불러 둔 캐시(허용 헤더 없음)를 fetch 가 다시 써 CORS 로 실패하고,
+    //   캐시를 건너뛴 새 요청도 가끔 허용 헤더 없이 온다(실측). 첫 받기와 캐시를 건너뛴 첫 요청은 실패하고
+    //   그다음 요청에서 받아지게 흉내 낸다 → 그래도 PNG 에 빨간 그림이 찍혀야 한다.
+    if (url === ${JSON.stringify(EMOJI)}) {
+      window.emojiFetches = (window.emojiFetches || []).concat(init?.cache || "default");
+      if (window.emojiFetches.length < 3) throw new TypeError("Failed to fetch");
+      return { ok: true, blob: async () => (await (await window.__origFetch(red)).blob()) };
+    }
     return { ok: false };
   };
   ${section}
@@ -167,7 +174,7 @@ const call = (method, params = {}, sessionId) => new Promise((resolve, reject) =
       const shown = img.getBoundingClientRect();
       const ratio = Math.abs(shown.width / shown.height - img.naturalWidth / img.naturalHeight);
       return { overlay: true, ratio, page: overlay.querySelector("[data-preview-page]").textContent, file: overlay.querySelector("[data-preview-file]").textContent,
-        width: img.naturalWidth, height: img.naturalHeight, ink, red, lib: window.sent.some((m) => m.type === "CHEESE_LOAD_CAPTURE_LIB"),
+        width: img.naturalWidth, height: img.naturalHeight, ink, red, fetches: (window.emojiFetches || []).join(","), lib: window.sent.some((m) => m.type === "CHEESE_LOAD_CAPTURE_LIB"),
         png: ${process.env.RECAP_CAPTURE_SHOTS ? "c.toDataURL()" : "''"},
         stageLeft: document.querySelectorAll(".cheese-recap-capture-stage").length };
     })()`);
@@ -182,6 +189,8 @@ const call = (method, params = {}, sessionId) => new Promise((resolve, reject) =
       "25개 → 20개씩 두 장, 파일 이름에 채널·방송 시각");
     check(made.width > 300 && made.ink > 2000 && made.red > 100 && made.stageLeft === 0,
       `PNG 가 비어 있지 않고(글자·이모티콘이 그려짐) 촬영대는 치운다 ${JSON.stringify({ w: made.width, h: made.height, ink: made.ink, red: made.red })}`);
+    check(made.fetches === "default,no-store,no-store",
+      `CORS 로 실패한 그림은 캐시를 건너뛰고 받힐 때까지 몇 번 더 받는다 (${made.fetches})`);
 
     const saved = await ev(`(async () => {
       // Esc 는 저장하지 않는다 → 다시 만들어 저장.
