@@ -476,7 +476,7 @@ async function appendRows(rows) {
       ["가짜챌린저", "challenger", "challenger"],
       ["가짜매니저", "manager", "partner"],
     ]);
-    // 저장은 판 2. 마크를 담기 전(판 1) 기록은 다 모은 것으로 보지 않는다(챌린저가 빠져 있어 다시 모은다).
+    // 저장은 판 3. 그 전(판 1·2) 기록은 다 모은 것으로 보지 않는다(다시 모은다).
     await api.saveVodRoleChats(storage, "777", rows);
     const saved = await api.loadVodRoleChats(storage, "777");
     assert.equal(saved.complete, true);
@@ -485,6 +485,118 @@ async function appendRows(rows) {
     const old = await api.loadVodRoleChats(storage, "778");
     assert.equal(old.complete, false);
     assert.equal(old.items[0].mark, "partner");
+    values["cheeseVodRoleChat:779"] = { v: 2, complete: true, items: [{ vMs: 1, kind: "manager", nickname: "옛매니저", text: "옛 채팅" }] };
+    assert.equal((await api.loadVodRoleChats(storage, "779")).complete, false);
+  }
+
+  // 방장·매니저 채팅의 후원·구독·구독권 선물, 투명 닉네임, 구독 배지.
+  {
+    const tracker = api.createVodRoleChatTracker({ bots: [] });
+    const SUB = "https://nng-phinf.pstatic.net/fake/sub-badge.png";
+    const msg = ({ ms, name, hash, role = "common_user", mark, color, sub, type, extras, text = "" }) => ({
+      content: text,
+      playerMessageTime: ms,
+      messageTypeCode: type || 1,
+      userIdHash: hash,
+      extras: extras ? JSON.stringify(extras) : undefined,
+      profile: name === null ? null : JSON.stringify({
+        nickname: name,
+        userIdHash: hash,
+        userRoleCode: role,
+        ...(mark ? { verifiedMarkType: mark } : {}),
+        streamingProperty: {
+          ...(color ? { nicknameColor: { colorCode: color } } : {}),
+          ...(sub ? { subscription: { accumulativeMonth: 3, tier: 1, badge: { imageUrl: sub } } } : {}),
+        },
+      }),
+    });
+    const MGR = "streaming_channel_manager";
+    // 받는 사람이 아직 채팅하기 전의 익명 선물 → 역할을 모르므로 빠진다(지난 채팅으로만 찾는다).
+    tracker.add(msg({ ms: 500, name: null, hash: "anonymous", type: 12,
+      extras: { isAnonymous: true, receiverUserIdHash: "h-mgr", receiverNickname: "가짜매니저", quantity: 2 } }));
+    tracker.add(msg({ ms: 1000, name: "가짜매니저", hash: "h-mgr", role: MGR, sub: SUB, text: "공지입니다" }));
+    // 매니저 후원(글 있음).
+    tracker.add(msg({ ms: 2000, name: "가짜매니저", hash: "h-mgr", role: MGR, type: 10, text: "화이팅",
+      extras: { payAmount: 10000, donationType: "CHAT" } }));
+    // 파트너 구독(글 없음).
+    tracker.add(msg({ ms: 3000, name: "가짜파트너", hash: "h-ptn", mark: "PARTNER", type: 11,
+      extras: { month: 3, tierNo: 1, tierName: "가짜티어" } }));
+    // 익명 시청자 → 매니저 선물(받는 사람 역할로 넣는다).
+    tracker.add(msg({ ms: 4000, name: null, hash: "anonymous", type: 12,
+      extras: { isAnonymous: true, receiverUserIdHash: "h-mgr", receiverNickname: "가짜매니저", quantity: 5, giftTierNo: 1 } }));
+    // 일반 시청자 → 일반 시청자 선물 → 빠진다.
+    tracker.add(msg({ ms: 4500, name: "가짜시청자1", hash: "h-v1", type: 12,
+      extras: { receiverUserIdHash: "h-v2", receiverNickname: "가짜시청자2", quantity: 1 } }));
+    // 일반 시청자 → 인증 마크 있는 사람(예전 데이터: 참/거짓만) → 넣는다.
+    tracker.add(msg({ ms: 5000, name: "가짜시청자1", hash: "h-v1", type: 12,
+      extras: { receiverUserIdHash: "h-ptn2", receiverNickname: "가짜파트너2", receiverVerifiedMark: true, quantity: 1 } }));
+    // 매니저 → 나중에 투명 닉네임으로 채팅하는 인증 마크 시청자 → 받는 사람 이름을 지운다.
+    tracker.add(msg({ ms: 6000, name: "가짜매니저", hash: "h-mgr", role: MGR, type: 12,
+      extras: { receiverUserIdHash: "h-tn", receiverNickname: "숨은실명", receiverVerifiedMark: true, quantity: 1 } }));
+    // 매니저 → 끝까지 채팅이 없는 인증 마크 시청자 → 투명인지 몰라 이름을 그대로 둔다.
+    tracker.add(msg({ ms: 6500, name: "가짜매니저", hash: "h-mgr", role: MGR, type: 12,
+      extras: { receiverUserIdHash: "h-quiet", receiverNickname: "조용한파트너", receiverVerifiedMarkType: "PARTNER", quantity: 1 } }));
+    // 매니저 → 역할·마크 없는 일반 시청자 → 받는 사람 이름을 담지 않는다('시청자').
+    tracker.add(msg({ ms: 6700, name: "가짜매니저", hash: "h-mgr", role: MGR, type: 12,
+      extras: { receiverUserIdHash: "h-v3", receiverNickname: "가짜시청자3", quantity: 1 } }));
+    tracker.add(msg({ ms: 7000, name: "숨은실명", hash: "h-tn", color: "SS001", text: "감사합니다" }));
+    // 투명 닉네임 매니저의 채팅 → 이름을 담지 않는다.
+    tracker.add(msg({ ms: 8000, name: "숨은매니저실명", hash: "h-tmgr", role: MGR, color: "SS001", text: "공지 확인" }));
+    const rows = tracker.finish();
+    assert.deepEqual(rows.map((row) => row.vMs), [1000, 2000, 3000, 4000, 5000, 6000, 6500, 6700, 8000]);
+    assert.equal(rows[0].subBadge, SUB);
+    assert.equal(rows[0].sp, undefined);
+    assert.deepEqual(rows[1].sp, { t: "donation", type: "CHAT", amount: 10000 });
+    assert.equal(rows[1].text, "화이팅");
+    assert.equal(rows[2].sp.t, "subscription");
+    assert.equal(rows[2].sp.month, 3);
+    assert.equal(rows[2].text, "");
+    assert.equal(rows[3].kind, "viewer");
+    assert.equal(rows[3].nickname, "익명의 후원자");
+    assert.equal(rows[3].hidden, false);
+    assert.equal(rows[3].sp.toHidden, false);
+    // 일반 시청자가 보낸 선물: 보낸 사람 이름을 담지 않는다.
+    assert.equal(rows[4].kind, "viewer");
+    assert.equal(rows[4].hidden, true);
+    assert.equal(rows[4].nickname, "");
+    assert.equal(rows[3].sp.to, "가짜매니저");
+    assert.equal(rows[3].sp.toRole, "manager");
+    assert.equal(rows[3].sp.quantity, 5);
+    assert.equal(rows[4].sp.toVerified, true);
+    assert.equal(rows[5].sp.to, "");
+    assert.equal(rows[5].sp.toTnick, true);
+    assert.equal(rows[6].sp.to, "조용한파트너");
+    assert.equal(rows[6].sp.toTnick, false);
+    assert.equal(rows[7].sp.to, "");
+    assert.equal(rows[7].sp.toHidden, true);
+    assert.equal(rows[8].tnick, true);
+    assert.equal(rows[8].nickname, "");
+    // 받는 사람 해시는 결과에 남기지 않는다.
+    assert.ok(rows.every((row) => !("toHash" in (row.sp || {}))));
+    assert.ok(!JSON.stringify(rows).includes("숨은"));
+    assert.ok(!JSON.stringify(rows).includes("가짜시청자"));
+    await api.saveVodRoleChats(storage, "780", rows);
+    const back = await api.loadVodRoleChats(storage, "780");
+    assert.equal(back.complete, true);
+    assert.equal(back.items.length, rows.length);
+    assert.deepEqual(back.items[3].sp, rows[3].sp);
+    assert.equal(back.items[0].subBadge, SUB);
+    assert.equal(back.items[8].tnick, true);
+    assert.equal(back.items[4].hidden, true);
+    assert.equal(back.items[7].sp.toHidden, true);
+    assert.ok(!JSON.stringify(values["cheeseVodRoleChat:780"]).includes("숨은"));
+    // 저장값을 손으로 고쳐도 투명 줄의 이름·위험한 배지 주소는 버린다.
+    values["cheeseVodRoleChat:781"] = { v: 3, complete: true, items: [
+      { vMs: 1, kind: "manager", nickname: "새어 나온 이름", tnick: true, text: "x", subBadge: "https://evil.example/a.png" },
+      { vMs: 2, kind: "viewer", nickname: "익명의 후원자", text: "", sp: { t: "gift", to: "새어 나온 이름", toTnick: true, quantity: 2 } },
+      { vMs: 3, kind: "viewer", nickname: "새어 나온 이름", hidden: true, text: "", sp: { t: "gift", to: "새어 나온 이름", toHidden: true, quantity: 1 } },
+    ] };
+    const cleaned = await api.loadVodRoleChats(storage, "781");
+    assert.equal(cleaned.items[0].nickname, "");
+    assert.equal(cleaned.items[0].subBadge, "");
+    assert.equal(cleaned.items[1].sp.to, "");
+    assert.equal(cleaned.items[2].nickname, "");
+    assert.equal(cleaned.items[2].sp.to, "");
   }
 
   console.log("chatRecapStore tests passed");

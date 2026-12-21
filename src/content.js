@@ -13146,6 +13146,7 @@
       roleChatState.progress = 0;
       roleChatState.failed = false;
       roleChatPanelCurrentIndex = "";
+      roleChatPanelFilter = "all";
     }
   }
 
@@ -14087,6 +14088,7 @@
   let recapPanelTimeUpdateHandler = null;
   let recapPanelCurrentIndex = "";
   let roleChatPanelCurrentIndex = ""; // 방장·매니저 패널의 현재 항목(별도 추적)
+  let roleChatPanelFilter = "all"; // 방장·매니저 패널의 갈래 칩(전체·채팅·후원·구독)
   // 패널 안에서만 쓰는 임시 상태다(저장하지 않는다). 패널을 닫으면 전체로 돌아간다.
   let recapPanelFilter = "all";
 
@@ -15634,9 +15636,21 @@
       status("방장·매니저·파트너·챌린저 채팅이 없습니다.");
       return;
     }
+    // 채팅·후원·구독 칩(내 채팅 기록과 같은 모양). 갈래가 둘 이상일 때만 그린다.
+    const counts = new Map();
+    for (const { row } of visible) {
+      const group = roleChatGroup(row);
+      counts.set(group, (counts.get(group) || 0) + 1);
+    }
+    if (!counts.has(roleChatPanelFilter)) roleChatPanelFilter = "all";
+    const filterBar = renderRoleChatFilterBar(panel, counts, visible.length);
+    if (filterBar) panel.append(filterBar);
     const list = document.createElement("ol");
     list.className = "cheese-search-comment-panel-list cheese-recap-role-list";
     for (const { row, index } of visible) {
+      if (roleChatPanelFilter !== "all" && roleChatGroup(row) !== roleChatPanelFilter) {
+        continue;
+      }
       const sec = Math.max(0, Math.round(Number(row?.vMs || 0) / 1000));
       const li = document.createElement("li");
       const button = document.createElement("button");
@@ -15664,18 +15678,42 @@
         icon.setAttribute("aria-hidden", "true");
         who.append(icon);
       }
+      // 그 채팅을 친 당시 구독 배지(치지직 채팅처럼 역할 배지 다음, 닉네임 앞).
+      if (row?.subBadge) {
+        const sub = document.createElement("img");
+        sub.className = "cheese-peak-role-badge cheese-recap-role-sub";
+        sub.src = row.subBadge;
+        sub.alt = "구독 배지";
+        sub.title = "구독 배지";
+        sub.loading = "lazy";
+        who.append(sub);
+      }
       const name = document.createElement("b");
-      name.textContent = String(row?.nickname || "");
-      if (row?.titleColor) name.style.color = row.titleColor;
+      // ⚠ 일반 시청자·투명 닉네임은 실제 이름을 담지도 보이지도 않는다.
+      if (row?.hidden || row?.tnick) {
+        name.className = "is-tnick";
+        name.textContent = row.hidden ? "시청자" : "투명 닉네임";
+      } else {
+        name.textContent = String(row?.nickname || "");
+        if (row?.titleColor) name.style.color = row.titleColor;
+      }
       who.append(name);
       const mark = roleChatMarkHtml(row);
       if (mark) who.insertAdjacentHTML("beforeend", mark);
       message.append(who);
+      // 후원·구독·구독권 선물: 종류 꼬리표 + 줄 전체 테두리(같은 색).
+      const special = roleChatSpecialTag(row?.sp);
+      if (special) {
+        message.append(special.el);
+        button.classList.add("is-role-special", `is-sp-${special.tone}`);
+      }
       // ⚠ {:d_42:} 는 그림으로. 미구독 이모티콘 처리까지 이 함수가 담당한다.
-      message.insertAdjacentHTML(
-        "beforeend",
-        renderRecapMessageHtml(row?.text, row?.emojis),
-      );
+      if (row?.text) {
+        message.insertAdjacentHTML(
+          "beforeend",
+          renderRecapMessageHtml(row.text, row?.emojis),
+        );
+      }
       button.append(time, message);
       li.append(button);
       list.append(li);
@@ -15690,6 +15728,85 @@
     });
     // 방금 그린 목록에 현재 재생 위치를 반영한다(스크롤도 맞춘다).
     updateChatRecapPanelCurrentItem({ scroll: true });
+  }
+
+  // 방장·매니저 채팅 패널의 갈래 칩. 구독권 선물은 '구독'에 넣는다.
+  const ROLE_CHAT_FILTERS = [
+    ["chat", "채팅"],
+    ["donation", "후원"],
+    ["subscription", "구독"],
+  ];
+  function roleChatGroup(row) {
+    const type = row?.sp?.t;
+    if (type === "donation") return "donation";
+    if (type === "subscription" || type === "gift") return "subscription";
+    return "chat";
+  }
+
+  function renderRoleChatFilterBar(panel, counts, total) {
+    const kinds = ROLE_CHAT_FILTERS.filter(([key]) => counts.get(key));
+    if (kinds.length < 2) return null;
+    const bar = document.createElement("div");
+    bar.className = "cheese-recap-filter-bar";
+    [
+      ["all", "전체", total],
+      ...kinds.map(([key, label]) => [key, label, counts.get(key)]),
+    ].forEach(([key, label, count]) => {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "cheese-recap-filter-chip";
+      chip.dataset.roleChatFilter = key;
+      chip.textContent = `${label} ${Number(count).toLocaleString()}`;
+      const on = roleChatPanelFilter === key;
+      chip.classList.toggle("is-on", on);
+      chip.setAttribute("aria-pressed", on ? "true" : "false");
+      // ⚠ 다시 그리면 칩이 문서에서 떨어진다. 바깥 클릭으로 오판해 패널을 닫지 않게 전파를 끊는다
+      //   (내 채팅 기록 칩과 같은 이유).
+      chip.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (roleChatPanelFilter === key) return;
+        roleChatPanelFilter = key;
+        renderRoleChatPanel(panel);
+      });
+      bar.append(chip);
+    });
+    return bar;
+  }
+
+  // 후원·구독·구독권 선물 꼬리표. 색 구간은 내 채팅 기록 꼬리표(.cheese-recap-donation)와 같다.
+  // 돌려주는 tone 은 줄 테두리 색에 쓴다. 일반 채팅이면 null.
+  function roleChatSpecialTag(sp) {
+    if (!sp || typeof sp !== "object") return null;
+    if (sp.t === "donation") {
+      const el = donationBadgeEl({ kind: "DONATION", type: sp.type, amount: sp.amount });
+      return el ? { el, tone: donationTone(sp.amount) } : null;
+    }
+    if (sp.t === "subscription") {
+      const el = donationBadgeEl({
+        kind: "SUBSCRIPTION",
+        month: sp.month,
+        tier: sp.tier,
+        tierName: sp.tierName,
+      });
+      return el ? { el, tone: "subscription" } : null;
+    }
+    if (sp.t !== "gift") return null;
+    const el = document.createElement("b");
+    el.className = "cheese-recap-donation is-gift";
+    // ⚠ 받는 사람이 일반 시청자면 '시청자', 투명 닉네임이면 '투명 닉네임'(실제 이름은 담겨 있지 않다).
+    const to = sp.toHidden
+      ? "시청자"
+      : sp.toTnick
+        ? "투명 닉네임"
+        : String(sp.to || "");
+    const quantity = Math.max(1, Number(sp.quantity) || 1);
+    el.textContent = to
+      ? `구독권 → ${to} · ${quantity.toLocaleString()}개`
+      : `구독권 선물 · ${quantity.toLocaleString()}개`;
+    el.title = [tierText(sp), "구독권 선물", `${quantity.toLocaleString()}개`]
+      .filter(Boolean)
+      .join(" ");
+    return { el, tone: "gift" };
   }
 
   function renderRecapFilterBar(panel, counts) {
@@ -16410,7 +16527,16 @@
       `.${kind === "role" ? ROLE_CHAT_PANEL_CLASS : RECAP_PANEL_CLASS}`,
     );
     if (!panel) return;
-    const index = findCurrentChatRecapItemIndex(kind);
+    let index = findCurrentChatRecapItemIndex(kind);
+    // 칩으로 걸러 현재 줄이 숨었으면, 보이는 줄 가운데 그보다 앞선 마지막 줄을 현재로 본다.
+    if (index >= 0 && !panel.querySelector(`[data-recap-index="${index}"]`)) {
+      let shown = -1;
+      panel.querySelectorAll("[data-recap-index]").forEach((button) => {
+        const at = Number(button.dataset.recapIndex);
+        if (at <= index && at > shown) shown = at;
+      });
+      index = shown;
+    }
     const currentIndex = index >= 0 ? String(index) : "";
     const previousIndex =
       kind === "role" ? roleChatPanelCurrentIndex : recapPanelCurrentIndex;

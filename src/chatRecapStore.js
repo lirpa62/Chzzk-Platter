@@ -656,6 +656,137 @@
     }
   }
 
+  function parseVodChatExtras(message) {
+    const raw = message?.extras;
+    if (raw && typeof raw === "object") return raw;
+    if (typeof raw !== "string" || !raw) return {};
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+
+  // 보낸 사람 해시(소문자). 익명은 빈 값.
+  function vodRoleChatUserHash(message, profile) {
+    const hash = String(
+      profile?.userIdHash || message?.userIdHash || message?.uid || "",
+    )
+      .trim()
+      .toLowerCase()
+      .slice(0, 80);
+    return hash === "anonymous" ? "" : hash;
+  }
+
+  // 투명 닉네임(치지직 2티어 구독 스텔스 모드)인가. 색 코드 SS001 이면 투명이다
+  // (transparentNick.js 와 같은 기준. 이 파일은 그 스크립트 없이도 실린다).
+  function isVodRoleChatTransparent(profile) {
+    const code =
+      profile?.streamingProperty?.nicknameColor?.colorCode ||
+      profile?.nicknameColor?.colorCode ||
+      "";
+    return String(code).trim().toUpperCase() === "SS001";
+  }
+
+  // 보낸 사람의 '그 채팅을 친 당시' 구독 배지 그림(치지직 도메인만).
+  function vodRoleChatSubBadgeUrl(profile) {
+    const badge =
+      profile?.streamingProperty?.subscription?.badge ||
+      profile?.subscription?.badge ||
+      null;
+    const url = String(badge?.imageUrl || "").trim();
+    return /^https:\/\/[a-z0-9.-]*\.(?:pstatic\.net|naver\.com)\//i.test(url)
+      ? url
+      : "";
+  }
+
+  // 보낸 사람 역할(받는 사람 역할을 찾는 데 쓴다). 파트너는 역할이 아니라 마크라 넣지 않는다.
+  function vodRoleChatSenderRole(message, profile) {
+    const role = String(
+      message?.userRoleCode ||
+        message?.userRole ||
+        profile?.userRoleCode ||
+        profile?.userRole ||
+        "",
+    ).toLowerCase();
+    if (role.includes("streamer")) return "streamer";
+    if (role.includes("operator") || role.includes("admin")) return "operator";
+    if (role.includes("manager")) return "manager";
+    return "";
+  }
+
+  const VOD_ROLE_CHAT_RECEIVER_MARKS = {
+    PARTNER: "partner",
+    CHALLENGER: "challenger",
+    OFFICIAL: "official",
+  };
+
+  // 후원(10)·구독(11)·구독권 선물(12)을 저장할 모양으로 바꾼다. 일반 채팅이면 null.
+  // 모양은 multiviewVodChat.js normalizeDonation 과 같은 필드를 읽는다.
+  function vodRoleChatSpecial(message) {
+    const type = Number(message?.messageTypeCode ?? message?.msgTypeCode) || 1;
+    if (type !== 10 && type !== 11 && type !== 12) return null;
+    const extras = parseVodChatExtras(message);
+    if (type === 10) {
+      const donationType = String(
+        extras.donationType || extras.donation_type || "CHAT",
+      )
+        .toUpperCase()
+        .slice(0, 40);
+      return {
+        t: "donation",
+        type: donationType,
+        amount: Math.max(0, Number(extras.payAmount ?? extras.pay_amount) || 0),
+      };
+    }
+    if (type === 11) {
+      return {
+        t: "subscription",
+        month: Math.max(0, Number(extras.month) || 0),
+        tier: Math.max(0, Number(extras.tierNo) || 0),
+        tierName: String(extras.tierName || "").trim().slice(0, 40),
+      };
+    }
+    let receiver = extras.receiver;
+    if (typeof receiver === "string") {
+      try {
+        receiver = JSON.parse(receiver);
+      } catch {
+        receiver = null;
+      }
+    }
+    receiver = receiver && typeof receiver === "object" ? receiver : {};
+    const markType = String(extras.receiverVerifiedMarkType || "").toUpperCase();
+    const toHash = String(
+      extras.receiverUserIdHash || receiver.userIdHash || "",
+    )
+      .trim()
+      .toLowerCase()
+      .slice(0, 80);
+    return {
+      t: "gift",
+      quantity: Math.max(1, Number(extras.quantity) || 1),
+      tier: Math.max(0, Number(extras.giftTierNo) || 0),
+      tierName: String(extras.giftTierName || "").trim().slice(0, 40),
+      to: String(
+        extras.receiverNickname || extras.receiverName || receiver.nickname || "",
+      )
+        .trim()
+        .slice(0, 40),
+      // 받는 사람 인증 마크(종류가 없는 예전 데이터는 receiverVerifiedMark 참/거짓만 있다).
+      toMark: VOD_ROLE_CHAT_RECEIVER_MARKS[markType] || "",
+      toVerified:
+        Boolean(markType) ||
+        extras.receiverVerifiedMark === true ||
+        extras.receiverVerifiedMark === "true",
+      toHash: toHash === "anonymous" ? "" : toHash,
+    };
+  }
+
+  const VOD_ROLE_CHAT_RECEIVER_ROLES = new Set(["streamer", "manager", "operator"]);
+  const VOD_ROLE_CHAT_ROLE_MEMORY = 2000;
+
   function createVodRoleChatTracker(options) {
     const bots = new Set(
       (Array.isArray(options?.bots) ? options.bots : DEFAULT_VOD_ROLE_CHAT_BOTS)
@@ -664,41 +795,112 @@
     );
     const limit = Math.max(1, Number(options?.limit) || 300);
     const entries = [];
+    // 이 영상에서 지금까지 본 채팅의 보낸 사람 역할(해시 → streamer·manager·operator). 구독권 선물에는 받는
+    //   사람 역할이 없어서, 선물보다 앞서 받은 채팅으로만 찾는다(이름으로 찾지 않는다). 저장하지 않는다.
+    const roleByUser = new Map();
+    // 투명 닉네임으로 채팅한 사람 해시. 받는 사람이 투명인지는 그 사람이 이 영상에서 친 채팅으로만 알 수 있어,
+    //   선물 뒤의 채팅까지 다 본 뒤(finish) 정한다. 끝까지 모르면 이름을 그대로 둔다.
+    const transparentUsers = new Set();
     return Object.freeze({
       add(message) {
-        const kind = vodRoleChatKind(message);
-        if (!kind) return; // 방장·매니저·파트너·챌린저만
-        const text = String(message?.content || "").trim();
-        if (!text) return;
-        const nickname = vodRoleChatNickname(message);
-        if (bots.has(normalizeVodRoleBotName(nickname))) return;
         const playerMessageTime = Number(message?.playerMessageTime);
         if (!Number.isFinite(playerMessageTime) || playerMessageTime < 0) {
           return;
         }
         const profile = parseVodChatProfile(message);
-        entries.push({
+        const hash = vodRoleChatUserHash(message, profile);
+        const transparent = isVodRoleChatTransparent(profile);
+        const special = vodRoleChatSpecial(message);
+        // 받는 사람 역할은 이 선물보다 앞선 채팅으로 찾는다 → 이 채팅을 기억하기 전에 정한다.
+        const toRole =
+          special?.t === "gift" && special.toHash
+            ? roleByUser.get(special.toHash) || ""
+            : "";
+        if (hash) {
+          if (transparent) transparentUsers.add(hash);
+          const role = vodRoleChatSenderRole(message, profile);
+          roleByUser.delete(hash);
+          if (role) roleByUser.set(hash, role);
+          while (roleByUser.size > VOD_ROLE_CHAT_ROLE_MEMORY) {
+            roleByUser.delete(roleByUser.keys().next().value);
+          }
+        }
+        let kind = vodRoleChatKind(message);
+        if (!kind) {
+          // 일반 시청자(익명 포함)가 방장·매니저·운영자 또는 인증 마크가 있는 사람에게 준 구독권 선물만 넣는다.
+          if (
+            special?.t !== "gift" ||
+            !(VOD_ROLE_CHAT_RECEIVER_ROLES.has(toRole) || special.toVerified)
+          ) {
+            return;
+          }
+          kind = "viewer";
+        }
+        const text = String(message?.content || "").trim();
+        if (!text && !special) return;
+        const anonymous =
+          parseVodChatExtras(message).isAnonymous === true ||
+          String(message?.userIdHash || message?.uid || "").toLowerCase() ===
+            "anonymous";
+        const mark = CheeseVerifiedMark.kind(profile);
+        // 역할도 인증 마크도 없는 일반 시청자(익명 제외)의 이름은 담지 않고 '시청자'로 그린다
+        //   (선물만 하고 공지·진행과 상관없는 사람이라 저장·PNG 에 이름이 남지 않게 한다).
+        const hidden = kind === "viewer" && !mark && !anonymous;
+        // ⚠ 투명 닉네임의 실제 이름은 담지 않는다(저장도 표시도 하지 않는다).
+        const nickname = transparent || hidden
+          ? ""
+          : vodRoleChatNickname(message) ||
+            (anonymous && special ? "익명의 후원자" : "");
+        if (nickname && bots.has(normalizeVodRoleBotName(nickname))) return;
+        const entry = {
           vMs: Math.round(playerMessageTime),
           kind,
           nickname,
+          // 일반 시청자면 이름 대신 '시청자'로 그린다(투명 닉네임보다 먼저 본다).
+          hidden,
+          // 투명 닉네임이면 이름 대신 '투명 닉네임'으로 그린다.
+          tnick: transparent && !hidden,
           // 치지직이 준 역할 배지·타이틀. 없으면 빈 값이고, 표시 쪽에서
           //   기호 폴백으로 넘어간다.
           badge: vodRoleChatBadgeUrl(profile),
+          // 그 채팅을 친 당시 구독 배지. 닉네임 앞, 역할 배지 다음에 단다.
+          subBadge: vodRoleChatSubBadgeUrl(profile),
           titleName: String(profile?.title?.name || "").trim().slice(0, 20),
           titleColor: vodRoleChatTitleColor(profile),
           // 인증 마크 종류(partner|challenger|official|"") — 치지직 채팅처럼 닉네임 오른쪽에 마크 그림을 단다.
-          mark: CheeseVerifiedMark.kind(profile),
+          mark,
           emojis: vodRoleChatEmojis(message),
           // 너무 긴 채팅은 목록에서 의미가 없다. 화면에서도 잘린다.
           text: text.replace(/\s+/g, " ").slice(0, 200),
-        });
+        };
+        if (special) {
+          entry.sp = special;
+          if (special.t === "gift") {
+            special.toRole = toRole;
+            // 받는 사람도 역할(앞선 채팅으로 찾음)·인증 마크가 없으면 일반 시청자로 보고 이름을 담지 않는다.
+            special.toHidden = !(VOD_ROLE_CHAT_RECEIVER_ROLES.has(toRole) || special.toVerified);
+            if (special.toHidden) special.to = "";
+          }
+        }
+        entries.push(entry);
       },
       finish() {
         // 시간순. 너무 많으면 앞쪽(이른 시각)부터 남긴다.
+        // 받는 사람 해시는 여기서 쓰고 버린다(저장하지 않는다). 투명이면 이름도 지운다.
         return entries
           .slice()
           .sort((a, b) => a.vMs - b.vMs)
-          .slice(0, limit);
+          .slice(0, limit)
+          .map((entry) => {
+            if (entry.sp?.t !== "gift") return entry;
+            const { toHash, ...gift } = entry.sp;
+            const toTnick =
+              !gift.toHidden && Boolean(toHash) && transparentUsers.has(toHash);
+            return {
+              ...entry,
+              sp: { ...gift, to: toTnick ? "" : gift.to, toTnick },
+            };
+          });
       },
     });
   }
@@ -766,24 +968,74 @@
   const VOD_ROLE_CHAT_MARKS = ["partner", "challenger", "official"];
   // 저장 모양 판. 2 부터 챌린저 채팅과 인증 마크(mark)를 담는다 → 1 로 다 모은 기록은 한 번 다시 모은다
   //   (예전 기록에는 챌린저 채팅이 빠져 있다).
-  const VOD_ROLE_CHAT_VERSION = 2;
+  // 3 부터 후원·구독·구독권 선물(sp)·구독 배지(subBadge)·투명 닉네임(tnick)을 담는다 → 2 이하로 다 모은
+  //   기록은 한 번 다시 모은다(예전 기록에는 글 없는 선물이 빠지고, 후원이 일반 채팅처럼 보인다).
+  const VOD_ROLE_CHAT_VERSION = 3;
+  const VOD_ROLE_CHAT_SAFE_IMAGE = /^https:\/\/[a-z0-9.-]*\.(?:pstatic\.net|naver\.com)\//i;
+  function normalizeVodRoleChatSpecial(sp) {
+    if (!sp || typeof sp !== "object") return null;
+    const count = (value, min) => Math.max(min, Math.round(Number(value) || 0));
+    if (sp.t === "donation") {
+      return {
+        t: "donation",
+        type: String(sp.type || "CHAT").toUpperCase().slice(0, 40),
+        amount: count(sp.amount, 0),
+      };
+    }
+    if (sp.t === "subscription") {
+      return {
+        t: "subscription",
+        month: count(sp.month, 0),
+        tier: count(sp.tier, 0),
+        tierName: String(sp.tierName || "").slice(0, 40),
+      };
+    }
+    if (sp.t === "gift") {
+      const toHidden = sp.toHidden === true;
+      const toTnick = !toHidden && sp.toTnick === true;
+      return {
+        t: "gift",
+        quantity: count(sp.quantity, 1),
+        tier: count(sp.tier, 0),
+        tierName: String(sp.tierName || "").slice(0, 40),
+        // 받는 사람이 일반 시청자이거나 투명 닉네임이면 이름을 담지 않는다.
+        to: toTnick || toHidden ? "" : String(sp.to || "").slice(0, 40),
+        toHidden,
+        toTnick,
+        toMark: VOD_ROLE_CHAT_MARKS.includes(sp.toMark) ? sp.toMark : "",
+        toVerified: sp.toVerified === true,
+        toRole: ["streamer", "manager", "operator"].includes(sp.toRole) ? sp.toRole : "",
+      };
+    }
+    return null;
+  }
   function normalizeVodRoleChats(value) {
     const items = Array.isArray(value?.items) ? value.items : [];
     return items
-      .map((row) => ({
-        vMs: Math.max(0, Math.round(Number(row?.vMs) || 0)),
-        kind: String(row?.kind || ""),
-        nickname: String(row?.nickname || ""),
-        badge: String(row?.badge || ""),
-        titleName: String(row?.titleName || ""),
-        titleColor: String(row?.titleColor || ""),
-        // 인증 마크. 마크를 담기 전 저장값의 파트너 줄은 파트너 마크로 본다.
-        mark: VOD_ROLE_CHAT_MARKS.includes(row?.mark) ? row.mark : row?.kind === "partner" ? "partner" : "",
-        emojis:
-          row?.emojis && typeof row.emojis === "object" ? row.emojis : null,
-        text: String(row?.text || ""),
-      }))
-      .filter((row) => row.text && row.kind)
+      .map((row) => {
+        const hidden = row?.hidden === true;
+        const tnick = !hidden && row?.tnick === true;
+        const sp = normalizeVodRoleChatSpecial(row?.sp);
+        const subBadge = String(row?.subBadge || "");
+        return {
+          vMs: Math.max(0, Math.round(Number(row?.vMs) || 0)),
+          kind: String(row?.kind || ""),
+          nickname: tnick || hidden ? "" : String(row?.nickname || ""),
+          hidden,
+          tnick,
+          badge: String(row?.badge || ""),
+          subBadge: VOD_ROLE_CHAT_SAFE_IMAGE.test(subBadge) ? subBadge : "",
+          titleName: String(row?.titleName || ""),
+          titleColor: String(row?.titleColor || ""),
+          // 인증 마크. 마크를 담기 전 저장값의 파트너 줄은 파트너 마크로 본다.
+          mark: VOD_ROLE_CHAT_MARKS.includes(row?.mark) ? row.mark : row?.kind === "partner" ? "partner" : "",
+          emojis:
+            row?.emojis && typeof row.emojis === "object" ? row.emojis : null,
+          text: String(row?.text || ""),
+          ...(sp ? { sp } : {}),
+        };
+      })
+      .filter((row) => (row.text || row.sp) && row.kind)
       .sort((a, b) => a.vMs - b.vMs);
   }
 
