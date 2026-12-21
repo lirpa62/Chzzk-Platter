@@ -2932,6 +2932,24 @@ html.cheese-channel-live-profile-custom
   min-height: 220px;
 }
 
+/* 내 채팅 기록·방장·매니저 채팅 패널: 목록이 머리·칩 줄·사진 고르기 막대를 뺀 남은 높이만 차지한다.
+   ⚠ 예전에는 목록 최대 높이를 '패널 최대 높이 − 머리 54px'로만 계산해, 칩 줄(약 38px)·고르기 막대만큼
+   목록 아래와 스크롤 막대가 패널(overflow: hidden) 밖으로 밀려 잘렸다(실측 300px 패널에서 45·85px).
+   PNG 캡처 화면은 목록을 다 펼쳐 그리므로 제외한다. */
+:is(.cheese-chat-recap-panel, .cheese-role-chat-panel):not(.cheese-recap-capture-surface) {
+  display: flex;
+  flex-direction: column;
+}
+:is(.cheese-chat-recap-panel, .cheese-role-chat-panel):not(.cheese-recap-capture-surface) > * {
+  flex: 0 0 auto;
+}
+:is(.cheese-chat-recap-panel, .cheese-role-chat-panel):not(.cheese-recap-capture-surface)
+  > .cheese-search-comment-panel-list {
+  flex: 1 1 auto;
+  max-height: none;
+  min-height: 0;
+}
+
 .cheese-recap-panel-head-actions {
   align-items: center;
   display: flex;

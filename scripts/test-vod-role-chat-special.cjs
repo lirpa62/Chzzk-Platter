@@ -150,7 +150,7 @@ const ok = (c, l) => {
     const st=document.createElement('style');
     st.textContent=${JSON.stringify(css)};
     document.head.appendChild(st);
-    document.body.innerHTML='<div class="cheese-search-comment-panel cheese-role-chat-panel" style="width:380px">'+
+    document.body.innerHTML='<div class="cheese-search-comment-timestamp-panel cheese-role-chat-panel" style="width:380px;left:0;top:0">'+
       '<div class="cheese-search-comment-panel-head"><strong>방장·매니저 채팅</strong></div></div>';
     const sc=document.createElement('script');
     sc.textContent=${JSON.stringify(harness)};
@@ -206,6 +206,28 @@ const ok = (c, l) => {
   console.log("\n[갈래가 하나뿐이면 칩 없음]");
   await ev(`window.__render(${JSON.stringify(items.filter((row) => !row.sp))})`);
   ok(await ev(`document.querySelectorAll('.cheese-recap-filter-chip').length`) === 0, "채팅만 있으면 칩을 그리지 않는다");
+
+  console.log("\n[패널 높이] 칩 줄이 있어도 목록 아래가 패널 밖으로 잘리지 않는다");
+  // ⚠ 목록 최대 높이를 '패널 최대 높이 − 머리 54px'로만 계산해, 칩 줄(약 38px)만큼 목록 아래와 스크롤 막대가
+  //   패널 밖으로 밀려 잘렸다(실기기에서 스크롤이 보이는 패널 아래로 계속 내려감).
+  const many = Array.from({ length: 40 }, (_, i) => ({ ...items[i % items.length], vMs: (i + 1) * 1000 }));
+  await ev(`(()=>{const p=document.querySelector('.cheese-role-chat-panel');
+    p.style.setProperty('--cheese-search-comment-panel-max-height','300px');return true;})()`);
+  for (const selecting of [false, true]) {
+    await ev(`window.__render(${JSON.stringify(many)})`);
+    if (selecting) {
+      // 사진 고르기 막대처럼 머리 아래에 줄이 하나 더 붙은 경우.
+      await ev(`(()=>{const bar=document.createElement('div');bar.style.height='40px';
+        document.querySelector('.cheese-search-comment-panel-head').after(bar);return true;})()`);
+    }
+    const m = await ev(`(()=>{const p=document.querySelector('.cheese-role-chat-panel').getBoundingClientRect();
+      const l=document.querySelector('.cheese-recap-role-list');const r=l.getBoundingClientRect();
+      return {pb:Math.round(p.bottom),lb:Math.round(r.bottom),ph:Math.round(p.height),scroll:l.scrollHeight>l.clientHeight};})()`);
+    const label = selecting ? "칩 + 고르기 막대" : "칩";
+    ok(m.ph <= 300, `${label}: 패널 높이 ${m.ph} ≤ 300`);
+    ok(m.lb <= m.pb, `${label}: 목록 아래 ${m.lb} ≤ 패널 아래 ${m.pb}`);
+    ok(m.scroll, `${label}: 목록 안에서 스크롤된다`);
+  }
 
   console.log(failed ? `\n실패 ${failed}건` : "\n전부 통과");
   process.exitCode = failed ? 1 : 0;
