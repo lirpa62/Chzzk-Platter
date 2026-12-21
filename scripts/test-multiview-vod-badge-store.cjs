@@ -43,6 +43,34 @@ const oldData = normalizeMessage({
 });
 check(oldData.donation.receiverMark === "", "예전 데이터(receiverVerifiedMark 참/거짓만)는 마크 종류를 정하지 않는다");
 
+// 세션: 이 영상에서 본 채팅의 역할을 해시로 기억해 선물 받는 사람 역할을 찾는다(실측: 받는 사람은 22초 전에 채팅한 매니저).
+async function sessionReceiverRoles() {
+  const managerHash = "0123456789abcdef0123456789abcdef";
+  const chat = (at, hash, roleCode, text) => ({
+    messageTypeCode: 1, playerMessageTime: at, messageTime: 1790000000000 + at, userIdHash: hash, content: text,
+    profile: JSON.stringify({ userIdHash: hash, nickname: "가나다", userRoleCode: roleCode }), extras: "{}",
+  });
+  const giftTo = (at, hash) => ({ ...anonymousGift, playerMessageTime: at,
+    extras: JSON.stringify({ ...JSON.parse(anonymousGift.extras), receiverUserIdHash: hash, receiverVerifiedMarkType: undefined }) });
+  const pages = [
+    [chat(8793000, managerHash, "streaming_chat_manager", "안녕"), chat(8794000, "f".repeat(32), "common_user", "하이")],
+    [giftTo(8815114, managerHash), giftTo(8815200, "e".repeat(32))],
+  ];
+  let call = 0;
+  const fetchImpl = async () => {
+    const rows = pages[call] || [];
+    call += 1;
+    return { ok: true, status: 200, json: async () => ({ content: {
+      videoChats: rows, nextPlayerMessageTime: rows.length ? Number(rows.at(-1).playerMessageTime) + 1 : null } }) };
+  };
+  const session = globalThis.CheeseMultiviewVodChat.createSession({ fetchImpl });
+  session.start("15203654", 8810);
+  for (let i = 0; i < 40 && call < 3; i += 1) await new Promise((resolve) => setTimeout(resolve, 60));
+  const gifts = session.visible(8820, 100).filter((message) => message.donation?.kind === "gift");
+  session.stop();
+  return gifts;
+}
+
 const watch = read("src/multiviewWatch.js");
 check(/const vodBadgeChatMark = \(message\) => message\?\.mark \|\| message\?\.donation\?\.receiverMark \|\| "";/.test(watch) &&
   /function isVodBadgeChatEntry\(message\) \{[\s\S]{0,200}Boolean\(vodBadgeChatMark\(message\)\)/.test(watch),
@@ -63,15 +91,28 @@ check(/const hasNewVisibleChat = vodBadgeChatHasBaseline && movedForward && Bool
   "새로 쌓인 채팅이 있을 때만 알린다(되감아 다시 보여도 알리지 않는다)");
 check(/\.mv-badge-chat-list \.is-vod-ahead \{\s*opacity: 0\.38;/.test(read("src/multiview.css")), "흐림 정도는 본 페이지와 같다");
 
-// 알림 버튼·토스트 이름: 받는 사람 마크로만 모은 선물은 받는 사람
+// 알림 버튼·토스트 이름: 받는 사람 기준(마크·역할)으로만 모은 선물은 받는 사람
 {
   const vm = require("node:vm");
-  const src = watch.match(/const vodBadgeChatActorName = \(message\) => \{[\s\S]*?\n    \};/)?.[0];
-  check(Boolean(src), "알림 버튼 이름 함수가 있다");
-  const actorName = vm.runInNewContext(`const BADGE_CHAT_ROLES = new Set(["streamer","manager","operator","partner"]); ${src}; vodBadgeChatActorName`);
+  const start = watch.indexOf("    const vodBadgeChatMark = ");
+  const end = watch.indexOf("    // 모은 배지 채팅(다시보기).", start);
+  const src = start >= 0 && end > start ? watch.slice(start, end) : "";
+  check(/const vodBadgeChatActorName = /.test(src), "알림 버튼 이름 함수가 있다");
+  const fns = vm.runInNewContext(`const BADGE_CHAT_ROLES = new Set(["streamer","manager","operator","partner"]); ${src};
+    ({ actorName: vodBadgeChatActorName, isEntry: isVodBadgeChatEntry, roles: vodBadgeChatRoles })`);
+  const actorName = fns.actorName;
   check(actorName({ ...gift, nickname: "익명의 후원자" }) === "가나다", "익명 선물: 알림 버튼에 받는 사람 이름");
   check(actorName({ ...gift, nickname: "라마바", roles: ["manager"] }) === "라마바", "보낸 사람이 매니저면 보낸 사람 이름");
   check(actorName({ ...gift, nickname: "사아자", mark: "challenger" }) === "사아자", "보낸 사람에게 마크가 있으면 보낸 사람 이름");
+  // 받는 사람이 매니저(마크 없음)인 익명 선물: 세션이 찾아 둔 receiverRole 로 모으고 받는 사람 이름을 쓴다.
+  const managerGift = { ...oldData, nickname: "익명의 후원자", donation: { ...oldData.donation, receiverRole: "manager" } };
+  check(fns.isEntry(managerGift) && JSON.stringify(fns.roles(managerGift)) === '["manager"]',
+    "받는 사람이 매니저인 선물을 매니저로 모은다");
+  check(actorName(managerGift) === "가나다", "받는 사람 역할로만 모은 선물: 알림 버튼에 받는 사람 이름");
+  check(!fns.isEntry(oldData), "받는 사람 역할·마크를 모르면 모으지 않는다");
+  const senderPartner = { ...managerGift, nickname: "차카타", mark: "partner", roles: ["partner"] };
+  check(JSON.stringify(fns.roles(senderPartner)) === '["partner"]' && actorName(senderPartner) === "차카타",
+    "보낸 사람에게 마크가 있으면 받는 사람 역할은 쓰지 않는다");
   check(/nickname: vodBadgeChatActorName\(message\), roles: vodBadgeChatRoles\(message\)/.test(render) &&
     /vodBadgeChatToast\?\.show\(\{ nickname: vodBadgeChatActorName\(newest\)/.test(render), "알림 버튼과 토스트가 같은 이름을 쓴다");
 }
@@ -89,5 +130,16 @@ check(/const width = Math\.max\(0, Math\.min\(bounds\.width - inset \* 2/.test(p
 check(/const height = Math\.min\(vodBadgeChatHeight, maxHeight\);/.test(position) && !/vodBadgeChatHeight = Math\.min\(vodBadgeChatHeight, maxHeight\)/.test(position),
   "칸에 맞춰 띄울 때 저장된 높이는 줄이지 않는다");
 
-console.log(checks.map((label) => `  PASS ${label}`).join("\n"));
-console.log("전부 통과");
+(async () => {
+  const gifts = await sessionReceiverRoles();
+  check(gifts.length === 2, `선물 두 개를 받았다(${gifts.length})`);
+  check(gifts[0]?.donation.receiverUserIdHash === "0123456789abcdef0123456789abcdef" &&
+    gifts[0]?.donation.receiverRole === "manager", "앞서 채팅한 매니저에게 간 선물: 받는 사람 역할 manager");
+  check(gifts[1]?.donation.receiverRole === "", "채팅을 못 본 사람에게 간 선물은 역할을 모른다");
+  check(gifts[0]?.userHash === "", "익명 선물의 보낸 사람 해시는 비어 있다");
+  console.log(checks.map((label) => `  PASS ${label}`).join("\n"));
+  console.log("전부 통과");
+})().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

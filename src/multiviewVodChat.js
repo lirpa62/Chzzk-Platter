@@ -11,6 +11,7 @@
   const MAX_NICKNAME_LENGTH = 100;
   const MAX_BADGES = 12;
   const MAX_FALLBACK_COLOR_VIDEOS = 6;
+  const MAX_ROLE_MEMORY = 3000; // 구독권 선물 받는 사람 역할을 찾을 보낸 사람 역할 기억(영상 하나)
   const DEFAULT_NICKNAME_COLORS = Object.freeze([
     "#2269d0", "#4659cf", "#842eaa", "#5ca314", "#b44ba2",
     "#b44ba2", "#6433c2", "#2a9b12", "#0b9f82", "#9836b8",
@@ -308,6 +309,12 @@
     return "neutral";
   }
 
+  // 사용자 해시(소문자). 익명은 빈 값.
+  function userHashOf(value) {
+    const hash = String(value || "").trim().toLowerCase().slice(0, 80);
+    return hash === "anonymous" ? "" : hash;
+  }
+
   function normalizeDonation(type, extras) {
     if (type === 11) {
       return {
@@ -336,6 +343,9 @@
           extras.receiverNickname || extras.receiverName || receiver.nickname || receiver.name ||
           receiverProfile.nickname || "",
         ).trim().slice(0, MAX_NICKNAME_LENGTH),
+        // 받는 사람 해시. 선물 데이터에는 받는 사람 역할이 없어, 세션이 이 영상에서 본 채팅으로 역할을 찾는다(receiverRole).
+        receiverUserIdHash: userHashOf(extras.receiverUserIdHash || receiver.userIdHash || receiverProfile.userIdHash),
+        receiverRole: "",
       };
     }
     if (type !== 10) return null;
@@ -434,6 +444,8 @@
       id,
       at: at / 1000,
       nickname: nickname || "알 수 없음",
+      // 보낸 사람 해시(익명은 빈 값). 구독권 선물 받는 사람의 역할을 찾는 데만 쓴다.
+      userHash: anonymous ? "" : userHashOf(profile.userIdHash || user.userIdHash || message.userIdHash || message.uid),
       transparentUser: transparentNick
         ? String(profile.userIdHash || user.userIdHash || message.userIdHash || message.uid || "").toLowerCase()
         : "",
@@ -477,6 +489,27 @@
     let lastRequestAt = 0;
     let messages = [];
     const seen = new Set();
+    // 이 영상에서 본 채팅의 보낸 사람 역할(해시 → streamer·manager·operator). 구독권 선물 데이터에는 받는 사람 역할이
+    // 없어(2026-12 실측: receiverUserIdHash·receiverNickname·receiverVerifiedMark 뿐) 이것으로 찾는다. 저장하지 않고,
+    // 영상이 바뀌면 비운다. 받는 사람 채팅을 아직 못 받았으면 찾지 못한다(채팅을 미리 더 받지 않는다).
+    const roleByUser = new Map();
+    let roleVideoNo = "";
+    function rememberRoles(items) {
+      for (const item of items) {
+        if (!item.userHash) continue;
+        const role = item.roles.find((value) => value !== "partner") || "";
+        roleByUser.delete(item.userHash);
+        if (role) roleByUser.set(item.userHash, role);
+      }
+      while (roleByUser.size > MAX_ROLE_MEMORY) roleByUser.delete(roleByUser.keys().next().value);
+    }
+    function resolveReceiverRoles(items) {
+      for (const item of items) {
+        const gift = item.donation?.kind === "gift" ? item.donation : null;
+        if (gift?.receiverUserIdHash && !gift.receiverRole)
+          gift.receiverRole = roleByUser.get(gift.receiverUserIdHash) || "";
+      }
+    }
     const fallbackNicknameColorStates = new Map();
     let activeFallbackNicknameColorState = { colors: new Map(), nextIndex: 0 };
 
@@ -592,6 +625,10 @@
       const at = Number(seconds);
       if (!/^\d+$/.test(id) || !Number.isFinite(at) || at < 0) return false;
       activateFallbackNicknameColors(id);
+      if (roleVideoNo !== id) {
+        roleByUser.clear();
+        roleVideoNo = id;
+      }
       active = true;
       videoNo = id;
       beginAt(at);
@@ -699,6 +736,7 @@
             emit();
             return;
           }
+          const pageItems = [];
           for (const raw of rows) {
             const item = normalizeMessage(raw, {
               getFallbackNicknameColor,
@@ -706,7 +744,11 @@
             if (!item || seen.has(item.id)) continue;
             seen.add(item.id);
             messages.push(item);
+            pageItems.push(item);
           }
+          // 이 묶음의 채팅으로 역할을 먼저 기억하고 선물 받는 사람 역할을 찾는다.
+          rememberRoles(pageItems);
+          resolveReceiverRoles(pageItems);
           messages.sort((a, b) => a.at - b.at);
           const next = Number(content?.nextPlayerMessageTime);
           if (!Number.isFinite(next) || next <= pageCursor) {

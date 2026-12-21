@@ -336,6 +336,7 @@ async function main() {
   });
   assert.deepEqual({ ...gift.donation }, {
     kind: "gift", receiverMark: "", tier: 2, tierName: "아코", quantity: 3, receiverNickname: "받는이",
+    receiverUserIdHash: "", receiverRole: "",
   });
   assert.equal(normalize({
     playerMessageTime: 1000,

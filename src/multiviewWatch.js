@@ -848,19 +848,29 @@
     // 데이터의 roles 에는 파트너 마크만 들어 있다).
     // 구독권 선물은 받는 사람 인증 마크로도 모은다(익명 선물은 보낸 사람 프로필이 없다).
     const vodBadgeChatMark = (message) => message?.mark || message?.donation?.receiverMark || "";
+    const vodBadgeChatSenderBadged = (message) =>
+      Boolean(message?.mark) || (message?.roles || []).some((role) => BADGE_CHAT_ROLES.has(role));
+    // 받는 사람이 방장·매니저·운영자인 구독권 선물도 모은다(보낸 사람에게 역할·마크가 없을 때만). 역할은 세션이 이 영상에서
+    // 본 채팅으로 찾아 둔 값(multiviewVodChat.js receiverRole)이다.
+    const vodBadgeChatReceiverRole = (message) => {
+      const role = message?.donation?.receiverRole || "";
+      return role && BADGE_CHAT_ROLES.has(role) && !vodBadgeChatSenderBadged(message) ? role : "";
+    };
     function isVodBadgeChatEntry(message) {
       return (Array.isArray(message?.roles) && message.roles.some((role) => BADGE_CHAT_ROLES.has(role))) ||
-        Boolean(vodBadgeChatMark(message));
+        Boolean(vodBadgeChatMark(message)) || Boolean(vodBadgeChatReceiverRole(message));
     }
-    // 받는 사람 마크로만 모은 선물(보낸 사람 역할·마크 없음, 익명 선물 등)은 알림 버튼·토스트에 받는 사람을 보인다.
+    // 받는 사람 기준으로만 모은 선물(보낸 사람 역할·마크 없음, 익명 선물 등)은 알림 버튼·토스트에 받는 사람을 보인다.
     // ⚠ 예전에는 보낸 사람 이름 '익명의 후원자'가 알림 버튼에 나왔다.
     const vodBadgeChatActorName = (message) => {
-      const senderBadged = message?.mark || (message?.roles || []).some((role) => BADGE_CHAT_ROLES.has(role));
-      const receiver = message?.donation?.receiverMark ? String(message.donation.receiverNickname || "") : "";
-      return !senderBadged && receiver ? receiver : message?.nickname;
+      const byReceiver = message?.donation?.receiverMark || vodBadgeChatReceiverRole(message);
+      const receiver = byReceiver ? String(message.donation.receiverNickname || "") : "";
+      return !vodBadgeChatSenderBadged(message) && receiver ? receiver : message?.nickname;
     };
     const vodBadgeChatRoles = (message) => {
       const roles = (message.roles || []).filter((role) => BADGE_CHAT_ROLES.has(role));
+      const receiverRole = vodBadgeChatReceiverRole(message);
+      if (receiverRole && !roles.includes(receiverRole)) roles.push(receiverRole);
       if (vodBadgeChatMark(message) && !roles.includes("partner")) roles.push("partner");
       return roles;
     };
@@ -1037,8 +1047,8 @@
       if (hasNewVisibleChat && !vodBadgeChatViewing() && !vodBadgeChatSettings.keepPopupOpen) {
         vodBadgeChatPill?.attention();
         if (vodBadgeChatSettings.toast && newest && vodBadgeChatDock?.available()) {
-          const role = ["streamer", "manager", "operator", "partner"].find((item) => newest.roles.includes(item)) ||
-            (vodBadgeChatMark(newest) ? "partner" : "");
+          const newestRoles = vodBadgeChatRoles(newest);
+          const role = ["streamer", "manager", "operator", "partner"].find((item) => newestRoles.includes(item)) || "";
           vodBadgeChatToast?.show({ nickname: vodBadgeChatActorName(newest), text: newest.text || newest.message || "", role,
             markVariant: vodBadgeChatMark(newest) });
         }
