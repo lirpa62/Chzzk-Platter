@@ -619,7 +619,10 @@ test("native following refresh skips frames, hidden tabs, busy buttons and custo
     sectionRefreshCategory: false,
     sectionRefreshSchedule: false,
     findFollowNavForRefresh: () => ({ querySelector: () => button }),
+    // 새로고침 직전에 다 펼친 높이를 잰다(자동 펼침이 다시 펼치는 동안 높이를 붙잡는 데 쓴다).
+    rememberFollowListFull: () => remembered++,
   });
+  let remembered = 0;
   vm.runInContext(section(content, "  function clickFollowRefresh()", "  function findFollowNavForRefresh()"), context);
   context.clickFollowRefresh();
   assert.equal(clicks, 1);
@@ -641,6 +644,7 @@ test("native following refresh skips frames, hidden tabs, busy buttons and custo
   context.featureFlags.sbFollowCustom = false;
   context.clickFollowRefresh();
   assert.equal(clicks, 2);
+  assert.equal(remembered, 2); // 실제로 누를 때만 잰다
 });
 
 test("mixer teardown disconnects all effect nodes including partial builds, preserving bypass", () => {

@@ -29162,9 +29162,8 @@ html.cheese-sidebar-resizing div#layout-body {
   // 30ms 디바운스 뒤 전체 목록을 검사하므로, 새 오프라인 행이 한 프레임 보였다가 사라질
   // 수 있다. 옵저버가 전달한 addedNodes 중 현재 원본 ul의 직계 li만 즉시 판정하면 첫
   // 페인트 전에 숨길 수 있고, 이미 분류된 수백 개 항목을 매번 다시 훑지 않아도 된다.
-  function applyFollowOfflineFromMutations(mutations) {
+  function applyFollowOfflineFromMutations(mutations, followNav = findSidebarFollowNav()) {
     if (!mutations?.length) return;
-    const followNav = findSidebarFollowNav();
     const originalUl = getNativeFollowList(followNav);
     if (!originalUl) return;
     const addedItems = new Set();
@@ -30477,6 +30476,12 @@ html.cheese-sidebar-resizing div#layout-body {
   let followAutoExpandPrevCount = -1; // 직전 라운드 목록 항목 수(진전 판정용)
   let followAutoExpandNoProgress = 0; // 연속으로 항목이 안 늘어난 라운드 수(느린 로드 허용)
   let followCollapseAfterExpand = false; // 갱신 중 임시 접기를 누르면 펼침 완료 직후 접기
+  let followAutoExpandWatch = null; // 더보기 클릭 뒤 원본 목록 항목 수 변화를 보는 옵저버
+  // 갱신으로 줄었다 다시 펼치는 동안 원본 목록 높이·사이드바 스크롤을 붙잡는다.
+  //   hold: { ul, scroller } / full: 마지막으로 다 펼쳤을 때 높이 / scroll: 사이드바 스크롤 기억
+  let followListHold = null;
+  let followListFull = null; // { height } 목록 높이는 페이지와 무관하다
+  let followListScroll = null; // { el, top, path }
   // 자동 펼치기 옵션(sbFollowAutoExpand)이 켜져 있어도, 사용자가 이번 세션에서 직접
   // '접기'를 눌렀으면 재펼침을 멈춘다(사용자 의사 우선). 페이지 이동/새로고침 시 초기화.
   let followUserCollapsed = false;
@@ -30538,7 +30543,117 @@ html.cheese-sidebar-resizing div#layout-body {
     followAutoExpandPrevCount = -1; // 다음 펼치기 세션이 깨끗이 시작되도록 리셋
     followAutoExpandNoProgress = 0;
     followCollapseAfterExpand = false;
+    unwatchFollowGrowth();
+    rememberFollowListFull();
+    releaseFollowListHold();
     setFollowAutoExpandVisualState(null, false);
+  }
+
+  function followPathKey() {
+    return location.pathname.replace(/\/+$/, "") || "/";
+  }
+
+  // 다 펼친 목록 높이를 기억한다(더보기 없이 접기만 있을 때). 다음 갱신에서 줄어든 동안 이 높이를 붙잡는다.
+  function rememberFollowListFull(nav) {
+    if (featureFlags.sbFollowCustom) return;
+    const followNav = nav || findSidebarFollowNav();
+    const ul = getNativeFollowList(followNav);
+    if (!ul || findFollowMoreButton(followNav) || !findFollowCollapseButton(followNav)) return;
+    // 붙잡는 동안의 min-height 가 섞이지 않게 원래 높이로 잰다.
+    const held = ul.style.minHeight;
+    if (held) ul.style.minHeight = "";
+    const height = ul.offsetHeight;
+    if (held) ul.style.minHeight = held;
+    if (height > 0) followListFull = { height };
+  }
+
+  function findSidebarScroller(fromEl) {
+    const sidebar = document.getElementById("sidebar");
+    for (let el = fromEl?.parentElement; el; el = el.parentElement) {
+      const overflowY = getComputedStyle(el).overflowY;
+      if (overflowY === "auto" || overflowY === "scroll") return el;
+      if (el === sidebar) break;
+    }
+    return null;
+  }
+
+  // 사이드바 스크롤 위치를 기억한다(사이드바에 capture 로 단다). 갱신으로 목록이 줄면 브라우저가
+  // 스크롤을 위로 깎는데, 그 전에 잰 값으로 되돌린다.
+  function onSidebarScrollCapture(event) {
+    const el = event.target;
+    if (!(el instanceof Element)) return;
+    followListScroll = { el, top: el.scrollTop, path: followPathKey() };
+  }
+
+  // 갱신·사이드바 교체로 원본 목록이 줄어든 순간(옵저버 콜백, 그리기 전)에 높이와 스크롤을 붙잡는다.
+  // 붙잡은 뒤에는 자동 펼침을 바로 시작한다(디바운스 30ms 를 기다리지 않음).
+  function holdFollowListDuringExpand(nav) {
+    if (followListHold && (!followListHold.ul.isConnected || followListHold.path !== followPathKey())) {
+      releaseFollowListHold();
+    }
+    if (featureFlags.sbFollowCustom || !nav || !shouldExpandFollow()) return;
+    if (!followListFull) return;
+    const ul = getNativeFollowList(nav);
+    if (!ul || followListHold?.ul === ul || !findFollowMoreButton(nav)) return;
+    releaseFollowListHold();
+    // 높이를 먼저 붙잡아야 아래에서 스크롤을 읽을 때 브라우저가 줄어든 높이로 깎지 않는다.
+    ul.style.minHeight = `${followListFull.height}px`;
+    const scroller = findSidebarScroller(ul);
+    followListHold = { ul, scroller, path: followPathKey() };
+    const memo = followListScroll;
+    if (scroller && memo && memo.path === followPathKey() && memo.top > 0) {
+      // 같은 사이드바면 깎이기 전 값으로, 새 사이드바(넓은 화면에서 돌아옴)면 빠지기 전 위치로 되돌린다.
+      if (memo.el === scroller || !memo.el.isConnected) {
+        if (scroller.scrollTop !== memo.top) scroller.scrollTop = memo.top;
+        followListScroll = { el: scroller, top: scroller.scrollTop, path: memo.path };
+      }
+    }
+    if (!followAutoExpandTimer) ensureFollowExpansion();
+  }
+
+  function releaseFollowListHold() {
+    const hold = followListHold;
+    followListHold = null;
+    if (hold?.ul) hold.ul.style.minHeight = "";
+  }
+
+  function unwatchFollowGrowth() {
+    followAutoExpandWatch?.disconnect();
+    followAutoExpandWatch = null;
+  }
+
+  // 더보기를 누른 뒤 원본 목록 항목이 늘면(실측 20~35ms) 250ms 를 기다리지 않고 다음 라운드를 돈다.
+  // ⚠ '수가 바뀌면'이 아니라 '누른 뒤 가장 적었던 수보다 늘면'만 본다. 줄어든 것(치지직이 처음 묶음으로
+  //   되돌림, 55 → 5)에도 바로 누르면, 진행 중인 로드가 도착할 때마다 또 눌러 클릭이 겹겹이 쌓였다
+  //   (시험: 2.5초에 1,100번). 되돌린 뒤 진행 중이던 로드가 도착하면 그 수를 기준으로 이어 펼치고,
+  //   로드가 오지 않으면 250ms 대비 타이머가 이어 펼친다(driveFollowAutoExpand 의 되돌림 처리).
+  // 버튼이 아직 그려지지 않았으면 다음 변화나 대비 타이머를 기다린다.
+  function watchFollowGrowth(nav, baseCount) {
+    unwatchFollowGrowth();
+    if (featureFlags.sbFollowCustom || !nav) return;
+    let low = baseCount;
+    const check = () => {
+      if (followAutoExpandWatch !== observer || !followAutoExpandTimer) return;
+      if (!nav.isConnected) {
+        unwatchFollowGrowth();
+        return;
+      }
+      const count = countFollowItems(nav);
+      if (count < low) low = count;
+      if (count <= low) return;
+      if (!findFollowMoreButton(nav) && !findFollowCollapseButton(nav)) return;
+      unwatchFollowGrowth();
+      clearTimeout(followAutoExpandTimer);
+      followAutoExpandTimer = 0;
+      // 되돌린 뒤 늘었으면 되돌린 수를 직전 값으로 삼아야 진전으로 본다.
+      if (low < baseCount) followAutoExpandPrevCount = low;
+      driveFollowAutoExpand();
+    };
+    const observer = new MutationObserver(check);
+    observer.observe(nav, { childList: true, subtree: true });
+    followAutoExpandWatch = observer;
+    // 클릭 처리 안에서 바로 그려졌으면 옵저버를 달기 전 변화라 한 번 직접 본다.
+    queueMicrotask(check);
   }
 
   function requestFollowCollapse() {
@@ -30578,12 +30693,15 @@ html.cheese-sidebar-resizing div#layout-body {
   // 방송이 렉 걸리던 문제를 줄인다.
   function driveFollowAutoExpand() {
     followAutoExpandTimer = 0;
+    unwatchFollowGrowth();
     if (!shouldExpandFollow()) {
+      releaseFollowListHold();
       setFollowAutoExpandVisualState(null, false);
       return;
     }
     const nav = findSidebarFollowNav();
     if (!nav) {
+      releaseFollowListHold();
       setFollowAutoExpandVisualState(null, false);
       return;
     }
@@ -30607,6 +30725,17 @@ html.cheese-sidebar-resizing div#layout-body {
     // 원인). 그래서 '연속 3회' 무진전일 때만 중단하고, 그 사이엔 계속 기다린다(더보기
     // 버튼이 아직 있으므로 로드 대기 중일 뿐). 무한 반복은 아래 50회 캡으로 방어.
     const count = countFollowItems(nav);
+    if (
+      !featureFlags.sbFollowCustom &&
+      followAutoExpandTries > 0 &&
+      count < followAutoExpandPrevCount
+    ) {
+      // 치지직이 펼치는 도중 목록을 처음 묶음으로 되돌렸다(실측 55 → 5, 넓은 화면에서 돌아올 때).
+      // 무진전으로 세면 400ms × 3 동안 멈춘다. 새로 펼치는 것으로 보고 이어서 누른다.
+      // 누른 횟수(followAutoExpandTries)는 그대로 두어 50회 상한은 지킨다.
+      followAutoExpandPrevCount = -1;
+      followAutoExpandNoProgress = 0;
+    }
     if (followAutoExpandTries > 0 && count <= followAutoExpandPrevCount) {
       followAutoExpandNoProgress += 1;
       if (followAutoExpandNoProgress >= 3) {
@@ -30616,6 +30745,7 @@ html.cheese-sidebar-resizing div#layout-body {
       // 무진전이지만 아직 여유가 있으면 클릭하지 않고(중복 클릭 방지) 로드를 더 기다린다.
       setFollowAutoExpandVisualState(nav, true);
       followAutoExpandTimer = setTimeout(driveFollowAutoExpand, 400);
+      watchFollowGrowth(nav, count);
       return;
     }
     followAutoExpandNoProgress = 0; // 진전 있음 → 무진전 카운터 리셋
@@ -30628,8 +30758,10 @@ html.cheese-sidebar-resizing div#layout-body {
     followAutoExpandTries += 1;
     setFollowAutoExpandVisualState(nav, true);
     more.click();
-    // 추가 로드 렌더를 기다렸다 다음 라운드(없어질 때까지).
+    // 추가 로드 렌더를 기다렸다 다음 라운드(없어질 때까지). 항목 수가 바뀌면 옵저버가 바로 돌리고,
+    // 250ms 는 변화를 못 본 경우의 대비책이다.
     followAutoExpandTimer = setTimeout(driveFollowAutoExpand, 250);
+    watchFollowGrowth(nav, count);
   }
 
   // 사용자가 펼침을 원하는데(followExpandWanted) 현재 접힌 상태(더보기 버튼 존재)면
@@ -32946,6 +33078,7 @@ html.cheese-sidebar-resizing div#layout-body {
     const sidebar = document.getElementById("sidebar");
     if (!sidebar) return;
     if (sidebarObservedRoot === sidebar && sidebarObserver) return;
+    sidebar.addEventListener("scroll", onSidebarScrollCapture, { capture: true, passive: true });
     if (sidebarObserver) sidebarObserver.disconnect();
     if (sidebarObserverTimer) {
       clearTimeout(sidebarObserverTimer);
@@ -32970,8 +33103,11 @@ html.cheese-sidebar-resizing div#layout-body {
       // React가 새 행/더보기 버튼을 붙인 직후, 브라우저가 다음 프레임을 그리기 전에
       // 오프라인 행과 자동 펼침 버튼의 시각 상태를 먼저 확정한다. 아래 30ms 작업은 전체
       // 섹션·헤더·전용 목록 보정을 계속 담당한다.
-      applyFollowOfflineFromMutations(mutations);
-      syncFollowAutoExpandVisualState();
+      // 팔로우 nav 는 한 번만 찾아 나눠 쓴다(예전엔 콜백마다 두 번씩 찾았다).
+      const followNav = findSidebarFollowNav();
+      applyFollowOfflineFromMutations(mutations, followNav);
+      syncFollowAutoExpandVisualState(followNav);
+      holdFollowListDuringExpand(followNav);
       // 새로 붙은 구역은 30ms 디바운스를 기다리지 않고 바로 숨김 표식을 붙인다. 넓은 화면(T)에서
       // 돌아오면 #sidebar 가 새로 붙고 구역이 0.1~0.3초 뒤 그려지는데, 디바운스 뒤에 붙이면 숨긴
       // 인기 카테고리·방송 일정·서비스 바로가기가 그 사이 보였다. 라벨은 새 nav 만 읽는다.
@@ -61688,6 +61824,9 @@ html.cheese-sidebar-resizing div#layout-body {
     //  쓰지 않는다.)
     const btn = nav.querySelector('button[aria-label="새로고침"]');
     if (btn && !btn.disabled && btn.getAttribute("aria-busy") !== "true") {
+      // 새로고침하면 치지직이 목록을 처음 묶음(실측 283 → 55)으로 줄인다. 다 펼친 높이를 지금 재 두어
+      // 다시 펼치는 동안 사이드바가 짧아져 스크롤이 위로 튀지 않게 한다.
+      if (!featureFlags.sbFollowCustom) rememberFollowListFull(nav);
       btn.click();
     }
     // 같은 주기에 '인기 카테고리'/'다가오는 방송 일정' 섹션도 옵션이 켜져 있으면 새로고침.
@@ -64625,6 +64764,8 @@ html.cheese-sidebar-resizing div#layout-body {
     // 주입은 최상위 문서 전용이고, 팝업 안에서 돌면 작은 창에 사이드바/헤더가 중복으로
     // 그려진다(광고 iframe 헤더 중복과 같은 원인). 아래 블록 전체를 건너뛴다.
     if (!IS_POPUP_PLAYER_FRAME) {
+      // 다른 페이지로 옮겼으면 팔로우 목록에 붙잡아 둔 높이를 놓는다.
+      if (followListHold && followListHold.path !== followPathKey()) releaseFollowListHold();
       // 사이드바는 SPA 재렌더로 마커 클래스가 지워질 수 있어 매 init마다 다시 부여한다.
       applySidebarSections();
       ensureSidebarObserver(); // 사이드바 전담 옵저버로 즉시 재적용(깜빡임 최소화)
