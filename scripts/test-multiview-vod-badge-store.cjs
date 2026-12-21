@@ -150,6 +150,8 @@ check(/\.mv-badge-chat-list \.is-vod-ahead \{\s*opacity: 0\.38;/.test(read("src/
     "팝업을 닫거나 패널을 접거나 풀면 다시 가리고, 열 때 새로 그린다(멀티뷰 다시보기)");
   check(/nickname: vodBadgeChatActorName\(message\), roles: vodBadgeChatRoles\(message\)/.test(render) &&
     /vodBadgeChatToast\?\.show\(\{ nickname: vodBadgeChatActorName\(newest\)/.test(render), "알림 버튼과 토스트가 같은 이름을 쓴다");
+  check(/const actorMark = newest\.mark \|\| \(!vodBadgeChatSenderBadged\(newest\) \? newest\.donation\?\.receiverMark \|\| "" : ""\);/.test(render) &&
+    /markVariant: actorMark \}\);/.test(render), "토스트 마크는 이름 주인 것(받는 사람으로 모은 선물만 받는 사람 마크)");
 }
 
 // 패널 고정 단추·팝업 자리

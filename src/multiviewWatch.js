@@ -1080,8 +1080,11 @@
         if (vodBadgeChatSettings.toast && newest && vodBadgeChatDock?.available()) {
           const newestRoles = vodBadgeChatRoles(newest);
           const role = ["streamer", "manager", "operator", "partner"].find((item) => newestRoles.includes(item)) || "";
+          // 마크는 토스트 이름 주인 것: 보낸 사람 마크, 보낸 사람에게 역할·마크가 없어 받는 사람으로 모은 선물이면 받는 사람 마크.
+          // ⚠ vodBadgeChatMark 는 받는 사람 마크도 돌려줘, 매니저가 파트너에게 준 선물에 매니저 이름 + 파트너 마크가 붙는다.
+          const actorMark = newest.mark || (!vodBadgeChatSenderBadged(newest) ? newest.donation?.receiverMark || "" : "");
           vodBadgeChatToast?.show({ nickname: vodBadgeChatActorName(newest), text: newest.text || newest.message || "", role,
-            markVariant: vodBadgeChatMark(newest) });
+            markVariant: actorMark });
         }
       }
       if (vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatSettings.hidePillButton && entries.length &&

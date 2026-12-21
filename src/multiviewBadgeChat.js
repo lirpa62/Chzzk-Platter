@@ -2571,6 +2571,20 @@
       more.className = `${p}-toast-more`;
       more.hidden = true;
       line.append(name);
+      // 인증 마크(파트너·챌린저·공식)는 이름 바로 뒤에 종류에 맞는 그림으로(치지직 채팅·알림 버튼과 같은 자리).
+      // markVariant 는 이 토스트 이름 주인의 마크다(멀티뷰 다시보기는 받는 사람으로 모은 선물이면 받는 사람 마크를 넘긴다).
+      const markVariant = MARK_VARIANTS.includes(message.markVariant)
+        ? message.markVariant
+        : message.roles?.includes("partner") || role === "partner" ? "partner" : "";
+      if (markVariant) {
+        const mark = doc.createElement("img");
+        mark.className = `${p}-toast-mark`;
+        mark.src = MARK_ICONS[markVariant];
+        mark.alt = `${{ partner: "파트너", challenger: "챌린저", official: "공식" }[markVariant]} 인증 마크`;
+        mark.width = 14;
+        mark.height = 14;
+        line.append(mark);
+      }
       card.append(line, text, more);
       card.setAttribute("aria-label", `${name.textContent}: ${text.textContent} — 눌러서 배지 채팅 모아보기`);
       card.addEventListener("click", (event) => {
@@ -2773,6 +2787,7 @@
       `.${p}-toast.is-behind > * { opacity:0;}` +
       `.${p}-toast-line { align-items:center; display:inline-flex; flex:0 1 auto; gap:6px; max-width:45%; min-width:0;}` +
       `.${p}-toast-line img { flex:none; height:16px; width:16px;}` +
+      `.${p}-toast-line img.${p}-toast-mark { height:14px; margin-left:-3px; width:14px;}` +
       `.${p}-toast-line strong { font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
       `.${p}-toast-text { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
       `.${p}-toast-more { color:rgba(255,255,255,.55); flex:none; font-style:normal; font-size:11px;}` +

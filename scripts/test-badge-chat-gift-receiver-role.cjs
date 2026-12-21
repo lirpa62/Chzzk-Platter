@@ -377,6 +377,33 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     ok(legacy.mark === "partner" && legacy.role === "partner" && legacy.pill.startsWith("예전파트너 배지 채팅"),
       `종류 없는 예전 마크의 일반 채팅도 파트너로 모은다 ${JSON.stringify(legacy)}`);
 
+    // 토스트 한 줄 모양: 이름 바로 뒤에 인증 마크(종류별 그림). 역할만 있는 사람은 마크 없음.
+    const toastMark = () => ev(`(() => {
+      const toast = document.querySelector(".cheese-mv-badge-chat-toast:not(.is-original)");
+      const line = toast?.querySelector(".cheese-mv-badge-chat-toast-line");
+      const mark = line?.querySelector(".cheese-mv-badge-chat-toast-mark");
+      return { toast: Boolean(toast), src: mark?.getAttribute("src") || "", alt: mark?.alt || "",
+        afterName: Boolean(mark && mark.previousElementSibling?.tagName === "STRONG"),
+        w: mark ? Math.round(mark.getBoundingClientRect().width) : 0 };
+    })()`);
+    let tm = await toastMark();
+    ok(tm.toast && /icon_partner_mark\.png$/.test(tm.src) && tm.alt === "파트너 인증 마크" && tm.afterName && tm.w === 14,
+      `토스트 이름 뒤에 파트너 마크 ${JSON.stringify(tm)}`);
+    await load();
+    await ev(`addChat("챌린저님", "반가워요", "${"4".repeat(32)}", "common_user", { verifiedMark: true, verifiedMarkType: "CHALLENGER" }); stampAll(); true`);
+    await sleep(400);
+    tm = await toastMark();
+    ok(tm.toast && /icon_challenger_mark\.png$/.test(tm.src) && tm.alt === "챌린저 인증 마크" && tm.afterName,
+      `토스트 이름 뒤에 챌린저 마크 ${JSON.stringify(tm)}`);
+    await load();
+    // 일반 채팅의 역할은 배지 그림으로 안다(실제 채팅창처럼 매니저 배지 그림을 단다).
+    await ev(`(() => { const row = addChat("가나다", "공지합니다", "${MANAGER}", "streaming_chat_manager");
+      const img = document.createElement("img"); img.src = "https://ssl.pstatic.net/static/nng/glive/icon/manager.png"; img.alt = "채널 관리자";
+      row.querySelector("._nickname_btn").prepend(img); stampAll(); return true; })()`);
+    await sleep(400);
+    tm = await toastMark();
+    ok(tm.toast && !tm.src, `역할만 있는 매니저 토스트에는 마크가 없다 ${JSON.stringify(tm)}`);
+
     // M) 일반 시청자가 예전 마크 파트너(마크 그림 없음)에게 준 선물: 받는 사람 마크 표식으로 모으고, 보낸 사람만 가린다
     await load();
     await ev(`addGift({ to: "${OTHER}", sender: "보낸시청자", senderHash: "${"3".repeat(32)}", receiverVerified: true }); stampAll(); true`);
