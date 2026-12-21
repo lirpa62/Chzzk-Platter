@@ -307,6 +307,14 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await sleep(300);
     n = await names(POPOVER);
     ok(n.list.length === 2 && hiddenSides(n) === "", `본 이름은 모아보기 카드에서도 보인다 ${JSON.stringify(n.list)}`);
+    // 팝업을 닫았다 다시 열면 다시 가린다.
+    await ev(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); true`);
+    await sleep(300);
+    const closed = await ev(`!document.querySelector(".cheese-mv-badge-chat-trigger").matches('[aria-expanded="true"]')`);
+    await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
+    await sleep(300);
+    n = await names(POPOVER);
+    ok(closed && hiddenSides(n) === "sender", `팝업을 닫았다 열면 다시 가린다 ${JSON.stringify({ closed, list: n.list })}`);
 
     // H) 매니저가 채팅을 못 본 일반 시청자에게: 받는 사람만 가린다(모아보기 카드에서도)
     await load();
@@ -319,6 +327,20 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     await sleep(300);
     n = await names(POPOVER);
     ok(hiddenSides(n) === "receiver", `모아보기 카드에서도 받는 사람을 가린다 ${JSON.stringify(n.list)}`);
+
+    // H2) 모아보기 카드 안에서 눌러 본 뒤 팝업을 닫았다 열면 다시 가린다(카드 다시 쓰기에 속지 않는다)
+    const spot = await ev(`(() => { const r = ${POPOVER}.querySelector(".cheese-mv-badge-chat-spoiler:not(.is-revealed)").getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`);
+    for (const type of ["mousePressed", "mouseReleased"])
+      await call("Input.dispatchMouseEvent", { type, x: spot.x, y: spot.y, button: "left", clickCount: 1 }, sessionId);
+    await sleep(200);
+    const seen = hiddenSides(await names(POPOVER));
+    await ev(`document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); true`);
+    await sleep(300);
+    await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);
+    await sleep(300);
+    n = await names(POPOVER);
+    ok(seen === "" && hiddenSides(n) === "receiver", `팝업 안에서 본 이름도 닫았다 열면 다시 가린다 ${JSON.stringify({ seen, list: n.list })}`);
 
     // I) 받는 사람 인증 마크가 있으면 가리지 않는다, 익명의 후원자도 가리지 않는다
     await load();
@@ -343,6 +365,10 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     n = await names(TOAST);
     ok(hiddenSides(n) === "sender" && n.pill.startsWith("구독권 선물 ") && !/보낸시청자/.test(n.pill + n.label),
       `받는 사람 이름이 투명하면 알림 버튼은 '구독권 선물' ${JSON.stringify(n)}`);
+    const src = SRC;
+    ok(/function hideRevealedNames\(\) \{\s*if \(isViewing\(\)\) return;/.test(src) &&
+      /dismissListenersAttached = false;\s*hideRevealedNames\(\);\s*\}\s*function handleOutsidePointer/.test(src) &&
+      /hideRevealedNames\(\); \/\/ 패널을 접거나 풀었다/.test(src), "팝업을 닫거나 패널을 접거나 풀면 다시 가린다(본 페이지)");
   } catch (error) {
     console.error(error);
     failed += 1;

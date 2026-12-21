@@ -3419,6 +3419,20 @@
       return popoverOpen || dock?.isExpanded() === true;
     }
 
+    // 구독권 선물에서 눌러 본 이름은 모아보기를 닫으면(팝업 닫기·패널 접기·패널 풀기) 다시 가린다. 다음에 열 때 카드를
+    // 새로 그린다. ⚠ 카드 안에서 누르면 그 카드 요소만 바뀌고 다시 쓰기 키(그린 때의 revealedNames: 없음)는 그대로라,
+    //   기억만 지우면 키가 같아져 이름이 보이는 옛 카드를 다시 썼다 → 그 카드도 버린다.
+    function hideRevealedNames() {
+      if (isViewing()) return;
+      const forget = (message) => {
+        if (!message?.revealedNames) return;
+        delete message.revealedNames;
+        badgeItemCache.delete(message);
+      };
+      roleMessages.forEach(forget);
+      pastGroups.forEach((group) => group.items?.forEach(forget));
+    }
+
     function updatePopoverSettings() {
       if (popoverTrigger)
         popoverTrigger.hidden =
@@ -4051,6 +4065,7 @@
       document.removeEventListener("scroll", positionPopover, true);
       win.removeEventListener("resize", positionPopover);
       dismissListenersAttached = false;
+      hideRevealedNames();
     }
 
     function handleOutsidePointer(event) {
@@ -4098,6 +4113,7 @@
       } else if (!popoverOpen) {
         popoverTrigger?.setAttribute("aria-expanded", "false");
       }
+      hideRevealedNames(); // 패널을 접거나 풀었다(보고 있으면 그대로)
       updatePopoverCount(); // 알림 버튼: 펼침 '모아보기 N ▴' / 접힘 새 채팅 ▾ / 팝업
       if (popoverClose) {
         const label = dock.isDocked() ? "팝업으로 보기(패널 고정 풀기)" : "배지 채팅 팝오버 닫기";

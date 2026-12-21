@@ -135,6 +135,10 @@ check(/\.mv-badge-chat-list \.is-vod-ahead \{\s*opacity: 0\.38;/.test(read("src/
     "모아보기 카드만 가린다(채팅 묶음은 그대로)");
   check(/vodBadgeChatList\?\.addEventListener\("click", revealVodGiftName\);/.test(watch) &&
     /vodBadgeChatList\?\.addEventListener\("keydown", revealVodGiftName\);/.test(watch), "누르거나 Enter·Space 로 본다");
+  check(/function closeVodBadgeChatPopover\(force = false\) \{[\s\S]{0,500}vodBadgeChatRevealed\.clear\(\);/.test(watch) &&
+    /if \(!vodBadgeChatViewing\(\)\) vodBadgeChatRevealed\.clear\(\);/.test(watch) &&
+    /vodBadgeChatSignature = "reset";\s*positionVodBadgeChatPopover\(\);/.test(watch),
+    "팝업을 닫거나 패널을 접거나 풀면 다시 가리고, 열 때 새로 그린다(멀티뷰 다시보기)");
   check(/nickname: vodBadgeChatActorName\(message\), roles: vodBadgeChatRoles\(message\)/.test(render) &&
     /vodBadgeChatToast\?\.show\(\{ nickname: vodBadgeChatActorName\(newest\)/.test(render), "알림 버튼과 토스트가 같은 이름을 쓴다");
 }

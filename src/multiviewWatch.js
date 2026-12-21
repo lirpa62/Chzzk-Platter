@@ -940,6 +940,7 @@
         renderVodChat();
         if (vodBadgeChatList) vodBadgeChatList.scrollTop = vodBadgeChatList.scrollHeight;
       } else {
+        if (!vodBadgeChatViewing()) vodBadgeChatRevealed.clear(); // 접거나 풀면 눌러 본 선물 이름을 다시 가린다
         vodBadgeChatSignature = "reset"; // 접거나 떼면 알림 버튼을 다시 그린다
         renderVodChat();
       }
@@ -955,6 +956,8 @@
       vodBadgeChatOpen = false;
       vodBadgeChatMotion?.close(force || !wasOpen);
       vodBadgeChatTrigger?.setAttribute("aria-expanded", "false");
+      // 눌러 본 선물 이름은 닫으면 다시 가린다(열 때 카드를 새로 그린다).
+      vodBadgeChatRevealed.clear();
       vodBadgeChatResizeObserver?.disconnect();
       vodBadgeChatResizeObserver = null;
       document.removeEventListener("scroll", positionVodBadgeChatPopover, true);
