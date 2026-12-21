@@ -29196,6 +29196,7 @@ html.cheese-sidebar-resizing div#layout-body {
       });
     });
     if (addedItems.size) applyFollowOfflineToItems(addedItems);
+    return addedItems;
   }
 
   // 팔로잉 li가 오프라인인지 판정. blind 텍스트("오프라인"/"LIVE")를 1순위(해시 무관),
@@ -33105,7 +33106,9 @@ html.cheese-sidebar-resizing div#layout-body {
       // 섹션·헤더·전용 목록 보정을 계속 담당한다.
       // 팔로우 nav 는 한 번만 찾아 나눠 쓴다(예전엔 콜백마다 두 번씩 찾았다).
       const followNav = findSidebarFollowNav();
-      applyFollowOfflineFromMutations(mutations, followNav);
+      const addedFollowItems = applyFollowOfflineFromMutations(mutations, followNav);
+      // 새로 만든 줄에 모서리·방송 중 링 표식도 그리기 전에 붙인다(init 까지 기다리면 링이 흔들림).
+      if (addedFollowItems?.size) markChannelProfileRadiusTargets(elementsRoot(addedFollowItems));
       syncFollowAutoExpandVisualState(followNav);
       holdFollowListDuringExpand(followNav);
       // 새로 붙은 구역은 30ms 디바운스를 기다리지 않고 바로 숨김 표식을 붙인다. 넓은 화면(T)에서
@@ -33975,7 +33978,24 @@ html.cheese-sidebar-resizing div#layout-body {
         element.classList.remove(CHANNEL_PROFILE_RADIUS_TARGET_CLASS),
       );
 
-    document
+    markChannelProfileRadiusTargets(document);
+  }
+
+  // 모서리·방송 중 링 표식을 root 안에 붙인다. 사이드바 옵저버는 새로 만든 팔로우 줄(li)만 넘긴다.
+  // 치지직은 새로고침·넓은 화면 복귀 때 줄을 새로 만드는데(실측: 새로고침 228개, 복귀 283개), 표식을
+  // init(250ms + 유휴)에서만 붙이면 새 줄이 2~3프레임(100~170ms) 동안 치지직 기본 모서리·링으로
+  // 그려졌다가 바뀌어 링이 흔들려 보였다.
+  // 여러 요소를 한 root 처럼 훑는다(querySelectorAll 만). 줄마다 따로 부르면 링 재기가 줄마다 스타일을 다시 계산한다.
+  function elementsRoot(elements) {
+    return {
+      querySelectorAll: (selector) =>
+        [...elements].flatMap((element) => [...element.querySelectorAll(selector)]),
+    };
+  }
+
+  function markChannelProfileRadiusTargets(root) {
+    if (!IS_TOP_FRAME) return;
+    root
       .querySelectorAll(
         'a[class*="_thumbnail_"]:not(.cheese-channel-profile-radius-target)',
       )
@@ -33989,7 +34009,7 @@ html.cheese-sidebar-resizing div#layout-body {
       });
 
     // 다시보기·커뮤니티 댓글 작성자처럼 링크 대신 thumbnail 버튼을 쓰는 프로필.
-    document
+    root
       .querySelectorAll(
         '[class*="_profile_"] button[class*="_thumbnail_"]:not(.cheese-channel-profile-radius-target)',
       )
@@ -34004,7 +34024,7 @@ html.cheese-sidebar-resizing div#layout-body {
 
     // 프로필 내부 이미지 링크. 라이브 카드처럼 바깥 profile에 링이 있고 안쪽 image 링크가
     // 실제 이미지를 자르는 구조를 지원한다.
-    document
+    root
       .querySelectorAll(
         'div[class*="_profile_"]:not([class*="_type_profile_"]) a[class*="_image_"]:not(.cheese-channel-profile-radius-target)',
       )
@@ -34015,7 +34035,7 @@ html.cheese-sidebar-resizing div#layout-body {
 
     // profile div 자체가 이미지/링을 담당하는 구조. 채널 루트 링크, channel_link, 사이드바,
     // 커뮤니티 카드 헤더에 한정해 채팅 프로필과 일반 레이아웃의 _profile_ 오탐을 막는다.
-    document
+    root
       .querySelectorAll(
         'div[class*="_profile_"]:not([class*="_type_profile_"]):not(.cheese-channel-profile-radius-target)',
       )
@@ -34041,7 +34061,7 @@ html.cheese-sidebar-resizing div#layout-body {
     // 구독권 관리/정기구독 팝업은 링크 없이 profile > thumbnail > img 구조를 사용한다.
     // alertdialog와 popup_contents 내부의 직접 자식 관계로 한정해 구독 배지·이모티콘
     // 썸네일까지 프로필로 오인하지 않게 한다.
-    document
+    root
       .querySelectorAll(
         ':is([role="alertdialog"], [role="dialog"]) #popup_contents [class*="_profile_"] > [class*="_thumbnail_"]',
       )
@@ -34062,7 +34082,7 @@ html.cheese-sidebar-resizing div#layout-body {
     // 형제 요소라 위 규칙들(링크 안·_profile_·_thumbnail_)에 걸리지 않았다. 방송 중 링(::before)은
     // 칸에 있어 색만 바뀌고 모서리는 그대로였다. LIVE 배지(bottom -4px)·기념일 폭죽이 칸 밖으로
     // 걸치므로 칸은 자르지 않는다.
-    document
+    root
       .querySelectorAll(
         'div[class*="_avatar_area_"]:not(.cheese-channel-profile-radius-target)',
       )
@@ -34080,14 +34100,14 @@ html.cheese-sidebar-resizing div#layout-body {
       });
 
     // 헤더 우측의 로그인 사용자 프로필 버튼.
-    document
+    root
       .querySelectorAll(
         '#header button[class*="_profile_button_"]:not(.cheese-channel-profile-radius-target)',
       )
       .forEach((button) => {
         button.classList.add(CHANNEL_PROFILE_RADIUS_TARGET_CLASS);
       });
-    markChannelLiveRingBefore();
+    markChannelLiveRingBefore(root);
   }
 
   // 치지직은 방송 중 링을 두 방식으로 그린다(2026-11 실측).
@@ -34096,25 +34116,30 @@ html.cheese-sidebar-resizing div#layout-body {
   //    요소 배경을 바꿔도 ::before 가 위에 덮여 원래 색(#00ffa3→#027f80)이 보였다.
   // ::before 가 링인지는 mask 와 그라디언트로만 가린다 — 배너 프로필의 ::before 는 어둡게 덮는 막이라
   // 역할 클래스(_profile_ 등)만 보고 바꾸면 막 색이 바뀐다. 요소마다 한 번만 재고 속성으로 남긴다.
-  function markChannelLiveRingBefore() {
+  function markChannelLiveRingBefore(root = document) {
     if (!IS_TOP_FRAME || channelLiveProfileBackground.enabled !== true) return;
-    document
-      .querySelectorAll(
+    const elements = [
+      ...root.querySelectorAll(
         `[class*="_is_live_"]:is([class*="_thumbnail"], [class*="_avatar"], [class*="_profile"]):not([${CHANNEL_LIVE_RING_ATTR}])`,
-      )
-      .forEach((element) => {
-        if (isChannelProfileRadiusExcluded(element)) return;
-        let ring = false;
-        try {
-          const before = getComputedStyle(element, "::before");
-          const mask = before.maskImage || before.webkitMaskImage || "none";
-          ring =
-            before.content !== "none" &&
-            mask !== "none" &&
-            /gradient/.test(before.backgroundImage);
-        } catch {}
-        element.setAttribute(CHANNEL_LIVE_RING_ATTR, ring ? "before" : "none");
-      });
+      ),
+    ].filter((element) => !isChannelProfileRadiusExcluded(element));
+    // 모두 잰 뒤 한꺼번에 쓴다. 재고 쓰기를 번갈아 하면 쓸 때마다 스타일이 무효화돼 다음 읽기가 다시 계산한다.
+    const rings = elements.map((element) => {
+      try {
+        const before = getComputedStyle(element, "::before");
+        const mask = before.maskImage || before.webkitMaskImage || "none";
+        return (
+          before.content !== "none" &&
+          mask !== "none" &&
+          /gradient/.test(before.backgroundImage)
+        );
+      } catch {
+        return false;
+      }
+    });
+    elements.forEach((element, index) =>
+      element.setAttribute(CHANNEL_LIVE_RING_ATTR, rings[index] ? "before" : "none"),
+    );
   }
 
   async function loadChannelProfileRadius() {

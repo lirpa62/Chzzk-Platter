@@ -55,7 +55,8 @@ const fnSrc = (src, name) => {
     "CSS: ::before 링의 색을 사용자 색으로 바꾼다");
   check(/\.cheese-channel-profile-radius-target\[class\*="_is_live_"\]:not\(\s*\[data-cheese-live-ring="before"\]\s*\)/.test(css),
     "CSS: ::before 링 요소에는 요소 배경 링을 겹쳐 그리지 않는다");
-  check(/markChannelLiveRingBefore\(\);\n  \}\n\n  \/\/ 치지직은 방송 중 링을/.test(content) &&
+  check(/markChannelLiveRingBefore\(root\);\n  \}\n\n  \/\/ 치지직은 방송 중 링을/.test(content) &&
+    /markChannelProfileRadiusTargets\(document\);/.test(content) &&
     /"--cheese-channel-live-profile-end",[\s\S]{0,120}\);\n    markChannelLiveRingBefore\(\);/.test(content),
     "새로 그린 프로필(페이지 갱신)과 설정을 켤 때 링을 잰다");
 }

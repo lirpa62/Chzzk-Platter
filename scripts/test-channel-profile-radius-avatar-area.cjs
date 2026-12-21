@@ -18,7 +18,8 @@ const check = (ok, name) => {
     console.log(`  FAIL ${name}`);
   }
 };
-const at = SRC.indexOf("  function applyChannelProfileRadius(");
+// 표식을 붙이는 반복문은 applyChannelProfileRadius 에서 root 를 받는 함수로 옮겼다(사이드바 새 줄에도 쓴다).
+const at = SRC.indexOf("  function markChannelProfileRadiusTargets(");
 const apply = SRC.slice(at, SRC.indexOf("\n  }\n", at));
 
 check(/'div\[class\*="_avatar_area_"\]:not\(\.cheese-channel-profile-radius-target\)'/.test(apply),

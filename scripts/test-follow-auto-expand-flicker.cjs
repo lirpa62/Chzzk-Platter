@@ -52,6 +52,13 @@ const FNS = [
   "isCustomFollowOwnedSidebarMutation",
   "collectAddedSidebarNavs",
   "ensureSidebarObserver",
+  "isChannelProfileLink",
+  "isCompactSquareProfileImage",
+  "isChannelProfileThumbnail",
+  "isChannelProfileRadiusExcluded",
+  "elementsRoot",
+  "markChannelProfileRadiusTargets",
+  "markChannelLiveRingBefore",
 ];
 
 const PAGE = `(()=>{
@@ -61,6 +68,13 @@ const PAGE = `(()=>{
   const SIDEBAR_SERVICES_MV_ONLY_CLASS = "cheese-services-mv-only";
   const SIDEBAR_SECTION_NAV_SELECTOR = 'nav[class*="_section_"]';
   let sidebarMultiviewPosition = "services";
+  const IS_TOP_FRAME = true;
+  const CHANNEL_PROFILE_RADIUS_TARGET_CLASS = "cheese-channel-profile-radius-target";
+  const CHANNEL_PROFILE_POPUP_TARGET_CLASS = "cheese-channel-profile-popup-target";
+  const CHANNEL_PROFILE_UNCLIPPED_TARGET_CLASS = "cheese-channel-profile-unclipped-target";
+  const CHANNEL_LIVE_RING_ATTR = "data-cheese-live-ring";
+  const CHANNEL_PROFILE_RADIUS_EXCLUDED_SELECTOR = "aside#aside-chatting,[role='log']";
+  const channelLiveProfileBackground = { enabled: true };
   const featureFlags = window.featureFlags = {
     sidebar: false, sbFollowAutoExpand: true, sbFollowCustom: false, sbFollow: false,
     sbFollowOffline: false, sbPopularCategory: true, sbCheezefarm: false,
@@ -85,10 +99,17 @@ const PAGE = `(()=>{
   const style = document.createElement("style");
   style.textContent =
     "body{margin:0} aside#sidebar{position:fixed;left:0;top:0;width:240px;height:600px;overflow-y:auto}" +
-    "li{height:30px;margin:0;list-style:none} ul{margin:0;padding:0} .cheese-sb-hide{display:none}";
+    "li{height:30px;margin:0;list-style:none} ul{margin:0;padding:0} .cheese-sb-hide{display:none}" +
+    "._is_live_x{position:relative} ._is_live_x::before{content:'';position:absolute;inset:0;" +
+    "background-image:linear-gradient(red,blue);-webkit-mask-image:radial-gradient(transparent 60%,#000 61%);mask-image:radial-gradient(transparent 60%,#000 61%)}";
   document.head.appendChild(style);
 
-  function li(i) { const el = document.createElement("li"); el.textContent = "채널" + i; return el; }
+  function li(i) {
+    const el = document.createElement("li");
+    const live = i % 3 === 0;
+    el.innerHTML = '<a href="/' + "a".repeat(32) + '"><div class="_profile_x' + (live ? " _is_live_x" : "") + '"><img width="26" height="26"></div>채널' + i + "</a>";
+    return el;
+  }
   function render(nav) {
     const ul = nav.querySelector("ul");
     while (ul.children.length > mock.loaded) ul.lastElementChild.remove();
@@ -135,7 +156,7 @@ const PAGE = `(()=>{
   };
   window.refresh = () => { mock.loaded = 55; render(findSidebarFollowNav()); };
   window.api = {
-    ensureSidebarObserver, ensureFollowExpansion, requestFollowCollapse,
+    ensureSidebarObserver, ensureFollowExpansion, requestFollowCollapse, markChannelProfileRadiusTargets,
     rememberFollowListFull,
     state: () => ({ timer: followAutoExpandTimer, tries: followAutoExpandTries, hold: Boolean(followListHold), full: followListFull }),
   };
@@ -246,6 +267,34 @@ const cleanup = () => {
     ok(ms < 400, `55 → 283 이 짧게 끝난다 (${Math.round(ms)}ms, 예전 약 1,300ms)`);
     ok(await ev(`document.querySelector("#sidebar ul").style.minHeight === ""`), "다 펼치면 붙잡은 높이를 놓는다");
     ok(await ev(`!api.state().hold`), "붙잡은 상태가 남지 않는다");
+  }
+
+  console.log("\n[모서리·링 표식] 새로 만든 줄에 그리기 전에 표식이 붙는다(init 을 기다리지 않음)");
+  {
+    // 예전: init(250ms + 유휴)에서만 붙어 새 줄이 2~3프레임 치지직 기본 모서리·링으로 그려졌다(실측 100~170ms).
+    const seen = await ev(`(async () => {
+      api.markChannelProfileRadiusTargets(document); // 이미 있던 줄은 init 이 붙여 둔 상태
+      const ul = document.querySelector("#sidebar ul._list_x");
+      let worst = 0, frames = 0;
+      const stopAt = performance.now() + 600;
+      // 우리 옵저버보다 나중에 만든 옵저버 = 같은 변화를 우리 다음에 본다(그리기 전 상태)
+      const check = new MutationObserver(() => {
+        const unmarked = [...ul.querySelectorAll('div[class*="_profile_"]')].filter(
+          (p) => !p.classList.contains("cheese-channel-profile-radius-target") ||
+            (p.matches('[class*="_is_live_"]') && p.getAttribute("data-cheese-live-ring") !== "before"),
+        ).length;
+        worst = Math.max(worst, unmarked);
+        frames += 1;
+      });
+      check.observe(ul, { childList: true });
+      refresh();
+      await until(() => mock.loaded === 283 && !api.state().timer);
+      check.disconnect();
+      return { worst, frames };
+    })()`);
+    ok(seen.frames > 0 && seen.worst === 0, `표식 없는 프로필이 한 번도 보이지 않는다 (최대 ${seen.worst}, 변화 ${seen.frames}번)`);
+    const ring = await ev(`document.querySelector("#sidebar ._is_live_x").getAttribute("data-cheese-live-ring")`);
+    ok(ring === "before", `::before 링을 링으로 잰다 (${ring})`);
   }
 
   console.log("\n[되돌림] 치지직이 펼치는 도중 55 → 5 로 되돌려도 멈추지 않는다");
