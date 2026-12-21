@@ -4014,6 +4014,10 @@
 
     function openPopover({ fromToast = false } = {}) {
       if (!popover || !popoverTrigger || (badgeSettings.hidePillButton && !fromToast)) return;
+      // ⚠ 패널로 쓸 수 있는지(채팅 세로 줄 420px 이상)는 불러올 때·찾아 둔 세로 줄 크기가 바뀔 때·고정해 둔 동안만
+      //   다시 잰다. 처음 잴 때 채팅 목록을 못 찾았거나 치지직이 세로 줄을 다시 그리면 고정하지 않은 동안 '쓸 수 없음'으로
+      //   굳어 '패널로 고정' 단추가 숨었다(실측: 세로 줄 898px 인데 단추 숨김). 열 때 다시 잰다.
+      dock?.refresh();
       if (dock?.isDocked()) {
         dock.expand();
         return;

@@ -144,6 +144,8 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
     ok(!/@container|container-type/.test(SRC) && /headFitter = createHeadFitter\(\{ win, head: header \}\);/.test(SRC) &&
       /createHeadFitter\?\.\(\{ win: window, head: vodBadgeChatHeader \}\)/.test(readFileSync(join(root, "src/multiviewWatch.js"), "utf8")),
       "머리줄은 정해 둔 폭이 아니라 실제로 넘칠 때만 줄인다(머리줄을 자르지 않아 고정 메뉴가 보인다)");
+    ok(/function openPopover\(\{ fromToast = false \} = \{\}\) \{\n(?:\s*\/\/[^\n]*\n|\s*if \(!popover[^\n]*\n)*\s*dock\?\.refresh\(\);\n\s*if \(dock\?\.isDocked\(\)\)/.test(SRC),
+      "팝업을 열 때 패널로 쓸 수 있는지 다시 잰다(처음 잰 '쓸 수 없음'으로 굳어 '패널로 고정' 단추가 숨지 않게)");
     const { targetId } = await call("Target.createTarget", { url: "about:blank" });
     const { sessionId } = await call("Target.attachToTarget", { targetId, flatten: true });
     await call("Emulation.setDeviceMetricsOverride", { width: 900, height: 900, deviceScaleFactor: 1, mobile: false }, sessionId);
