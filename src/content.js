@@ -62329,6 +62329,9 @@ html.cheese-sidebar-resizing div#layout-body {
     return flags;
   }
   // '숨김'이 기능까지 끄던 플래그들 — 표시만 숨기는 모드에서 되살릴 대상.
+  // ⚠ 여기 넣은 키는 content.css 의 html.cheese-player-hide-<키> 규칙이 꼭 있어야 한다(없으면 끈 버튼이 그대로 보인다).
+  //   재생 속도(speedButton)·구간 반복(abLoopButton)은 '표시'가 아니라 다시보기 탭의 '사용' 스위치라 넣지 않는다.
+  //   끄면 버튼·단축키가 함께 꺼진다.
   const PLAYER_HIDE_ONLY_FLAGS = [
     "audioMixer",
     "videoFilter",
@@ -62337,8 +62340,6 @@ html.cheese-sidebar-resizing div#layout-body {
     "streamStats",
     "tabMute",
     "screenshotButton",
-    "speedButton",
-    "abLoopButton",
   ];
 
   // 기본 플레이어에서 '기능도 끄기'를 껐을 때, 숨김 대상 버튼을 CSS 로만 숨기기 위한
