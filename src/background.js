@@ -6091,6 +6091,201 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (channelId) void lpCheckProgress(channelId);
 });
 
+// ── 라이브 시작 브라우저 알림 ────────────────────────────────────────────────
+// 1분마다 치지직 수신함 목록을 한 번 받아(GET 이라 읽음 처리되지 않는다. notification/read 는 부르지 않는다)
+// 새 라이브 시작 알림을 브라우저 알림으로 띄운다. 치지직 탭이 없어도 브라우저가 켜져 있으면 동작한다.
+// - 알림 권한은 선택 권한이라 설정에서 스위치를 켤 때만 묻는다. 권한이 없으면 스위치를 끈 값으로 되돌린다.
+// - 이미 처리한 알림 번호는 storage.session 에 둔다(서비스 워커가 다시 떠도 남고 브라우저를 껐다 켜면 비워진다)
+//   → 브라우저를 켠 뒤 첫 확인은 기준만 잡는다. 로그아웃·요청 실패 때는 지난 기록을 그대로 둔다.
+// - 보고 있는 치지직 탭이 새 소식 토스트로 라이브 시작을 알리면 맡기고 기다린다. 토스트가 확인하기 전에 탭을
+//   떠나면 어느 쪽도 알리지 못하므로, 맡긴 알림은 토스트가 본 것이 확인될 때까지 처리한 것으로 적지 않는다.
+const LIVE_NOTIFY_KEY = "cheeseLiveStartNotify";
+const LIVE_NOTIFY_KNOWN_KEY = "cheeseLiveStartNotifyKnown";
+// 브라우저 알림으로 띄운 알림 번호. newsToast.js 가 읽어 같은 방송을 토스트로 다시 띄우지 않는다(내보내지 않는다).
+const LIVE_NOTIFY_SHOWN_KEY = "cheeseLiveStartNotifyShown";
+// 설정 화면이 권한을 묻기 시작한 시각. 묻는 창 때문에 설정 팝업이 닫혀도 허용하면 여기서 마저 켠다.
+const LIVE_NOTIFY_ASK_KEY = "cheeseLiveStartNotifyAsk";
+const LIVE_NOTIFY_ASK_MAX_MS = 5 * 60000;
+const LIVE_NOTIFY_TOAST_SEEN_KEY = "cheeseNewsToastSeen";
+const LIVE_NOTIFY_ALARM = "cheese-live-start-notify";
+const LIVE_NOTIFY_LIST_URL = "https://comm-api.game.naver.com/nng_main/v1/notification/?limit=20";
+const LIVE_NOTIFY_ID_PREFIX = "cheese-live-start:";
+const LIVE_NOTIFY_KEEP = 200;
+// 절전에서 깨어난 뒤 몇 시간 전 방송이 몰려 뜨지 않게 한다. 토스트 확인 주기(최대 10분)보다는 길어야 맡긴 알림이 남는다.
+const LIVE_NOTIFY_MAX_AGE_MS = 15 * 60000;
+const LIVE_NOTIFY_ASK_TAB_MS = 2000;
+
+// 라이브 시작 알림만 { id, channelId, title, body, at, read } 로. 로그아웃 등 정상 응답이 아니면 null.
+function parseLiveNotifyList(body) {
+  const groups = body?.content?.result;
+  if (body?.code !== 200 || !groups || typeof groups !== "object") return null;
+  return Object.values(groups)
+    .flatMap((group) => (Array.isArray(group) ? group : []))
+    .filter((item) => item?.notificationType === "GLIVE_LIVE_OPEN" && item.notificationId)
+    .map((item) => ({
+      id: String(item.notificationId),
+      channelId: (/[0-9a-f]{32}/i.exec(String(item.landingPcUrl || item.landingUrl || ""))?.[0] || "").toLowerCase(),
+      title: String(item.customTitle || "라이브 시작"),
+      body: String(item.content || ""),
+      // "…+09" 처럼 분이 없는 시간대는 그대로 읽지 못한다.
+      at: Date.parse(String(item.createdDate || "").replace(/([+-]\d{2})$/, "$1:00")) || 0,
+      read: item.read === true,
+    }));
+}
+
+async function fetchLiveNotifyList() {
+  try {
+    const res = await fetch(LIVE_NOTIFY_LIST_URL, { credentials: "include", cache: "no-store" });
+    return res.ok ? parseLiveNotifyList(await res.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
+// 보고 있는 치지직 탭 가운데 토스트로 라이브 시작을 알리는 탭이 있는가. 화면이 가려졌는지는 탭만 알아 직접 묻는다.
+async function liveNotifyToastWatching() {
+  try {
+    const tabs = await chrome.tabs.query({ active: true, url: "https://chzzk.naver.com/*" });
+    const answers = await Promise.all(tabs.map((tab) => Promise.race([
+      chrome.tabs.sendMessage(tab.id, { type: "CHEESE_LIVE_NOTIFY_WATCHING" }, { frameId: 0 }).catch(() => null),
+      new Promise((resolve) => setTimeout(resolve, LIVE_NOTIFY_ASK_TAB_MS, null)),
+    ])));
+    return answers.some((answer) => answer?.watching === true);
+  } catch {
+    return false;
+  }
+}
+
+async function showLiveNotify(item) {
+  const data = await chrome.storage.local.get(LIVE_NOTIFY_SHOWN_KEY);
+  const shown = Array.isArray(data?.[LIVE_NOTIFY_SHOWN_KEY]) ? data[LIVE_NOTIFY_SHOWN_KEY] : [];
+  // 띄우기 전에 적어야, 바로 그때 치지직으로 돌아온 탭이 같은 방송을 토스트로 또 띄우지 않는다.
+  await chrome.storage.local.set({ [LIVE_NOTIFY_SHOWN_KEY]: [...shown, item.id].slice(-LIVE_NOTIFY_KEEP) });
+  try {
+    await chrome.notifications.create(`${LIVE_NOTIFY_ID_PREFIX}${item.channelId}:${item.id}`, {
+      type: "basic",
+      iconUrl: chrome.runtime.getURL("icons/icon-128.png"),
+      title: item.title,
+      message: item.body || "방송을 시작했습니다.",
+    });
+  } catch {
+    await chrome.storage.local.set({ [LIVE_NOTIFY_SHOWN_KEY]: shown }); // 띄우지 못했으면 토스트가 알릴 수 있게 둔다
+  }
+}
+
+let liveNotifyRunning = false;
+async function checkLiveNotify() {
+  if (liveNotifyRunning) return;
+  liveNotifyRunning = true;
+  try {
+    await masterStateReady;
+    if (!masterEnabled || (await chrome.storage.local.get(LIVE_NOTIFY_KEY))?.[LIVE_NOTIFY_KEY] !== true) return;
+    const list = await fetchLiveNotifyList();
+    if (!list) return;
+    const known = (await chrome.storage.session.get(LIVE_NOTIFY_KNOWN_KEY))?.[LIVE_NOTIFY_KNOWN_KEY];
+    if (!Array.isArray(known)) {
+      await chrome.storage.session.set({ [LIVE_NOTIFY_KNOWN_KEY]: list.map((item) => item.id) });
+      return;
+    }
+    const fresh = list.filter((item) => !known.includes(item.id));
+    if (!fresh.length) return;
+    const toastSeen = (await chrome.storage.local.get(LIVE_NOTIFY_TOAST_SEEN_KEY))?.[LIVE_NOTIFY_TOAST_SEEN_KEY]?.inbox;
+    const now = Date.now();
+    const targets = fresh.filter((item) =>
+      !item.read && item.channelId &&
+      (!item.at || now - item.at <= LIVE_NOTIFY_MAX_AGE_MS) &&
+      !(Array.isArray(toastSeen) && toastSeen.includes(item.id)));
+    const waiting = targets.length > 0 && (await liveNotifyToastWatching());
+    const done = waiting ? fresh.filter((item) => !targets.includes(item)) : fresh;
+    if (done.length) {
+      await chrome.storage.session.set({
+        [LIVE_NOTIFY_KNOWN_KEY]: [...known, ...done.map((item) => item.id)].slice(-LIVE_NOTIFY_KEEP),
+      });
+    }
+    if (waiting) return;
+    for (const item of targets.sort((a, b) => a.at - b.at)) await showLiveNotify(item);
+  } catch {
+  } finally {
+    liveNotifyRunning = false;
+  }
+}
+
+async function syncLiveNotify() {
+  try {
+    if ((await chrome.storage.local.get(LIVE_NOTIFY_KEY))?.[LIVE_NOTIFY_KEY] !== true) {
+      await chrome.alarms.clear(LIVE_NOTIFY_ALARM);
+      return;
+    }
+    // 설정 불러오기로 켜졌거나 브라우저에서 권한을 거둔 경우.
+    if (!(await chrome.permissions.contains({ permissions: ["notifications"] }))) {
+      await chrome.storage.local.set({ [LIVE_NOTIFY_KEY]: false });
+      await chrome.alarms.clear(LIVE_NOTIFY_ALARM);
+      return;
+    }
+    if (!(await chrome.alarms.get(LIVE_NOTIFY_ALARM))) {
+      chrome.alarms.create(LIVE_NOTIFY_ALARM, { delayInMinutes: 1, periodInMinutes: 1 });
+    }
+  } catch {}
+}
+
+async function openLiveNotify(notificationId) {
+  const channelId = String(notificationId || "").slice(LIVE_NOTIFY_ID_PREFIX.length).split(":")[0];
+  if (!String(notificationId).startsWith(LIVE_NOTIFY_ID_PREFIX) || !/^[0-9a-f]{32}$/.test(channelId)) return;
+  void Promise.resolve(chrome.notifications.clear(notificationId)).catch(() => {});
+  const url = `https://chzzk.naver.com/live/${channelId}`;
+  let tab = null;
+  try {
+    const [open] = await chrome.tabs.query({ url: `${url}*` });
+    if (open) tab = (await chrome.tabs.update(open.id, { active: true })) || open;
+  } catch {}
+  try {
+    if (!tab) tab = await chrome.tabs.create({ url, active: true });
+  } catch {
+    // 열린 일반 창이 없으면 새 창으로 연다.
+    await chrome.windows.create({ url, focused: true }).catch(() => {});
+    return;
+  }
+  await chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+}
+
+// 권한을 받기 전에는 chrome.notifications 가 없다. 받은 뒤 한 번만 단다.
+let liveNotifyClickBound = false;
+function bindLiveNotifyClick() {
+  if (liveNotifyClickBound || !chrome.notifications?.onClicked) return;
+  liveNotifyClickBound = true;
+  chrome.notifications.onClicked.addListener((id) => void openLiveNotify(id));
+}
+bindLiveNotifyClick();
+
+chrome.permissions.onAdded.addListener((added) => {
+  if (!added?.permissions?.includes("notifications")) return;
+  bindLiveNotifyClick();
+  void (async () => {
+    const askedAt = (await chrome.storage.session.get(LIVE_NOTIFY_ASK_KEY))?.[LIVE_NOTIFY_ASK_KEY];
+    if (!askedAt || Date.now() - askedAt > LIVE_NOTIFY_ASK_MAX_MS) return;
+    await chrome.storage.session.remove(LIVE_NOTIFY_ASK_KEY);
+    await chrome.storage.local.set({ [LIVE_NOTIFY_KEY]: true });
+  })().catch(() => {});
+});
+chrome.permissions.onRemoved.addListener((removed) => {
+  if (removed?.permissions?.includes("notifications")) void syncLiveNotify();
+});
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm?.name === LIVE_NOTIFY_ALARM) void checkLiveNotify();
+});
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes[LIVE_NOTIFY_KEY]) return;
+  void (async () => {
+    // 다시 켤 때는 꺼 둔 동안의 방송을 몰아 알리지 않도록 기준을 새로 잡는다.
+    await chrome.storage.session.remove(LIVE_NOTIFY_KNOWN_KEY);
+    await syncLiveNotify();
+    await checkLiveNotify();
+  })().catch(() => {});
+});
+chrome.runtime.onStartup.addListener(() => void syncLiveNotify().then(checkLiveNotify));
+chrome.runtime.onInstalled.addListener(() => void syncLiveNotify());
+void syncLiveNotify();
+
 // ── 방송 시작하면 탭 자동 열기 ───────────────────────────────────────────────
 // 고른 채널(최대 20개)의 방송 상태를 1분마다 확인해, 꺼짐 → 켜짐으로 바뀐 순간 그 라이브를 뒤에서 새 탭으로 연다.
 // - 치지직 탭이 없어도 브라우저가 켜져 있으면 동작한다(방송 변경 알림은 보이는 치지직 탭에서만 확인한다).

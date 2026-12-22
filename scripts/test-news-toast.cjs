@@ -909,6 +909,18 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   check(Math.abs(mid.center - 600) < 2 && mid.top === 68, "슬라이더 값이 좌우 위치에 바로 반영된다");
 
   {
+    // 배경이 브라우저 알림으로 이미 알린 라이브 시작은 토스트에서 뺀다(background.js).
+    const item = (id) => `{notificationId:${id},notificationType:'GLIVE_LIVE_OPEN',customTitle:'방송 ${id}',content:'시작',landingPcUrl:'/live/x',createdDate:new Date().toISOString().replace('Z','+00'),read:false}`;
+    await start({ duration: 0, max: 5 });
+    await wait(60);
+    await ev(`store.cheeseLiveStartNotifyShown=['201'];inbox.items=[${item(202)},${item(201)}]`);
+    await ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`);
+    await wait(60);
+    check((await cards()).join() === "방송 202", "브라우저 알림으로 알린 방송은 토스트로 다시 띄우지 않는다");
+    check((await ev(`store.cheeseNewsToastSeen.inbox`)).includes("201"), "브라우저 알림으로 알린 방송도 본 것으로 남긴다");
+    await ev(`delete store.cheeseLiveStartNotifyShown;inbox.items=[]`);
+  }
+  {
     // 수신함: 기준선 → 새 알림. 안 읽은 수는 믿지 않는다(실측: 새 알림이 와도 44 그대로).
     const ni = (id, read = false) => `{notificationId:${id},notificationType:'GLIVE_LIVE_OPEN',customTitle:'방송 ${id}',content:'시작',landingPcUrl:'/live/x',createdDate:new Date().toISOString().replace('Z','+00'),read:${read}}`;
     const poll = () => ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`).then(() => wait(60));

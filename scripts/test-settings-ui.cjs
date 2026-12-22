@@ -373,10 +373,11 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       check(tab,'news toast tab missing');
       tab.click();
       const panels=[...document.querySelectorAll('[data-panel="newsToast"]')];
-      check(panels.length===7&&panels.every(shown),'news toast groups not shown'); // 채널 기념일·편성표 일정·방송 변경 묶음 포함
+      check(panels.length===8&&panels.every(shown),'news toast groups not shown'); // 브라우저 알림·채널 기념일·편성표 일정·방송 변경 묶음 포함
       check(!document.querySelector('[data-panel="layout"] [data-news-toast-enabled], [data-panel="layout"] [data-news-toast-child]'),'options left in header tab');
       check(document.querySelectorAll('[data-panel="newsToast"] [data-news-toast-child]').length===30,'child rows moved');
       check(!document.querySelector('[data-news-toast-type="other"]'),'unknown notification switch remains');
+      check(!row('[data-live-start-notify]').classList.contains('is-locked'),'browser notification stays usable while toast is off');
       const child=row('[data-news-toast-seg="duration"]');
       check(child.classList.contains('is-locked')&&getComputedStyle(child).paddingLeft==='12px','children stay locked while off, without indent');
       check(!document.querySelector('[data-news-toast-enabled]').closest('.settings-item').querySelector('.settings-disclosure-button'),'own tab has nothing to fold');

@@ -211,6 +211,7 @@
     "cheeseChatOsIconPosition",
     "cheeseChatTnickPosition",
     "cheeseNewsToast",
+    "cheeseLiveStartNotify",
     // 문제 진단: '영상 화면에서만 알약 보기'(취향). 진단 기록·상태 키는 보는 동안의 상태라 넣지 않는다.
     "cheeseDiagPillVideoOnly",
     "cheeseChatDonationTools",
@@ -11978,6 +11979,7 @@
 
   function normalizeImportedSettingValue(key, value) {
     if (key === "cheeseLiveAutoOpenChannels") return normalizeLiveAutoOpenChannels(value);
+    if (key === "cheeseLiveStartNotify") return typeof value === "boolean" ? value : undefined;
     if (key === "cheeseLiveAutoOpen") return typeof value === "boolean" ? value : undefined;
     if (key === "cheeseLiveAutoOpenMode") return value === "focus" || value === "background" ? value : undefined;
     if (key === "cheeseSidebarShortcutOff") {
@@ -14997,6 +14999,41 @@
       setAnnivGroups(data?.[ANNIV_GROUPS_KEY]);
       reflect();
     }).catch(() => {});
+  }
+
+  // 라이브 시작 브라우저 알림: 켤 때만 알림 권한을 묻고, 거절하면 끈 상태로 되돌린다. 확인과 알림은 background.js 가 한다.
+  const LIVE_START_NOTIFY_KEY = "cheeseLiveStartNotify";
+  const LIVE_START_NOTIFY_ASK_KEY = "cheeseLiveStartNotifyAsk";
+  const liveStartNotifyInput = document.querySelector("[data-live-start-notify]");
+  const liveStartNotifyDenied = document.querySelector("[data-live-start-notify-denied]");
+  if (liveStartNotifyInput) {
+    const reflectLiveStartNotify = (on) => {
+      liveStartNotifyInput.checked = on === true;
+      if (on === true && liveStartNotifyDenied) liveStartNotifyDenied.hidden = true;
+    };
+    liveStartNotifyInput.addEventListener("change", async () => {
+      if (liveStartNotifyDenied) liveStartNotifyDenied.hidden = true;
+      if (!liveStartNotifyInput.checked) {
+        cachedStorageSet({ [LIVE_START_NOTIFY_KEY]: false });
+        return;
+      }
+      // ⚠ 권한은 누른 직후에만 물을 수 있어 앞에서 기다리지 않는다. 묻는 창 때문에 이 팝업이 닫히면 배경이 마저 켠다.
+      void Promise.resolve(chrome.storage.session.set({ [LIVE_START_NOTIFY_ASK_KEY]: Date.now() })).catch(() => {});
+      let granted = false;
+      try {
+        granted = await chrome.permissions.request({ permissions: ["notifications"] });
+      } catch {}
+      void Promise.resolve(chrome.storage.session.remove(LIVE_START_NOTIFY_ASK_KEY)).catch(() => {});
+      liveStartNotifyInput.checked = granted;
+      if (granted) cachedStorageSet({ [LIVE_START_NOTIFY_KEY]: true });
+      else if (liveStartNotifyDenied) liveStartNotifyDenied.hidden = false;
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== "local" || !changes[LIVE_START_NOTIFY_KEY]) return;
+      if (storageCacheData) storageCacheData[LIVE_START_NOTIFY_KEY] = changes[LIVE_START_NOTIFY_KEY].newValue;
+      reflectLiveStartNotify(changes[LIVE_START_NOTIFY_KEY].newValue);
+    });
+    void cachedStorageGet(LIVE_START_NOTIFY_KEY).then((data) => reflectLiveStartNotify(data?.[LIVE_START_NOTIFY_KEY])).catch(() => {});
   }
 
   const INBOX_COMMUNITY_OPEN_NEW_TAB_KEY = "cheeseInboxCommunityOpenNewTab";

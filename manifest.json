@@ -19,6 +19,9 @@
     "alarms",
     "downloads"
   ],
+  "optional_permissions": [
+    "notifications"
+  ],
   "host_permissions": [
     "https://chzzk.naver.com/*",
     "https://m.naver.com/shorts/*",

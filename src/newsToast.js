@@ -12,6 +12,7 @@
 
   const SETTINGS_KEY = "cheeseNewsToast";
   const SEEN_KEY = "cheeseNewsToastSeen";
+  const NOTIFIED_KEY = "cheeseLiveStartNotifyShown"; // 배경이 브라우저 알림으로 이미 알린 라이브 시작 알림 번호(background.js)
   const TEST_KEY = "cheeseNewsToastTest";
   const TEST_OPEN_KEY = "cheeseNewsToastTestOpen"; // 치지직 탭이 없어 새로 열 때, 열린 탭이 테스트를 시작하는 신호
   const TEST_PAGE_URL = "https://chzzk.naver.com/lives"; // 루트는 설정에 따라 다른 주소로 다시 넘어가 테스트 화면이 사라진다
@@ -1540,7 +1541,8 @@
       const returning = now - returnedAt < RETURN_GRACE_MS;
       try {
         const fresh = await withLock(async () => {
-          const data = await storage.local.get(SEEN_KEY);
+          const data = await storage.local.get([SEEN_KEY, NOTIFIED_KEY]);
+          const notified = new Set(source === "inbox" && Array.isArray(data?.[NOTIFIED_KEY]) ? data[NOTIFIED_KEY] : []);
           const seen = data?.[SEEN_KEY] && typeof data[SEEN_KEY] === "object" ? data[SEEN_KEY] : {};
           const picked = selectFresh({
             entries,
@@ -1553,6 +1555,7 @@
           const posts = Array.isArray(seen.posts) ? seen.posts : [];
           const shownPosts = new Set(posts);
           const fresh = picked.fresh.filter((entry) => {
+            if (notified.has(entry.id)) return false;
             const key = postKey(entry);
             if (!key) return true;
             if (shownPosts.has(key)) return false;
@@ -1934,6 +1937,13 @@
         }
       }
     });
+    // 배경이 라이브 시작을 브라우저 알림으로 띄우기 전에, 이 탭이 토스트로 알리는 중인지 묻는다.
+    try {
+      chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+        if (message?.type !== "CHEESE_LIVE_NOTIFY_WATCHING") return;
+        sendResponse({ watching: savedSettings.enabled && savedSettings.live && !document.hidden });
+      });
+    } catch {}
     document.addEventListener("visibilitychange", checkVisibility);
     window.addEventListener("focus", checkVisibility);
     document.addEventListener("fullscreenchange", onFullscreenChange);
