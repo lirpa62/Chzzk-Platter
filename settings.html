@@ -7461,12 +7461,12 @@
             data-panel="sidebar"
             aria-label="사이드바 항목"
           >
-            <h2 class="settings-group-title">사이드바 항목별 숨김</h2>
+            <h2 class="settings-group-title">사이드바 항목 표시</h2>
             <ul class="settings-list">
               <li class="settings-item">
                 <label><span class="settings-item-name">전체 방송</span></label>
                 <label class="settings-switch"
-                  ><input type="checkbox" data-feature="sbLives" /><i
+                  ><input type="checkbox" data-feature="sbLives" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
@@ -7474,7 +7474,7 @@
               <li class="settings-item">
                 <label><span class="settings-item-name">인기 클립</span></label>
                 <label class="settings-switch"
-                  ><input type="checkbox" data-feature="sbClips" /><i
+                  ><input type="checkbox" data-feature="sbClips" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
@@ -7482,7 +7482,7 @@
               <li class="settings-item">
                 <label><span class="settings-item-name">카테고리</span></label>
                 <label class="settings-switch"
-                  ><input type="checkbox" data-feature="sbCategory" /><i
+                  ><input type="checkbox" data-feature="sbCategory" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
@@ -7490,7 +7490,7 @@
               <li class="settings-item">
                 <label><span class="settings-item-name">편성표</span></label>
                 <label class="settings-switch"
-                  ><input type="checkbox" data-feature="sbSchedule" /><i
+                  ><input type="checkbox" data-feature="sbSchedule" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
@@ -7498,7 +7498,7 @@
               <li class="settings-item">
                 <label><span class="settings-item-name">팔로잉</span></label>
                 <label class="settings-switch"
-                  ><input type="checkbox" data-feature="sbFollowing" /><i
+                  ><input type="checkbox" data-feature="sbFollowing" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
@@ -7506,7 +7506,7 @@
               <li class="settings-item">
                 <label><span class="settings-item-name">치즈팜</span></label>
                 <label class="settings-switch"
-                  ><input type="checkbox" data-feature="sbCheezefarm" /><i
+                  ><input type="checkbox" data-feature="sbCheezefarm" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
@@ -7516,14 +7516,14 @@
                   ><span class="settings-item-name">팔로잉 목록</span></label
                 >
                 <label class="settings-switch"
-                  ><input type="checkbox" data-feature="sbFollow" /><i
+                  ><input type="checkbox" data-feature="sbFollow" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
               </li>
               <li class="settings-item" data-sb-follow-band>
                 <label>
-                  <span class="settings-item-name">팔로잉 오프라인 숨김</span>
+                  <span class="settings-item-name">└ 팔로잉 오프라인 숨김</span>
                   <span class="settings-item-desc"
                     >방송 중이 아닌 팔로우 채널 가리기</span
                   >
@@ -7534,10 +7534,10 @@
                   ></i
                 ></label>
               </li>
-              <li class="settings-item" data-sb-follow-band="end">
+              <li class="settings-item" data-sb-follow-band>
                 <label>
                   <span class="settings-item-name"
-                    >기본 팔로잉 목록 자동 펼치기</span
+                    >└ 기본 팔로잉 목록 자동 펼치기</span
                   >
                   <span class="settings-item-desc"
                     >팔로잉 '더보기'를 클릭하지 않아도 목록을 모두 펼침(직접
@@ -7550,9 +7550,9 @@
                   ></i
                 ></label>
               </li>
-              <li class="settings-item">
+              <li class="settings-item" data-sb-follow-band="end">
                 <label>
-                  <span class="settings-item-name">사라진 팔로우 목록 자동 복구</span>
+                  <span class="settings-item-name">└ 사라진 팔로우 목록 자동 복구</span>
                   <span class="settings-item-desc"
                     >요청 실패로 치지직이 팔로우 목록을 지우면 보던 화면을 유지한 채 다시 불러옴</span
                   >
@@ -7562,6 +7562,7 @@
                     type="checkbox"
                     data-feature="sbFollowRecover"
                     data-feature-inverted
+                    data-settings-lock-unless='[data-feature="sbFollowCustom"]'
                   />
                   <i aria-hidden="true"></i>
                 </label>
@@ -7571,7 +7572,7 @@
                   ><span class="settings-item-name">인기 카테고리</span></label
                 >
                 <label class="settings-switch"
-                  ><input type="checkbox" data-feature="sbPopularCategory" /><i
+                  ><input type="checkbox" data-feature="sbPopularCategory" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
@@ -7581,7 +7582,7 @@
                 <label class="settings-switch"
                   ><input
                     type="checkbox"
-                    data-feature="sbBroadcastSchedule" /><i
+                    data-feature="sbBroadcastSchedule" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
@@ -7589,7 +7590,7 @@
               <li class="settings-item">
                 <label><span class="settings-item-name">파트너</span></label>
                 <label class="settings-switch"
-                  ><input type="checkbox" data-feature="sbPartner" /><i
+                  ><input type="checkbox" data-feature="sbPartner" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
@@ -7602,7 +7603,7 @@
                   >
                 </label>
                 <label class="settings-switch"
-                  ><input type="checkbox" data-feature="sbServices" /><i
+                  ><input type="checkbox" data-feature="sbServices" data-feature-inverted /><i
                     aria-hidden="true"
                   ></i
                 ></label>
@@ -7615,15 +7616,14 @@
                     >멀티뷰</span
                   >
                   <span class="settings-item-desc"
-                    >치즈 플래터 멀티뷰 바로가기. '서비스 바로가기'를 숨겨도
+                    >치즈 플래터 멀티뷰 바로가기. '서비스 바로가기'를 꺼도
                     따로 남습니다</span
                   >
                 </label>
                 <label class="settings-switch"
                   ><input
                     type="checkbox"
-                    data-feature="sbMultiview"
-                    data-settings-lock-when-checked /><i aria-hidden="true"></i
+                    data-feature="sbMultiview" data-feature-inverted /><i aria-hidden="true"></i
                 ></label>
               </li>
               <li class="settings-item" data-new-feature="sidebar-shortcuts">
@@ -7641,8 +7641,7 @@
                 <label class="settings-switch"
                   ><input
                     type="checkbox"
-                    data-feature="sbShortcuts"
-                    data-settings-lock-when-checked /><i aria-hidden="true"></i
+                    data-feature="sbShortcuts" data-feature-inverted /><i aria-hidden="true"></i
                 ></label>
               </li>
               <li
@@ -7740,7 +7739,7 @@
               </li>
             </ul>
             <p class="settings-group-desc">
-              '사이드바 숨김'이 켜져 있으면 사이드바 전체가 가려져 항목별 설정은
+              켠 항목만 사이드바에 보이고, 끄면 숨깁니다. '사이드바 숨김'이 켜져 있으면 사이드바 전체가 가려져 항목별 설정은
               적용되지 않습니다.
             </p>
           </section>

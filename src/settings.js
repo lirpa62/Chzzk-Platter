@@ -14528,8 +14528,11 @@
   );
   let sidebarMvPosition = "services";
   let sidebarTopMenuOrder = [...SIDEBAR_TOP_MENU_IDS];
-  const featureHiddenInput = (flag) =>
-    document.querySelector(`[data-feature="${flag}"]`);
+  // 스위치는 '켜면 보임'이고 저장값은 숨김이라, 화면 상태를 저장값의 뜻으로 바꿔 읽는다.
+  const isFeatureHidden = (flag) => {
+    const input = document.querySelector(`[data-feature="${flag}"]`);
+    return Boolean(input) && CheeseSettingsUi.storedFromChecked(input);
+  };
   // 목록에 보일 항목(멀티뷰는 맨 위 메뉴에 둘 때만)
   const visibleTopMenuIds = () =>
     sidebarTopMenuOrder.filter(
@@ -14549,10 +14552,10 @@
     sidebarTopMenuList.innerHTML = ids
       .map((id, i) => {
         let [, label, flag] = SIDEBAR_TOP_MENU.find(([key]) => key === id);
-        let hidden = Boolean(featureHiddenInput(flag)?.checked);
+        let hidden = isFeatureHidden(flag);
         // 멀티뷰 칸은 확장 바로가기와 함께 쓴다(같은 자리, 멀티뷰 바로 아래).
         if (id === "multiview") {
-          const scHidden = Boolean(featureHiddenInput("sbShortcuts")?.checked);
+          const scHidden = isFeatureHidden("sbShortcuts");
           if (!hidden && !scHidden) label = "멀티뷰·확장 바로가기";
           else if (hidden && !scHidden) label = "확장 바로가기";
           hidden = hidden && scHidden;
@@ -14620,8 +14623,8 @@
       ?.closest(".settings-item");
     if (!row) return;
     const locked =
-      Boolean(featureHiddenInput("sbMultiview")?.checked) &&
-      Boolean(featureHiddenInput("sbShortcuts")?.checked);
+      isFeatureHidden("sbMultiview") &&
+      isFeatureHidden("sbShortcuts");
     row.classList.toggle("is-locked", locked);
     sidebarMvPositionButtons.forEach((btn) => {
       btn.disabled = locked;
@@ -14632,7 +14635,7 @@
     reflectSidebarMvPositionLock();
     renderSidebarTopMenuOrder();
   });
-  // 숨김 스위치를 바꾸면 목록의 흐림 표시도 바꾼다.
+  // 표시 스위치를 바꾸면 목록의 흐림 표시도 바꾼다.
   document.addEventListener("change", (event) => {
     const flag = event.target?.dataset?.feature;
     if (flag === "sbShortcuts" || SIDEBAR_TOP_MENU.some(([, , key]) => key === flag)) {

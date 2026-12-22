@@ -778,7 +778,7 @@ html.settings-booting .settings-boot-skeleton {
   border-top: 1px solid var(--popup-border-soft);
 }
 
-/* 사이드바 '팔로잉 목록' 세 줄은 서로 맞물려 동작해서 위아래를 굵게 묶어 둔다.
+/* 사이드바 '팔로잉 목록'과 하위 설정은 서로 맞물려 동작해서 위아래를 굵게 묶어 둔다.
    ⚠ 위 규칙(.settings-item + .settings-item)보다 뒤에 와야 border-top 을 이긴다.
    ⚠ 첫 줄이 목록 맨 위면 인접 규칙이 적용되지 않으므로 start 에도 직접 준다. */
 .settings-item[data-sb-follow-band="start"] {

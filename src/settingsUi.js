@@ -97,6 +97,7 @@
     ["[data-category-video-filter]", "[data-category-video-candidate-picker]"],
     // 멀티뷰·확장 바로가기 위치는 둘이 함께 쓰는 설정이라 한쪽의 하위가 아니다(둘 다 숨기면 settings.js 가 잠근다).
     ['[data-feature="sbShortcuts"]', "[data-sidebar-shortcut-pages]"],
+    ['[data-feature="sbFollow"]', '[data-feature="sbFollowOffline"], [data-feature="sbFollowAutoExpand"], [data-feature="sbFollowRecover"]'],
     ['[data-feature="loungeNews"]', '[data-feature="loungeNewsDot"], #loungeRefresh'],
     ['[data-feature="inboxCommunityNews"]', '[data-feature="inboxCommunityNewsDot"], [data-inbox-community-new-tab], #inboxCommunityRefresh'],
     ['[data-feature="inboxLogPower"]', '[data-feature="inboxLogPowerDot"]'],
@@ -249,10 +250,12 @@
   const LOCK_OWNED = "cheeseLockOwned";
 
   function parentToggleOff(row, parents) {
+    // 부모가 꺼져도 이 스위치가 켜져 있으면 하위가 계속 쓰인다(전용 팔로잉 목록은 팔로잉 목록을 꺼도 원본 구역에 붙는다).
+    const unless = row.querySelector("[data-settings-lock-unless]")?.dataset.settingsLockUnless;
+    if (unless && row.ownerDocument.querySelector(unless)?.checked) return false;
     for (let parent = parents.get(row); parent; parent = parents.get(parent)) {
       const input = parent.querySelector('input[type="checkbox"]');
-      // 숨김 스위치(켜면 숨김)는 반대로 — 켜져 있을 때 하위 옵션을 잠근다.
-      if (input && (input.hasAttribute("data-settings-lock-when-checked") ? input.checked : !input.checked)) return true;
+      if (input && !input.checked) return true;
     }
     return false;
   }

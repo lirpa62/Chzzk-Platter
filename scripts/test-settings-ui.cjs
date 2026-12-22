@@ -720,13 +720,33 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       check(saved.cheeseEmbedClipMixerDefaultPresetEnabled===true&&!embedPresetRow.classList.contains('is-locked'),'embed preset enable did not unlock its value');
       gainEnabled.checked=false;gainEnabled.dispatchEvent(new Event('change',{bubbles:true}));
       check(saved.cheeseEmbedClipMixerDefaultGainEnabled===false&&embedGainRow.classList.contains('is-locked'),'embed gain disable did not lock its value');
-      // 사이드바 '멀티뷰'·'확장 바로가기'는 숨김 스위치(켜면 숨김). 위치는 둘이 함께 쓰므로 둘 다 숨겨야 잠근다.
+      // 사이드바 항목 스위치는 '켜면 보임', 저장값은 숨김(true). 위치는 둘이 함께 쓰므로 둘 다 숨겨야 잠근다.
       const mvHidden=document.querySelector('[data-feature="sbMultiview"]');
       const scHidden=document.querySelector('[data-feature="sbShortcuts"]');
       const mvPositionRow=row('[data-sidebar-multiview-position]');
-      const setHidden=(input,v)=>{input.checked=v;input.dispatchEvent(new Event('change',{bubbles:true}));};
+      const setHidden=(input,v)=>{input.checked=!v;input.dispatchEvent(new Event('change',{bubbles:true}));};
       setHidden(mvHidden,false);setHidden(scHidden,false);
       check(!mvPositionRow.classList.contains('is-locked')&&!mvPositionRow.querySelector('[data-sidebar-multiview-position-value="top"]').disabled,'visible sidebar multiview locked its position');
+      // 모든 항목 스위치: 켜짐 = 저장값 false(보임), 끄면 true(숨김) — 저장값의 뜻은 예전과 같다.
+      for(const key of ['sbLives','sbClips','sbCategory','sbSchedule','sbFollowing','sbCheezefarm','sbFollow','sbPopularCategory','sbBroadcastSchedule','sbPartner','sbServices','sbMultiview','sbShortcuts']){
+        const input=document.querySelector('[data-feature="'+key+'"]');
+        setHidden(input,true);check(saved.cheeseFeatureHidden[key]===true,key+' off did not store hidden');
+        setHidden(input,false);check(saved.cheeseFeatureHidden[key]===false,key+' on did not store visible');
+      }
+      // 팔로잉 목록을 끄면 하위 셋이 잠긴다. 복구는 전용 팔로잉 목록을 쓰면 계속 필요해 잠그지 않는다.
+      const followInput=document.querySelector('[data-feature="sbFollow"]');
+      const customInput=document.querySelector('[data-feature="sbFollowCustom"]');
+      const customWas=customInput.checked;
+      const lockedKeys=()=>['sbFollowOffline','sbFollowAutoExpand','sbFollowRecover'].filter((k)=>row('[data-feature="'+k+'"]').classList.contains('is-locked')&&document.querySelector('[data-feature="'+k+'"]').disabled).join();
+      const setChecked=(input,v)=>{input.checked=v;input.dispatchEvent(new Event('change',{bubbles:true}));};
+      setChecked(customInput,false);
+      check(lockedKeys()==='','visible follow list locked children '+lockedKeys());
+      setHidden(followInput,true);
+      check(lockedKeys()==='sbFollowOffline,sbFollowAutoExpand,sbFollowRecover','hidden follow list did not lock children '+lockedKeys());
+      setChecked(customInput,true);
+      check(lockedKeys()==='sbFollowOffline,sbFollowAutoExpand','custom follow should keep recovery editable '+lockedKeys());
+      setHidden(followInput,false);setChecked(customInput,customWas);
+      check(lockedKeys()==='','children stayed locked '+lockedKeys());
       setHidden(mvHidden,true);
       check(!mvPositionRow.classList.contains('is-locked'),'position locked while sidebar shortcuts still visible');
       setHidden(scHidden,true);
@@ -767,9 +787,9 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       topOrder.querySelector('[data-id="multiview"] button[data-dir="up"]').click();
       check(topIds()==='lives,clips,category,schedule,following,multiview,cheezefarm'&&JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(topIds().split(',')),'top menu arrow move did not save '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       const clipsHidden=document.querySelector('[data-feature="sbClips"]');
-      clipsHidden.checked=true;clipsHidden.dispatchEvent(new Event('change',{bubbles:true}));
-      check(topOrder.querySelector('[data-id="clips"]').classList.contains('is-hidden'),'hidden top menu item not dimmed');
       clipsHidden.checked=false;clipsHidden.dispatchEvent(new Event('change',{bubbles:true}));
+      check(topOrder.querySelector('[data-id="clips"]').classList.contains('is-hidden'),'hidden top menu item not dimmed');
+      clipsHidden.checked=true;clipsHidden.dispatchEvent(new Event('change',{bubbles:true}));
       document.querySelector('[data-sidebar-multiview-position-value="services"]').click();
       topOrder.querySelector('[data-id="lives"] button[data-dir="down"]').click();
       check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','category','schedule','following','multiview','cheezefarm']),'reorder without multiview lost its slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
