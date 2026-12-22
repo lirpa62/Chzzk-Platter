@@ -266,6 +266,27 @@ const state = (t) => t.evaluate(`({
     s = await state(t);
     check(s.rows.join("|") === "첫 장면|둘째 장면|셋째 장면" && s.stored === "2:1,1:3" && s.trash.length === 0 && !s.undo, "되돌리기로 그대로 돌아온다");
 
+    // 창을 가장 좁게(320px) 줄여도 줄들이 창 폭을 따라 줄고 오른쪽 버튼이 잘리지 않는다.
+    // ⚠ 머리에 휴지통 버튼이 있으면 칸이 365px 에 멈춰 닫기·휴지통·보정·비우기가 창 밖으로 잘렸다.
+    await t.click('[data-memo-del="2"]');
+    await sleep(300);
+    const narrow = await t.evaluate(`(async () => {
+      const win = document.querySelector('.cheese-memo-window');
+      const before = win.style.width;
+      win.style.width = '320px';
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const right = win.getBoundingClientRect().right - 1; // 오른쪽 테두리 안쪽
+      const over = ['[data-memo-close]', '[data-memo-trash]', '.cheese-memo-picker', '.cheese-memo-offset', '.cheese-memo-clear',
+        '.cheese-memo-head', '.cheese-memo-tools', '.cheese-memo-list', '.cheese-memo-copy']
+        .filter((sel) => { const el = win.querySelector(sel); return !el || el.getBoundingClientRect().right > right + 0.5; });
+      win.style.width = before;
+      return over;
+    })()`);
+    check(narrow.length === 0, `320px 창에서도 오른쪽 버튼이 창 안에 있다(벗어남: ${narrow.join(", ") || "없음"})`);
+    await t.click("[data-memo-undo]");
+    await sleep(600);
+    check((await state(t)).rows.length === 3, "좁힘 시험용으로 지운 항목을 되돌린다");
+
     // 항목 ✕ 두 번 → 한 묶음, 되돌리기 줄은 시간이 다 되면 사라진다.
     await t.click('[data-memo-del="0"]');
     await sleep(150);

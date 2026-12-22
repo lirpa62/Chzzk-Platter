@@ -19080,6 +19080,10 @@ aside[class*="_is_folded_"] .cheese-chat-history-panel {
   box-shadow: 0 14px 40px rgb(0 0 0 / 22%);
   color: var(--memo-text);
   display: grid;
+  /* ⚠ 칸 폭을 창 폭에 묶는다. 기본(auto) 칸은 가장 넓은 줄의 최소 폭까지 버텨, 머리에
+     휴지통 버튼(37px)이 더해진 뒤로 창을 365px 아래로 줄이면 줄들이 그 폭에 멈추고
+     오른쪽(닫기·휴지통·보정·비우기)이 창 밖으로 잘렸다(실측 320px 창에서 45px). */
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   height: min(520px, calc(100vh - 40px));
   left: max(20px, calc(50vw - 230px));
