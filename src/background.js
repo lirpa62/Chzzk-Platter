@@ -6114,8 +6114,16 @@ const LIVE_NOTIFY_KEEP = 200;
 // 절전에서 깨어난 뒤 몇 시간 전 방송이 몰려 뜨지 않게 한다. 토스트 확인 주기(최대 10분)보다는 길어야 맡긴 알림이 남는다.
 const LIVE_NOTIFY_MAX_AGE_MS = 15 * 60000;
 const LIVE_NOTIFY_ASK_TAB_MS = 2000;
+const LIVE_NOTIFY_IMAGE_MS = 5000;
 
-// 라이브 시작 알림만 { id, channelId, title, body, at, read } 로. 로그아웃 등 정상 응답이 아니면 null.
+// 채널 프로필 사진. 원본은 1MB 를 넘기도 해 정사각형으로 줄인 것을 쓴다(크기 지정은 nng-phinf 만 받는다).
+function liveNotifyImage(value) {
+  const url = String(value || "");
+  if (!/^https:\/\//.test(url)) return "";
+  return /^https:\/\/nng-phinf\.pstatic\.net\/[^?]+$/.test(url) ? `${url}?type=f120_120_na` : url;
+}
+
+// 라이브 시작 알림만 { id, channelId, title, body, image, at, read } 로. 로그아웃 등 정상 응답이 아니면 null.
 function parseLiveNotifyList(body) {
   const groups = body?.content?.result;
   if (body?.code !== 200 || !groups || typeof groups !== "object") return null;
@@ -6127,6 +6135,7 @@ function parseLiveNotifyList(body) {
       channelId: (/[0-9a-f]{32}/i.exec(String(item.landingPcUrl || item.landingUrl || ""))?.[0] || "").toLowerCase(),
       title: String(item.customTitle || "라이브 시작"),
       body: String(item.content || ""),
+      image: liveNotifyImage(item.mainImageUrl),
       // "…+09" 처럼 분이 없는 시간대는 그대로 읽지 못한다.
       at: Date.parse(String(item.createdDate || "").replace(/([+-]\d{2})$/, "$1:00")) || 0,
       read: item.read === true,
@@ -6161,13 +6170,23 @@ async function showLiveNotify(item) {
   const shown = Array.isArray(data?.[LIVE_NOTIFY_SHOWN_KEY]) ? data[LIVE_NOTIFY_SHOWN_KEY] : [];
   // 띄우기 전에 적어야, 바로 그때 치지직으로 돌아온 탭이 같은 방송을 토스트로 또 띄우지 않는다.
   await chrome.storage.local.set({ [LIVE_NOTIFY_SHOWN_KEY]: [...shown, item.id].slice(-LIVE_NOTIFY_KEEP) });
+  const create = (iconUrl) => chrome.notifications.create(`${LIVE_NOTIFY_ID_PREFIX}${item.channelId}:${item.id}`, {
+    type: "basic",
+    iconUrl,
+    title: item.title,
+    message: item.body || "방송을 시작했습니다.",
+  });
+  // Chrome 은 사진을 받지 못하면(이미지 주소 권한 없음 포함) 알림 자체를 만들지 않는다 → 치즈 플래터 아이콘으로 다시 띄운다.
+  // 늦게 받아져도 알림 번호가 같아 두 번 뜨지 않고 사진만 바뀐다.
+  if (item.image) {
+    const made = await Promise.race([
+      Promise.resolve().then(() => create(item.image)).then(() => true, () => false),
+      new Promise((resolve) => setTimeout(resolve, LIVE_NOTIFY_IMAGE_MS, false)),
+    ]);
+    if (made) return;
+  }
   try {
-    await chrome.notifications.create(`${LIVE_NOTIFY_ID_PREFIX}${item.channelId}:${item.id}`, {
-      type: "basic",
-      iconUrl: chrome.runtime.getURL("icons/icon-128.png"),
-      title: item.title,
-      message: item.body || "방송을 시작했습니다.",
-    });
+    await create(chrome.runtime.getURL("icons/icon-128.png"));
   } catch {
     await chrome.storage.local.set({ [LIVE_NOTIFY_SHOWN_KEY]: shown }); // 띄우지 못했으면 토스트가 알릴 수 있게 둔다
   }
@@ -6257,12 +6276,12 @@ function bindLiveNotifyClick() {
 }
 bindLiveNotifyClick();
 
-chrome.permissions.onAdded.addListener((added) => {
-  if (!added?.permissions?.includes("notifications")) return;
+chrome.permissions.onAdded.addListener(() => {
   bindLiveNotifyClick();
   void (async () => {
     const askedAt = (await chrome.storage.session.get(LIVE_NOTIFY_ASK_KEY))?.[LIVE_NOTIFY_ASK_KEY];
     if (!askedAt || Date.now() - askedAt > LIVE_NOTIFY_ASK_MAX_MS) return;
+    if (!(await chrome.permissions.contains({ permissions: ["notifications"] }))) return;
     await chrome.storage.session.remove(LIVE_NOTIFY_ASK_KEY);
     await chrome.storage.local.set({ [LIVE_NOTIFY_KEY]: true });
   })().catch(() => {});

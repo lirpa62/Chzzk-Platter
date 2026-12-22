@@ -15021,7 +15021,10 @@
       void Promise.resolve(chrome.storage.session.set({ [LIVE_START_NOTIFY_ASK_KEY]: Date.now() })).catch(() => {});
       let granted = false;
       try {
-        granted = await chrome.permissions.request({ permissions: ["notifications"] });
+        granted = await chrome.permissions.request({
+          permissions: ["notifications"],
+          origins: ["https://nng-phinf.pstatic.net/*"], // 알림에 넣을 채널 프로필 사진
+        });
       } catch {}
       void Promise.resolve(chrome.storage.session.remove(LIVE_START_NOTIFY_ASK_KEY)).catch(() => {});
       liveStartNotifyInput.checked = granted;

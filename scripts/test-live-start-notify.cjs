@@ -66,7 +66,7 @@ function makeEnv({ enabled = true, permission = true } = {}) {
     windows: { update: async (id) => { env.focused.push(id); }, create: async ({ url }) => { env.windows.push(url); } },
   };
   const notifications = {
-    create: async (id, o) => { if (env.createFails) throw Error("blocked"); env.shown.push({ id, ...o }); },
+    create: async (id, o) => { if (env.createFails || (env.imageFails && /^https:/.test(o.iconUrl))) throw Error("blocked"); env.shown.push({ id, ...o }); },
     clear: async (id) => env.cleared.push(id),
     onClicked: event("clicked"),
   };
@@ -156,6 +156,23 @@ const ids = (env) => env.shown.map((n) => n.id.split(":").pop()).join();
     ok(!env.local.cheeseLiveStartNotifyShown.includes("4"), "띄우지 못한 알림은 토스트가 알릴 수 있게 남기지 않는다");
   }
 
+  console.log("[프로필 사진]");
+  {
+    const env = makeEnv();
+    await env.tick();
+    const photo = "https://nng-phinf.pstatic.net/x/photo.png";
+    env.items = [live(1, A, 1, { mainImageUrl: photo })];
+    await env.tick();
+    ok(env.shown[0].iconUrl === `${photo}?type=f120_120_na`, "채널 프로필 사진을 줄여서 쓴다");
+    env.items = [live(2), live(3, A, 1, { mainImageUrl: "javascript:x" }), ...env.items];
+    await env.tick();
+    ok(env.shown.slice(1).every((n) => n.iconUrl === "ext://icons/icon-128.png") && env.shown.length === 3, "사진이 없으면 치즈 플래터 아이콘");
+    env.imageFails = true;
+    env.items = [live(4, A, 1, { mainImageUrl: photo }), ...env.items];
+    await env.tick();
+    ok(env.shown.length === 4 && env.shown[3].iconUrl === "ext://icons/icon-128.png", "사진을 받지 못해도 아이콘으로 알린다");
+  }
+
   console.log("[누르기]");
   {
     const env = makeEnv();
@@ -179,6 +196,7 @@ const ids = (env) => env.shown.map((n) => n.id.split(":").pop()).join();
     const settings = read("src/settings.js");
     const keys = settings.slice(settings.indexOf("const SETTINGS_STORAGE_KEYS = ["));
     const list = keys.slice(0, keys.indexOf("];"));
+    ok(manifest.optional_host_permissions?.includes("https://nng-phinf.pstatic.net/*"), "프로필 사진 주소는 선택 권한에 있다");
     ok(list.includes('"cheeseLiveStartNotify"') && !/cheeseLiveStartNotify(Known|Shown|Ask)/.test(list), "스위치만 내보내고 확인 기록은 넣지 않는다");
   }
   console.log(fails ? `\n실패 ${fails}개` : "\n전부 통과");
