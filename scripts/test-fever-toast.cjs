@@ -46,6 +46,9 @@ async function unit() {
   const item = { channelName: "지어낸채널", title: "시험 방송", channelImageUrl: "https://example.com/a.png" };
   const [entry] = plain(T.feverEntries([{ id: hash(1), roundId: "r2", item }], NOW));
   same([entry.id, entry.title, entry.body, entry.url], [`fever:${hash(1)}:r2`, "🔥 지어낸채널 피버타임 시작", "시험 방송", `https://chzzk.naver.com/live/${hash(1)}`], "카드 id 는 채널+회차, 누르면 그 방송");
+  const [ongoing] = plain(T.feverEntries([{ id: hash(1), roundId: "r2", item }], NOW, "ongoing"));
+  same([ongoing.id === entry.id, ongoing.title], [true, "🔥 지어낸채널 피버타임 진행 중"], "이미 진행 중이던 카드도 id 가 같아 한 회차에 하나만 뜬다");
+  same([T.normalizeSettings(null).feverOngoing, T.normalizeSettings({ feverOngoing: true }).feverOngoing], [false, true], "'이미 진행 중이던 피버타임도'는 처음에 꺼져 있다");
   same([undefined, "x", true].map((feverStart) => T.normalizeSettings({ feverStart }).feverStart), [false, false, true], "시작 알림은 처음에 꺼져 있다");
 }
 
@@ -213,6 +216,31 @@ async function browser() {
     asked.length = 0;
     await recheck();
     same(asked.length, 0, "끄면 요청 0");
+
+    console.log("[이미 진행 중이던 피버타임]");
+    const running = (key) => card(key).replace("시작", "진행 중");
+    fever[ID.zero] = ["IDLE", 0, ""];
+    await a.ev(`document.querySelector('.mv-cell').remove()`);
+    await set({ cheeseNewsToast: { ...toast, feverStart: false, feverOngoing: true } });
+    asked.length = 0;
+    await recheck();
+    same([asked.length, await titles(a)], [0, []], "시작 알림이 꺼져 있으면 이 설정만으로는 확인하지 않는다");
+    await set({ cheeseNewsToast: { ...toast, feverOngoing: true, max: 2, feverTarget: "favnotify" }, cheeseFollowFavorites: [ID.long], cheeseFeverTimeState: { v: 1, channels: {} } });
+    await wait(1200);
+    await recheck();
+    same([await titles(b), (await get("cheeseNewsToastCards")).items.every(({ entry }) => entry.kind === "ongoing")], [[running("long"), running("other")].sort(), true], "처음 확인했을 때 이미 진행 중이던 채널을 알린다");
+    await b.ev(`document.querySelectorAll('.cheese-news-toast-close').forEach((el) => el.click())`);
+    await wait(900);
+    await recheck();
+    same([await titles(b), (await get("cheeseNewsToastCards")).items.length], [[], 0], "닫은 뒤 같은 회차는 다시 알리지 않는다");
+    await set({ cheeseNewsToast: { ...toast, feverOngoing: true, max: 1, feverTarget: "all" }, cheeseFollowFavorites: [ID.zero], cheeseFeverTimeState: { v: 1, channels: {} } });
+    fever[ID.long] = ["RUNNING", 1, "7"];
+    fever[ID.zero] = ["RUNNING", 1, "7"];
+    await wait(1200);
+    await recheck();
+    same(await titles(b), [running("zero")], "최대 개수를 넘으면 즐겨찾기를 남긴다");
+    await set({ cheeseNewsToast: { ...toast, feverStart: false } });
+    await wait(900);
 
     console.log("[테스트 패널]");
     await a.s("Page.bringToFront");

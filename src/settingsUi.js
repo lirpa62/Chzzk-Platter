@@ -127,6 +127,7 @@
     ['[data-feature="chatShowOsIcon"]', "[data-chat-os-position], [data-chat-os-image-input]"],
     ['[data-feature="chatTransparentNickMark"]', "[data-tnick-position]"],
     ["[data-news-toast-enabled]", "[data-news-toast-child]"],
+    ['[data-news-toast-type="feverStart"]', '[data-news-toast-type="feverOngoing"]'],
     // 배지 채팅 새 채팅 토스트 → 토스트 모양
     ["[data-badge-chat-toast]", "[data-badge-chat-toast-style]"],
     ["[data-sidebar-schedule-popover]", "[data-sidebar-schedule-highlight]"],

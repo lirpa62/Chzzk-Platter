@@ -216,8 +216,9 @@
   // shown(): 줄 표시를 켰는가. 아니면 onLevels 로 넘기는 값이 빈다.
   // loadTargets(target): { list: 팔로잉, favorites, groups } 또는 null. loadLive(): 팔로잉 라이브 목록 또는 null.
   // onLevels(Map): 보여 줄 값이 달라졌을 때(다른 탭이 확인한 결과 포함).
-  // onChecked({ starts, running }): 시작 토스트를 켰을 때, 이 탭이 확인을 마칠 때마다.
-  //   starts [{ id, roundId, level, item: 라이브 목록 항목 }], running Map(진행 중 채널 → roundId).
+  // onChecked({ starts, ongoing, running }): 시작 토스트를 켰을 때, 이 탭이 확인을 마칠 때마다.
+  //   starts·ongoing [{ id, roundId, level, item: 라이브 목록 항목 }](중요한 채널이 뒤), running Map(진행 중 채널 → roundId).
+  //   ongoing 은 이번에 물은 진행 중 채널 가운데 starts 가 아닌 곳이다. 이미 알린 회차인지는 받는 쪽이 가린다.
   function create({ wanted, shown, loadTargets, loadLive, accountId, onLevels, onChecked, storage = chrome.storage, fetchState = defaultFetchState }) {
     const { SETTINGS_KEY, normalizeSettings, lockedRun } = globalThis.CheeseNewsToast;
     const { targetIds } = globalThis.CheeseLiveChange;
@@ -288,8 +289,15 @@
         });
         if (!toastOn()) return;
         const items = new Map(live.map((item) => [lower(item?.channelId), item]));
+        const started = new Set(starts.map(({ id }) => id));
+        // 카드는 나중에 넣은 것이 맨 앞에 오고, 넘치면 먼저 넣은 것부터 빠진다 → 먼저 고른 채널(즐겨찾기 등)을 뒤에 둔다.
+        const found = [...ask].reverse().flatMap((id) => {
+          const got = asked.results.get(id);
+          return got?.state === "RUNNING" ? [{ id, roundId: got.roundId, level: got.level, item: items.get(id) }] : [];
+        });
         await onChecked?.({
-          starts: starts.map((start) => ({ ...start, item: items.get(start.id) })),
+          starts: found.filter(({ id }) => started.has(id)),
+          ongoing: document.hidden ? [] : found.filter(({ id }) => !started.has(id)),
           running: new Map(Object.entries(merged.store.channels).filter(([, value]) => value.state === "RUNNING").map(([id, value]) => [id, value.roundId])),
         });
       } catch {

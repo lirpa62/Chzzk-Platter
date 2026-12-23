@@ -387,6 +387,8 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       const feverSeg=document.querySelector('[data-news-toast-seg="feverTarget"]');
       const feverStart=document.querySelector('[data-news-toast-type="feverStart"]');
       check(!feverStart.checked&&feverStart.disabled&&row('[data-news-toast-type="feverStart"]').classList.contains('is-locked'),'fever start toast should begin off and lock with the toast switch');
+      const feverOngoing=document.querySelector('[data-news-toast-type="feverOngoing"]'),ongoingRow=row('[data-news-toast-type="feverOngoing"]');
+      check(!feverOngoing.checked&&feverOngoing.disabled&&ongoingRow.classList.contains('settings-item-child')&&ongoingRow.dataset.settingsDepth==='2','ongoing fever toast should begin off, nested under fever start');
       const feverButton=value=>feverSeg.querySelector('[data-news-toast-value="'+value+'"]');
       check(!row('[data-news-toast-seg="feverTarget"]').classList.contains('is-locked')&&feverSeg.querySelectorAll('button').length===5,'fever targets stay usable while toast is off');
       check(feverButton('favorite').getAttribute('aria-checked')==='true','fever target default is favorites');

@@ -138,6 +138,7 @@
     liveChangeTarget: "favnotify", // 편성표와 같은 값. 수신함 '방송 변경' 탭 기록도 이 채널만 남긴다
     liveChangeGroups: [],
     feverStart: false, // 고른 채널에서 피버타임이 시작됐을 때(feverTime.js)
+    feverOngoing: false, // 처음 확인했을 때 이미 진행 중이던 피버타임도 알리기(feverStart 의 하위)
     feverTarget: "favorite", // 피버타임을 확인할 채널(feverTime.js, 편성표와 같은 값). 전용 팔로잉 줄 표시도 이 채널만 본다
     feverGroups: [],
   });
@@ -226,6 +227,7 @@
         ? [...new Set(s.liveChangeGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
         : [],
       feverStart: s.feverStart === true,
+      feverOngoing: s.feverOngoing === true,
       feverTarget: pick(s.feverTarget, SCHEDULE_TARGETS, DEFAULTS.feverTarget),
       feverGroups: Array.isArray(s.feverGroups)
         ? [...new Set(s.feverGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
@@ -553,19 +555,19 @@
   }
 
   // ── 피버타임 시작 ───────────────────────────────────────────────────────
-  // starts = [{ id, roundId, item: 라이브 목록 항목 }](feverTime.js). 카드 id 에 회차를 넣어 레벨이 오르거나 다른 탭이
-  //   다시 확인해도 한 번만 뜬다. 본문은 방송 제목이다.
-  function feverEntries(starts, now = Date.now()) {
-    return starts.map(({ id, roundId, item }) => {
+  // list = [{ id, roundId, item: 라이브 목록 항목 }](feverTime.js). 카드 id 에 회차를 넣어 레벨이 오르거나 다른 탭이
+  //   다시 확인해도 한 번만 뜬다. 이미 진행 중이던 것(kind "ongoing")도 id 가 같아 한 회차에 카드는 하나다. 본문은 방송 제목이다.
+  function feverEntries(list, now = Date.now(), kind = "start") {
+    return list.map(({ id, roundId, item }) => {
       const image = String(item?.channelImageUrl || "");
       return {
         id: `fever:${id}:${roundId || now}`,
         source: "fever",
-        kind: "start",
+        kind,
         channelId: id,
         roundId: String(roundId || ""),
         label: "피버타임",
-        title: `🔥 ${String(item?.channelName || "채널")} 피버타임 시작`,
+        title: `🔥 ${String(item?.channelName || "채널")} 피버타임 ${kind === "ongoing" ? "진행 중" : "시작"}`,
         body: String(item?.title || ""),
         image: /^https:\/\//.test(image) ? `${image}${image.includes("?") ? "&" : "?"}type=f120_120_na` : "",
         at: now,
@@ -1886,13 +1888,18 @@
 
     // ── 피버타임 ───────────────────────────────────────────────────────────
     // 확인을 마칠 때마다 부른다: 끝났거나 회차가 바뀐 카드를 거두고, 새로 시작한 채널을 알린다.
-    async function reportFever({ starts = [], running = new Map() } = {}) {
+    //   '이미 진행 중이던 피버타임도'를 켰으면 아직 알리지 않은 회차(본 소식 기록에 없는 id)도 알린다.
+    async function reportFever({ starts = [], ongoing = [], running = new Map() } = {}) {
       await ready;
       if (!settings.enabled || !settings.feverStart) return;
       await dropFeverCards((entry) => running.get(entry.channelId) !== entry.roundId);
       const watching = watchingIds();
-      const entries = feverEntries(starts.filter(({ id }) => !watching.has(id)));
-      if (entries.length) await report("fever", entries);
+      const now = Date.now();
+      // 회차를 모르면 이미 알렸는지 가릴 수 없어 확인할 때마다 뜬다 → '진행 중'으로는 알리지 않는다.
+      const already = settings.feverOngoing ? ongoing.filter(({ roundId }) => roundId) : [];
+      const entries = [...feverEntries(already, now, "ongoing"), ...feverEntries(starts, now)];
+      // 보고 있는 방송도 본 소식으로 적은 뒤에 뺀다. 적지 않으면 다른 화면으로 옮긴 뒤에 '진행 중'으로 뜬다.
+      if (entries.length) await report("fever", entries, { combine: (fresh) => fresh.filter((entry) => !watching.has(entry.channelId)) });
     }
 
     function dropFeverCards(match = () => true) {
