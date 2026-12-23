@@ -131,6 +131,7 @@
     // 배지 채팅 새 채팅 토스트 → 토스트 모양
     ["[data-badge-chat-toast]", "[data-badge-chat-toast-style]"],
     ["[data-sidebar-schedule-popover]", "[data-sidebar-schedule-highlight]"],
+    ["[data-sidebar-leaderboard-popover]", "[data-sidebar-leaderboard-highlight]"],
     ["[data-chat-history]", "[data-chat-history-limit]"],
     ["[data-chat-recap-enabled]", "[data-chat-recap-retention], [data-recap-manage-list]"],
     ['[data-feature="inboxLiveChange"]', "[data-live-change-days]"],

@@ -30476,6 +30476,7 @@ html.cheese-sidebar-resizing div#layout-body {
   // 데이터는 리더보드 페이지와 같은 공개 API(로그인 불필요). 패널을 열거나 칩을 바꿀 때 그 랭킹 하나만 받고
   // 60초 동안 다시 쓴다(주기 확인 없음). 여닫기·자리 잡기·관심 채널 색은 편성표 미리보기와 함께 쓴다.
   const LEADERBOARD_POPOVER_KEY = "cheeseSidebarLeaderboardPopover";
+  const LEADERBOARD_HIGHLIGHT_KEY = "cheeseSidebarLeaderboardHighlight"; // 관심 채널 강조(기본 켬, 편성표와 따로)
   const LEADERBOARD_TAB_KEY = "cheeseSidebarLeaderboardTab"; // 마지막 칩(화면 상태, 백업 안 함)
   const LEADERBOARD_POPOVER_ID = "cheese-leaderboard-popover";
   const LEADERBOARD_LINK_SELECTOR = 'aside#sidebar a[href^="/leader-board"]';
@@ -30505,6 +30506,7 @@ html.cheese-sidebar-resizing div#layout-body {
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>';
   const LEADERBOARD_DIVISIONS = { I: 1, II: 2, III: 3, IV: 4 };
   let leaderboardPopoverOn = false;
+  let leaderboardHighlightOn = true;
   let leaderboardTabId = "solo";
   let leaderboardRequestToken = 0;
   const leaderboardCache = new Map(); // rankingType → { at, rows, updatedDate }
@@ -30653,11 +30655,18 @@ html.cheese-sidebar-resizing div#layout-body {
     popover.querySelector("[data-lb-updated]").textContent = at ? `${at.month}월 ${at.day}일 ${at.time} 갱신` : "";
   }
 
+  // 강조를 끄면(설정) 표시를 모두 걷는다.
   function markLeaderboardRows(popover) {
-    if (!scheduleMine) return;
+    if (leaderboardHighlightOn && !scheduleMine) return;
     popover.querySelectorAll("[data-lb-channel]").forEach((row) => {
-      markSidebarPreviewRow(row, scheduleMineInfo([row.dataset.lbChannel]), ".cheese-lb-who");
+      const info = leaderboardHighlightOn ? scheduleMineInfo([row.dataset.lbChannel]) : { mine: false, color: "", key: "", badgesHtml: "" };
+      markSidebarPreviewRow(row, info, ".cheese-lb-who");
     });
+  }
+
+  async function refreshLeaderboardMine(popover) {
+    await loadScheduleMine();
+    if (popover.isConnected) markLeaderboardRows(popover);
   }
 
   // force = 갱신 버튼. 보이던 순위는 그대로 두고 새로 받은 뒤 바꾼다(실패해도 지우지 않는다).
@@ -30702,9 +30711,7 @@ html.cheese-sidebar-resizing div#layout-body {
     renderLeaderboardTabs(popover);
     positionSidebarPreview(popover, link);
     void showLeaderboard(popover);
-    void loadScheduleMine().then(() => {
-      if (popover.isConnected) markLeaderboardRows(popover);
-    });
+    if (leaderboardHighlightOn) void refreshLeaderboardMine(popover);
   }
 
   function onLeaderboardPopoverClick(event) {
@@ -30754,6 +30761,14 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!leaderboardPopoverOn) leaderboardPreview.close();
   }
 
+  function applyLeaderboardHighlightSetting(on) {
+    leaderboardHighlightOn = on !== false;
+    const popover = document.getElementById(LEADERBOARD_POPOVER_ID);
+    if (!popover) return;
+    if (leaderboardHighlightOn) void refreshLeaderboardMine(popover);
+    else markLeaderboardRows(popover);
+  }
+
   if (IS_TOP_FRAME) {
     document.addEventListener("mouseover", leaderboardPreview.onPointerOver, true);
     document.addEventListener("mouseout", leaderboardPreview.onPointerOut, true);
@@ -30762,13 +30777,17 @@ html.cheese-sidebar-resizing div#layout-body {
       if (event.key === "Escape") leaderboardPreview.close();
     });
     try {
-      chrome.storage?.local?.get([LEADERBOARD_POPOVER_KEY, LEADERBOARD_TAB_KEY]).then((data) => {
+      chrome.storage?.local?.get([LEADERBOARD_POPOVER_KEY, LEADERBOARD_TAB_KEY, LEADERBOARD_HIGHLIGHT_KEY]).then((data) => {
         if (LEADERBOARD_TABS.some((tab) => tab.id === data?.[LEADERBOARD_TAB_KEY])) leaderboardTabId = data[LEADERBOARD_TAB_KEY];
+        applyLeaderboardHighlightSetting(data?.[LEADERBOARD_HIGHLIGHT_KEY] !== false);
         applyLeaderboardPopoverSetting(data?.[LEADERBOARD_POPOVER_KEY] === true);
       }).catch(() => {});
       chrome.storage?.onChanged?.addListener((changes, area) => {
         if (area === "local" && changes[LEADERBOARD_POPOVER_KEY]) {
           applyLeaderboardPopoverSetting(changes[LEADERBOARD_POPOVER_KEY].newValue === true);
+        }
+        if (area === "local" && changes[LEADERBOARD_HIGHLIGHT_KEY]) {
+          applyLeaderboardHighlightSetting(changes[LEADERBOARD_HIGHLIGHT_KEY].newValue !== false);
         }
       });
     } catch {}

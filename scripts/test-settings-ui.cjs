@@ -96,6 +96,7 @@ for (const key of [
   'cheeseVodPlayerTimeMode',
   'cheeseSidebarScheduleHighlight',
   'cheeseSidebarLeaderboardPopover',
+  'cheeseSidebarLeaderboardHighlight',
   'cheeseSidebarLeaderboardPosition',
   'cheeseSidebarServicesMode',
   'cheeseMultiviewBadgeChatHidePopupBackground',

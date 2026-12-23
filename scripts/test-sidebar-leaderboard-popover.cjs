@@ -41,6 +41,11 @@ check(/\["\[data-sidebar-leaderboard-popover\]", "cheeseSidebarLeaderboardPopove
 const row = settingsHtml.slice(settingsHtml.indexOf('data-new-feature="sidebar-leaderboard-popover"'), settingsHtml.indexOf("data-sidebar-leaderboard-popover />"));
 check(settingsHtml.indexOf("data-sidebar-schedule-popover") < settingsHtml.indexOf("data-sidebar-leaderboard-popover") &&
   /롤 리그 오브 레전드[^"]*티어[^"]*랭킹/.test(row) && !/기본 (켬|끔|켜|꺼)/.test(row), "편성표 미리보기 아래, 검색어, '기본 켬/끔' 없음");
+check(storageKeys.includes('"cheeseSidebarLeaderboardHighlight"') && /key === "cheeseSidebarLeaderboardHighlight" \|\|/.test(settingsJs) &&
+  /\["\[data-sidebar-leaderboard-highlight\]", "cheeseSidebarLeaderboardHighlight", true\]/.test(settingsJs) &&
+  read("src/settingsUi.js").includes('["[data-sidebar-leaderboard-popover]", "[data-sidebar-leaderboard-highlight]"]') &&
+  settingsHtml.indexOf("data-sidebar-leaderboard-popover />") < settingsHtml.indexOf("data-sidebar-leaderboard-highlight />"),
+  "'관심 채널 순위 강조'는 미리보기의 하위 설정이고 백업에 들어간다");
 // 왼쪽 띠를 쓰지 않는다
 const lbCss = css.slice(css.indexOf("/* ── 사이드바 리더보드 미리보기"), css.indexOf("/* 인증 마크 종류(src/verifiedMark.js"));
 check(lbCss.length > 500 && !/border-left|::before|inset/.test(lbCss), "왼쪽 띠를 쓰지 않는다");
@@ -222,6 +227,18 @@ const harness = `(() => {
     same([view.fav, view.group, view.notify, view.none], [[true, "#f5b400", "is-fav", "none"], [true, "#ff6699", "is-group", "none"], [true, "", "is-notify", "none"], [false, "", "", "none"]],
       "즐겨찾기·그룹·알림 색과 배지, 띠 없음");
     await shot("lb-dark-solo");
+
+    // 강조 끄기: 열린 패널에서 바로 걷고, 다시 열어도 없다. 켜면 돌아온다
+    const marks = () => ev("[document.querySelectorAll('.cheese-lb-row.is-mine').length, document.querySelectorAll('.cheese-lb-row .cheese-schedule-mine-badges').length, document.querySelectorAll('.cheese-lb-row[style*=\"mine-color\"]').length]");
+    const marksOn = await marks();
+    await ev("window.__set('cheeseSidebarLeaderboardHighlight', false)");
+    const marksOff = await marks();
+    await call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }, sessionId);
+    await hoverOpen();
+    same([marksOn, marksOff, await marks()], [[3, 3, 2], [0, 0, 0], [0, 0, 0]], "강조를 끄면 색과 배지를 모두 걷는다");
+    await ev("window.__set('cheeseSidebarLeaderboardHighlight', true)");
+    await wait(50);
+    same(await marks(), marksOn, "다시 켜면 열린 패널에도 바로 돌아온다");
 
     // 말풍선: 브라우저 기본(title) 대신 직접 그리고, 창 안에 다 들어온다
     const tips = [];
