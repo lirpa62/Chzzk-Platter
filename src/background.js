@@ -395,6 +395,19 @@ async function clearLegacyChatHistory() {
   } catch {}
 }
 
+// 새 소식 토스트의 '커뮤니티 새 글 (치즈 플래터)'를 없앴다. 치지직이 같은 채널(알림 켠 팔로잉)의 커뮤니티 새 글을 수신함
+// 알림으로 보내 두 스위치가 같은 글을 알렸다. 치지직 알림 쪽을 끄고 이것만 쓰던 이용자는 업데이트 때 치지직 알림 쪽을
+// 켠다. 이것은 수신함 커뮤니티 소식 탭을 켜야 동작했으므로 탭이 켜져 있을 때만 옮긴다. 옮긴 뒤에는 옛 값이 없어 다시 하지 않는다.
+async function moveCommunityToastToPost(reason) {
+  if (reason !== "update") return;
+  const stored = await chrome.storage.local.get(["cheeseNewsToast", FEATURE_HIDDEN_STORAGE_KEY]);
+  const toast = stored?.cheeseNewsToast;
+  if (!toast || typeof toast !== "object" || !("community" in toast)) return;
+  const { community, ...next } = toast;
+  if (community !== false && next.post === false && stored[FEATURE_HIDDEN_STORAGE_KEY]?.inboxCommunityNews === false) next.post = true;
+  await chrome.storage.local.set({ cheeseNewsToast: next });
+}
+
 const REMOVED_SEARCH_RERANK_KEYS = [
   "cheeseSearchRerank",
   "cheeseSearchRerankPoolMax",
@@ -465,6 +478,12 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     await hideLiveSeekButtonsOnce(details.reason);
   } catch (error) {
     console.warn("되감기·따라잡기 버튼 기본값을 바꾸지 못했습니다.", error);
+  }
+
+  try {
+    await moveCommunityToastToPost(details.reason);
+  } catch (error) {
+    console.warn("커뮤니티 새 글 토스트 설정을 옮기지 못했습니다.", error);
   }
 
   try {

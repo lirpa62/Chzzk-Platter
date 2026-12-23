@@ -37,7 +37,7 @@ console.log("[설정] 기본값과 정규화");
   check(bad.max === 10 && bad.x === 0 && bad.returnMin === 1, "범위 밖 숫자는 한계값으로 맞춘다");
   check(bad.duration === 5 && bad.click === "new" && bad.enter === "left" && bad.exit === "right" && bad.vertical === "top" && bad.fullscreen === "after", "모르는 값은 기본값으로");
   check(T.normalizeSettings({ duration: "0" }).duration === 0, "닫을 때까지(0)를 받는다");
-  check(T.normalizeSettings({ community: false }).community === false && T.normalizeSettings({}).lounge === true, "종류별 스위치");
+  check(T.normalizeSettings({ lounge: false }).lounge === false && T.normalizeSettings({}).lounge === true && !("community" in T.normalizeSettings({ community: true })), "종류별 스위치");
 }
 
 console.log("\n[고르기] 처음·중복·오래된 소식");
@@ -208,18 +208,18 @@ console.log("\n[읽음] 눌러서 연 글의 빨간 점");
     return out;
   };
   const items = [{ channelId: "a", commentId: "a2" }, { channelId: "a", commentId: "a1" }, { channelId: "b", commentId: "b1" }];
-  const opened = run({ a: "a1", b: "b0" }, items, { source: "community", channelId: "a", commentId: "a2" });
+  const opened = run({ a: "a1", b: "b0" }, items, { source: "inbox", kind: "post", channelId: "a", commentId: "a2" });
   check(opened.map.a === "a2" && opened.map.b === "b0", "최신 글을 열면 그 채널만 읽음으로 기록한다(다른 채널 점은 남는다)");
   check(opened.writes[0]?.readKey?.a === "a2" && opened.synced === 1, "저장하고 빨간 점을 바로 다시 계산한다");
-  const older = run({ a: "a0" }, items, { source: "community", channelId: "a", commentId: "a1" });
+  const older = run({ a: "a0" }, items, { source: "inbox", kind: "post", channelId: "a", commentId: "a1" });
   check(older.map.a === "a0" && older.writes.length === 0, "더 새 글이 있으면 읽음으로 기록하지 않는다");
-  check(run(null, items, { source: "community", channelId: "a", commentId: "a2" }).writes.length === 0, "기준선이 없으면 기록하지 않는다");
-  check(run({ a: "a2" }, items, { source: "community", channelId: "a", commentId: "a2" }).writes.length === 0, "이미 읽었으면 다시 저장하지 않는다");
+  check(run(null, items, { source: "inbox", kind: "post", channelId: "a", commentId: "a2" }).writes.length === 0, "기준선이 없으면 기록하지 않는다");
+  check(run({ a: "a2" }, items, { source: "inbox", kind: "post", channelId: "a", commentId: "a2" }).writes.length === 0, "이미 읽었으면 다시 저장하지 않는다");
   check(run({}, items, { source: "lounge", boardId: "n", feedId: 7 }, { n: 7 }).lounge.join() === "n", "라운지 최신 글을 열면 게시판을 읽음 처리한다");
   check(run({}, items, { source: "lounge", boardId: "n", feedId: 6 }, { n: 7 }).lounge.length === 0, "라운지도 더 새 글이 있으면 그대로 둔다");
   check(run({}, items, { source: "inbox", id: "1" }).writes.length === 0, "수신함 알림은 치지직 읽음 상태라 건드리지 않는다");
   check(/onOpen: markNewsToastRead/.test(CONTENT) && !/notification\/read/.test(CONTENT.slice(CONTENT.indexOf("function markNewsToastRead"), CONTENT.indexOf("function openNewsToastPanel"))), "카드 열기에 연결하고 읽음 API 는 부르지 않는다");
-  check(/channelId: item\.channelId,\s*commentId: item\.commentId/.test(CONTENT) && /boardId: tab\.id,\s*feedId: item\.feedId/.test(CONTENT), "카드에 읽음 기록에 필요한 값을 담는다");
+  check(/Object\.assign\(entry, \{ channelId, commentId \}\)/.test(MODULE) && /boardId: tab\.id,\s*feedId: item\.feedId/.test(CONTENT), "카드에 읽음 기록에 필요한 값을 담는다");
 }
 
 console.log("\n[쌓기] 겹침과 펼침");
@@ -302,7 +302,7 @@ console.log("\n[연결]");
   check(!/"cheeseNewsToastSeen"/.test(SETTINGS), "본 소식 기록은 내보내지 않는다");
   check(/\["\[data-news-toast-enabled\]", "\[data-news-toast-child\]"\]/.test(read("src/settingsUi.js")), "전체 스위치를 끄면 하위 설정을 잠근다");
   check(/!IS_TOP_FRAME \|\| location\.hostname !== "chzzk\.naver\.com" \|\| isStandaloneChatPopup\(\)/.test(CONTENT), "칸·스튜디오·독립 채팅 창에는 띄우지 않는다");
-  check(/stored\?\.loading !== true\) reportInboxCommunityToast\(\)/.test(CONTENT), "다른 탭이 받아 온 커뮤니티 글도 살핀다(받는 중인 저장은 제외)");
+  check(!/reportInboxCommunityToast|report\(\s*"community"/.test(CONTENT), "커뮤니티 새 글은 치지직 수신함 알림으로만 띄운다(수신함 커뮤니티 소식 탭에서는 띄우지 않는다)");
   check(/if \(firstSeen\) saveLoungeRead\(\);\s*syncLoungeDot\(\);[\s\S]{0,200}newsToast\?\.report\(\s*"lounge"/.test(CONTENT), "라운지 확인 뒤 알린다");
   const code = MODULE.split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");
   check(!/notification\/read|READ_KEY|ReadMap/.test(code), "읽음 상태를 건드리지 않는다");
@@ -1015,26 +1015,19 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
     check((await dropCalls()).length === 0, "드롭스 미당첨 알림을 끄면 드롭스 목록을 받지 않는다");
   }
   {
-    // 같은 커뮤니티 글은 치지직 알림과 치즈 플래터 커뮤니티 소식 중 먼저 온 하나만. 드롭스 획득은 수신함 알림으로 뜬다.
+    // 커뮤니티 새 글·드롭스 획득은 수신함 알림으로 뜬다.
     const CH = "0123456789abcdef0123456789abcdef";
     const postUrl = (n) => `https://chzzk.naver.com/${CH}/community/detail/${n}`;
     const noti = (id, type, url, title) => `{notificationId:${id},notificationType:'${type}',customTitle:'${title}',content:'내용',landingPcUrl:'${url}',createdDate:new Date().toISOString().replace('Z','+00'),read:false}`;
     const poll = () => ev(`listeners.forEach(l=>l({cheeseNewsToast:{newValue:{...store.cheeseNewsToast}}},'local'))`).then(() => wait(80));
     await start({ duration: 0, max: 10, live: false, video: false, gift: false, dropsLost: false });
     await poll(); // 수신함 기준선
-    await send(entry("c1", 0, { title: "치즈 플래터 글", url: postUrl(1) }));
     await ev(`inbox.items=[${noti(301, "CHZZK_FOLLOWING_CHANNEL_POST_CREATED", postUrl(1), "가나다님의 새 글")},${noti(302, "CHZZK_FOLLOWING_CHANNEL_POST_CREATED", postUrl(2), "라마바님의 새 글")},${noti(303, "CHZZK_DROPS_REWARD", "/profile#drops", "드롭스 획득! 테스트 게임")}]`);
     await poll();
-    let got = await cards();
-    check(got.includes("치즈 플래터 글") && !got.includes("가나다님의 새 글"), `치즈 플래터 커뮤니티 소식으로 먼저 뜬 글은 치지직 알림으로 다시 띄우지 않는다 (${got})`);
-    check(got.includes("라마바님의 새 글"), "다른 글은 치지직 알림 커뮤니티 새 글로 뜬다");
+    const got = await cards();
+    check(got.includes("가나다님의 새 글") && got.includes("라마바님의 새 글"), `커뮤니티 새 글은 치지직 수신함 알림으로 뜬다 (${got})`);
     check(got.includes("드롭스 획득! 테스트 게임"), "드롭스 획득은 치지직 수신함 알림으로 뜬다");
     check(!(await ev(`calls.some(u=>u.includes('/drops/'))`)), "드롭스 미당첨을 끄면 드롭스 목록은 받지 않는다(획득은 수신함으로 충분)");
-    await send(entry("c2", 0, { title: "같은 글(치즈 플래터)", url: postUrl(2) }));
-    got = await cards();
-    check(!got.includes("같은 글(치즈 플래터)"), "반대로 치지직 알림으로 먼저 뜬 글은 치즈 플래터 커뮤니티 소식으로 다시 띄우지 않는다");
-    await send(entry("c3", 0, { title: "새 글(치즈 플래터)", url: postUrl(3) }));
-    check((await cards()).includes("새 글(치즈 플래터)"), "처음 보는 글은 그대로 띄운다");
   }
   {
     // 멀티뷰 시청 화면은 body 를 통째로 바꿔 세운다. 떠 있던 카드가 새 body 로 따라와야 한다.

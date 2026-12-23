@@ -1,10 +1,10 @@
-// 새 소식 토스트: 수신함(라이브 시작·다시보기·구독권 선물 등)과 커뮤니티·라운지의 새 소식을
+// 새 소식 토스트: 수신함(라이브 시작·다시보기·구독권 선물·커뮤니티 새 글 등)과 라운지의 새 소식을
 // 치지직 페이지에 쌓이는 토스트로 보여 준다.
 //
 // 설정 정규화와 새 소식 고르기는 순수 함수이고(설정 화면도 쓴다), 화면은 create() 를 부른 페이지에만 생긴다.
 // ⚠ 토스트를 띄우는 것만으로는 읽음 상태를 바꾸지 않는다. 수신함 목록은 GET 으로 읽어도 읽음 처리되지
 //   않는다(실측: 읽기 전후 unReadCount 같음). notification/read 는 부르지 않는다.
-//   커뮤니티·라운지의 빨간 점은 확장이 기록하는 값이라, 카드를 눌러 열면 onOpen 으로 읽음 처리한다.
+//   라운지·수신함 커뮤니티 소식 탭의 빨간 점은 확장이 기록하는 값이라, 카드를 눌러 열면 onOpen 으로 읽음 처리한다.
 // ⚠ 새 소식은 보고 있는 탭이 고르고(본 소식 기록은 저장소, Web Locks 로 한 번에 한 탭), 카드 목록도 저장소에 둔다.
 //   모든 치지직 탭이 같은 목록을 그리므로 탭마다 카드가 따로 생기지 않는다.
 (() => {
@@ -25,7 +25,7 @@
   const INBOX_LABELS = Object.freeze({ live: "라이브", video: "동영상", gift: "구독권", post: "커뮤니티", dropsWon: "드롭스 획득" });
   // 상대 주소의 기준. 드롭스 획득 알림은 "/profile#drops" 처럼 네이버 게임 주소로 온다(2026-11-12 실측).
   const INBOX_ORIGINS = Object.freeze({ dropsWon: "https://game.naver.com" });
-  // 커뮤니티 글 주소(치지직 알림·치즈 플래터 커뮤니티 소식 모두 이 모양). 같은 글을 한 번만 띄우는 데 쓴다.
+  // 커뮤니티 글 주소. 채널·글 번호를 꺼내 수신함 커뮤니티 소식 탭의 읽음 기록과 맞춘다.
   const POST_URL_RE = /^https:\/\/chzzk\.naver\.com\/([0-9a-f]{32})\/community\/detail\/([^/?#]+)/i;
   // 드롭스: 네이버 게임 프로필 드롭스 화면과 같은 GET 두 개만 쓴다(쿠폰 코드·신청 요청은 부르지 않는다 — inboxDrops.js).
   const DROPS_API = "https://api.chzzk.naver.com/commercial/v2/drops/rewards";
@@ -101,12 +101,11 @@
   });
   const DEFAULTS = Object.freeze({
     enabled: false,
-    community: true,
     lounge: true,
     live: true,
     video: true,
     gift: true,
-    post: true, // 치지직 알림의 커뮤니티 새 글(치즈 플래터 커뮤니티 소식은 community)
+    post: true, // 치지직 알림의 커뮤니티 새 글
     dropsWon: true, // 치지직 알림의 드롭스 획득
     dropsLost: true, // 드롭스 추첨 미당첨(치지직 알림이 없어 드롭스 API 로 확인)
     inboxMin: 2,
@@ -182,7 +181,6 @@
     const legacyDrops = s.drops !== false;
     return {
       enabled: s.enabled === true,
-      community: s.community !== false,
       lounge: s.lounge !== false,
       live: s.live !== false,
       video: s.video !== false,
@@ -708,7 +706,7 @@
     return response.json();
   }
 
-  // openPanel(entry): '소식 창 열기'를 고르면 부를 함수. onReturn(): 탭으로 돌아왔을 때 부를 함수.
+  // openPanel(entry): '소식 창 열기'를 고르면 부를 함수.
   // navigate(url): 페이지를 다시 읽지 않고 옮겼으면 true 를 돌려주는 함수(치지직 안 주소).
   // onOpen(entry): 카드를 눌러 소식을 열었을 때 부를 함수.
   // 방제·카테고리 변경(liveChangeStore.js): loadLiveList() → 팔로잉 라이브 목록(1분 안에 받은 것이면 그대로),
@@ -716,7 +714,7 @@
   //   '방송 변경' 탭이 켜져 있는가(토스트를 꺼도 기록은 남긴다). 팔로잉 라이브 목록 한 번으로 모든 채널을 보므로
   //   멀티뷰 시청 화면에서도 같은 주기로 확인하고 토스트를 띄운다(칸마다 따로 묻지 않는다).
   // watchingChannels(): 이 탭에서 보고 있는 라이브 채널들. 그 채널의 피버타임은 치지직이 이미 화면에 알려 띄우지 않는다.
-  function create({ openPanel, onReturn, navigate, onOpen, loadFollowings = null, loadSchedules = null, loadLiveList = null, loadLiveOpenDate = null, accountId = null, liveHistoryOn = null, watchingChannels = null, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
+  function create({ openPanel, navigate, onOpen, loadFollowings = null, loadSchedules = null, loadLiveList = null, loadLiveOpenDate = null, accountId = null, liveHistoryOn = null, watchingChannels = null, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
     let savedSettings = normalizeSettings(null);
     let settings = savedSettings; // 테스트 패널을 쓰는 동안에는 저장값 위에 패널 값을 얹은 것
     let root = null;
@@ -1605,21 +1603,10 @@
             now,
             maxAge: maxAgeMs({ returnMin: settings.returnMin, periodMs, returning }),
           });
-          // 같은 커뮤니티 글은 치지직 알림과 치즈 플래터 커뮤니티 소식 양쪽에서 올 수 있다 → 먼저 뜬 하나만 띄운다.
-          const posts = Array.isArray(seen.posts) ? seen.posts : [];
-          const shownPosts = new Set(posts);
-          const fresh = picked.fresh.filter((entry) => {
-            if (notified.has(entry.id)) return false;
-            const key = postKey(entry);
-            if (!key) return true;
-            if (shownPosts.has(key)) return false;
-            shownPosts.add(key);
-            return true;
-          });
-          const nextPosts = [...shownPosts].slice(-SEEN_LIMIT);
+          const fresh = picked.fresh.filter((entry) => !notified.has(entry.id));
           if (!Array.isArray(seen[source]) || picked.nextSeen.length !== seen[source].length || picked.fresh.length) {
             await storage.local.set({
-              [SEEN_KEY]: { ...seen, [source]: picked.nextSeen, ...(nextPosts.length !== posts.length ? { posts: nextPosts } : {}) },
+              [SEEN_KEY]: { ...seen, [source]: picked.nextSeen },
             });
           }
           return fresh;
@@ -1932,7 +1919,6 @@
       syncTimers();
       // 숨은 탭은 멈춰 있는 동안 저장소 신호를 놓칠 수 있다.
       void resyncFromStorage({ quiet: true });
-      onReturn?.();
       void pollInbox();
       void pollDrops({ entry: true });
       void pollAnniversary();
@@ -1987,7 +1973,6 @@
     }).catch(() => {});
     void ready.then(async () => {
       await loadShared();
-      onReturn?.();
       void pollInbox();
       void pollDrops({ entry: true });
       void pollAnniversary();

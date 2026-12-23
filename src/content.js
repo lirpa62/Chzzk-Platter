@@ -32801,24 +32801,6 @@ html.cheese-sidebar-resizing div#layout-body {
 
   // 새 소식 토스트. 치지직의 보이는 일반 페이지에만 띄운다(칸·독립 채팅 창 제외).
   let newsToast = null;
-  function reportInboxCommunityToast() {
-    newsToast?.report(
-      "community",
-      inboxCommunityItems.map((item) => ({
-        id: item.id,
-        source: "community",
-        label: "커뮤니티",
-        title: item.channelName,
-        body: item.excerpt,
-        image: item.channelImageUrl,
-        at: parseInboxCommunityDate(item.createdDate),
-        url: item.link,
-        channelId: item.channelId,
-        commentId: item.commentId,
-      })),
-      { periodMs: inboxCommunityPeriodMs() },
-    );
-  }
   // 카드를 눌러 연 글은 읽은 것으로 기록한다. 글마다가 아니라 채널·게시판의 최신 글 하나만 기록하는 구조라,
   // 그보다 새 글이 이미 있으면 그대로 둔다(아직 안 읽은 새 글의 빨간 점이 꺼지면 안 된다).
   function markNewsToastRead(entry) {
@@ -32826,8 +32808,8 @@ html.cheese-sidebar-resizing div#layout-body {
       if (loungeLatestMap[entry.boardId] === entry.feedId) markLoungeTabRead(entry.boardId);
       return;
     }
-    // 치지직 알림의 커뮤니티 새 글도 같은 글이면 치즈 플래터 커뮤니티 소식에 읽음을 남긴다.
-    const isPost = entry.source === "community" || (entry.source === "inbox" && entry.kind === "post");
+    // 치지직 알림의 커뮤니티 새 글을 열면 수신함 커뮤니티 소식 탭에도 읽음을 남긴다.
+    const isPost = entry.source === "inbox" && entry.kind === "post";
     if (!isPost || !inboxCommunityReadMap || !entry.channelId) return;
     const latest = makeInboxCommunityReadBaseline()[entry.channelId];
     if (latest != null && latest !== entry.commentId) return;
@@ -32995,7 +32977,6 @@ html.cheese-sidebar-resizing div#layout-body {
     if (newsToast || !IS_TOP_FRAME || location.hostname !== "chzzk.naver.com" || isStandaloneChatPopup()) return;
     newsToast = CheeseNewsToast.create({
       openPanel: openNewsToastPanel,
-      onReturn: reportInboxCommunityToast,
       navigate: navigateNewsToast,
       onOpen: markNewsToastRead,
       loadFollowings: loadNewsToastFollowings,
@@ -65740,7 +65721,6 @@ html.cheese-sidebar-resizing div#layout-body {
           inboxCommunityCacheLoaded = false;
         }
         syncInboxCommunityUnreadFromCache();
-        if (stored?.loading !== true) reportInboxCommunityToast();
       }
       if (IS_TOP_FRAME && changes[INBOX_COMMUNITY_READ_KEY]) {
         const stored = changes[INBOX_COMMUNITY_READ_KEY].newValue;
