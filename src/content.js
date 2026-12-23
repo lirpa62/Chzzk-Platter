@@ -24211,7 +24211,90 @@
     vodMoreOrigNextSibling = null;
   }
 
+  // ── 다시보기: 채팅 칸이 아래 내용과 겹치지 않게 ─────────────────────────────
+  // 치지직은 채팅 칸(aside)을 영상보다 제목 줄 높이만큼 길게 두고, 오른쪽 353px 은 '영상 더보기' 칸이 비워 준다고 본다.
+  // 그래서 아래 두 경우에 제목 줄이 채팅에 덮인다.
+  //  - '영상 더보기'를 아래로 옮기거나 숨겨 그 칸이 없을 때
+  //  - 채팅을 353px 보다 넓혔을 때
+  // 재생목록으로 재생하면 목록과 채팅을 세로로 쌓아 채팅 칸이 약 두 배로 길어지고, 그만큼 아래 내용도 모두 덮인다.
+  // 클래스 해시나 353px 에 기대지 않고 실제로 겹치는 폭을 재서 그만큼 비킨다(content.css cheese-vod-aside-*).
+  // '영상 더보기' 시작 자리(margin-top)도 채팅 칸 끝에 맞춘다. 치지직이 적어 둔 값은 배치를 켰다 끄거나 숨겼다 보이면
+  // 지워져, 넓힌 채팅 밑으로 들어간다.
+  const VOD_ASIDE_CLASSES = [
+    "cheese-vod-aside-beside", "cheese-vod-aside-tall", "cheese-vod-aside-trim", "cheese-vod-aside-empty", "cheese-vod-more-push",
+  ];
+  const VOD_ASIDE_VARS = ["--cheese-vod-inset-left", "--cheese-vod-inset-right", "--cheese-vod-details-height", "--cheese-vod-more-top"];
+  let vodAsideLayoutRaf = 0;
+  let vodAsideLayoutObserver = null;
+  let vodAsideLayoutTargets = [];
+
+  function scheduleVodAsideLayout() {
+    if (vodAsideLayoutRaf) return;
+    vodAsideLayoutRaf = requestAnimationFrame(() => {
+      vodAsideLayoutRaf = 0;
+      syncVodAsideLayout();
+    });
+  }
+
+  // 채팅 칸과 내용 칸이 겹치는 폭(left·right)과 채팅 칸이 내용 칸 위에서부터 내려온 길이(down).
+  // tall 은 채팅 칸이 제목 줄보다 더 아래까지 내려와 폭이 겹치는 상태다. 채팅이 영상 옆에 있지 않으면 모두 0.
+  function vodAsideInset(aside, content, details) {
+    const none = { left: 0, right: 0, tall: false, down: 0 };
+    if (!(aside.width > 0) || aside.top >= details.top || aside.bottom <= details.top + 1) return none;
+    const down = Math.max(0, Math.round(aside.bottom - content.top));
+    const onLeft = aside.left + aside.width / 2 < content.left + content.width / 2;
+    const overlap = Math.round(onLeft ? aside.right - content.left : content.right - aside.left);
+    if (overlap <= 0 || overlap >= content.width) return { ...none, down };
+    return { left: onLeft ? overlap : 0, right: onLeft ? 0 : overlap, tall: aside.bottom > details.bottom + 8, down };
+  }
+
+  function syncVodAsideLayout() {
+    const root = document.documentElement;
+    const aside = location.pathname.startsWith("/video/") ? document.querySelector("aside#vod-aside") : null;
+    const content = aside && document.querySelector('div#layout-body [class*="_content_left_"]');
+    const details = content && content.querySelector(':scope > [class*="_details_"]');
+    const targets = details ? [aside, content, details] : [];
+    if (targets.length !== vodAsideLayoutTargets.length || targets.some((el, i) => el !== vodAsideLayoutTargets[i])) {
+      vodAsideLayoutObserver?.disconnect();
+      vodAsideLayoutTargets = targets;
+      if (targets.length) {
+        vodAsideLayoutObserver ||= new ResizeObserver(scheduleVodAsideLayout);
+        targets.forEach((el) => vodAsideLayoutObserver.observe(el));
+      }
+    }
+    if (!details) {
+      root.classList.remove(...VOD_ASIDE_CLASSES);
+      VOD_ASIDE_VARS.forEach((name) => root.style.removeProperty(name));
+      return;
+    }
+    const set = (name, px) => {
+      const value = `${px}px`;
+      if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value);
+    };
+    // 채팅 칸 길이가 이 값에 따라 바뀌므로(목록을 떠 있는 패널로 옮겼을 때) 먼저 적고 잰다.
+    set("--cheese-vod-details-height", Math.round(details.getBoundingClientRect().height));
+    // 재생목록을 떠 있는 패널로 옮긴 상태. 채팅까지 접으면(_is_only_play_list_) 채팅 칸에는 숨긴 목록만 남아 빈 칸이 된다.
+    //   그 자리는 치지직이 '영상 더보기'를 끌어올려 채운다. 채울 것이 없으면(아래로 옮김·숨김·넓은 화면) 칸을 접는다.
+    const detached = root.classList.contains("cheese-chzzk-playlist-detached");
+    const listOnly = detached && Boolean(aside.querySelector(':scope > [class*="_is_only_play_list_"]'));
+    const moreAway = featureFlags.vodMoreBelow === true || featureFlags.vodMoreHide === true;
+    root.classList.toggle("cheese-vod-aside-trim", detached && !listOnly);
+    root.classList.toggle("cheese-vod-aside-empty", listOnly && (moreAway || Boolean(aside.closest('[class*="_is_large_"]'))));
+    // 떠 있는 채팅(작은 창)이나 자동 숨김은 내용 위에 겹치는 것이 정상이다.
+    const overlay = listOnly || root.classList.contains("cheese-chat-auto-hide") || getComputedStyle(aside).position !== "relative";
+    const inset = overlay
+      ? { left: 0, right: 0, tall: false, down: 0 }
+      : vodAsideInset(aside.getBoundingClientRect(), content.getBoundingClientRect(), details.getBoundingClientRect());
+    set("--cheese-vod-inset-left", inset.left);
+    set("--cheese-vod-inset-right", inset.right);
+    root.classList.toggle("cheese-vod-aside-beside", (inset.left > 0 || inset.right > 0) && !inset.tall);
+    root.classList.toggle("cheese-vod-aside-tall", inset.tall);
+    set("--cheese-vod-more-top", inset.down);
+    root.classList.toggle("cheese-vod-more-push", inset.down > 0);
+  }
+
   function applyVodMoreLayout() {
+    scheduleVodAsideLayout();
     const below = featureFlags.vodMoreBelow;
     const hide = featureFlags.vodMoreHide;
     const suspendBelowForFullscreen =
@@ -24220,12 +24303,6 @@
       location.pathname.startsWith("/video/") &&
       (Date.now() < vodMoreFullscreenTransitionUntil ||
         isPlayerFullscreenModeOn(getFillScreenTarget()));
-    // 영상 더보기가 '영상 오른쪽 칸'에서 빠진 상태(아래로 이동 또는 숨김)를 <html> 에
-    // 표시한다. 이때는 채팅 왼쪽 배치 시 영상정보 왼쪽이 비므로 CSS 로 margin 을 채운다.
-    document.documentElement.classList.toggle(
-      "cheese-vod-more-away",
-      (!suspendBelowForFullscreen && below === true) || hide === true,
-    );
     // 숨김(우선): <style>로 _content_right_ 숨김. 이동은 불필요.
     let style = document.getElementById(VOD_MORE_STYLE_ID);
     if (hide) {
@@ -26059,6 +26136,7 @@
     } else if (!root.classList.contains("cheese-chat-width-resize-enabled")) {
       clearChatPopupWidthVars();
     }
+    scheduleVodAsideLayout(); // 왼쪽·오른쪽만 바뀌면 크기는 그대로라 ResizeObserver 가 부르지 않는다
   }
 
   // ── 채팅창 접힘 상태 유지 ────────────────────────────────────────────────────
@@ -28170,7 +28248,8 @@
       document
         .querySelectorAll(CHAT_ASIDE_SEL)
         .forEach((aside) => resetChatAsideWidth(aside));
-      document.documentElement.classList.remove("cheese-chat-left-position");
+      // 더보기 왼쪽 배치도 함께 푼다. 남기면 채팅은 오른쪽으로 돌아가고 '영상 더보기'만 왼쪽에 남는다.
+      document.documentElement.classList.remove("cheese-chat-left-position", "cheese-vod-more-left");
       document.documentElement.classList.remove("cheese-chat-auto-hide");
       document.documentElement.style.removeProperty(
         "--cheese-chat-auto-hide-width",
@@ -28356,14 +28435,6 @@
        숨김일 때도 대상이 없으므로 자연히 무효다. */
     html.cheese-vod-more-left div#layout-body [class*="_content_right_"]:not([${VOD_MORE_MOVED_ATTR}]) {
       order: -1 !important;
-    }
-    /* 다시보기: 채팅을 왼쪽에 두면 그 아래 영상정보(_details_/_container_13ugb_2)의 왼쪽이
-       채팅 너비만큼 빈다. 평소에는 위 order 규칙으로 '영상 더보기'가 그 자리를 채우지만,
-       더보기를 아래로 옮기거나 숨기면 채울 것이 없어 어긋난다 → 그때만 margin 으로 맞춘다. */
-    html.cheese-chat-left-position.cheese-vod-more-away div#layout-body [class*="_content_left_"] > [class*="_details_"],
-    html.cheese-chat-left-position.cheese-vod-more-away div#layout-body [class*="_content_left_"] > [class*="_container_13ugb_2"] {
-      /* 채팅이 실제로 있을 때만 적용 — 접으면 아래 여백이 필요 없다(공간 자체가 사라짐). */
-      margin-left: var(--cheese-chat-resized-width, 353px) !important;
     }
     html.cheese-chat-auto-hide:not(.cheese-chat-stacked):not(.cheese-chat-popup) aside#aside-chatting,
     html.cheese-chat-auto-hide:not(.cheese-chat-stacked):not(.cheese-chat-popup) aside#vod-aside {
@@ -61981,6 +62052,7 @@ html.cheese-sidebar-resizing div#layout-body {
     // ×로 되돌린 동안은 원래 자리 제목 옆에 '패널로 보기' 버튼.
     ensureChzzkPlaylistReopenButton(enabled && !on ? section : null);
     document.documentElement.classList.toggle("cheese-chzzk-playlist-detached", on);
+    scheduleVodAsideLayout();
     if (!on) {
       chzzkPlPanel.observer?.disconnect();
       chzzkPlPanel.observer = null;

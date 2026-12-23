@@ -116,6 +116,7 @@ const BOOT = `
     const CLIP_PAGE_AUTOPLAY_PARAM = "cheesePlatterAutoplay";
     const AD_MARKER_SEL = ".fake-ad";
     const isAdPlaying = () => false;
+    const scheduleVodAsideLayout = () => {};
     const isChzzkDarkTheme = () => document.documentElement.classList.contains("theme_dark");
     const findHeaderInboxButton = () => null;
     const seekVideoToCommentTimestamp = () => {};

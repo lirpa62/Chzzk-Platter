@@ -16989,6 +16989,59 @@ html.cheese-chzzk-playlist-detached
   section[aria-labelledby="vod-play-list-title"] {
   display: none !important;
 }
+/* 치지직은 목록 높이(약 790px)까지 더해 채팅 칸 길이를 정한다. 목록을 숨기기만 하면 채팅이
+   그 높이까지 늘어나 입력창이 화면 밖으로 밀린다 → 목록이 없을 때와 같은 길이(제목 줄 높이만큼)로 되돌린다.
+   넓은 화면(_is_large_)은 치지직이 채팅 칸을 화면 높이에 맞추므로 건드리지 않는다. */
+html.cheese-vod-aside-trim
+  section:not([class*="_is_large_"])
+  aside#vod-aside {
+  margin-bottom: calc(var(--cheese-vod-details-height, 85px) * -1) !important;
+}
+/* 채팅창 위 광고 띠도 목록 높이만큼 내려가 있어 채널 이름을 덮는다 → 목록이 없을 때와 같은 자리로 둔다.
+   실측: 채팅창 제목 아래 43px(접어도 같음), 넓은 화면에서 채팅을 접으면 영상 아래, 세로로 긴 창의 넓은 화면은 영상 높이만큼 아래. */
+html.cheese-chzzk-playlist-detached
+  div#layout-body
+  [class*="_banner_"][class*="_has_play_list_"] {
+  top: 43px !important;
+}
+html.cheese-chzzk-playlist-detached.cheese-vod-aside-empty
+  div#layout-body
+  section[class*="_is_large_"]
+  [class*="_banner_"][class*="_has_play_list_"] {
+  top: calc(43px + 100vh) !important;
+}
+@media screen and (max-aspect-ratio: 1 / 1) {
+  html.cheese-chzzk-playlist-detached
+    div#layout-body
+    section[class*="_is_large_"][class*="_is_large_"]
+    [class*="_banner_"][class*="_has_play_list_"] {
+    top: calc(43px + 56.25vw) !important;
+  }
+}
+/* 채팅을 접어 숨긴 목록만 남은 칸. */
+html.cheese-vod-aside-empty aside#vod-aside {
+  display: none !important;
+}
+/* '영상 더보기' 칸은 채팅 칸이 끝나는 자리에서 시작한다(content.js syncVodAsideLayout). */
+html.cheese-vod-more-push
+  div#layout-body
+  [class*="_content_right_"]:not([data-cheese-vod-more-moved]) {
+  margin-top: var(--cheese-vod-more-top, 85px) !important;
+}
+
+/* 다시보기 채팅 칸이 덮는 만큼 비킨다(content.js syncVodAsideLayout). 평소에는 제목 줄만, 채팅 칸이 더 길면(채팅창 안에
+   재생목록을 둘 때) 아래 내용 전체를 비킨다. 30px 은 치지직 내용 칸의 안쪽 여백이다. */
+html.cheese-vod-aside-beside
+  div#layout-body
+  [class*="_content_left_"]
+  > [class*="_details_"] {
+  margin-left: var(--cheese-vod-inset-left, 0px) !important;
+  margin-right: var(--cheese-vod-inset-right, 0px) !important;
+}
+html.cheese-vod-aside-tall div#layout-body [class*="_content_left_"] {
+  padding-left: calc(30px + var(--cheese-vod-inset-left, 0px)) !important;
+  padding-right: calc(30px + var(--cheese-vod-inset-right, 0px)) !important;
+}
 /* ×로 채팅창 안에 되돌린 재생목록: 제목 줄 펼치기 버튼 왼쪽 '패널로 보기' 버튼(content.js ensureChzzkPlaylistReopenButton). */
 .cheese-chzzk-playlist-reopen {
   display: inline-flex;
