@@ -174,6 +174,9 @@ async function browser() {
       counts.all += 1;
       return [200, { code: 200, content: { totalPage: 1, followingList: CHANNELS.map((ch) => ({ channelId: ch.channelId, channel: ch, streamer: { openLive: liveKeys.includes(ch.channelId) } })) } }];
     }
+    if (url.includes("/live-detail")) {
+      return [200, { code: 200, content: { status: "OPEN", liveTitle: "시험 방송", concurrentUserCount: 100, livePlaybackJson: JSON.stringify({ media: [{ mediaId: "HLS", protocol: "HLS", path: "https://example.com/m.m3u8" }] }), channel: { channelId: ID.long, channelName: "시험채널", channelImageUrl: "" } } }];
+    }
     return [200, {}];
   };
 
@@ -330,6 +333,30 @@ async function browser() {
       await shot("fever-light");
       await ev(`document.documentElement.className='theme_dark';document.body.style.background='';document.documentElement.style.cssText=''`);
     }
+
+    console.log("[라이브 미리보기 프로필]");
+    const flame = "document.querySelector('#cheese-follow-preview .cheese-follow-preview-meta-profile .cheese-follow-preview-meta-fever')";
+    const hover = async (key) => {
+      await s("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 600 });
+      await wait(700);
+      const p = await ev(`(() => { const r = ${li(key)}.getBoundingClientRect(); return [r.left + 60, r.top + r.height / 2]; })()`);
+      await s("Input.dispatchMouseEvent", { type: "mouseMoved", x: p[0], y: p[1] });
+      return until(`!!document.querySelector('#cheese-follow-preview .cheese-follow-preview-meta:not(.is-placeholder) .cheese-follow-preview-meta-name')`, 4000);
+    };
+    check(await hover("long") && await ev(`!!${flame}`), "진행 중인 채널의 미리보기 프로필에 불꽃이 붙는다");
+    same(await ev(`(() => { const m = ${flame}.getBoundingClientRect(); const p = ${flame}.parentElement.getBoundingClientRect(); return [m.width, Math.round(m.left - p.left), Math.round(p.bottom - m.bottom), ${flame}.textContent]; })()`), [16, -3, -1, "피버타임 진행 중"], "프로필 왼쪽 아래(파티·기념일 반대쪽)");
+    if (process.env.SHOT_DIR) {
+      const { data } = await s("Page.captureScreenshot", { format: "png" });
+      fs.writeFileSync(path.join(process.env.SHOT_DIR, "fever-preview.png"), Buffer.from(data, "base64"));
+    }
+    const live = await get("cheeseFeverTimeState");
+    await set({ cheeseFeverTimeState: { ...live, channels: { ...live.channels, [ID.long]: { ...live.channels[ID.long], state: "IDLE" } } } });
+    check(await until(`!!document.querySelector('#cheese-follow-preview') && !${flame}`, 1500), "보는 동안 끝나면 불꽃만 사라진다");
+    await set({ cheeseFeverTimeState: live });
+    check(await until(`!!${flame}`, 1500), "보는 동안 시작하면 불꽃이 붙는다");
+    check(await hover("zero") && !await ev(`!!${flame}`), "진행 중이 아닌 채널에는 없다");
+    await s("Input.dispatchMouseEvent", { type: "mouseMoved", x: 900, y: 600 });
+    await wait(700);
 
     console.log("[탭 둘·실패·끄기]");
     const b = await open("https://chzzk.naver.com/lives", true);

@@ -9260,6 +9260,23 @@ html.theme_dark #cheese-follow-preview .cheese-follow-preview-meta.is-placeholde
   height: 16px;
 }
 
+/* 피버타임 불꽃(접힌 사이드바 .cheese-cf-fever-mark 와 같은 주황 원, 비어 있는 왼쪽 아래). */
+#cheese-follow-preview .cheese-follow-preview-meta-fever {
+  align-items: center;
+  background-color: #f0590f;
+  border-radius: 50%;
+  bottom: -1px;
+  box-shadow: rgba(0, 0, 0, 0.2) 0 0 5px;
+  color: #fff;
+  display: flex;
+  height: 16px;
+  justify-content: center;
+  left: -3px;
+  position: absolute;
+  width: 16px;
+  z-index: 1;
+}
+
 /* 파티 아이콘(목록 .cheese-cf-party-icon 과 같은 초록 원 위 흰 아이콘, 기념일 자리). */
 #cheese-follow-preview .cheese-follow-preview-meta-party {
   background-color: var(

@@ -41919,6 +41919,7 @@ html.cheese-sidebar-resizing div#layout-body {
   function patchCustomFollowFever(levels) {
     const before = customFollowFeverShown;
     customFollowFeverShown = new Map(levels);
+    patchFollowPreviewFever();
     const nav = document.getElementById(CUSTOM_FOLLOW_NAV_ID);
     if (!nav) return;
     for (const id of new Set([...before.keys(), ...levels.keys()])) {
@@ -47771,6 +47772,21 @@ html.cheese-sidebar-resizing div#layout-body {
     return { icon, count };
   }
 
+  // 미리보기 프로필 왼쪽 아래의 피버타임 불꽃(오른쪽 아래는 파티·기념일 자리). 줄 표시와 같은 값을 쓰므로 따로 묻지
+  // 않는다. 미리보기를 보는 동안 시작하거나 끝나면 그 자리에서 넣고 뺀다.
+  function followPreviewFeverHtml(placeholder) {
+    if (placeholder || customFollowFeverLevel(followPreviewState.currentChannelId) === undefined) return "";
+    return `<span class="cheese-follow-preview-meta-fever">${CUSTOM_FOLLOW_FEVER_SVG}<span class="blind">피버타임 진행 중</span></span>`;
+  }
+  function patchFollowPreviewFever() {
+    const profile = document.querySelector(`#${FOLLOW_PREVIEW_ID} .cheese-follow-preview-meta:not(.is-placeholder) .cheese-follow-preview-meta-profile`);
+    if (!profile) return;
+    const html = followPreviewFeverHtml(false);
+    const mark = profile.querySelector(".cheese-follow-preview-meta-fever");
+    if (!html) mark?.remove();
+    else if (!mark) profile.insertAdjacentHTML("beforeend", html);
+  }
+
   function renderFollowPreviewMeta(el, meta, { placeholder = false } = {}) {
     const bar = el.querySelector(".cheese-follow-preview-meta");
     if (!bar || !meta) return;
@@ -47782,6 +47798,7 @@ html.cheese-sidebar-resizing div#layout-body {
     // 파티 아이콘과 기념일 아이콘은 같은 자리(프로필 오른쪽 아래)라 목록처럼 파티를 먼저 보인다.
     const partyHtml = followPreviewPartyHtml(placeholder);
     const anniversaryHtml = partyHtml.icon || followPreviewAnniversaryHtml(placeholder);
+    const feverHtml = followPreviewFeverHtml(placeholder);
     const verifiedHtml = CheeseVerifiedMark.kind(meta)
       ? `<i class="cheese-follow-preview-meta-verified" data-cheese-mark="${CheeseVerifiedMark.kind(meta)}" aria-hidden="true"></i>`
       : "";
@@ -47808,6 +47825,7 @@ html.cheese-sidebar-resizing div#layout-body {
         (imageUrl
           ? `<img src="${escapeAttribute(imageUrl)}" alt="" loading="lazy" decoding="async">`
           : "") +
+        feverHtml +
         anniversaryHtml +
         `</span>` +
         `<span class="cheese-follow-preview-meta-name">${escapeHtml(meta.channelName)}</span>` +
@@ -47831,6 +47849,7 @@ html.cheese-sidebar-resizing div#layout-body {
       (imageUrl
         ? `<img src="${escapeAttribute(imageUrl)}" alt="" loading="lazy" decoding="async">`
         : "") +
+      feverHtml +
       anniversaryHtml +
       `</span>` +
       // 2) 중앙: 제목 + (채널명·인증·카테고리)

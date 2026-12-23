@@ -109,6 +109,7 @@ async function headerChecks() {
       var CheeseVerifiedMark = { kind: (m) => m.verified ? "partner" : "" };
       function startFollowPreviewElapsedTimer() {}
       function followPreviewAnniversaryHtml() { return ""; }
+      function followPreviewFeverHtml() { return ""; }
       function followPreviewPartyHtml() { return { icon: "", count: "" }; }
       ${code}
       const el = document.getElementById('cheese-follow-preview');
@@ -156,6 +157,7 @@ async function headerChecks() {
       function startFollowPreviewElapsedTimer() {}
       function followPreviewAnniversaryHtml() { return '<svg class="cheese-follow-preview-meta-anniversary"></svg>'; }
       function customFollowAnniversaryIcon() { return ""; }
+      function followPreviewFeverHtml() { return ""; }
       ${partyCode}
       const el = document.getElementById('cheese-follow-preview');
       renderFollowPreviewMeta(el, { title: '파티 방송', channelName: '파티채널', category: '토크', viewers: '10', openAt: Date.now() - 60e3,
