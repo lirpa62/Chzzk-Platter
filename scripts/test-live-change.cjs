@@ -105,7 +105,7 @@ const n = T.normalizeSettings({ liveTitle: false, liveChangeTarget: "x", liveCha
 check(n.liveTitle === false && n.liveChangeTarget === "favnotify" && JSON.stringify(n.liveChangeGroups) === '["g"]', "모르는 값은 기본값");
 
 console.log("연결");
-check(/now - last < LC\.PERIOD_MS - 3000/.test(TOAST) && /lockedRun\("cheese-live-change-check", claim\)/.test(TOAST) && L.PERIOD_MS === 60000,
+check(/Math\.abs\(now - last\) < LC\.PERIOD_MS - 3000/.test(TOAST) && /lockedRun\("cheese-live-change-check", claim\)/.test(TOAST) && L.PERIOD_MS === 60000,
   "1분에 한 번, 탭끼리 나눠 받는다");
 check(/if \(liveChangeBusy \|\| !liveChangeWanted\(\) \|\| document\.hidden\) return;/.test(TOAST), "보이는 탭에서만");
 check(!/skipLiveChange/.test(CONTENT) && !/skipLiveChange/.test(read("src/newsToast.js")), "멀티뷰 시청 화면에서도 확인하고 토스트를 띄운다");

@@ -54,6 +54,7 @@
   const SCHEDULE_CHECK_KEY = "cheeseNewsToastScheduleCheck";
   const SCHEDULE_CACHE_KEY = "cheeseNewsToastScheduleCache"; // 대상 채널의 다가오는 일정(탭 공유, 내보내지 않음)
   const SCHEDULE_PERIOD_MS = 30 * 60000;
+  const CHECK_PENDING_MS = 60000; // 기념일·편성표: 받기 시작하고 끝내지 못한 확인을 이 시간까지만 '받는 중'으로 본다
   const SCHEDULE_SOON_TICK_MS = 30000;
   const SCHEDULE_TARGETS = ["favnotify", "all", "notify", "favorite", "groups"];
   const SCHEDULE_SOON_MINUTES = [5, 10, 15, 30];
@@ -1769,6 +1770,17 @@
       }
     }
 
+    // 기념일·편성표의 확인 기록 { at, account, settings, ok }(기념일은 day 도). 계정이나 설정이 다르면 앞의 결과를 쓸 수
+    //   없으므로 간격과 상관없이 받는다. 치지직 탭이 없는 동안 바뀐 것도 이것으로 안다. ok 는 끝까지 받아 넘겼다는 뜻이다.
+    //   받는 도중 페이지를 새로 읽으면 ok 없이 남으므로 30분을 기다리지 않고 다시 받는다.
+    const annKey = (x) => JSON.stringify([x.enabled, x.anniversaryToday, x.anniversaryTomorrow, x.anniversaryTarget, x.anniversaryGroups]);
+    const schedKey = (x) => JSON.stringify([x.enabled, x.scheduleFound, x.scheduleSoon, x.scheduleTarget, x.scheduleGroups]);
+    const checkOwner = (settingsKey) => ({ account: String(accountId?.() || "").toLowerCase(), settings: settingsKey(savedSettings) });
+    const sameOwner = (record, owner) => record?.account === owner.account && record?.settings === owner.settings;
+    // 컴퓨터 시계가 뒤로 맞춰지면 확인 시각이 앞날이 된다 → 차이의 크기로 본다.
+    const checkedWithin = (record, periodMs, now) =>
+      Math.abs(now - (Number(record?.at) || 0)) < (record?.ok === true ? periodMs : CHECK_PENDING_MS);
+
     // 기념일: 확인할 때가 됐으면(30분, 날이 바뀌었으면 바로) 팔로잉 목록을 받아 알린다. 여러 탭이 있어도 한 번만 받는다.
     const anniversaryWanted = () => settings.enabled && (settings.anniversaryToday || settings.anniversaryTomorrow) && typeof loadFollowings === "function";
     let anniversaryBusy = false;
@@ -1778,11 +1790,13 @@
       try {
         const claim = async () => {
           const data = await storage.local.get(ANNIVERSARY_CHECK_KEY);
-          const last = data?.[ANNIVERSARY_CHECK_KEY] && typeof data[ANNIVERSARY_CHECK_KEY] === "object" ? data[ANNIVERSARY_CHECK_KEY] : {};
+          const last = data?.[ANNIVERSARY_CHECK_KEY];
+          const owner = checkOwner(annKey);
           const now = Date.now();
-          if (last.day === kstDay(now) && now - (Number(last.at) || 0) < ANNIVERSARY_PERIOD_MS) return false;
-          await storage.local.set({ [ANNIVERSARY_CHECK_KEY]: { at: now, day: kstDay(now) } });
-          return true;
+          if (sameOwner(last, owner) && last.day === kstDay(now) && checkedWithin(last, ANNIVERSARY_PERIOD_MS, now)) return null;
+          const record = { at: now, day: kstDay(now), ...owner };
+          await storage.local.set({ [ANNIVERSARY_CHECK_KEY]: record });
+          return record;
         };
         const turn = await lockedRun("cheese-news-toast-anniversary", claim);
         if (!turn) return;
@@ -1792,9 +1806,10 @@
           return;
         }
         const entries = anniversaryEntries({ followings: got.list, settings, favorites: got.favorites, groups: got.groups });
-        await report("anniversary", entries, {
+        const reported = await report("anniversary", entries, {
           combine: settings.anniversaryView === "bundle" ? bundleAnniversaryEntries : null,
         });
+        if (reported && sameOwner(turn, checkOwner(annKey))) await storage.local.set({ [ANNIVERSARY_CHECK_KEY]: { ...turn, ok: true } });
       } catch {
       } finally {
         anniversaryBusy = false;
@@ -1878,11 +1893,13 @@
       try {
         const claim = async () => {
           const data = await storage.local.get(SCHEDULE_CHECK_KEY);
-          const last = Number(data?.[SCHEDULE_CHECK_KEY]?.at) || 0;
+          const last = data?.[SCHEDULE_CHECK_KEY];
+          const owner = checkOwner(schedKey);
           const now = Date.now();
-          if (now - last < SCHEDULE_PERIOD_MS) return false;
-          await storage.local.set({ [SCHEDULE_CHECK_KEY]: { at: now } });
-          return true;
+          if (sameOwner(last, owner) && checkedWithin(last, SCHEDULE_PERIOD_MS, now)) return null;
+          const record = { at: now, ...owner };
+          await storage.local.set({ [SCHEDULE_CHECK_KEY]: record });
+          return record;
         };
         const turn = await lockedRun("cheese-news-toast-schedule", claim);
         if (!turn) return;
@@ -1894,7 +1911,8 @@
         const ids = scheduleTargetIds(settings, { followings: got.list, favorites: got.favorites, groups: got.groups });
         const matched = matchSchedules({ items, ids });
         await storage.local.set({ [SCHEDULE_CACHE_KEY]: { at: Date.now(), items: matched } });
-        if (settings.scheduleFound) await report("schedule", scheduleFoundEntries(matched));
+        const reported = !settings.scheduleFound || (await report("schedule", scheduleFoundEntries(matched)));
+        if (reported && sameOwner(turn, checkOwner(schedKey))) await storage.local.set({ [SCHEDULE_CHECK_KEY]: { ...turn, ok: true } });
         await tickScheduleSoon();
       } catch {
       } finally {
@@ -1953,7 +1971,7 @@
           const last = Number(data?.[LC.CHECK_KEY]?.at) || 0;
           const now = Date.now();
           // 다른 탭과 몇 초 어긋나도 한 주기에 한 번만 받게 조금 일찍 허락한다.
-          if (!force && now - last < LC.PERIOD_MS - 3000) return false;
+          if (!force && Math.abs(now - last) < LC.PERIOD_MS - 3000) return false;
           await storage.local.set({ [LC.CHECK_KEY]: { at: now } });
           return true;
         };
@@ -2085,21 +2103,20 @@
       syncInboxTimer();
       if (ready && inboxWanted()) void pollInbox();
       if (ready && dropsWanted()) void pollDrops({ entry: true });
-      // 대상·당일/전날을 바꾸면 바로 다시 본다(이미 알린 채널은 다시 뜨지 않는다).
-      const annKey = (x) => JSON.stringify([x.enabled, x.anniversaryToday, x.anniversaryTomorrow, x.anniversaryTarget, x.anniversaryGroups]);
-      if (ready && anniversaryWanted() && !labDraft && annKey(previous) !== annKey(savedSettings)) {
-        void storage.local.remove(ANNIVERSARY_CHECK_KEY).then(() => pollAnniversary());
-      }
+      // 대상·당일/전날을 바꾸면 바로 다시 본다(이미 알린 채널은 다시 뜨지 않는다). 받을지는 확인 기록으로 가린다.
+      // ⚠ 첫 설정 읽기도 처음 값과 달라 여기로 온다. 여기서 확인 기록을 지우면 새로 읽을 때마다 다시 받는다.
+      if (ready && !labDraft && annKey(previous) !== annKey(savedSettings)) void pollAnniversary();
       // 시점을 바꾸면 바로 다시 본다(언제 받을지는 확인 기록의 계정·시점으로 가린다).
       const giftExpireKey = (x) => JSON.stringify([x.enabled, x.giftExpireDays]);
       if (ready && !labDraft && giftExpireKey(previous) !== giftExpireKey(savedSettings)) void pollGiftExpire();
-      const schedKey = (x) => JSON.stringify([x.enabled, x.scheduleFound, x.scheduleSoon, x.scheduleTarget, x.scheduleGroups]);
-      if (ready && scheduleWanted() && !labDraft && schedKey(previous) !== schedKey(savedSettings)) {
-        void storage.local.remove(SCHEDULE_CHECK_KEY).then(() => pollSchedule());
-      }
+      if (ready && !labDraft && schedKey(previous) !== schedKey(savedSettings)) void pollSchedule();
+      // 꺼져 있으면 확인 기록을 버린다. 남겨 두면 껐다 켰을 때 같은 설정이라 최대 30분 동안 다시 받지 않는다.
+      const unused = [!anniversaryWanted() && ANNIVERSARY_CHECK_KEY, !scheduleWanted() && SCHEDULE_CHECK_KEY].filter(Boolean);
+      if (!labDraft && unused.length) void storage.local.remove(unused).catch(() => {});
       // 기록할 채널을 바꾸면 바로 기준을 다시 잡는다(새로 넣은 채널은 다음 확인부터 비교한다).
+      // 첫 설정 읽기는 바꾼 것이 아니다 → 시작할 때의 확인이 1분 간격을 지켜 받는다.
       const liveKey = (x) => JSON.stringify([x.enabled, x.liveTitle, x.liveCategory, x.liveChangeTarget, x.liveChangeGroups]);
-      if (ready && !labDraft && liveKey(previous) !== liveKey(savedSettings)) void pollLiveChange({ force: true });
+      if (ready && !labDraft && previous !== initialSettings && liveKey(previous) !== liveKey(savedSettings)) void pollLiveChange({ force: true });
       // 끄면 끝났는지 더 확인하지 않으므로 떠 있는 카드도 거둔다.
       if (settings.enabled && previous.feverStart && !savedSettings.feverStart) void dropFeverCards();
       if (!settings.enabled) {
