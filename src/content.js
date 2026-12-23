@@ -2354,6 +2354,7 @@
     sbFollowGroupOffline: false, // 커스텀·구독 그룹에서 오프라인 채널 숨김
     sbFollowGroupLiveFirst: false, // 그룹에서 방송 중 채널을 오프라인 채널보다 먼저 표시
     sbFollowCustomExcludeLogpowerHidden: false, // 통나무파워 지우개로 지운 채널을 전용목록에서 제외
+    sbFollowCustomFever: false, // 전용 팔로잉 줄에 피버타임 진행 중 표시(feverTime.js)
     sidebarPush: false, // 사이드바 펼침 시 오버레이 대신 콘텐츠를 밀어내 공간 차지
     sidebarResize: false, // 펼친 사이드바 너비 조절(240~360px, 창 폭 1200px 이상)
   };
@@ -20827,6 +20828,7 @@
     else if (!followExpandWanted) stopFollowAutoExpand();
     // 전용 팔로잉 목록: 마스터 토글/게이트 변화 즉시 반영.
     ensureCustomFollowList();
+    feverTime?.sync(); // 피버타임 표시 켜기·끄기 즉시 반영
     ensureCustomFollowCollapsedControls();
     ensureCustomFollowPageFavoriteButton();
     ensureSidebarMultiview(); // 사이드바/서비스 섹션 숨김 변화 즉시 반영
@@ -32914,11 +32916,27 @@ html.cheese-sidebar-resizing div#layout-body {
   }
   // 방제·카테고리 변경 확인(newsToast.js, 1분마다)에 쓸 팔로잉 라이브 목록. 전용 팔로잉·헤더 팔로잉이 1분 안에
   // 받아 둔 목록이 있으면 그것을 쓰고 따로 요청하지 않는다. 없으면 같은 API 를 한 번 받는다(화면은 건드리지 않는다).
+  // 피버타임 확인(feverTime.js)도 같은 목록을 쓴다 → 여기서 받은 것도 그동안 나눠 쓴다(계정이 바뀌면 다시).
   const LIVE_CHANGE_REUSE_MS = 55 * 1000;
-  async function loadLiveChangeList() {
+  let liveChangeListMemo = { at: 0, account: "", list: null, job: null };
+  function loadLiveChangeList() {
     if (headerFollowLiveInfoLoaded && Date.now() - headerFollowLiveInfoFetchedAt < LIVE_CHANGE_REUSE_MS) {
-      return headerFollowLiveItems;
+      return Promise.resolve(headerFollowLiveItems);
     }
+    const account = currentClipVaultAccountId();
+    const memo = liveChangeListMemo;
+    if (memo.account === account) {
+      if (memo.job) return memo.job;
+      if (memo.list && Date.now() - memo.at < LIVE_CHANGE_REUSE_MS) return Promise.resolve(memo.list);
+    }
+    const job = fetchLiveChangeList().then((list) => {
+      liveChangeListMemo = { at: Date.now(), account, list, job: null };
+      return list;
+    });
+    liveChangeListMemo = { at: 0, account, list: null, job };
+    return job;
+  }
+  async function fetchLiveChangeList() {
     try {
       const response = await fetchCustomFollowResponse(
         FOLLOWING_LIVE_API_URL,
@@ -32962,6 +32980,34 @@ html.cheese-sidebar-resizing div#layout-body {
       accountId: currentClipVaultAccountId,
       // 수신함 '방송 변경' 탭(숨김 플래그, 기본 숨김)을 켰으면 토스트를 꺼도 기록은 남긴다.
       liveHistoryOn: () => featureFlagsLoaded && featureFlags.inboxLiveChange === false,
+    });
+  }
+
+  // ── 피버타임(feverTime.js) ───────────────────────────────────────────────
+  // 확인은 feverTime.js 가 맡고(고른 채널 중 방송 중인 곳만 2분마다, 보이는 탭 하나), 여기서는 전용 팔로잉 줄에 보인다.
+  let feverTime = null;
+  const customFollowFeverOn = () =>
+    featureFlags.sbFollowCustom && featureFlags.sbFollowCustomFever && !featureFlags.sidebar;
+  // 확인할 채널을 고를 재료. 즐겨찾기만 볼 때는 팔로잉 전체가 필요 없어 받지 않는다.
+  async function loadFeverTimeTargets(target) {
+    const data = await chrome.storage.local.get([CUSTOM_FOLLOW_FAVORITES_KEY, CUSTOM_FOLLOW_GROUPS_KEY]);
+    const favs = data?.[CUSTOM_FOLLOW_FAVORITES_KEY];
+    const favorites = Array.isArray(favs) ? favs.map(String) : [];
+    const groups = sanitizeCustomFollowGroups(data?.[CUSTOM_FOLLOW_GROUPS_KEY]);
+    if (target === "favorite") return { list: [], favorites, groups };
+    const got = await loadNewsToastFollowings();
+    return got ? { list: got.list, favorites, groups } : null;
+  }
+  function initFeverTime() {
+    if (feverTime || !IS_TOP_FRAME || location.hostname !== "chzzk.naver.com" || isStandaloneChatPopup()) return;
+    feverTime = CheeseFeverTime.create({
+      shown: () => featureFlagsLoaded && customFollowFeverOn(),
+      // 사이드바가 없는 화면(멀티뷰 시청·리더보드)에서는 줄이 없으므로 확인하지 않는다.
+      wanted: () => featureFlagsLoaded && customFollowFeverOn() && !!document.getElementById("sidebar"),
+      loadTargets: loadFeverTimeTargets,
+      loadLive: loadLiveChangeList,
+      accountId: currentClipVaultAccountId,
+      onLevels: patchCustomFollowFever,
     });
   }
 
@@ -41838,6 +41884,67 @@ html.cheese-sidebar-resizing div#layout-body {
     return `${imageUrl}${imageUrl.includes("?") ? "&" : "?"}type=f120_120_na`;
   }
 
+  // 피버타임 표시. 펼친 줄은 둘째 줄(카테고리 앞)에 불꽃과 레벨을 둔다 — 이름 줄에는 인증 마크·업적 배지·파티
+  //   인원이 있어 거기에 더하면 이름이 잘린다. 접힌 줄은 비어 있는 프로필 왼쪽 아래에 불꽃만 둔다(오른쪽 위 별,
+  //   오른쪽 아래 파티·기념일, 왼쪽 위 메모 점). 어느 쪽을 보일지는 CSS 가 정한다.
+  // ⚠ 줄 전체를 덮는 링크 위에 있어야 말풍선이 뜬다. 그래서 배지도 같은 방송으로 가는 링크로 만든다.
+  const CUSTOM_FOLLOW_FEVER_SVG =
+    `<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">` +
+    `<path d="M12.6 1.6c.5 3.3-.9 5.2-2.7 7.1C8 10.7 5.2 12.5 5.2 16.1 5.2 19.9 8.2 22.6 12 22.6s6.8-2.7 6.8-6.7c0-2.7-1.2-4.7-2.5-6.3-.2 1.5-.8 2.5-1.9 3.2.4-4.2-.2-8.3-1.8-11.2z"></path></svg>`;
+  const customFollowFeverLevel = (channelId) =>
+    customFollowFeverOn() ? feverTime?.levels().get(String(channelId || "").toLowerCase()) : undefined;
+  const customFollowFeverText = (level) => (level > 0 ? `LV.${level}` : "");
+  const customFollowFeverTip = (level) => ["피버타임 진행 중", customFollowFeverText(level)].filter(Boolean).join(" · ");
+  function customFollowFeverHtml(channelId, level) {
+    const tip = escapeAttribute(customFollowFeverTip(level));
+    return (
+      `<a class="cheese-cf-fever" draggable="false" tabindex="-1" href="/live/${encodeURIComponent(channelId)}" data-cf-tip="${tip}" aria-label="${tip}">` +
+      `${CUSTOM_FOLLOW_FEVER_SVG}<span>${customFollowFeverText(level)}</span></a>`
+    );
+  }
+  const customFollowFeverMarkHtml = () => `<span class="cheese-cf-fever-mark">${CUSTOM_FOLLOW_FEVER_SVG}</span>`;
+
+  // 피버타임이 시작되거나 레벨이 바뀌거나 끝난 줄만 그 자리에서 고친다(목록은 다시 그리지 않는다 — 줄이 수천 개일
+  //   수 있다). 다음에 목록을 다시 그릴 때는 createCustomFollowItemHtml 이 같은 값으로 그린다.
+  let customFollowFeverShown = new Map();
+  function patchCustomFollowFever(levels) {
+    const before = customFollowFeverShown;
+    customFollowFeverShown = new Map(levels);
+    const nav = document.getElementById(CUSTOM_FOLLOW_NAV_ID);
+    if (!nav) return;
+    for (const id of new Set([...before.keys(), ...levels.keys()])) {
+      if (before.has(id) && before.get(id) === levels.get(id)) continue;
+      nav.querySelectorAll(`li.cheese-cf-item[data-channel-id="${CSS.escape(id)}"]`).forEach((li) => patchCustomFollowFeverRow(li, levels.get(id)));
+    }
+  }
+  function patchCustomFollowFeverRow(li, level) {
+    const badge = li.querySelector(".cheese-cf-fever");
+    if (level === undefined || li.dataset.live !== "1") {
+      li.querySelector(".cheese-cf-fever-mark")?.remove();
+      const line = badge?.parentElement;
+      badge?.remove();
+      if (line && !line.textContent) line.remove(); // 카테고리가 없어 배지만 있던 줄
+      return;
+    }
+    if (badge) {
+      const tip = customFollowFeverTip(level);
+      badge.querySelector("span").textContent = customFollowFeverText(level);
+      badge.dataset.cfTip = tip;
+      badge.setAttribute("aria-label", tip);
+      return;
+    }
+    li.querySelector(".cheese-cf-avatar")?.insertAdjacentHTML("beforeend", customFollowFeverMarkHtml());
+    const info = li.querySelector(".cheese-cf-avatar + div");
+    if (!info) return;
+    let line = info.querySelector(":scope > strong + span");
+    if (!line) {
+      line = document.createElement("span");
+      line.className = customFollowHarvest?.description || "cheese-cf-desc";
+      info.appendChild(line);
+    }
+    line.insertAdjacentHTML("afterbegin", customFollowFeverHtml(li.dataset.channelId, level));
+  }
+
   function createCustomFollowItemHtml(
     item,
     h,
@@ -41901,6 +42008,8 @@ html.cheese-sidebar-resizing div#layout-body {
           `<span class="blind">파티 참여자</span>+${party.others}` +
           `<span class="blind">파티 방송 전체보기로 이동</span></a>`
         : "";
+    const feverLevel = live && featureFlags.sbFollowCustomFever ? customFollowFeverLevel(item.channelId) : undefined;
+    const feverHtml = feverLevel === undefined ? "" : customFollowFeverHtml(item.channelId, feverLevel);
     const countHtml =
       live && item.countText
         ? `<em class="${c(h?.count, "cheese-cf-count")}">${escapeHtml(item.countText)}</em>`
@@ -41939,6 +42048,7 @@ html.cheese-sidebar-resizing div#layout-body {
       partyIconHtml +
       anniversaryHtml +
       `<span class="blind">${live ? "LIVE" : "오프라인"}</span>` +
+      (feverHtml ? customFollowFeverMarkHtml() : "") +
       `</div>` +
       `<div class="${c(h?.information, "cheese-cf-info")}">` +
       `<strong class="${c(h?.name, "cheese-cf-name")}">` +
@@ -41949,8 +42059,8 @@ html.cheese-sidebar-resizing div#layout-body {
       `</span>` +
       partyLinkHtml +
       `</strong>` +
-      (live && item.category
-        ? `<span class="${c(h?.description, "cheese-cf-desc")}">${escapeHtml(item.category)}</span>`
+      (feverHtml || (live && item.category)
+        ? `<span class="${c(h?.description, "cheese-cf-desc")}">${feverHtml}${escapeHtml(item.category || "")}</span>`
         : "") +
       `</div>` +
       countHtml +
@@ -62768,6 +62878,8 @@ html.cheese-sidebar-resizing div#layout-body {
       inboxCommunityRefreshMin = null;
     }
     initNewsToast();
+    // 페이지 본문 요청과 회선을 나눠 쓰지 않게, 확인은 본문 요청이 끝난 뒤에 시작한다.
+    void waitForPageSettle().then(initFeverTime);
     restartLoungeRefresh();
     ensureHeaderNav();
     ensureHeaderFollowNav();

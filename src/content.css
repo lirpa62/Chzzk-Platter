@@ -20385,6 +20385,48 @@ img.cheese-peak-role-badge {
   z-index: 2;
 }
 
+/* 피버타임 표시: 펼친 줄은 둘째 줄 앞의 불꽃+레벨, 접힌 줄은 프로필 왼쪽 아래 불꽃만. */
+.cheese-cf-fever {
+  color: #d4490b;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 13px;
+  margin-right: 5px;
+  position: relative;
+  text-decoration: none;
+  vertical-align: top;
+  z-index: 2; /* 줄 링크(z-index:1) 위 — 말풍선이 뜨게 */
+}
+.cheese-cf-fever span:empty {
+  display: none;
+}
+.theme_dark .cheese-cf-fever {
+  color: #ff8b3d;
+}
+.cheese-cf-fever-mark {
+  display: none;
+}
+#sidebar:not([class*="_is_expanded_"]) #cheese-custom-follow .cheese-cf-fever-mark {
+  align-items: center;
+  background-color: #f0590f;
+  border-radius: 50%;
+  bottom: 0;
+  box-shadow: rgba(0, 0, 0, 0.2) 0 0 5px;
+  color: #fff;
+  display: flex;
+  height: 14px;
+  justify-content: center;
+  left: -2px;
+  pointer-events: none;
+  position: absolute;
+  width: 14px;
+  z-index: 1;
+}
+
 /* ── 사각 프로필(캐릭터 선택창 느낌) ──────────────────────────────────────
    접힌 사이드바에서만 적용한다. 펼치면 네이티브와 같은 원형으로 돌아온다.
    ⚠ 펼침 판정은 기존 규칙과 같은 #sidebar[class*="_is_expanded_"] 를 :not() 으로

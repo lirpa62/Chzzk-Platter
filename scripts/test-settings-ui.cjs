@@ -378,11 +378,21 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       check(tab,'news toast tab missing');
       tab.click();
       const panels=[...document.querySelectorAll('[data-panel="newsToast"]')];
-      check(panels.length===8&&panels.every(shown),'news toast groups not shown'); // 브라우저 알림·채널 기념일·편성표 일정·방송 변경 묶음 포함
+      check(panels.length===9&&panels.every(shown),'news toast groups not shown'); // 브라우저 알림·채널 기념일·편성표 일정·방송 변경·피버타임 묶음 포함
       check(!document.querySelector('[data-panel="layout"] [data-news-toast-enabled], [data-panel="layout"] [data-news-toast-child]'),'options left in header tab');
       check(document.querySelectorAll('[data-panel="newsToast"] [data-news-toast-child]').length===30,'child rows moved');
       check(!document.querySelector('[data-news-toast-type="other"]'),'unknown notification switch remains');
       check(!row('[data-live-start-notify]').classList.contains('is-locked'),'browser notification stays usable while toast is off');
+      // 피버타임 '알릴 채널': 줄 표시에도 쓰므로 토스트를 꺼도 바꿀 수 있다. 처음 값은 즐겨찾기.
+      const feverSeg=document.querySelector('[data-news-toast-seg="feverTarget"]');
+      const feverButton=value=>feverSeg.querySelector('[data-news-toast-value="'+value+'"]');
+      check(!row('[data-news-toast-seg="feverTarget"]').classList.contains('is-locked')&&feverSeg.querySelectorAll('button').length===5,'fever targets stay usable while toast is off');
+      check(feverButton('favorite').getAttribute('aria-checked')==='true','fever target default is favorites');
+      feverButton('groups').click();
+      const feverEmpty=document.querySelector('[data-news-toast-fever-groups-empty]'),feverGroups=document.querySelector('[data-news-toast-fever-groups]');
+      check(saved.cheeseNewsToast.feverTarget==='groups'&&saved.cheeseNewsToast.enabled===false&&feverEmpty.hidden!==feverGroups.hidden,'fever target groups not saved or shown');
+      feverButton('all').click();
+      check(saved.cheeseNewsToast.feverTarget==='all'&&feverEmpty.hidden&&feverGroups.hidden,'fever target not saved');
       const child=row('[data-news-toast-seg="duration"]');
       check(child.classList.contains('is-locked')&&getComputedStyle(child).paddingLeft==='12px','children stay locked while off, without indent');
       check(!document.querySelector('[data-news-toast-enabled]').closest('.settings-item').querySelector('.settings-disclosure-button'),'own tab has nothing to fold');
@@ -746,10 +756,15 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       const setChecked=(input,v)=>{input.checked=v;input.dispatchEvent(new Event('change',{bubbles:true}));};
       setChecked(customInput,false);
       check(lockedKeys()==='','visible follow list locked children '+lockedKeys());
+      // 피버타임 표시는 전용 팔로잉 목록을 꺼 두면 잠기고, 처음에는 꺼져 있다.
+      const feverInput=document.querySelector('[data-feature="sbFollowCustomFever"]');
+      check(!feverInput.checked&&feverInput.disabled&&row('[data-feature="sbFollowCustomFever"]').classList.contains('is-locked'),'fever badge should start off and lock with the custom list');
       setHidden(followInput,true);
       check(lockedKeys()==='sbFollowOffline,sbFollowAutoExpand,sbFollowRecover','hidden follow list did not lock children '+lockedKeys());
       setChecked(customInput,true);
       check(lockedKeys()==='sbFollowOffline,sbFollowAutoExpand','custom follow should keep recovery editable '+lockedKeys());
+      check(!feverInput.disabled,'fever badge stayed locked');
+      setChecked(feverInput,true);check(saved.cheeseFeatureHidden.sbFollowCustomFever===true,'fever badge not saved');
       setHidden(followInput,false);setChecked(customInput,customWas);
       check(lockedKeys()==='','children stayed locked '+lockedKeys());
       setHidden(mvHidden,true);
@@ -900,6 +915,8 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
         check(downloadedBlobs.length===before+1,'export did not produce a file: '+selector);
         return JSON.parse(await downloadedBlobs[before].text());
       };
+      // 피버타임: 줄 표시와 '알릴 채널'은 내보내고, 확인 상태는 내보내지 않는다.
+      saved.cheeseFeverTimeState={v:1,at:1,channels:{}};saved.cheeseFeverTimeCheck={at:1};
       const regular=await exportPayload('[data-settings-export]');
       const full=await exportPayload('[data-settings-export-full]');
       check(JSON.stringify(regular.appearance.multiviewChatSize)==='{"w":430,"h":320,"topH":240}','settings export omitted multiview chat size');
@@ -922,6 +939,8 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
         full.userData.storage.cheeseWatchTimeChannels?.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa?.name==='테스트 채널',
         'full backup omitted watch-time history or channel metadata');
       for(const exported of [regular,full]){
+        check(exported.settings.cheeseFeatureHidden?.sbFollowCustomFever===true&&exported.settings.cheeseNewsToast?.feverTarget==='all'&&
+          !JSON.stringify(exported).includes('cheeseFeverTime'),'fever settings missing or fever state leaked into export');
         check(exported.settings.cheeseWatchTime===true&&exported.settings.cheeseChatTimeSize===90&&
           exported.settings.cheeseChatTimeSeekOffset===5&&exported.settings.cheeseChatDonationTools==='hide-text'&&
           exported.settings.cheeseSidebarWidth===300&&exported.settings.cheesePlayerButtonCompact?.[0]==='audioMixer'&&
@@ -1001,6 +1020,7 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
         cheeseVodRoleChatEnabled:false,
         cheeseLiveTagFiltersDisabled:['Game'],
         cheeseFollowingLiveAutoExpand:false,
+        cheeseNewsToast:{enabled:true,feverTarget:'groups',feverGroups:['g1','g1',7]},
       });
       payload.appearance.watchTimeChartType={main:'bar',detail:'line'};
       payload.userData={storage:{cheeseWatchTimeDays:['2026-10-12'],
@@ -1018,6 +1038,7 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       check(saved.cheeseMultiviewChatSize?.w===720&&saved.cheeseMultiviewChatSize?.topH===210,
         'imported chat size did not reach extension storage');
       check(saved.cheeseMultiviewLiveCatchUpLimit===4,'catch-up limit was not imported');
+      check(saved.cheeseNewsToast?.feverTarget==='groups'&&saved.cheeseNewsToast.feverGroups.join()==='g1','fever targets were not imported safely');
       check(saved.cheeseMultiviewTrackResize===false&&saved.cheeseMultiviewTrackMemory==='session'&&
         saved.cheeseMultiviewTrackSizes?.['grid-2x2']?.rows?.[1]===300,
         'multiview track settings or saved sizes were not imported');

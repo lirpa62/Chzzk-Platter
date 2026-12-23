@@ -94,6 +94,7 @@
         "src/playlistStore.js",
         "src/abLoopStore.js",
         "src/liveChangeStore.js",
+        "src/feverTime.js",
         "src/newsToast.js",
         "src/timelineMemoStore.js",
         "src/channelMemo.js",

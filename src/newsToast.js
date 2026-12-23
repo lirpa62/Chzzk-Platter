@@ -137,6 +137,8 @@
     liveCategory: true, // 방송 중 카테고리가 바뀌었을 때
     liveChangeTarget: "favnotify", // 편성표와 같은 값. 수신함 '방송 변경' 탭 기록도 이 채널만 남긴다
     liveChangeGroups: [],
+    feverTarget: "favorite", // 피버타임을 확인할 채널(feverTime.js, 편성표와 같은 값). 전용 팔로잉 줄 표시도 이 채널만 본다
+    feverGroups: [],
   });
   const LIMITS = Object.freeze({ maxMin: 1, maxMax: 10, returnMinMin: 1, returnMinMax: 1440 });
 
@@ -221,6 +223,10 @@
       liveChangeTarget: pick(s.liveChangeTarget, SCHEDULE_TARGETS, DEFAULTS.liveChangeTarget),
       liveChangeGroups: Array.isArray(s.liveChangeGroups)
         ? [...new Set(s.liveChangeGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
+        : [],
+      feverTarget: pick(s.feverTarget, SCHEDULE_TARGETS, DEFAULTS.feverTarget),
+      feverGroups: Array.isArray(s.feverGroups)
+        ? [...new Set(s.feverGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
         : [],
     };
   }
@@ -2005,6 +2011,7 @@
     animationFrames,
     layoutStack,
     relativeTime,
+    lockedRun,
     create,
   });
 })();

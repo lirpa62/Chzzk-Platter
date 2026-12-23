@@ -14943,6 +14943,7 @@
       ["anniv", "anniversaryTarget", "anniversaryGroups"],
       ["sched", "scheduleTarget", "scheduleGroups"],
       ["live", "liveChangeTarget", "liveChangeGroups"],
+      ["fever", "feverTarget", "feverGroups"],
     ];
     let annivGroups = [];
     const renderAnnivGroups = () => {
