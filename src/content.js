@@ -14023,12 +14023,16 @@
     );
     const range = formatCommentMarkerGroupRange(group);
     const count = group.length > 99 ? "99+" : String(group.length);
+    const span = Math.max(0, ((last - first) / duration) * 100);
+    // 숫자는 재생바 누름 영역 위에 둔다. 재생바를 누르면 그 위치부터 재생되고, 목록은 숫자를 눌러야 열린다.
+    // 묶음이 어디부터 어디까지인지는 재생바 바로 위 괄호로 보인다(누름은 통과).
     return `
     <button type="button" class="cheese-search-comment-marker is-group" style="left:${percent}%" data-seconds="${escapeAttribute(first)}" data-group-index="${index}" aria-haspopup="dialog" aria-expanded="false" aria-label="${escapeAttribute(
       `${range} 댓글 타임스탬프 ${group.length}개`,
     )}">
       <span class="cheese-search-comment-marker-dot" aria-hidden="true">${count}</span>
     </button>
+    <span class="cheese-search-comment-marker-range" style="left:${percent}%;--cheese-marker-span:${span}%" aria-hidden="true"></span>
   `;
   }
 

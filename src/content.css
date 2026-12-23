@@ -3490,8 +3490,32 @@ html.cheese-channel-live-profile-custom
   outline: 0;
 }
 
-/* 겹치는 마커를 묶은 점: 조금 더 크고 개수를 적는다. 가운데 높이는 하나짜리 점과 같다
-   (하나짜리 점은 8px + 테두리 2px×2 = 12px, top 5px → 가운데 11px). */
+/* 겹치는 마커를 묶은 점: 조금 더 크고 개수를 적는다.
+   ⚠ 재생바 위에 겹쳐 두면 14px 만큼 재생바를 누를 수 없다(10시간 영상·956px 에서 약 9분).
+   재생바 누름 영역(위로 8px 더 있다) 바로 위에 두고, 썸네일(그 14px 위)과 겹치지 않게 한다. */
+.cheese-search-comment-marker.is-group,
+.pzp-pc--fullscreen .cheese-search-comment-marker.is-group {
+  bottom: calc(100% + 6px);
+  /* 숫자 아래 투명한 2px: 호버로 레이어가 2px 올라가도 재생바와 틈이 없어 미리보기가 끊기지 않는다. */
+  height: 20px;
+}
+
+/* 묶음 구간 괄호. 재생바 누름 영역에 걸치므로 누름을 받지 않는다. */
+.cheese-search-comment-marker-range {
+  border: 2px solid #25df97;
+  border-bottom: 0;
+  border-radius: 3px 3px 0 0;
+  bottom: calc(100% + 3px);
+  box-sizing: border-box;
+  filter: drop-shadow(0 0 1px #000);
+  height: 5px;
+  min-width: 8px;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-50%);
+  width: var(--cheese-marker-span, 0%);
+}
+
 .cheese-search-comment-marker.is-group .cheese-search-comment-marker-dot {
   align-items: center;
   /* 하나짜리 점은 currentColor(초록)로 칠한다. 숫자색을 어둡게 바꾸므로 배경은 직접. */

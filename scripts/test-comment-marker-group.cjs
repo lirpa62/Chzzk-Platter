@@ -69,4 +69,21 @@ test("묶음 툴팁은 줄 수를 정해 두고 나머지는 눌러서 보게 �
   assert.ok(fn.includes("눌러서 고르기"));
 });
 
+test("묶음 숫자는 재생바 누름 영역 위에 두고 구간은 누름을 막지 않는 괄호로 그린다", () => {
+  const box = {};
+  vm.runInNewContext(
+    `const escapeAttribute = String, formatSeconds = String;
+     ${pick(/\n {2}function formatCommentMarkerGroupRange\([\s\S]*?\n {2}\}\n/)}
+     ${pick(/\n {2}function renderCommentMarkerGroup\([\s\S]*?\n {2}\}\n/)}
+     this.render = renderCommentMarkerGroup;`, box);
+  const html = box.render(at(100, 150, 300), 2, 1000);
+  assert.match(html, /is-group" style="left:20%"[^>]*data-group-index="2"/);
+  assert.match(html, /marker-range" style="left:20%;--cheese-marker-span:20%"/);
+  assert.match(box.render(at(100, 100), 0, 1000), /--cheese-marker-span:0%/);
+  const css = readFileSync("src/content.css", "utf8");
+  assert.match(css, /\.cheese-search-comment-marker\.is-group,\n\.pzp-pc--fullscreen \.cheese-search-comment-marker\.is-group \{\n {2}bottom: calc\(100% \+ 6px\);/);
+  const range = css.match(/\n\.cheese-search-comment-marker-range \{[^}]*\}/)[0];
+  assert.ok(range.includes("pointer-events: none") && range.includes("min-width: 8px"));
+});
+
 console.log(`\n전부 통과(${passed}개)`);
