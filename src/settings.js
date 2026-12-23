@@ -1894,6 +1894,27 @@
   }
 
   inputs.forEach((input) => input.addEventListener("change", save));
+  // 이 화면을 열어 둔 채 다른 곳(플레이어 버튼 우클릭 '이 버튼 숨기기', 채팅 메뉴)에서 바꾼 스위치를 따라간다.
+  // ⚠ save() 는 화면의 모든 스위치를 함께 저장한다. 따라가지 않으면 다른 스위치를 하나만 바꿔도 플레이어에서
+  //   숨긴 버튼이 다시 나타났다. 값이 달라진 키만 고쳐 방금 누른 다른 스위치는 건드리지 않는다.
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    const change = changes[FEATURE_HIDDEN_KEY];
+    if (area !== "local" || !change || !featureFlagsLoaded) return;
+    let changed = false;
+    inputs.forEach((input) => {
+      const key = input.dataset.feature;
+      const pick = (map) => (typeof map?.[key] === "boolean" ? map[key] : DEFAULT_CHECKED.has(key));
+      const next = pick(change.newValue);
+      if (next === pick(change.oldValue)) return;
+      const checked = CheeseSettingsUi.checkedFromStored(input, next);
+      if (input.checked === checked) return;
+      input.checked = checked;
+      changed = true;
+    });
+    if (!changed) return;
+    settingsDisclosures?.refresh?.();
+    syncPrereqLocks?.();
+  });
   // 직접 바꾼 스위치를 기록한다(위 SETTINGS_STORAGE_KEYS 의 cheeseFeatureUserSet 설명).
   const FEATURE_USER_SET_KEY = "cheeseFeatureUserSet";
   inputs.forEach((input) =>

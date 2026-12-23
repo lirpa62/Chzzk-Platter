@@ -8303,10 +8303,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // chrome.tabs.create 로 열 수 있어, 콘텐츠 스크립트의 요청을 여기서 대신 처리한다.
   // 안전을 위해 미리 허용한 설정 페이지만 연다(임의 URL 열기 방지).
   if (message.type === "CHEESE_OPEN_SETTINGS_PAGE") {
-    // 진단 기록 완료 카드의 '설정에서 보기'(diagContent.js)도 정해진 확장 주소만 연다.
+    // 진단 기록 완료 카드의 '설정에서 보기'(diagContent.js)와 플레이어 버튼 우클릭 메뉴의
+    // '플레이어 버튼 설정…'(content.js)도 정해진 확장 주소만 연다.
     const ALLOWED = new Set([
       "chrome://settings/content/sound",
-      chrome.runtime.getURL("settings.html?view=tab&tab=diagnostics"),
+      ...["diagnostics", "player", "vod"].map((tab) =>
+        chrome.runtime.getURL(`settings.html?view=tab&tab=${tab}`)),
     ]);
     const url = String(message.url || "");
     if (!ALLOWED.has(url)) {

@@ -103,7 +103,7 @@ check(run({ source: "manual", lat: 15, jumpCfg: 6, enable: 12 }).jumped === 0, "
 // ── 우클릭 메뉴(플레이어 따라잡기 패널) ─────────────────────────────────────
 function menu({ mode = "rate", longRate = "manual", jumpCfg = 12, enable = 3, fold = {} } = {}) {
   const posted = [];
-  const el = (extra = {}) => ({ style: {}, setAttribute() {}, appendChild(child) { this.child = child; },
+  const el = (extra = {}) => ({ style: {}, setAttribute() {}, addEventListener() {}, appendChild(child) { this.child = child; },
     getBoundingClientRect: () => ({ top: 500, bottom: 540, right: 900 }), clientWidth: 900, clientHeight: 540, offsetWidth: 220, ...extra });
   const root = el();
   const btn = el({ getBoundingClientRect: () => ({ top: 500, right: 700 }) });
@@ -111,7 +111,8 @@ function menu({ mode = "rate", longRate = "manual", jumpCfg = 12, enable = 3, fo
     syncCfg: { enable, target: 2 }, syncAdaptBoost: 0, syncSkipMode: false, syncPresetKey: "normal", autoSyncEnabled: true,
     SYNC_ADJUST_STEP_S: 0.5, SYNC_MENU_ID: "cheese-live-sync-menu", SYNC_BUTTON_CLASS: "cheese-live-sync-button", BRIDGE_ORIGIN: "*",
     root, btn, posted, menuOpen: true, syncMenuFold: fold,
-    getComputedStyle: () => ({ position: "relative" }),
+    getComputedStyle: () => ({ position: "relative" }), autoSyncActive: () => true,
+    PlayerButtonMenu: { allowed: () => true, rowsHtml: () => "<button data-cheese-button-hide></button>", shield() {}, bindRows() {} },
     document: { createElement: () => el(), getElementById: () => (ctx.menuOpen ? {} : null), querySelector: () => btn },
     window: { postMessage: (msg) => posted.push(msg) },
   });

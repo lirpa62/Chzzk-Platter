@@ -2871,8 +2871,13 @@ html[data-cheese-live-seek-bar] .pzp-pc__bottom-buttons:hover {
    표시 여부만 확실히 가져오고 위치·모양은 치지직 것을 그대로 쓴다.
    disabled 는 건드리지 않는다. */
 /* 둘째 줄 '우클릭: 자동 따라잡기' 안내(setSyncTooltip 의 줄바꿈)를 그대로 보인다. */
-/* 툴팁 둘째 줄(따라잡기 '우클릭: 자동 따라잡기', 믹서 '휠: …')을 줄바꿈 그대로 보인다.
+/* 툴팁 둘째 줄(따라잡기 '우클릭: 자동 따라잡기', 믹서 '휠: …', 나머지 버튼 '우클릭 메뉴')을 줄바꿈 그대로 보인다.
    치지직 툴팁은 한 줄(nowrap)이라 !important 로 확실히 덮는다. */
+.cheese-quality-button .pzp-button__tooltip,
+.cheese-screenshot-button .pzp-button__tooltip,
+.cheese-stream-stats-button .pzp-button__tooltip,
+.cheese-tab-mute-button .pzp-button__tooltip,
+.cheese-search-comment-timestamp-button .pzp-button__tooltip,
 .cheese-live-sync-button .pzp-button__tooltip,
 .cheese-audio-mixer-button .pzp-button__tooltip {
   white-space: pre !important;
@@ -2896,6 +2901,11 @@ html[data-cheese-live-seek-bar] .pzp-pc__bottom-buttons:hover {
 .pzp-pc--size-s {
   --cheese-multiline-tip-gap: 4px;
 }
+.cheese-quality-button .pzp-button__tooltip--top,
+.cheese-screenshot-button .pzp-button__tooltip--top,
+.cheese-stream-stats-button .pzp-button__tooltip--top,
+.cheese-tab-mute-button .pzp-button__tooltip--top,
+.cheese-search-comment-timestamp-button .pzp-button__tooltip--top,
 .cheese-live-sync-button .pzp-button__tooltip--top,
 .cheese-audio-mixer-button .pzp-button__tooltip--top,
 .cheese-video-filter-button .pzp-button__tooltip--top {
@@ -2984,4 +2994,117 @@ html[data-cheese-live-seek-bar] .pzp-pc__bottom-buttons:hover {
 .cheese-net-lag-notice-close:hover {
   background: rgba(255, 255, 255, 0.1);
   color: #fff;
+}
+
+/* ── 플레이어 버튼 우클릭 메뉴·'이 버튼 숨기기' 줄(playerButtonMenu.js) ───────
+   모양은 따라잡기 우클릭 메뉴(.cheese-sync-menu)를 그대로 쓴다. */
+.cheese-button-menu .cheese-button-menu-name {
+  margin: 2px 10px 4px;
+  padding-top: 2px;
+  border-top: 0;
+}
+.cheese-button-menu-open .pzp-button__tooltip {
+  display: none !important;
+}
+.cheese-button-hide-item {
+  font-family: inherit;
+  white-space: nowrap;
+}
+.cheese-button-hide-item .cheese-sync-menu-check {
+  flex: none;
+  color: rgba(255, 255, 255, 0.7);
+}
+.cheese-button-hide-item:focus-visible {
+  outline: 2px solid #00ffa3;
+  outline-offset: -2px;
+}
+/* 이미 있는 메뉴·패널의 맨 아래에 붙는 줄 */
+.cheese-button-hide-foot {
+  flex: none;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.cheese-button-hide-foot.cheese-mixer-foot,
+.cheese-button-hide-foot.cheese-vf-foot {
+  margin-top: 0;
+  padding: 6px 8px;
+}
+.cheese-button-hide-foot .cheese-button-hide-item {
+  font-weight: 500;
+}
+/* 비디오 필터 패널은 노랑이 강조색이다. */
+.cheese-vf-foot .cheese-button-hide-item:hover {
+  background: rgba(255, 210, 63, 0.14);
+}
+.cheese-vf-foot .cheese-button-hide-item:focus-visible {
+  outline-color: #ffd23f;
+}
+
+/* 버튼을 숨긴 뒤 안내(되돌리기) */
+.cheese-button-hidden-notice {
+  position: absolute;
+  /* left:50% + translate 로 가운데를 잡으면 폭이 플레이어의 절반으로 묶인다(네트워크 느림 안내와 같은 이유). */
+  left: 12px;
+  right: 12px;
+  bottom: 88px;
+  z-index: 2147483647;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: fit-content;
+  max-width: min(520px, calc(100% - 24px));
+  margin-inline: auto;
+  padding: 10px 10px 10px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: rgb(24 30 44 / 97%);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    "Apple SD Gothic Neo",
+    sans-serif;
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+  word-break: keep-all;
+}
+body > .cheese-button-hidden-notice {
+  position: fixed;
+}
+.cheese-button-hidden-notice-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.cheese-button-hidden-notice-body strong {
+  font-size: 13px;
+  font-weight: 700;
+}
+.cheese-button-hidden-notice-body span {
+  color: rgba(255, 255, 255, 0.78);
+}
+.cheese-button-hidden-notice-undo {
+  flex: none;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: #00ffa3;
+  color: #000;
+  font: inherit;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cheese-button-hidden-notice-undo:hover {
+  background: #33ffb5;
+}
+.cheese-button-hidden-notice-undo:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }

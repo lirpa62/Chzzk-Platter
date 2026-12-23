@@ -78,6 +78,8 @@
 
   // 팝업 기능 표시/숨김 플래그(content.js가 chrome.storage에서 읽어 postMessage로 전달).
   const featureFlags = { videoFilter: false };
+  // 패널 맨 아래 '이 버튼 숨기기'(playerButtonMenu.js — document_start 에 먼저 싣는다).
+  const PlayerButtonMenu = globalThis.CheesePlayerButtonMenu;
   // 비디오 필터 항상 켜기(전역). 켜져 있으면 채널 설정 로드 후 자동 활성화한다.
   let videoFilterAlwaysOn = false;
   // 비디오 필터 '기본 켜짐'(전역). 들어올 때 켜 두되, 좌클릭으로 자유롭게 끌 수 있고
@@ -2158,6 +2160,10 @@
     ui = { panel, root };
     keepControlsVisible(root, "vfilter");
     bindPanelEvents(panel);
+    PlayerButtonMenu.bindRows(panel, "videoFilter", {
+      active: () => state.enabled === true && hasEffectiveFilter(),
+      close: closePanel,
+    });
     positionPanel(panel, root);
     startPanelAnchorMonitor();
     button?.setAttribute("aria-expanded", "true");
@@ -2405,6 +2411,7 @@
           <button type="button" class="cheese-vf-custom-button cheese-vf-reset-all" data-action="reset-all">모든 값 초기화</button>
         </section>
       </div>
+      ${PlayerButtonMenu.allowed() ? `<div class="cheese-button-hide-foot cheese-vf-foot">${PlayerButtonMenu.rowsHtml()}</div>` : ""}
       ${renderQuickSaveModal()}
       ${renderAlwaysOnOffModal()}`;
   }

@@ -99,6 +99,7 @@
         "src/channelMemo.js",
         "src/chatHighlight.js",
         "src/vodStartTime.js",
+        "src/playerButtonMenu.js",
         "src/content.js",
         "src/subscribeBadge.js"
       ],
@@ -227,6 +228,7 @@
         "https://chzzk.naver.com/clip-editor*"
       ],
       "js": [
+        "src/playerButtonMenu.js",
         "src/commentBlock.js",
         "src/logPowerDonate.js",
         "src/missionDonate.js"

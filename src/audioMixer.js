@@ -81,6 +81,9 @@
 
   if (!(await masterEnabled())) return;
 
+  // 플레이어 버튼 우클릭 '이 버튼 숨기기'(playerButtonMenu.js — document_start 에 먼저 싣는다).
+  const PlayerButtonMenu = globalThis.CheesePlayerButtonMenu;
+
   // 팝업 기능 표시/숨김 플래그(content.js가 chrome.storage에서 읽어 postMessage로 전달).
   const featureFlags = {
     audioMixer: false,
@@ -4045,6 +4048,7 @@
     // 패널이 열린 동안 native 컨트롤이 자동으로 숨겨지지 않도록 유지한다.
     keepControlsVisible(root, "mixer");
     bindPanelEvents(panel);
+    PlayerButtonMenu.bindRows(panel, "audioMixer", { active: () => state.enabled === true, close: closePanel });
     positionPanel(panel, root);
     startPanelAnchorMonitor();
     button?.setAttribute("aria-expanded", "true");
@@ -4407,6 +4411,7 @@
           </div>
         </section>
       </div>
+      ${PlayerButtonMenu.allowed() ? `<div class="cheese-button-hide-foot cheese-mixer-foot">${PlayerButtonMenu.rowsHtml()}</div>` : ""}
       ${renderQuickSaveModal()}
       ${renderAlwaysOnOffModal()}`;
   }
@@ -7421,7 +7426,7 @@
     btn.type = "button";
     btn.setAttribute("aria-label", "스트림 정보");
     btn.setAttribute("aria-expanded", "false");
-    btn.innerHTML = `<span class="pzp-button__tooltip pzp-button__tooltip--top">스트림 정보 (Shift+I)</span><span class="pzp-ui-icon">${statsIcon()}</span>`;
+    btn.innerHTML = `<span class="pzp-button__tooltip pzp-button__tooltip--top">${PlayerButtonMenu.tip("스트림 정보 (Shift+I)")}</span><span class="pzp-ui-icon">${statsIcon()}</span>`;
     return btn;
   }
 
@@ -7655,7 +7660,7 @@
     const label = tabMutedState ? "탭 음소거 해제" : "탭 음소거";
     btn.setAttribute("aria-label", label);
     btn.setAttribute("aria-pressed", String(tabMutedState));
-    btn.innerHTML = `<span class="pzp-button__tooltip pzp-button__tooltip--top">${label} (Shift+M)</span><span class="pzp-ui-icon">${tabMuteIcon(tabMutedState)}</span>`;
+    btn.innerHTML = `<span class="pzp-button__tooltip pzp-button__tooltip--top">${PlayerButtonMenu.tip(`${label} (Shift+M)`)}</span><span class="pzp-ui-icon">${tabMuteIcon(tabMutedState)}</span>`;
     return btn;
   }
 
@@ -7701,7 +7706,7 @@
     btn.className = `${SCREENSHOT_BUTTON_CLASS} pzp-pc__setting-button pzp-button pzp-pc-ui-button`;
     btn.type = "button";
     btn.setAttribute("aria-label", "스크린샷");
-    btn.innerHTML = `<span class="pzp-button__tooltip pzp-button__tooltip--top">스크린샷 (Shift+S)</span><span class="pzp-ui-icon">${screenshotIcon()}</span>`;
+    btn.innerHTML = `<span class="pzp-button__tooltip pzp-button__tooltip--top">${PlayerButtonMenu.tip("스크린샷 (Shift+S)")}</span><span class="pzp-ui-icon">${screenshotIcon()}</span>`;
     return btn;
   }
 
@@ -8561,7 +8566,7 @@
     btn.setAttribute("aria-label", label);
     btn.classList.toggle("is-muted", tabMutedState);
     const tip = btn.querySelector(".pzp-button__tooltip");
-    const tipText = `${label} (Shift+M)`; // 단축키 유지(생성 시와 동일)
+    const tipText = PlayerButtonMenu.tip(`${label} (Shift+M)`); // 단축키·우클릭 안내 유지(생성 시와 동일)
     if (tip && tip.textContent !== tipText) tip.textContent = tipText;
     const icon = btn.querySelector(".pzp-ui-icon");
     if (icon) icon.innerHTML = tabMuteIcon(tabMutedState);
@@ -12658,7 +12663,7 @@
     btn.setAttribute("aria-expanded", "false");
     // ⚠ 라벨은 .pzp-ui-icon 으로 감싼다(재생 속도 버튼과 같은 이유: 툴팁 기준점).
     btn.innerHTML =
-      `<span class="pzp-button__tooltip pzp-button__tooltip--top">화질 바꾸기</span>` +
+      `<span class="pzp-button__tooltip pzp-button__tooltip--top">${PlayerButtonMenu.tip("화질 바꾸기")}</span>` +
       `<span class="pzp-ui-icon"><span class="cheese-quality-label" aria-hidden="true">화질</span></span>`;
     return btn;
   }
@@ -12672,7 +12677,8 @@
     const tip = `화질 ${text} · 클릭해서 바꾸기`;
     if (btn.getAttribute("aria-label") !== tip) btn.setAttribute("aria-label", tip);
     const tooltip = btn.querySelector(".pzp-button__tooltip");
-    if (tooltip && tooltip.textContent !== tip) tooltip.textContent = tip;
+    const tipText = PlayerButtonMenu.tip(tip); // 화질이 바뀌어 다시 써도 우클릭 안내를 남긴다
+    if (tooltip && tooltip.textContent !== tipText) tooltip.textContent = tipText;
   }
 
   let qualityButtonTimer = 0;
@@ -13455,6 +13461,77 @@
     e.stopImmediatePropagation();
     openSyncMenu(btn);
   }
+  // ── 우클릭 동작이 없던 버튼(화질·스크린샷·스트림 정보·탭 음소거)의 작은 메뉴 ──
+  // 버튼 이름 / 이 버튼 숨기기 / 플레이어 버튼 설정…. 일반 라이브·다시보기 플레이어에서만 연다.
+  // 저장과 숨긴 뒤 안내는 content.js 가 맡는다. 댓글 타임스탬프는 content.js 가 만드는 버튼이라 그쪽에서 연다.
+  const BUTTON_MENU_ID = "cheese-player-button-menu";
+  const BUTTON_MENU_CLASS_KEYS = [
+    [QUALITY_BUTTON_CLASS, "qualityButton"],
+    [SCREENSHOT_BUTTON_CLASS, "screenshotButton"],
+    [STATS_BUTTON_CLASS, "streamStats"],
+    [TAB_MUTE_BUTTON_CLASS, "tabMute"],
+  ];
+  let disposeButtonMenu = null;
+  function buttonMenuTarget(target) {
+    for (const [cls, key] of BUTTON_MENU_CLASS_KEYS) {
+      const btn = target?.closest?.(`.${cls}`);
+      if (btn) return { btn, key };
+    }
+    return null;
+  }
+  function closeButtonMenu() {
+    const dispose = disposeButtonMenu;
+    disposeButtonMenu = null;
+    document.getElementById(BUTTON_MENU_ID)?.remove();
+    dispose?.();
+  }
+  function openButtonMenu(btn, key, keyboard = false) {
+    closeButtonMenu();
+    closeSyncMenu();
+    closeQualityMenu();
+    if (ui?.panel) closePanel();
+    const root = getPanelRoot(btn) || findPlayer();
+    if (!root) return;
+    if (getComputedStyle(root).position === "static") root.style.position = "relative";
+    const name = PlayerButtonMenu.BUTTONS[key].name;
+    const menu = document.createElement("div");
+    menu.id = BUTTON_MENU_ID;
+    menu.className = "cheese-sync-menu cheese-button-menu";
+    menu.setAttribute("role", "menu");
+    menu.setAttribute("aria-label", `${name} 버튼`);
+    menu.innerHTML =
+      `<p class="cheese-sync-menu-label cheese-button-menu-name">${name}</p>` +
+      PlayerButtonMenu.rowsHtml({ settings: true });
+    PlayerButtonMenu.shield(menu);
+    PlayerButtonMenu.bindRows(menu, key, { close: closeButtonMenu });
+    root.appendChild(menu);
+    const place = () => PlayerButtonMenu.place(menu, btn, root);
+    place();
+    disposeButtonMenu = PlayerButtonMenu.control(menu, {
+      btn, root, keyboard, place,
+      close: closeButtonMenu,
+      keep: (el) => keepControlsVisible(el, "button-menu"),
+      release: () => releaseControlsVisible("button-menu"),
+    });
+  }
+  function onButtonMenuContextMenu(e) {
+    const hit = PlayerButtonMenu.allowed() ? buttonMenuTarget(e.target) : null;
+    if (!hit) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.stopImmediatePropagation();
+    openButtonMenu(hit.btn, hit.key, PlayerButtonMenu.isKeyboardContextMenu(e));
+  }
+  // 메뉴 키·Shift+F10: 초점이 버튼에 있을 때(맥에는 메뉴 키가 없어 브라우저가 우클릭 이벤트를 내지 않는다).
+  function onButtonMenuKey(e) {
+    if (e.repeat || !PlayerButtonMenu.isMenuKey(e) || !PlayerButtonMenu.allowed()) return;
+    const hit = buttonMenuTarget(e.target);
+    if (!hit) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openButtonMenu(hit.btn, hit.key, true);
+  }
+
   // 같은 document 에 중복 등록되지 않도록 마지막으로 붙인 document 를 기억한다
   // (addEventListener 는 같은 함수+같은 옵션이면 무시하지만, document 가 바뀌었을
   //  때만 다시 붙이는 편이 의도가 분명하다).
@@ -13464,8 +13541,24 @@
     ctxMenuBoundDoc = document;
     document.addEventListener("contextmenu", onMixerContextMenu, true);
     document.addEventListener("contextmenu", onSyncContextMenu, true);
+    document.addEventListener("contextmenu", onButtonMenuContextMenu, true);
+    document.addEventListener("keydown", onButtonMenuKey, true);
   }
   ensureContextMenuHandlers();
+
+  // 오른쪽 묶음에 놓인 우리 버튼의 말풍선이 플레이어 오른쪽 밖으로 잘리지 않게 한다(content.js 가 만든 버튼 포함).
+  // 말풍선은 :hover 로 뜨므로 다음 프레임에 잰다.
+  function onPlayerButtonTipShow(e) {
+    const btn = e.target?.closest?.('.pzp-pc__bottom-buttons-right button[class*="cheese-"]');
+    if (btn) requestAnimationFrame(() => PlayerButtonMenu.fitTip(btn));
+  }
+  document.addEventListener("pointerover", onPlayerButtonTipShow, { capture: true, passive: true });
+  document.addEventListener("focusin", onPlayerButtonTipShow, true);
+
+  // content.js 가 만드는 버튼(댓글 타임스탬프·내 채팅 기록·채팅 활성도·방장·매니저 채팅)은 클립 버튼 앞에 들어온다.
+  // ⚠ 그때 이쪽 tick 은 이미 안정 상태라 정렬을 건너뛰어, 껐다 켠 버튼(숨기기 되돌리기 포함)이 설정한 자리로 가지 않고
+  //   클립 버튼 앞에 남았다. 넣은 직후 알림을 받아 바로 정렬한다(같은 작업 안이라 자리가 튀어 보이지 않는다).
+  document.addEventListener("cheese-player-button-inserted", () => arrangePlayerButtons());
 
   function openSyncMenu(btn) {
     closeSyncMenu();
@@ -13567,7 +13660,10 @@
       ${channelItems}
       ${adjustItems}
       ${longRateItems}
-      <p class="cheese-sync-menu-hint">지연이 ${syncEnableS()}초를 넘으면 자동으로 따라잡습니다.<br>타임머신으로 과거를 볼 땐 자동 따라잡기를 멈춥니다.${adaptNote}${skipNote}</p>`;
+      <p class="cheese-sync-menu-hint">지연이 ${syncEnableS()}초를 넘으면 자동으로 따라잡습니다.<br>타임머신으로 과거를 볼 땐 자동 따라잡기를 멈춥니다.${adaptNote}${skipNote}</p>
+      ${PlayerButtonMenu.allowed() ? `<div class="cheese-button-hide-foot">${PlayerButtonMenu.rowsHtml()}</div>` : ""}`;
+    PlayerButtonMenu.shield(menu, { click: false }); // 항목 누르기는 문서 위임으로 처리한다
+    PlayerButtonMenu.bindRows(menu, "liveSync", { active: autoSyncActive, close: closeSyncMenu });
     root.appendChild(menu);
     // 버튼 위쪽에 배치(재생바 위로 뜨도록). 아이콘 오른쪽 끝 기준에서 조금 더
     // 오른쪽(-12px)·살짝 더 위(+14px)로.

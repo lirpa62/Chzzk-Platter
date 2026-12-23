@@ -900,6 +900,8 @@
       Math.max(LIVE_SEEK_BAR_BOTTOM_MIN, n),
     );
   }
+  // 플레이어 버튼 우클릭 '이 버튼 숨기기' 공용 모듈(playerButtonMenu.js — 이 파일보다 먼저 싣는다).
+  const PlayerButtonMenu = globalThis.CheesePlayerButtonMenu;
   // 기본 플레이어: 숨긴 버튼의 기능(단축키 포함)까지 끌지(전역, 기본 ON=기존 동작 유지).
   // 끄면 버튼만 숨기고 단축키는 그대로 쓸 수 있다. 팝업의 동명 옵션과는 독립이다.
   const PLAYER_DISABLE_HIDDEN_KEY = "cheesePlayerDisableHidden";
@@ -10398,6 +10400,11 @@
     }
   }
 
+  // 우리가 넣은 플레이어 버튼을 설정한 자리로 옮기게 audioMixer.js(MAIN, 버튼 정렬 담당)에 바로 알린다.
+  function notifyPlayerButtonInserted() {
+    document.dispatchEvent(new Event("cheese-player-button-inserted"));
+  }
+
   function ensureCommentTimestampButton() {
     if (!getCurrentVideoNo()) return;
     const controls = document.querySelector(".pzp-pc__bottom-buttons-right");
@@ -10423,7 +10430,7 @@
       button.setAttribute("aria-label", "댓글 타임스탬프");
       button.setAttribute("aria-expanded", "false");
       button.innerHTML = `
-      <span class="pzp-button__tooltip pzp-button__tooltip--top">댓글 타임스탬프</span>
+      <span class="pzp-button__tooltip pzp-button__tooltip--top">${PlayerButtonMenu.tip("댓글 타임스탬프")}</span>
       <span class="pzp-ui-icon cheese-search-comment-timestamp-icon">
       <svg class="pzp-ui-icon__svg" width="18" height="18" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
         <g clip-path="url(#clip0_88_32943)">
@@ -10445,6 +10452,7 @@
       // 치지직의 이벤트 전파 차단에도 간헐적으로 안 열리는 일이 없게 한다.
       const clipButton = controls.querySelector(".custom__clip-button");
       controls.insertBefore(button, clipButton || controls.firstChild);
+      notifyPlayerButtonInserted();
       setTimeout(() => {
         if (
           getCurrentVideoNo() &&
@@ -10518,22 +10526,27 @@
   }
 
   // 우클릭 → 기능 켜기/끄기 팝오버. 기능 off 상태에서도 항상 동작한다.
+  // 일반 플레이어에서는 그 아래에 '이 버튼 숨기기'·'플레이어 버튼 설정…'도 둔다(playerButtonMenu.js).
   function handleCommentTimestampButtonContextMenu(event, delegatedButton) {
     event.preventDefault();
     event.stopPropagation();
-    toggleCommentFeatureMenu(delegatedButton || event.currentTarget);
+    toggleCommentFeatureMenu(
+      delegatedButton || event.currentTarget,
+      event.type === "keydown" || PlayerButtonMenu.isKeyboardContextMenu(event),
+    );
   }
 
-  function toggleCommentFeatureMenu(anchor) {
+  function toggleCommentFeatureMenu(anchor, keyboard = false) {
     const existing = document.querySelector(`.${COMMENT_FEATURE_MENU_CLASS}`);
     if (existing) {
       closeCommentFeatureMenu();
       return;
     }
-    openCommentFeatureMenu(anchor);
+    openCommentFeatureMenu(anchor, keyboard);
   }
 
-  function openCommentFeatureMenu(anchor) {
+  let disposeCommentFeatureMenu = null;
+  function openCommentFeatureMenu(anchor, keyboard = false) {
     closeCommentFeatureMenu();
     const root = getCommentTimestampPanelRoot(anchor);
     if (!root) return;
@@ -10550,10 +10563,28 @@
       <span class="cheese-search-comment-feature-check" aria-hidden="true">${on ? "✓" : ""}</span>
       <span>댓글 타임스탬프 ${on ? "켜짐" : "꺼짐"}</span>
     </button>
-    <p class="cheese-search-comment-feature-hint">끄면 재생바 마커와 목록이 숨겨지고 아이콘이 비활성화됩니다.</p>`;
+    <p class="cheese-search-comment-feature-hint">끄면 재생바 마커와 목록이 숨겨지고 아이콘이 비활성화됩니다.</p>
+    ${PlayerButtonMenu.allowed() ? `<div class="cheese-button-hide-foot">${PlayerButtonMenu.rowsHtml({ settings: true })}</div>` : ""}`;
+    PlayerButtonMenu.shield(menu);
+    PlayerButtonMenu.bindRows(menu, "commentTimestamp", { close: closeCommentFeatureMenu });
+    // 메뉴 안의 click 은 문서까지 올라가지 않으므로 켜기/끄기는 여기서 바로 처리한다.
+    menu.querySelector("[data-comment-feature-toggle]")?.addEventListener("click", (event) => {
+      event.preventDefault();
+      toggleCommentFeatureEnabled();
+      closeCommentFeatureMenu();
+    });
     root.append(menu);
-    keepCommentPanelControlsVisible(root);
-    positionCommentFeatureMenu(menu, anchor, root);
+    const place = () => positionCommentFeatureMenu(menu, anchor, root);
+    place();
+    disposeCommentFeatureMenu = PlayerButtonMenu.control(menu, {
+      btn: anchor, root, keyboard, place,
+      close: closeCommentFeatureMenu,
+      keep: keepCommentPanelControlsVisible,
+      // 패널이 열려 있으면 패널이 컨트롤을 잡고 있으므로 그대로 둔다.
+      release: () => {
+        if (!hasOpenCommentPopover()) releaseCommentPanelControlsVisible();
+      },
+    });
   }
 
   function positionCommentFeatureMenu(menu, anchor, root) {
@@ -10569,13 +10600,10 @@
   }
 
   function closeCommentFeatureMenu() {
-    const menu = document.querySelector(`.${COMMENT_FEATURE_MENU_CLASS}`);
-    if (!menu) return;
-    menu.remove();
-    // 패널이 닫혀 있으면 컨트롤 유지 해제(패널이 잡고 있으면 그대로 둠).
-    if (!hasOpenCommentPopover()) {
-      releaseCommentPanelControlsVisible();
-    }
+    const dispose = disposeCommentFeatureMenu;
+    disposeCommentFeatureMenu = null;
+    document.querySelector(`.${COMMENT_FEATURE_MENU_CLASS}`)?.remove();
+    dispose?.();
   }
 
   function openCommentTimestampPanel(anchor) {
@@ -10937,15 +10965,6 @@
     //   패널이 스스로 닫혔다(자동 갱신을 켜면 창이 꺼짐).
     //   진짜 사용자 클릭만 isTrusted=true 다.
     if (!event.isTrusted) return;
-    // 기능 켜기/끄기 메뉴 항목 클릭 → 토글.
-    const featureToggle = event.target.closest("[data-comment-feature-toggle]");
-    if (featureToggle) {
-      event.preventDefault();
-      event.stopPropagation();
-      toggleCommentFeatureEnabled();
-      closeCommentFeatureMenu();
-      return;
-    }
     // 메뉴 바깥 클릭 → 메뉴 닫기(버튼 클릭은 자체 핸들러가 처리).
     const menu = event.target.closest(`.${COMMENT_FEATURE_MENU_CLASS}`);
     // ⚠ '내 채팅 기록' 버튼도 예외로 둔다. 예전엔 댓글 버튼만 예외라, 리캡 버튼 클릭이
@@ -12621,6 +12640,7 @@
     });
     const clipButton = controls.querySelector(".custom__clip-button");
     controls.insertBefore(button, clipButton || controls.firstChild);
+    notifyPlayerButtonInserted();
     updateChatGraphButton(button);
   }
 
@@ -15036,6 +15056,7 @@
     const commentBtn = controls.querySelector(`.${VIDEO_COMMENT_BUTTON_CLASS}`);
     if (commentBtn) commentBtn.after(button);
     else controls.prepend(button);
+    notifyPlayerButtonInserted();
   }
 
   function isChatRecapPanelSessionActive(panel, videoNo) {
@@ -15172,6 +15193,7 @@
     const anchor = recapBtn || commentBtn;
     if (anchor) anchor.after(button);
     else controls.prepend(button);
+    notifyPlayerButtonInserted();
   }
 
   function applyRoleChatButtonVisibility() {
@@ -24839,12 +24861,149 @@
     featureFlags[key] = value === true;
     renderChatFlyout(); // 바로 보이게(저장 뒤 onChanged 가 기능을 적용한다)
     try {
-      const data = await chrome.storage.local.get([FEATURE_HIDDEN_KEY, "cheeseFeatureUserSet"]);
-      const plain = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
-      await chrome.storage.local.set({
-        [FEATURE_HIDDEN_KEY]: { ...plain(data?.[FEATURE_HIDDEN_KEY]), [key]: value === true },
-        cheeseFeatureUserSet: { ...plain(data?.cheeseFeatureUserSet), [key]: true },
+      await updateStoredFeatureFlags((hidden, userSet) => {
+        hidden[key] = value === true;
+        userSet[key] = true;
       });
+    } catch {}
+  }
+
+  // 지금 저장된 값 위에서 고칠 키만 바꿔 쓴다. 읽고 쓰는 사이에 다른 저장이 끼지 않게 차례로 돌린다.
+  // update 가 false 를 돌려주면 쓰지 않는다. 반환: 썼는지. 저장소 오류는 그대로 던진다.
+  let featureFlagWriteQueue = Promise.resolve();
+  function updateStoredFeatureFlags(update) {
+    const run = featureFlagWriteQueue.then(async () => {
+      const data = await chrome.storage.local.get([FEATURE_HIDDEN_KEY, "cheeseFeatureUserSet"]);
+      const plain = (v) => (v && typeof v === "object" && !Array.isArray(v) ? { ...v } : {});
+      const hidden = plain(data?.[FEATURE_HIDDEN_KEY]);
+      const userSet = plain(data?.cheeseFeatureUserSet);
+      if (update(hidden, userSet) === false) return false;
+      await chrome.storage.local.set({ [FEATURE_HIDDEN_KEY]: hidden, cheeseFeatureUserSet: userSet });
+      return true;
+    });
+    featureFlagWriteQueue = run.catch(() => {});
+    return run;
+  }
+
+  // ── 플레이어 버튼 우클릭 '이 버튼 숨기기' ─────────────────────────────────
+  // 메뉴는 audioMixer.js·videoFilter.js(MAIN)와 댓글 타임스탬프 메뉴가 열고, 저장·안내·되돌리기는 여기서 한다.
+  // 버튼을 실제로 빼는 일은 설정 화면에서 껐을 때와 같은 길(storage.onChanged → applyFeatureFlags)을 탄다.
+  const BUTTON_HIDDEN_NOTICE_ID = "cheese-button-hidden-notice";
+  const BUTTON_HIDDEN_NOTICE_MS = 8000;
+  let buttonHiddenNoticeTimer = 0;
+
+  window.addEventListener("message", (event) => {
+    if (event.source !== window) return;
+    const data = event.data;
+    if (!data || data.source !== PlayerButtonMenu.SOURCE) return;
+    // ⚠ 페이지 스크립트도 같은 메시지를 보낼 수 있다. 정해 둔 8개 키와 일반 플레이어만 받는다.
+    if (!PlayerButtonMenu.isKey(data.key) || !PlayerButtonMenu.allowed()) return;
+    if (data.type === "hide") {
+      void hidePlayerButton(data.key, { active: data.active === true, keyboard: data.keyboard === true });
+    } else if (data.type === "settings") {
+      openPlayerButtonSettings(data.key);
+    }
+  });
+
+  async function hidePlayerButton(key, { active = false, keyboard = false } = {}) {
+    let before = null;
+    let saved = false;
+    try {
+      saved = await updateStoredFeatureFlags((hidden, userSet) => {
+        if (hidden[key] === true) return false; // 이미 숨김(다른 탭에서 먼저 끔)
+        before = { hidden: hidden[key], userSet: userSet[key] };
+        hidden[key] = true;
+        userSet[key] = true;
+      });
+    } catch {
+      showButtonHiddenNotice({
+        title: "버튼을 숨기지 못했습니다.",
+        detail: "페이지를 새로고침한 뒤 다시 시도해 주세요.",
+      });
+      return;
+    }
+    if (!saved) return;
+    showButtonHiddenNotice(
+      PlayerButtonMenu.noticeText(key, { active, disableHidden: playerDisableHidden }),
+      { keyboard, undo: () => undoHidePlayerButton(key, before) },
+    );
+  }
+
+  // 그 버튼의 값과 '직접 바꾼 기록'만 숨기기 전으로 돌린다(없던 값은 지운다). 다른 설정은 지금 저장된 그대로 둔다.
+  // 그 사이 설정에서 이미 다시 켰으면 건드리지 않는다.
+  function undoHidePlayerButton(key, before) {
+    return updateStoredFeatureFlags((hidden, userSet) => {
+      if (hidden[key] !== true) return false;
+      if (before.hidden === undefined) delete hidden[key];
+      else hidden[key] = before.hidden;
+      if (before.userSet === undefined) delete userSet[key];
+      else userSet[key] = before.userSet;
+    });
+  }
+
+  function closeButtonHiddenNotice() {
+    clearTimeout(buttonHiddenNoticeTimer);
+    buttonHiddenNoticeTimer = 0;
+    document.getElementById(BUTTON_HIDDEN_NOTICE_ID)?.remove();
+  }
+
+  function showButtonHiddenNotice(text, { undo = null, keyboard = false } = {}) {
+    closeButtonHiddenNotice();
+    // 전체 화면에서도 보이게 플레이어 안에 둔다.
+    const root = [...document.querySelectorAll(".pzp-pc")].find((el) => el.getClientRects().length) || document.body;
+    if (root !== document.body && getComputedStyle(root).position === "static") root.style.position = "relative";
+    const notice = document.createElement("div");
+    notice.id = BUTTON_HIDDEN_NOTICE_ID;
+    notice.className = "cheese-button-hidden-notice";
+    notice.setAttribute("role", "status");
+    const body = document.createElement("div");
+    body.className = "cheese-button-hidden-notice-body";
+    for (const [tag, value] of [["strong", text.title], ["span", text.detail], ["span", text.where]]) {
+      if (!value) continue;
+      const line = document.createElement(tag);
+      line.textContent = value;
+      body.append(line);
+    }
+    notice.append(body);
+    PlayerButtonMenu.shield(notice);
+    if (undo) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "cheese-button-hidden-notice-undo";
+      button.textContent = "되돌리기";
+      button.addEventListener("click", async (event) => {
+        event.preventDefault();
+        button.disabled = true;
+        try {
+          await undo();
+          closeButtonHiddenNotice();
+        } catch {
+          button.disabled = false;
+          button.textContent = "다시 시도";
+        }
+      });
+      notice.append(button);
+    }
+    root.append(notice);
+    // 마우스를 올려 읽는 동안에는 닫지 않는다.
+    const arm = (ms) => {
+      clearTimeout(buttonHiddenNoticeTimer);
+      buttonHiddenNoticeTimer = setTimeout(closeButtonHiddenNotice, ms);
+    };
+    notice.addEventListener("pointerenter", () => clearTimeout(buttonHiddenNoticeTimer));
+    notice.addEventListener("pointerleave", () => arm(3000));
+    arm(BUTTON_HIDDEN_NOTICE_MS);
+    if (keyboard) notice.querySelector("button")?.focus({ preventScroll: true });
+  }
+
+  // 그 버튼의 '표시' 스위치가 있는 설정 탭을 새 탭으로 연다.
+  function openPlayerButtonSettings(key) {
+    const tab = PlayerButtonMenu.BUTTONS[key].tab;
+    try {
+      chrome.runtime.sendMessage(
+        { type: "CHEESE_OPEN_SETTINGS_PAGE", url: chrome.runtime.getURL(`settings.html?view=tab&tab=${tab}`) },
+        () => void chrome.runtime.lastError,
+      );
     } catch {}
   }
   function buildChatLayoutFlyout(el, renders) {
@@ -65673,6 +65832,15 @@ html.cheese-sidebar-resizing div#layout-body {
       const btn = e.target?.closest?.(`.${VIDEO_COMMENT_BUTTON_CLASS}`);
       if (!btn) return;
       handleCommentTimestampButtonContextMenu(e, btn);
+    },
+    true,
+  );
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.repeat || !PlayerButtonMenu.isMenuKey(e)) return;
+      const btn = e.target?.closest?.(`.${VIDEO_COMMENT_BUTTON_CLASS}`);
+      if (btn) handleCommentTimestampButtonContextMenu(e, btn);
     },
     true,
   );
