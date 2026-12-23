@@ -61711,6 +61711,12 @@ html.cheese-sidebar-resizing div#layout-body {
     chzzkPlaylistHover.bound = true;
     document.addEventListener("pointerover", (event) => {
       if (featureFlags.chzzkPlaylistPreview === false || !isChzzkPlaylistTab()) return;
+      // 카드와 팝오버 사이 10px 틈을 지나면 닫기가, 옆 카드를 스치면 그 카드로 바꾸기가 예약된다. 팝오버에 들어오면 둘 다 거둔다.
+      if (event.target instanceof Element && event.target.closest(`#${CHZZK_PLAYLIST_POPOVER_ID}`)) {
+        clearTimeout(chzzkPlaylistHover.hideTimer);
+        clearTimeout(chzzkPlaylistHover.showTimer);
+        return;
+      }
       const card = chzzkPlaylistCard(event.target);
       if (!card) return;
       clearTimeout(chzzkPlaylistHover.hideTimer);

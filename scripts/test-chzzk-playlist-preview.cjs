@@ -201,6 +201,23 @@ const call = (method, params = {}, sessionId) => new Promise((resolve, reject) =
     await mouse("mouseMoved", item.x, item.y);
     await wait(350);
     check(await ev("!!document.getElementById('cheese-chzzk-playlist-popover')"), "카드에서 팝오버로 옮겨 가도 팝오버는 남는다");
+    // 카드와 팝오버 사이 틈을 지나거나 옆 카드를 스치면 닫기·바꾸기가 예약된다. 팝오버에 들어가면 둘 다 거둔다.
+    const shownName = "document.getElementById('cheese-chzzk-playlist-popover')?.getAttribute('aria-label') || ''";
+    const before = await ev(shownName);
+    await mouse("mouseMoved", c0.right - 2, c0.y);
+    await mouse("mouseMoved", c0.right + 5, c0.y);
+    await wait(60);
+    await mouse("mouseMoved", item.x, item.y);
+    await wait(500);
+    check(before && (await ev(shownName)) === before, "사이 틈을 지나 팝오버로 들어가도 닫히지 않는다");
+    const other = await cardBox(1);
+    await mouse("mouseMoved", c0.x, c0.y);
+    await mouse("mouseMoved", other.x, other.top + 2);
+    await ev("document.querySelectorAll('a[href*=\"playlistSeq=\"]')[1].dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); true");
+    await wait(60);
+    await mouse("mouseMoved", item.x, item.y + 1);
+    await wait(600);
+    check((await ev(shownName)) === before, "옆 카드를 스치고 들어가도 다른 목록으로 바뀌지 않는다");
     await mouse("mousePressed", item.x, item.y, 1);
     await mouse("mouseReleased", item.x, item.y, 0);
     await until("window.__spa.length === 1", "항목 재생");
