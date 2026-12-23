@@ -8,7 +8,6 @@
   window.__cheeseClipAudioMixerLoaded = true;
 
   const MASTER_KEY = "cheeseMasterEnabled";
-  const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
   const PRESETS_KEY = "audioMixer:presets";
   const DEFAULT_CUSTOM_KEY = "audioMixer:defaultCustomId";
   const ENABLED_KEY = "cheeseClipAudioMixerEnabled";
@@ -242,7 +241,6 @@
   const mediaSourceCache = new WeakMap();
 
   let masterEnabled = true;
-  let featureHidden = false;
   let featureEnabled = true;
   let alwaysOn = false;
   let selectedPreset = "default";
@@ -469,10 +467,8 @@
   function applyStoredSettings(data) {
     const previousAlwaysOn = alwaysOn;
     masterEnabled = data?.[MASTER_KEY] !== false;
-    const hidden = data?.[FEATURE_HIDDEN_KEY];
-    featureHidden =
-      Boolean(hidden && typeof hidden === "object") &&
-      hidden.audioMixer === true;
+    // 클립은 전용 스위치(ENABLED_KEY)만 따른다. cheeseFeatureHidden.audioMixer 는 라이브·다시보기 플레이어
+    // 버튼의 숨김이라, 함께 보면 그 버튼만 숨겨도 클립의 효과와 버튼까지 사라진다.
     featureEnabled = data?.[ENABLED_KEY] !== false;
     alwaysOn = data?.[ALWAYS_ON_KEY] === true;
     wheelAction = data?.[WHEEL_ACTION_KEY] === "gain" ? "gain" : "preset";
@@ -492,7 +488,7 @@
     presetLabel = preset.label;
     presetSnapshot = preset.snapshot;
 
-    if (!masterEnabled || featureHidden || !featureEnabled) {
+    if (!masterEnabled || !featureEnabled) {
       disarmAutoEnable();
       disableMixer();
       removeButton();
@@ -511,7 +507,6 @@
     try {
       const data = await chrome.storage.local.get([
         MASTER_KEY,
-        FEATURE_HIDDEN_KEY,
         PRESETS_KEY,
         DEFAULT_CUSTOM_KEY,
         ENABLED_KEY,
@@ -967,7 +962,7 @@
   }
 
   function ensureButton() {
-    if (!masterEnabled || featureHidden || !featureEnabled) return;
+    if (!masterEnabled || !featureEnabled) return;
     if (transitionHidden) {
       if (slot) slot.hidden = true;
       return;
@@ -1359,7 +1354,6 @@
       enabled ||
       autoEnableSuppressed ||
       !masterEnabled ||
-      featureHidden ||
       !featureEnabled
     ) {
       return;
@@ -1380,7 +1374,6 @@
       enabled ||
       autoEnableSuppressed ||
       !masterEnabled ||
-      featureHidden ||
       !featureEnabled
     ) {
       return;
@@ -1418,8 +1411,7 @@
               alwaysOn &&
               !enabled &&
               !autoEnableSuppressed &&
-              masterEnabled &&
-              !featureHidden
+              masterEnabled
             ) {
               scheduleSync();
             }
@@ -1446,7 +1438,6 @@
       !frameActive ||
       !alwaysOn ||
       !masterEnabled ||
-      featureHidden ||
       !featureEnabled
     ) {
       disarmAutoEnable();
@@ -1496,7 +1487,6 @@
     if (
       !frameActive ||
       !masterEnabled ||
-      featureHidden ||
       !featureEnabled ||
       graphError ||
       !(enabled && audio.connected)
@@ -1518,7 +1508,7 @@
 
   function sync() {
     syncTimer = 0;
-    if (!frameActive || !masterEnabled || featureHidden || !featureEnabled) {
+    if (!frameActive || !masterEnabled || !featureEnabled) {
       return;
     }
 
@@ -1582,7 +1572,6 @@
       if (
         document.hidden ||
         !masterEnabled ||
-        featureHidden ||
         !featureEnabled
       ) {
         return;
@@ -1682,7 +1671,6 @@
       !changes[GAIN_MAX_KEY] &&
       !changes[GAIN_STEP_KEY] &&
       !changes[MASTER_KEY] &&
-      !changes[FEATURE_HIDDEN_KEY] &&
       !changes[PRESETS_KEY] &&
       !changes[DEFAULT_CUSTOM_KEY] &&
       !changes[ENABLED_KEY] &&

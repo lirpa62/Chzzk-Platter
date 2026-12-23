@@ -8,7 +8,6 @@
   window.__cheeseClipVideoFilterLoaded = true;
 
   const MASTER_KEY = "cheeseMasterEnabled";
-  const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
   const PRESETS_KEY = "videoFilter:presets";
   const ENABLED_KEY = "cheeseClipVideoFilterEnabled";
   const ALWAYS_ON_KEY = "cheeseClipVideoFilterAlwaysOn";
@@ -193,7 +192,6 @@
   };
 
   let masterEnabled = true;
-  let featureHidden = false;
   let featureEnabled = false; // 기본 OFF
   let alwaysOn = false;
   let enabled = false;
@@ -343,10 +341,8 @@
     const previousAlwaysOn = alwaysOn;
     const previousPreset = selectedPreset;
     masterEnabled = data?.[MASTER_KEY] !== false;
-    const hidden = data?.[FEATURE_HIDDEN_KEY];
-    featureHidden =
-      Boolean(hidden && typeof hidden === "object") &&
-      hidden.videoFilter === true;
+    // 클립은 전용 스위치(ENABLED_KEY)만 따른다. cheeseFeatureHidden.videoFilter 는 라이브·다시보기 플레이어
+    // 버튼의 숨김이라, 함께 보면 그 버튼만 숨겨도 클립의 효과와 버튼까지 사라진다.
     featureEnabled = data?.[ENABLED_KEY] === true; // 미설정=기본 OFF
     alwaysOn = data?.[ALWAYS_ON_KEY] === true;
     hwNotice = data?.[HW_NOTICE_KEY] !== false;
@@ -357,7 +353,7 @@
     filters = preset.filters;
     if (previousPreset !== selectedPreset) sharpnessScale = 1;
 
-    if (!masterEnabled || featureHidden || !featureEnabled) {
+    if (!masterEnabled || !featureEnabled) {
       disableFilter();
       removeButton();
       return;
@@ -372,7 +368,6 @@
       applyStoredSettings(
         await chrome.storage.local.get([
           MASTER_KEY,
-          FEATURE_HIDDEN_KEY,
           PRESETS_KEY,
           ENABLED_KEY,
           ALWAYS_ON_KEY,
@@ -785,7 +780,7 @@
   }
 
   function ensureButton() {
-    if (!masterEnabled || featureHidden || !featureEnabled) return;
+    if (!masterEnabled || !featureEnabled) return;
     if (transitionHidden) {
       if (slot) slot.hidden = true;
       return;
@@ -1022,7 +1017,6 @@
     if (
       !frameActive ||
       !masterEnabled ||
-      featureHidden ||
       !featureEnabled ||
       !(enabled && appliedVideo)
     ) {
@@ -1107,7 +1101,6 @@
     if (
       !frameActive ||
       !masterEnabled ||
-      featureHidden ||
       !featureEnabled ||
       document.hidden
     ) {
@@ -1158,7 +1151,6 @@
         !frameActive ||
         document.hidden ||
         !masterEnabled ||
-        featureHidden ||
         !featureEnabled
       ) {
         return;
@@ -1249,7 +1241,6 @@
     if (area !== "local") return;
     if (
       changes[MASTER_KEY] ||
-      changes[FEATURE_HIDDEN_KEY] ||
       changes[PRESETS_KEY] ||
       changes[ENABLED_KEY] ||
       changes[ALWAYS_ON_KEY] ||
