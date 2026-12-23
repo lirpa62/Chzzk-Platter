@@ -134,8 +134,6 @@ const FAKE_PLAYER = `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <div class="bar pzp-pc__bottom-buttons"><div class="pzp-pc__bottom-buttons-left"><button class="pzp-playback-switch">p</button><div class="pzp-pc__volume-control"><button>v</button></div></div>
 <div class="pzp-pc__bottom-buttons-right"><button class="custom__clip-button">c</button><button class="pzp-setting-button">s</button><button class="pzp-fullscreen-button">f</button></div></div></div></div></section></div>
 <script>window.__leaks=[];const pc=document.querySelector('.pzp-pc');
-/* 프레임에서는 치지직처럼 영상을 늦게 붙인다(content.js 의 멀티뷰 준비가 영상이 이미 있으면 다른 예외로 멈춘다) */
-if(top!==self){const v=document.querySelector('video');v.remove();setTimeout(()=>pc.prepend(v),1500)}
 for(const t of ['pointerdown','mousedown','click','dblclick','contextmenu'])pc.addEventListener(t,e=>{if(!e.target.closest('.bar'))window.__leaks.push(t)});
 pc.addEventListener('keydown',e=>window.__leaks.push('key:'+e.key));</script></body></html>`;
 const popupSrc = `/live/${CHANNEL}?cheesePopup=1`;

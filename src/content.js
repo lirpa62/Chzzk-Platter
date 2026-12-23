@@ -27149,7 +27149,10 @@
       observeVideoHost();
       checkEnded();
     };
-    bootstrapMultiviewFrame();
+    // ⚠ 첫 확인은 이 파일이 끝까지 실행된 직후로 미룬다. 영상이 이미 있으면 바로 붙이면서 뒤쪽에 선언한
+    //   값(multiviewReconcileTimer, AD_MARKER_SEL 등)을 읽는데, 여기서 곧바로 부르면 초기화 전 참조로 예외가 나
+    //   아래 화면 정리·준비 알림은 물론 이 파일의 나머지 기능이 그 칸에서 통째로 멈췄다.
+    queueMicrotask(bootstrapMultiviewFrame);
     // 플레이어가 늦게 뜨는 경우를 위한 짧은 보조 확인(무한 폴링이 아니다).
     let bootstrapTries = 0;
     const bootstrapTimer = setInterval(() => {
