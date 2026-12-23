@@ -1891,6 +1891,11 @@ html.settings-tab-view .settings-item-desc {
   margin-top: 8px;
 }
 
+/* ⚠ 위 display 가 [hidden] 을 이겨, 커스텀을 고르지 않아도 입력칸이 늘 보였다. */
+.settings-custom-row[hidden] {
+  display: none;
+}
+
 .settings-custom-field {
   display: flex;
   flex-direction: column;
@@ -2088,6 +2093,15 @@ html.settings-tab-view .settings-item-desc {
 .settings-item[data-update-notice-duration-row][hidden],
 .settings-item[data-update-notice-toast-position-row][hidden] {
   display: none;
+}
+
+/* 사이드바가 보여 헤더 팔로우를 쓸 수 없을 때: 까닭을 적고 아래 설정을 흐리게 한다. */
+#headerFollowSidebarNotice {
+  margin: 0 0 8px;
+}
+
+.settings-group.is-locked > #headerFollowSidebarNotice ~ .settings-list {
+  opacity: 0.5;
 }
 
 /* 헤더 팔로우의 표시 개수·갱신 주기: 버튼 네 개와 커스텀 입력칸이 한 줄이면 글자가 세로로 눌린다 → 아래로 내린다. */

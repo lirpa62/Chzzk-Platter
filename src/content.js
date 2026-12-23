@@ -2446,7 +2446,7 @@
   const HEADER_FOLLOW_COUNT_KEY = "cheeseHeaderFollowCount";
   const HEADER_FOLLOW_DEFAULT_COUNT = 5;
   const HEADER_FOLLOW_MIN_COUNT = 1;
-  const HEADER_FOLLOW_MAX_COUNT = 10;
+  const HEADER_FOLLOW_MAX_COUNT = 20; // 설정 입력칸 상한과 맞춘다
   const HEADER_FOLLOW_REFRESH_KEY = "cheeseHeaderFollowRefreshSec"; // 0=끔, 10~600초
   const HEADER_FOLLOW_REFRESH_DEFAULT_SEC = 60;
 

@@ -30,7 +30,7 @@ const cut = (source, start, end) => {
   const T = { now: 1_000_000, requests: 0, ticks: [], cleared: 0, hidden: false, alive: true };
   const sandbox = { T, Math, Number, Boolean, String };
   vm.runInNewContext(`
-    const HEADER_FOLLOW_CONTAINER_ID = "cheese-header-follow", HEADER_FOLLOW_MIN_COUNT = 1, HEADER_FOLLOW_MAX_COUNT = 10,
+    const HEADER_FOLLOW_CONTAINER_ID = "cheese-header-follow", HEADER_FOLLOW_MIN_COUNT = 1, HEADER_FOLLOW_MAX_COUNT = 20,
       HEADER_FOLLOW_REFRESH_DEFAULT_SEC = 60, IS_TOP_FRAME = true;
     const Date = { now: () => T.now };
     const document = { get hidden() { return T.hidden; } };
@@ -100,6 +100,22 @@ check(/\.cheese-header-follow-chevron \{[^}]*width: 26px;/.test(css) && /\.chees
 check(/featureFlags\.sidebar && featureFlags\.headerFollow\s*\?/.test(content) && /const FEATURE_DEFAULT_TRUE = new Set\(\[[\s\S]{0,120}"headerFollow",/.test(content) &&
   /DEFAULT_CHECKED = new Set\(\[[\s\S]*?"headerFollow",[\s\S]*?\]\);/.test(settings) && /data-feature="headerFollow"/.test(html), "전용 스위치(기본 켬)로 켜고 끈다");
 check(/"cheeseHeaderFollowRefreshSec",/.test(cut(settings, "SETTINGS_STORAGE_KEYS", "]")), "갱신 주기를 설정 내보내기·백업에 넣는다");
+
+// ── 설정: 개수 상한·잠금 안내 ──
+{
+  const max = Number(content.match(/const HEADER_FOLLOW_MAX_COUNT = (\d+);/)[1]);
+  const html = read("settings.html");
+  check(max === 20 && html.includes('id="headerFollowCountCustom" min="1" max="20"') &&
+    /key: "cheeseHeaderFollowCount",[^}]*max: 20,/.test(settings), "표시 개수 상한은 설정·입력칸·페이지가 모두 20개다");
+  check(/\.settings-custom-row\[hidden\] \{\s*display: none;/.test(read("src/settings.css")), "커스텀을 고르지 않으면 입력칸을 숨긴다");
+  const notice = { hidden: true };
+  const sidebar = { checked: false, on: [], addEventListener(type, fn) { this.on.push(fn); } };
+  const box = { document: { querySelector: () => sidebar, getElementById: () => notice }, bindPrereqLock: () => () => {}, prereqTargets: () => [] };
+  vm.runInNewContext(`${cut(settings, "  const sidebarHiddenInput", "  // (2) 사이드바를 통째로")}\nsyncHeaderFollowLock();`, box);
+  const before = notice.hidden;
+  sidebar.checked = true; sidebar.on.forEach((fn) => fn());
+  check(before === false && notice.hidden === true, "사이드바가 보이면 켤 수 없다고 안내하고, 숨기면 안내를 거둔다");
+}
 
 // ── 설정: 커스텀 버튼 ──
 async function customButtons() {

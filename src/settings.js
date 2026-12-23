@@ -3231,10 +3231,23 @@
   }
 
   // (1) 헤더 팔로우는 사이드바를 숨겼을 때만 나온다(content.js ensureHeaderFollowNav).
-  const syncHeaderFollowLock = bindPrereqLock(
+  //     잠긴 까닭을 알 수 있게 안내도 함께 보인다.
+  const sidebarHiddenInput = document.querySelector('[data-feature="sidebar"]');
+  const headerFollowSidebarNotice = document.getElementById("headerFollowSidebarNotice");
+  const syncHeaderFollowRowsLock = bindPrereqLock(
     '[data-feature="sidebar"]',
     prereqTargets([], { groups: ['[aria-label="헤더 팔로우"]'] }),
   );
+  function syncHeaderFollowNotice() {
+    if (headerFollowSidebarNotice) {
+      headerFollowSidebarNotice.hidden = sidebarHiddenInput?.checked === true;
+    }
+  }
+  sidebarHiddenInput?.addEventListener("change", syncHeaderFollowNotice);
+  const syncHeaderFollowLock = () => {
+    syncHeaderFollowRowsLock();
+    syncHeaderFollowNotice();
+  };
 
   // (2) 사이드바를 통째로 숨기면 사이드바 안의 설정은 손댈 곳이 없다.
   //     '팔로잉 새 탭으로 열기'는 사이드바가 아니라 방송 시청 중 동작이라 제외.
@@ -15485,7 +15498,7 @@
     presets: [3, 5, 7],
     fallback: 5,
     min: 1,
-    max: 10,
+    max: 20,
     buttons: "[data-header-follow-count]",
     value: "headerFollowCount",
     customRow: "headerFollowCountCustomRow",
