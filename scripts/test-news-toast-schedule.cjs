@@ -70,7 +70,7 @@ check(T.scheduleSoonEntries(matched, 10, Date.parse("2026-11-14T11:40:00Z")).len
 check(T.scheduleSoonEntries(matched, 10, Date.parse("2026-11-14T12:03:00Z")).length === 0, "시작 2분이 지나면 알리지 않는다");
 
 console.log("연결");
-check(/\(source === "anniversary" \|\| source === "schedule"\) && !Array\.isArray\(seen\[source\]\) \? \[\] : seen\[source\]/.test(MODULE),
+check(/\["anniversary", "schedule", "fever"\]\.includes\(source\) && !Array\.isArray\(seen\[source\]\) \? \[\] : seen\[source\]/.test(MODULE),
   "편성표도 기준선 없이 처음 켠 때부터 알린다");
 check(/now - last < SCHEDULE_PERIOD_MS/.test(MODULE) && /lockedRun\("cheese-news-toast-schedule", claim\)/.test(MODULE) &&
   /\[SCHEDULE_CACHE_KEY\]: \{ at: Date\.now\(\), items: matched \}/.test(MODULE), "30분에 한 번 탭끼리 나눠 받고, 맞춘 일정은 저장소에 둔다");

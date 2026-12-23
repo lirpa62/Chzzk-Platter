@@ -32966,6 +32966,12 @@ html.cheese-sidebar-resizing div#layout-body {
       return 0;
     }
   }
+  // 이 탭에서 보고 있는 라이브 채널. 멀티뷰 시청 화면은 /lives 위에 칸을 그리므로 주소가 아니라 칸에서 읽는다.
+  function newsToastWatchingChannels() {
+    const ids = [...document.querySelectorAll(".mv-cell[data-channel-id]")].map((cell) => cell.dataset.channelId);
+    const here = /^\/live\/([0-9a-f]{32})(?:\/|$)/i.exec(location.pathname)?.[1];
+    return here ? [...ids, here] : ids;
+  }
   function initNewsToast() {
     if (newsToast || !IS_TOP_FRAME || location.hostname !== "chzzk.naver.com" || isStandaloneChatPopup()) return;
     newsToast = CheeseNewsToast.create({
@@ -32980,11 +32986,13 @@ html.cheese-sidebar-resizing div#layout-body {
       accountId: currentClipVaultAccountId,
       // 수신함 '방송 변경' 탭(숨김 플래그, 기본 숨김)을 켰으면 토스트를 꺼도 기록은 남긴다.
       liveHistoryOn: () => featureFlagsLoaded && featureFlags.inboxLiveChange === false,
+      watchingChannels: newsToastWatchingChannels,
     });
   }
 
   // ── 피버타임(feverTime.js) ───────────────────────────────────────────────
   // 확인은 feverTime.js 가 맡고(고른 채널 중 방송 중인 곳만 2분마다, 보이는 탭 하나), 여기서는 전용 팔로잉 줄에 보인다.
+  // 시작 토스트는 newsToast.js 가 띄운다. 둘 중 하나라도 켜져 있으면 확인한다.
   let feverTime = null;
   const customFollowFeverOn = () =>
     featureFlags.sbFollowCustom && featureFlags.sbFollowCustomFever && !featureFlags.sidebar;
@@ -33002,12 +33010,13 @@ html.cheese-sidebar-resizing div#layout-body {
     if (feverTime || !IS_TOP_FRAME || location.hostname !== "chzzk.naver.com" || isStandaloneChatPopup()) return;
     feverTime = CheeseFeverTime.create({
       shown: () => featureFlagsLoaded && customFollowFeverOn(),
-      // 사이드바가 없는 화면(멀티뷰 시청·리더보드)에서는 줄이 없으므로 확인하지 않는다.
+      // 사이드바가 없는 화면(멀티뷰 시청·리더보드)에서는 줄이 없으므로, 시작 토스트를 켰을 때만 확인한다.
       wanted: () => featureFlagsLoaded && customFollowFeverOn() && !!document.getElementById("sidebar"),
       loadTargets: loadFeverTimeTargets,
       loadLive: loadLiveChangeList,
       accountId: currentClipVaultAccountId,
       onLevels: patchCustomFollowFever,
+      onChecked: (result) => newsToast?.reportFever(result),
     });
   }
 

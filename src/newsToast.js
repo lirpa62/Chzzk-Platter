@@ -137,6 +137,7 @@
     liveCategory: true, // 방송 중 카테고리가 바뀌었을 때
     liveChangeTarget: "favnotify", // 편성표와 같은 값. 수신함 '방송 변경' 탭 기록도 이 채널만 남긴다
     liveChangeGroups: [],
+    feverStart: false, // 고른 채널에서 피버타임이 시작됐을 때(feverTime.js)
     feverTarget: "favorite", // 피버타임을 확인할 채널(feverTime.js, 편성표와 같은 값). 전용 팔로잉 줄 표시도 이 채널만 본다
     feverGroups: [],
   });
@@ -224,6 +225,7 @@
       liveChangeGroups: Array.isArray(s.liveChangeGroups)
         ? [...new Set(s.liveChangeGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
         : [],
+      feverStart: s.feverStart === true,
       feverTarget: pick(s.feverTarget, SCHEDULE_TARGETS, DEFAULTS.feverTarget),
       feverGroups: Array.isArray(s.feverGroups)
         ? [...new Set(s.feverGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
@@ -550,6 +552,28 @@
       });
   }
 
+  // ── 피버타임 시작 ───────────────────────────────────────────────────────
+  // starts = [{ id, roundId, item: 라이브 목록 항목 }](feverTime.js). 카드 id 에 회차를 넣어 레벨이 오르거나 다른 탭이
+  //   다시 확인해도 한 번만 뜬다. 본문은 방송 제목이다.
+  function feverEntries(starts, now = Date.now()) {
+    return starts.map(({ id, roundId, item }) => {
+      const image = String(item?.channelImageUrl || "");
+      return {
+        id: `fever:${id}:${roundId || now}`,
+        source: "fever",
+        kind: "start",
+        channelId: id,
+        roundId: String(roundId || ""),
+        label: "피버타임",
+        title: `🔥 ${String(item?.channelName || "채널")} 피버타임 시작`,
+        body: String(item?.title || ""),
+        image: /^https:\/\//.test(image) ? `${image}${image.includes("?") ? "&" : "?"}type=f120_120_na` : "",
+        at: now,
+        url: `https://chzzk.naver.com/live/${id}`,
+      };
+    });
+  }
+
   // 방향 값은 나타날 때나 사라질 때나 움직이는 쪽을 뜻한다. 'down' 은 어느 쪽이든 위에서 아래로 움직인다.
   function animationFrames(enter, exit, phase) {
     const exiting = phase === "exit";
@@ -627,6 +651,9 @@
     { title: "테스트 알림 2", body: "패널에서 위치와 효과를 바꾸면 바로 반영됩니다.", label: "테스트" },
     { title: "테스트 알림 1", body: "적용을 누르면 저장하고, 취소하면 되돌립니다.", label: "테스트" },
   ];
+  // 테스트 패널에서 고르는 카드 종류. 채널 이름은 지어낸 값이다.
+  const FEVER_SAMPLES = ["치즈냥이", "라쿤상점", "별빛우체국"].map((name) => ({ title: `🔥 ${name} 피버타임 시작`, body: "방송 제목이 여기에 보입니다.", label: "피버타임" }));
+  const LAB_KINDS = [["basic", "기본"], ["fever", "피버타임"]];
   const LAB_CORNERS = [["top-left", "왼쪽 위"], ["top-right", "오른쪽 위"], ["bottom-left", "왼쪽 아래"], ["bottom-right", "오른쪽 아래"]];
   // 값, 버튼 글자, 전체 이름. 패널 폭에 다섯 칸으로 들어가도록 글자를 줄이고 전체 이름은 탭과 말풍선에 쓴다.
   const LAB_DIRECTIONS = [["down", "↓", "위 → 아래"], ["up", "↑", "아래 → 위"], ["right", "→", "왼쪽 → 오른쪽"], ["left", "←", "오른쪽 → 왼쪽"]];
@@ -686,7 +713,8 @@
   //   loadLiveOpenDate(채널) → 방송 시작 시각(ms, 모르면 0), accountId() → 계정 해시, liveHistoryOn() → 수신함
   //   '방송 변경' 탭이 켜져 있는가(토스트를 꺼도 기록은 남긴다). 팔로잉 라이브 목록 한 번으로 모든 채널을 보므로
   //   멀티뷰 시청 화면에서도 같은 주기로 확인하고 토스트를 띄운다(칸마다 따로 묻지 않는다).
-  function create({ openPanel, onReturn, navigate, onOpen, loadFollowings = null, loadSchedules = null, loadLiveList = null, loadLiveOpenDate = null, accountId = null, liveHistoryOn = null, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
+  // watchingChannels(): 이 탭에서 보고 있는 라이브 채널들. 그 채널의 피버타임은 치지직이 이미 화면에 알려 띄우지 않는다.
+  function create({ openPanel, onReturn, navigate, onOpen, loadFollowings = null, loadSchedules = null, loadLiveList = null, loadLiveOpenDate = null, accountId = null, liveHistoryOn = null, watchingChannels = null, storage = chrome.storage, fetchJson = defaultFetchJson, timeRefreshMs = TIME_REFRESH_MS, session, path = () => location.pathname }) {
     let savedSettings = normalizeSettings(null);
     let settings = savedSettings; // 테스트 패널을 쓰는 동안에는 저장값 위에 패널 값을 얹은 것
     let root = null;
@@ -699,6 +727,7 @@
     let arrivalQueue = []; // 차례로 띄울 차례를 기다리는 소식
     let arrivalTimer = 0;
     let labView = "real";
+    let labKind = "basic";
     let labEffectTab = "enter";
     let clearing = false; // 모두 지우기를 차례로 재생하는 동안에는 남은 카드의 자리를 옮기지 않는다
     let pendingTestAt = 0;
@@ -1080,6 +1109,8 @@
       });
     }
 
+    const watchingIds = () => new Set((watchingChannels?.() || []).map((id) => String(id).toLowerCase()));
+
     const heldForFullscreen = () =>
       Boolean(document.fullscreenElement) && (settings.fullscreen === "after" || !fullscreenHost());
 
@@ -1105,6 +1136,11 @@
         revised = true;
       }
       arrivalQueue = arrivalQueue.map((entry) => sharedById.get(entry.id) || entry);
+      const watching = watchingIds();
+      for (const { entry } of lastShared.items) {
+        // 다른 탭이 띄운 카드라도 이 탭에서 보고 있는 방송이면 띄우지 않는다. 다른 방송으로 옮긴 뒤에도 늦게 뜨지 않게 적어 둔다.
+        if (entry.source === "fever" && watching.has(entry.channelId)) dismissed.add(entry.id);
+      }
       const present = new Set([...items, ...arrivalQueue.map((entry) => ({ entry }))].map((item) => item.entry.id));
       const added = lastShared.items.map((card) => card.entry).filter((entry) =>
         !present.has(entry.id) &&
@@ -1217,7 +1253,8 @@
       const clearView = labView === "clear";
       const clearStep = settings.effectMs + LAB_STEP_GAP_MS;
       const step = clearView ? clearStep : settings.arrivalGapMs;
-      const samples = (now = Date.now()) => SAMPLES.map((sample, index) => sampleEntry(sample, index, now));
+      const cards = labKind === "fever" ? FEVER_SAMPLES : SAMPLES;
+      const samples = (now = Date.now()) => cards.map((sample, index) => sampleEntry(sample, index, now));
       const placeAll = () => show(samples(), { quiet: true });
 
       // 떠 있는 테스트 카드를 효과와 함께 내보내고, 다 나간 시각을 돌려준다.
@@ -1237,8 +1274,8 @@
           after(startAt, () => show(samples()));
           return;
         }
-        [...SAMPLES.keys()].reverse().forEach((sampleIndex, order) => {
-          after(startAt + order * step, () => show([sampleEntry(SAMPLES[sampleIndex], sampleIndex, Date.now())]));
+        [...cards.keys()].reverse().forEach((sampleIndex, order) => {
+          after(startAt + order * step, () => show([sampleEntry(cards[sampleIndex], sampleIndex, Date.now())]));
         });
       };
 
@@ -1288,6 +1325,7 @@
         effectMs: settings.effectCustom ? "custom" : String(settings.effectMs),
         arrival: settings.arrival,
         labView,
+        labKind,
       };
       lab.querySelectorAll("[data-lab-key]").forEach((button) => {
         const active = current[button.dataset.labKey] === button.dataset.labValue;
@@ -1395,6 +1433,11 @@
         panel.appendChild(seg);
         return seg;
       };
+      group("카드 종류", "labKind", LAB_KINDS, (value) => {
+        labKind = value;
+        reflectLab();
+        replaySamples("enter");
+      });
       group("위치", "corner", LAB_CORNERS, (value) => {
         const [vertical, side] = value.split("-");
         setDraft({ vertical, x: side === "left" ? 0 : 100 });
@@ -1541,7 +1584,9 @@
           ? settings.anniversaryToday || settings.anniversaryTomorrow
           : source === "schedule"
             ? settings.scheduleFound || settings.scheduleSoon
-            : settings[source] !== false;
+            : source === "fever"
+              ? settings.feverStart
+              : settings[source] !== false;
       if (!settings.enabled || !sourceOn || document.hidden) return;
       const now = Date.now();
       const returning = now - returnedAt < RETURN_GRACE_MS;
@@ -1553,7 +1598,8 @@
           const picked = selectFresh({
             entries,
             // 기념일은 하루짜리라 기준선을 잡지 않는다 — 처음 켠 날에도 오늘 기념일을 알린다.
-            seenIds: (source === "anniversary" || source === "schedule") && !Array.isArray(seen[source]) ? [] : seen[source],
+            // 피버타임은 새로 시작한 것만 넘어온다(기준은 feverTime.js 가 잡는다).
+            seenIds: ["anniversary", "schedule", "fever"].includes(source) && !Array.isArray(seen[source]) ? [] : seen[source],
             now,
             maxAge: maxAgeMs({ returnMin: settings.returnMin, periodMs, returning }),
           });
@@ -1838,6 +1884,24 @@
       }
     }
 
+    // ── 피버타임 ───────────────────────────────────────────────────────────
+    // 확인을 마칠 때마다 부른다: 끝났거나 회차가 바뀐 카드를 거두고, 새로 시작한 채널을 알린다.
+    async function reportFever({ starts = [], running = new Map() } = {}) {
+      await ready;
+      if (!settings.enabled || !settings.feverStart) return;
+      await dropFeverCards((entry) => running.get(entry.channelId) !== entry.roundId);
+      const watching = watchingIds();
+      const entries = feverEntries(starts.filter(({ id }) => !watching.has(id)));
+      if (entries.length) await report("fever", entries);
+    }
+
+    function dropFeverCards(match = () => true) {
+      return mutateShared((shared) => {
+        const rest = shared.items.filter(({ entry }) => entry.source !== "fever" || !match(entry));
+        return rest.length === shared.items.length ? shared : { items: rest, overflow: rest.length ? shared.overflow : 0 };
+      });
+    }
+
     function syncInboxTimer() {
       clearInterval(inboxTimer);
       inboxTimer = 0;
@@ -1895,6 +1959,8 @@
       // 기록할 채널을 바꾸면 바로 기준을 다시 잡는다(새로 넣은 채널은 다음 확인부터 비교한다).
       const liveKey = (x) => JSON.stringify([x.enabled, x.liveTitle, x.liveCategory, x.liveChangeTarget, x.liveChangeGroups]);
       if (ready && !labDraft && liveKey(previous) !== liveKey(savedSettings)) void pollLiveChange({ force: true });
+      // 끄면 끝났는지 더 확인하지 않으므로 떠 있는 카드도 거둔다.
+      if (settings.enabled && previous.feverStart && !savedSettings.feverStart) void dropFeverCards();
       if (!settings.enabled) {
         closeLab();
         clearArrivals();
@@ -1971,7 +2037,7 @@
       layout();
     }).observe(document.documentElement, { childList: true });
 
-    return { report, pollLiveChange };
+    return { report, reportFever, pollLiveChange };
   }
 
   globalThis.CheeseNewsToast = Object.freeze({
@@ -2008,6 +2074,7 @@
     matchSchedules,
     scheduleFoundEntries,
     scheduleSoonEntries,
+    feverEntries,
     animationFrames,
     layoutStack,
     relativeTime,

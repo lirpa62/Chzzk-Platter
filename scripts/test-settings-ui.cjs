@@ -380,11 +380,13 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       const panels=[...document.querySelectorAll('[data-panel="newsToast"]')];
       check(panels.length===9&&panels.every(shown),'news toast groups not shown'); // 브라우저 알림·채널 기념일·편성표 일정·방송 변경·피버타임 묶음 포함
       check(!document.querySelector('[data-panel="layout"] [data-news-toast-enabled], [data-panel="layout"] [data-news-toast-child]'),'options left in header tab');
-      check(document.querySelectorAll('[data-panel="newsToast"] [data-news-toast-child]').length===30,'child rows moved');
+      check(document.querySelectorAll('[data-panel="newsToast"] [data-news-toast-child]').length===31,'child rows moved');
       check(!document.querySelector('[data-news-toast-type="other"]'),'unknown notification switch remains');
       check(!row('[data-live-start-notify]').classList.contains('is-locked'),'browser notification stays usable while toast is off');
       // 피버타임 '알릴 채널': 줄 표시에도 쓰므로 토스트를 꺼도 바꿀 수 있다. 처음 값은 즐겨찾기.
       const feverSeg=document.querySelector('[data-news-toast-seg="feverTarget"]');
+      const feverStart=document.querySelector('[data-news-toast-type="feverStart"]');
+      check(!feverStart.checked&&feverStart.disabled&&row('[data-news-toast-type="feverStart"]').classList.contains('is-locked'),'fever start toast should begin off and lock with the toast switch');
       const feverButton=value=>feverSeg.querySelector('[data-news-toast-value="'+value+'"]');
       check(!row('[data-news-toast-seg="feverTarget"]').classList.contains('is-locked')&&feverSeg.querySelectorAll('button').length===5,'fever targets stay usable while toast is off');
       check(feverButton('favorite').getAttribute('aria-checked')==='true','fever target default is favorites');

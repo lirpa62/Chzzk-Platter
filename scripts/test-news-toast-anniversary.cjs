@@ -91,7 +91,7 @@ check(big.body === "채널0님의 생일 · 채널1님의 생일 · 채널2님�
   "묶음은 5채널까지 모두 보이고(줄임 없음) 6채널부터 '...'");
 
 console.log("연결");
-check(/seenIds: \(source === "anniversary" \|\| source === "schedule"\) && !Array\.isArray\(seen\[source\]\) \? \[\] : seen\[source\]/.test(MODULE),
+check(/seenIds: \["anniversary", "schedule", "fever"\]\.includes\(source\) && !Array\.isArray\(seen\[source\]\) \? \[\] : seen\[source\]/.test(MODULE),
   "기념일은 기준선을 잡지 않아 처음 켠 날에도 알린다");
 check(/deliver\(typeof combine === "function" \? combine\(fresh\) : fresh\)/.test(MODULE), "이미 알린 채널을 거른 뒤에 묶는다");
 check(/last\.day === kstDay\(now\) && now - \(Number\(last\.at\) \|\| 0\) < ANNIVERSARY_PERIOD_MS/.test(MODULE) &&

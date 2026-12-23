@@ -12,7 +12,8 @@
 //   ⚠ 응답에는 후원·구독 1위의 해시와 금액도 들어 있다. parseState 가 고르는 네 값 말고는 읽지 않는다.
 //
 // 저장소(둘 다 보는 동안의 상태라 백업·내보내기에 넣지 않는다)
-//   cheeseFeverTimeState { v: 1, at, channels: { <채널>: { state, roundId, level, at } } }
+//   cheeseFeverTimeState { v: 1, at, channels: { <채널>: { state, roundId, level, at, until? } } }
+//                          until = 대기가 끝나는 시각(IN_COOLTIME 만). 시작 판정에서 마지막으로 아는 때로 쓴다.
 //   cheeseFeverTimeCheck { at, key, fails, restUntil, cool: { <채널>: 대기가 끝나는 시각 } } — 탭끼리 나눠 쓰는 확인 차례
 (() => {
   "use strict";
@@ -32,6 +33,7 @@
   const TIMEOUT_MS = 8000;
   const SETTINGS_DELAY_MS = 800; // 설정을 잇달아 바꾸는 동안에는 묻지 않는다
   const STATES = ["IDLE", "COLLECTING", "RUNNING", "IN_COOLTIME"];
+  const START_GAP_MS = 10 * 60000; // 지난 확인이 이보다 오래됐으면 언제 시작했는지 몰라 알리지 않는다
   const HASH_RE = /^[0-9a-f]{32}$/i;
 
   const lower = (value) => String(value || "").toLowerCase();
@@ -61,6 +63,7 @@
     for (const [id, value] of Object.entries(isObject(raw?.channels) ? raw.channels : {})) {
       if (!HASH_RE.test(id) || !isObject(value) || !STATES.includes(value.state) || !(Number(value.at) > 0)) continue;
       channels[id.toLowerCase()] = { state: value.state, roundId: String(value.roundId || ""), level: count(value.level), at: Number(value.at) };
+      if (value.state === "IN_COOLTIME" && Number(value.until) > 0) channels[id.toLowerCase()].until = Number(value.until);
     }
     return { v: 1, at: Number(raw?.at) || 0, channels };
   }
@@ -164,9 +167,25 @@
       const got = results.get(id);
       if (!got) continue;
       channels[id] = { state: got.state, roundId: got.roundId, level: got.level, at: got.at };
-      if (got.coolMs) nextCool[id] = got.at + got.coolMs;
+      if (got.coolMs) nextCool[id] = channels[id].until = got.at + got.coolMs;
     }
     return { store: { v: 1, at: now, channels }, cool: nextCool };
+  }
+
+  // 이번 확인에서 새로 시작한 채널 [{ id, roundId, level }].
+  //   처음 확인한 채널과 마지막으로 안 때가 10분보다 오래된 채널은 이미 진행 중이던 것일 수 있어 기준만 잡는다.
+  //   ⚠ 대기 중이라 건너뛴 채널은 마지막 확인이 최대 60분 전이다. 대기가 끝날 때까지는 시작할 수 없으므로 그 끝
+  //     시각을 마지막으로 안 때로 친다. 확인 시각으로 재면 대기 뒤에 시작한 피버타임을 모두 놓친다.
+  function startedChannels({ before, results, now = Date.now() }) {
+    const out = [];
+    for (const [id, got] of results) {
+      if (got?.state !== "RUNNING") continue;
+      const last = before.channels[id];
+      if (!last || now - Math.max(last.at, last.until || 0) > START_GAP_MS) continue;
+      if (last.state === "RUNNING" && last.roundId === got.roundId) continue;
+      out.push({ id, roundId: got.roundId, level: got.level });
+    }
+    return out;
   }
 
   async function defaultFetchState(id) {
@@ -185,11 +204,13 @@
     }
   }
 
-  // wanted(): 지금 확인이 필요한가(표시나 토스트 중 하나라도 켜짐). 아니면 아무것도 묻지 않는다.
+  // wanted(): 줄 표시에 확인이 필요한가. 시작 토스트가 켜져 있으면 이 값과 상관없이 확인하고, 둘 다 아니면 묻지 않는다.
   // shown(): 줄 표시를 켰는가. 아니면 onLevels 로 넘기는 값이 빈다.
   // loadTargets(target): { list: 팔로잉, favorites, groups } 또는 null. loadLive(): 팔로잉 라이브 목록 또는 null.
   // onLevels(Map): 보여 줄 값이 달라졌을 때(다른 탭이 확인한 결과 포함).
-  function create({ wanted, shown, loadTargets, loadLive, accountId, onLevels, storage = chrome.storage, fetchState = defaultFetchState }) {
+  // onChecked({ starts, running }): 시작 토스트를 켰을 때, 이 탭이 확인을 마칠 때마다.
+  //   starts [{ id, roundId, level, item: 라이브 목록 항목 }], running Map(진행 중 채널 → roundId).
+  function create({ wanted, shown, loadTargets, loadLive, accountId, onLevels, onChecked, storage = chrome.storage, fetchState = defaultFetchState }) {
     const { SETTINGS_KEY, normalizeSettings, lockedRun } = globalThis.CheeseNewsToast;
     const { targetIds } = globalThis.CheeseLiveChange;
     let settings = normalizeSettings(null);
@@ -197,6 +218,8 @@
     let levels = new Map();
     let busy = false;
     let settingsTimer = 0;
+
+    const toastOn = () => settings.enabled && settings.feverStart;
 
     // 보여 줄 값을 다시 셈한다. 시간이 지나 숨길 값이 생겼을 때도 여기서 걸러진다.
     function refresh() {
@@ -208,7 +231,7 @@
 
     async function poll() {
       const account = lower(accountId());
-      if (busy || !wanted() || document.hidden || !HASH_RE.test(account)) return;
+      if (busy || !(wanted() || toastOn()) || document.hidden || !HASH_RE.test(account)) return;
       busy = true;
       try {
         const target = settings.feverTarget;
@@ -241,6 +264,12 @@
           : picked.ask.filter((id) => !(startedAt - (before.channels[id]?.at || 0) < PERIOD_MS - 3000));
         const asked = await askChannels({ ask, fails: turn.fails, fetchState });
         const now = Date.now();
+        let starts = toastOn() ? startedChannels({ before, results: asked.results, now }) : [];
+        if (document.hidden) {
+          // 묻는 사이 탭을 떠났으면 토스트를 볼 수 없다. 시작한 채널은 받지 않은 것으로 두어 다음 확인 때 알린다.
+          for (const { id } of starts) asked.results.delete(id);
+          starts = [];
+        }
         const merged = mergeResults({ store: before, live: picked.live, results: asked.results, cool: turn.cool, now });
         await lockedRun("cheese-fever-time-check", async () => {
           const last = normalizeCheck((await storage.local.get(CHECK_KEY))?.[CHECK_KEY], now);
@@ -248,6 +277,12 @@
             [STATE_KEY]: merged.store,
             [CHECK_KEY]: { ...last, fails: asked.fails, restUntil: asked.stopped ? now + REST_MS : 0, cool: merged.cool },
           });
+        });
+        if (!toastOn()) return;
+        const items = new Map(live.map((item) => [lower(item?.channelId), item]));
+        await onChecked?.({
+          starts: starts.map((start) => ({ ...start, item: items.get(start.id) })),
+          running: new Map(Object.entries(merged.store.channels).filter(([, value]) => value.state === "RUNNING").map(([id, value]) => [id, value.roundId])),
         });
       } catch {
       } finally {
@@ -277,10 +312,10 @@
         refresh();
       }
       if (changes[SETTINGS_KEY]) {
-        const keyOf = (x) => JSON.stringify([x.feverTarget, x.feverGroups]);
-        const before = keyOf(settings);
+        const keyOf = () => JSON.stringify([toastOn(), settings.feverTarget, settings.feverGroups]);
+        const before = keyOf();
         settings = normalizeSettings(changes[SETTINGS_KEY].newValue);
-        if (keyOf(settings) === before) return;
+        if (keyOf() === before) return;
         clearTimeout(settingsTimer);
         settingsTimer = setTimeout(() => void ready.then(poll), SETTINGS_DELAY_MS);
       }
@@ -309,6 +344,7 @@
     runningLevels,
     askChannels,
     mergeResults,
+    startedChannels,
     create,
   });
 })();
