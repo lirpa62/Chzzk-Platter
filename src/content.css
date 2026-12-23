@@ -155,6 +155,30 @@ html.cheese-channel-live-profile-custom
     var(--cheese-channel-live-profile-end) 100%
   ) !important;
 }
+
+/* 리더보드(TOP 3·키워드별 랭킹·전체 순위) 프로필은 img 가 아니라 배경 그림을 가진 span 이고, 테두리는
+   ::after(가운데를 mask 로 뚫음)로 그린다. 방송 중이 아니면 회색(_ring_), 방송 중이면 그라디언트(_on_)다.
+   LIVE 배지가 span 안에서 아래로 걸치므로 자르지 않는다. 치지직이 방송 상태가 바뀔 때 class 를 통째로 다시
+   쓰므로 표식을 붙이지 않고 data 속성으로 찾는다. */
+html.cheese-channel-profile-radius-enabled
+  :is(
+    [data-testid="lol-avatar"],
+    a[class*="_avLink_"],
+    a[class*="_t3Profile_"],
+    [class*="_boardAvatar_"],
+    [class*="_podiumAvatar_"]
+  ),
+html.cheese-channel-profile-radius-enabled [data-testid="lol-avatar"]::after {
+  border-radius: var(--cheese-channel-profile-radius, 50%) !important;
+}
+html.cheese-channel-live-profile-custom
+  [data-testid="lol-avatar"][data-live="true"]:not([class*="_ring_"])::after {
+  background: linear-gradient(
+    var(--cheese-channel-live-profile-angle),
+    var(--cheese-channel-live-profile-start) 0%,
+    var(--cheese-channel-live-profile-end) 100%
+  ) !important;
+}
 .theme_dark {
   --cheese-platter-background-neutral-base: #141517;
   --cheese-platter-border-accent-red-base: #d92d20;
@@ -7456,6 +7480,19 @@ ul[data-cheese-channel-skeleton] .cheese-search-skeleton-shimmer,
   z-index: 2;
   margin: 0 !important;
   transform: none !important;
+}
+
+/* 리더보드 카드는 배지 줄이 썸네일 링크 밖(형제)이다. 옮긴 시청자 수가 썸네일 클릭을 막지 않게 한다.
+   오른쪽에 두면 배지 줄의 오른쪽 끝에 딱 붙어, 좌표를 반올림한 만큼 폭이 모자라 '1,234명'이 두 줄로 꺾였다. */
+a[class*="_thumbnail_"]
+  ~ div[class*="_description_"]
+  > :is(
+    .cheese-live-viewer-count-top-right-badge,
+    .cheese-live-viewer-count-bottom-left-badge,
+    .cheese-live-viewer-count-bottom-right-badge
+  ) {
+  pointer-events: none;
+  white-space: nowrap;
 }
 
 .cheese-live-viewer-count-hidden-badge {

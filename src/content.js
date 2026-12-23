@@ -40202,6 +40202,10 @@ html.cheese-sidebar-resizing div#layout-body {
       : "";
   }
 
+  function isLeaderboardPage() {
+    return /^\/leader-board(?:\/|$)/i.test(location.pathname);
+  }
+
   function isLiveViewerCountPlacementPage() {
     // content.js는 all_frames로 주입되므로 메인 광고 iframe 안의 카드에는 개입하지 않는다.
     if (!IS_TOP_FRAME) return false;
@@ -40210,7 +40214,8 @@ html.cheese-sidebar-resizing div#layout-body {
     return (
       pathname === "/" ||
       /^\/home\//i.test(pathname) ||
-      /^\/category\/[^/]+\/[^/]+\/lives$/i.test(pathname)
+      /^\/category\/[^/]+\/[^/]+\/lives$/i.test(pathname) ||
+      isLeaderboardPage()
     );
   }
 
@@ -40859,6 +40864,7 @@ html.cheese-sidebar-resizing div#layout-body {
 
   function findLiveViewerCountTargets(scope) {
     const targets = [];
+    const leaderboard = isLeaderboardPage();
     const thumbnails = scope.querySelectorAll(
       'a[class*="_thumbnail_"][href^="/live/"]',
     );
@@ -40869,7 +40875,15 @@ html.cheese-sidebar-resizing div#layout-body {
       const description = thumbnail.querySelector(
         'div[class*="_description_"]',
       );
-      const badgeArea = thumbnail.querySelector('div[class*="_badge_"]');
+      // 리더보드 카드는 배지 줄(_description_)이 썸네일 링크 안이 아니라 바로 옆 형제이고, 그 안에
+      // LIVE(em)·시청자 수(span)·순위(span)가 나란히 있다. 시청자 수를 줄에서 빼면 순위가 LIVE 옆으로 당겨진다.
+      const siblingBadgeRow = leaderboard
+        ? [...(thumbnail.parentElement?.children || [])].find((child) =>
+            child.matches('div[class*="_description_"]'),
+          )
+        : null;
+      const badgeArea =
+        thumbnail.querySelector('div[class*="_badge_"]') || siblingBadgeRow;
       const badgeScope = badgeArea || description || thumbnail;
       const liveBadge =
         [...badgeScope.querySelectorAll("em")].find((em) =>
@@ -40902,7 +40916,19 @@ html.cheese-sidebar-resizing div#layout-body {
       // 옮기면 겹치므로 좌표를 잡을 때 이 배지를 피한다.
       const nthDayBadge =
         badgeArea?.querySelector('div[class*="_nth_day_"]') || null;
-      targets.push({ card, countBadge, liveBadge, thumbnail, nthDayBadge });
+      // 리더보드는 원래 모양이 'LIVE 옆'이다. 줄에서 빼면 순위 배지가 당겨져 겹치므로 그대로 둔다.
+      const nativeInline =
+        Boolean(siblingBadgeRow) &&
+        badgeArea === siblingBadgeRow &&
+        countBadge.previousElementSibling === liveBadge;
+      targets.push({
+        card,
+        countBadge,
+        liveBadge,
+        thumbnail,
+        nthDayBadge,
+        nativeInline,
+      });
     }
     return targets;
   }
@@ -40956,7 +40982,8 @@ html.cheese-sidebar-resizing div#layout-body {
             ? LIVE_VIEWER_COUNT_BOTTOM_RIGHT_BADGE_CLASS
             : "";
     const positionTargets = targets.filter(
-      ({ liveBadge }) => fixedPositionClass || liveBadge,
+      ({ liveBadge, nativeInline }) =>
+        fixedPositionClass || (liveBadge && !nativeInline),
     );
     // ⚠ '숨김'에서 위치 지정으로 바꾸면 배지에 display:none이 남아 있어
     //   getBoundingClientRect()가 전부 0으로 나온다. 그러면 아래 hasLayout이
