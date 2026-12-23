@@ -1,0 +1,58 @@
+/* 검색창 한영 오타 제안 한 줄. 치지직 자동완성 줄과 같은 글꼴·강조색·호버 색을 쓴다. */
+.cheese-korean-typo-hint {
+  all: unset;
+  align-items: center;
+  border-bottom: 1px solid var(--sem-color-border-neutral-weak, var(--cheese-platter-border-neutral-base));
+  border-radius: var(--sem-radius-lg, 12px) var(--sem-radius-lg, 12px) 0 0;
+  box-sizing: border-box;
+  color: var(--sem-color-content-neutral-cool-stronger, var(--cheese-platter-content-neutral-cool-stronger));
+  cursor: pointer;
+  display: flex;
+  font: 500 15px/20px Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  gap: 4px;
+  height: 44px;
+  letter-spacing: -0.3px;
+  padding: 0 12px;
+  width: 100%;
+}
+.cheese-korean-typo-hint:hover,
+.cheese-korean-typo-hint:focus-visible {
+  background: var(--sem-color-surface-interaction-lighten-hovered, var(--cheese-platter-surface-interaction-lighten-hovered));
+}
+.cheese-korean-typo-hint:focus-visible {
+  outline: 2px solid var(--sem-color-border-brand-base, var(--cheese-platter-border-brand-base));
+  outline-offset: -2px;
+}
+.cheese-korean-typo-hint > svg {
+  color: var(--sem-color-content-neutral-cool-base, var(--cheese-platter-content-neutral-cool-base));
+  flex: 0 0 auto;
+  margin: 0 3px;
+}
+/* 긴 말은 말만 줄이고 '을 찾으시나요?'는 남긴다. */
+.cheese-korean-typo-text {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0 4px;
+  white-space: pre;
+}
+.cheese-korean-typo-text > b {
+  color: var(--sem-color-content-brand-base, var(--cheese-platter-content-brand-base));
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cheese-korean-typo-text > span {
+  flex: 0 0 auto;
+}
+.cheese-korean-typo-chip {
+  border: 1px solid var(--sem-color-border-neutral-base, var(--cheese-platter-border-neutral-base));
+  border-radius: 10px;
+  color: var(--sem-color-content-neutral-cool-base, var(--cheese-platter-content-neutral-cool-base));
+  flex: 0 0 auto;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 18px;
+  padding: 0 7px;
+}

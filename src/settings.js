@@ -1639,6 +1639,8 @@
     "chatScaleMenuRow",
     // 검색 결과 채널 카드의 '채팅' 버튼(기본 켬).
     "searchChatButton",
+    // 검색창 한영 오타 제안(koreanTypoHint.js 가 '!== false' 로 읽는다).
+    "searchKoreanTypoHint",
     // 채팅 자동 복구와 복구 알림(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "chatAutoRecover",
     "chatAutoRecoverNotice",
