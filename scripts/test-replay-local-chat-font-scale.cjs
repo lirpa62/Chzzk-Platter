@@ -81,7 +81,7 @@ const check = (condition, label) => {
       row.style.setProperty('--cheese-replay-local-chat-native-scale', '1.5'); row.classList.add('is-native-scaled'); })()`);
     const native = await measure();
     check(native.font === "21px" && native.line === "30px" && native.badge === "27px",
-      "치지직 채팅 글자 크기(옆 줄 _scale_150_)를 따른다");
+      "치지직 채팅 크기 150%를 따른다");
 
     await root(`r.classList.add('cheese-chat-font-scale-enabled'); r.style.setProperty('--cheese-chat-font-scale', '1.25');`);
     const ours = await measure();
@@ -108,9 +108,21 @@ const check = (condition, label) => {
   }
 
   const source = readFileSync(path.join(ROOT, "src/replayLocalChat.js"), "utf8");
-  check(/function readNativeScale\(list\) \{[\s\S]{0,200}:not\(\[\$\{LOCAL_ROW_ATTR\}\]\) \[class\*='_chatting_message_'\][\s\S]{0,300}scale_\(\\d\+\)/.test(source) &&
+  // 치지직은 채팅 목록 상자의 --chat-scale 로 크기를 바꾼다. 예전 _scale_NNN_ 클래스는 변수가 없을 때만 본다.
+  const readScale = require("node:vm").runInNewContext(
+    `(() => { const ROW_SELECTOR = "[class*='_item_']", LOCAL_ROW_ATTR = "data-local";
+      const getComputedStyle = (element) => ({ getPropertyValue: () => element.variable });
+      ${/function readNativeScale\(list\) \{[\s\S]*?\n    \}\n/.exec(source)[0]} return readNativeScale; })()`, { Number });
+  const list = (variable, ...classes) => ({
+    variable,
+    querySelector: () => (classes.length ? { classList: [], parentElement: { classList: classes } } : null),
+  });
+  check(readScale(list(" 1.5")) === "1.5" && readScale(list("1", "_scale_150_x")) === "1", "치지직 채팅 크기를 목록 상자의 --chat-scale 에서 읽는다");
+  check(readScale(list("", "_scale_130_x")) === "1.3" && readScale(list("", "_other_")) === "1" && readScale(list("")) === null,
+    "변수가 없으면 예전 클래스를 보고, 치지직 줄이 없으면 마지막 값을 둔다");
+  check(/scaleObserver\.observe\(list, \{ attributes: true, attributeFilter: \["style"\] \}\)/.test(source) &&
     /applyLocalTimes\(visible\);\s*syncNativeScale\(\);/.test(source),
-    "로컬 줄을 맞출 때마다 옆 치지직 줄의 글자 배율을 옮긴다");
+    "로컬 줄을 맞출 때마다, 그리고 크기를 바꾸면 바로 배율을 옮긴다");
 
   console.log(checks.map((label) => `  PASS ${label}`).join("\n"));
   console.log("전부 통과");

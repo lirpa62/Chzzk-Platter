@@ -200,8 +200,7 @@ html.cheese-chat-hide-send-button
    _nickname_ 묶음 margin -2px 0, padding 2px 4px 2px 2px, 오른쪽 4px
    배지 묶음 gap 4px, margin-right 4px, 배지 18px / 닉네임 굵기 500, 한 줄 말줄임 */
 aside#vod-aside .cheese-replay-local-chat-message {
-  /* 글자 배율. 치지직 채팅 글자 크기(옆 치지직 줄의 _scale_ 클래스를 replayLocalChat.js 가
-     옮겨 준다)를 따르고, 채팅 폰트 크기 조절(우리·배지 모아 챗)이 켜져 있으면 그 배율을
+  /* 글자 배율. 치지직 채팅 크기(목록 상자의 --chat-scale 을 replayLocalChat.js 가 옮겨 준다)를 따르고, 채팅 폰트 크기 조절(우리·배지 모아 챗)이 켜져 있으면 그 배율을
      따른다. 그때 줄높이는 chatFontScale.css 처럼 14px × 배율 × 1.4 다. */
   --cheese-replay-local-chat-scale: var(--cheese-replay-local-chat-native-scale, 1);
   --cheese-replay-local-chat-line: calc(20px * var(--cheese-replay-local-chat-scale));
@@ -231,7 +230,7 @@ html.chzzk-badge-moa-chat-font-scale-enabled aside#vod-aside .cheese-replay-loca
   --cheese-replay-local-chat-nickname-line: calc(14px * var(--cheese-replay-local-chat-scale) * 1.2);
 }
 
-/* 치지직 채팅 글자 크기 설정(_scale_NNN_)만 걸린 경우. 줄높이는 치지직 값(20px × 배율)을 둔다. */
+/* 치지직 채팅 크기 설정(--chat-scale)만 걸린 경우. 줄높이는 치지직 값(20px × 배율)을 둔다. */
 aside#vod-aside .cheese-replay-local-chat-message.is-native-scaled {
   --cheese-replay-local-chat-identity-align: middle;
   --cheese-replay-local-chat-text-align: middle;

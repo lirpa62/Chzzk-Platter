@@ -862,12 +862,15 @@
       }
     }
 
-    // 치지직 채팅 글자 크기 설정은 치지직 줄(_chatting_message_ 의 부모)에 _scale_NNN_ 클래스로
-    // 붙는다(chatTimestamp.js readChatOsNativeScale 과 같은 판정). 로컬 줄에는 그 클래스가 없어
-    // 글자 크기가 그대로였다. 옆 치지직 줄에서 읽어 CSS 변수로 옮긴다. 치지직 줄이 하나도
-    // 없으면 마지막 값을 유지한다.
+    // 치지직 채팅 크기(100~170%)는 채팅 목록 상자(_list_)에 style="--chat-scale: 1.5" 로 붙는다(실측).
+    // 로컬 줄은 치지직 줄의 클래스가 없어 글자 크기가 그대로이므로, 값을 읽어 우리 변수로 옮긴다.
+    // 예전 치지직은 줄(_chatting_message_ 의 부모)에 _scale_NNN_ 클래스로 붙였다. 변수가 없으면 그쪽을
+    // 보고, 치지직 줄이 하나도 없으면 마지막 값을 유지한다.
     let nativeScale = "1";
+    let scaleObserver = null; // 크기를 바꾸면 새 채팅이 없어도(일시정지 중) 바로 따라간다
     function readNativeScale(list) {
+      const variable = Number.parseFloat(getComputedStyle(list).getPropertyValue("--chat-scale"));
+      if (variable >= 0.5 && variable <= 3) return String(variable);
       const message = list.querySelector(
         `${ROW_SELECTOR}:not([${LOCAL_ROW_ATTR}]) [class*='_chatting_message_']`,
       );
@@ -988,6 +991,9 @@
           }
         });
         listObserver.observe(list, { childList: true, subtree: true });
+        scaleObserver?.disconnect();
+        scaleObserver = new MutationObserver(syncNativeScale);
+        scaleObserver.observe(list, { attributes: true, attributeFilter: ["style"] });
         scheduleReplayScrollLock();
         removeRows();
       }
@@ -1004,6 +1010,8 @@
       activeList = null;
       listObserver?.disconnect();
       listObserver = null;
+      scaleObserver?.disconnect();
+      scaleObserver = null;
       setReplayScrollList(null);
     }
 
@@ -1082,6 +1090,7 @@
       pageObserver.disconnect();
       if (availabilityTimer) clearTimeout(availabilityTimer);
       listObserver?.disconnect();
+      scaleObserver?.disconnect();
       setReplayScrollList(null);
       clearReplayScrollLockTimer();
       if (replaySeekLockTimer) clearTimeout(replaySeekLockTimer);
