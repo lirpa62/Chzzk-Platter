@@ -19747,43 +19747,6 @@ html.theme_dark .cheese-memo-undo [data-memo-undo] {
   white-space: pre-line;
   word-break: break-all;
 }
-.cheese-memo-list.cheese-memo-trash [data-memo-restore] {
-  background: var(--memo-accent);
-  border: 0;
-  border-radius: 6px;
-  color: var(--memo-accent-text);
-  cursor: pointer;
-  flex: none;
-  font-size: 12px;
-  font-weight: 700;
-  padding: 6px 10px;
-}
-
-/* ── 구간 요약 · 방장·매니저 채팅 패널 ──────────────────────────────────── */
-/* 껍데기(배경·테두리·폭)는 댓글 타임스탬프 패널 클래스가 담당한다. 여기서는
-   그 위에 얹히는 속 내용의 색만 정한다.
-   ⚠ 그 패널은 라이트/다크 구분 없이 어두운 배경이라, 토큰도 한 벌만 둔다.
-   예전에는 .theme_dark 로 색을 뒤집었는데 이제 배경이 항상 어둡다. */
-.cheese-chat-peak-popover {
-  --peak-surface: rgba(255, 255, 255, 0.1);
-  --peak-border: rgba(255, 255, 255, 0.12);
-  --peak-text: #fff;
-  --peak-muted: rgba(255, 255, 255, 0.62);
-  --peak-accent: #00e693;
-
-  bottom: calc(100% + 10px);
-  right: 0;
-}
-/* 헤더의 '다시 수집' — 닫기 버튼 왼쪽. 내 채팅 기록 패널과 같은 아이콘 버튼이라
-   위쪽 .cheese-search-comment-panel-head button 규칙(28x28)을 그대로 쓴다. */
-.cheese-search-comment-panel-head [data-peak-rescan]:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 5px;
-}
-.cheese-search-comment-panel-head [data-peak-close] {
-  align-items: center;
-  background: none;
-  border: 0;
 /* 되살리기 · 완전히 삭제. 좁은 창에서는 세로로 쌓는다. */
 .cheese-memo-trash-actions {
   display: flex;
@@ -19824,6 +19787,43 @@ html.theme_dark .cheese-memo-undo [data-memo-undo] {
   color: inherit;
   padding: 4px 7px;
 }
+.cheese-memo-list.cheese-memo-trash [data-memo-restore] {
+  background: var(--memo-accent);
+  border: 0;
+  border-radius: 6px;
+  color: var(--memo-accent-text);
+  cursor: pointer;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+}
+
+/* ── 구간 요약 · 방장·매니저 채팅 패널 ──────────────────────────────────── */
+/* 껍데기(배경·테두리·폭)는 댓글 타임스탬프 패널 클래스가 담당한다. 여기서는
+   그 위에 얹히는 속 내용의 색만 정한다.
+   ⚠ 그 패널은 라이트/다크 구분 없이 어두운 배경이라, 토큰도 한 벌만 둔다.
+   예전에는 .theme_dark 로 색을 뒤집었는데 이제 배경이 항상 어둡다. */
+.cheese-chat-peak-popover {
+  --peak-surface: rgba(255, 255, 255, 0.1);
+  --peak-border: rgba(255, 255, 255, 0.12);
+  --peak-text: #fff;
+  --peak-muted: rgba(255, 255, 255, 0.62);
+  --peak-accent: #00e693;
+
+  bottom: calc(100% + 10px);
+  right: 0;
+}
+/* 헤더의 '다시 수집' — 닫기 버튼 왼쪽. 내 채팅 기록 패널과 같은 아이콘 버튼이라
+   위쪽 .cheese-search-comment-panel-head button 규칙(28x28)을 그대로 쓴다. */
+.cheese-search-comment-panel-head [data-peak-rescan]:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 5px;
+}
+.cheese-search-comment-panel-head [data-peak-close] {
+  align-items: center;
+  background: none;
+  border: 0;
   border-radius: 5px;
   color: rgba(255, 255, 255, 0.62);
   cursor: pointer;
