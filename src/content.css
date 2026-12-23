@@ -3812,6 +3812,91 @@ html.cheese-vod-portrait .cheese-search-seek-realtime {
   font-weight: 700;
 }
 
+/* 다시보기 플레이어 시간을 눌러 방송 시각으로(content.js syncVodPlayerClock).
+   버튼은 치지직 시간 요소의 첫째 자식이다. 재생 시간일 때는 치지직 글자 위에 투명하게 겹치고, 방송 시각일 때는
+   제자리에 놓여 뒤따르는 치지직 글자를 가린다. 버튼이 사라지면 규칙도 풀려 원래 시간이 보인다.
+   글자 크기는 치지직 실측(12px, 작은 플레이어 10px). 폭 555px 아래에서는 치지직이 시간 요소를 통째로 숨긴다. */
+.pzp-pc__vod-time:has(> .cheese-vod-clock) {
+  position: relative;
+}
+.pzp-pc__vod-time > .cheese-vod-clock {
+  position: absolute;
+  inset: 0;
+  /* z-index 는 주지 않는다. 좁은 플레이어(약 590px 아래)에서는 시간과 오른쪽 클립 버튼이 겹치는데, 올리면 클립 버튼을 덮는다. */
+  isolation: isolate;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: normal;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+}
+.pzp-pc--size-small .pzp-pc__vod-time > .cheese-vod-clock,
+.pzp-pc--size-s .pzp-pc__vod-time > .cheese-vod-clock {
+  font-size: 10px;
+  line-height: 15px;
+}
+/* 누를 수 있는 자리(글자보다 조금 넓게)와 호버·초점 표시. */
+.pzp-pc__vod-time > .cheese-vod-clock::before {
+  content: "";
+  position: absolute;
+  inset: -6px -4px;
+  z-index: -1;
+  border-radius: 6px;
+  transition: background-color 0.15s ease;
+}
+.pzp-pc__vod-time > .cheese-vod-clock:hover::before {
+  background-color: rgba(255, 255, 255, 0.16);
+}
+.pzp-pc__vod-time > .cheese-vod-clock:focus-visible::before {
+  box-shadow: 0 0 0 2px #00ffa3;
+}
+/* '/'와 전체 길이는 opacity .8 이라 우리 버튼보다 위에 그려진다. 누름은 버튼이 받게 비켜 준다. */
+.pzp-pc__vod-time > .cheese-vod-clock ~ .pzp-vod-time__current-time,
+.pzp-pc__vod-time > .cheese-vod-clock ~ .pzp-vod-time__bar,
+.pzp-pc__vod-time > .cheese-vod-clock ~ .pzp-vod-time__duration {
+  pointer-events: none;
+}
+.pzp-pc__vod-time > .cheese-vod-clock.is-clock {
+  position: relative;
+  inset: auto;
+  flex: 0 0 auto;
+}
+.pzp-pc__vod-time > .cheese-vod-clock.is-clock ~ .pzp-vod-time__current-time,
+.pzp-pc__vod-time > .cheese-vod-clock.is-clock ~ .pzp-vod-time__bar,
+.pzp-pc__vod-time > .cheese-vod-clock.is-clock ~ .pzp-vod-time__duration {
+  display: none;
+}
+/* 치지직 버튼 말풍선과 같은 모양. 아래 끝을 옆 버튼 말풍선에 맞춘다(버튼 36px, 시간 16px → 10px 더). */
+.cheese-vod-clock__tip {
+  position: absolute;
+  bottom: calc(100% + 10px + var(--cheese-multiline-tip-gap, 23px));
+  left: -4px;
+  display: none;
+  padding: 6px 12px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+  white-space: pre;
+  pointer-events: none;
+}
+.cheese-vod-clock.is-tip > .cheese-vod-clock__tip {
+  display: block;
+}
+
 /* 라이브 상세 메타(시청자 수/스트리밍 시간) 호버 시 라이브 시작일 툴팁.
    ⚠ 카드 날짜 툴팁 대상(.cheese-card-date-target)에는 relative 를 주지 않는다 — 카드
    툴팁은 fixed 라 불필요하고, 대상(_information_ 등)을 relative 로 만들면 그 안 치지직

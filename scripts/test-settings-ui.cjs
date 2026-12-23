@@ -93,6 +93,7 @@ for (const key of [
   'cheeseLiveChangeRetentionDays',
   'cheeseFeatureUserSet',
   'cheeseVodSeekStepS',
+  'cheeseVodPlayerTimeMode',
   'cheeseSidebarScheduleHighlight',
   'cheeseMultiviewBadgeChatHidePopupBackground',
   'cheeseMultiviewBadgeChatHidePopupBorder',

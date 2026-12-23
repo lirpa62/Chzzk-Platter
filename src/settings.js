@@ -427,6 +427,7 @@
     "cheeseLogPowerPopupLimit",
     "cheeseLogPowerPopupAutoHeight",
     "cheeseVodClockTimeZone",
+    "cheeseVodPlayerTimeMode",
     "cheeseSidebarSchedulePopover",
     "cheeseSidebarScheduleHighlight",
     "cheeseLogPowerProgressMode",
@@ -12203,6 +12204,10 @@
       return typeof value === "number" && Number.isFinite(value) && value >= 1 && value <= 120
         ? Math.round(value)
         : undefined;
+    }
+    // 다시보기 플레이어 시간: 재생 시간 / 방송 시각(플레이어에서 눌러 고른 상태).
+    if (key === "cheeseVodPlayerTimeMode") {
+      return value === "time" || value === "clock" ? value : undefined;
     }
     if (key === "cheeseLiveChangeRetentionDays") {
       return typeof value === "number" && Number.isFinite(value)

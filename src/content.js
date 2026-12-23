@@ -1947,6 +1947,19 @@
   // 다시보기 실제 시각(재생바 썸네일·영상 정보·카드 날짜 툴팁)의 시간대: 이 컴퓨터(local) / 한국(kst) / 둘 다(both).
   const VOD_CLOCK_TIME_ZONE_KEY = "cheeseVodClockTimeZone";
   let vodClockTimeZone = "local";
+  // 다시보기 플레이어 왼쪽 아래 시간: 재생 시간(time) / 방송 시각(clock). 플레이어에서 눌러 바꾸고 다음 영상에도 쓴다.
+  const VOD_PLAYER_TIME_MODE_KEY = "cheeseVodPlayerTimeMode";
+  const VOD_PLAYER_CLOCK_CLASS = "cheese-vod-clock";
+  const VOD_PLAYER_CLOCK_TIP_ID = "cheese-vod-clock-tip";
+  const vodPlayerClock = {
+    mode: "time",
+    button: null, // 우리 버튼(치지직 시간 요소 안 첫째 자식)
+    video: null, // timeupdate·seeking 을 듣고 있는 본 영상. null 이면 듣지 않는다
+    observer: null, // 시간 요소·버튼 묶음의 직계 자식만 본다(다시 그려지면 다시 붙인다)
+    observed: [],
+    second: NaN, // 마지막으로 쓴 방송 시각(초)
+    tipOpen: false,
+  };
   // 다시보기 AI 생성 챕터 숨김(전역, 기본 OFF=표시). 자동 생성된 챕터가 내용을
   // 미리 드러내지 않도록 재생바 분할과 좌하단 챕터 제목을 함께 숨긴다.
   // 켜면 html 에 cheese-vod-chapter-hide 클래스를 붙이고 CSS(content.css)가 숨긴다.
@@ -2295,6 +2308,7 @@
     headerAutoHide: false, // 헤더 자동 숨김(상단 호버 시 슬라이드 표시)
     headerStaticLogo: false, // 헤더 GIF 로고를 정적 로고로 고정(애니메이션 끔)
     seekPreviewRealtime: false, // 다시보기 seek preview 실제 시각 병기 숨김
+    vodPlayerClock: false, // 다시보기 플레이어 시간을 눌러 방송 시각으로 바꾸기 끔(true=끔)
     // 사이드바 메뉴 항목별 숨김(첫 nav 섹션의 개별 메뉴)
     sbLives: false, // 전체 방송
     sbClips: false, // 인기 클립
@@ -7491,6 +7505,7 @@
       seekPreviewState.publishAt = 0;
       seekPreviewState.titleChanges = [];
       hideVideoInfoTooltip(); // 다시보기 이탈 → 우리 툴팁 숨김
+      syncVodPlayerClock();
       return;
     }
     if (seekPreviewState.videoNo !== videoNo) {
@@ -7508,6 +7523,7 @@
       if (vodTitleChangesOn) void ensureVodTitleChanges(videoNo);
     }
     startSeekPreviewObserver();
+    syncVodPlayerClock();
     // 등록일 라벨 마킹은 매 mutation 이 아니라 init 주기(뮤테이션 디바운스)면 충분하다 —
     // 라벨은 SPA 전환/재렌더 때만 새로 생긴다.
     updateVideoInfoLabel();
@@ -7752,6 +7768,7 @@
           if (seekPreviewState.videoNo !== videoNo) return;
           seekPreviewState.videoStartAt = start.at || seekPreviewState.liveOpenAt;
           updateSeekPreviewRealtime();
+          syncVodPlayerClock();
           // 정보 툴팁이 이미 떠 있으면 '영상 시작 시각' 줄을 바로 더한다.
           if (
             videoInfoHoverTrigger?.isConnected &&
@@ -7882,6 +7899,229 @@
     return extra ? `${label} (${extra})` : label;
   }
 
+  // ── 플레이어 시간을 눌러 방송 시각으로 ──────────────────────────────────────
+  // 치지직 시간 요소(.pzp-pc__vod-time) 안 첫째 자식으로 우리 버튼을 둔다.
+  //   재생 시간: 글자 없는 버튼을 치지직 글자 위에 겹쳐 누름만 받는다.
+  //   방송 시각: 버튼이 시각을 보이고, 뒤따르는 치지직 글자는 CSS 로 가린다(content.css).
+  // ⚠ 치지직이 그린 글자·class 는 고치지 않는다. 버튼이 사라지면 CSS 도 걸리지 않아 원래 시간이 그대로 보인다.
+  // 실측(2026-12-23): 재생바를 끄는 동안 원래 시간은 바뀌지 않고 놓을 때 바뀐다 → currentTime 을 따르면 같다.
+  //   광고는 다른 video 로 나오고, 그동안 원래 시간은 본 영상 위치에 멈춰 있다.
+  function vodPlayerClockStart() {
+    // 멀티뷰 칸·팝업 플레이어는 프레임이라 뺀다. 라이브는 영상 번호가 없다.
+    if (!IS_TOP_FRAME || !featureFlagsLoaded || featureFlags.vodPlayerClock) return 0;
+    const videoNo = getCurrentVideoNo();
+    if (!videoNo || seekPreviewState.videoNo !== videoNo) return 0;
+    return Number(seekPreviewState.videoStartAt) || 0;
+  }
+
+  // 카드 미리보기 플레이어(.is_preview)에도 같은 시간 요소가 있다.
+  function findVodPlayerParts(selector) {
+    return [...document.querySelectorAll(`.pzp-pc ${selector}`)].find((el) => !el.closest(".is_preview")) || null;
+  }
+
+  // "26.06.22. 오후 1:49:59 KST" → "오후 1:49:59 KST"
+  function vodClockTimeOnly(label) {
+    return String(label).replace(/^\S+\.\s+/, "");
+  }
+
+  // 붙이기·떼기·다시 그리기를 모두 여기서 맞춘다. 여러 번 불러도 같다.
+  function syncVodPlayerClock() {
+    const state = vodPlayerClock;
+    const start = vodPlayerClockStart();
+    const bar = start ? findVodPlayerParts(".pzp-pc__bottom-buttons-left") : null;
+    const timer = start ? findVodPlayerParts(".pzp-pc__vod-time") : null;
+    watchVodPlayerClock([bar, timer].filter(Boolean));
+    if (!timer) {
+      bindVodPlayerClockVideo(null);
+      closeVodPlayerClockTip();
+      state.button?.remove();
+      return;
+    }
+    state.button ||= createVodPlayerClockButton();
+    if (state.button.parentElement !== timer) {
+      closeVodPlayerClockTip();
+      state.button.classList.remove("is-clock"); // 새 자리에서 원래 폭을 다시 잰다
+      timer.prepend(state.button);
+    }
+    // 방송 시각을 보이는 동안(말풍선 포함)만 영상을 듣는다.
+    const showing = state.mode === "clock" || state.tipOpen;
+    bindVodPlayerClockVideo(showing ? vodPlayerClockVideo() : null);
+    paintVodPlayerClock(true);
+  }
+
+  // 직계 자식 추가·제거만 본다. 글자 갱신은 characterData 라 매초 불리지 않는다(실측).
+  function watchVodPlayerClock(targets) {
+    const state = vodPlayerClock;
+    if (targets.length === state.observed.length && targets.every((el, i) => el === state.observed[i])) return;
+    state.observer?.disconnect();
+    state.observed = targets;
+    if (!targets.length) return;
+    state.observer ||= new MutationObserver(syncVodPlayerClock);
+    for (const el of targets) state.observer.observe(el, { childList: true });
+  }
+
+  function vodPlayerClockVideo() {
+    return vodPlayerClock.button?.closest(".pzp-pc")?.querySelector("video.webplayer-internal-video") || null;
+  }
+
+  function bindVodPlayerClockVideo(video) {
+    const state = vodPlayerClock;
+    if (state.video === video) return;
+    for (const type of ["timeupdate", "seeking"]) {
+      state.video?.removeEventListener(type, onVodPlayerClockTick);
+      video?.addEventListener(type, onVodPlayerClockTick);
+    }
+    state.video = video;
+  }
+
+  function onVodPlayerClockTick() {
+    // 영상을 옮겼거나(시작 시각이 바뀜) 버튼이 떨어졌으면 처음부터 맞춘다.
+    if (!vodPlayerClockStart() || !vodPlayerClock.button?.isConnected) syncVodPlayerClock();
+    else paintVodPlayerClock(false);
+  }
+
+  function vodNativeTimeText(name) {
+    return vodPlayerClock.button?.parentElement?.querySelector(`.pzp-vod-time__${name}`)?.textContent.trim() || "";
+  }
+
+  // 지금 장면의 방송 시각(ms). 광고 중에는 광고 영상의 시간이 섞이지 않게 치지직이 쓴 재생 시간으로 낸다.
+  function vodPlayerClockNow(currentTime) {
+    const seconds = Number.isFinite(currentTime) && !isAdPlaying()
+      ? currentTime
+      : parseClockToSeconds(vodNativeTimeText("current-time"));
+    return vodPlayerClockStart() + seconds * 1000;
+  }
+
+  function paintVodPlayerClock(force) {
+    const { button, mode, tipOpen } = vodPlayerClock;
+    const clock = mode === "clock";
+    const currentTime = Number((vodPlayerClock.video || vodPlayerClockVideo())?.currentTime ?? NaN);
+    // 초가 바뀔 때만 다시 쓴다(timeupdate 는 1초에 4번쯤 온다).
+    const second = Math.floor((vodPlayerClockStart() + currentTime * 1000) / 1000);
+    if (!force && second === vodPlayerClock.second) return;
+    vodPlayerClock.second = second;
+    const pressed = String(clock);
+    if (button.getAttribute("aria-pressed") !== pressed) button.setAttribute("aria-pressed", pressed);
+    const timeEl = button.querySelector(`.${VOD_PLAYER_CLOCK_CLASS}__time`);
+    if (!clock) {
+      button.classList.remove("is-clock");
+      timeEl.textContent = "";
+    }
+    if (!clock && !tipOpen) return;
+    const now = vodPlayerClockNow(currentTime);
+    if (!Number.isFinite(now)) return;
+    const { label, extra } = vodClockParts(now);
+    if (clock) {
+      const text = vodClockTimeOnly(label);
+      if (timeEl.textContent !== text) timeEl.textContent = text;
+      if (!button.classList.contains("is-clock")) {
+        // 원래 시간 폭을 유지한다. 좁아지면 옆(챕터 제목)이 밀리고, 오른쪽 끝을 두 번 누를 때 둘째 누름이
+        // 버튼 밖 플레이어에 떨어져 전체 화면이 된다.
+        const width = button.parentElement.offsetWidth;
+        button.style.minWidth = width ? `${width}px` : "";
+        button.classList.add("is-clock");
+      }
+    }
+    if (tipOpen) paintVodPlayerClockTip(label, extra);
+  }
+
+  function paintVodPlayerClockTip(label, extra) {
+    const duration = vodNativeTimeText("duration");
+    const lines = [
+      `방송 시각 ${label}`,
+      extra, // '둘 다'면 KST 한 줄
+      `재생 시간 ${vodNativeTimeText("current-time")}${duration ? ` / ${duration}` : ""}`,
+      vodPlayerClock.mode === "clock" ? "누르면 재생 시간으로 바뀝니다" : "누르면 방송 시각으로 바뀝니다",
+    ];
+    const text = lines.filter(Boolean).join("\n");
+    const tip = vodPlayerClock.button.querySelector(`#${VOD_PLAYER_CLOCK_TIP_ID}`);
+    if (tip.textContent !== text) tip.textContent = text;
+  }
+
+  function openVodPlayerClockTip() {
+    vodPlayerClock.tipOpen = true;
+    vodPlayerClock.button.classList.add("is-tip");
+    syncVodPlayerClock();
+  }
+
+  function closeVodPlayerClockTip() {
+    vodPlayerClock.tipOpen = false;
+    vodPlayerClock.button?.classList.remove("is-tip");
+  }
+
+  function toggleVodPlayerClock(event) {
+    const { button } = vodPlayerClock;
+    const width = button.offsetWidth;
+    vodPlayerClock.mode = vodPlayerClock.mode === "clock" ? "time" : "clock";
+    // 방송 시각이 원래 시간보다 넓었으면, 마우스가 떠날 때까지 누를 수 있는 폭을 남긴다(겹친 버튼이라 옆은 밀리지 않는다).
+    if (vodPlayerClock.mode === "time") button.style.minWidth = button.matches(":hover") ? `${width}px` : "";
+    syncVodPlayerClock();
+    try {
+      void chrome.storage.local.set({ [VOD_PLAYER_TIME_MODE_KEY]: vodPlayerClock.mode }).catch(() => {});
+    } catch {}
+    // 마우스로 누르면 치지직 버튼처럼 초점을 플레이어에 둔다. 버튼에 남으면 다음 스페이스가 재생 대신 여기로 온다.
+    if (event.detail > 0) button.closest(".pzp-pc")?.focus({ preventScroll: true });
+  }
+
+  function createVodPlayerClockButton() {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = VOD_PLAYER_CLOCK_CLASS;
+    // 이름은 그대로 두고 눌림 상태(aria-pressed)로 알린다. 시각은 말풍선(설명)으로 읽힌다.
+    button.setAttribute("aria-label", "방송 시각으로 보기");
+    button.setAttribute("aria-pressed", "false");
+    button.setAttribute("aria-describedby", VOD_PLAYER_CLOCK_TIP_ID);
+    const time = document.createElement("span");
+    time.className = `${VOD_PLAYER_CLOCK_CLASS}__time`;
+    const tip = document.createElement("span");
+    tip.id = VOD_PLAYER_CLOCK_TIP_ID;
+    tip.className = `${VOD_PLAYER_CLOCK_CLASS}__tip`;
+    tip.setAttribute("role", "tooltip");
+    button.append(time, tip);
+
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleVodPlayerClock(event);
+    });
+    // 누름이 플레이어로 번지면 재생/일시정지·전체 화면이 된다.
+    // ⚠ 떼는 이벤트는 여기서 누르기 시작했을 때만 막는다. 재생바·음량을 끌다가 이 위에서 놓으면 끌기가 끝나지 않는다.
+    let pressed = false;
+    const release = () => setTimeout(() => { pressed = false; }, 0);
+    for (const type of ["pointerdown", "mousedown", "touchstart", "dblclick"]) {
+      button.addEventListener(type, (event) => {
+        event.stopPropagation();
+        if (type === "mousedown") event.preventDefault(); // 버튼이 초점을 가져가지 않게
+        if (type !== "pointerdown") return;
+        pressed = true;
+        for (const end of ["pointerup", "pointercancel"]) window.addEventListener(end, release, { capture: true, once: true });
+      }, { passive: type === "touchstart" });
+    }
+    for (const type of ["pointerup", "mouseup", "touchend"]) {
+      button.addEventListener(type, (event) => {
+        if (pressed) event.stopPropagation();
+      });
+    }
+    // Enter·Space 는 버튼 누름으로만 쓴다(다른 키는 플레이어 단축키 그대로).
+    for (const type of ["keydown", "keypress", "keyup"]) {
+      button.addEventListener(type, (event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.stopPropagation();
+        if (event.repeat) event.preventDefault(); // 누르고 있어도 한 번만
+      });
+    }
+    button.addEventListener("pointerenter", openVodPlayerClockTip);
+    button.addEventListener("focus", () => {
+      if (button.matches(":focus-visible")) openVodPlayerClockTip();
+    });
+    for (const type of ["pointerleave", "blur"]) {
+      button.addEventListener(type, () => {
+        if (vodPlayerClock.mode === "time") button.style.minWidth = "";
+        closeVodPlayerClockTip();
+        syncVodPlayerClock();
+      });
+    }
+    return button;
+  }
 
   // 현재 재생 영상이 '세로'(videoHeight > videoWidth)인지 <html> 클래스로 표시한다.
   // seek preview 실제시각 라벨·댓글 마커 툴팁이 좁은 세로 preview 에 맞게 CSS 를 달리 적용.
@@ -20563,6 +20803,7 @@
     applyChatTweaks(); // 채팅창 정리(랭킹/미션/승부예측 숨김·너비·왼쪽배치)
     // seek preview 병기 토글 즉시 반영(이미 떠 있는 preview에 추가/제거).
     updateSeekPreviewRealtime();
+    syncVodPlayerClock(); // 플레이어 시간을 눌러 방송 시각으로 바꾸기 켜기·끄기 즉시 반영
     // 루트 클래스와 채팅 CSS는 위에서 즉시 반영했다. 수십 개 ensure를 도는 두 번째
     // 전체 init은 유휴 큐로 합쳐 라이브 플레이어의 첫 로딩과 경쟁하지 않게 한다.
     scheduleInitFromMutations();
@@ -36872,7 +37113,10 @@ html.cheese-sidebar-resizing div#layout-body {
       if (start?.openAt && getCurrentVideoNo() === videoNo &&
           seekPreviewState.videoNo === String(videoNo)) {
         if (!seekPreviewState.liveOpenAt) seekPreviewState.liveOpenAt = start.openAt;
-        if (!seekPreviewState.videoStartAt) seekPreviewState.videoStartAt = start.at || start.openAt;
+        if (!seekPreviewState.videoStartAt) {
+          seekPreviewState.videoStartAt = start.at || start.openAt;
+          syncVodPlayerClock();
+        }
       }
     }
     return memoContext();
@@ -64248,6 +64492,11 @@ html.cheese-sidebar-resizing div#layout-body {
       if (changes[VOD_CLOCK_TIME_ZONE_KEY]) {
         vodClockTimeZone = normalizeVodClockTimeZone(changes[VOD_CLOCK_TIME_ZONE_KEY].newValue);
         updateSeekPreviewRealtime();
+        syncVodPlayerClock();
+      }
+      if (changes[VOD_PLAYER_TIME_MODE_KEY]) {
+        vodPlayerClock.mode = changes[VOD_PLAYER_TIME_MODE_KEY].newValue === "clock" ? "clock" : "time";
+        syncVodPlayerClock();
       }
       if (changes[VOD_TITLE_CHANGES_KEY]) {
         vodTitleChangesOn = changes[VOD_TITLE_CHANGES_KEY].newValue === true;
@@ -64906,6 +65155,7 @@ html.cheese-sidebar-resizing div#layout-body {
         ROLE_CHAT_BOTS_KEY,
         VOD_TITLE_CHANGES_KEY,
         VOD_CLOCK_TIME_ZONE_KEY,
+        VOD_PLAYER_TIME_MODE_KEY,
       ]);
       followingLiveSortOn = data?.[FOLLOW_SORT_ENABLED_KEY] === true;
       pipDisableOn = data?.[PIP_DISABLE_KEY] === true;
@@ -64916,6 +65166,8 @@ html.cheese-sidebar-resizing div#layout-body {
       applyVodRoleChatBots(data?.[ROLE_CHAT_BOTS_KEY]);
       vodTitleChangesOn = data?.[VOD_TITLE_CHANGES_KEY] === true; // 기본 OFF
       vodClockTimeZone = normalizeVodClockTimeZone(data?.[VOD_CLOCK_TIME_ZONE_KEY]);
+      vodPlayerClock.mode = data?.[VOD_PLAYER_TIME_MODE_KEY] === "clock" ? "clock" : "time";
+      syncVodPlayerClock();
       applyChatGraphColors(data?.[CHAT_GRAPH_COLORS_KEY]);
       // init()은 저장소 응답보다 먼저 실행될 수 있다. 특히 설정을 막 불러온 새 설치에서는
       // 기본값(false)으로 첫 init이 끝난 뒤 DOM 변이가 없으면 버튼·자동 수집이 영영
