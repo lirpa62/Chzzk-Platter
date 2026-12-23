@@ -244,8 +244,7 @@ const STEALTH = { streamingProperty: { nicknameColor: { colorCode: "SS001" } } }
     await sleep(500);
     await ev(`(() => { const row = document.querySelector("#aside-chatting ._item_x"); row.setAttribute("title", "x"); return 1; })()`);
     ok(same(await texts(), ["투명 채팅", "남는 채팅"]), "돌아온 뒤에도 가려진 채팅은 넣지 않는다");
-    ok(!/비밀이름/.test(await ev(`(window.sent || []).join("") + Object.values(sessionStorage).join("")`)), "투명 닉네임의 실제 이름을 넘기거나 저장하지 않는다");
-    ok(!(await ev(`[...document.querySelectorAll('[class^="cheese-mv-badge-chat"]')].some((n) => n.textContent.includes("비밀이름"))`)), "투명 닉네임의 실제 이름을 보이지 않는다");
+    ok((await ev(`Object.values(sessionStorage).join("")`)).includes("비밀이름"), "인증 마크가 있는 투명 닉네임은 그려진 줄에서 읽을 때처럼 실제 이름으로 모은다");
 
     // 3) 후원·구독·선물
     await load();
@@ -274,6 +273,8 @@ const STEALTH = { streamingProperty: { nicknameColor: { colorCode: "SS001" } } }
     const [, , gift, giftHidden, giftAnon] = cards;
     ok(same(gift.spoil, ["sender"]) && gift.actorNickname === "받는파트너", "받는 사람 역할로 모은 선물: 일반 시청자 이름은 가리고 받는 사람 이름으로 알린다");
     ok(giftHidden.actorNickname === "구독권 선물" && !/숨은받는이/.test(JSON.stringify(cards)), "투명 닉네임이 받은 선물은 이름을 넘기지 않는다");
+    const plainSender = await ev(`JSON.stringify(CheeseMultiviewAchievementBridge.feedItem(${JSON.stringify(chat("비밀보낸이", "", { type: 12, profile: STEALTH, extras: giftTo({ nick: "받는파트너", uid: receiver.uid }) }))}))`);
+    ok(/받는파트너/.test(plainSender) && !/비밀보낸이/.test(plainSender), "배지 없는 투명 닉네임이 보낸 선물은 보낸 사람 이름을 넘기지 않는다");
     ok(giftAnon.nickname === "익명의 후원자" && giftAnon.actorNickname === "받는파트너", "익명 선물");
     ok(!/숨길이름/.test(await ev(`(window.sent || []).join("")`)), "익명 후원의 이름을 넘기지 않는다");
     await ev(`document.querySelector(".cheese-mv-badge-chat-trigger").click(); true`);

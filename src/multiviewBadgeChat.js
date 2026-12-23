@@ -428,7 +428,7 @@
   // ── 숨은 탭에서 데이터로 모은 배지 채팅 ──────────────────────────────────────────────
   // 치지직은 탭이 숨으면 채팅 줄을 그리지 않아, 그동안의 채팅은 소켓 데이터(MAIN commentBlock.js →
   // multiviewAchievementBridge.js feedItem)로 받는다. 줄에서 읽은 것(rowMessage + flushRows)과 같은 값으로 바꾼다.
-  const TRANSPARENT_NICK_TEXT = "투명 닉네임"; // 실제 이름은 넘어오지 않는다(멀티뷰 다시보기와 같은 자리 이름)
+  const TRANSPARENT_NICK_TEXT = "투명 닉네임"; // 배지 없는 투명 닉네임은 이름이 넘어오지 않는다(멀티뷰 다시보기와 같은 자리 이름)
   const TRANSPARENT_NICK_COLOR = "rgba(255, 255, 255, 0)";
 
   // 후원·구독·구독권 선물·미션 카드. 치지직 카드 사본(originalHtml)과 같은 자리에 들어가므로 이름 가리기·세션 저장·
@@ -544,7 +544,7 @@
     if (!role) return null;
     const transparent = item.transparent === true;
     const nickname = item.anonymous === true ? ANONYMOUS_DONOR
-      : transparent ? TRANSPARENT_NICK_TEXT : String(item.nick || "").trim();
+      : String(item.nick || "").trim() || (transparent ? TRANSPARENT_NICK_TEXT : "");
     const parts = Array.isArray(item.parts) ? item.parts : [];
     const badges = (Array.isArray(item.badges) ? item.badges : [])
       .map((badge) => ({ src: badge?.src, alt: badge?.alt, position: "before" }));
@@ -5077,8 +5077,8 @@
       const msgKey = row.getAttribute(MSG_KEY_ATTR) || "";
       if (msgKey && blindedKeys.has(msgKey)) return;
       const fed = msgKey ? roleMessages.find((item) => item.fed && item.msgKey === msgKey) : null;
-      // ⚠ 투명 닉네임은 바꾸지 않는다: 줄에는 실제 이름이 글자로 들어 있다(아래 보강으로도 넘기지 않는다).
-      const keepFed = Boolean(fed) && (isTransparentSender(fed) || isTransparentSender(message));
+      // ⚠ 이름을 넘겨받지 않은 투명 닉네임은 바꾸지 않는다: 줄에는 실제 이름이 글자로 들어 있다.
+      const keepFed = fed?.nickname === TRANSPARENT_NICK_TEXT;
       if (fed && (keepFed || !sameMessage || previous.message !== fed)) {
         const again = previous?.message === fed;
         if (again && keepFed) return;

@@ -321,7 +321,9 @@ for (let s = 0; s < 40000; s += 1) videos[333].push(s % 2000 === 5 ? manager(s +
     await draw(videos[111][6]);
     await sleep(500);
     const page = await ev(`(sent || []).join("") + [...document.querySelectorAll('[class*="cheese-mv-badge-chat"]')].map((n) => n.textContent + (n.getAttribute("aria-label") || "")).join("")`);
-    ok(!/비밀이름|숨은받는이/.test(page), "투명 닉네임의 실제 이름을 넘기거나 보이지 않는다(선물 뒤에 채팅한 받는 사람도)");
+    const gifts = await ev(`JSON.stringify([...document.querySelectorAll(".cap-card.is-gift")].map((n) => n.outerHTML))`);
+    ok(/선물하였습니다/.test(gifts) && !/숨은받는이/.test(gifts), "투명 닉네임이 받은 선물은 받는 사람 이름을 보이지 않는다(선물 뒤에 채팅했어도)");
+    ok(/비밀이름/.test(page), "인증 마크가 있는 투명 닉네임은 실제 이름으로 모은다");
     ok(await ev(`document.querySelectorAll('.cap-card [class*="-spoiler"][role="button"]').length`) === 1, "일반 시청자 이름을 가린다");
 
     // 6) 꺼짐

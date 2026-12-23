@@ -442,7 +442,9 @@
       mark,
       anonymous,
       transparent,
-      nick: anonymous || transparent ? "" : String(profile.nickname || "").slice(0, 80),
+      // 투명 닉네임: 역할·인증 마크가 있는 사람은 그려진 줄에서 읽을 때와 같이 실제 이름을 쓴다(2026-12-24 사용자 결정).
+      //   배지 없는 사람(받는 사람 때문에 모은 구독권 선물의 보낸 사람)은 이름을 넘기지 않는다.
+      nick: anonymous || (transparent && !role && !mark) ? "" : String(profile.nickname || "").slice(0, 80),
       color: /^#[0-9a-f]{3,8}$/i.test(String(profile?.title?.color || "")) ? profile.title.color : "",
       badges: feedBadges(profile),
       achievement: achievementBadgeId({ profile }),
