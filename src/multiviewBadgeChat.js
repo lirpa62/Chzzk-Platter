@@ -3317,7 +3317,7 @@
     let initialFlushDone = false; // 채팅창을 처음 붙일 때 이미 있던 채팅은 토스트로 알리지 않는다
     let suppressToastUntil = 0;
     let storageChangeListener = null;
-    let asideChannelId = ""; // 지금 채팅창이 붙을 때의 채널
+    let asideChannelId = ""; // 지금 채팅창이 붙을 때의 채널(다시보기는 영상 번호)
     let pendingFeed = []; // 채팅창이 아직 없을 때 받은 숨은 탭 채팅
     const blindedKeys = new Set(); // 넘겨받은 뒤 가려진 채팅
     const badgeSettings = {
@@ -5022,7 +5022,7 @@
           previous.rowMessageKey.epochMs === rowMessageKey.epochMs);
       if (!signature) return;
       // 숨은 탭에서 데이터로 이미 모은 채팅이면 새로 넣지 않는다. 처음 만난 줄로 한 번 바꿔 치지직 카드 사본·글자색을 쓴다.
-      const msgKey = IS_VOD ? "" : row.getAttribute(MSG_KEY_ATTR) || "";
+      const msgKey = row.getAttribute(MSG_KEY_ATTR) || "";
       if (msgKey && blindedKeys.has(msgKey)) return;
       const fed = msgKey ? roleMessages.find((item) => item.fed && item.msgKey === msgKey) : null;
       // ⚠ 투명 닉네임은 바꾸지 않는다: 줄에는 실제 이름이 글자로 들어 있다(아래 보강으로도 넘기지 않는다).
@@ -5132,6 +5132,7 @@
             ? Math.abs(item.playTime - playTime) <= 1.5
             : item.playTime >= playTime - VOD_DUPLICATE_WINDOW_S));
         if (duplicate) {
+          if (msgKey) duplicate.msgKey = msgKey;
           sentRows.set(row, { signature, rowMessageKey, message: duplicate });
           return;
         }
@@ -5167,7 +5168,9 @@
       if (isViewing()) lastSeenSequence = nextMessageSequence;
       updatePopoverCount();
       // 다시보기에서 스크롤로 불러온 지난 채팅(지금 위치보다 한참 앞)은 새 채팅처럼 알리지 않는다.
+      // 다른 탭을 보다 막 돌아와 한꺼번에 그려진 놓친 채팅도 알리지 않는다.
       const isHistory = liveHistory ||
+        (IS_VOD && rowPlayTime !== null && Date.now() < vodReturned.until && rowPlayTime <= vodReturned.at) ||
         (IS_VOD && rowPlayTime !== null && nowTime !== null && rowPlayTime < nowTime - 10);
       if (isViewing()) renderPopoverMessages();
       else if (isHistory) {
@@ -5185,7 +5188,8 @@
       const timeText = message.timeText || fed.timeText;
       for (const key of ["badges", "parts", "special", "specialKind", "originalHtml", "spoil", "markVariant", "actorNickname",
         "nicknameColor", "messageColor"]) delete fed[key];
-      Object.assign(fed, message, { role, roles, timeText, fedDrawn: true });
+      const timeGuessed = fed.timeGuessed && !message.timeText;
+      Object.assign(fed, message, { role, roles, timeText, timeGuessed, fedDrawn: true });
     }
 
     // 채팅 시간 표시(chatTimestamp.js)가 쓰는 꼴(24시간·오전/오후·AM/PM)에 맞춘 시각.
@@ -5224,12 +5228,27 @@
           capturedAt: made.message.msgMs,
           timeText: feedClockText(made.message.msgMs),
         };
+        if (IS_VOD) {
+          if (!Number.isFinite(item.play)) continue;
+          // 줄에서 읽은 것과 같은 값: 재생 시점 순서, 채팅창에 시간이 보이면 실제 시각·아니면 재생 시점.
+          delete captured.msgMs;
+          captured.capturedAt = Date.now();
+          captured.playTime = item.play / 1000;
+          if (!aside?.querySelector(".cheese-chat-time")) {
+            captured.timeText = formatPlayTime(captured.playTime);
+            captured.timeGuessed = true;
+          }
+          roleMessages.push(captured);
+          changed = true;
+          continue;
+        }
         roleMessages = placeByMessageTime(roleMessages, captured);
         // 최근 채팅 묶음(다시 연결될 때)에서 온 앞선 채팅은 새 채팅으로 세지 않는다.
         if (item.recent && roleMessages[roleMessages.length - 1] !== captured) captured.sequence = 0;
         changed = true;
       }
       if (!changed) return;
+      if (IS_VOD) roleMessages = sortByPlayTime(roleMessages);
       if (roleMessages.length > 150) roleMessages = roleMessages.slice(-150);
       scheduleSessionCache();
       if (isViewing()) lastSeenSequence = nextMessageSequence;
@@ -5238,29 +5257,31 @@
       else if (!late && badgeSettings.keepPopupOpen && !badgeSettings.hidePillButton && !dock?.isDocked()) openPopover();
     }
 
-    // MAIN(commentBlock.js)에서 오는 묶음. 채팅창이 아직 없으면(막 연 배경 탭·채널 이동) 붙을 때까지 들고 있는다.
+    // 넘어온 채팅이 지금 페이지 것인지 가리는 값: 라이브는 채널, 다시보기는 영상 번호.
+    const feedPageId = () => (IS_VOD ? vodNoOfPage() : detachChannelId().toLowerCase());
+    // MAIN(라이브 commentBlock.js, 다시보기 badgeChatVodGap.js)에서 오는 묶음. 채팅창이 아직 없으면(막 연 배경 탭·채널 이동) 붙을 때까지 들고 있는다.
     function handleFeed(event) {
       const data = event?.data;
       if (event?.source !== win || disposed || !data) return;
-      if (data.source === "cheese-comment-block" && data.type === "ready") {
+      if (data.source === (IS_VOD ? "cheese-badge-vod-gap" : "cheese-comment-block") && data.type === "ready") {
         askFeed(true); // 받는 쪽이 늦게 준비됐다
         return;
       }
       if (data.source !== "cheese-badge-chat-main" || data.type !== "chats" || !Array.isArray(data.items)) return;
-      if (data.channelId !== detachChannelId().toLowerCase()) return; // 채널을 옮긴 뒤 늦게 온 이전 채널 채팅
+      if (data.channelId !== feedPageId()) return; // 채널을 옮긴 뒤 늦게 온 이전 채널 채팅
       // 주소는 새 채널인데 떠나는 채널의 채팅창이 아직 붙어 있으면 섞지 않고 기다린다.
       if (aside?.isConnected && asideChannelId === data.channelId) acceptFeed(data.items, data.late === true);
       else pendingFeed = [...pendingFeed, ...data.items.map((item) => ({ item, channelId: data.channelId }))].slice(-300);
     }
     function drainFeed() {
-      const channelId = detachChannelId().toLowerCase();
+      const channelId = feedPageId();
       if (!pendingFeed.length || !aside?.isConnected || asideChannelId !== channelId) return;
       const items = pendingFeed.filter((entry) => entry.channelId === channelId).map((entry) => entry.item);
       pendingFeed = [];
       if (items.length) acceptFeed(items, false);
     }
     function askFeed(on) {
-      if (!IS_VOD) win.postMessage?.({ source: "cheese-badge-chat", type: "feed", on }, "*");
+      win.postMessage?.({ source: "cheese-badge-chat", type: "feed", on, vod: IS_VOD }, "*");
     }
 
     // 라이브: 메시지 시각 순서 자리에 넣는다. 뒤에서부터 더 나중 시각인 것만 건너뛴다(시각을 모르는 것에서 멈춘다).
@@ -5308,6 +5329,12 @@
       // ⚠ 예전에는 지금 위치 뒤 채팅을 지워, 이미 본 배지 채팅이 되감을 때마다 사라졌다.
       lastVodTime = time;
       if (isViewing()) renderPopoverMessages(true);
+    }
+    const vodReturned = { at: -1, until: 0 }; // 다른 탭에서 돌아온 재생 위치
+    function noteVodReturn() {
+      if (document.hidden) return;
+      vodReturned.at = videoTime() ?? -1;
+      vodReturned.until = Date.now() + 5000;
     }
     function trackVodTime(event) {
       if (event.target?.tagName !== "VIDEO") return;
@@ -5464,7 +5491,7 @@
         watchForAside();
         return;
       }
-      asideChannelId = detachChannelId().toLowerCase();
+      asideChannelId = feedPageId();
       aside.addEventListener("load", handleImageLoad, true);
       discoveryObserver?.disconnect();
       discoveryObserver = null;
@@ -5565,6 +5592,7 @@
       win.removeEventListener("resize", fitPillToHeading);
       document.removeEventListener("seeking", handleVodSeek, true);
       document.removeEventListener("timeupdate", trackVodTime, true);
+      document.removeEventListener("visibilitychange", noteVodReturn);
       removePopover();
       try {
         if (storageChangeListener) storage?.onChanged?.removeListener(storageChangeListener);
@@ -5578,12 +5606,11 @@
       // 미디어 이벤트는 올라오지 않지만 잡기 단계(capture)로는 문서에서 받을 수 있다.
       document.addEventListener("seeking", handleVodSeek, true);
       document.addEventListener("timeupdate", trackVodTime, true);
+      document.addEventListener("visibilitychange", noteVodReturn);
     }
     attachAside();
-    if (!IS_VOD) {
-      win.addEventListener("message", handleFeed);
-      askFeed(true);
-    }
+    win.addEventListener("message", handleFeed);
+    askFeed(true);
     // 조상째 떨어진 채팅창은 감시 콜백이 오지 않을 수도 있다(그 안에서 변경이 없으면). 1초마다 보고 새 채팅창을 찾는다.
     const detachedCheckTimer = win.setInterval(() => {
       // 확장 연결이 끊겼으면(다시 불러오기·업데이트) 이 모아보기는 멈춘다. 새 탭·새로고침에서 새 코드가 다시 붙는다.

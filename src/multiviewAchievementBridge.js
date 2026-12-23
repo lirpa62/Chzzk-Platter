@@ -246,6 +246,7 @@
     const ms = Number(message?.playerMessageTime);
     const value = Number.isFinite(ms) && ms >= 0 ? String(Math.round(ms)) : "";
     setAttr(row, PLAY_ATTR, value);
+    stampMessageKey(row, message);
   }
   // node 안팎의 채팅 줄(일반 채팅·후원 카드). 우리 모아보기 패널 안 사본은 뺀다.
   function chatRowsWithin(node) {
@@ -306,7 +307,12 @@
     const ms = Number(message?.time ?? message?.msgTime ?? message?.messageTime);
     const known = Number.isFinite(ms) && ms > 0;
     setAttr(row, MSG_TIME_ATTR, known ? String(Math.round(ms)) : "");
-    setAttr(row, MSG_KEY_ATTR, known ? messageKey(ms, typeof message.user === "string"
+    stampMessageKey(row, message);
+  }
+  // 같은 채팅 표식(라이브·다시보기 공용).
+  function stampMessageKey(row, message) {
+    const ms = Number(message?.time);
+    setAttr(row, MSG_KEY_ATTR, Number.isFinite(ms) && ms > 0 ? messageKey(ms, typeof message.user === "string"
       ? message.user : message.uid || senderHash(message, parsedProfile(message))) : "");
   }
   function stampMessageTimeWithin(node) {
@@ -387,12 +393,12 @@
     return { kind: "gift", tierName, to: String(extras.receiverNickname || "").trim().slice(0, 80) };
   }
 
-  // 소켓 메시지 하나(cmd 93101·93102 의 msgTime 꼴, 15101 의 messageTime 꼴) → 모아보기에 넘길 값. 모으지 않으면 null.
+  // 소켓 메시지 하나(cmd 93101·93102 의 msgTime 꼴, 15101 의 messageTime 꼴)나 다시보기 채팅 API 의 채팅 하나 → 모아보기에 넘길 값. 모으지 않으면 null.
   function feedItem(raw) {
     const ms = Number(raw?.msgTime ?? raw?.messageTime);
     const type = Number(raw?.msgTypeCode ?? raw?.messageTypeCode) || 1;
     if (!(ms > 0) || ![1, 10, 11, 12].includes(type)) return null;
-    const uid = String(raw.uid ?? raw.userId ?? "");
+    const uid = String(raw.uid ?? raw.userId ?? raw.userIdHash ?? "");
     let profile = parsedProfile(raw);
     let extras = type === 1 ? null : parsedExtras(raw) || {};
     // 익명: 치지직은 프로필이 실려 와도 '익명의 후원자'로 바꿔 그린다. 프로필을 쓰지 않는다.
@@ -423,6 +429,8 @@
     return {
       key: messageKey(ms, uid),
       ms: Math.round(ms),
+      // 다시보기: 그 채팅의 재생 시점(ms)
+      ...(Number.isFinite(raw.playerMessageTime) ? { play: raw.playerMessageTime } : {}),
       role,
       mark,
       anonymous,
@@ -440,34 +448,42 @@
   // 관리자는 #aside-chatting 을 그리는 컴포넌트의 훅에서 모양으로 찾는다(chatRecovery.js 와 같다). 못 찾으면 null.
   // again: 기억해 둔 관리자를 쓰지 않고 다시 찾는다(같은 채팅창에서 관리자가 바뀐 때).
   const chatManagers = new WeakMap(); // aside → 관리자
-  function liveChatInfo(again = false) {
-    const aside = root.document?.getElementById?.("aside-chatting");
+  function chatManagerOf(aside, isManager, again = false) {
     if (!aside?.isConnected) return null;
-    let manager = again ? null : chatManagers.get(aside);
-    if (!manager) {
-      let fiber = reactValue(aside, "__reactFiber$");
-      for (let depth = 0; fiber && !manager && depth < 12; depth += 1, fiber = fiber.return) {
-        for (let hook = fiber.memoizedState, i = 0; hook && i < 600; hook = hook.next, i += 1) {
-          const value = hook.memoizedState;
-          if (value && typeof value === "object" && Array.isArray(value.messageList) &&
-              typeof value.isSameConfig === "function" && typeof value.connect === "function") {
-            manager = value;
-            break;
-          }
-        }
+    const known = again ? null : chatManagers.get(aside);
+    if (known) return known;
+    let fiber = reactValue(aside, "__reactFiber$");
+    for (let depth = 0; fiber && depth < 12; depth += 1, fiber = fiber.return) {
+      for (let hook = fiber.memoizedState, i = 0; hook && i < 600; hook = hook.next, i += 1) {
+        const value = hook.memoizedState;
+        if (!value || typeof value !== "object" || !Array.isArray(value.messageList) || !isManager(value)) continue;
+        chatManagers.set(aside, value);
+        return value;
       }
-      if (!manager) return null;
-      chatManagers.set(aside, manager);
     }
+    return null;
+  }
+  // 방장·매니저에게는 치지직도 차단한 사람의 채팅을 그대로 보여 준다(번들 messageFilter, 라이브·다시보기 같음).
+  const blockedUsersOf = (manager) =>
+    !manager.hasAuthority && manager.blockUserIdHashSet instanceof Set ? manager.blockUserIdHashSet : null;
+  function liveChatInfo(again = false) {
+    const manager = chatManagerOf(root.document?.getElementById?.("aside-chatting"),
+      (value) => typeof value.isSameConfig === "function" && typeof value.connect === "function", again);
+    if (!manager) return null;
     return {
       cid: String(manager.config?.chatChannelId || ""),
       channelId: String(manager.config?.streamingChannelId || "").toLowerCase(),
-      // 방장·매니저에게는 치지직도 차단한 사람의 채팅을 그대로 보여 준다(번들 messageFilter).
-      blocked: !manager.hasAuthority && manager.blockUserIdHashSet instanceof Set ? manager.blockUserIdHashSet : null,
+      blocked: blockedUsersOf(manager),
     };
   }
+  // 다시보기에서 치지직으로 차단한 사람. 못 찾으면 null.
+  function vodBlockedUsers() {
+    const manager = chatManagerOf(root.document?.getElementById?.("vod-aside"),
+      (value) => typeof value.updatePlayerCurrentTime === "function");
+    return manager ? blockedUsersOf(manager) : null;
+  }
 
-  const api = { ATTR, ROLE_ATTR, MSG_KEY_ATTR, messageKey, feedItem, liveChatInfo, MARK_ATTR, RECEIVER_ROLE_ATTR, RECEIVER_MARK_ATTR, PLAY_ATTR, MSG_TIME_ATTR, stampPlayTime, stampMessageTime,
+  const api = { ATTR, ROLE_ATTR, MSG_KEY_ATTR, messageKey, feedItem, liveChatInfo, vodBlockedUsers, MARK_ATTR, RECEIVER_ROLE_ATTR, RECEIVER_MARK_ATTR, PLAY_ATTR, MSG_TIME_ATTR, stampPlayTime, stampMessageTime,
     achievementBadgeId, chatMessageOf, stampRow, senderRole, senderMark, stampSpecialRow, rememberRole, receiverRole, receiverMark,
     stampPlayWithin, stampMessageTimeWithin, stampSpecialWithin };
   root.CheeseMultiviewAchievementBridge = api;

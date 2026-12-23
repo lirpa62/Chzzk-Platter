@@ -364,7 +364,7 @@
   });
 
   window.addEventListener("message", (e) => {
-    if (e.source !== window || e.data?.source !== "cheese-badge-chat" || e.data.type !== "feed") return;
+    if (e.source !== window || e.data?.source !== "cheese-badge-chat" || e.data.type !== "feed" || e.data.vod) return;
     badgeFeedOn = e.data.on === true;
     if (badgeFeedOn) return;
     clearTimeout(badgeLateTimer);

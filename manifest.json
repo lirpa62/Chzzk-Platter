@@ -159,6 +159,17 @@
         "https://chzzk.naver.com/embed/clip/*",
         "https://chzzk.naver.com/clip-editor*"
       ],
+      "js": ["src/badgeChatVodGap.js"],
+      "run_at": "document_idle",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": ["https://chzzk.naver.com/*"],
+      "exclude_matches": [
+        "https://chzzk.naver.com/embed/clip/*",
+        "https://chzzk.naver.com/clip-editor*"
+      ],
       "js": ["src/replayLocalChat.js"],
       "css": ["src/replayLocalChat.css"],
       "run_at": "document_idle",
