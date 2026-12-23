@@ -6,7 +6,8 @@
 // 실측 GET api.chzzk.naver.com/commercial/v1/channels/<채널>/fevertime/state (로그인 없이 200, 약 0.7KB,
 //   Access-Control-Allow-Origin: https://chzzk.naver.com 이라 콘텐츠 스크립트에서 바로 받는다)
 //   content.state  IDLE 없음 / COLLECTING 시작 인원 모으는 중 / RUNNING 진행 중 / IN_COOLTIME 끝나고 대기 중
-//   RUNNING        roundId, currentLevel(시작 직후 0), remainingDurationMilli = 이번 레벨의 남은 시간
+//   RUNNING        roundId, currentLevel = 달성을 마친 레벨(시작 직후 0), remainingDurationMilli = 이번 레벨의 남은 시간
+//                  치지직 채팅창 배너의 'LV.'은 도전 중인 레벨(nextLevel ?? currentLevel + 1)이다(번들 확인) → 우리도 그 값을 쓴다.
 //                  레벨이 오르면 시간이 다시 늘어나 끝나는 시각은 알 수 없다 → 남은 시간은 쓰지 않는다.
 //   IN_COOLTIME    remainingDurationMilli = 남은 대기 시간(표본에서 최대 약 60분) → 그때까지 묻지 않는다.
 //   ⚠ 응답에는 후원·구독 1위의 해시와 금액도 들어 있다. parseState 가 고르는 네 값 말고는 읽지 않는다.
@@ -43,6 +44,13 @@
     return Number.isFinite(n) && n > 0 ? Math.min(n, 9999) : 0;
   };
 
+  // 지금 도전 중인 레벨. 값이 이상하면 0(불꽃만 보인다).
+  function challengeLevel({ nextLevel, currentLevel }) {
+    if (count(nextLevel)) return count(nextLevel);
+    const done = currentLevel === null || currentLevel === "" ? NaN : Number(currentLevel);
+    return done >= 0 ? count(done + 1) : 0;
+  }
+
   // 응답 → { state, roundId, level, coolMs }. 모르는 상태나 빈 content 면 null(보이지 않는다).
   function parseState(body) {
     const content = isObject(body) ? body.content : null;
@@ -53,7 +61,7 @@
     return {
       state,
       roundId,
-      level: state === "RUNNING" ? count(content.currentLevel) : 0,
+      level: state === "RUNNING" ? challengeLevel(content) : 0,
       coolMs: state === "IN_COOLTIME" && left > 0 ? Math.min(left, COOL_MAX_MS) : 0,
     };
   }

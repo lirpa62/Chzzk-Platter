@@ -34,12 +34,13 @@ const plain = (v) => JSON.parse(JSON.stringify(v));
 async function unit() {
   console.log("[응답]");
   const body = (content) => ({ code: 200, content });
-  same(F.parseState(body({ state: "RUNNING", roundId: "r1", currentLevel: 9, remainingDurationMilli: 1000, donationLeaderUserIdHash: hash(9), donationLeaderAmount: 5 })),
+  same(F.parseState(body({ state: "RUNNING", roundId: "r1", currentLevel: 8, remainingDurationMilli: 1000, donationLeaderUserIdHash: hash(9), donationLeaderAmount: 5 })),
     { state: "RUNNING", roundId: "r1", level: 9, coolMs: 0 }, "네 값만 고른다(후원자 해시·금액은 버린다)");
   same(plain(F.parseState(body({ state: "IN_COOLTIME", roundId: "r1", remainingDurationMilli: 1800000 }))), { state: "IN_COOLTIME", roundId: "r1", level: 0, coolMs: 1800000 }, "대기: 남은 시간을 읽는다");
   check(F.parseState(body({ state: "IN_COOLTIME", remainingDurationMilli: 9e12 })).coolMs === 2 * 3600000, "이상하게 긴 대기는 2시간까지만 믿는다");
   check([body({ state: "NEW_STATE" }), body({}), body(null), {}, null, "x", []].every((v) => F.parseState(v) === null), "모르는 state·빈 content 는 버린다");
-  same([-3, "7", null, "x", 1.9].map((v) => F.parseState(body({ state: "RUNNING", currentLevel: v })).level), [0, 7, 0, 0, 1], "레벨 값 검사");
+  same([-3, "7", null, "x", 1.9].map((v) => F.parseState(body({ state: "RUNNING", currentLevel: v })).level), [0, 8, 0, 0, 2], "치지직 배너처럼 도전 중인 레벨(달성한 레벨 + 1), 이상한 값은 0");
+  same([F.parseState(body({ state: "RUNNING", currentLevel: 0 })).level, F.parseState(body({ state: "RUNNING", currentLevel: 4, nextLevel: 7 })).level], [1, 7], "시작 직후는 LV.1, nextLevel 이 오면 그 값");
 
   console.log("[대상 고르기]");
   const live = Array.from({ length: 130 }, (_, i) => ({ channelId: hash(i + 1), countRaw: i }));
@@ -145,7 +146,8 @@ sb.innerHTML='<nav class="_section_1'+(on?" _is_expanded_1":"")+'"><ul class="_l
 render(true);window.nav=[];document.addEventListener("click",(e)=>{const a=e.target.closest("a");if(!a||a.closest('[id^="cheese-"]')||e.defaultPrevented)return;e.preventDefault();nav.push(a.getAttribute("href"))});</script></html>`;
 
 async function browser() {
-  const fever = { [ID.long]: ["RUNNING", 9], [ID.zero]: ["RUNNING", 0], [ID.collect]: ["COLLECTING", 0], [ID.cool]: ["IN_COOLTIME", 0], [ID.other]: ["RUNNING", 5], [ID.nocat]: ["RUNNING", 12] };
+  // [상태, 도전 중인 레벨]. 응답에는 달성한 레벨(하나 낮은 값)이 온다. zero 는 레벨을 읽지 못한 경우다.
+  const fever = { [ID.long]: ["RUNNING", 9], [ID.zero]: ["RUNNING", null], [ID.collect]: ["COLLECTING", 0], [ID.cool]: ["IN_COOLTIME", 0], [ID.other]: ["RUNNING", 5], [ID.nocat]: ["RUNNING", 12] };
   let liveKeys = LIVE.map((ch) => ch.channelId);
   let status = 200;
   const asked = [];
@@ -161,7 +163,7 @@ async function browser() {
       await wait(60);
       flying -= 1;
       const [state, currentLevel] = fever[m[1]] || ["IDLE", 0];
-      return [status, { code: 200, content: { state, roundId: "1", currentLevel, remainingDurationMilli: state === "IN_COOLTIME" ? 1800000 : 200000 } }];
+      return [status, { code: 200, content: { state, roundId: "1", currentLevel: currentLevel ? currentLevel - 1 : currentLevel, remainingDurationMilli: state === "IN_COOLTIME" ? 1800000 : 200000 } }];
     }
     if (url.includes("/followings/live")) {
       counts.live += 1;
@@ -271,7 +273,7 @@ async function browser() {
     check(await until(`!!${li("long")}.querySelector('.cheese-cf-fever')`), "켜면 바로 확인해 표시한다");
     await wait(300);
     same(await badges(), { long: "피버타임 진행 중 · LV.9", zero: "피버타임 진행 중", nocat: "피버타임 진행 중 · LV.12" }, "진행 중인 고른 채널에만 말풍선 문구와 함께 보인다");
-    same(await ev(`["long","zero"].map((k) => document.querySelector('#cheese-custom-follow li[data-channel-id="' + ${JSON.stringify(ID)}[k] + '"] .cheese-cf-fever').textContent)`), ["LV.9", ""], "레벨 0 이면 불꽃만");
+    same(await ev(`["long","zero"].map((k) => document.querySelector('#cheese-custom-follow li[data-channel-id="' + ${JSON.stringify(ID)}[k] + '"] .cheese-cf-fever').textContent)`), ["LV.9", ""], "레벨을 읽지 못하면 불꽃만");
     same([...asked].sort(), ["long", "zero", "collect", "cool", "nocat"].map((k) => ID[k]).sort(), "즐겨찾기 중 방송 중인 곳만 한 번씩 묻는다");
     check(peak <= 3, "동시에 3개까지", peak);
     same(counts.live - liveBefore <= 1, true, "라이브 목록은 받아 둔 것을 쓰거나 한 번만 받는다");
