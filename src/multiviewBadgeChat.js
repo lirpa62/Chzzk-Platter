@@ -2493,6 +2493,10 @@
       `.${p}-list.is-inline .${p}-item-nickname { flex:0 1 auto; max-width:160px; min-width:0;}` +
       `.${p}-list.is-inline .${p}-item-message { display:block; line-height:calc(19px * ${s}); vertical-align:top;}` +
       `.${p}-list.is-inline .${p}-badge-list { flex-wrap:nowrap;}` +
+      // 이모티콘이 있는 줄: 시간·배지·닉네임을 글과 같은 줄에 흘려 이모티콘 높이의 가운데에 맞춘다.
+      // ⚠ 띄워(float) 두면 줄이 이모티콘(24px)만큼 높아져도 위쪽에 붙어 있어 닉네임이 이모티콘보다 위로 떠 보였다.
+      `.${p}-list.is-inline .${p}-item:has(> .${p}-item-message img) > .${p}-item-head { float:none; vertical-align:middle;}` +
+      `.${p}-list.is-inline .${p}-item:has(> .${p}-item-message img) > .${p}-item-message { display:inline; vertical-align:baseline;}` +
       // 역할 강조(배지 모아 챗 item-highlight-*)
       `.${p}-item.${p}-item-highlight-manager:not(.is-special) { background:linear-gradient(90deg,rgba(94,157,255,.18),rgba(94,157,255,.05));` +
       `border-color:rgba(94,157,255,.55);}` +
