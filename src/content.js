@@ -30462,6 +30462,9 @@ html.cheese-sidebar-resizing div#layout-body {
     BRONZE: ["브론즈", "#e4742e", "#8d481c", true],
     IRON: ["아이언", "#979899", "#5e5e5f", true],
   };
+  const LEADERBOARD_REFRESH_MIN_MS = 500; // 응답이 빨라도 갱신 표시가 이만큼은 돈다(눌린 줄 알게)
+  const LEADERBOARD_REFRESH_ICON =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>';
   const LEADERBOARD_DIVISIONS = { I: 1, II: 2, III: 3, IV: 4 };
   let leaderboardPopoverOn = false;
   let leaderboardTabId = "solo";
@@ -30485,8 +30488,9 @@ html.cheese-sidebar-resizing div#layout-body {
     return entry && Date.now() - entry.at < SCHEDULE_CACHE_MS ? entry : null;
   }
 
-  function loadLeaderboard(type) {
-    const cached = freshLeaderboard(type);
+  // force = 받아 둔 것이 있어도 새로 받는다(갱신 버튼).
+  function loadLeaderboard(type, force) {
+    const cached = force ? null : freshLeaderboard(type);
     if (cached) return Promise.resolve(cached);
     let job = leaderboardLoads.get(type);
     if (!job) {
@@ -30584,7 +30588,7 @@ html.cheese-sidebar-resizing div#layout-body {
     const current = leaderboardTab();
     popover.querySelector("[data-lb-tabs]").innerHTML = LEADERBOARD_TABS.map(
       (tab) =>
-        `<button type="button" class="cheese-schedule-filter${tab === current ? " is-active" : ""}" data-lb-tab="${tab.id}" aria-pressed="${String(tab === current)}" title="${tab.hint}">${tab.title}</button>`,
+        `<button type="button" class="cheese-schedule-filter${tab === current ? " is-active" : ""}" data-lb-tab="${tab.id}" aria-pressed="${String(tab === current)}" aria-description="${tab.hint}" data-lb-tip="${tab.hint}">${tab.title}</button>`,
     ).join("");
     popover.querySelector("[data-lb-open]").setAttribute("href", `/leader-board/lol/ranking?tab=${current.id}`);
   }
@@ -30618,19 +30622,28 @@ html.cheese-sidebar-resizing div#layout-body {
     });
   }
 
-  async function showLeaderboard(popover) {
+  // force = 갱신 버튼. 보이던 순위는 그대로 두고 새로 받은 뒤 바꾼다(실패해도 지우지 않는다).
+  async function showLeaderboard(popover, force = false) {
     const token = ++leaderboardRequestToken; // 늦게 온 이전 칩의 응답은 버린다
     const { type } = leaderboardTab();
-    const cached = freshLeaderboard(type);
-    renderLeaderboardBody(popover, cached);
-    popover.querySelector("[data-lb-list]").scrollTop = 0;
+    const list = popover.querySelector("[data-lb-list]");
+    const refresh = popover.querySelector("[data-lb-refresh]");
+    const keep = force && !list.querySelector("[data-lb-retry]");
+    const cached = force ? null : freshLeaderboard(type);
+    if (!keep) {
+      renderLeaderboardBody(popover, cached);
+      list.scrollTop = 0;
+    }
+    refresh.classList.toggle("is-loading", !cached);
     if (cached) return;
-    let entry = null;
-    try {
-      entry = await loadLeaderboard(type);
-    } catch {}
+    const [entry] = await Promise.all([
+      loadLeaderboard(type, force).catch(() => null),
+      force ? new Promise((done) => setTimeout(done, LEADERBOARD_REFRESH_MIN_MS)) : null,
+    ]);
     if (token !== leaderboardRequestToken || !popover.isConnected) return;
-    renderLeaderboardBody(popover, entry, { error: !entry });
+    refresh.classList.remove("is-loading");
+    if (!entry && keep) popover.querySelector("[data-lb-updated]").textContent = "갱신하지 못했습니다";
+    else renderLeaderboardBody(popover, entry, { error: !entry });
   }
 
   function openLeaderboardPopover(link) {
@@ -30644,7 +30657,8 @@ html.cheese-sidebar-resizing div#layout-body {
       `<a class="cheese-schedule-open" data-lb-link data-lb-open href="/leader-board/lol/ranking">리더보드 열기</a></div>` +
       `<div class="cheese-schedule-filters" data-lb-tabs></div>` +
       `<div class="cheese-schedule-list" data-lb-list></div>` +
-      `<div class="cheese-lb-foot" data-lb-updated></div>`;
+      `<div class="cheese-lb-foot"><span data-lb-updated role="status"></span>` +
+      `<button type="button" class="cheese-lb-refresh" data-lb-refresh aria-label="순위 갱신" data-lb-tip="지금 갱신 · 순위는 5분마다 바뀝니다">${LEADERBOARD_REFRESH_ICON}</button></div>`;
     document.body.appendChild(popover);
     renderLeaderboardTabs(popover);
     positionSidebarPreview(popover, link);
@@ -30667,6 +30681,11 @@ html.cheese-sidebar-resizing div#layout-body {
       renderLeaderboardTabs(popover);
       popover.querySelector(`[data-lb-tab="${leaderboardTabId}"]`)?.focus({ preventScroll: true });
       void showLeaderboard(popover);
+      return;
+    }
+    const refresh = event.target.closest("[data-lb-refresh]");
+    if (refresh) {
+      if (!refresh.classList.contains("is-loading")) void showLeaderboard(popover, true);
       return;
     }
     if (event.target.closest("[data-lb-retry]")) {

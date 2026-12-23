@@ -223,6 +223,44 @@ const harness = `(() => {
       "즐겨찾기·그룹·알림 색과 배지, 띠 없음");
     await shot("lb-dark-solo");
 
+    // 말풍선: 브라우저 기본(title) 대신 직접 그리고, 창 안에 다 들어온다
+    const tips = [];
+    for (const sel of ['[data-lb-tab="solo"]', '[data-lb-tab="climb"]', '[data-lb-tab="streak"]', '[data-lb-tab="games"]', "[data-lb-refresh]"]) {
+      await move(...(await center(sel)));
+      await wait(450);
+      tips.push(await ev(`(() => {
+        const b = document.querySelector(${JSON.stringify(sel)}); const cs = getComputedStyle(b, '::after');
+        const r = b.getBoundingClientRect(); const p = document.getElementById('cheese-leaderboard-popover').getBoundingClientRect();
+        const w = parseFloat(cs.width) + parseFloat(cs.paddingLeft) * 2; const m = new DOMMatrix(cs.transform === 'none' ? '' : cs.transform);
+        const left = r.left + parseFloat(cs.left) + m.e;
+        return { shown: cs.opacity === '1' && cs.visibility === 'visible', text: cs.content.length > 6, title: b.hasAttribute('title'), inside: left >= p.left && left + w <= p.right };
+      })()`));
+      if (sel.includes("climb")) await shot("lb-tip-chip");
+    }
+    check(tips.length === 5 && tips.every((t) => t.shown && t.text && !t.title && t.inside), `칩·갱신 버튼 말풍선 ${JSON.stringify(tips)}`);
+    await shot("lb-tip-refresh");
+
+    // 수동 갱신: 60초 안이어도 새로 받고, 받는 동안 순위를 지우지 않으며, 겹쳐 누르면 한 번만 받는다
+    const state = () => ev(`({ n: window.__fetches.length, rows: document.querySelectorAll('.cheese-lb-row[data-lb-link]').length,
+      loading: document.querySelector('[data-lb-refresh]').classList.contains('is-loading'), foot: document.querySelector('[data-lb-updated]').textContent })`);
+    await clickOn("[data-lb-refresh]");
+    await clickOn("[data-lb-refresh]");
+    same(await state(), { n: 2, rows: 10, loading: true, foot: "12월 23일 17:23 갱신" }, "갱신 누름: 새로 한 번만 받고 순위는 그대로");
+    await wait(600);
+    same(await state(), { n: 2, rows: 10, loading: false, foot: "12월 23일 17:23 갱신" }, "갱신 끝");
+    await ev("window.__fail = true");
+    await clickOn("[data-lb-refresh]");
+    await wait(600);
+    same(await state(), { n: 3, rows: 10, loading: false, foot: "갱신하지 못했습니다" }, "갱신 실패: 순위는 두고 알린다");
+    await ev("window.__fail = false; window.__hold = true");
+    await clickOn("[data-lb-refresh]");
+    await ev("window.__hold = false");
+    await clickOn('[data-lb-tab="games"]');
+    await ev("window.__release()");
+    await wait(600);
+    same(await state(), { n: 5, rows: 0, loading: false, foot: "12월 23일 17:23 갱신" }, "갱신 중에 칩을 바꾸면 새 칩을 덮지 않는다");
+    await clickOn('[data-lb-tab="solo"]');
+
     // 칩: 늦게 온 이전 응답
     await ev("window.__hold = true");
     await clickOn('[data-lb-tab="climb"]');

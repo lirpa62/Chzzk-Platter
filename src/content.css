@@ -21690,7 +21690,7 @@ html.cheese-chat-hide-input-placeholder
 /* ── 사이드바 리더보드 미리보기 ── 창·머리·칩·자리 막대는 편성표 미리보기 모양을 쓰고 줄만 따로 그린다. */
 .cheese-lb-popover {
   /* 10줄이 스크롤 없이 들어가는 높이. 순위권이 적은 칩으로 바꿔도 그대로다. */
-  height: min(544px, calc(100vh - 16px));
+  height: min(546px, calc(100vh - 16px));
 }
 .cheese-lb-popover .cheese-schedule-list {
   scrollbar-gutter: auto;
@@ -21855,10 +21855,107 @@ html.cheese-chat-hide-input-placeholder
 }
 .cheese-lb-foot {
   flex: none;
-  height: 16px;
-  padding: 6px 4px 0;
-  line-height: 16px;
-  text-align: right;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  height: 24px;
+}
+.cheese-lb-refresh {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.cheese-lb-refresh:hover {
+  background: var(
+    --sem-color-surface-interaction-lighten-hovered,
+    var(
+      --cheese-platter-surface-interaction-lighten-hovered,
+      rgba(255, 255, 255, 0.06)
+    )
+  );
+  color: var(
+    --sem-color-content-neutral-primary,
+    var(--cheese-platter-content-neutral-primary, #f2f4f5)
+  );
+}
+.cheese-lb-refresh.is-loading {
+  cursor: default;
+}
+.cheese-lb-refresh.is-loading svg {
+  animation: cheese-lb-refresh-spin 0.8s linear infinite;
+}
+@keyframes cheese-lb-refresh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+/* 말풍선(칩 설명·갱신 버튼). 창 가장자리의 첫 칩은 왼쪽, 갱신 버튼은 오른쪽에 맞춰 창 밖으로 나가지 않게 한다. */
+.cheese-lb-popover [data-lb-tip] {
+  position: relative;
+}
+.cheese-lb-popover [data-lb-tip]::after {
+  position: absolute;
+  z-index: 2;
+  top: calc(100% + 6px);
+  left: 50%;
+  padding: 5px 8px;
+  border-radius: 6px;
+  background: rgba(20, 24, 34, 0.96);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.12),
+    0 4px 14px rgba(0, 0, 0, 0.35);
+  color: #fff;
+  content: attr(data-lb-tip);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, 2px);
+  transition:
+    opacity 0.12s ease,
+    transform 0.12s ease;
+  visibility: hidden;
+  white-space: nowrap;
+}
+.cheese-lb-popover [data-lb-tab]:first-child::after {
+  left: 0;
+  transform: translateY(2px);
+}
+.cheese-lb-popover .cheese-lb-refresh::after {
+  top: auto;
+  right: 0;
+  bottom: calc(100% + 6px);
+  left: auto;
+  transform: translateY(-2px);
+}
+.cheese-lb-popover [data-lb-tip]:hover::after,
+.cheese-lb-popover [data-lb-tip]:focus-visible::after {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  transition-delay: 0.2s;
+  visibility: visible;
+}
+.cheese-lb-popover [data-lb-tab]:first-child:hover::after,
+.cheese-lb-popover [data-lb-tab]:first-child:focus-visible::after,
+.cheese-lb-popover .cheese-lb-refresh:hover::after,
+.cheese-lb-popover .cheese-lb-refresh:focus-visible::after {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cheese-lb-refresh.is-loading svg {
+    animation: none;
+    opacity: 0.4;
+  }
 }
 .cheese-schedule-bone.is-lb-rank {
   width: 14px;
