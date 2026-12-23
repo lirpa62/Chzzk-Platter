@@ -95,6 +95,7 @@ for (const key of [
   'cheeseVodSeekStepS',
   'cheeseVodPlayerTimeMode',
   'cheeseSidebarScheduleHighlight',
+  'cheeseSidebarLeaderboardPopover',
   'cheeseMultiviewBadgeChatHidePopupBackground',
   'cheeseMultiviewBadgeChatHidePopupBorder',
   'cheeseMultiviewBadgeChatHidePopupTime',

@@ -430,6 +430,7 @@
     "cheeseVodPlayerTimeMode",
     "cheeseSidebarSchedulePopover",
     "cheeseSidebarScheduleHighlight",
+    "cheeseSidebarLeaderboardPopover",
     "cheeseLogPowerProgressMode",
     "cheeseLogPowerTimerMode",
     "cheeseLogPowerEraser",
@@ -5983,6 +5984,8 @@
     ["[data-sidebar-schedule-popover]", "cheeseSidebarSchedulePopover", false],
     // 편성표 미리보기의 관심 채널 강조·'관심 채널만' 칩(기본 켬).
     ["[data-sidebar-schedule-highlight]", "cheeseSidebarScheduleHighlight", true],
+    // 사이드바 '치지직 리더보드' 호버 미리보기(기본 꺼짐).
+    ["[data-sidebar-leaderboard-popover]", "cheeseSidebarLeaderboardPopover", false],
   ].forEach(([sel, key, defaultOn]) => {
     const input = document.querySelector(sel);
     if (!input) return;
@@ -12123,7 +12126,7 @@
     }
     if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly" ||
         key === "cheeseMultiviewKeepMainOnSwap" || key === "cheeseSidebarScheduleHighlight" ||
-        key === "cheeseVideoFilterHwNotice") {
+        key === "cheeseSidebarLeaderboardPopover" || key === "cheeseVideoFilterHwNotice") {
       return typeof value === "boolean" ? value : undefined;
     }
     if (key === "cheeseBadgeChatLive" || key === "cheeseBadgeChatVod" || key === "cheeseBadgeChatToast" ||

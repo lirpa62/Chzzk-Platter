@@ -21687,6 +21687,195 @@ html.cheese-chat-hide-input-placeholder
   }
 }
 
+/* ── 사이드바 리더보드 미리보기 ── 창·머리·칩·자리 막대는 편성표 미리보기 모양을 쓰고 줄만 따로 그린다. */
+.cheese-lb-popover {
+  /* 10줄이 스크롤 없이 들어가는 높이. 순위권이 적은 칩으로 바꿔도 그대로다. */
+  height: min(544px, calc(100vh - 16px));
+}
+.cheese-lb-popover .cheese-schedule-list {
+  scrollbar-gutter: auto;
+}
+.cheese-lb-row {
+  display: grid;
+  grid-template-columns: 20px 30px 28px minmax(0, 1fr) auto;
+  gap: 7px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 42px;
+  padding: 0 8px 0 4px;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+}
+.cheese-lb-row + .cheese-lb-row {
+  margin-top: 1px;
+}
+.cheese-lb-row:hover {
+  background: var(
+    --sem-color-surface-interaction-lighten-hovered,
+    var(
+      --cheese-platter-surface-interaction-lighten-hovered,
+      rgba(255, 255, 255, 0.06)
+    )
+  );
+}
+/* 관심 채널: 줄 전체에 옅은 배경만 깐다(색 규칙은 편성표와 같다). */
+.cheese-lb-row.is-mine {
+  --cheese-mine-color-used: var(--cheese-mine-color, var(--sem-color-content-brand-base, var(--cheese-platter-content-brand-base, #00c37a)));
+  background: color-mix(in srgb, var(--cheese-mine-color-used) 16%, transparent);
+}
+.theme_dark .cheese-lb-row.is-mine {
+  background: color-mix(in srgb, var(--cheese-mine-color-used) 22%, transparent);
+}
+.cheese-lb-row.is-mine:hover {
+  background: color-mix(in srgb, var(--cheese-mine-color-used) 26%, transparent);
+}
+.theme_dark .cheese-lb-row.is-mine:hover {
+  background: color-mix(in srgb, var(--cheese-mine-color-used) 32%, transparent);
+}
+.cheese-lb-rank {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+  text-align: center;
+}
+.cheese-lb-rank.is-top1 {
+  color: #e0a100;
+}
+.cheese-lb-rank.is-top2 {
+  color: #8f9aab;
+}
+.cheese-lb-rank.is-top3 {
+  color: #c27a45;
+}
+.cheese-lb-change {
+  color: var(
+    --sem-color-content-neutral-cool-weak,
+    var(--cheese-platter-content-neutral-cool-weak, #a1a5ab)
+  );
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  text-align: center;
+  white-space: nowrap;
+}
+.cheese-lb-change.is-up {
+  color: #f0484d;
+}
+.cheese-lb-change.is-down {
+  color: #4a8df8;
+}
+.cheese-lb-change.is-new {
+  color: var(
+    --sem-color-content-brand-base,
+    var(--cheese-platter-content-brand-base, #00c37a)
+  );
+}
+.cheese-lb-profile {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(128, 128, 128, 0.2);
+}
+.cheese-lb-profile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.cheese-lb-row.is-live .cheese-lb-profile {
+  box-shadow:
+    0 0 0 1.5px var(--sem-color-background-neutral-weak, var(--cheese-platter-background-neutral-weak, #202226)),
+    0 0 0 3px #00d282;
+}
+.cheese-lb-who {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.cheese-lb-name {
+  overflow: hidden;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cheese-lb-mark {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: contain;
+}
+.cheese-lb-who .cheese-schedule-live {
+  flex: none;
+  margin-right: 0;
+  vertical-align: 0;
+}
+.cheese-lb-record {
+  display: grid;
+  gap: 1px;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cheese-lb-score {
+  font-size: 13px;
+  font-weight: 800;
+}
+.cheese-lb-score.is-plus {
+  color: var(
+    --sem-color-content-brand-base,
+    var(--cheese-platter-content-brand-base, #00c37a)
+  );
+}
+.cheese-lb-tier {
+  color: var(--cheese-tier-light, inherit);
+  font-size: 11px;
+  font-weight: 700;
+}
+.theme_dark .cheese-lb-tier {
+  color: var(--cheese-tier-dark, inherit);
+}
+.cheese-lb-tier:first-child {
+  font-size: 12px;
+  font-weight: 800;
+}
+.cheese-lb-sub,
+.cheese-lb-foot {
+  color: var(
+    --sem-color-content-neutral-cool-weak,
+    var(--cheese-platter-content-neutral-cool-weak, #a1a5ab)
+  );
+  font-size: 11px;
+}
+.cheese-lb-foot {
+  flex: none;
+  height: 16px;
+  padding: 6px 4px 0;
+  line-height: 16px;
+  text-align: right;
+}
+.cheese-schedule-bone.is-lb-rank {
+  width: 14px;
+  margin: 0 auto;
+}
+.cheese-schedule-bone.is-lb-profile {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+.cheese-schedule-bone.is-lb-name {
+  width: 62%;
+}
+.cheese-schedule-bone.is-lb-record {
+  width: 56px;
+}
+
 /* 인증 마크 종류(src/verifiedMark.js 의 kind → data-cheese-mark). 같은 자리에 아이콘만 바꾼다(2026-11 개편:
    파트너 초록·챌린저 금색·공식 파랑). 치지직 마크를 복제한 자리도 이 규칙이 종류를 맞춘다. */
 :not(img)[data-cheese-mark="partner"] {

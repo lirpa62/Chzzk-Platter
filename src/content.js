@@ -29661,7 +29661,7 @@ html.cheese-sidebar-resizing div#layout-body {
   let scheduleHighlightOn = true;
   const SCHEDULE_POPOVER_ID = "cheese-schedule-popover";
   const SCHEDULE_POPOVER_OPEN_DELAY_MS = 500;
-  const SCHEDULE_POPOVER_CLOSE_DELAY_MS = 250;
+  const SCHEDULE_POPOVER_CLOSE_DELAY_MS = 250; // 둘 다 리더보드 미리보기와 함께 쓴다(createSidebarPreview)
   const SCHEDULE_CACHE_MS = 60 * 1000;
   const SCHEDULE_FILTER_CACHE_MS = 10 * 60 * 1000;
   const SCHEDULE_API = "https://api.chzzk.naver.com/service/v1";
@@ -29669,9 +29669,6 @@ html.cheese-sidebar-resizing div#layout-body {
   const SCHEDULE_MORE_THRESHOLD_PX = 160; // 목록 끝에서 이만큼 남으면 다음 묶음을 받는다
   let schedulePopoverOn = false;
   let scheduleFilterId = "";
-  let scheduleOpenTimer = 0;
-  let scheduleCloseTimer = 0;
-  let scheduleAnchor = null;
   let scheduleRequestToken = 0;
   let scheduleFiltersCache = { at: 0, list: null };
   const scheduleCache = new Map(); // filterId → { at, items, next }
@@ -29700,7 +29697,7 @@ html.cheese-sidebar-resizing div#layout-body {
       .filter((id) => /^[0-9a-f]{32}$/i.test(id));
   }
 
-  async function refreshScheduleMine(popover) {
+  async function loadScheduleMine() {
     try {
       const got = await loadNewsToastFollowings();
       scheduleMine = {
@@ -29711,7 +29708,31 @@ html.cheese-sidebar-resizing div#layout-body {
     } catch {
       scheduleMine = { fav: new Set([...customFollowFavorites].map(String)), notify: new Set(), groups: scheduleGroupColors() };
     }
+  }
+
+  async function refreshScheduleMine(popover) {
+    await loadScheduleMine();
     if (popover?.isConnected) markScheduleRows(popover);
+  }
+
+  // 채널 id 들 → 관심 채널 표시에 쓸 값. 편성표·리더보드 미리보기가 같은 색·배지를 쓴다.
+  function scheduleMineInfo(ids) {
+    const fav = ids.some((id) => scheduleMine.fav.has(id));
+    const notify = ids.some((id) => scheduleMine.notify.has(id));
+    const group = ids.map((id) => scheduleMine.groups?.get(id)).find(Boolean) || null;
+    const mine = fav || notify || !!group;
+    const color = fav ? SCHEDULE_MINE_FAV_COLOR : group ? group.color : "";
+    return {
+      mine,
+      color,
+      key: `${fav ? "f" : ""}${group ? `g${group.color}` : ""}${notify ? "n" : ""}`,
+      badgesHtml:
+        (fav ? `<span class="is-fav" title="즐겨찾기 채널">${SCHEDULE_MINE_STAR}</span>` : "") +
+        (group
+          ? `<span class="is-group" title="그룹: ${escapeAttribute(group.name)}" style="--cheese-group-color:${escapeAttribute(group.color)}"></span>`
+          : "") +
+        (notify ? `<span class="is-notify" title="알림 켠 채널">${SCHEDULE_MINE_BELL}</span>` : ""),
+    };
   }
 
   // 채널 → 처음 속한 전용 팔로잉 그룹(그룹 순서대로)의 색·이름. 그룹 기능을 껐으면 비운다.
@@ -29741,88 +29762,96 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!scheduleMine) return;
     popover.querySelectorAll(".cheese-schedule-row[data-schedule-ids]").forEach((row) => {
       const ids = String(row.dataset.scheduleIds || "").split(" ").filter(Boolean);
-      const fav = ids.some((id) => scheduleMine.fav.has(id));
-      const notify = ids.some((id) => scheduleMine.notify.has(id));
-      const group = ids.map((id) => scheduleMine.groups?.get(id)).find(Boolean) || null;
-      const mine = fav || notify || !!group;
-      row.classList.toggle("is-mine", mine);
-      const color = fav ? SCHEDULE_MINE_FAV_COLOR : group ? group.color : "";
-      if (color) row.style.setProperty("--cheese-mine-color", color);
-      else row.style.removeProperty("--cheese-mine-color");
-      const key = `${fav ? "f" : ""}${group ? `g${group.color}` : ""}${notify ? "n" : ""}`;
-      if ((row.dataset.mine || "") === key) return;
-      row.dataset.mine = key;
-      row.querySelector(".cheese-schedule-mine-badges")?.remove();
-      if (!mine) return;
-      const badges = document.createElement("span");
-      badges.className = "cheese-schedule-mine-badges";
-      badges.innerHTML =
-        (fav ? `<span class="is-fav" title="즐겨찾기 채널">${SCHEDULE_MINE_STAR}</span>` : "") +
-        (group
-          ? `<span class="is-group" title="그룹: ${escapeAttribute(group.name)}" style="--cheese-group-color:${escapeAttribute(group.color)}"></span>`
-          : "") +
-        (notify ? `<span class="is-notify" title="알림 켠 채널">${SCHEDULE_MINE_BELL}</span>` : "");
-      row.querySelector(".cheese-schedule-channel")?.append(badges);
+      markSidebarPreviewRow(row, scheduleMineInfo(ids), ".cheese-schedule-channel");
     });
   }
 
-  function scheduleLinkFrom(target) {
-    const link = target?.closest?.(SCHEDULE_LINK_SELECTOR);
-    // 우리 목록 안 링크(전용 팔로잉 등)는 제외한다.
-    if (!link || link.closest(`#${CUSTOM_FOLLOW_NAV_ID}`)) return null;
-    return link;
+  // 한 줄에 관심 채널 색·배지를 단다. 바뀐 것이 없으면 배지를 다시 만들지 않는다.
+  function markSidebarPreviewRow(row, { mine, color, key, badgesHtml }, badgeHostSelector) {
+    row.classList.toggle("is-mine", mine);
+    if (color) row.style.setProperty("--cheese-mine-color", color);
+    else row.style.removeProperty("--cheese-mine-color");
+    if ((row.dataset.mine || "") === key) return;
+    row.dataset.mine = key;
+    row.querySelector(".cheese-schedule-mine-badges")?.remove();
+    if (!mine) return;
+    const badges = document.createElement("span");
+    badges.className = "cheese-schedule-mine-badges";
+    badges.innerHTML = badgesHtml;
+    row.querySelector(badgeHostSelector)?.append(badges);
   }
 
-  function clearScheduleTimers() {
-    clearTimeout(scheduleOpenTimer);
-    clearTimeout(scheduleCloseTimer);
-    scheduleOpenTimer = 0;
-    scheduleCloseTimer = 0;
+  // ── 사이드바 미리보기 공통 여닫기(편성표·리더보드) ──
+  // 링크에 0.5초 머무르면 열고, 링크와 패널 밖으로 나가면 0.25초 뒤 닫는다. 한 번에 하나만 연다.
+  const sidebarPreviews = [];
+  function createSidebarPreview({ id, linkSelector, isOn, open }) {
+    let openTimer = 0;
+    let closeTimer = 0;
+    let anchor = null;
+    const element = () => document.getElementById(id);
+    const linkFrom = (target) => {
+      const link = target?.closest?.(linkSelector);
+      // 우리 목록 안 링크(전용 팔로잉 등)는 제외한다.
+      return link && !link.closest(`#${CUSTOM_FOLLOW_NAV_ID}`) ? link : null;
+    };
+    // 링크·패널 둘 다 '머무는 곳' 이다. 그 밖으로 나갈 때만 잠시 뒤 닫는다(링크에서 패널로 옮겨 가는 사이는 유지).
+    const inZone = (el) => !!el && (!!linkFrom(el) || !!el.closest?.(`#${id}`));
+    const keepOpen = () => {
+      clearTimeout(closeTimer);
+      closeTimer = 0;
+    };
+    const cancelOpen = () => {
+      clearTimeout(openTimer);
+      openTimer = 0;
+    };
+    const preview = {
+      close() {
+        cancelOpen();
+        keepOpen();
+        anchor = null;
+        element()?.remove();
+      },
+      onPointerOver(event) {
+        if (!isOn() || !IS_TOP_FRAME) return;
+        const popover = element();
+        if (popover && popover.contains(event.target)) {
+          keepOpen();
+          return;
+        }
+        const link = linkFrom(event.target);
+        if (!link) return;
+        keepOpen();
+        if (popover && anchor === link) return;
+        cancelOpen();
+        openTimer = window.setTimeout(() => {
+          openTimer = 0;
+          if (!link.isConnected || !link.matches(":hover")) return;
+          sidebarPreviews.forEach((other) => other.close());
+          anchor = link;
+          open(link);
+        }, SCHEDULE_POPOVER_OPEN_DELAY_MS);
+      },
+      onPointerOut(event) {
+        if (!openTimer && !element()) return;
+        if (!inZone(event.target) || inZone(event.relatedTarget)) return;
+        cancelOpen();
+        keepOpen();
+        closeTimer = window.setTimeout(preview.close, SCHEDULE_POPOVER_CLOSE_DELAY_MS);
+      },
+    };
+    sidebarPreviews.push(preview);
+    return preview;
   }
+
+  const schedulePreview = createSidebarPreview({
+    id: SCHEDULE_POPOVER_ID,
+    linkSelector: SCHEDULE_LINK_SELECTOR,
+    isOn: () => schedulePopoverOn,
+    open: (link) => openSchedulePopover(link),
+  });
 
   function closeSchedulePopover() {
-    clearScheduleTimers();
-    scheduleAnchor = null;
-    document.getElementById(SCHEDULE_POPOVER_ID)?.remove();
-  }
-
-  function scheduleCloseSoon() {
-    clearTimeout(scheduleOpenTimer);
-    scheduleOpenTimer = 0;
-    clearTimeout(scheduleCloseTimer);
-    scheduleCloseTimer = window.setTimeout(closeSchedulePopover, SCHEDULE_POPOVER_CLOSE_DELAY_MS);
-  }
-
-  function onSchedulePointerOver(event) {
-    if (!schedulePopoverOn || !IS_TOP_FRAME) return;
-    const link = scheduleLinkFrom(event.target);
-    const popover = document.getElementById(SCHEDULE_POPOVER_ID);
-    if (popover && popover.contains(event.target)) {
-      clearTimeout(scheduleCloseTimer);
-      scheduleCloseTimer = 0;
-      return;
-    }
-    if (!link) return;
-    clearTimeout(scheduleCloseTimer);
-    scheduleCloseTimer = 0;
-    if (popover && scheduleAnchor === link) return;
-    clearTimeout(scheduleOpenTimer);
-    scheduleOpenTimer = window.setTimeout(() => {
-      scheduleOpenTimer = 0;
-      if (link.isConnected && link.matches(":hover")) openSchedulePopover(link);
-    }, SCHEDULE_POPOVER_OPEN_DELAY_MS);
-  }
-
-  // 링크·팝오버 둘 다 '머무는 곳' 이다. 그 밖으로 나갈 때만 잠시 뒤 닫는다(링크에서 팝오버로 옮겨 가는 사이는 유지).
-  function inSchedulePopoverZone(el) {
-    return !!el && (!!scheduleLinkFrom(el) || !!el.closest?.(`#${SCHEDULE_POPOVER_ID}`));
-  }
-
-  function onSchedulePointerOut(event) {
-    if (!scheduleOpenTimer && !document.getElementById(SCHEDULE_POPOVER_ID)) return;
-    if (!inSchedulePopoverZone(event.target)) return;
-    if (inSchedulePopoverZone(event.relatedTarget)) return;
-    scheduleCloseSoon();
+    schedulePreview.close();
   }
 
   async function fetchScheduleJson(url) {
@@ -30240,7 +30269,7 @@ html.cheese-sidebar-resizing div#layout-body {
     }
   }
 
-  function positionSchedulePopover(popover, link) {
+  function positionSidebarPreview(popover, link) {
     const rect = link.getBoundingClientRect();
     const sidebar = document.getElementById("sidebar")?.getBoundingClientRect();
     const width = popover.offsetWidth;
@@ -30257,8 +30286,6 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function openSchedulePopover(link) {
-    document.getElementById(SCHEDULE_POPOVER_ID)?.remove();
-    scheduleAnchor = link;
     const popover = document.createElement("div");
     popover.id = SCHEDULE_POPOVER_ID;
     popover.className = `cheese-schedule-popover${scheduleHighlightOn && scheduleMineOnly ? " is-mine-only" : ""}`;
@@ -30291,7 +30318,7 @@ html.cheese-sidebar-resizing div#layout-body {
     }
     updateScheduleCurrentDay(popover);
     renderScheduleFilters(popover, scheduleFiltersCache.list);
-    positionSchedulePopover(popover, link);
+    positionSidebarPreview(popover, link);
     void loadScheduleFilters().then((filters) => {
       if (popover.isConnected) renderScheduleFilters(popover, filters);
     });
@@ -30380,8 +30407,8 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   if (IS_TOP_FRAME) {
-    document.addEventListener("mouseover", onSchedulePointerOver, true);
-    document.addEventListener("mouseout", onSchedulePointerOut, true);
+    document.addEventListener("mouseover", schedulePreview.onPointerOver, true);
+    document.addEventListener("mouseout", schedulePreview.onPointerOut, true);
     document.addEventListener("click", onSchedulePopoverClick, true);
     document.addEventListener("keydown", (event) => {
       const popover = document.getElementById(SCHEDULE_POPOVER_ID);
@@ -30402,6 +30429,279 @@ html.cheese-sidebar-resizing div#layout-body {
         }
         if (area === "local" && changes[SCHEDULE_HIGHLIGHT_KEY]) {
           applyScheduleHighlightSetting(changes[SCHEDULE_HIGHLIGHT_KEY].newValue !== false);
+        }
+      });
+    } catch {}
+  }
+
+  // ── 사이드바 리더보드 미리보기 ────────────────────────────────────────────
+  // 사이드바 '치지직 리더보드'에 마우스를 0.5초 올리면 롤 랭킹을 칩으로 하나씩, 10위까지 보여 준다(기본 꺼짐).
+  // 데이터는 리더보드 페이지와 같은 공개 API(로그인 불필요). 패널을 열거나 칩을 바꿀 때 그 랭킹 하나만 받고
+  // 60초 동안 다시 쓴다(주기 확인 없음). 여닫기·자리 잡기·관심 채널 색은 편성표 미리보기와 함께 쓴다.
+  const LEADERBOARD_POPOVER_KEY = "cheeseSidebarLeaderboardPopover";
+  const LEADERBOARD_TAB_KEY = "cheeseSidebarLeaderboardTab"; // 마지막 칩(화면 상태, 백업 안 함)
+  const LEADERBOARD_POPOVER_ID = "cheese-leaderboard-popover";
+  const LEADERBOARD_SIZE = 10;
+  // id 는 리더보드 페이지 주소의 tab 값, type 은 API 의 rankingType.
+  const LEADERBOARD_TABS = [
+    { id: "solo", type: "SOLO", title: "솔로랭크", hint: "솔로랭크 티어와 LP 순위" },
+    { id: "climb", type: "CLIMB", title: "등반왕", hint: "이번 달 롤 방송 중 솔로랭크로 올린 LP" },
+    { id: "streak", type: "WIN_STREAK", title: "연승왕", hint: "이번 달 솔로랭크 최다 연승" },
+    { id: "games", type: "GAMES", title: "도전왕", hint: "이번 달 솔로랭크 게임 수" },
+  ];
+  // 이름·색(어두운 화면, 밝은 화면)은 리더보드 페이지와 같다. 값: [이름, 어두운, 밝은, 단계가 있는지]
+  const LEADERBOARD_TIERS = {
+    CHALLENGER: ["챌린저", "#e1c072", "#977c48", false],
+    GRANDMASTER: ["그랜드마스터", "#e67c7c", "#9e4c4c", false],
+    MASTER: ["마스터", "#c496ff", "#7a579e", false],
+    DIAMOND: ["다이아몬드", "#90b2fe", "#4f6f9e", true],
+    EMERALD: ["에메랄드", "#00cc82", "#318b63", true],
+    PLATINUM: ["플래티넘", "#70ccb5", "#3b8181", true],
+    GOLD: ["골드", "#e2c271", "#8f7740", true],
+    SILVER: ["실버", "#9da5b6", "#697078", true],
+    BRONZE: ["브론즈", "#e4742e", "#8d481c", true],
+    IRON: ["아이언", "#979899", "#5e5e5f", true],
+  };
+  const LEADERBOARD_DIVISIONS = { I: 1, II: 2, III: 3, IV: 4 };
+  let leaderboardPopoverOn = false;
+  let leaderboardTabId = "solo";
+  let leaderboardRequestToken = 0;
+  const leaderboardCache = new Map(); // rankingType → { at, rows, updatedDate }
+  const leaderboardLoads = new Map(); // rankingType → 받는 중인 Promise
+
+  const leaderboardPreview = createSidebarPreview({
+    id: LEADERBOARD_POPOVER_ID,
+    linkSelector: 'aside#sidebar a[href^="/leader-board"]',
+    isOn: () => leaderboardPopoverOn,
+    open: (link) => openLeaderboardPopover(link),
+  });
+
+  function leaderboardTab() {
+    return LEADERBOARD_TABS.find((tab) => tab.id === leaderboardTabId) || LEADERBOARD_TABS[0];
+  }
+
+  function freshLeaderboard(type) {
+    const entry = leaderboardCache.get(type);
+    return entry && Date.now() - entry.at < SCHEDULE_CACHE_MS ? entry : null;
+  }
+
+  function loadLeaderboard(type) {
+    const cached = freshLeaderboard(type);
+    if (cached) return Promise.resolve(cached);
+    let job = leaderboardLoads.get(type);
+    if (!job) {
+      job = fetchScheduleJson(
+        `${SCHEDULE_API}/leaderboard/lol/rankings?${new URLSearchParams({ rankingType: type, size: String(LEADERBOARD_SIZE) })}`,
+      )
+        .then((content) => {
+          if (!Array.isArray(content?.data)) throw new Error("leaderboard: data 없음");
+          // rank 가 null 인 줄은 순위 밖이다(이달의 랭킹은 순위에 든 채널이 10명보다 적으면 나머지를 이렇게 채워 보낸다).
+          const rows = content.data
+            .filter((row) => Number(row?.rank) > 0 && /^[0-9a-f]{32}$/i.test(String(row.channel?.channelId || "")))
+            .slice(0, LEADERBOARD_SIZE);
+          const entry = { at: Date.now(), rows, updatedDate: content.updatedDate };
+          leaderboardCache.set(type, entry);
+          return entry;
+        })
+        .finally(() => leaderboardLoads.delete(type));
+      leaderboardLoads.set(type, job);
+    }
+    return job;
+  }
+
+  function leaderboardNumber(value) {
+    return Number(value).toLocaleString("ko-KR");
+  }
+
+  // 전날 대비 변동. 치지직처럼 새로 든 채널은 '신규', 그대로면 '-'.
+  function leaderboardChangeHtml(row) {
+    const change = Number(row.rankChange) || 0;
+    if (row.newRank === true) return `<span class="cheese-lb-change is-new">신규</span>`;
+    if (!change) return `<span class="cheese-lb-change" title="전날과 같은 순위">-</span>`;
+    const up = change > 0;
+    return (
+      `<span class="cheese-lb-change ${up ? "is-up" : "is-down"}" title="전날보다 ${Math.abs(change)}계단 ${up ? "상승" : "하락"}">` +
+      `${up ? "▲" : "▼"}${leaderboardNumber(Math.abs(change))}</span>`
+    );
+  }
+
+  function leaderboardTierHtml(row) {
+    const tier = LEADERBOARD_TIERS[row.tier];
+    if (!tier) return `<span class="cheese-lb-tier">언랭크</span>`;
+    const division = tier[3] ? LEADERBOARD_DIVISIONS[row.division] : 0;
+    return `<span class="cheese-lb-tier" style="--cheese-tier-dark:${tier[1]};--cheese-tier-light:${tier[2]}">${tier[0]}${division ? ` ${division}` : ""}</span>`;
+  }
+
+  function leaderboardRecordHtml(row, tabId) {
+    if (tabId === "solo") {
+      const lp = Number.isFinite(row.leaguePoints) ? `${leaderboardNumber(row.leaguePoints)} LP` : "";
+      return `${leaderboardTierHtml(row)}<span class="cheese-lb-sub">${lp}</span>`;
+    }
+    const score = row.score;
+    let text = "-";
+    let tone = "";
+    if (Number.isFinite(score)) {
+      if (tabId === "climb") {
+        text = `${score > 0 ? "+" : score < 0 ? "−" : ""}${leaderboardNumber(Math.abs(score))} LP`;
+        tone = score > 0 ? " is-plus" : "";
+      } else {
+        text = `${leaderboardNumber(score)}${tabId === "streak" ? "연승" : "게임"}`;
+      }
+    }
+    return `<span class="cheese-lb-score${tone}">${text}</span>${leaderboardTierHtml(row)}`;
+  }
+
+  function leaderboardRowHtml(row, tabId) {
+    const channel = row.channel;
+    const id = String(channel.channelId);
+    const live = channel.openLive === true;
+    const markKind = CheeseVerifiedMark.kind(channel);
+    const image = customFollowProfileThumb(String(channel.channelImageUrl || ""));
+    return (
+      `<a class="cheese-lb-row${live ? " is-live" : ""}" href="${live ? "/live/" : "/"}${escapeAttribute(id)}" data-lb-link data-lb-channel="${escapeAttribute(id)}">` +
+      `<span class="cheese-lb-rank${row.rank <= 3 ? ` is-top${Number(row.rank)}` : ""}">${Number(row.rank)}</span>` +
+      leaderboardChangeHtml(row) +
+      `<span class="cheese-lb-profile">${image ? `<img src="${escapeAttribute(image)}" alt="" width="28" height="28" draggable="false">` : ""}</span>` +
+      `<span class="cheese-lb-who"><span class="cheese-lb-name">${escapeHtml(channel.channelName || "")}</span>` +
+      (markKind ? `<i class="cheese-lb-mark" data-cheese-mark="${markKind}" role="img" aria-label="${CheeseVerifiedMark.label(markKind)} 인증 마크"></i>` : "") +
+      (live ? `<em class="cheese-schedule-live">LIVE</em>` : "") +
+      `</span>` +
+      `<span class="cheese-lb-record">${leaderboardRecordHtml(row, tabId)}</span></a>`
+    );
+  }
+
+  function leaderboardSkeletonHtml() {
+    return (
+      `<div class="cheese-lb-row cheese-schedule-skeleton">` +
+      `<span class="cheese-schedule-bone is-lb-rank"></span><span></span>` +
+      `<span class="cheese-schedule-bone is-lb-profile"></span>` +
+      `<span class="cheese-schedule-bone is-lb-name"></span>` +
+      `<span class="cheese-schedule-bone is-lb-record"></span></div>`
+    ).repeat(LEADERBOARD_SIZE);
+  }
+
+  function renderLeaderboardTabs(popover) {
+    const current = leaderboardTab();
+    popover.querySelector("[data-lb-tabs]").innerHTML = LEADERBOARD_TABS.map(
+      (tab) =>
+        `<button type="button" class="cheese-schedule-filter${tab === current ? " is-active" : ""}" data-lb-tab="${tab.id}" aria-pressed="${String(tab === current)}" title="${tab.hint}">${tab.title}</button>`,
+    ).join("");
+    popover.querySelector("[data-lb-open]").setAttribute("href", `/leader-board/lol/ranking?tab=${current.id}`);
+  }
+
+  // entry 없음 = 받는 중, error = 실패.
+  function renderLeaderboardBody(popover, entry, { error = false } = {}) {
+    const list = popover.querySelector("[data-lb-list]");
+    list.removeAttribute("aria-busy");
+    if (error) {
+      list.innerHTML =
+        `<div class="cheese-schedule-empty">리더보드를 불러오지 못했습니다.` +
+        `<button type="button" class="cheese-schedule-retry" data-lb-retry>다시 시도</button></div>`;
+    } else if (!entry) {
+      list.setAttribute("aria-busy", "true");
+      list.innerHTML = leaderboardSkeletonHtml();
+    } else {
+      const tabId = leaderboardTab().id;
+      list.innerHTML = entry.rows.length
+        ? entry.rows.map((row) => leaderboardRowHtml(row, tabId)).join("")
+        : `<p class="cheese-schedule-empty">아직 순위에 든 채널이 없습니다.</p>`;
+      markLeaderboardRows(popover);
+    }
+    const at = entry ? scheduleParts(entry.updatedDate) : null;
+    popover.querySelector("[data-lb-updated]").textContent = at ? `${at.month}월 ${at.day}일 ${at.time} 갱신` : "";
+  }
+
+  function markLeaderboardRows(popover) {
+    if (!scheduleMine) return;
+    popover.querySelectorAll("[data-lb-channel]").forEach((row) => {
+      markSidebarPreviewRow(row, scheduleMineInfo([row.dataset.lbChannel]), ".cheese-lb-who");
+    });
+  }
+
+  async function showLeaderboard(popover) {
+    const token = ++leaderboardRequestToken; // 늦게 온 이전 칩의 응답은 버린다
+    const { type } = leaderboardTab();
+    const cached = freshLeaderboard(type);
+    renderLeaderboardBody(popover, cached);
+    popover.querySelector("[data-lb-list]").scrollTop = 0;
+    if (cached) return;
+    let entry = null;
+    try {
+      entry = await loadLeaderboard(type);
+    } catch {}
+    if (token !== leaderboardRequestToken || !popover.isConnected) return;
+    renderLeaderboardBody(popover, entry, { error: !entry });
+  }
+
+  function openLeaderboardPopover(link) {
+    const popover = document.createElement("div");
+    popover.id = LEADERBOARD_POPOVER_ID;
+    popover.className = "cheese-schedule-popover cheese-lb-popover";
+    popover.setAttribute("role", "dialog");
+    popover.setAttribute("aria-label", "리더보드 미리보기");
+    popover.innerHTML =
+      `<div class="cheese-schedule-head"><strong>리그 오브 레전드 리더보드</strong>` +
+      `<a class="cheese-schedule-open" data-lb-link data-lb-open href="/leader-board/lol/ranking">리더보드 열기</a></div>` +
+      `<div class="cheese-schedule-filters" data-lb-tabs></div>` +
+      `<div class="cheese-schedule-list" data-lb-list></div>` +
+      `<div class="cheese-lb-foot" data-lb-updated></div>`;
+    document.body.appendChild(popover);
+    renderLeaderboardTabs(popover);
+    positionSidebarPreview(popover, link);
+    void showLeaderboard(popover);
+    void loadScheduleMine().then(() => {
+      if (popover.isConnected) markLeaderboardRows(popover);
+    });
+  }
+
+  function onLeaderboardPopoverClick(event) {
+    const popover = event.target?.closest?.(`#${LEADERBOARD_POPOVER_ID}`);
+    if (!popover) return;
+    const tab = event.target.closest("[data-lb-tab]");
+    if (tab) {
+      if (tab.dataset.lbTab === leaderboardTabId) return;
+      leaderboardTabId = tab.dataset.lbTab;
+      try {
+        chrome.storage?.local?.set({ [LEADERBOARD_TAB_KEY]: leaderboardTabId });
+      } catch {}
+      renderLeaderboardTabs(popover);
+      popover.querySelector(`[data-lb-tab="${leaderboardTabId}"]`)?.focus({ preventScroll: true });
+      void showLeaderboard(popover);
+      return;
+    }
+    if (event.target.closest("[data-lb-retry]")) {
+      void showLeaderboard(popover);
+      return;
+    }
+    // 이동은 치지직 라우터로(새 탭 수정키·가운데 누름은 브라우저에 맡긴다).
+    const target = event.target.closest("[data-lb-link]");
+    if (!target || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    const href = target.getAttribute("href");
+    leaderboardPreview.close();
+    spaNavigate(href);
+  }
+
+  function applyLeaderboardPopoverSetting(on) {
+    leaderboardPopoverOn = on === true;
+    if (!leaderboardPopoverOn) leaderboardPreview.close();
+  }
+
+  if (IS_TOP_FRAME) {
+    document.addEventListener("mouseover", leaderboardPreview.onPointerOver, true);
+    document.addEventListener("mouseout", leaderboardPreview.onPointerOut, true);
+    document.addEventListener("click", onLeaderboardPopoverClick, true);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") leaderboardPreview.close();
+    });
+    try {
+      chrome.storage?.local?.get([LEADERBOARD_POPOVER_KEY, LEADERBOARD_TAB_KEY]).then((data) => {
+        if (LEADERBOARD_TABS.some((tab) => tab.id === data?.[LEADERBOARD_TAB_KEY])) leaderboardTabId = data[LEADERBOARD_TAB_KEY];
+        applyLeaderboardPopoverSetting(data?.[LEADERBOARD_POPOVER_KEY] === true);
+      }).catch(() => {});
+      chrome.storage?.onChanged?.addListener((changes, area) => {
+        if (area === "local" && changes[LEADERBOARD_POPOVER_KEY]) {
+          applyLeaderboardPopoverSetting(changes[LEADERBOARD_POPOVER_KEY].newValue === true);
         }
       });
     } catch {}
