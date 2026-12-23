@@ -1121,17 +1121,25 @@
   // 채팅 목록 칸 찾기: 목록 맨 아래 표식(_list_bottom_)에서 올라가며 제목(h2)이 든 세로 줄을 만나면 그 줄이
   // host, 바로 아래 자식이 list 다. 라이브(aside#aside-chatting)·다시보기(aside#vod-aside 안 컨테이너)·
   // 채팅 전용 창이 모두 '머리줄 → (랭킹) → 목록 → (입력창)' 세로 줄이다(2026-11-28 실측).
+  // ⚠ 고정 메시지(_fixed_, 목록과 같은 상자 안에 떠 있다)에도 숨은 h2 가 있다(2026-12-23 실측). 그것을 제목으로 보면
+  //   고정 메시지가 있는 방송에서만 패널이 목록 옆 칸에 끼어 채팅 폭이 353 → 24px 로 줄어 보이지 않는다.
+  function findChatHeading(host, root) {
+    return Array.from(host.querySelectorAll("h2")).find((heading) => {
+      const fixed = heading.closest('[class*="_fixed_"]');
+      return !fixed || fixed === root || !root.contains(fixed);
+    }) || null;
+  }
   function findChatColumn(root) {
     const bottom = root?.querySelector?.('[class*="_list_bottom_"]');
     if (!bottom) return null;
     let list = bottom;
     while (list.parentElement && list.parentElement !== root.parentElement) {
-      if (list.parentElement.querySelector(":scope > * h2, :scope > h2")) break;
+      if (findChatHeading(list.parentElement, root)) break;
       list = list.parentElement;
     }
     const host = list.parentElement;
     if (!host || host === root.parentElement) return null;
-    return { host, list, heading: host.querySelector("h2") };
+    return { host, list, heading: findChatHeading(host, root) };
   }
 
   function createBadgeDock({

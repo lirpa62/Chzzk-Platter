@@ -586,6 +586,26 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
       `긴 닉네임은 말줄임으로 버티다가 아주 좁을 때만 간단히 표시 ${JSON.stringify([longWide, longTight, longBack])}`);
     await ev(`window.__dispose(); true`);
 
+    // 고정 메시지가 있는 방송(2026-12-23 실측 구조): 목록과 같은 상자(가로 flex) 안에 숨은 h2 가 든 _fixed_ 가 있다.
+    // 그 h2 를 채팅창 제목으로 보면 패널이 목록 옆에 끼어 목록 폭이 거의 0 이 된다.
+    const pinned = {};
+    for (const position of ["top", "bottom"]) {
+      await ev(`(() => { window.__store.cheeseBadgeChatPanel = { docked: true, position: "${position}", height: 220 };
+        const box = document.querySelector("#aside-chatting > ._container_list");
+        box.style.cssText = "display:flex;position:relative"; box.querySelector("._wrapper_list").style.flex = "1 1 auto";
+        if (!box.querySelector("._fixed_x")) box.insertAdjacentHTML("afterbegin", '<div class="_fixed_x" style="position:absolute;inset:0 0 auto;height:42px"><section><h2 class="blind" style="position:absolute;width:1px;height:1px;overflow:hidden">고정 메시지</h2><button>가짜 공지</button></section></div>');
+        window.__dispose = CheeseMultiviewBadgeChat.createRoleHighlighter(window, { rootSelector: "aside#aside-chatting", dockStorageKey: "cheeseBadgeChatPanel" }); return true; })()`);
+      await sleep(400);
+      pinned[position] = await ev(`(() => { const aside = document.querySelector("#aside-chatting"), pop = document.querySelector(".cheese-mv-badge-chat-popover");
+        return { inAside: pop.parentElement === aside, list: aside.querySelector("._wrapper_list").offsetWidth, panel: pop.offsetWidth, aside: aside.clientWidth,
+          pill: !!aside.querySelector(":scope > .h .cheese-mv-badge-chat-trigger") }; })()`);
+      await ev(`window.__dispose(); true`);
+    }
+    await ev(`(() => { const box = document.querySelector("#aside-chatting > ._container_list"); box.querySelector("._fixed_x").remove();
+      box.style.cssText = ""; box.querySelector("._wrapper_list").style.flex = ""; return true; })()`);
+    ok(["top", "bottom"].every((k) => pinned[k].inAside && pinned[k].list === pinned[k].aside && pinned[k].panel === pinned[k].aside && pinned[k].pill),
+      `고정 메시지가 있어도 패널은 위·아래에 붙고 채팅 폭이 그대로이며, 알림 버튼은 머리줄에 있다 ${JSON.stringify(pinned)}`);
+
     // 빈 상태·보기 전환·왼쪽 배치(2026-11-28 실기기 의견)
     await ev(`window.__dispose(); window.__store.cheeseBadgeChatPanel = { docked: false, position: "top", height: 220 };
       const aside = document.querySelector("#aside-chatting"); aside.style.position = "absolute"; aside.style.left = "0px"; aside.style.top = "0px";
