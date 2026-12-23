@@ -60,11 +60,11 @@ const matched = T.matchSchedules({ items, ids: new Set([A, B]), now });
 check(matched.length === 2 && matched[0].seq === "1" && matched[1].seq === "2", "대상 채널 일정만, 지난 일정·중복은 빼고 시작 순");
 check(matched[1].channelId === B && matched[1].watchParty === true, "진행 채널이 아니어도 같이보기 채널이면 그 채널로");
 const found = T.scheduleFoundEntries(matched, now);
-check(found.length === 2 && found[1].id === `sched:1:${A}:found` && found[1].title === "가상1 · 오늘 21:00" &&
-  found[0].title === "가상같이 · 내일 09:30" && found[0].body === "같이보기 · 가상 일정 2" && found[1].label === "편성표 · 새 일정" &&
+check(found.length === 2 && found[1].id === `sched:1:${A}:found` && found[1].title === "📅 가상1 · 오늘 21:00" &&
+  found[0].title === "📅 가상같이 · 내일 09:30" && found[0].body === "같이보기 · 가상 일정 2" && found[1].label === "편성표 · 새 일정" &&
   found[1].url === `https://chzzk.naver.com/${A}` && found[1].at === 0, "새 일정: 일정마다 한 번(id), 가까운 일정이 맨 앞(나중에 넣음)");
 const soon = T.scheduleSoonEntries(matched, 10, Date.parse("2026-11-14T11:52:00Z"));
-check(soon.length === 1 && soon[0].id === `sched:1:${A}:soon` && soon[0].title === "가상1 · 8분 뒤 시작" &&
+check(soon.length === 1 && soon[0].id === `sched:1:${A}:soon` && soon[0].title === "⏰ 가상1 · 8분 뒤 시작" &&
   soon[0].url === `https://chzzk.naver.com/live/${A}` && soon[0].label === "편성표 · 곧 시작", "시작 10분 전 안에 들면 '곧 시작'(라이브로)");
 check(T.scheduleSoonEntries(matched, 10, Date.parse("2026-11-14T11:40:00Z")).length === 0, "아직 이르면 알리지 않는다");
 check(T.scheduleSoonEntries(matched, 10, Date.parse("2026-11-14T12:03:00Z")).length === 0, "시작 2분이 지나면 알리지 않는다");
