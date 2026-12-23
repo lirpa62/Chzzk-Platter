@@ -271,6 +271,106 @@
     }
   }
 
+  // ── 배지 채팅 모아보기로 숨은 탭 채팅 넘기기 ─────────────────────────────────
+  // 증상: 다른 탭을 보는 동안 온 배지 채팅이 모아보기에 거의 없다. 원인: 치지직은 탭이 숨으면 채팅 줄을 그리지 않고
+  //   돌아와도 최근 20개쯤만 그리는데, 모아보기는 그려진 줄만 읽는다(실측: 6분에 2,108개 중 20개).
+  // - 모아보기가 켜져 있고(multiviewBadgeChat.js 가 켬) 탭이 숨은 동안에만 소켓 메시지를 골라 넘긴다. 무엇을 모을지와
+  //   넘길 값은 multiviewAchievementBridge.js feedItem 이 정한다(투명 닉네임의 이름은 넘기지 않는다).
+  // - 보이는 동안에는 방금 온 메시지 묶음을 참조로만 잠깐 들고 있는다(해석하지 않는다). 치지직은 받은 채팅을 0.2초마다
+  //   조금씩 그려, 숨는 순간 아직 안 그린 것이 남기 때문이다. 숨을 때 이 묶음부터 넘기고, 이미 그려진 것은 받는 쪽이 거른다.
+  // - 돌아온 뒤 3초 동안 온 것도 한 번 넘긴다. 받는 쪽은 그 사이 줄로 그려지지 않은 것만 넣는다.
+  // - 차단 필터를 거친 뒤에 본다(투표 전달은 필터보다 먼저다).
+  const BADGE_FEED_CMDS = new Set([93101, 93102, 15101, 94008]); // 채팅 · 후원 등 · 최근 채팅(다시 연결) · 가림
+  const BADGE_FEED_HOLD_MS = 30000;
+  const BADGE_FEED_HOLD_MAX = 300;
+  const BADGE_FEED_LATE_MS = 3000;
+  let badgeFeedOn = false;
+  let badgeHeld = []; // [{ at, data }]
+  let badgeLateTimer = 0;
+  const badgeSentKeys = new Set(); // 넘긴 채팅. 뒤늦게 가려지면 알려 준다
+  const badgeRoomChannel = new Map(); // 채팅방(cid) → 채널. 채널을 옮긴 뒤 늦게 온 이전 방 채팅을 가린다
+
+  function badgeChannelOf(cid, info) {
+    if (info?.cid) {
+      if (cid && cid !== info.cid) return ""; // 다른(이전) 방 채팅
+      if (cid) badgeRoomChannel.set(cid, info.channelId);
+      return info.channelId;
+    }
+    const path = location.pathname.match(/^\/live\/([0-9a-f]{32})(?:\/|$)/i)?.[1]?.toLowerCase() || "";
+    return badgeRoomChannel.get(cid) || path;
+  }
+
+  function sendBadgeFeed(frames, late) {
+    const bridge = globalThis.CheeseMultiviewAchievementBridge;
+    if (!bridge?.feedItem || !frames.length) return;
+    let info = bridge.liveChatInfo();
+    if (info?.cid && frames.some((data) => data.cid && String(data.cid) !== info.cid)) info = bridge.liveChatInfo(true);
+    const groups = new Map(); // 채널 → 항목
+    for (const data of frames) {
+      const channelId = badgeChannelOf(String(data.cid || ""), info);
+      if (!channelId) continue;
+      const items = groups.get(channelId) || [];
+      groups.set(channelId, items);
+      if (data.cmd === 94008) {
+        const key = bridge.messageKey(Number(data.bdy?.messageTime), data.bdy?.userId);
+        if (badgeSentKeys.has(key)) items.push({ blind: data.bdy.blindType !== "CANCEL", key });
+        continue;
+      }
+      const recent = data.cmd === 15101;
+      const list = recent ? data.bdy?.messageList : data.bdy;
+      if (!Array.isArray(list)) continue;
+      for (const m of list) {
+        const uid = m?.uid ?? m?.userId;
+        if (chatBlockedHashes.has(uid) || info?.blocked?.has(uid)) continue;
+        let item = null;
+        try {
+          item = bridge.feedItem(m);
+        } catch {}
+        if (!item) continue;
+        if (recent) item.recent = true;
+        items.push(item);
+        badgeSentKeys.add(item.key);
+        if (badgeSentKeys.size > 500) badgeSentKeys.delete(badgeSentKeys.values().next().value);
+      }
+    }
+    groups.forEach((items, channelId) => {
+      if (!items.length) return;
+      window.postMessage({ source: "cheese-badge-chat-main", type: "chats", channelId, late, items }, location.origin);
+    });
+  }
+
+  function takeBadgeChats(data) {
+    if (!BADGE_FEED_CMDS.has(data?.cmd)) return;
+    if (document.hidden) {
+      sendBadgeFeed([data], false);
+      return;
+    }
+    const now = Date.now();
+    badgeHeld.push({ at: now, data });
+    while (badgeHeld.length > BADGE_FEED_HOLD_MAX || badgeHeld[0].at < now - BADGE_FEED_HOLD_MS) badgeHeld.shift();
+  }
+
+  function flushBadgeHeld(late) {
+    const frames = badgeHeld.map((entry) => entry.data);
+    if (!late) badgeHeld = [];
+    sendBadgeFeed(frames, late);
+  }
+
+  document.addEventListener("visibilitychange", () => {
+    clearTimeout(badgeLateTimer);
+    if (!badgeFeedOn) return;
+    if (document.hidden) flushBadgeHeld(false);
+    else badgeLateTimer = setTimeout(() => flushBadgeHeld(true), BADGE_FEED_LATE_MS);
+  });
+
+  window.addEventListener("message", (e) => {
+    if (e.source !== window || e.data?.source !== "cheese-badge-chat" || e.data.type !== "feed") return;
+    badgeFeedOn = e.data.on === true;
+    if (badgeFeedOn) return;
+    clearTimeout(badgeLateTimer);
+    badgeHeld = [];
+  });
+
   window.addEventListener("message", (e) => {
     if (e.source !== window) return;
     const d = e.data;
@@ -325,7 +425,16 @@
         forwardPollChats(data);
       } catch {}
     }
-    if (!chatBlockedHashes.size) return data;
+    if (chatBlockedHashes.size) filterBlockedChats(data);
+    if (badgeFeedOn) {
+      try {
+        takeBadgeChats(data);
+      } catch {}
+    }
+    return data;
+  };
+
+  function filterBlockedChats(data) {
     try {
       if (data && typeof data === "object") {
         // 실시간 채팅(cmd 93101): bdy 배열, msg.uid = userIdHash.
@@ -368,8 +477,7 @@
     } catch {
       // 실패 시 원본 유지.
     }
-    return data;
-  };
+  }
 
   // VOD 채팅에서 실제 차단 대상의 hash→녹화 닉네임만 content.js 로 보낸다.
   // 모든 시청자의 닉네임을 매 응답마다 수집하면 긴 다시보기에서 집합과 Map이 계속

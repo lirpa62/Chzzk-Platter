@@ -487,7 +487,7 @@ const entry = manifest.content_scripts.find((c) => (c.js || []).includes("src/ch
 ok(entry && entry.js.join() === "src/chatPollEngine.js,src/chatRaffleEngine.js,src/chatTalkEngine.js,src/chatWheelEngine.js,src/chatLadderEngine.js,src/chatTimerEngine.js,src/chatPoll.js" && !entry.all_frames && entry.matches.join() === "https://chzzk.naver.com/*", "치지직 최상위 페이지에만 싣는다(엔진 먼저)");
 ok(["scripts/build-chrome-package.sh", "scripts/build-firefox-package.sh"].every((p) => read(p).includes('copy_path "chatPoll.html"')), "두 패키지 빌드에 창 페이지를 넣는다");
 const block = read("src/commentBlock.js");
-ok(/if \(pollFeedOn\) \{[\s\S]{0,80}forwardPollChats\(data\)[\s\S]{0,80}if \(!chatBlockedHashes\.size\) return data;/.test(block), "차단 목록이 비어도 투표 중이면 채팅을 넘긴다");
+ok(/if \(pollFeedOn\) \{[\s\S]{0,80}forwardPollChats\(data\)[\s\S]{0,80}if \(chatBlockedHashes\.size\) filterBlockedChats\(data\);/.test(block), "차단 목록이 비어도 투표 중이면 채팅을 넘긴다");
 ok(/transparent,\s*nick: String\(profile\?\.nickname/.test(block), "투명 닉네임도 이름을 넘기되 '투명' 표시를 붙인다(조작 창에서만 쓴다)");
 ok(/badges: pollBadges\(profile\)/.test(block) && /viewerBadges/.test(block) && /subscription\?\.badge/.test(block), "닉네임 앞 배지(역할·구독·시청자 배지)를 넘긴다");
 const settings = read("settings.html");

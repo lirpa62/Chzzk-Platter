@@ -209,6 +209,8 @@
   // 라이브 채팅 줄의 메시지 시각(ms, MAIN multiviewAchievementBridge.js 가 단다). 같은 채팅이 새 요소로 다시 그려져도
   // 알아보고, 스크롤로 불려 온 지난 채팅을 시각 순서로 넣는다.
   const MSG_TIME_ATTR = "data-cheese-chat-msg-ms";
+  // 같은 채팅인지 가리는 값(시각 + 보낸 사람, MAIN 표식). 숨은 탭에서 데이터로 모은 채팅을 돌아온 뒤 그려진 줄과 합친다.
+  const MSG_KEY_ATTR = "data-cheese-chat-msg-key";
 
   // 닉네임 옆 인증 마크 <i> 의 종류(클래스 is_partner / is_challenger / is_official). 치지직은 세 종류를 같은 숨김
   // 글자('인증 마크')로 그려 클래스로만 가른다.
@@ -412,6 +414,170 @@
       element.style.removeProperty("color");
       element.setAttribute("data-cap-neutral", "");
     });
+  }
+
+  // ── 숨은 탭에서 데이터로 모은 배지 채팅 ──────────────────────────────────────────────
+  // 치지직은 탭이 숨으면 채팅 줄을 그리지 않아, 그동안의 채팅은 소켓 데이터(MAIN commentBlock.js →
+  // multiviewAchievementBridge.js feedItem)로 받는다. 줄에서 읽은 것(rowMessage + flushRows)과 같은 값으로 바꾼다.
+  const TRANSPARENT_NICK_TEXT = "투명 닉네임"; // 실제 이름은 넘어오지 않는다(멀티뷰 다시보기와 같은 자리 이름)
+  const TRANSPARENT_NICK_COLOR = "rgba(255, 255, 255, 0)";
+
+  // 후원·구독·구독권 선물·미션 카드. 치지직 카드 사본(originalHtml)과 같은 자리에 들어가므로 이름 가리기·세션 저장·
+  // 크기 조절을 그대로 쓴다. 모양은 badgeItemCss 의 cap-card(치지직 번들 색·배치를 옮긴 것, 2026-12-23 사용자가 고름).
+  // ⚠ 글은 모두 textContent 로 넣는다. 클래스 이름에 _item_·_text_·_is_donation_ 같은 치지직 조각을 쓰지 않는다
+  //   (채팅창 안 패널의 카드를 새 채팅 줄로 다시 모으지 않게).
+  function feedCard(doc, message, special) {
+    const el = (tag, cls, text) => {
+      const node = doc.createElement(tag);
+      if (cls) node.className = cls;
+      if (text !== undefined) node.textContent = text;
+      return node;
+    };
+    const image = (cls, src, alt = "") => {
+      const node = el("img", cls);
+      node.setAttribute("src", src);
+      node.setAttribute("alt", alt);
+      return node;
+    };
+    const fmt = (value) => Number(value || 0).toLocaleString("ko-KR");
+    const { kind } = special;
+    const gift = kind === "gift";
+    const level = special.amount < 10000 ? 0 : special.amount < 100000 ? 1 : special.amount < 500000 ? 2 :
+      special.amount < 1000000 ? 3 : 4;
+    const card = el("div", `cap-card is-${kind}`);
+    if (kind === "donation") {
+      if (special.amount > 0) card.classList.add(`is-level-${level}`);
+      if (special.days > 1) card.classList.add("is-streak");
+    }
+    if (special.tier === 2) card.classList.add("is-tier-2");
+
+    const head = el("div", "cap-head");
+    if (kind === "mission") head.append(el("em", "cap-tag", "미션"));
+    const who = el("span", "cap-who");
+    (message.badges || []).filter((badge) => badge.position === "before")
+      .forEach((badge) => who.append(image("cap-badge", badge.src, badge.alt)));
+    const name = el("span", "cap-name", message.nickname);
+    if (special.senderTransparent) name.style.color = "transparent";
+    else if (gift && message.nickname !== ANONYMOUS_DONOR) name.setAttribute(GIFT_NAME_ATTR, "sender");
+    who.append(name);
+    if (special.senderMark) who.append(image("cap-mark", MARK_ICONS[special.senderMark]));
+    (message.badges || []).filter((badge) => badge.position === "after")
+      .forEach((badge) => who.append(image("cap-mark", badge.src)));
+    head.append(who);
+    if (kind !== "donation" && kind !== "mission") head.append(el("span", "cap-word", "\u00a0님이"));
+    card.append(head);
+
+    const line = (...nodes) => {
+      const p = el("p", "cap-line");
+      p.append(...nodes);
+      card.append(p);
+    };
+    const said = (cls) => {
+      if (!message.text && !message.parts?.length) return;
+      const p = el("p", cls);
+      appendMessageParts(doc, p, message);
+      card.append(p);
+    };
+    const money = () => {
+      const node = el("em", "cap-money", fmt(special.amount));
+      node.append(el("span", "blind", "치즈"));
+      return node;
+    };
+    if (kind === "subscription") {
+      line(el("em", "", `${fmt(special.month)}개월`), " 동안 구독 중이에요\u00a0🎉");
+      said("cap-detail");
+    } else if (gift) {
+      const to = el("em", "", special.to || TRANSPARENT_NICK_TEXT);
+      if (special.toTransparent) to.style.color = "transparent";
+      else to.setAttribute(GIFT_NAME_ATTR, "receiver");
+      line(to, ...(special.toMark ? [image("cap-mark", MARK_ICONS[special.toMark])] : []),
+        "님에게 ", el("em", "", `${special.tierName} 구독권`), "을 선물하였습니다.");
+    } else if (kind === "channelGift") {
+      line(el("em", "", `${special.tierName} 구독권 ${fmt(special.quantity)}개`), "를 채널에 선물하였습니다.");
+    } else if (kind === "party" || kind === "missionAdd") {
+      const target = el("p", "cap-row");
+      const title = el("em", "");
+      if (kind === "party") title.textContent = special.name;
+      else appendMessageParts(doc, title, message);
+      target.append(title, kind === "party" ? " 파티에" : " 미션에");
+      const sum = el("p", "cap-row");
+      if (special.amount > 0) sum.append(money(), kind === "party" ? " 후원했습니다." : " 추가했습니다.");
+      else sum.append(kind === "party" ? "후원했습니다." : "상금을 추가했습니다.");
+      card.append(target, sum);
+      if (kind === "party") said("cap-row");
+    } else {
+      said("cap-text");
+      const bottom = el("div", "cap-bottom");
+      if (special.amount > 0) bottom.append(money());
+      if (special.days > 1) bottom.append(el("span", "cap-note", `연속후원 ${fmt(special.days)}일`));
+      if (special.seconds > 0) bottom.append(el("span", "cap-time", formatPlayTime(special.seconds)));
+      if (bottom.childNodes.length) card.append(bottom);
+    }
+    return card.outerHTML;
+  }
+
+  // 받은 값 → { role, roles, message }. 모으지 않을 것이면 null. 역할·받는 사람 기준·이름 가리기는 flushRows 와 같다.
+  function feedMessageOf(doc, item) {
+    const ms = Number(item?.ms);
+    if (!item?.key || !(ms > 0)) return null;
+    const special = item.special && typeof item.special === "object" ? { ...item.special } : null;
+    const senderMark = MARK_VARIANTS.includes(item.mark) ? item.mark : "";
+    const roles = ROLE_SET.has(item.role) ? [item.role] : [];
+    const senderBadged = roles.length > 0 || Boolean(senderMark);
+    if (senderMark) roles.push("partner");
+    const toMark = MARK_VARIANTS.includes(special?.toMark) ? special.toMark : "";
+    const receiverBadged = ROLE_SET.has(special?.toRole) || Boolean(toMark);
+    if (!senderBadged) {
+      if (ROLE_SET.has(special?.toRole)) roles.push(special.toRole);
+      if (toMark) roles.push("partner");
+    }
+    const role = ROLE_ORDER.find((candidate) => roles.includes(candidate));
+    if (!role) return null;
+    const transparent = item.transparent === true;
+    const nickname = item.anonymous === true ? ANONYMOUS_DONOR
+      : transparent ? TRANSPARENT_NICK_TEXT : String(item.nick || "").trim();
+    const parts = Array.isArray(item.parts) ? item.parts : [];
+    const badges = (Array.isArray(item.badges) ? item.badges : [])
+      .map((badge) => ({ src: badge?.src, alt: badge?.alt, position: "before" }));
+    const achievement = achievementBadgeFromId(item.achievement);
+    if (achievement) badges.push(achievement);
+    const plain = parts.map((part) => part?.t || "").join("");
+    const message = {
+      role,
+      nickname,
+      text: plain,
+      parts,
+      badges,
+      nicknameColor: transparent ? TRANSPARENT_NICK_COLOR : item.color || "",
+      messageColor: item.color || "",
+      markVariant: senderMark || (senderBadged ? "" : toMark),
+    };
+    if (special) {
+      Object.assign(special, { senderMark, toMark, senderTransparent: transparent });
+      const giftKind = special.kind === "gift" || special.kind === "channelGift";
+      message.special = true;
+      message.specialKind = giftKind || special.kind === "subscription" ? "subscription"
+        : special.kind === "donation" ? "donation" : "mission";
+      message.originalHtml = feedCard(doc, message, special);
+      if (special.kind === "subscription") message.text = `${special.month}개월 동안 구독 중이에요 🎉`;
+      else if (special.kind === "channelGift") message.text = `${special.tierName} 구독권 ${special.quantity}개를 채널에 선물하였습니다.`;
+      else if (special.kind === "gift") message.text = `${special.to || TRANSPARENT_NICK_TEXT}님에게 ${special.tierName} 구독권을 선물하였습니다.`;
+      if (message.specialKind === "subscription") {
+        message.spoil = GIFT_NAME_SIDES.filter((side) => !(side === "sender" ? senderBadged : receiverBadged));
+        if (!senderBadged) {
+          message.actorNickname = special.kind === "gift" && special.to
+            ? special.to
+            : nickname !== ANONYMOUS_DONOR ? "구독권 선물" : "";
+        }
+      }
+    }
+    const normalized = normalizeCapturedMessage(message);
+    if (!normalized) return null;
+    return {
+      role,
+      roles: [...new Set(roles)],
+      message: { ...normalized, msgMs: ms, msgKey: String(item.key).slice(0, 60), fed: true },
+    };
   }
 
   function normalizeCapturedMessage(message) {
@@ -2218,6 +2384,70 @@
   }
 
   // 모아보기 카드·머리줄 도구 모양. 라이브 칸(cheese-mv-badge-chat)과 멀티뷰 다시보기(mv-badge-chat)가 같이 쓴다.
+  // 숨은 탭에서 데이터로 모은 후원·구독·선물 카드(feedCard). 색·여백·그림은 치지직 번들 값이고, 색 변수가 없으면 그 값을
+  // 그대로 쓴다. 크기는 카드 사본과 같이 --chat-scale 을 따른다.
+  const CARD_FONT_VAR = "--cheese-mv-badge-chat-font"; // 채팅창 제목에서 가져온 치지직 글꼴
+  function feedCardCss(c, light) {
+    const px = (value) => `calc(${value}px * var(--chat-scale, 1))`;
+    const pic = "https://ssl.pstatic.net/static/nng/glive";
+    return (
+      `${c} { --cap-fg:var(--sem-color-content-neutral-primary,#fff); --cap-em:var(--sem-color-content-brand-strong,#00ffa3);` +
+      `--cap-inner:var(--sem-color-surface-neutral-base,#141517); --cap-pill:rgba(127,127,127,.2);` +
+      `--cap-bg:var(--sem-color-surface-neutral-subtle,#2a2c2f); background-color:var(--cap-bg); border-radius:${px(8)}; box-sizing:border-box; color:var(--cap-fg);` +
+      `font-size:${px(14)}; line-height:${px(20)}; padding:${px(10)} ${px(12)}; position:relative; width:100%; word-break:break-all;` +
+      // ⚠ 치지직 글꼴은 굵기가 하나(이미 굵다)라, 굵게(700)를 걸면 브라우저가 한 번 더 부풀려 원본보다 뭉툭해진다.
+      `font-family:var(${CARD_FONT_VAR}, "Sandoll Nemony2", "Apple SD Gothic NEO", "Malgun Gothic", sans-serif); font-synthesis:none;` +
+      `--cap-sub:var(--cap-fg);}` +
+      `${light} ${c} { --cap-fg:var(--sem-color-content-neutral-primary,#1d1f22); --cap-em:var(--sem-color-content-brand-strong,#23815a);` +
+      `--cap-inner:var(--sem-color-surface-neutral-base,#fff); --cap-bg:var(--sem-color-surface-neutral-subtle,#e8e9eb);}` +
+      `${c} :is(p, em) { font-style:normal; margin:0;}` +
+      `${c} .blind { clip:rect(0 0 0 0); height:1px; overflow:hidden; position:absolute; width:1px;}` +
+      `${c} .cap-head { align-items:center; display:flex; font-size:${px(13)}; line-height:${px(18)};}` +
+      `${c} .cap-who { font-weight:700; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}` +
+      `${c} .cap-word { flex:none;}` +
+      `${c} .cap-badge { display:inline-block; height:${px(18)}; margin-right:${px(4)}; vertical-align:top; width:${px(18)};}` +
+      `${c} .cap-mark { display:inline-block; height:1em; margin-left:${px(2)}; vertical-align:-.12em; width:1em;}` +
+      `${c} .is-emote { display:inline-block; height:${px(24)}; vertical-align:middle; width:${px(24)};}` +
+      `${c} .cap-text { font-weight:700; margin-top:${px(4)};}` +
+      `${c} .cap-line { font-size:${px(13)}; line-height:${px(19)}; margin-top:${px(4)}; color:var(--cap-sub);}` +
+      `${c} :is(.cap-line, .cap-row) em { color:var(--cap-em);}` +
+      `${c} .cap-row { font-weight:700; margin-top:${px(4)};}` +
+      `${c} .cap-bottom { align-items:center; display:flex; flex-wrap:wrap; gap:${px(7)} ${px(15)}; padding-top:${px(5)};}` +
+      `${c} .cap-money { align-items:center; background:var(--cap-pill); border-radius:${px(13)}; display:inline-flex; font-weight:900;` +
+      `gap:${px(2)}; min-height:${px(25)}; padding:0 ${px(9)} 0 ${px(7)};}` +
+      `${c} .cap-money::before { background:url(${pic}/image/icon_cheese.png) center/cover no-repeat; content:""; height:${px(18)}; width:${px(18)};}` +
+      `${c} .cap-row .cap-money { background:none; min-height:0; padding:0; vertical-align:top;}` +
+      `${c} .cap-note { font-size:${px(13)}; margin-left:auto; opacity:.8;}` +
+      `${c} .cap-time { border:1px solid rgba(127,127,127,.4); border-radius:${px(14)}; font-weight:800; margin-left:auto; padding:${px(3)} ${px(8)};}` +
+      `${c} .cap-tag { background:var(--cap-em); border-radius:${px(4)}; color:var(--cap-inner); flex:none; font-size:${px(11)}; font-weight:700;` +
+      `margin-right:${px(5)}; padding:0 ${px(5)};}` +
+      // 후원: 금액마다 바탕색이 다르다(테마와 상관없이 흰 글자). 라이트 규칙이 더 세서 같은 값을 라이트에도 건다.
+      `${c}.is-donation, ${light} ${c}.is-donation { --cap-fg:#fff; --cap-pill:rgba(0,0,0,.2); --cap-bg:var(--sem-color-surface-function-donation-neutral,#838383);}` +
+      ["dark-violet,#574fa8", "teal,#2d7b8b", "green,#23815a", "camel,#d18e3c", "brick,#c54952"].map((color, level) =>
+        `${c}.is-donation.is-level-${level}, ${light} ${c}.is-donation.is-level-${level} { --cap-bg:var(--sem-color-surface-function-donation-${color});}`).join("") +
+      `${c}.is-streak { background-image:url(${pic}/image/bg_fire_pc.png); background-position:bottom; background-repeat:no-repeat; background-size:contain;}` +
+      // 구독·채널 선물: 오른쪽 위 메달·구독권 그림이 카드 위로 조금 나온다.
+      `${c}:is(.is-subscription, .is-channelGift) { margin-top:${px(12)};}` +
+      `${c}:is(.is-subscription, .is-channelGift)::before { background:url(${pic}/chatting/silver_medal_image.png) center/contain no-repeat;` +
+      `content:""; height:${px(64)}; position:absolute; right:0; top:${px(-12)}; width:${px(96)};}` +
+      `${c}:is(.is-subscription, .is-channelGift) .cap-head { padding-right:${px(80)};}` +
+      `${c}.is-subscription { --cap-bg:var(--sem-color-surface-neutral-weak,#202224);}` +
+      `${light} ${c}.is-subscription { --cap-bg:var(--sem-color-surface-neutral-weak,#f0f1f2);}` +
+      `${c}.is-subscription.is-tier-2::before { background-image:url(${pic}/chatting/gold_medal_image.png);}` +
+      `${c} .cap-detail { background:var(--cap-inner); border-radius:${px(8)}; font-weight:600; margin-top:${px(10)}; padding:${px(7)} ${px(10)} ${px(6)};}` +
+      `${c}.is-gift, ${light} ${c}.is-gift { --cap-em:var(--ref-color-violet-40,#7a7aff);}` +
+      `${c}.is-gift { --cap-fg:var(--sem-color-content-neutral-cool-stronger,#dfe2ea); --cap-sub:var(--sem-color-content-neutral-cool-strong,#c9cedc);}` +
+      `${light} ${c}.is-gift { --cap-fg:var(--sem-color-content-neutral-cool-stronger,#202224); --cap-sub:var(--sem-color-content-neutral-cool-strong,#2e3033);}` +
+      `${c}.is-channelGift, ${light} ${c}.is-channelGift { --cap-bg:var(--sem-color-surface-function-subscribe-tier-1,#3e34af); --cap-em:#00ffa3; --cap-fg:#fff;` +
+      `--cap-sub:var(--sem-color-content-neutral-alpha-stronger-static,#fffc);}` +
+      // 구독권 선물 카드는 이름 줄이 본문보다 한 단계 크다(원본 14px / 13px).
+      `${c}:is(.is-gift, .is-channelGift) .cap-head { font-size:${px(14)};}` +
+      `${c}.is-channelGift::before { background-image:url(${pic}/chatting/gift_ticket_01.png);}` +
+      `${c}.is-channelGift.is-tier-2, ${light} ${c}.is-channelGift.is-tier-2 { --cap-bg:var(--sem-color-surface-function-subscribe-tier-2,#6f23cb);}` +
+      `${c}.is-channelGift.is-tier-2::before { background-image:url(${pic}/chatting/gift_ticket_02.png);}`
+    );
+  }
+
   function badgeItemCss(p) {
     const L = BADGE_LIGHT_HTML;
     const s = "var(--mv-badge-chat-font-scale, 1)";
@@ -2328,6 +2558,7 @@
       `.${p}-original-chat > [class*="_item_"], .${p}-original-chat > [class*="_container_"] { box-sizing:border-box !important;` +
       `margin:0 !important; max-width:100% !important; padding-left:0 !important; padding-right:0 !important; width:100% !important;}` +
       `.${p}-original-chat :is(button, a) { pointer-events:none !important;}` +
+      feedCardCss(`.${p}-original-chat .cap-card`, L) +
       // 구독권 선물의 배지 없는 쪽 이름: 흐리게 가리고 누르면 보인다(배지 모아 챗 spoiler). 카드 사본·토스트는 누르기를
       // 막아 두어(pointer-events:none) 이 칸만 다시 받는다. 멀티뷰 다시보기 카드(.${p}-spoiler)도 같은 모양.
       `.${p}-spoiler:not(.is-revealed) { background:rgba(127,127,127,.28) !important; border-radius:4px; cursor:pointer !important;` +
@@ -3086,6 +3317,9 @@
     let initialFlushDone = false; // 채팅창을 처음 붙일 때 이미 있던 채팅은 토스트로 알리지 않는다
     let suppressToastUntil = 0;
     let storageChangeListener = null;
+    let asideChannelId = ""; // 지금 채팅창이 붙을 때의 채널
+    let pendingFeed = []; // 채팅창이 아직 없을 때 받은 숨은 탭 채팅
+    const blindedKeys = new Set(); // 넘겨받은 뒤 가려진 채팅
     const badgeSettings = {
       hidePillButton: false,
       hideEmptyButton: false,
@@ -3111,6 +3345,16 @@
     // 탭의 sessionStorage 에 채널별로 둔다(탭을 닫으면 지워진다). 라이브만(다시보기는 되감으면 그 뒤 채팅을 빼는
     // 방식이라 쓰지 않는다). 모아보기 전용 창은 여는 쪽이 넘긴 것으로 시작한다.
     const SESSION_CACHE_MAX_CHARS = 1500000;
+    // 라이브 채팅을 알아보는 값(시각·보낸 사람 표식, 숨은 탭에서 데이터로 모았는지). 세션 캐시·별도 창으로 넘길 때 함께 둔다.
+    function liveIdentityOf(item) {
+      const ms = Number(item?.msgMs);
+      return {
+        ...(Number.isFinite(ms) && ms > 0 ? { msgMs: ms } : {}),
+        ...(typeof item?.msgKey === "string" && item.msgKey ? { msgKey: item.msgKey.slice(0, 60) } : {}),
+        ...(item?.fed === true ? { fed: true } : {}),
+        ...(item?.fedDrawn === true ? { fedDrawn: true } : {}),
+      };
+    }
     let sessionCacheTimer = 0;
     let sessionRestoredKey = "";
     // 복원한 채팅의 서명. 채팅창에 붙을 때 이미 떠 있던 같은 채팅을 다시 넣지 않는다(첫 묶음에서만).
@@ -3145,7 +3389,7 @@
         roles: message.roles,
         timeText: message.timeText,
         capturedAt: message.capturedAt,
-        ...(Number.isFinite(message.msgMs) ? { msgMs: message.msgMs } : {}),
+        ...liveIdentityOf(message),
       })).filter((item) => item.nickname || item.text);
       let raw = JSON.stringify({ at: Date.now(), items });
       // 너무 크면(후원 카드 사본 등) 오래된 것부터 카드 사본을 빼고, 그래도 크면 오래된 채팅을 뺀다.
@@ -3344,20 +3588,25 @@
           roles: roles.length ? roles : [message.role],
           timeText: typeof item.timeText === "string" ? item.timeText.slice(0, 24) : "",
           capturedAt: Number.isFinite(Number(item.capturedAt)) ? Number(item.capturedAt) : undefined,
-          ...(Number.isFinite(Number(item.msgMs)) && Number(item.msgMs) > 0 ? { msgMs: Number(item.msgMs) } : {}),
+          ...liveIdentityOf(item),
           playTime: null,
         });
       }
       if (!restored.length) return;
       const signatures = new Set(restored.map(capturedMessageSignature));
       // 복원보다 먼저 모인 채팅(채팅창에 떠 있던 것) 가운데 복원본과 같은 것은 뺀다.
-      const fresh = roleMessages.filter((message) => !signatures.has(capturedMessageSignature(message)));
-      roleMessages = [...restored, ...fresh].slice(-150);
-      roleMessages.forEach((message) => {
+      const restoredKeys = new Set(restored.map((message) => message.msgKey).filter(Boolean));
+      const fresh = roleMessages.filter((message) =>
+        !signatures.has(capturedMessageSignature(message)) && !restoredKeys.has(message.msgKey));
+      // 복원한 것은 읽은 것으로 친다(새로 온 것만 알림 버튼에 센다).
+      restored.forEach((message) => {
         message.sequence = ++nextMessageSequence;
       });
-      // 복원한 것은 읽은 것으로 친다(새로 온 것만 알림 버튼에 센다).
-      lastSeenSequence = nextMessageSequence - fresh.length;
+      lastSeenSequence = nextMessageSequence;
+      fresh.forEach((message) => {
+        message.sequence = ++nextMessageSequence;
+      });
+      roleMessages = fresh.reduce(placeByMessageTime, restored).slice(-150);
       if (!initialFlushDone) restoredSignatures = signatures;
       updatePopoverCount();
       if (popoverList) renderPopoverMessages(true);
@@ -4420,6 +4669,9 @@
       // 알림 버튼 글꼴은 그 채팅창 제목(h2)과 같게 한다(치지직 글꼴을 그대로 쓴다).
       try {
         popoverTrigger.style.fontFamily = win.getComputedStyle(heading).fontFamily;
+        const family = popoverTrigger.style.fontFamily;
+        // 데이터로 만든 후원·구독 카드(feedCardCss)도 같은 글꼴을 쓴다. 팝업·패널·토스트가 서로 다른 자리에 있어 문서에 둔다.
+        if (family) document.documentElement.style.setProperty(CARD_FONT_VAR, family);
       } catch {}
       if (buttonGroup) {
         popoverAnchor.classList.add("is-inline");
@@ -4732,7 +4984,7 @@
         (Array.isArray(seed.messages) ? seed.messages : []).forEach((message) => {
           if (!message || typeof message !== "object") return;
           roleMessages.push({ ...normalizeCapturedMessage(message), role: message.role, roles: message.roles || [],
-            sequence: ++nextMessageSequence, playTime: null, timeText: String(message.timeText || "") });
+            sequence: ++nextMessageSequence, playTime: null, timeText: String(message.timeText || ""), ...liveIdentityOf(message) });
         });
         lastSeenSequence = nextMessageSequence;
       } catch {}
@@ -4769,6 +5021,25 @@
           !rowMessageKey.epochMs ||
           previous.rowMessageKey.epochMs === rowMessageKey.epochMs);
       if (!signature) return;
+      // 숨은 탭에서 데이터로 이미 모은 채팅이면 새로 넣지 않는다. 처음 만난 줄로 한 번 바꿔 치지직 카드 사본·글자색을 쓴다.
+      const msgKey = IS_VOD ? "" : row.getAttribute(MSG_KEY_ATTR) || "";
+      if (msgKey && blindedKeys.has(msgKey)) return;
+      const fed = msgKey ? roleMessages.find((item) => item.fed && item.msgKey === msgKey) : null;
+      // ⚠ 투명 닉네임은 바꾸지 않는다: 줄에는 실제 이름이 글자로 들어 있다(아래 보강으로도 넘기지 않는다).
+      const keepFed = Boolean(fed) && (isTransparentSender(fed) || isTransparentSender(message));
+      if (fed && (keepFed || !sameMessage || previous.message !== fed)) {
+        const again = previous?.message === fed;
+        if (again && keepFed) return;
+        // 표식이 늦게 붙어 이 줄을 먼저 따로 모았으면 그것을 뺀다.
+        if (previous?.message && !again) roleMessages = roleMessages.filter((item) => item !== previous.message);
+        sentRows.set(row, { signature, rowMessageKey, message: fed });
+        // 다시 그려진 다른 줄로는 또 바꾸지 않는다. 같은 줄이 늦게 채워진 것은 반영한다.
+        if (!keepFed && (!fed.fedDrawn || again)) drawFedMessage(fed, role, message, normalizedRoles);
+        scheduleSessionCache();
+        updatePopoverCount();
+        if (isViewing()) renderPopoverMessages();
+        return;
+      }
       // 다시보기: 그 채팅의 재생 시점(MAIN 표식). 없으면(표식 전) 지금 영상 위치로 어림하고 나중에 고친다.
       const rowPlayMs = IS_VOD && row.hasAttribute(PLAY_TIME_ATTR) ? Number(row.getAttribute(PLAY_TIME_ATTR)) : NaN;
       const rowPlayTime = Number.isFinite(rowPlayMs) && rowPlayMs >= 0 ? rowPlayMs / 1000 : null;
@@ -4786,6 +5057,7 @@
           role,
           roles: normalizedRoles,
         });
+        if (msgKey) target.msgKey = msgKey;
         // 채팅창 시간이 늦게 붙었으면 그것을 쓴다(아래 재생 시점으로 덮어쓰지 않는다).
         // ⚠ 다시보기는 채팅 시간(실제 시각)과 재생 시점 표식 중 어느 쪽이 먼저 붙느냐에 따라
         // 카드마다 실제 시각·재생 시점이 섞여 보였다.
@@ -4834,6 +5106,7 @@
       if (msgMs !== null) {
         const existing = roleMessages.find(sameLiveMessage);
         if (existing) {
+          if (msgKey) existing.msgKey = msgKey;
           sentRows.set(row, { signature, rowMessageKey, message: existing });
           return;
         }
@@ -4872,6 +5145,7 @@
         playGuessed: IS_VOD && rowPlayTime === null,
         capturedAt: Date.now(),
         ...(msgMs !== null ? { msgMs } : {}),
+        ...(msgKey ? { msgKey } : {}),
       };
       // 채팅창에 시간이 없으면(치즈 플래터 채팅 시간 꺼짐 등) 배지 모아 챗처럼 모은 시각을 쓴다.
       // 다시보기는 그 채팅의 재생 시점을 쓴다.
@@ -4904,6 +5178,89 @@
         triggerAttention();
         notifyToast(captured);
       }
+    }
+
+    // 데이터로 모은 채팅을 그려진 줄에서 읽은 값으로 바꾼다. 읽지 않은 수·차례·시각은 그대로 둔다.
+    function drawFedMessage(fed, role, message, roles) {
+      const timeText = message.timeText || fed.timeText;
+      for (const key of ["badges", "parts", "special", "specialKind", "originalHtml", "spoil", "markVariant", "actorNickname",
+        "nicknameColor", "messageColor"]) delete fed[key];
+      Object.assign(fed, message, { role, roles, timeText, fedDrawn: true });
+    }
+
+    // 채팅 시간 표시(chatTimestamp.js)가 쓰는 꼴(24시간·오전/오후·AM/PM)에 맞춘 시각.
+    function feedClockText(ms) {
+      const sample = aside?.querySelector(".cheese-chat-time")?.textContent || "";
+      const words = /^오[전후]/.test(sample.trim()) ? ["오전", "오후"] : /^[AP]M/.test(sample.trim()) ? ["AM", "PM"] : null;
+      if (!words) return formatClockTime(ms);
+      const date = new Date(ms);
+      return `${words[date.getHours() < 12 ? 0 : 1]} ${date.getHours() % 12 || 12}:${String(date.getMinutes()).padStart(2, "0")}`;
+    }
+
+    // 숨은 탭에서 온 배지 채팅을 받는다. 토스트·반짝임 없이 읽지 않은 수에만 더한다.
+    function acceptFeed(items, late) {
+      let changed = false;
+      for (const item of items) {
+        if (item?.blind !== undefined) {
+          if (!item.blind) {
+            blindedKeys.delete(item.key);
+            continue;
+          }
+          blindedKeys.add(item.key);
+          if (blindedKeys.size > 500) blindedKeys.delete(blindedKeys.values().next().value);
+          const kept = roleMessages.filter((message) => !(message.fed && message.msgKey === item.key));
+          changed ||= kept.length !== roleMessages.length;
+          roleMessages = kept;
+          continue;
+        }
+        if (!item?.key || blindedKeys.has(item.key) || roleMessages.some((message) => message.msgKey === item.key)) continue;
+        const made = feedMessageOf(document, item);
+        if (!made || senderFilter.excludes(made.message)) continue;
+        const captured = {
+          ...made.message,
+          roles: made.roles,
+          sequence: ++nextMessageSequence,
+          playTime: null,
+          capturedAt: made.message.msgMs,
+          timeText: feedClockText(made.message.msgMs),
+        };
+        roleMessages = placeByMessageTime(roleMessages, captured);
+        // 최근 채팅 묶음(다시 연결될 때)에서 온 앞선 채팅은 새 채팅으로 세지 않는다.
+        if (item.recent && roleMessages[roleMessages.length - 1] !== captured) captured.sequence = 0;
+        changed = true;
+      }
+      if (!changed) return;
+      if (roleMessages.length > 150) roleMessages = roleMessages.slice(-150);
+      scheduleSessionCache();
+      if (isViewing()) lastSeenSequence = nextMessageSequence;
+      updatePopoverCount();
+      if (isViewing()) renderPopoverMessages();
+      else if (!late && badgeSettings.keepPopupOpen && !badgeSettings.hidePillButton && !dock?.isDocked()) openPopover();
+    }
+
+    // MAIN(commentBlock.js)에서 오는 묶음. 채팅창이 아직 없으면(막 연 배경 탭·채널 이동) 붙을 때까지 들고 있는다.
+    function handleFeed(event) {
+      const data = event?.data;
+      if (event?.source !== win || disposed || !data) return;
+      if (data.source === "cheese-comment-block" && data.type === "ready") {
+        askFeed(true); // 받는 쪽이 늦게 준비됐다
+        return;
+      }
+      if (data.source !== "cheese-badge-chat-main" || data.type !== "chats" || !Array.isArray(data.items)) return;
+      if (data.channelId !== detachChannelId().toLowerCase()) return; // 채널을 옮긴 뒤 늦게 온 이전 채널 채팅
+      // 주소는 새 채널인데 떠나는 채널의 채팅창이 아직 붙어 있으면 섞지 않고 기다린다.
+      if (aside?.isConnected && asideChannelId === data.channelId) acceptFeed(data.items, data.late === true);
+      else pendingFeed = [...pendingFeed, ...data.items.map((item) => ({ item, channelId: data.channelId }))].slice(-300);
+    }
+    function drainFeed() {
+      const channelId = detachChannelId().toLowerCase();
+      if (!pendingFeed.length || !aside?.isConnected || asideChannelId !== channelId) return;
+      const items = pendingFeed.filter((entry) => entry.channelId === channelId).map((entry) => entry.item);
+      pendingFeed = [];
+      if (items.length) acceptFeed(items, false);
+    }
+    function askFeed(on) {
+      if (!IS_VOD) win.postMessage?.({ source: "cheese-badge-chat", type: "feed", on }, "*");
     }
 
     // 라이브: 메시지 시각 순서 자리에 넣는다. 뒤에서부터 더 나중 시각인 것만 건너뛴다(시각을 모르는 것에서 멈춘다).
@@ -5098,6 +5455,7 @@
       sentRows = new WeakMap();
       initialFlushDone = false;
       restoredSignatures = null;
+      blindedKeys.clear();
       sessionRestoredKey = "";
       pastGroups = [];
       takeDetachSeed();
@@ -5106,6 +5464,7 @@
         watchForAside();
         return;
       }
+      asideChannelId = detachChannelId().toLowerCase();
       aside.addEventListener("load", handleImageLoad, true);
       discoveryObserver?.disconnect();
       discoveryObserver = null;
@@ -5141,6 +5500,7 @@
           RECEIVER_MARK_ATTR,
           PLAY_TIME_ATTR,
           MSG_TIME_ATTR,
+          MSG_KEY_ATTR,
         ],
         characterData: true,
         childList: true,
@@ -5152,6 +5512,7 @@
       }
       ensurePopover();
       restoreSessionCache();
+      drainFeed();
       addRow(aside, true);
     }
 
@@ -5189,6 +5550,8 @@
       if (disposed) return; // 확장 연결이 끊겨 스스로 멈춘 뒤 페이지 쪽에서 또 부를 수 있다
       if (extensionAlive()) saveSessionCache();
       disposed = true;
+      askFeed(false);
+      win.removeEventListener("message", handleFeed);
       win.clearInterval(detachedCheckTimer);
       win.removeEventListener(BADGE_CHAT_COMMAND_EVENT, handleCommand);
       unwatchPastStore();
@@ -5207,6 +5570,7 @@
         if (storageChangeListener) storage?.onChanged?.removeListener(storageChangeListener);
       } catch {}
       style.remove();
+      document.documentElement?.style.removeProperty(CARD_FONT_VAR);
       win.removeEventListener("pagehide", dispose);
     }
 
@@ -5216,6 +5580,10 @@
       document.addEventListener("timeupdate", trackVodTime, true);
     }
     attachAside();
+    if (!IS_VOD) {
+      win.addEventListener("message", handleFeed);
+      askFeed(true);
+    }
     // 조상째 떨어진 채팅창은 감시 콜백이 오지 않을 수도 있다(그 안에서 변경이 없으면). 1초마다 보고 새 채팅창을 찾는다.
     const detachedCheckTimer = win.setInterval(() => {
       // 확장 연결이 끊겼으면(다시 불러오기·업데이트) 이 모아보기는 멈춘다. 새 탭·새로고침에서 새 코드가 다시 붙는다.
@@ -5270,6 +5638,7 @@
     roleSignals,
     isSpecialMessageRow,
     normalizeCapturedMessage,
+    feedMessageOf,
     collectMappedAchievementBadges,
     achievementBadgeFromId,
     splitDisplayBadges,

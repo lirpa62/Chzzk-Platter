@@ -132,11 +132,14 @@
   const RECEIVER_ROLE_ATTR = "data-cheese-chat-receiver-role";
   const ROLE_MEMORY_LIMIT = 3000;
   const roleByUser = new Map(); // userIdHash → "streamer" | "manager" | "operator"
+  // 이 페이지에서 투명 닉네임으로 채팅한 사람. 숨은 탭에서 온 구독권 선물의 받는 사람이 여기 있으면 이름을 넘기지 않는다.
+  const transparentUsers = new Set();
   let roleMemoryPath = "";
   function roleMemory() {
     const path = String(root.location?.pathname || "");
     if (path !== roleMemoryPath) {
       roleByUser.clear();
+      transparentUsers.clear();
       roleMemoryPath = path;
     }
     return roleByUser;
@@ -166,6 +169,12 @@
     return hash && hash !== "anonymous" ? hash.slice(0, 80) : "";
   }
 
+  // 치지직이 이름을 투명하게 그리는 사람인가. 방장·매니저처럼 정해진 색(title.color)이 있으면 그 색으로 그려 투명하지 않다.
+  function isTransparentProfile(profile) {
+    return String(profile?.streamingProperty?.nicknameColor?.colorCode || "").toUpperCase() === "SS001" &&
+      !profile?.title?.color;
+  }
+
   // 채팅 한 줄의 보낸 사람 역할을 기억한다. 프로필이 있는데 역할이 없으면(역할이 풀림) 지운다.
   function rememberRole(chatMessage) {
     const profile = parsedProfile(chatMessage);
@@ -174,6 +183,11 @@
     if (!hash) return;
     const memory = roleMemory();
     const role = senderRole(profile);
+    transparentUsers.delete(hash);
+    if (isTransparentProfile(profile)) {
+      transparentUsers.add(hash);
+      while (transparentUsers.size > ROLE_MEMORY_LIMIT) transparentUsers.delete(transparentUsers.values().next().value);
+    }
     memory.delete(hash);
     if (!role) return;
     memory.set(hash, role);
@@ -279,15 +293,181 @@
   // 새 요소로 또 그린다(2026-11-30 실측: 13줄 ↔ 50줄). 배지 채팅 모아보기가 같은 채팅을 알아보고 시각 순서로
   // 넣을 수 있게 메시지 시각을 줄에 남긴다(실측: 라이브·끝난 방송 chatMessage 에 time·user·key 가 있다).
   const MSG_TIME_ATTR = "data-cheese-chat-msg-ms";
+  // 같은 채팅인지 가리는 값: 시각 + 보낸 사람. 치지직 관리자도 이 둘로 같은 채팅을 가린다(번들 isSameMessage).
+  // 숨은 탭에서 소켓 데이터로 모은 채팅과 돌아온 뒤 그려진 줄을 하나로 합칠 때 쓴다. 해시는 그대로 두지 않고 줄인다.
+  const MSG_KEY_ATTR = "data-cheese-chat-msg-key";
+  function messageKey(ms, user) {
+    const text = String(user || "").toLowerCase();
+    let hash = 0x811c9dc5;
+    for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+    return `${Math.round(ms)}-${(hash >>> 0).toString(36)}`;
+  }
   function stampMessageTime(row, message = readMessage(row)) {
     const ms = Number(message?.time ?? message?.msgTime ?? message?.messageTime);
-    setAttr(row, MSG_TIME_ATTR, Number.isFinite(ms) && ms > 0 ? String(Math.round(ms)) : "");
+    const known = Number.isFinite(ms) && ms > 0;
+    setAttr(row, MSG_TIME_ATTR, known ? String(Math.round(ms)) : "");
+    setAttr(row, MSG_KEY_ATTR, known ? messageKey(ms, typeof message.user === "string"
+      ? message.user : message.uid || senderHash(message, parsedProfile(message))) : "");
   }
   function stampMessageTimeWithin(node) {
     stampRowsWithin(node, stampMessageTime);
   }
 
-  const api = { ATTR, ROLE_ATTR, MARK_ATTR, RECEIVER_ROLE_ATTR, RECEIVER_MARK_ATTR, PLAY_ATTR, MSG_TIME_ATTR, stampPlayTime, stampMessageTime,
+  // ── 숨은 탭에서 온 배지 채팅(소켓 데이터) ──
+  // 치지직은 탭이 숨으면 채팅 줄을 그리지 않는다(관리자 visibility false). 그동안의 채팅은 commentBlock.js 가 소켓
+  // 메시지에서 넘기고, 여기서 모아보기에 쓸 값만 골라 바꾼다. 방장·매니저·운영자·인증 마크가 보낸 것과, 그런 사람이
+  // 받은 구독권 선물만 돌려준다(줄에서 읽을 때와 같은 기준).
+  const FEED_BADGES_MAX = 9; // 치지직도 닉네임 앞 배지를 9개까지 그린다
+  const httpsUrl = (value) => (/^https:\/\//i.test(String(value || "")) ? String(value) : "");
+
+  // 닉네임 앞 배지: 치지직이 그리는 순서 그대로(번들: 역할 → 후원 순위 → 구독 → 피버타임 → 시청자 배지).
+  function feedBadges(profile) {
+    const property = profile?.streamingProperty || {};
+    const list = [];
+    const add = (badge, title) => {
+      const src = httpsUrl(badge?.imageUrl);
+      if (src) list.push({ src, alt: String(title ?? badge?.title ?? "") });
+    };
+    add(profile?.badge, profile?.title?.name || "");
+    add(property.realTimeDonationRanking?.badge);
+    add(property.subscription?.badge, "");
+    (Array.isArray(property.fevertimeLeaderBadges) ? property.fevertimeLeaderBadges : []).forEach((badge) => add(badge));
+    if (Array.isArray(profile?.viewerBadges)) {
+      const viewer = profile.viewerBadges.filter((entry) => entry?.badge);
+      (viewer.length && "activatedV2" in viewer[0] ? viewer.filter((entry) => entry.activatedV2) : viewer)
+        .sort((a, b) => a.badge.scope === b.badge.scope
+          ? (a.order || 0) - (b.order || 0)
+          : a.badge.scope === "CHANNEL" ? -1 : 1)
+        .forEach((entry) => add(entry.badge));
+    } else if (Array.isArray(profile?.activityBadges)) {
+      profile.activityBadges.filter((badge) => badge?.activated).forEach((badge) => add(badge));
+    }
+    return list.slice(0, FEED_BADGES_MAX);
+  }
+
+  // 본문의 {:이름:} 을 이모티콘 그림으로 나눈다. 그림을 모르는 표시는 치지직처럼 글자로 둔다.
+  function feedParts(text, emojis) {
+    const parts = [];
+    let last = 0;
+    for (const match of text.matchAll(/\{:(\w+):\}/g)) {
+      const url = httpsUrl(emojis?.[match[1]]);
+      if (!url) continue;
+      if (match.index > last) parts.push({ t: text.slice(last, match.index) });
+      parts.push({ e: `${url.split("?")[0]}?type=f60_60` });
+      last = match.index + match[0].length;
+    }
+    if (last < text.length) parts.push({ t: text.slice(last) });
+    return parts;
+  }
+
+  // 후원(10)·구독(11)·구독권 선물(12). 치지직이 카드로 그리지 않는 종류(영상 후원 등)는 null.
+  function feedSpecial(type, extras) {
+    const amount = Math.max(0, Number(extras.payAmount) || 0);
+    if (type === 10) {
+      switch (String(extras.donationType || "")) {
+        case "CHAT":
+          return { kind: "donation", amount, days: Math.max(0, Number(extras.continuousDonationDays) || 0) };
+        case "PARTY":
+          return { kind: "party", amount, name: String(extras.partyName || "").slice(0, 80) };
+        case "MISSION":
+          return { kind: "mission", amount, seconds: Math.max(0, Number(extras.durationTime) || 0) };
+        case "MISSION_PARTICIPATION":
+          return { kind: "missionAdd", amount };
+        default:
+          return null;
+      }
+    }
+    if (type === 11) {
+      return { kind: "subscription", month: Math.max(0, Number(extras.month) || 0), tier: Number(extras.tierNo) || 0 };
+    }
+    const tierName = String(extras.giftTierName || "").slice(0, 40);
+    if (extras.giftType === "SUBSCRIPTION_GIFT") {
+      return { kind: "channelGift", tierName, tier: Number(extras.giftTierNo) || 0, quantity: Math.max(1, Number(extras.quantity) || 1) };
+    }
+    return { kind: "gift", tierName, to: String(extras.receiverNickname || "").trim().slice(0, 80) };
+  }
+
+  // 소켓 메시지 하나(cmd 93101·93102 의 msgTime 꼴, 15101 의 messageTime 꼴) → 모아보기에 넘길 값. 모으지 않으면 null.
+  function feedItem(raw) {
+    const ms = Number(raw?.msgTime ?? raw?.messageTime);
+    const type = Number(raw?.msgTypeCode ?? raw?.messageTypeCode) || 1;
+    if (!(ms > 0) || ![1, 10, 11, 12].includes(type)) return null;
+    const uid = String(raw.uid ?? raw.userId ?? "");
+    let profile = parsedProfile(raw);
+    let extras = type === 1 ? null : parsedExtras(raw) || {};
+    // 익명: 치지직은 프로필이 실려 와도 '익명의 후원자'로 바꿔 그린다. 프로필을 쓰지 않는다.
+    const anonymous = type === 10
+      ? extras.isAnonymous === true || uid === "anonymous"
+      : type === 12 && ((extras.giftType === "SUBSCRIPTION_GIFT" && "anonymousToken" in extras) || !profile);
+    if (anonymous) profile = null;
+    // 구독권 선물 받는 사람의 역할을 알 수 있게, 모으지 않는 채팅도 보낸 사람 역할은 기억한다.
+    rememberRole({ uid, profile });
+    // 가려진 메시지(블라인드·클린봇·삭제)는 넘기지 않는다.
+    if (String(raw.msgStatusType ?? raw.messageStatusType ?? "NORMAL") !== "NORMAL") return null;
+    const role = senderRole(profile);
+    const mark = senderMark(profile);
+    const special = type === 1 ? null : feedSpecial(type, extras);
+    if (type !== 1 && !special) return null;
+    const gift = special?.kind === "gift" ? { profile: null, extras } : null;
+    const toRole = gift ? receiverRole(gift) : "";
+    const toMark = gift ? receiverMark(gift) : "";
+    if (!role && !mark && !toRole && !toMark) return null;
+    if (!profile && !anonymous) return null;
+    if (gift) {
+      Object.assign(special, { toRole, toMark });
+      // 받는 사람이 투명 닉네임이면 이름을 넘기지 않는다.
+      if (transparentUsers.has(receiverHash(gift))) Object.assign(special, { to: "", toTransparent: true });
+    }
+    extras ||= parsedExtras(raw) || {};
+    const transparent = isTransparentProfile(profile);
+    return {
+      key: messageKey(ms, uid),
+      ms: Math.round(ms),
+      role,
+      mark,
+      anonymous,
+      transparent,
+      nick: anonymous || transparent ? "" : String(profile.nickname || "").slice(0, 80),
+      color: /^#[0-9a-f]{3,8}$/i.test(String(profile?.title?.color || "")) ? profile.title.color : "",
+      badges: feedBadges(profile),
+      achievement: achievementBadgeId({ profile }),
+      parts: feedParts(String(raw.msg ?? raw.content ?? "").slice(0, 700), extras.emojis),
+      special,
+    };
+  }
+
+  // 지금 채팅창의 치지직 관리자에서 읽는 값: 채팅방·채널과 치지직에서 차단한 사람. 읽기만 하고 함수는 부르지 않는다.
+  // 관리자는 #aside-chatting 을 그리는 컴포넌트의 훅에서 모양으로 찾는다(chatRecovery.js 와 같다). 못 찾으면 null.
+  // again: 기억해 둔 관리자를 쓰지 않고 다시 찾는다(같은 채팅창에서 관리자가 바뀐 때).
+  const chatManagers = new WeakMap(); // aside → 관리자
+  function liveChatInfo(again = false) {
+    const aside = root.document?.getElementById?.("aside-chatting");
+    if (!aside?.isConnected) return null;
+    let manager = again ? null : chatManagers.get(aside);
+    if (!manager) {
+      let fiber = reactValue(aside, "__reactFiber$");
+      for (let depth = 0; fiber && !manager && depth < 12; depth += 1, fiber = fiber.return) {
+        for (let hook = fiber.memoizedState, i = 0; hook && i < 600; hook = hook.next, i += 1) {
+          const value = hook.memoizedState;
+          if (value && typeof value === "object" && Array.isArray(value.messageList) &&
+              typeof value.isSameConfig === "function" && typeof value.connect === "function") {
+            manager = value;
+            break;
+          }
+        }
+      }
+      if (!manager) return null;
+      chatManagers.set(aside, manager);
+    }
+    return {
+      cid: String(manager.config?.chatChannelId || ""),
+      channelId: String(manager.config?.streamingChannelId || "").toLowerCase(),
+      // 방장·매니저에게는 치지직도 차단한 사람의 채팅을 그대로 보여 준다(번들 messageFilter).
+      blocked: !manager.hasAuthority && manager.blockUserIdHashSet instanceof Set ? manager.blockUserIdHashSet : null,
+    };
+  }
+
+  const api = { ATTR, ROLE_ATTR, MSG_KEY_ATTR, messageKey, feedItem, liveChatInfo, MARK_ATTR, RECEIVER_ROLE_ATTR, RECEIVER_MARK_ATTR, PLAY_ATTR, MSG_TIME_ATTR, stampPlayTime, stampMessageTime,
     achievementBadgeId, chatMessageOf, stampRow, senderRole, senderMark, stampSpecialRow, rememberRole, receiverRole, receiverMark,
     stampPlayWithin, stampMessageTimeWithin, stampSpecialWithin };
   root.CheeseMultiviewAchievementBridge = api;

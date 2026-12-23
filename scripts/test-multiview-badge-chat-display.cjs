@@ -16,7 +16,7 @@ function check(condition, label) {
 }
 
 // ── 순서: 과거 → 최신(위 → 아래) ────────────────────────────────────────
-check(/roleMessages\.forEach\(\(message\) => \{/.test(live) &&
+check(/roleMessages\.forEach\(\(message, index\) => \{/.test(live) &&
   /popoverList\.scrollTop = popoverList\.scrollHeight;/.test(live) &&
   /`\.cheese-mv-badge-chat-list \{ display:flex; flex:1 1 auto; flex-direction:column;/.test(live),
   "라이브: 쌓인 순서(과거→최신)로 그리고 맨 아래(최신)를 따라간다");
