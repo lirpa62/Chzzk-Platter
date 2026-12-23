@@ -107,10 +107,12 @@
     const row = document.createElement("button");
     row.type = "button";
     row.className = ROW_CLASS;
+    // 오른쪽 'Tab' 표시를 화면 낭독기에는 문장으로 알린다(Tab 은 이 줄이 아니라 입력창에서 듣는다).
+    row.setAttribute("aria-description", "검색창에서 Tab 키를 눌러도 바뀝니다");
     row.innerHTML =
       '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true">' +
       '<rect x="1.5" y="4" width="15" height="10" rx="2"/><path d="M4.6 7.2h.01M7.5 7.2h.01M10.5 7.2h.01M13.4 7.2h.01M5.8 10.9h6.4"/></svg>' +
-      '<span class="cheese-korean-typo-text"><b></b><span></span></span><span class="cheese-korean-typo-chip" aria-hidden="true">한/영</span>';
+      '<span class="cheese-korean-typo-text"><b></b><span></span></span><kbd class="cheese-korean-typo-key" aria-hidden="true">Tab</kbd>';
     // 누르는 동안 입력창이 포커스를 잃지 않게 한다.
     row.addEventListener("mousedown", (event) => event.preventDefault());
     row.addEventListener("click", (event) => {

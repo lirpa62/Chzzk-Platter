@@ -130,6 +130,8 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   same((await ev("state()")).rows, 0, "입력 직후에는 아직 보이지 않는다(결과를 기다린다)");
   let st = await settled();
   same([st.rows, st.text, st.first, st.ok], [1, "월드컵을 찾으시나요?", true, true], "결과가 비면 상자 맨 위에 한 줄이 나온다");
+  same(await ev(`(() => { const r = document.querySelector(".cheese-korean-typo-hint"); return [r.querySelector(".cheese-korean-typo-key").textContent, r.getAttribute("aria-description")]; })()`),
+    ["Tab", "검색창에서 Tab 키를 눌러도 바뀝니다"], "오른쪽에 누를 키(Tab)를 보인다");
   await type("endrmfp");
   st = await settled();
   same([st.rows, st.text], [1, "둥그레를 찾으시나요?"], "이어서 치면 같은 줄의 말만 바뀐다");
@@ -214,7 +216,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   same((await settled()).rows, 1, "다시 켜면 나온다");
   await type("dkssudgktpdy".repeat(8));
   await settled();
-  const fit = await ev(`(() => { const r = document.querySelector(".cheese-korean-typo-hint"), t = r.querySelector(".cheese-korean-typo-text > span"), c = r.querySelector(".cheese-korean-typo-chip");
+  const fit = await ev(`(() => { const r = document.querySelector(".cheese-korean-typo-hint"), t = r.querySelector(".cheese-korean-typo-text > span"), c = r.querySelector(".cheese-korean-typo-key");
     return [r.getBoundingClientRect().height, r.scrollWidth <= r.clientWidth, t.getBoundingClientRect().right <= c.getBoundingClientRect().left]; })()`);
   same(fit, [44, true, true], "긴 말은 말만 줄이고 한 줄을 지킨다");
 
