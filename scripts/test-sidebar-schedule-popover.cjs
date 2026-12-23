@@ -304,6 +304,21 @@ const harness = `(() => {
     const nav = await ev("({ nav: window.__nav.slice(), open: !!document.getElementById('cheese-schedule-popover') })");
     check(JSON.stringify(nav.nav) === JSON.stringify([`/live/${CH("e")}`]) && !nav.open, "항목을 누르면 팝오버를 닫고 그 채널 라이브로 이동");
 
+    // '편성표 열기' → 새 탭(브라우저에 맡김)
+    await ev("window.__nav.length = 0; window.__prevented = []; document.addEventListener('click', (e) => { window.__prevented.push(e.defaultPrevented); e.preventDefault(); }, { once: true })");
+    await move(900, 400);
+    await move(sx, sy);
+    await wait(700);
+    const openLink = await ev("(() => { const a = document.querySelector('[data-schedule-open]'); return [a.target, a.rel, a.textContent, !!a.querySelector('svg')]; })()");
+    const [opx, opy] = await center("[data-schedule-open]");
+    await move(300, opy);
+    await move(opx, opy);
+    await click(opx, opy);
+    await wait(50);
+    const opened = await ev("[window.__nav.length, window.__prevented[0], !!document.getElementById('cheese-schedule-popover')]");
+    check(JSON.stringify([openLink, opened]) === JSON.stringify([["_blank", "noopener", "편성표 열기새 탭으로 열림", true], [0, false, false]]),
+      `'편성표 열기'는 새 탭에 맡기고 팝오버를 닫는다 ${JSON.stringify([openLink, opened])}`);
+
     // 우리 목록 안 '/schedule' 링크는 대상 아님
     const [ox, oy] = await center("#ours");
     await move(ox, oy);

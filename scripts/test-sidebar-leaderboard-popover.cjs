@@ -300,6 +300,11 @@ const harness = `(() => {
     check((await isOpen()) && (await ev("window.__nav.length")) === 0 && (await ev("window.__prevented[0]")) === false, "⌘ 누름은 새 탭에 맡긴다");
     await clickOn(first);
     same(await ev("window.__nav"), [{ href: `/live/${CH("a")}`, open: false }], "일반 누름은 패널을 닫고 라우터로 이동");
+    await hoverOpen();
+    await ev("window.__nav.length = 0; window.__prevented.length = 0");
+    const link = await ev("(() => { const a = document.querySelector('[data-lb-open]'); return [a.target, a.rel, a.textContent, !!a.querySelector('svg')]; })()");
+    await clickOn("[data-lb-open]");
+    same([link, await ev("[window.__nav.length, window.__prevented[0]]"), await isOpen()], [["_blank", "noopener", "리더보드 열기새 탭으로 열림", true], [0, false], false], "'리더보드 열기'는 새 탭에 맡기고 패널을 닫는다");
 
     // Esc, 밖으로 나가기, 두 패널이 동시에 뜨지 않기
     await hoverOpen();

@@ -21366,6 +21366,11 @@ html.cheese-chat-hide-input-placeholder
   font-weight: 700;
 }
 .cheese-schedule-open {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
   color: var(
     --sem-color-content-brand-base,
     var(--cheese-platter-content-brand-base, #00c37a)

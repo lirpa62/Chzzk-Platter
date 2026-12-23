@@ -29807,6 +29807,13 @@ html.cheese-sidebar-resizing div#layout-body {
   // ── 사이드바 미리보기 공통 여닫기(편성표·리더보드) ──
   // 링크에 0.5초 머무르면 열고, 링크와 패널 밖으로 나가면 0.25초 뒤 닫는다. 한 번에 하나만 연다.
   const sidebarPreviews = [];
+  // 머리줄의 '편성표 열기'·'리더보드 열기'는 새 탭으로 연다: 미리보기는 주로 방송을 보며 열어, 같은 탭이면 보던 방송이 끊긴다.
+  // 새 탭 표시 = lucide external-link
+  const previewOpenLinkHtml = (attr, href, label) =>
+    `<a class="cheese-schedule-open" ${attr} href="${href}" target="_blank" rel="noopener">${label}` +
+    `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>` +
+    `<span class="blind">새 탭으로 열림</span></a>`;
+
   function createSidebarPreview({ id, linkSelector, isOn, open }) {
     let openTimer = 0;
     let closeTimer = 0;
@@ -30321,7 +30328,7 @@ html.cheese-sidebar-resizing div#layout-body {
       `<svg class="cheese-schedule-date-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3.85" y="5.85" width="16.3" height="14.3" rx="3.15" stroke="currentColor" stroke-width="1.7"/><path d="M4 10h16M8 4v3.5M16 4v3.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>` +
       `<svg class="cheese-schedule-date-arrow" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M6.598 9.9a.85.85 0 0 1 1.202 0l4.199 4.198L16.198 9.9a.85.85 0 0 1 1.202 1.202l-4.8 4.8a.85.85 0 0 1-1.202 0l-4.8-4.8a.85.85 0 0 1 0-1.202Z" clip-rule="evenodd"/></svg>` +
       `</button>` +
-      `<a class="cheese-schedule-open" data-schedule-open href="/schedule?filterId=ALL">편성표 열기</a>` +
+      previewOpenLinkHtml("data-schedule-open", "/schedule?filterId=ALL", "편성표 열기") +
       `<div class="cheese-schedule-calendar" id="cheese-schedule-calendar" data-schedule-calendar role="dialog" aria-label="날짜 선택" hidden></div></div>` +
       `<div class="cheese-schedule-filters" data-schedule-filters></div>` +
       `<div class="cheese-schedule-list" data-schedule-list></div>`;
@@ -30415,8 +30422,13 @@ html.cheese-sidebar-resizing div#layout-body {
       void showScheduleFilter(popover, more);
       return;
     }
+    // '편성표 열기'는 브라우저가 새 탭으로 연다. 여는 일이 끝난 뒤 닫는다(새 탭으로 옮겨 가면 mouseout 이 오지 않아 남는다).
+    if (event.target.closest("[data-schedule-open]")) {
+      window.setTimeout(closeSchedulePopover, 0);
+      return;
+    }
     // 이동은 치지직 라우터로(새 탭 수정키는 브라우저에 맡긴다).
-    const target = event.target.closest("[data-schedule-live], [data-schedule-open]");
+    const target = event.target.closest("[data-schedule-live]");
     if (!target || event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
     const href = target.getAttribute("href");
@@ -30678,7 +30690,8 @@ html.cheese-sidebar-resizing div#layout-body {
     popover.setAttribute("aria-label", "리더보드 미리보기");
     popover.innerHTML =
       `<div class="cheese-schedule-head"><strong>리그 오브 레전드 리더보드</strong>` +
-      `<a class="cheese-schedule-open" data-lb-link data-lb-open href="/leader-board/lol/ranking">리더보드 열기</a></div>` +
+      previewOpenLinkHtml("data-lb-open", "/leader-board/lol/ranking", "리더보드 열기") +
+      `</div>` +
       `<div class="cheese-schedule-filters" data-lb-tabs></div>` +
       `<div class="cheese-schedule-list" data-lb-list></div>` +
       `<div class="cheese-lb-foot"><span data-lb-updated role="status"></span>` +
@@ -30718,6 +30731,11 @@ html.cheese-sidebar-resizing div#layout-body {
     }
     if (event.target.closest("[data-lb-retry]")) {
       void showLeaderboard(popover);
+      return;
+    }
+    // '리더보드 열기'는 브라우저가 새 탭으로 연다(닫는 까닭은 편성표와 같다).
+    if (event.target.closest("[data-lb-open]")) {
+      window.setTimeout(leaderboardPreview.close, 0);
       return;
     }
     // 이동은 치지직 라우터로(새 탭 수정키·가운데 누름은 브라우저에 맡긴다).
