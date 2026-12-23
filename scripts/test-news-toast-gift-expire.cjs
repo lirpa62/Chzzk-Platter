@@ -67,12 +67,12 @@ console.log("[대상·카드]");
     gift({ channelId: "../x" }), null,
   ]).length === 0, "직접 결제·해지 예약·정기 결제로 이어지는 선물 구독·모르는 채널은 뺀다");
   const card = run([gift()])[0];
-  check(card.label === "구독권 만료" && card.title === "가상하나 구독권 만료 3일 전" && card.body === "선물받은 1티어 구독권을 12월 27일까지 쓸 수 있습니다", "이름표·제목·본문");
+  check(card.label === "구독권 만료" && card.title === "⏳ 가상하나 구독권 만료 3일 전" && card.body === "선물받은 1티어 구독권을 12월 27일까지 쓸 수 있습니다", "이름표·제목·본문");
   check(card.at === 0 && card.source === "giftExpire" && card.url === `https://chzzk.naver.com/${A}` && card.image === "https://x/a.png?type=f120_120_na" &&
     card.id === `gift-expire:${A}:2026-12-27:3`, "시각 없음, 채널 주소·프로필 사진, 채널·만료일·시점이 든 id");
   check(run([gift()], "2026-12-25 12:00:00")[0].title.endsWith("만료 2일 전") && run([gift()], "2026-12-25 12:00:00")[0].id === card.id, "늦게 들어오면 실제로 남은 날을 적고, 같은 시점은 같은 id");
-  check(run([gift()], "2026-12-27 12:00:00")[0].title === "가상하나 구독권 오늘 만료", "당일은 '오늘 만료'");
-  check(run([gift({ channelName: "가나다라마바사아자차카타" })])[0].title === "가나다라마바사아자차카... 구독권 만료 3일 전" && card.fullBody === true, "긴 이름은 줄여 남은 날이 잘리지 않는다");
+  check(run([gift()], "2026-12-27 12:00:00")[0].title === "⏳ 가상하나 구독권 오늘 만료", "당일은 '오늘 만료'");
+  check(run([gift({ channelName: "가나다라마바사아자차카타" })])[0].title === "⏳ 가나다라마바사아자... 구독권 만료 3일 전" && card.fullBody === true, "긴 이름은 줄여 남은 날이 잘리지 않는다");
   check(run([gift({ tierNo: undefined, channelImageUrl: "javascript:x" })])[0].body === "선물받은 구독권을 12월 27일까지 쓸 수 있습니다" &&
     run([gift({ channelImageUrl: "javascript:x" })])[0].image === "", "티어를 모르면 빼고, https 가 아닌 그림은 비운다");
   check(run([gift({ nextPublishYmdt: "2026-12-28 00:00:00" })])[0].body.includes("12월 27일까지"), "00:00:00 만료는 전날까지로 적는다");
@@ -166,7 +166,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const sub = (days, extra = {}) => gift({ nextPublishYmdt: inDays(days), ...extra });
 
   await start({ body: content([sub(3), sub(3, { channelId: B, channelName: "가상둘", isGift: false }), sub(5, { channelId: C, channelName: "가상셋" })]) });
-  check((await titles()) === "가상하나 구독권 만료 3일 전", "처음 켠 날에도 알린다(고른 시점의 선물 구독만)");
+  check((await titles()) === "⏳ 가상하나 구독권 만료 3일 전", "처음 켠 날에도 알린다(고른 시점의 선물 구독만)");
   check((await ev(`document.querySelectorAll('.cheese-news-toast-card').length`)) === 1, "카드가 화면에 뜬다");
   check((await ev("calls[0]")) === "https://api.chzzk.naver.com/commercial/v1/subscribe/channels" && (await calls()) === 1, "쿼리 없이 한 번 받는다");
   const saved = await record();
@@ -178,14 +178,14 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   check((await calls()) === 1, "위치를 바꿔도 다시 받지 않는다");
   await yesterday();
   await back();
-  check((await calls()) === 2 && (await titles()) === "가상하나 구독권 만료 3일 전", "날이 바뀌면 다시 받고, 같은 시점은 다시 알리지 않는다");
+  check((await calls()) === 2 && (await titles()) === "⏳ 가상하나 구독권 만료 3일 전", "날이 바뀌면 다시 받고, 같은 시점은 다시 알리지 않는다");
   await ev(`(body=${JSON.stringify(content([sub(2, { nextPublishYmdt: inDays(2) })]))},true)`);
   await yesterday();
   await back();
   check((await titles()).endsWith("만료 2일 전"), "만료일이 바뀌면 새로 알린다");
 
   await start({ body: content({ data: [sub(2)] }), settings: { giftExpireDays: [7, 3, 1] } });
-  check((await titles()) === "가상하나 구독권 만료 2일 전", "content.data 모양도 읽고, 지난 시점이 여럿이면 하나만 띄운다");
+  check((await titles()) === "⏳ 가상하나 구독권 만료 2일 전", "content.data 모양도 읽고, 지난 시점이 여럿이면 하나만 띄운다");
 
   await start({ body: content([sub(1)]), settings: { giftExpireDays: [] } });
   check((await calls()) === 0 && (await titles()) === "", "모두 끄면 받지 않는다");

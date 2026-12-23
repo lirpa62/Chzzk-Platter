@@ -465,7 +465,7 @@
   }
 
   // ── 선물받은 구독권 만료 ─────────────────────────────────────────────────
-  const GIFT_EXPIRE_NAME_MAX = 11; // 제목은 한 줄이라 이름이 더 길면 뒤의 '3일 전'이 잘린다
+  const GIFT_EXPIRE_NAME_MAX = 9; // 제목은 한 줄이라 이름이 더 길면 뒤의 '3일 전'이 잘린다
   // 응답은 content 가 배열이거나 content.data 가 배열이다. 받지 못했으면(로그인 안 함·오류) null.
   function subscriptionList(body) {
     if (body?.code !== 200) return null;
@@ -511,7 +511,7 @@
           kind: "giftExpire",
           channelId: id,
           label: "구독권 만료",
-          title: `${shortAnniversaryName(sub.channelName || "채널", GIFT_EXPIRE_NAME_MAX)} 구독권 ${when.left > 0 ? `만료 ${when.left}일 전` : "오늘 만료"}`,
+          title: `⏳ ${shortAnniversaryName(sub.channelName || "채널", GIFT_EXPIRE_NAME_MAX)} 구독권 ${when.left > 0 ? `만료 ${when.left}일 전` : "오늘 만료"}`,
           body: `선물받은 ${tier > 0 ? `${tier}티어 ` : ""}구독권을 ${month}월 ${date}일까지 쓸 수 있습니다`,
           fullBody: true, // 낱말 가운데서 줄이 끊기지 않게
           image: /^https:\/\//.test(image) ? `${image}${image.includes("?") ? "&" : "?"}type=f120_120_na` : "",
