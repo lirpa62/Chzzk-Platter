@@ -97,6 +97,7 @@ for (const key of [
   'cheeseSidebarScheduleHighlight',
   'cheeseSidebarLeaderboardPopover',
   'cheeseSidebarLeaderboardPosition',
+  'cheeseSidebarServicesMode',
   'cheeseMultiviewBadgeChatHidePopupBackground',
   'cheeseMultiviewBadgeChatHidePopupBorder',
   'cheeseMultiviewBadgeChatHidePopupTime',
@@ -789,25 +790,36 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       document.querySelector('[data-sidebar-multiview-position-value="top"]').click();
       check(saved.cheeseSidebarMultiviewPosition==='top'&&topIds().endsWith(',multiview'),'top position should add multiview to the order list '+topIds());
       topOrder.querySelector('[data-id="multiview"] button[data-dir="up"]').click();
-      check(topIds()==='lives,clips,category,schedule,following,multiview,cheezefarm'&&JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify([...topIds().split(','),'leaderboard']),'top menu arrow move did not save '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      check(topIds()==='lives,clips,category,schedule,following,multiview,cheezefarm'&&JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify([...topIds().split(','),'leaderboard','services']),'top menu arrow move did not save '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       const clipsHidden=document.querySelector('[data-feature="sbClips"]');
       clipsHidden.checked=false;clipsHidden.dispatchEvent(new Event('change',{bubbles:true}));
       check(topOrder.querySelector('[data-id="clips"]').classList.contains('is-hidden'),'hidden top menu item not dimmed');
       clipsHidden.checked=true;clipsHidden.dispatchEvent(new Event('change',{bubbles:true}));
       document.querySelector('[data-sidebar-multiview-position-value="services"]').click();
       topOrder.querySelector('[data-id="lives"] button[data-dir="down"]').click();
-      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','category','schedule','following','multiview','cheezefarm','leaderboard']),'reorder without multiview lost its slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','category','schedule','following','multiview','cheezefarm','leaderboard','services']),'reorder without multiview lost its slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       // 리더보드도 맨 위 메뉴에 둘 때만 목록에. 멀티뷰·리더보드가 함께 숨어 있어도 둘의 자리가 남는다.
       document.querySelector('[data-sidebar-leaderboard-position-value="top"]').click();
       check(saved.cheeseSidebarLeaderboardPosition==='top'&&topIds()==='clips,lives,category,schedule,following,cheezefarm,leaderboard','top position should add leaderboard to the order list '+topIds());
       for(let i=0;i<4;i+=1)topOrder.querySelector('[data-id="leaderboard"] button[data-dir="up"]').click();
-      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','leaderboard','category','schedule','following','multiview','cheezefarm']),'leaderboard move lost multiview slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','leaderboard','category','schedule','following','multiview','cheezefarm','services']),'leaderboard move lost multiview slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       document.querySelector('[data-sidebar-leaderboard-position-value="services"]').click();
       check(saved.cheeseSidebarLeaderboardPosition==='services'&&!topIds().includes('leaderboard'),'leaderboard should leave the order list');
       topOrder.querySelector('[data-id="clips"] button[data-dir="down"]').click();
-      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','leaderboard','clips','category','schedule','following','multiview','cheezefarm']),'reorder lost hidden slots '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','leaderboard','clips','category','schedule','following','multiview','cheezefarm','services']),'reorder lost hidden slots '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       document.querySelector('[data-sidebar-top-menu-order-reset]').click();
-      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','clips','category','schedule','following','cheezefarm','multiview','leaderboard']),'top menu reset failed');
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','clips','category','schedule','following','cheezefarm','multiview','leaderboard','services']),'top menu reset failed');
+      // 서비스 바로가기도 묶었을 때만 목록에. 표시 스위치를 끄면 흐리게 보이고 모양 단추는 잠긴다.
+      const servicesMode=value=>document.querySelector('[data-sidebar-services-mode-value="'+value+'"]');
+      servicesMode('group').click();
+      check(saved.cheeseSidebarServicesMode==='group'&&topIds().endsWith(',services'),'grouped services should join the order list '+topIds());
+      const servicesShown=document.querySelector('[data-feature="sbServices"]');
+      servicesShown.checked=false;servicesShown.dispatchEvent(new Event('change',{bubbles:true}));
+      check(servicesMode('open').disabled&&topOrder.querySelector('[data-id="services"]').classList.contains('is-hidden'),'hidden services should lock its mode');
+      servicesShown.checked=true;servicesShown.dispatchEvent(new Event('change',{bubbles:true}));
+      check(!servicesMode('open').disabled,'services mode should unlock');
+      servicesMode('open').click();
+      check(saved.cheeseSidebarServicesMode==='open'&&!topIds().includes('services'),'services should leave the order list');
       search('비디오 필터 기본 켜짐');
       check(shown(row('[data-video-filter-auto-enable]')),'legacy auto-enable name not searchable');
       search('');

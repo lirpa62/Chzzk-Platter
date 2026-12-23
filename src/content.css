@@ -15738,8 +15738,18 @@ a[data-cheese-clip-vault]:hover .cheese-clip-vault-star,
   fill: currentColor;
 }
 
-/* ── 사이드바 '확장 바로가기' 메뉴(content.js toggleSidebarShortcutsMenu) ──────── */
-#cheese-sidebar-shortcuts-menu {
+/* 접힌 사이드바에서 두 낱말 이름이 '서비스 바/로가기'처럼 낱말 가운데서 나뉘지 않게 한다(치지직은 <br> 로 나눈다). */
+#cheese-sidebar-shortcuts > a,
+#cheese-sidebar-services > a {
+  word-break: keep-all;
+}
+#cheese-sidebar-shortcuts > a > span,
+#cheese-sidebar-services > a > span {
+  word-break: inherit;
+}
+
+/* ── 사이드바 '확장 바로가기'·'서비스 바로가기' 메뉴(content.js createSidebarMenu) ──────── */
+:is(#cheese-sidebar-shortcuts-menu, #cheese-sidebar-services-menu) {
   position: fixed;
   z-index: 2147483600;
   box-sizing: border-box;
@@ -15767,7 +15777,7 @@ a[data-cheese-clip-vault]:hover .cheese-clip-vault-star,
   );
   font-size: 13px;
 }
-#cheese-sidebar-shortcuts-menu .cheese-shortcuts-item {
+:is(#cheese-sidebar-shortcuts-menu, #cheese-sidebar-services-menu) .cheese-shortcuts-item {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -15783,24 +15793,42 @@ a[data-cheese-clip-vault]:hover .cheese-clip-vault-star,
   white-space: nowrap;
   cursor: pointer;
 }
-#cheese-sidebar-shortcuts-menu .cheese-shortcuts-item:hover,
-#cheese-sidebar-shortcuts-menu .cheese-shortcuts-item:focus-visible {
+:is(#cheese-sidebar-shortcuts-menu, #cheese-sidebar-services-menu) .cheese-shortcuts-item:hover,
+:is(#cheese-sidebar-shortcuts-menu, #cheese-sidebar-services-menu) .cheese-shortcuts-item:focus-visible {
   background: var(--cheese-platter-surface-interaction-lighten-hovered);
   outline: none;
 }
-#cheese-sidebar-shortcuts-menu .cheese-shortcuts-icon {
+:is(#cheese-sidebar-shortcuts-menu, #cheese-sidebar-services-menu) .cheese-shortcuts-icon {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
   width: 20px;
   height: 20px;
 }
-#cheese-sidebar-shortcuts-menu .cheese-shortcuts-icon svg {
+:is(#cheese-sidebar-shortcuts-menu, #cheese-sidebar-services-menu) .cheese-shortcuts-icon svg {
   display: block;
   width: 18px;
   height: 18px;
 }
-#cheese-sidebar-shortcuts-menu .cheese-shortcuts-sep {
+#cheese-sidebar-services-menu .cheese-shortcuts-item {
+  box-sizing: border-box;
+  text-decoration: none;
+}
+/* 새 창 표시는 이름과 떨어뜨려 줄 오른쪽 끝에 옅게 둔다. */
+#cheese-sidebar-services-menu .cheese-shortcuts-window {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(
+    --sem-color-content-neutral-cool-weak,
+    var(--cheese-platter-content-neutral-cool-weak, inherit)
+  );
+}
+#cheese-sidebar-services-menu .cheese-shortcuts-window svg {
+  display: block;
+  width: 13px;
+  height: 13px;
+}
+:is(#cheese-sidebar-shortcuts-menu, #cheese-sidebar-services-menu) .cheese-shortcuts-sep {
   flex: none;
   width: calc(100% - 16px);
   height: 1px;
@@ -15811,7 +15839,7 @@ a[data-cheese-clip-vault]:hover .cheese-clip-vault-star,
     var(--cheese-platter-border-neutral-base)
   );
 }
-#cheese-sidebar-shortcuts-menu .cheese-shortcuts-empty {
+:is(#cheese-sidebar-shortcuts-menu, #cheese-sidebar-services-menu) .cheese-shortcuts-empty {
   margin: 0;
   padding: 10px 12px;
   color: var(

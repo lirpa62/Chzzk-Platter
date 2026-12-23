@@ -2859,10 +2859,13 @@
   const SIDEBAR_MULTIVIEW_POSITION_KEY = "cheeseSidebarMultiviewPosition";
   // 사이드바 리더보드 위치: "services"(치지직 원래 자리, 기본) 또는 "top"(맨 위 메뉴에 우리 항목을 두고 원래 항목은 숨김).
   const SIDEBAR_LEADERBOARD_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
-  // 맨 위 메뉴 순서(경로 이름, 우리 항목은 "multiview"·"leaderboard"). sidebarEarlyHide.js·settings.js 와 같은 목록이다.
+  // 서비스 바로가기 모양: "open"(치지직 그대로, 기본) 또는 "group"(구역을 숨기고 맨 위 메뉴의 항목 하나로 묶음).
+  const SIDEBAR_SERVICES_MODE_KEY = "cheeseSidebarServicesMode";
+  // 맨 위 메뉴 순서(경로 이름, 우리 항목은 "multiview"·"leaderboard"·"services"). sidebarEarlyHide.js·settings.js 와 같은 목록이다.
   // 새 id 는 맨 뒤에 더한다 — 저장된 예전 순서에서도 뒤에 붙어 이미 정한 자리가 바뀌지 않는다.
   const SIDEBAR_TOP_MENU_ORDER_KEY = "cheeseSidebarTopMenuOrder";
-  const SIDEBAR_TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard"];
+  const SIDEBAR_TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard", "services"];
+  const normalizeSidebarServicesMode = (value) => (value === "group" ? "group" : "open");
   const normalizeSidebarMultiviewPosition = (value) => (value === "top" ? "top" : "services"); // 리더보드 위치도 같은 값
   // 모르는 값·중복은 빼고, 빠진 항목은 기본 순서대로 뒤에 붙인다.
   const normalizeSidebarTopMenuOrder = (value) => {
@@ -2873,6 +2876,7 @@
   };
   let sidebarMultiviewPosition = "services";
   let sidebarLeaderboardPosition = "services";
+  let sidebarServicesMode = "open";
   let sidebarTopMenuOrder = [...SIDEBAR_TOP_MENU_IDS];
   // 맨 위 메뉴 순서 CSS. ⚠ 치지직 항목(li)은 옮기지 않는다 — React 가 그리는 목록이라 DOM 을 옮기면 다시 그릴 때
   //   어긋난다. 목록(ul, 원래 display:block)을 세로 flex 로 바꾸고 href 마다 order 만 준다(2026-10-30 실측: 펼침·접힘
@@ -2880,9 +2884,10 @@
   //   기본 순서면 규칙을 넣지 않는다(치지직 화면 그대로).
   //   '확장 바로가기'(li#cheese-sidebar-shortcuts)는 멀티뷰와 한 칸을 나눠 쓴다 — 같은 order 를 받고, DOM 에서
   //   멀티뷰 바로 뒤에 있으므로 늘 멀티뷰 아래에 선다. multiviewInTop 은 둘 중 하나라도 맨 위 메뉴에 보이면 true.
-  //   leaderboardInTop 은 리더보드를 맨 위 메뉴로 옮겼으면 true. 우리 항목은 href 가 아니라 li 의 id 로 순서를 준다.
-  function sidebarTopMenuOrderRules(order, multiviewInTop, leaderboardInTop = false) {
-    const shown = (id) => (id === "multiview" ? multiviewInTop : id === "leaderboard" ? leaderboardInTop : true);
+  //   leaderboardInTop 은 리더보드를 맨 위 메뉴로 옮겼으면, servicesInTop 은 서비스 바로가기를 묶었으면 true. 우리 항목은 href 가 아니라 li 의 id 로 순서를 준다.
+  function sidebarTopMenuOrderRules(order, multiviewInTop, leaderboardInTop = false, servicesInTop = false) {
+    const ours = { multiview: multiviewInTop, leaderboard: leaderboardInTop, services: servicesInTop };
+    const shown = (id) => ours[id] !== false;
     const ids = order.filter(shown);
     const base = SIDEBAR_TOP_MENU_IDS.filter(shown);
     if (ids.join() === base.join()) return [];
@@ -2894,8 +2899,8 @@
         (id, index) =>
           (id === "multiview"
             ? `${list} > li#cheese-sidebar-multiview, ${list} > li#cheese-sidebar-shortcuts`
-            : id === "leaderboard"
-            ? `${list} > li#cheese-sidebar-leaderboard`
+            : id === "leaderboard" || id === "services"
+            ? `${list} > li#cheese-sidebar-${id}`
             : `${list} > li:has(> a[href="/${id}"])`) + ` { order: ${index} !important; }`,
       ),
     ];
@@ -28850,6 +28855,7 @@ aside#sidebar button[aria-controls="navigation"] [class*="_label_"] {
           sidebarTopMenuOrder,
           sidebarMultiviewPosition === "top" && (!featureFlags.sbMultiview || !featureFlags.sbShortcuts),
           sidebarLeaderboardPosition === "top",
+          sidebarServicesMode === "group" && !featureFlags.sbServices,
         ),
       );
       // 리더보드를 맨 위 메뉴로 옮겼으면 서비스 바로가기의 원래 항목은 숨긴다(치지직 li 는 옮기지 않는다).
@@ -29532,12 +29538,14 @@ html.cheese-sidebar-resizing div#layout-body {
         // 서비스 바로가기를 숨겨도 멀티뷰 바로가기는 따로 남긴다(멀티뷰도 숨겼으면 섹션째 숨김).
         // 맨 위 메뉴로 옮겼으면 서비스 바로가기는 평소처럼 통째로 숨긴다.
         //   확장 바로가기도 같은 자리라 둘 중 하나라도 보이면 남긴다.
+        // 맨 위 메뉴에 묶었을 때도 원래 구역은 똑같이 숨긴다(목록은 숨은 구역의 링크를 읽는다).
+        const hideServices = featureFlags.sbServices || sidebarServicesMode === "group";
         const multiviewOnly =
-          featureFlags.sbServices &&
+          hideServices &&
           (!featureFlags.sbMultiview || !featureFlags.sbShortcuts) &&
           sidebarMultiviewPosition === "services";
         nav.classList.toggle(SIDEBAR_SERVICES_MV_ONLY_CLASS, multiviewOnly);
-        hidden = featureFlags.sbServices && !multiviewOnly;
+        hidden = hideServices && !multiviewOnly;
       }
       if (hidden !== null) {
         nav.classList.toggle(SIDEBAR_HIDE_ITEM_CLASS, Boolean(hidden));
@@ -30754,8 +30762,9 @@ html.cheese-sidebar-resizing div#layout-body {
   const SIDEBAR_MULTIVIEW_ID = "cheese-sidebar-multiview";
   const SIDEBAR_SHORTCUTS_ID = "cheese-sidebar-shortcuts"; // 확장 바로가기(멀티뷰 바로 아래)
   const SIDEBAR_LEADERBOARD_ID = "cheese-sidebar-leaderboard"; // 맨 위 메뉴로 옮긴 리더보드
+  const SIDEBAR_SERVICES_ID = "cheese-sidebar-services"; // 맨 위 메뉴에 묶은 서비스 바로가기
   // 한 목록에 함께 있을 때의 우리 항목 순서(기본 순서면 순서 CSS 없이 DOM 순서대로 보인다).
-  const SIDEBAR_ENTRY_IDS = [SIDEBAR_MULTIVIEW_ID, SIDEBAR_SHORTCUTS_ID, SIDEBAR_LEADERBOARD_ID];
+  const SIDEBAR_ENTRY_IDS = [SIDEBAR_MULTIVIEW_ID, SIDEBAR_SHORTCUTS_ID, SIDEBAR_LEADERBOARD_ID, SIDEBAR_SERVICES_ID];
   // lucide panels-top-left
   const MULTIVIEW_ICON_SVG =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" ' +
@@ -30784,11 +30793,12 @@ html.cheese-sidebar-resizing div#layout-body {
     }
   }
 
-  // 사이드바의 치즈 플래터 항목들(멀티뷰 → 확장 바로가기 → 리더보드 순서).
+  // 사이드바의 치즈 플래터 항목들(멀티뷰 → 확장 바로가기 → 리더보드 → 서비스 바로가기 순서).
   function ensureSidebarMultiview() {
     ensureSidebarMultiviewItem();
     ensureSidebarShortcutsItem();
     ensureSidebarLeaderboardItem();
+    ensureSidebarServicesItem();
   }
 
   // 목록 끝에 넣되, 뒤에 와야 할 우리 항목이 먼저 들어가 있으면 그 앞에 둔다.
@@ -30923,7 +30933,6 @@ html.cheese-sidebar-resizing div#layout-body {
   // 페이지는 배경이 연다(SIDEBAR_SHORTCUT_OPEN) — 시크릿 탭에서는 확장 페이지가 열리지 않아 일반 창에 연다.
   const SIDEBAR_SHORTCUT_OFF_KEY = "cheeseSidebarShortcutOff";
   const SIDEBAR_SHORTCUT_OFF_DEFAULT = ["multiview"];
-  const SIDEBAR_SHORTCUTS_MENU_ID = "cheese-sidebar-shortcuts-menu";
   const shortcutSvg = (body) =>
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" ' +
     `stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
@@ -30952,26 +30961,127 @@ html.cheese-sidebar-resizing div#layout-body {
       : [...SIDEBAR_SHORTCUT_OFF_DEFAULT];
   let sidebarShortcutOff = [...SIDEBAR_SHORTCUT_OFF_DEFAULT];
 
-  // 메뉴가 열린 채 사이드바가 움직이면(좌우 배치 바꿈·접기·폭 조절) 항목을 따라 다시 놓는다. 사이드바 배치·모양
-  // 바뀜은 기능 설정 반영과 사이드바 옵저버가 모두 ensureSidebarMultiview 로 알려 오므로 거기서 부른다.
-  // 배치 CSS 가 그려진 뒤의 자리를 재야 해서 두 프레임 뒤에, 전환 효과가 끝난 뒤에 한 번 더 잰다.
-  let sidebarShortcutsRepositionTimer = 0;
-  function repositionSidebarShortcutsMenu() {
-    if (!document.getElementById(SIDEBAR_SHORTCUTS_MENU_ID)) return;
-    const place = () => {
-      const menu = document.getElementById(SIDEBAR_SHORTCUTS_MENU_ID);
-      const anchor = document.querySelector(`#${SIDEBAR_SHORTCUTS_ID} > a`);
+  // ── 사이드바 항목이 여는 세로 목록(확장 바로가기·서비스 바로가기) 공통 ──
+  // 목록 id 는 항목 id + "-menu". 바깥 누름·Esc·스크롤·크기 변경 때 닫고, 한 번에 하나만 연다.
+  const sidebarMenus = [];
+  function createSidebarMenu({ itemId, label, render, onClick }) {
+    let repositionTimer = 0;
+    const find = () => document.getElementById(`${itemId}-menu`);
+    const findAnchor = () => document.querySelector(`#${itemId} > a`);
+    const close = () => {
+      const menu = find();
       if (!menu) return;
-      // 항목이 사라졌거나 보이지 않으면(사이드바 숨김) 메뉴도 닫는다.
-      if (!anchor || !anchor.getClientRects().length) {
-        closeSidebarShortcutsMenu();
+      menu.remove();
+      findAnchor()?.setAttribute("aria-expanded", "false");
+      document.removeEventListener("pointerdown", onOutside, true);
+      document.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("scroll", onScroll, true);
+    };
+    const onOutside = (event) => {
+      if (find()?.contains(event.target) || document.getElementById(itemId)?.contains(event.target)) return;
+      close();
+    };
+    const onKey = (event) => {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      const anchor = findAnchor();
+      close();
+      anchor?.focus();
+    };
+    // 사이드바를 굴리면 항목이 움직여 메뉴가 떨어져 보이므로 닫는다(메뉴 안 스크롤은 무시).
+    const onScroll = (event) => {
+      if (event.target instanceof Node && find()?.contains(event.target)) return;
+      close();
+    };
+    const toggle = (anchor) => {
+      if (find()) {
+        close();
         return;
       }
-      placeSidebarShortcutsMenu(menu, anchor);
+      sidebarMenus.forEach((other) => other.close());
+      const menu = document.createElement("div");
+      menu.id = `${itemId}-menu`;
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", label);
+      render(menu);
+      menu.addEventListener("click", (event) => onClick(event, close));
+      document.body.appendChild(menu);
+      placeSidebarMenu(menu, anchor);
+      anchor.setAttribute("aria-expanded", "true");
+      document.addEventListener("pointerdown", onOutside, true);
+      document.addEventListener("keydown", onKey, true);
+      window.addEventListener("resize", close);
+      window.addEventListener("scroll", onScroll, true);
+      menu.querySelector('[role="menuitem"]')?.focus({ preventScroll: true });
     };
-    requestAnimationFrame(() => requestAnimationFrame(place));
-    clearTimeout(sidebarShortcutsRepositionTimer);
-    sidebarShortcutsRepositionTimer = setTimeout(place, 320);
+    // 메뉴가 열린 채 사이드바가 움직이면(좌우 배치 바꿈·접기·폭 조절) 항목을 따라 다시 놓는다. 사이드바 배치·모양
+    // 바뀜은 기능 설정 반영과 사이드바 옵저버가 모두 ensureSidebarMultiview 로 알려 오므로 거기서 부른다.
+    // 배치 CSS 가 그려진 뒤의 자리를 재야 해서 두 프레임 뒤에, 전환 효과가 끝난 뒤에 한 번 더 잰다.
+    const reposition = () => {
+      if (!find()) return;
+      const place = () => {
+        const menu = find();
+        const anchor = findAnchor();
+        if (!menu) return;
+        // 항목이 사라졌거나 보이지 않으면(사이드바 숨김) 메뉴도 닫는다.
+        if (!anchor || !anchor.getClientRects().length) {
+          close();
+          return;
+        }
+        placeSidebarMenu(menu, anchor);
+      };
+      requestAnimationFrame(() => requestAnimationFrame(place));
+      clearTimeout(repositionTimer);
+      repositionTimer = setTimeout(place, 320);
+    };
+    const api = { close, toggle, reposition };
+    sidebarMenus.push(api);
+    return api;
+  }
+
+  const sidebarShortcutsMenu = createSidebarMenu({
+    itemId: SIDEBAR_SHORTCUTS_ID,
+    label: "확장 바로가기",
+    render: (menu) => renderSidebarShortcutsMenu(menu),
+    onClick: (event, close) => {
+      const item = event.target instanceof Element ? event.target.closest("[data-shortcut]") : null;
+      if (!item) return;
+      const page = item.getAttribute("data-shortcut");
+      close();
+      // 멀티뷰는 시크릿 처리가 따로 있는 기존 경로를 쓴다.
+      const message =
+        page === "multiview" ? { type: "MULTIVIEW_OPEN_SETUP" } : { type: "SIDEBAR_SHORTCUT_OPEN", page };
+      try {
+        chrome.runtime.sendMessage(message).catch(() => {});
+      } catch {}
+    },
+  });
+  function closeSidebarShortcutsMenu() {
+    sidebarShortcutsMenu.close();
+  }
+  function repositionSidebarShortcutsMenu() {
+    sidebarShortcutsMenu.reposition();
+  }
+  function toggleSidebarShortcutsMenu(anchor) {
+    sidebarShortcutsMenu.toggle(anchor);
+  }
+
+  // 누르면 세로 목록을 여는 항목(li). 페이지로 가는 링크가 아니라 단추다(주소가 없으면 원본 링크 모양·커서가 빠져 # 을 둔다).
+  function buildSidebarMenuEntry(list, id, label, iconSvg, onToggle) {
+    const built = buildSidebarEntryLike(list, id, label, iconSvg);
+    if (!built) return null;
+    const { li, link } = built;
+    link.href = "#";
+    link.setAttribute("role", "button");
+    link.setAttribute("aria-haspopup", "menu");
+    link.setAttribute("aria-expanded", "false");
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      onToggle(link);
+    });
+    return li;
   }
 
   function ensureSidebarShortcutsItem() {
@@ -30995,20 +31105,10 @@ html.cheese-sidebar-resizing div#layout-body {
     if (existing?.parentElement === list && (!mvHere || mvHere.nextElementSibling === existing)) return;
     let li = existing;
     if (!li) {
-      const built = buildSidebarEntryLike(list, SIDEBAR_SHORTCUTS_ID, "확장 바로가기", SIDEBAR_SHORTCUTS_ICON_SVG);
-      if (!built) return;
-      li = built.li;
-      const { link } = built;
-      // 페이지로 가는 링크가 아니라 메뉴를 여는 단추다(주소가 없으면 원본 링크 모양·커서가 빠져 # 을 둔다).
-      link.href = "#";
-      link.setAttribute("role", "button");
-      link.setAttribute("aria-haspopup", "menu");
-      link.setAttribute("aria-expanded", "false");
-      link.addEventListener("click", (event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        toggleSidebarShortcutsMenu(link);
-      });
+      li = buildSidebarMenuEntry(list, SIDEBAR_SHORTCUTS_ID, "확장 바로가기", SIDEBAR_SHORTCUTS_ICON_SVG, (link) =>
+        toggleSidebarShortcutsMenu(link),
+      );
+      if (!li) return;
     }
     if (mvHere) mvHere.after(li);
     else insertSidebarEntry(list, li);
@@ -31049,39 +31149,121 @@ html.cheese-sidebar-resizing div#layout-body {
     insertSidebarEntry(list, li);
   }
 
-  function closeSidebarShortcutsMenu() {
-    const menu = document.getElementById(SIDEBAR_SHORTCUTS_MENU_ID);
-    if (!menu) return;
-    menu.remove();
-    document
-      .querySelector(`#${SIDEBAR_SHORTCUTS_ID} > a`)
-      ?.setAttribute("aria-expanded", "false");
-    document.removeEventListener("pointerdown", onSidebarShortcutsOutside, true);
-    document.removeEventListener("keydown", onSidebarShortcutsKey, true);
-    window.removeEventListener("resize", closeSidebarShortcutsMenu);
-    window.removeEventListener("scroll", onSidebarShortcutsScroll, true);
+  // ── 맨 위 메뉴에 묶은 서비스 바로가기 ──
+  // 원래 구역은 숨기고(applySidebarSections) 맨 위 메뉴의 항목 하나를 누르면 세로 목록으로 펼친다.
+  // 목록은 고정하지 않고 열 때마다 숨은 구역의 링크에서 이름·주소·아이콘을 읽는다(치지직이 더하면 따라간다).
+  // 여기의 리더보드에는 미리보기를 띄우지 않는다(미리보기는 aside#sidebar 안 링크만 본다).
+  // lucide compass
+  const SIDEBAR_SERVICES_ICON_SVG = shortcutSvg(
+    '<circle cx="12" cy="12" r="10"/><path d="m16.24 7.76-1.8 5.41a2 2 0 0 1-1.27 1.27l-5.41 1.8 1.8-5.41a2 2 0 0 1 1.27-1.27z"/>',
+  );
+  const SIDEBAR_SERVICE_WINDOW_SVG = shortcutSvg('<path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>');
+  // 접힌 사이드바에서만 짧아지는 이름(2026-12-23 실측). 나머지는 <br> 로 줄만 나뉜다.
+  const SIDEBAR_SERVICE_FULL_NAMES = { 게임: "네이버 게임" };
+
+  const sidebarServicesMenu = createSidebarMenu({
+    itemId: SIDEBAR_SERVICES_ID,
+    label: "서비스 바로가기",
+    render: (menu) => renderSidebarServicesMenu(menu),
+    onClick: (event, close) => {
+      const item = event.target instanceof Element ? event.target.closest("a[data-service]") : null;
+      if (!item) return;
+      // 새 창 링크와 새 탭 수정키는 브라우저에 맡긴다.
+      const plain = !(event.ctrlKey || event.metaKey || event.shiftKey || event.altKey);
+      if (plain && !item.target) {
+        event.preventDefault();
+        close(); // 먼저 없앤다 — spaNavigate 가 이 링크를 다시 누르지 않게
+        spaNavigate(item.getAttribute("href"));
+        return;
+      }
+      setTimeout(close, 0);
+    },
+  });
+  function closeSidebarServicesMenu() {
+    sidebarServicesMenu.close();
+  }
+  function repositionSidebarServicesMenu() {
+    sidebarServicesMenu.reposition();
+  }
+  function toggleSidebarServicesMenu(anchor) {
+    sidebarServicesMenu.toggle(anchor);
   }
 
-  function onSidebarShortcutsOutside(event) {
-    const menu = document.getElementById(SIDEBAR_SHORTCUTS_MENU_ID);
-    const anchor = document.getElementById(SIDEBAR_SHORTCUTS_ID);
-    if (menu?.contains(event.target) || anchor?.contains(event.target)) return;
-    closeSidebarShortcutsMenu();
+  // 치지직 서비스 구역의 링크들 → [{ name, href, blank, rel, icon }]. 맨 위 메뉴로 옮긴 리더보드는 뺀다.
+  function readSidebarServices() {
+    const links = findSidebarServicesNav()?.querySelectorAll("li > a[href]") || [];
+    const out = [];
+    for (const link of links) {
+      if (SIDEBAR_ENTRY_IDS.includes(link.parentElement.id)) continue;
+      const href = link.getAttribute("href");
+      if (!/^https?:$/.test(link.protocol)) continue;
+      if (sidebarLeaderboardPosition === "top" && href.startsWith("/leader-board")) continue;
+      const text = link.cloneNode(true);
+      text.querySelectorAll(".blind, svg").forEach((node) => node.remove());
+      text.querySelectorAll("br").forEach((br) => br.replaceWith(" "));
+      const short = text.textContent.replace(/\s+/g, " ").trim();
+      if (!short) continue;
+      out.push({
+        name: SIDEBAR_SERVICE_FULL_NAMES[short] || short,
+        href,
+        blank: link.target === "_blank",
+        rel: link.rel,
+        icon: link.querySelector("svg, img"),
+      });
+    }
+    return out;
   }
 
-  function onSidebarShortcutsKey(event) {
-    if (event.key !== "Escape") return;
-    event.stopPropagation();
-    const anchor = document.querySelector(`#${SIDEBAR_SHORTCUTS_ID} > a`);
-    closeSidebarShortcutsMenu();
-    anchor?.focus();
+  function renderSidebarServicesMenu(menu) {
+    const services = readSidebarServices();
+    if (!services.length) {
+      menu.innerHTML = '<p class="cheese-shortcuts-empty">서비스 바로가기 항목을 찾지 못했습니다.</p>';
+      return;
+    }
+    menu.replaceChildren(
+      ...services.map(({ name, href, blank, rel, icon }) => {
+        const item = document.createElement("a");
+        item.className = "cheese-shortcuts-item";
+        item.setAttribute("role", "menuitem");
+        item.dataset.service = "";
+        item.setAttribute("href", href);
+        item.innerHTML = '<span class="cheese-shortcuts-icon"></span><span></span>';
+        item.children[1].textContent = name;
+        if (icon) {
+          const copy = icon.cloneNode(true);
+          copy.removeAttribute("class");
+          item.firstElementChild.append(copy);
+        }
+        if (blank) {
+          item.target = "_blank";
+          item.rel = `${rel} noopener`.trim();
+          item.insertAdjacentHTML(
+            "beforeend",
+            `<span class="cheese-shortcuts-window">${SIDEBAR_SERVICE_WINDOW_SVG}<span class="blind">새 창으로 열림</span></span>`,
+          );
+        }
+        return item;
+      }),
+    );
   }
 
-  // 사이드바를 굴리면 항목이 움직여 메뉴가 떨어져 보이므로 닫는다(메뉴 안 스크롤은 무시).
-  function onSidebarShortcutsScroll(event) {
-    const menu = document.getElementById(SIDEBAR_SHORTCUTS_MENU_ID);
-    if (menu && event.target instanceof Node && menu.contains(event.target)) return;
-    closeSidebarShortcutsMenu();
+  function ensureSidebarServicesItem() {
+    repositionSidebarServicesMenu();
+    const existing = document.getElementById(SIDEBAR_SERVICES_ID);
+    // '서비스 바로가기' 표시를 끄면 묶은 항목도 보이지 않는다.
+    const on = !featureFlags.sidebar && !featureFlags.sbServices && sidebarServicesMode === "group";
+    const list = on ? findSidebarTopMenuList() : null;
+    if (!list) {
+      existing?.remove();
+      closeSidebarServicesMenu();
+      return;
+    }
+    if (existing?.parentElement === list) return;
+    existing?.remove();
+    const li = buildSidebarMenuEntry(list, SIDEBAR_SERVICES_ID, "서비스 바로가기", SIDEBAR_SERVICES_ICON_SVG, (link) =>
+      toggleSidebarServicesMenu(link),
+    );
+    if (li) insertSidebarEntry(list, li);
   }
 
   function renderSidebarShortcutsMenu(menu) {
@@ -31103,7 +31285,7 @@ html.cheese-sidebar-resizing div#layout-body {
     menu.innerHTML = html;
   }
 
-  function placeSidebarShortcutsMenu(menu, anchor) {
+  function placeSidebarMenu(menu, anchor) {
     const rect = anchor.getBoundingClientRect();
     const gap = 8;
     const width = menu.offsetWidth;
@@ -31126,38 +31308,6 @@ html.cheese-sidebar-resizing div#layout-body {
     menu.style.top = `${Math.round(top)}px`;
   }
 
-  function toggleSidebarShortcutsMenu(anchor) {
-    if (document.getElementById(SIDEBAR_SHORTCUTS_MENU_ID)) {
-      closeSidebarShortcutsMenu();
-      return;
-    }
-    const menu = document.createElement("div");
-    menu.id = SIDEBAR_SHORTCUTS_MENU_ID;
-    menu.setAttribute("role", "menu");
-    menu.setAttribute("aria-label", "확장 바로가기");
-    renderSidebarShortcutsMenu(menu);
-    menu.addEventListener("click", (event) => {
-      const item = event.target instanceof Element ? event.target.closest("[data-shortcut]") : null;
-      if (!item) return;
-      const page = item.getAttribute("data-shortcut");
-      closeSidebarShortcutsMenu();
-      // 멀티뷰는 시크릿 처리가 따로 있는 기존 경로를 쓴다.
-      const message =
-        page === "multiview" ? { type: "MULTIVIEW_OPEN_SETUP" } : { type: "SIDEBAR_SHORTCUT_OPEN", page };
-      try {
-        chrome.runtime.sendMessage(message).catch(() => {});
-      } catch {}
-    });
-    document.body.appendChild(menu);
-    placeSidebarShortcutsMenu(menu, anchor);
-    anchor.setAttribute("aria-expanded", "true");
-    document.addEventListener("pointerdown", onSidebarShortcutsOutside, true);
-    document.addEventListener("keydown", onSidebarShortcutsKey, true);
-    window.addEventListener("resize", closeSidebarShortcutsMenu);
-    window.addEventListener("scroll", onSidebarShortcutsScroll, true);
-    menu.querySelector("[data-shortcut]")?.focus({ preventScroll: true });
-  }
-
   function loadSidebarShortcutOff() {
     try {
       chrome.storage.local.get(SIDEBAR_SHORTCUT_OFF_KEY, (data) => {
@@ -31167,7 +31317,7 @@ html.cheese-sidebar-resizing div#layout-body {
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== "local" || !changes[SIDEBAR_SHORTCUT_OFF_KEY]) return;
         sidebarShortcutOff = normalizeSidebarShortcutOff(changes[SIDEBAR_SHORTCUT_OFF_KEY].newValue);
-        const menu = document.getElementById(SIDEBAR_SHORTCUTS_MENU_ID);
+        const menu = document.getElementById(`${SIDEBAR_SHORTCUTS_ID}-menu`);
         if (menu) renderSidebarShortcutsMenu(menu);
       });
     } catch {}
@@ -31187,12 +31337,13 @@ html.cheese-sidebar-resizing div#layout-body {
     return document.getElementById("sidebar")?.querySelector('li > a[href="/lives"]')?.closest("ul") || null;
   }
 
-  // 멀티뷰·확장 바로가기 위치, 리더보드 위치, 맨 위 메뉴 순서.
+  // 멀티뷰·확장 바로가기 위치, 리더보드 위치, 서비스 바로가기 모양, 맨 위 메뉴 순서.
   function loadSidebarMultiviewPosition() {
-    const keys = [SIDEBAR_MULTIVIEW_POSITION_KEY, SIDEBAR_LEADERBOARD_POSITION_KEY, SIDEBAR_TOP_MENU_ORDER_KEY];
+    const keys = [SIDEBAR_MULTIVIEW_POSITION_KEY, SIDEBAR_LEADERBOARD_POSITION_KEY, SIDEBAR_SERVICES_MODE_KEY, SIDEBAR_TOP_MENU_ORDER_KEY];
     const apply = (data) => {
       sidebarLeaderboardPosition = normalizeSidebarMultiviewPosition(data[SIDEBAR_LEADERBOARD_POSITION_KEY]);
       sidebarMultiviewPosition = normalizeSidebarMultiviewPosition(data[SIDEBAR_MULTIVIEW_POSITION_KEY]);
+      sidebarServicesMode = normalizeSidebarServicesMode(data[SIDEBAR_SERVICES_MODE_KEY]);
       sidebarTopMenuOrder = normalizeSidebarTopMenuOrder(data[SIDEBAR_TOP_MENU_ORDER_KEY]);
       // ⚠ 기능 설정을 읽기 전에 숨김 CSS 를 다시 쓰면 기본값(전부 표시)으로 덮여, 조기 숨김이 풀렸다가 다시 숨는다.
       //   그 전이면 기능 설정을 읽을 때(applyFeatureFlags) 함께 반영된다.
@@ -31204,6 +31355,7 @@ html.cheese-sidebar-resizing div#layout-body {
     const current = () => ({
       [SIDEBAR_MULTIVIEW_POSITION_KEY]: sidebarMultiviewPosition,
       [SIDEBAR_LEADERBOARD_POSITION_KEY]: sidebarLeaderboardPosition,
+      [SIDEBAR_SERVICES_MODE_KEY]: sidebarServicesMode,
       [SIDEBAR_TOP_MENU_ORDER_KEY]: sidebarTopMenuOrder,
     });
     try {

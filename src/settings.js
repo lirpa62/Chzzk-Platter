@@ -387,6 +387,7 @@
     "cheeseSidebarWidth",
     "cheeseSidebarMultiviewPosition",
     "cheeseSidebarLeaderboardPosition",
+    "cheeseSidebarServicesMode",
     "cheeseSidebarTopMenuOrder",
     "cheeseSidebarShortcutOff", // 사이드바 '확장 바로가기' 메뉴에서 뺀 페이지 id 목록
     "cheeseChatFoldState",
@@ -12249,6 +12250,9 @@
       return ["show", "hide-text", "hide-buttons", "hide-all"].includes(value)
         ? value : undefined;
     }
+    if (key === "cheeseSidebarServicesMode") {
+      return value === "open" || value === "group" ? value : undefined;
+    }
     if (key === "cheeseSidebarLeaderboardPosition") {
       return value === "services" || value === "top" ? value : undefined;
     }
@@ -14533,11 +14537,12 @@
     el?.addEventListener("change", saveSyncCooldownCustom),
   );
 
-  // ── 사이드바 멀티뷰·리더보드 위치 + 맨 위 메뉴 순서 ───────────────────────────
-  // 순서는 content.js·sidebarEarlyHide.js 와 같은 id 목록이다. 멀티뷰·리더보드는 맨 위 메뉴에 둘 때만 목록에 보이고,
+  // ── 사이드바 멀티뷰·리더보드 위치 + 서비스 바로가기 모양 + 맨 위 메뉴 순서 ───────────────────────────
+  // 순서는 content.js·sidebarEarlyHide.js 와 같은 id 목록이다. 멀티뷰·리더보드·서비스 바로가기는 맨 위 메뉴에 둘 때만 목록에 보이고,
   // 보이지 않을 때 순서를 바꿔도 그 자리(앞 항목 기준)는 그대로 둔다.
   const SIDEBAR_MV_POSITION_KEY = "cheeseSidebarMultiviewPosition";
   const SIDEBAR_LB_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
+  const SIDEBAR_SERVICES_MODE_KEY = "cheeseSidebarServicesMode";
   const SIDEBAR_TOP_MENU_ORDER_KEY = "cheeseSidebarTopMenuOrder";
   const SIDEBAR_TOP_MENU = [
     ["lives", "전체 방송", "sbLives"],
@@ -14548,6 +14553,7 @@
     ["cheezefarm", "치즈팜", "sbCheezefarm"],
     ["multiview", "멀티뷰", "sbMultiview"],
     ["leaderboard", "리더보드", ""], // 표시 스위치 없음(위치 설정만)
+    ["services", "서비스 바로가기", "sbServices"],
   ];
   const SIDEBAR_TOP_MENU_IDS = SIDEBAR_TOP_MENU.map(([id]) => id);
   const normalizeSidebarTopMenuOrder = (value) => {
@@ -14568,6 +14574,10 @@
   const sidebarLbPositionButtons = Array.from(
     document.querySelectorAll("[data-sidebar-leaderboard-position-value]"),
   );
+  const sidebarServicesModeButtons = Array.from(
+    document.querySelectorAll("[data-sidebar-services-mode-value]"),
+  );
+  let sidebarServicesMode = "open";
   let sidebarMvPosition = "services";
   let sidebarLbPosition = "services";
   let sidebarTopMenuOrder = [...SIDEBAR_TOP_MENU_IDS];
@@ -14576,13 +14586,22 @@
     const input = document.querySelector(`[data-feature="${flag}"]`);
     return Boolean(input) && CheeseSettingsUi.storedFromChecked(input);
   };
-  // 목록에 보일 항목(멀티뷰·리더보드는 맨 위 메뉴에 둘 때만)
+  // 목록에 보일 항목(멀티뷰·리더보드·서비스 바로가기는 맨 위 메뉴에 둘 때만)
   const visibleTopMenuIds = () =>
     sidebarTopMenuOrder.filter(
       (id) =>
         (id !== "multiview" || sidebarMvPosition === "top") &&
-        (id !== "leaderboard" || sidebarLbPosition === "top"),
+        (id !== "leaderboard" || sidebarLbPosition === "top") &&
+        (id !== "services" || sidebarServicesMode === "group"),
     );
+  function reflectSidebarServicesMode() {
+    sidebarServicesModeButtons.forEach((btn) => {
+      const active =
+        btn.dataset.sidebarServicesModeValue === sidebarServicesMode;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-checked", String(active));
+    });
+  }
   function reflectSidebarLbPosition() {
     sidebarLbPositionButtons.forEach((btn) => {
       const active =
@@ -14626,7 +14645,7 @@
       })
       .join("");
   }
-  // 보이는 항목의 새 순서를 저장 순서로 바꾼다. 목록에 없는 항목(멀티뷰·리더보드)은 원래 앞에 있던 항목 바로 뒤에 둔다.
+  // 보이는 항목의 새 순서를 저장 순서로 바꾼다. 목록에 없는 항목(멀티뷰·리더보드·서비스 바로가기)은 원래 앞에 있던 항목 바로 뒤에 둔다.
   // 앞에서부터 하나씩 넣으므로 안 보이는 항목이 잇달아 있어도 서로의 순서가 남는다. 뒤에 보이는 항목이 없었으면
   // (맨 끝) 끝에 둔다 — 앞 항목 뒤에 두면 그 항목을 옮길 때 함께 끌려간다.
   function commitSidebarTopMenuOrder(visible) {
@@ -14648,8 +14667,11 @@
       const data = await cachedStorageGet([
         SIDEBAR_MV_POSITION_KEY,
         SIDEBAR_LB_POSITION_KEY,
+        SIDEBAR_SERVICES_MODE_KEY,
         SIDEBAR_TOP_MENU_ORDER_KEY,
       ]);
+      sidebarServicesMode =
+        data?.[SIDEBAR_SERVICES_MODE_KEY] === "group" ? "group" : "open";
       sidebarLbPosition =
         data?.[SIDEBAR_LB_POSITION_KEY] === "top" ? "top" : "services";
       sidebarMvPosition =
@@ -14660,8 +14682,20 @@
     } catch {}
     reflectSidebarMvPosition();
     reflectSidebarLbPosition();
+    reflectSidebarServicesMode();
     renderSidebarTopMenuOrder();
   })();
+  sidebarServicesModeButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      sidebarServicesMode =
+        btn.dataset.sidebarServicesModeValue === "group" ? "group" : "open";
+      reflectSidebarServicesMode();
+      renderSidebarTopMenuOrder();
+      try {
+        cachedStorageSet({ [SIDEBAR_SERVICES_MODE_KEY]: sidebarServicesMode });
+      } catch {}
+    });
+  });
   sidebarLbPositionButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       sidebarLbPosition =
@@ -14714,7 +14748,7 @@
   document
     .querySelector("[data-sidebar-top-menu-order-reset]")
     ?.addEventListener("click", () => {
-      // 기본 순서(멀티뷰·리더보드는 맨 끝)로 — 목록에 없는 항목의 자리도 함께 되돌린다.
+      // 기본 순서(멀티뷰·리더보드·서비스 바로가기는 맨 끝)로 — 목록에 없는 항목의 자리도 함께 되돌린다.
       sidebarTopMenuOrder = [];
       commitSidebarTopMenuOrder(SIDEBAR_TOP_MENU_IDS);
     });

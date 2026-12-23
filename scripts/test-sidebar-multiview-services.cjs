@@ -24,12 +24,12 @@ const check = (condition, label) => {
 };
 
 check(/sbMultiview: false, \/\/ /.test(content), "멀티뷰 바로가기 숨김(sbMultiview) 기본은 표시");
-check(/data-feature="sbServices"[\s\S]{0,200}?data-new-feature="sidebar-multiview"[\s\S]{0,800}?data-feature="sbMultiview"/.test(html),
-  "설정 > 사이드바 항목별 숨김에 '서비스 바로가기' 다음 '멀티뷰' 항목이 있다");
+check(/data-feature="sbServices"[\s\S]{0,3000}?data-new-feature="sidebar-multiview"[\s\S]{0,800}?data-feature="sbMultiview"/.test(html),
+  "설정 > 사이드바 항목별 숨김에 '서비스 바로가기'(와 그 하위 모양) 다음 '멀티뷰' 항목이 있다");
 check(/if \(featureFlags\.sidebar \|\| featureFlags\.sbMultiview\) \{/.test(content) &&
   !/featureFlags\.sidebar \|\| featureFlags\.sbServices\) \{\s*existing\?\.remove\(\)/.test(content),
   "멀티뷰 바로가기는 사이드바 전체 숨김·멀티뷰 숨김일 때만 뺀다(서비스 바로가기 숨김과 무관)");
-check(/const multiviewOnly =\s*featureFlags\.sbServices &&\s*\(!featureFlags\.sbMultiview \|\| !featureFlags\.sbShortcuts\) &&\s*sidebarMultiviewPosition === "services";\s*nav\.classList\.toggle\(SIDEBAR_SERVICES_MV_ONLY_CLASS, multiviewOnly\);\s*hidden = featureFlags\.sbServices && !multiviewOnly;/.test(content),
+check(/const hideServices = featureFlags\.sbServices \|\| sidebarServicesMode === "group";\s*const multiviewOnly =\s*hideServices &&\s*\(!featureFlags\.sbMultiview \|\| !featureFlags\.sbShortcuts\) &&\s*sidebarMultiviewPosition === "services";\s*nav\.classList\.toggle\(SIDEBAR_SERVICES_MV_ONLY_CLASS, multiviewOnly\);\s*hidden = hideServices && !multiviewOnly;/.test(content),
   "서비스 바로가기 숨김이면 멀티뷰·확장 바로가기 중 하나라도 보일 때 mv-only, 둘 다 숨기면 섹션째 숨긴다");
 check(/kw === "서비스바로가기" && keepMultiviewInServices \? MV_ONLY_CLASS : HIDE_CLASS/.test(early) &&
   /keepMultiviewInServices =\s*\(f\.sbMultiview !== true \|\| f\.sbShortcuts !== true\) && data\[MV_POSITION_KEY\] !== "top";/.test(early),

@@ -68,14 +68,16 @@
   // 잠깐 그려졌다가 바뀌는 깜빡임을 막는다.
   const MV_POSITION_KEY = "cheeseSidebarMultiviewPosition";
   const LB_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
+  const SERVICES_MODE_KEY = "cheeseSidebarServicesMode";
   const TOP_MENU_ORDER_KEY = "cheeseSidebarTopMenuOrder";
-  const TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard"];
-  function topMenuOrderRules(value, multiviewInTop, leaderboardInTop = false) {
+  const TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard", "services"];
+  function topMenuOrderRules(value, multiviewInTop, leaderboardInTop = false, servicesInTop = false) {
     const saved = Array.isArray(value)
       ? value.filter((id, index) => TOP_MENU_IDS.includes(id) && value.indexOf(id) === index)
       : [];
     const order = saved.concat(TOP_MENU_IDS.filter((id) => !saved.includes(id)));
-    const shown = (id) => (id === "multiview" ? multiviewInTop : id === "leaderboard" ? leaderboardInTop : true);
+    const ours = { multiview: multiviewInTop, leaderboard: leaderboardInTop, services: servicesInTop };
+    const shown = (id) => ours[id] !== false;
     const ids = order.filter(shown);
     const base = TOP_MENU_IDS.filter(shown);
     if (ids.join() === base.join()) return [];
@@ -86,8 +88,8 @@
       const item =
         id === "multiview"
           ? "li#cheese-sidebar-multiview," + list + ">li#cheese-sidebar-shortcuts"
-          : id === "leaderboard"
-          ? "li#cheese-sidebar-leaderboard"
+          : id === "leaderboard" || id === "services"
+          ? "li#cheese-sidebar-" + id
           : 'li:has(> a[href="/' + id + '"])';
       rules.push(list + ">" + item + "{order:" + index + "!important}");
     });
@@ -141,6 +143,7 @@
         data[TOP_MENU_ORDER_KEY],
         data[MV_POSITION_KEY] === "top" && (f.sbMultiview !== true || f.sbShortcuts !== true),
         data[LB_POSITION_KEY] === "top",
+        data[SERVICES_MODE_KEY] === "group" && f.sbServices !== true,
       ),
     );
     // 맨 위 메뉴로 옮긴 리더보드: 서비스 바로가기의 원래 항목은 숨긴다(content.js applySidebarHidden 과 같은 규칙).
@@ -266,16 +269,19 @@
   window.addEventListener("pagehide", stopLabelObserver, { once: true });
 
   try {
-    chrome.storage.local.get([FEATURE_KEY, MV_POSITION_KEY, LB_POSITION_KEY, TOP_MENU_ORDER_KEY], (data) => {
+    chrome.storage.local.get([FEATURE_KEY, MV_POSITION_KEY, LB_POSITION_KEY, SERVICES_MODE_KEY, TOP_MENU_ORDER_KEY], (data) => {
       if (chrome.runtime && chrome.runtime.lastError) return;
-      const f = data && data[FEATURE_KEY];
+      const groupServices = data?.[SERVICES_MODE_KEY] === "group";
+      const saved = data && data[FEATURE_KEY];
+      // 서비스 바로가기를 맨 위 메뉴에 묶었으면 기능 설정을 저장한 적이 없어도 원래 구역을 숨겨야 한다.
+      const f = saved && typeof saved === "object" ? saved : groupServices ? {} : saved;
       const rules = buildRules(f, data || {});
       if (rules.length) inject(rules.join("\n"));
       // 라벨 기반 숨김 대상 키워드 수집 후 옵저버 시작.
       if (f && typeof f === "object") {
-        labelFlags = LABEL_RULES.filter(([, flag]) => f[flag] === true).map(
-          ([kw]) => kw,
-        );
+        labelFlags = LABEL_RULES.filter(
+          ([, flag]) => f[flag] === true || (flag === "sbServices" && groupServices),
+        ).map(([kw]) => kw);
         // 멀티뷰를 맨 위 메뉴로 옮겼으면 서비스 바로가기는 통째로 숨긴다(content.js applySidebarSections 와 같음).
         //   확장 바로가기도 같은 자리라 둘 중 하나라도 보이면 남긴다.
         keepMultiviewInServices =
