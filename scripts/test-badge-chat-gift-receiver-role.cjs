@@ -67,7 +67,7 @@ const OTHER = "fedcba9876543210fedcba9876543210";
   ok(bridge.receiverRole(gift(MANAGER)) === "", "주소(채널)가 바뀌면 기억을 비운다");
   delete globalThis.location;
   const src = BRIDGE;
-  ok(/const observer = new win\.MutationObserver\(\(mutations\) => \{\s*for \(const mutation of mutations\) \{[\s\S]*?stampMessageTimeWithin\);\s*\}\s*mutation\.addedNodes\.forEach\(stampSpecialWithin\);/.test(src),
+  ok(/outermost\(vod\)\.forEach\(stampPlayWithin\);\s*outermost\(live\)\.forEach\(stampMessageTimeWithin\);\s*outermost\(added\)\.forEach\(stampSpecialWithin\);/.test(src),
     "본 페이지: 채팅 줄(역할 기억)을 먼저 보고 선물 카드에 표식");
   ok(/mutation\.addedNodes\.forEach\(stampMessageTimeWithin\);\s*mutation\.addedNodes\.forEach\(stampSpecialWithin\);/.test(src) &&
     /stampMessageTimeWithin\(target\);\s*stampSpecialWithin\(target\);/.test(src),

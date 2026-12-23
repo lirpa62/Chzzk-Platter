@@ -149,8 +149,17 @@
     let bots = null; // 저장값을 읽기 전에는 기본 봇 목록
     let users = [];
     let userKeys = new Set();
-    const defaultBots = () =>
-      new Set((globalThis.CheeseChatRecapStore?.DEFAULT_VOD_ROLE_CHAT_BOTS || []).map(normalizeSenderName));
+    // 채팅마다 부르므로 같은 목록이면 만들어 둔 것을 쓴다.
+    let defaultSource = null;
+    let defaultSet = new Set();
+    const defaultBots = () => {
+      const source = globalThis.CheeseChatRecapStore?.DEFAULT_VOD_ROLE_CHAT_BOTS || null;
+      if (source !== defaultSource) {
+        defaultSource = source;
+        defaultSet = new Set((source || []).map(normalizeSenderName));
+      }
+      return defaultSet;
+    };
     return {
       // 바뀐 값만 넘겨도 된다. 거르는 기준이 바뀌었으면 true.
       apply(values = {}) {
@@ -3740,6 +3749,10 @@
     }
 
     function triggerAttention() {
+      if (uiBatch) {
+        uiBatch.attention = true;
+        return;
+      }
       if (
         !badgeSettings.pillGlowEnabled ||
         badgeSettings.keepPopupOpen ||
@@ -4076,14 +4089,42 @@
     }
     // 모아보기 카드 다시 쓰기: 메시지 → { key(내용·설정), el }. 메시지가 버려지면 같이 사라진다.
     const badgeItemCache = new WeakMap();
+    // 줄 여러 개를 한꺼번에 처리하는 동안 화면 갱신(알림 버튼·목록·강조)을 미뤘다가 끝에 한 번만 한다.
+    // ⚠ 예전에는 배지 채팅 하나마다 목록을 다시 맞추고 높이·버튼 폭을 다시 쟀다. 다른 탭에서 돌아와 밀린 줄이
+    //   한꺼번에 그려지면 그 수만큼 강제 레이아웃이 일어나 화면이 멈췄다(실측: 다시보기 첫 복귀 183~333ms).
+    let uiBatch = null;
+    function batchUi(work) {
+      if (uiBatch) return work();
+      const batch = (uiBatch = { count: false, list: false, pin: false, attention: false });
+      try {
+        return work();
+      } finally {
+        uiBatch = null;
+        if (batch.count) updatePopoverCount();
+        if (batch.list) renderPopoverMessages(batch.pin);
+        if (batch.attention) triggerAttention();
+      }
+    }
+
+    // 사람이 위로 올리기 시작한 직후에는 맨 아래로 당기지 않는다(맨 아래 24px 안이라도 새 채팅이 스크롤을 끊었다).
+    let scrollUpUntil = 0;
+    function noteScrollUp(event) {
+      if (event.type !== "wheel" || event.deltaY < 0) scrollUpUntil = Date.now() + 400;
+    }
+
     function renderPopoverMessages(pinToBottom = false) {
       if (!popoverList) return;
+      if (uiBatch) {
+        uiBatch.list = true;
+        uiBatch.pin ||= pinToBottom;
+        return;
+      }
       const nearBottom =
+        Date.now() >= scrollUpUntil &&
         popoverList.scrollHeight -
           popoverList.scrollTop -
           popoverList.clientHeight <
         24;
-      const previousScrollTop = popoverList.scrollTop;
       // ⚠ 예전에는 새 배지 채팅이 올 때마다 카드 150개를 모두 새로 만들었다(가짜 채팅창 초당 20줄·배지 10%
       //   부하에서 이 함수만 3분에 2.1초). 내용·설정이 같은 카드는 다시 쓰고, DOM 은 빠진 것 빼기·새 것 넣기만 한다.
       const settingsKey = [
@@ -4195,11 +4236,12 @@
         popoverList.scrollTop = popoverList.scrollHeight;
         // 펼침 애니메이션·배지 이미지로 높이가 늦게 정해지는 경우를 한 번 더 맞춘다.
         win.requestAnimationFrame(() => {
-          if (popoverList) popoverList.scrollTop = popoverList.scrollHeight;
+          if (popoverList && Date.now() >= scrollUpUntil) popoverList.scrollTop = popoverList.scrollHeight;
         });
-      } else {
-        popoverList.scrollTop = previousScrollTop;
       }
+      // 올려 읽는 중이면 스크롤 값을 쓰지 않는다. 위쪽 카드가 빠져도 브라우저(scroll anchoring)가 읽던 자리를 지킨다.
+      // ⚠ 예전에는 앞 스크롤 값으로 되돌려, 목록이 150개로 차면 새 채팅마다 읽던 자리가 카드 높이만큼 튀었다
+      //   (실측: 25초에 77번, 2,935px).
     }
 
     // 뺄 사람에 해당하는 채팅을 모은 목록에서 지운다. 지운 채팅을 돌려준다(되돌리기용).
@@ -4276,6 +4318,10 @@
 
     function updatePopoverCount() {
       if (!pill) return;
+      if (uiBatch) {
+        uiBatch.count = true;
+        return;
+      }
       pill.render({
         actors: collectPillActors(
           roleMessages.filter((message) => message.sequence > lastSeenSequence),
@@ -4791,6 +4837,8 @@
       popoverEmpty.className = "cheese-mv-badge-chat-empty";
       popoverEmpty.textContent = badgeSettings.hideEmptyText ? "" : "배지 채팅 없음";
       popoverList = document.createElement("div");
+      for (const type of ["wheel", "touchmove", "pointerdown"])
+        popoverList.addEventListener(type, noteScrollUp, { passive: true });
       popoverList.className = "cheese-mv-badge-chat-list";
       // ⚠ role="log" 를 쓰지 않는다. 채팅 시간·작성 기기·하이라이트 등은 채팅 목록을 'aside [role=log]' 첫 번째로
       //   찾는데, 위쪽 패널로 붙으면 이 목록이 먼저 나와 치지직 채팅 대신 잡혔다(채팅 시간·기기 아이콘이 사라짐).
@@ -5429,7 +5477,7 @@
         }
       });
       const byRow = new Map(collect.map((entry) => [entry.row, entry]));
-      orderRowsOldestFirst(collect.map((entry) => entry.row), win).forEach((row) => {
+      batchUi(() => orderRowsOldestFirst(collect.map((entry) => entry.row), win).forEach((row) => {
         const { role, roles, byReceiver, senderBadged, receiverBadged } = byRow.get(row);
         const captured = rowMessage(row);
         if (!captured || senderFilter.excludes(captured)) return;
@@ -5447,7 +5495,7 @@
               captured.nickname && captured.nickname !== ANONYMOUS_DONOR) captured.actorNickname = "구독권 선물";
         }
         appendRoleMessage(role, captured, row, roles);
-      });
+      }));
       if (firstFlush) {
         initialFlushDone = true;
         restoredSignatures = null;

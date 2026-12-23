@@ -285,6 +285,13 @@
       stamp(row, message);
     });
   }
+  // 다른 것 안에 든 요소는 뺀다(바깥 것을 훑을 때 함께 본다).
+  function outermost(nodes) {
+    return [...nodes].filter((node) => {
+      for (let up = node.parentNode; up; up = up.parentNode) if (nodes.has(up)) return false;
+      return true;
+    });
+  }
   function stampPlayWithin(node) {
     stampRowsWithin(node, stampPlayTime);
   }
@@ -496,18 +503,28 @@
   if (win === win.top) {
     const watched = new WeakSet();
     // ⚠ 채팅 줄(보낸 사람 역할 기억)을 먼저 보고 선물 카드에 받는 사람 역할을 단다.
+    // ⚠ 예전에는 변경 하나마다 바뀐 칸(대개 목록 전체)을 훑어, 줄 200개가 한꺼번에 바뀌면 200줄을 200번 읽었다
+    //   (실측: 다시보기에서 다른 탭에 있다 돌아온 뒤 최대 176ms). 한 묶음에서 같은 칸은 한 번만 본다.
     const observer = new win.MutationObserver((mutations) => {
+      const vod = new Set();
+      const live = new Set();
+      const added = new Set();
       for (const mutation of mutations) {
+        const target = mutation.target;
         // 다시보기 채팅: 줄이 새로 그려지거나 안 내용이 바뀌면(같은 줄에 다른 채팅) 재생 시점을 다시 단다.
-        if (mutation.target.closest?.("aside#vod-aside")) {
-          stampPlayWithin(mutation.target);
-          mutation.addedNodes.forEach(stampPlayWithin);
-        } else if (mutation.target.closest?.("aside#aside-chatting")) {
-          // 라이브: 새로 그려진 줄에 메시지 시각.
-          mutation.addedNodes.forEach(stampMessageTimeWithin);
-        }
-        mutation.addedNodes.forEach(stampSpecialWithin);
+        const inVod = target.closest?.("aside#vod-aside");
+        // 라이브: 새로 그려진 줄에 메시지 시각.
+        const inLive = !inVod && target.closest?.("aside#aside-chatting");
+        if (inVod) vod.add(target);
+        mutation.addedNodes.forEach((node) => {
+          if (inVod) vod.add(node);
+          else if (inLive) live.add(node);
+          added.add(node);
+        });
       }
+      outermost(vod).forEach(stampPlayWithin);
+      outermost(live).forEach(stampMessageTimeWithin);
+      outermost(added).forEach(stampSpecialWithin);
     });
     const attach = () => {
       win.document.querySelectorAll("aside#aside-chatting, aside#vod-aside").forEach((aside) => {
