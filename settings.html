@@ -5564,68 +5564,78 @@
             aria-label="헤더 팔로우"
           >
             <h2 class="settings-group-title">헤더 팔로우</h2>
-            <div
-              class="settings-segmented settings-segmented-4"
-              id="headerFollowCount"
-              role="radiogroup"
-            >
-              <button
-                type="button"
-                data-header-follow-count="3"
-                role="radio"
-                aria-checked="false"
-              >
-                3개
-              </button>
-              <button
-                type="button"
-                data-header-follow-count="5"
-                role="radio"
-                aria-checked="true"
-              >
-                5개
-              </button>
-              <button
-                type="button"
-                data-header-follow-count="7"
-                role="radio"
-                aria-checked="false"
-              >
-                7개
-              </button>
-              <button
-                type="button"
-                data-header-follow-count="custom"
-                role="radio"
-                aria-checked="false"
-              >
-                커스텀
-              </button>
-            </div>
-            <div
-              class="settings-custom-row"
-              id="headerFollowCountCustomRow"
-              hidden
-            >
-              <label class="settings-custom-field">
-                <span>표시 개수</span>
-                <span class="settings-custom-input">
-                  <input
-                    type="number"
-                    id="headerFollowCountCustom"
-                    min="1"
-                    max="10"
-                    step="1"
-                    inputmode="numeric"
-                  />
-                  <small>개</small>
-                </span>
-              </label>
-            </div>
-            <p class="settings-group-desc">
-              사이드바와 주제 탭을 함께 숨겼을 때 헤더에 한 번에 표시할 팔로우
-              라이브 채널 수를 정합니다.
-            </p>
+            <ul class="settings-list">
+              <li class="settings-item" data-new-feature="header-follow-switch">
+                <label>
+                  <span class="settings-item-name" data-settings-search-aliases="헤더 팔로잉 미니 팔로우 캐러셀 라이브 채널"
+                    >헤더 팔로우 목록 표시</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="사이드바를 숨겼을 때 방송 중인 팔로우 채널을 헤더에 보여 줍니다."
+                    ><span class="settings-desc-points"
+                      ><span><b>사이드바 숨김</b>을 켰을 때 방송 중인 팔로우 채널을 헤더 왼쪽에 보여 줍니다.</span
+                      ><span><b>주제 탭</b>이 보이면 그 옆 자리가 넉넉할 때만 나옵니다. 창이 좁으면 채널 수를 줄이거나 숨깁니다.</span
+                    ></span
+                  ></span>
+                </label>
+                <label class="settings-switch">
+                  <input type="checkbox" data-feature="headerFollow" />
+                  <i aria-hidden="true"></i>
+                </label>
+              </li>
+              <li class="settings-item settings-item-stacked" data-header-follow-child>
+                <div>
+                  <span class="settings-item-name">└ 표시 개수</span>
+                  <span class="settings-item-desc">헤더에 한 번에 보일 채널 수(1~10개)</span>
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-4"
+                  id="headerFollowCount"
+                  role="radiogroup"
+                  aria-label="표시 개수"
+                >
+                  <button type="button" data-header-follow-count="3" role="radio" aria-checked="false">3개</button>
+                  <button type="button" data-header-follow-count="5" role="radio" aria-checked="true">5개</button>
+                  <button type="button" data-header-follow-count="7" role="radio" aria-checked="false">7개</button>
+                  <button type="button" data-header-follow-count="custom" role="radio" aria-checked="false">커스텀</button>
+                </div>
+                <div class="settings-custom-row" id="headerFollowCountCustomRow" hidden>
+                  <label class="settings-custom-field">
+                    <span>표시 개수</span>
+                    <span class="settings-custom-input">
+                      <input type="number" id="headerFollowCountCustom" min="1" max="10" step="1" inputmode="numeric" />
+                      <small>개</small>
+                    </span>
+                  </label>
+                </div>
+              </li>
+              <li class="settings-item settings-item-stacked" data-header-follow-child data-new-feature="header-follow-refresh">
+                <div>
+                  <span class="settings-item-name" data-settings-search-aliases="헤더 팔로우 새로고침 자동 갱신">└ 갱신 주기</span>
+                  <span class="settings-item-desc">방송 중인 채널을 다시 확인하는 간격(10~600초)</span>
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-4"
+                  id="headerFollowRefresh"
+                  role="radiogroup"
+                  aria-label="갱신 주기"
+                >
+                  <button type="button" data-header-follow-refresh="0" role="radio" aria-checked="false">끔</button>
+                  <button type="button" data-header-follow-refresh="30" role="radio" aria-checked="false">30초</button>
+                  <button type="button" data-header-follow-refresh="60" role="radio" aria-checked="true">60초</button>
+                  <button type="button" data-header-follow-refresh="custom" role="radio" aria-checked="false">커스텀</button>
+                </div>
+                <div class="settings-custom-row" id="headerFollowRefreshCustomRow" hidden>
+                  <label class="settings-custom-field">
+                    <span>갱신 주기</span>
+                    <span class="settings-custom-input">
+                      <input type="number" id="headerFollowRefreshCustom" min="10" max="600" step="1" inputmode="numeric" />
+                      <small>초</small>
+                    </span>
+                  </label>
+                </div>
+              </li>
+            </ul>
           </section>
 
           <section

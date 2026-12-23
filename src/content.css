@@ -8497,16 +8497,20 @@ html.cheese-cf-favstyle #cheese-custom-follow .cheese-cf-fav + .cheese-cf-fav {
   visibility: visible;
 }
 
-/* 사이드바와 주제 탭을 함께 숨겼을 때, 주제 탭 자리에 표시하는 팔로우 캐러셀 */
+/* 사이드바를 숨겼을 때 헤더의 주제 탭 자리(숨김) 또는 옆(보임)에 표시하는 팔로우 캐러셀.
+   ⚠ 화살표·채널 폭과 간격을 바꾸면 content.js measureHeaderFollowFit 의 폭 계산도 맞춘다. */
 #cheese-header-follow {
   display: inline-flex !important;
   flex: 0 1 auto;
   align-items: center;
   width: max-content;
   min-width: 0;
-  max-width: min(500px, 34vw);
   gap: 4px;
   overflow: visible;
+}
+
+#cheese-header-follow.is-beside-topics {
+  margin-left: 8px;
 }
 
 #cheese-header-follow .cheese-header-follow-chevron {
@@ -8624,24 +8628,6 @@ html.cheese-channel-profile-radius-enabled
   border-radius: 50%;
   background: #00ffa3;
   content: "";
-}
-
-@media (width <= 1180px) {
-  #cheese-header-follow {
-    max-width: min(260px, 30vw);
-  }
-}
-
-@media (width <= 980px) {
-  #cheese-header-follow {
-    max-width: min(190px, 26vw);
-  }
-}
-
-@media (width <= 820px) {
-  #cheese-header-follow {
-    max-width: 128px;
-  }
 }
 
 #cheese-header-follow .cheese-header-follow-tooltip {

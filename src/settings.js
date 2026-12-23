@@ -396,6 +396,7 @@
     "cheeseSectionRefreshCategory",
     "cheeseSectionRefreshSchedule",
     "cheeseHeaderFollowCount",
+    "cheeseHeaderFollowRefreshSec",
     "cheeseHeaderNav",
     "cheeseLiveSeekBar",
     "cheeseLiveStallRecovery",
@@ -1684,6 +1685,8 @@
     "abLoopButton",
     // 댓글 타임스탬프 스포 방지 스위치 표시(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "commentSpoiler",
+    // 헤더 팔로우 목록(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
+    "headerFollow",
   ]);
   globalThis.CheeseSettingsDiagnostics?.setFeatureDefaults(DEFAULT_CHECKED); // 진단 요약이 기본값에서 바꾼 설정만 적는다
   const inputs = Array.from(document.querySelectorAll("[data-feature]"));
@@ -3173,7 +3176,7 @@
 
   // ── 전제 조건이 꺼지면 딸린 설정을 잠근다 ─────────────────────────────────
   // ⚠ settingsUi 의 FAMILIES 는 '같은 목록 안의 하위 항목'을 다룬다. 여기서는
-  //   다른 그룹·다른 섹션 전체를 잠가야 해서(예: 주제 탭 숨김 → 헤더 팔로우
+  //   다른 그룹·다른 섹션 전체를 잠가야 해서(예: 사이드바 숨김 → 헤더 팔로우
   //   그룹) 별도로 처리한다. FAMILIES 에 넣으면 남의 섹션 항목에 '└' 들여쓰기
   //   까지 붙어 버린다.
   // ⚠ 이미 다른 이유로 disabled 인 컨트롤을 건드리면 안 된다. 우리가 끈 것만
@@ -3227,11 +3230,9 @@
     return sync;
   }
 
-  // (1) 주제 탭을 숨기지 않으면 헤더 팔로우가 아예 뜨지 않는다.
-  //     content.js ensureHeaderFollowNav: sidebar && headerTopicTabs && !sbFollow
-  //     ⚠ 헤더 바로가기는 주제 탭과 무관하다(사이드바 숨김 조건만 본다).
+  // (1) 헤더 팔로우는 사이드바를 숨겼을 때만 나온다(content.js ensureHeaderFollowNav).
   const syncHeaderFollowLock = bindPrereqLock(
-    '[data-feature="headerTopicTabs"]',
+    '[data-feature="sidebar"]',
     prereqTargets([], { groups: ['[aria-label="헤더 팔로우"]'] }),
   );
 
@@ -12043,6 +12044,9 @@
     if (key === "cheeseLiveAutoOpenChannels") return normalizeLiveAutoOpenChannels(value);
     if (key === "cheeseLiveStartNotify") return typeof value === "boolean" ? value : undefined;
     if (key === "cheeseLiveAutoOpen") return typeof value === "boolean" ? value : undefined;
+    if (key === "cheeseHeaderFollowRefreshSec") {
+      return value === 0 || (Number.isInteger(value) && value >= 10 && value <= 600) ? value : undefined;
+    }
     if (key === "cheeseLiveAutoOpenMode") return value === "focus" || value === "background" ? value : undefined;
     if (key === "cheeseSidebarShortcutOff") {
       return Array.isArray(value) && value.every((id) => SHORTCUT_PAGE_IDS.includes(id))
@@ -15420,89 +15424,84 @@
     "cheeseSectionRefreshSchedule",
   );
 
-  // ── 헤더 팔로우 표시 개수(사이드바+주제 탭 숨김 시 헤더 캐러셀) ────────────
-  const HEADER_FOLLOW_COUNT_KEY = "cheeseHeaderFollowCount";
-  const HEADER_FOLLOW_COUNT_PRESETS = [3, 5, 7];
-  const HEADER_FOLLOW_COUNT_DEFAULT = 5;
-  const headerFollowCountButtons = Array.from(
-    document.querySelectorAll("[data-header-follow-count]"),
-  );
-  const headerFollowCountCustomRow = document.getElementById(
-    "headerFollowCountCustomRow",
-  );
-  const headerFollowCountCustom = document.getElementById(
-    "headerFollowCountCustom",
-  );
-
-  function reflectHeaderFollowCount(countRaw) {
-    let count = clamp(countRaw, 1, 10, HEADER_FOLLOW_COUNT_DEFAULT);
-    count = Math.round(count);
-    const isPreset = HEADER_FOLLOW_COUNT_PRESETS.includes(count);
-    const activeKey = isPreset ? String(count) : "custom";
-    headerFollowCountButtons.forEach((btn) => {
-      const active = btn.dataset.headerFollowCount === activeKey;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-checked", String(active));
-    });
-    if (headerFollowCountCustomRow) {
-      headerFollowCountCustomRow.hidden = activeKey !== "custom";
-    }
-  }
-
-  function saveHeaderFollowCountCustom() {
-    let count = clamp(
-      headerFollowCountCustom?.value,
-      1,
-      10,
-      HEADER_FOLLOW_COUNT_DEFAULT,
-    );
-    count = Math.round(count);
-    if (headerFollowCountCustom) headerFollowCountCustom.value = String(count);
-    try {
-      cachedStorageSet({ [HEADER_FOLLOW_COUNT_KEY]: count });
-    } catch {}
-  }
-
-  async function loadHeaderFollowCount() {
-    let count = HEADER_FOLLOW_COUNT_DEFAULT;
-    try {
-      const data = await cachedStorageGet(HEADER_FOLLOW_COUNT_KEY);
-      if (data?.[HEADER_FOLLOW_COUNT_KEY] != null) {
-        count = data[HEADER_FOLLOW_COUNT_KEY];
+  // ── 헤더 팔로우 표시 개수·갱신 주기 ────────────────────────────────────────
+  // 프리셋 버튼 + 커스텀 입력. 커스텀을 누르면 지금 값이 프리셋과 같아도(예: 5개) 커스텀을 고른 채로 입력칸을 연다.
+  // ⚠ 값만 보고 고를 버튼을 정하면, 커스텀을 눌러도 입력칸 값이 프리셋과 같아 그 프리셋 버튼이 다시 켜졌다.
+  function bindPresetOrCustom({ key, presets, fallback, min, max, buttons, value, customRow, customInput }) {
+    const buttonList = [...document.querySelectorAll(buttons)];
+    const row = document.getElementById(customRow);
+    const input = document.getElementById(customInput);
+    if (!buttonList.length || !row || !input) return;
+    const normalize = (raw) => {
+      if (Number(raw) === 0 && presets.includes(0)) return 0;
+      return Math.round(clamp(raw, min, max, fallback));
+    };
+    const reflect = (current, custom = !presets.includes(current)) => {
+      const active = custom ? "custom" : String(current);
+      for (const button of buttonList) {
+        const on = button.dataset[value] === active;
+        button.classList.toggle("is-active", on);
+        button.setAttribute("aria-checked", String(on));
       }
-    } catch {}
-    const normalized = clamp(count, 1, 10, HEADER_FOLLOW_COUNT_DEFAULT);
-    const customInit = HEADER_FOLLOW_COUNT_PRESETS.includes(normalized)
-      ? HEADER_FOLLOW_COUNT_DEFAULT
-      : Math.round(normalized);
-    if (headerFollowCountCustom) {
-      headerFollowCountCustom.value = String(customInit);
+      row.hidden = !custom;
+    };
+    const save = (current) => {
+      try {
+        cachedStorageSet({ [key]: current });
+      } catch {}
+    };
+    let current = fallback;
+    const saveCustom = () => {
+      current = Math.round(clamp(input.value, min, max, fallback));
+      input.value = String(current);
+      reflect(current, true);
+      save(current);
+    };
+    for (const button of buttonList) {
+      button.addEventListener("click", () => {
+        if (button.dataset[value] === "custom") {
+          if (!row.hidden) return; // 이미 커스텀
+          input.value = String(current || fallback);
+          saveCustom();
+          return;
+        }
+        current = Number(button.dataset[value]);
+        reflect(current);
+        save(current);
+      });
     }
-    reflectHeaderFollowCount(normalized);
+    input.addEventListener("change", saveCustom);
+    void (async () => {
+      try {
+        const data = await cachedStorageGet(key);
+        if (data?.[key] != null) current = normalize(data[key]);
+      } catch {}
+      input.value = String(current || fallback);
+      reflect(current);
+    })();
   }
-
-  headerFollowCountButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const key = btn.dataset.headerFollowCount;
-      if (key === "custom") {
-        reflectHeaderFollowCount(
-          Number(headerFollowCountCustom?.value) || HEADER_FOLLOW_COUNT_DEFAULT,
-        );
-        saveHeaderFollowCountCustom();
-      } else {
-        const count = Number(key);
-        reflectHeaderFollowCount(count);
-        try {
-          cachedStorageSet({ [HEADER_FOLLOW_COUNT_KEY]: count });
-        } catch {}
-      }
-    });
+  bindPresetOrCustom({
+    key: "cheeseHeaderFollowCount",
+    presets: [3, 5, 7],
+    fallback: 5,
+    min: 1,
+    max: 10,
+    buttons: "[data-header-follow-count]",
+    value: "headerFollowCount",
+    customRow: "headerFollowCountCustomRow",
+    customInput: "headerFollowCountCustom",
   });
-  headerFollowCountCustom?.addEventListener("change", () => {
-    saveHeaderFollowCountCustom();
-    reflectHeaderFollowCount(headerFollowCountCustom.value);
+  bindPresetOrCustom({
+    key: "cheeseHeaderFollowRefreshSec",
+    presets: [0, 30, 60],
+    fallback: 60,
+    min: 10,
+    max: 600,
+    buttons: "[data-header-follow-refresh]",
+    value: "headerFollowRefresh",
+    customRow: "headerFollowRefreshCustomRow",
+    customInput: "headerFollowRefreshCustom",
   });
-  loadHeaderFollowCount();
 
   // 팝업 부트(settingsBoot.js)가 숨겨 둔 본문을 저장값을 반영한 뒤 보인다. 저장값 대부분은 미리 읽기
   // (storagePrefetch)가 끝난 뒤 마이크로태스크로 반영되므로 그다음 태스크에서 보인다.

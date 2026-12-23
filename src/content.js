@@ -737,6 +737,8 @@
   // (audioMixer/videoFilter/clipButtonHide)에는 postMessage로 전달한다.
   const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
   const FEATURE_DEFAULT_TRUE = new Set([
+    // 헤더 팔로우 목록. 사이드바를 숨겼을 때만 나오므로 켬이 기본.
+    "headerFollow",
     // 채널 메모(channelMemo.js)는 기본 끔(원하는 사람만 켠다). 켜면 하위 옵션(자동 기록·목록 표시와
     // 자리별 표시)은 켜진 채로 시작한다.
     "channelMemoFollowLog",
@@ -2304,6 +2306,7 @@
     sidebar: false,
     sidebarRight: false, // 사이드바를 오른쪽에 배치
     headerStudio: false, // 헤더의 '스튜디오' 버튼 숨김
+    headerFollow: true, // 사이드바를 숨겼을 때 헤더에 팔로우 라이브 목록(FEATURE_DEFAULT_TRUE)
     headerTopicTabs: false, // 헤더의 주제 탭(게임/e스포츠/스포츠/엔터+) 숨김
     headerAutoHide: false, // 헤더 자동 숨김(상단 호버 시 슬라이드 표시)
     headerStaticLogo: false, // 헤더 GIF 로고를 정적 로고로 고정(애니메이션 끔)
@@ -2444,6 +2447,8 @@
   const HEADER_FOLLOW_DEFAULT_COUNT = 5;
   const HEADER_FOLLOW_MIN_COUNT = 1;
   const HEADER_FOLLOW_MAX_COUNT = 10;
+  const HEADER_FOLLOW_REFRESH_KEY = "cheeseHeaderFollowRefreshSec"; // 0=끔, 10~600초
+  const HEADER_FOLLOW_REFRESH_DEFAULT_SEC = 60;
 
   // ── 전용 팔로잉 목록(sbFollowCustom) 설정/상태 ──────────────────────────────
   const CUSTOM_FOLLOW_SORT_KEY = "cheeseFollowCustomSort";
@@ -20704,6 +20709,7 @@
         typeof obj[k] === "boolean" ? obj[k] : FEATURE_DEFAULT_TRUE.has(k);
     }
     featureFlagsLoaded = true;
+    headerFollowFitStale = true; // 주제 탭 숨김을 바꾸면 헤더 빈자리가 달라진다
     if (
       previousCustomFollowEnabled !== featureFlags.sbFollowCustom ||
       previousCustomFollowAutoExpand !== featureFlags.sbFollowCustomAutoExpand
@@ -31996,17 +32002,94 @@ html.cheese-sidebar-resizing div#layout-body {
     );
   }
 
+  // 검색창 왼쪽 빈자리에 들어갈 채널 수. 폭은 content.css 의 #cheese-header-follow 와 맞춘다:
+  // 화살표 26px 두 개, 사이 4px 두 번, 채널 32px 에 사이 6px → n개 = 54 + 38n.
+  // 실측(주제 탭 보임): 창 1366px 1개(숨김) · 1440px 2개 · 1536px 3개 · 1600px 4개 · 1920px 8개.
+  // ⚠ 자리를 잴 때마다 레이아웃을 다시 계산하므로, 헤더나 창 크기가 바뀐 뒤(stale)에만 잰다.
+  const HEADER_FOLLOW_EDGE_GAP_PX = 12; // 검색창과의 간격
+  const HEADER_FOLLOW_TOPIC_GAP_PX = 8; // 주제 탭과의 간격(content.css is-beside-topics)
+  const HEADER_FOLLOW_MIN_WITH_TOPICS = 2; // 주제 탭 옆에는 이만큼 들어갈 때만 보인다
+  let headerFollowFitCount = 0;
+  let headerFollowFitStale = true;
+
+  function measureHeaderFollowFit(header, topicContainer) {
+    const search = header
+      .querySelector('form[role="search"]')
+      ?.getBoundingClientRect();
+    if (!search?.width) return HEADER_FOLLOW_MAX_COUNT;
+    let left = topicContainer.getBoundingClientRect().left;
+    for (const child of topicContainer.children) {
+      if (child.id === HEADER_FOLLOW_CONTAINER_ID) continue;
+      const rect = child.getBoundingClientRect();
+      if (rect.width > 0) left = Math.max(left, rect.right + HEADER_FOLLOW_TOPIC_GAP_PX);
+    }
+    // 검색창을 왼쪽으로 옮긴 만큼(fitHeaderSearchShift)은 되돌려, 원래 자리 기준으로 잰다.
+    const shift =
+      Number.parseFloat(header.style.getPropertyValue("--cheese-header-search-shift")) || 0;
+    const room = search.left + shift - HEADER_FOLLOW_EDGE_GAP_PX - left;
+    return Math.max(0, Math.floor((room - 54) / 38));
+  }
+
+  function headerFollowHasRoom(header, topicContainer) {
+    if (headerFollowFitStale) {
+      headerFollowFitStale = false;
+      headerFollowFitCount = measureHeaderFollowFit(header, topicContainer);
+    }
+    return (
+      featureFlags.headerTopicTabs ||
+      headerFollowFitCount >= Math.min(HEADER_FOLLOW_MIN_WITH_TOPICS, headerFollowPageSize)
+    );
+  }
+
   function getHeaderFollowEffectivePageSize() {
-    const width =
-      window.innerWidth || document.documentElement.clientWidth || 0;
-    let responsiveMax = HEADER_FOLLOW_MAX_COUNT;
-    if (width <= 820) responsiveMax = 1;
-    else if (width <= 980) responsiveMax = 2;
-    else if (width <= 1180) responsiveMax = 4;
     return Math.max(
       HEADER_FOLLOW_MIN_COUNT,
-      Math.min(headerFollowPageSize, responsiveMax),
+      Math.min(headerFollowPageSize, headerFollowFitCount),
     );
+  }
+
+  // 목록 갱신: 보이는 동안(자리가 모자라 숨은 때 제외) 정한 주기마다 다시 받는다. 방송 중인 채널이 없어
+  // 목록이 비었을 때도 계속 확인해야 새 방송이 뜬다.
+  // 숨은 탭에서는 쉬고, 돌아오면 다음 확인(늦어도 5초) 때 받는다(visibilitychange 는 오지 않을 때가 있다).
+  const HEADER_FOLLOW_REFRESH_CHECK_MS = 5 * 1000;
+  let headerFollowRefreshSec = HEADER_FOLLOW_REFRESH_DEFAULT_SEC;
+  let headerFollowRefreshTimer = 0;
+  let headerFollowRefreshTriedAt = 0;
+  let headerFollowActive = false;
+
+  function normalizeHeaderFollowRefreshSec(value) {
+    if (value == null) return HEADER_FOLLOW_REFRESH_DEFAULT_SEC;
+    const sec = Number(value);
+    if (!Number.isFinite(sec)) return HEADER_FOLLOW_REFRESH_DEFAULT_SEC;
+    return sec <= 0 ? 0 : Math.min(600, Math.max(10, Math.round(sec)));
+  }
+
+  function setHeaderFollowActive(active) {
+    headerFollowActive = active;
+    const run = active && headerFollowRefreshSec > 0 && IS_TOP_FRAME;
+    if (run === Boolean(headerFollowRefreshTimer)) return;
+    if (run) {
+      headerFollowRefreshTimer = window.setInterval(
+        checkHeaderFollowRefresh,
+        HEADER_FOLLOW_REFRESH_CHECK_MS,
+      );
+    } else {
+      window.clearInterval(headerFollowRefreshTimer);
+      headerFollowRefreshTimer = 0;
+    }
+  }
+
+  function checkHeaderFollowRefresh() {
+    if (!isExtensionContextAlive()) {
+      window.clearInterval(headerFollowRefreshTimer);
+      return;
+    }
+    if (document.hidden) return;
+    // 받지 못해도 주기는 지킨다(실패할 때 확인마다 다시 부르지 않게).
+    const last = Math.max(headerFollowLiveInfoFetchedAt, headerFollowRefreshTriedAt);
+    if (Date.now() - last < headerFollowRefreshSec * 1000 - 500) return;
+    headerFollowRefreshTriedAt = Date.now();
+    void requestHeaderFollowLiveInfoRefresh();
   }
 
   function formatHeaderFollowCount(value) {
@@ -33900,23 +33983,21 @@ html.cheese-sidebar-resizing div#layout-body {
     const header = document.getElementById("header");
     if (!header || IS_CHZZK_STUDIO) return;
 
-    const shouldShow =
-      featureFlags.sidebar &&
-      featureFlags.headerTopicTabs &&
-      !featureFlags.sbFollow;
+    // 사이드바를 숨겼을 때만. 주제 탭이 보이면 그 옆 빈자리에, 숨겼으면 그 자리에 둔다.
+    const topicContainer =
+      featureFlags.sidebar && featureFlags.headerFollow
+        ? header.querySelector('nav[aria-label="주제 탭"]')?.parentElement
+        : null;
     let container = header.querySelector(`#${HEADER_FOLLOW_CONTAINER_ID}`);
+    const shouldShow =
+      Boolean(topicContainer) && headerFollowHasRoom(header, topicContainer);
+    setHeaderFollowActive(shouldShow);
 
     if (!shouldShow) {
       if (container) container.remove();
       return;
     }
-
-    const topicNav = header.querySelector('nav[aria-label="주제 탭"]');
-    const topicContainer = topicNav?.parentElement;
-    if (!topicContainer) {
-      if (container) container.remove();
-      return;
-    }
+    container?.classList.toggle("is-beside-topics", !featureFlags.headerTopicTabs);
 
     if (!headerFollowLiveInfoLoaded) void requestHeaderFollowLiveInfoRefresh();
 
@@ -33930,6 +34011,7 @@ html.cheese-sidebar-resizing div#layout-body {
     if (!container) {
       container = document.createElement("div");
       container.id = HEADER_FOLLOW_CONTAINER_ID;
+      container.classList.toggle("is-beside-topics", !featureFlags.headerTopicTabs);
       container.addEventListener("click", onHeaderFollowClick);
       container.addEventListener("pointerenter", () => {
         headerFollowHovering = true;
@@ -63051,6 +63133,7 @@ html.cheese-sidebar-resizing div#layout-body {
     headerObservedRoot = header;
     headerObserver = new MutationObserver(() => {
       // 우리 컨테이너 변경으로 자가 발화하지 않도록 ensureHeaderNav는 멱등(시그니처 비교).
+      headerFollowFitStale = true;
       ensureHeaderNav();
       ensureHeaderFollowNav();
       ensureLoungeButton();
@@ -63067,6 +63150,7 @@ html.cheese-sidebar-resizing div#layout-body {
       const data = await getBootData([
         HEADER_NAV_KEY,
         HEADER_FOLLOW_COUNT_KEY,
+        HEADER_FOLLOW_REFRESH_KEY,
         LOUNGE_READ_KEY,
         LOUNGE_REFRESH_KEY,
         INBOX_COMMUNITY_REFRESH_KEY,
@@ -63075,6 +63159,9 @@ html.cheese-sidebar-resizing div#layout-body {
       headerNavConfig = v && typeof v === "object" ? v : {};
       headerFollowPageSize = normalizeHeaderFollowCount(
         data?.[HEADER_FOLLOW_COUNT_KEY],
+      );
+      headerFollowRefreshSec = normalizeHeaderFollowRefreshSec(
+        data?.[HEADER_FOLLOW_REFRESH_KEY],
       );
       const read = data?.[LOUNGE_READ_KEY];
       loungeReadMap = read && typeof read === "object" ? read : {};
@@ -63115,21 +63202,11 @@ html.cheese-sidebar-resizing div#layout-body {
   function clickFollowRefresh() {
     if (!IS_TOP_FRAME || document.hidden) return;
     // 전용 팔로잉 목록이 켜져 있으면 이 기존 팔로우 갱신은 '비활성화'한다(전용 목록은
-    // 자체 주기 타이머 cheeseFollowCustomRefreshSec 로 갱신). 사이드바가 보이는 상태에서만
-    // 해당(숨김이면 헤더 팔로잉은 아래 분기가 처리). 헤더 팔로잉 캐러셀 갱신은 계속 허용.
-    if (featureFlags.sbFollowCustom && !featureFlags.sidebar) {
-      return;
-    }
-    if (
-      featureFlags.sidebar &&
-      featureFlags.headerTopicTabs &&
-      !featureFlags.sbFollow
-    ) {
-      void requestHeaderFollowLiveInfoRefresh();
-    }
+    // 자체 주기 타이머 cheeseFollowCustomRefreshSec 로 갱신).
+    if (featureFlags.sbFollowCustom) return;
     // 사이드바 숨김 상태면 사이드바 팔로잉 목록이 안 보이므로, 숨겨진 사이드바의
     // '새로고침' 버튼을 프로그램적으로 계속 클릭하지 않는다(불필요한 API 호출 방지).
-    // 헤더 팔로잉 갱신은 위 분기에서 이미 처리한다.
+    // 헤더 팔로우 목록은 자체 주기(cheeseHeaderFollowRefreshSec)로 갱신한다.
     if (featureFlags.sidebar) return;
     const nav = findFollowNavForRefresh();
     if (!nav) return;
@@ -64156,6 +64233,7 @@ html.cheese-sidebar-resizing div#layout-body {
       FOLLOW_REFRESH_KEY,
       HEADER_NAV_KEY,
       HEADER_FOLLOW_COUNT_KEY,
+      HEADER_FOLLOW_REFRESH_KEY,
       LOUNGE_READ_KEY,
       LOUNGE_REFRESH_KEY,
       INBOX_COMMUNITY_REFRESH_KEY,
@@ -65744,6 +65822,12 @@ html.cheese-sidebar-resizing div#layout-body {
           ?.removeAttribute("data-sig");
         ensureHeaderFollowNav();
       }
+      if (changes[HEADER_FOLLOW_REFRESH_KEY]) {
+        headerFollowRefreshSec = normalizeHeaderFollowRefreshSec(
+          changes[HEADER_FOLLOW_REFRESH_KEY].newValue,
+        );
+        setHeaderFollowActive(headerFollowActive);
+      }
       if (changes[WATCH_TIME_ENABLED_KEY]) {
         watchTimeOn = changes[WATCH_TIME_ENABLED_KEY].newValue === true;
         applyWatchTime();
@@ -66943,9 +67027,7 @@ html.cheese-sidebar-resizing div#layout-body {
     "resize",
     debounce(() => {
       repositionOpenCommentTimestampPanel();
-      document
-        .getElementById(HEADER_FOLLOW_CONTAINER_ID)
-        ?.removeAttribute("data-sig");
+      headerFollowFitStale = true; // 들어갈 채널 수가 달라지면 시그니처가 바뀌어 다시 그린다
       ensureHeaderFollowNav();
     }, 120),
     { passive: true },

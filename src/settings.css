@@ -2090,6 +2090,17 @@ html.settings-tab-view .settings-item-desc {
   display: none;
 }
 
+/* 헤더 팔로우의 표시 개수·갱신 주기: 버튼 네 개와 커스텀 입력칸이 한 줄이면 글자가 세로로 눌린다 → 아래로 내린다. */
+.settings-item[data-header-follow-child] {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.settings-item[data-header-follow-child] .settings-segmented,
+.settings-item[data-header-follow-child] .settings-custom-row {
+  width: 100%;
+}
+
 .settings-item[data-popup-player-size-custom] {
   flex-direction: column;
   align-items: flex-start;

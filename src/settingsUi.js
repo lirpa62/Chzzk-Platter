@@ -99,6 +99,7 @@
     ['[data-feature="sbShortcuts"]', "[data-sidebar-shortcut-pages]"],
     ['[data-feature="sbServices"]', "[data-sidebar-services-mode]"],
     ['[data-feature="sbFollow"]', '[data-feature="sbFollowOffline"], [data-feature="sbFollowAutoExpand"], [data-feature="sbFollowRecover"]'],
+    ['[data-feature="headerFollow"]', "#headerFollowCount, #headerFollowRefresh"],
     ['[data-feature="loungeNews"]', '[data-feature="loungeNewsDot"], #loungeRefresh'],
     ['[data-feature="inboxCommunityNews"]', '[data-feature="inboxCommunityNewsDot"], [data-inbox-community-new-tab], #inboxCommunityRefresh'],
     ['[data-feature="inboxLogPower"]', '[data-feature="inboxLogPowerDot"]'],
