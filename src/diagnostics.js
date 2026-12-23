@@ -614,7 +614,38 @@
     playLines(lines, vod);
   }
 
-  function formatSummary(summary, { version = "" } = {}) {
+  // 저장값(env.features = true, env.featuresOff = false)을 설정 화면의 스위치 켬·끔으로 푼다. 기본값과 같은 것은 뺀다.
+  // ⚠ 저장값의 뜻은 키마다 다르다: 대부분 켬이지만 'XX 숨김' 값을 뒤집어 보이는 스위치(inverted)도 있다.
+  // catalog: [{ key, label, inverted, defaultStored }] (settingsDiagnostics.js 가 설정 화면에서 만든다)
+  function describeFeatures(env, catalog) {
+    const out = { on: [], off: [], unknown: [] };
+    const known = new Map((catalog || []).map((item) => [item.key, item]));
+    const add = (keys, stored) => {
+      for (const key of Array.isArray(keys) ? keys : []) {
+        const item = known.get(key);
+        if (!item) {
+          out.unknown.push(`${key}=${stored}`);
+          continue;
+        }
+        if (stored === (item.defaultStored === true)) continue;
+        (stored !== (item.inverted === true) ? out.on : out.off).push(item.label ? `${item.label}(${key})` : key);
+      }
+    };
+    add(env?.features, true);
+    add(env?.featuresOff, false);
+    return out;
+  }
+
+  function featureLines(env, catalog) {
+    const { on, off, unknown } = describeFeatures(env, catalog);
+    const lines = [];
+    if (on.length) lines.push(`기본과 달리 켠 설정: ${on.join(", ")}`);
+    if (off.length) lines.push(`기본과 달리 끈 설정: ${off.join(", ")}`);
+    if (unknown.length) lines.push(`그 밖의 저장값: ${unknown.join(", ")}`);
+    return lines;
+  }
+
+  function formatSummary(summary, { version = "", catalog = null } = {}) {
     const lines = [];
     const areas = summary.areas || AREAS;
     lines.push(`치즈 플래터 진단 요약${version ? ` (v${version})` : ""}`);
@@ -623,7 +654,7 @@
       `탭 ${summary.tabs}개 · 기록 ${num(summary.records)}개 · 문제 표시 ${summary.marks.length}번`,
     );
     lines.push(envLine(summary.env));
-    if (summary.env?.features?.length) lines.push(`꺼 둔 기능: ${summary.env.features.join(", ")}`);
+    lines.push(...featureLines(summary.env, catalog));
     if (areas.includes("live")) {
       lines.push("");
       liveLines(lines, summary.live);
@@ -663,7 +694,7 @@
   }
 
   // 파일로 내보낼 전체 기록. 소금은 넣지 않는다.
-  function createExport({ state, records, version = "", exportedAt = Date.now() }) {
+  function createExport({ state, records, version = "", exportedAt = Date.now(), catalog = null }) {
     const sorted = [...records].filter((r) => r && Number.isFinite(r.t)).sort((a, b) => a.t - b.t);
     const aliases = aliasMap(sorted);
     const masked = sorted.map((r) => {
@@ -682,7 +713,7 @@
       endedAt: endOf(state) || summary.end,
       areas: state?.areas || ["common"],
       summary,
-      summaryText: formatSummary(summary, { version }),
+      summaryText: formatSummary(summary, { version, catalog }),
       records: masked,
     };
   }

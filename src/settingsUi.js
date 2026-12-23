@@ -696,6 +696,6 @@
   globalThis.CheeseSettingsUi = {
     readLastTab, rememberTab, createSearch, prepareHelp, createDisclosures,
     createTabOutline,
-    checkedFromStored, storedFromChecked,
+    checkedFromStored, storedFromChecked, plainName,
   };
 })();

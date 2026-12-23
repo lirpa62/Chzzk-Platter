@@ -1685,6 +1685,7 @@
     // 댓글 타임스탬프 스포 방지 스위치 표시(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "commentSpoiler",
   ]);
+  globalThis.CheeseSettingsDiagnostics?.setFeatureDefaults(DEFAULT_CHECKED); // 진단 요약이 기본값에서 바꾼 설정만 적는다
   const inputs = Array.from(document.querySelectorAll("[data-feature]"));
   const CLIP_EDITOR_ARROW_STEP_KEY = "cheeseClipEditorArrowStepS";
   const CLIP_EDITOR_SHIFT_STEP_KEY = "cheeseClipEditorShiftArrowStepS";

@@ -111,6 +111,23 @@ const records = [
     "화면 모드: 좁은 화면 26초 · 전체 화면 32초 (전환 1번)", "· 전체 화면(1920×1080): 멈춤 0번, 프레임 드랍 0.83%", "· 좁은 화면(1006×566): 멈춤 1번(2.1초)", "영상 해상도: 480p(", " 처음) → 720p("]) {
     check(text.includes(part), `요약 글: ${part}`);
   }
+  // 저장값 true 가 '켬'인 스위치와 '숨김'을 뒤집어 보이는 스위치가 섞여 있어, 설정 화면의 켬·끔으로 풀어 적는다.
+  const catalog = [
+    { key: "sidebar", label: "사이드바 숨김", inverted: false, defaultStored: false },
+    { key: "audioMixer", label: "오디오 믹서", inverted: true, defaultStored: false },
+    { key: "liveRewind", label: "되감기 버튼", inverted: true, defaultStored: true },
+    { key: "speedButton", label: "재생 속도 버튼", inverted: true, defaultStored: true },
+    { key: "playlist", label: "재생목록", inverted: false, defaultStored: true },
+    { key: "tabMute", label: "탭 음소거", inverted: true, defaultStored: false },
+  ];
+  const envState = D.summarize([rec(0, { k: "env", features: ["audioMixer", "oldKey", "sidebar", "speedButton"], featuresOff: ["liveRewind", "playlist", "tabMute"] })], state);
+  const featureText = D.formatSummary(envState, { catalog });
+  check(featureText.includes("기본과 달리 켠 설정: 사이드바 숨김(sidebar), 되감기 버튼(liveRewind)\n") &&
+    featureText.includes("기본과 달리 끈 설정: 오디오 믹서(audioMixer), 재생목록(playlist)\n") &&
+    featureText.includes("그 밖의 저장값: oldKey=true\n") && !/speedButton|tabMute|꺼 둔/.test(featureText),
+    "바꾼 설정을 켬·끔으로 나눠 이름과 함께 적고, 기본값 그대로인 것은 뺀다");
+  check(D.createExport({ state, records: [rec(0, { k: "env", features: ["sidebar"] })], catalog }).summaryText.includes("켠 설정: 사이드바 숨김(sidebar)"),
+    "꺼진 값을 남기지 않던 예전 기록도 풀어 적는다");
   const empty = D.formatSummary(D.summarize([rec(0, { k: "env" })], state));
   check(empty.includes("기록 중에 라이브를 보지 않았습니다"), "라이브를 안 봤으면 그렇게 적는다");
   const noLatency = D.formatSummary(D.summarize(records.filter((r) => r.e !== "latency"), state));

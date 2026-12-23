@@ -35,6 +35,26 @@
   let tickTimer = 0;
   let reloadTimer = 0;
 
+  // 요약에 적을 설정 이름·스위치 방향·기본값. 기본값은 settings.js 가 알려 준다(이 파일보다 늦게 실행된다).
+  let featureCatalog = null;
+  function buildFeatureCatalog(defaults) {
+    const nameOf = (input) => {
+      const name = input.closest(".settings-item")?.querySelector(".settings-item-name");
+      return globalThis.CheeseSettingsUi?.plainName?.(name) || "";
+    };
+    const items = new Map();
+    const add = (key, input, inverted) => {
+      if (key && input && !items.has(key)) items.set(key, { key, label: nameOf(input), inverted, defaultStored: defaults.has(key) });
+    };
+    for (const input of document.querySelectorAll("[data-feature]")) {
+      add(input.dataset.feature, input, input.hasAttribute("data-feature-inverted"));
+    }
+    // data-feature 를 쓰지 않고 숨김 값을 뒤집어 저장하는 두 스위치.
+    add("speedButton", document.querySelector("[data-vod-speed-button]"), true);
+    add("abLoopButton", document.querySelector("[data-vod-ab-loop-button]"), true);
+    return [...items.values()];
+  }
+
   function selectedDuration() {
     const on = durationButtons.find((button) => button.classList.contains("is-active"));
     return Number(on?.dataset.diagDurationValue) || D.DEFAULT_DURATION_MIN;
@@ -122,9 +142,10 @@
 
     const showResult = Boolean(state) && !recording && recordCount > 0;
     resultRow.hidden = !showResult;
-    if (showResult && summaryBox.dataset.diagFor !== `${state.id}:${recordCount}`) {
-      summaryBox.textContent = D.createExport({ state, records, version }).summaryText;
-      summaryBox.dataset.diagFor = `${state.id}:${recordCount}`;
+    const shown = state ? `${state.id}:${recordCount}:${featureCatalog ? 1 : 0}` : "";
+    if (showResult && summaryBox.dataset.diagFor !== shown) {
+      summaryBox.textContent = D.createExport({ state, records, version, catalog: featureCatalog }).summaryText;
+      summaryBox.dataset.diagFor = shown;
     }
 
     clearInterval(tickTimer);
@@ -210,7 +231,7 @@
   saveButton.addEventListener("click", () => {
     if (!state || !records.length) return;
     const at = Date.now();
-    const payload = D.createExport({ state, records, version, exportedAt: at });
+    const payload = D.createExport({ state, records, version, exportedAt: at, catalog: featureCatalog });
     const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" }));
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -259,6 +280,13 @@
   storage.get(PILL_VIDEO_ONLY_KEY).then((data) => {
     if (pillVideoOnlyInput) pillVideoOnlyInput.checked = data?.[PILL_VIDEO_ONLY_KEY] === true;
   }).catch(() => {});
+
+  globalThis.CheeseSettingsDiagnostics = Object.freeze({
+    setFeatureDefaults(defaults) {
+      featureCatalog = buildFeatureCatalog(defaults);
+      render();
+    },
+  });
 
   let savedDuration = D.DEFAULT_DURATION_MIN;
   try {

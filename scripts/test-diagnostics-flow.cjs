@@ -76,6 +76,7 @@ async function open(url, width = 1200, height = 800) {
     const store = (expr) => settings.ev(`(async()=>{${expr}})()`);
 
     // ── 시작 ──
+    await settings.ev(`chrome.storage.local.set({cheeseFeatureHidden:{sidebarRight:true,liveSync:true,liveRewind:false,speedButton:false,playlist:false,loungeNews:true}}).then(()=>1)`);
     await settings.ev(`document.querySelector('[data-diag-duration-value="5"]').click();document.querySelector('[data-diag-start]').click();1`);
     await wait(800);
     const started = await store(`const s=(await chrome.storage.local.get('cheeseDiagState')).cheeseDiagState;return s&&{areas:s.areas,dur:s.until-s.startedAt,stopped:s.stoppedAt}`);
@@ -237,6 +238,10 @@ async function open(url, width = 1200, height = 800) {
     check(!result.hidden && result.start && result.status.startsWith("기록을 마쳤습니다"), "멈추면 설정에 기록 결과가 보인다");
     check(result.summary.includes("치즈 플래터 진단 요약") && result.summary.includes("문제 표시 1번") && result.summary.includes("따라잡기 1번(자동 1"), "요약에 표시·따라잡기가 나온다");
     check(/화면 모드: .*전체 화면/.test(result.summary), "요약에 화면 모드별 시청 시간이 나온다");
+    const changed = result.summary.split("\n").filter((line) => line.startsWith("기본과 달리") || line.startsWith("그 밖의"));
+    check(changed.length === 2 && /켠 설정: .*\(liveRewind\)/.test(changed[0]) && /사이드바 오른쪽 배치\(sidebarRight\)/.test(changed[0]) && /재생 속도[^,]*\(speedButton\)/.test(changed[0]) &&
+      /끈 설정: .*\(liveSync\)/.test(changed[1]) && /\(playlist\)/.test(changed[1]) && !result.summary.includes("loungeNews"),
+      `요약에 바꾼 설정을 켬·끔으로 나눠 적는다 (${changed.join(" / ")})`);
     await call("Browser.grantPermissions", { origin: `chrome-extension://${extId}`, permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
     await call("Emulation.setFocusEmulationEnabled", { enabled: true }, settings.sessionId);
     await settings.ev(`document.querySelector('[data-diag-copy]').click();1`);

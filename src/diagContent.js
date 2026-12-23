@@ -111,7 +111,9 @@
     try {
       hidden = (await storage.get("cheeseFeatureHidden"))?.cheeseFeatureHidden || {};
     } catch {}
-    const features = Object.keys(hidden).filter((key) => hidden[key] === true && /^[A-Za-z0-9]+$/.test(key)).sort();
+    // 저장값(true·false)만 남긴다. 키마다 뜻이 달라(켬·숨김) 켜고 끔은 설정 화면이 이름을 붙이며 푼다.
+    const stored = (value) =>
+      Object.keys(hidden).filter((key) => hidden[key] === value && /^[A-Za-z0-9]+$/.test(key)).sort();
     push({
       k: "env",
       ...browserInfo(),
@@ -120,7 +122,8 @@
       screen: `${screen.width}×${screen.height}@${round(devicePixelRatio, 2)}x`,
       viewport: `${innerWidth}×${innerHeight}`,
       ext: chrome.runtime.getManifest?.().version || "",
-      features,
+      features: stored(true),
+      featuresOff: stored(false),
     });
   }
 
