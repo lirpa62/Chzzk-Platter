@@ -323,11 +323,13 @@ const state = (t) => t.evaluate(`({
     await sleep(300);
     await t.click("[data-memo-trash]");
     await sleep(200);
+    const deleteAt = await t.center(".cheese-memo-trash-row [data-memo-purge]");
     await t.click(".cheese-memo-trash-row [data-memo-purge]", 2);
     await sleep(200);
     check((await state(t)).trash.length === 1 && (await t.evaluate(`!!document.querySelector('.cheese-memo-trash-row [data-memo-purge-ok]')`)), "완전히 삭제: 더블클릭 한 번으로는 지워지지 않고 확인만 뜬다");
     if (process.env.SHOT) fs.writeFileSync(path.join(process.env.SHOT, "memo-purge-light.png"), Buffer.from((await t.command("Page.captureScreenshot", { format: "png" })).data, "base64"));
-    await sleep(400);
+    const okAt = await t.center("[data-memo-purge-ok]");
+    check(Math.abs(okAt.right - deleteAt.right) < 1.5 && (await t.center("[data-memo-purge-cancel]")).x < okAt.x, "누른 '삭제' 자리에 '완전히 삭제', 그 왼쪽에 '취소'");
     await t.click("[data-memo-purge-cancel]");
     await sleep(100);
     check((await state(t)).trash.length === 1 && (await t.evaluate(`!!document.querySelector('.cheese-memo-trash-row [data-memo-restore]')`)), "취소하면 그대로");

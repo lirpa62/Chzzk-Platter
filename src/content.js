@@ -37598,14 +37598,14 @@ html.cheese-sidebar-resizing div#layout-body {
     }, MEMO_CLEAR_ARM_MS);
     memoPurgeArmed = armed;
   }
-  // 확인 중에는 [되살리기][완전히 삭제] 자리를 [완전히 삭제][취소] 로 바꿔, 처음 누른 자리(오른쪽 끝)에 '취소'가 오게 한다.
+  // 확인 중에는 [되살리기][삭제] 를 [취소][완전히 삭제] 로 바꾼다. '삭제'를 누른 자리(오른쪽 끝)에서 이어서 지운다.
   function memoPurgeHtml(id, before, label) {
     if (memoPurgeArmed?.id !== id) {
       return `${before}<button type="button" data-memo-purge="${escapeAttribute(id)}">${label}</button>`;
     }
     return (
-      `<button type="button" data-memo-purge-ok class="is-danger">${id ? "완전히 삭제" : "모두 삭제할까요?"}</button>` +
-      `<button type="button" data-memo-purge-cancel>취소</button>`
+      `<button type="button" data-memo-purge-cancel>취소</button>` +
+      `<button type="button" data-memo-purge-ok class="is-danger">${id ? "완전히 삭제" : "모두 삭제할까요?"}</button>`
     );
   }
 
@@ -38048,8 +38048,6 @@ html.cheese-sidebar-resizing div#layout-body {
         return;
       }
       if (t.closest("[data-memo-purge-cancel]")) {
-        // 더블클릭의 두 번째 클릭이 막 나타난 '취소'에 닿아 확인이 사라지지 않게 한다.
-        if (memoPurgeArmed && performance.now() - memoPurgeArmed.at < MEMO_CLEAR_GUARD_MS) return;
         memoSetPurgeArmed(null);
         renderMemoWindow();
         return;
