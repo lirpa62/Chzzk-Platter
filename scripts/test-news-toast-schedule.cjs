@@ -70,7 +70,7 @@ check(T.scheduleSoonEntries(matched, 10, Date.parse("2026-11-14T11:40:00Z")).len
 check(T.scheduleSoonEntries(matched, 10, Date.parse("2026-11-14T12:03:00Z")).length === 0, "시작 2분이 지나면 알리지 않는다");
 
 console.log("연결");
-check(/\["anniversary", "schedule", "fever"\]\.includes\(source\) && !Array\.isArray\(seen\[source\]\) \? \[\] : seen\[source\]/.test(MODULE),
+check(/\["anniversary", "schedule", "fever", "giftExpire"\]\.includes\(source\) && !Array\.isArray\(seen\[source\]\) \? \[\] : seen\[source\]/.test(MODULE),
   "편성표도 기준선 없이 처음 켠 때부터 알린다");
 check(/now - last < SCHEDULE_PERIOD_MS/.test(MODULE) && /lockedRun\("cheese-news-toast-schedule", claim\)/.test(MODULE) &&
   /\[SCHEDULE_CACHE_KEY\]: \{ at: Date\.now\(\), items: matched \}/.test(MODULE), "30분에 한 번 탭끼리 나눠 받고, 맞춘 일정은 저장소에 둔다");
@@ -79,7 +79,7 @@ check(/setInterval\(\(\) => void tickScheduleSoon\(\), SCHEDULE_SOON_TICK_MS\)/.
 check(/schedKey\(previous\) !== schedKey\(savedSettings\)/.test(MODULE), "편성표 설정이 바뀔 때만 다시 받는다");
 check(/const params = new URLSearchParams\(\{ filterId: "" \}\);/.test(CONTENT) && /for \(let page = 0; page < 4; page \+= 1\)/.test(CONTENT) &&
   /lastAt > Date\.now\(\) \+ NEWS_TOAST_SCHEDULE_HORIZON_MS/.test(CONTENT), "일정은 전체 필터(빈 값)로 최대 4묶음·48시간까지");
-check(/loadSchedules: loadNewsToastSchedules/.test(CONTENT) && /\["anniversary", "schedule", "fever"\]\.includes\(entry\.source\)/.test(CONTENT),
+check(/loadSchedules: loadNewsToastSchedules/.test(CONTENT) && /\["anniversary", "schedule", "fever", "giftExpire"\]\.includes\(entry\.source\)/.test(CONTENT),
   "content.js 연결, '소식 창 열기'여도 채널을 연다");
 check(/memo\.account === account && memo\.value && Date\.now\(\) - memo\.at < NEWS_TOAST_FOLLOWINGS_FRESH_MS/.test(CONTENT),
   "팔로잉 목록은 10분 동안 기념일·편성표·미리보기가 나눠 쓴다");

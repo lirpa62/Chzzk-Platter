@@ -284,8 +284,8 @@ console.log("\n[잠금] Firefox 콘텐츠 스크립트");
   check(ff.order.join() === "task,task end", "Firefox: 일이 끝날 때까지 잠금을 쥔다");
   const cr = await run(false);
   check(JSON.stringify(cr.value) === "[1,2]" && cr.log[0] === "cb exported=false" && cr.log[1] === "held page=false thenable=true", "Chrome: 예전처럼 그대로 넘긴다");
-  check(!/locks\.request\("cheese-news-toast/.test(MODULE) && (MODULE.match(/lockedRun\("cheese-news-toast/g) || []).length === 4,
-    "모든 잠금(목록·드롭스·기념일·편성표)이 같은 도우미를 거친다");
+  check(!/locks\.request\("cheese-news-toast/.test(MODULE) && (MODULE.match(/lockedRun\("cheese-news-toast/g) || []).length === 5,
+    "모든 잠금(목록·드롭스·기념일·구독권 만료·편성표)이 같은 도우미를 거친다");
 }
 }
 

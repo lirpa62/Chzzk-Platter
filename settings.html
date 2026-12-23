@@ -6500,6 +6500,43 @@
           <section
             class="settings-group"
             data-panel="newsToast"
+            aria-label="구독권 만료"
+          >
+            <h2 class="settings-group-title">구독권 만료</h2>
+            <ul class="settings-list">
+              <li class="settings-item settings-item-stacked" data-news-toast-child data-new-feature="news-toast-gift-expire">
+                <div>
+                  <span class="settings-item-name" data-settings-search-aliases="구독권 만료 선물 구독 끝나는 날">선물받은 구독권 만료 전 알림</span>
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="선물받은 구독권이 끝나기 전에 고른 날마다 알립니다."
+                    ><span class="settings-desc-points"
+                      ><span
+                        ><b>선물받은 구독권</b>만 알립니다. 직접 결제한 구독과 정기 결제로 이어지는 구독은 알리지 않습니다.</span
+                      ><span
+                        >구독 목록을 <b>하루 한 번</b>만 확인하고, 여러 탭이 열려 있어도 한 번만 받습니다. 날짜는 한국 시간으로 셉니다.</span
+                      ><span
+                        >고른 날에 치지직을 열지 않았으면 <b>다음에 들어온 날</b> 알립니다. 지난 날이 여럿이면 카드는 하나만 뜹니다.</span
+                      ><span>여러 날을 함께 고를 수 있고, 모두 끄면 알리지 않습니다. 카드를 누르면 그 채널로 갑니다.</span></span
+                    ></span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-3"
+                  data-news-toast-days
+                  role="group"
+                  aria-label="선물받은 구독권 만료 전 알림"
+                >
+                  <button type="button" data-news-toast-day="7" aria-pressed="false">7일 전</button>
+                  <button type="button" data-news-toast-day="3" aria-pressed="false">3일 전</button>
+                  <button type="button" data-news-toast-day="1" aria-pressed="false">1일 전</button>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <section
+            class="settings-group"
+            data-panel="newsToast"
             aria-label="편성표 일정"
           >
             <h2 class="settings-group-title">편성표 일정</h2>

@@ -57,6 +57,14 @@
   const SCHEDULE_SOON_TICK_MS = 30000;
   const SCHEDULE_TARGETS = ["favnotify", "all", "notify", "favorite", "groups"];
   const SCHEDULE_SOON_MINUTES = [5, 10, 15, 30];
+  // 선물받은 구독권 만료: 구독 목록을 하루 한 번(탭끼리 나눠, 한국 날짜 기준) 받아 고른 시점(7·3·1일 전)에 알린다.
+  //   치지직은 만료 알림을 따로 보내지 않는다. 확인 기록 { at, day, account, days, ok } 은 보는 동안의 상태라 내보내지 않고,
+  //   구독 목록은 저장하지 않는다.
+  const SUBSCRIPTION_API = "https://api.chzzk.naver.com/commercial/v1/subscribe/channels";
+  const GIFT_EXPIRE_CHECK_KEY = "cheeseNewsToastGiftExpireCheck";
+  const GIFT_EXPIRE_DAYS = Object.freeze([7, 3, 1]);
+  const GIFT_EXPIRE_RETRY_MS = 30 * 60000; // 받지 못했을 때
+  const GIFT_EXPIRE_TIMEOUT_MS = 15000; // 받는 동안 탭 사이 잠금을 쥐므로, 응답이 없으면 놓아준다
   const LIVE_CHANGE_TICK_MS = 15000; // 이 간격으로 깨어나 1분이 지났는지 본다(전용 팔로잉이 받아 둔 목록을 쓰기 쉽게)
   const RETURN_GRACE_MS = 60000; // 돌아온 직후 받아 오는 소식까지 '돌아왔을 때' 기준으로 본다
   const HIDDEN_POLL_MS = 5000; // visibilitychange 가 안 오는 페이지가 있어 함께 살핀다
@@ -127,6 +135,7 @@
     anniversaryView: "each", // each: 채널마다, bundle: 같은 날 기념일을 카드 하나로 묶음
     anniversaryTarget: "all", // all · notify(알림 켠 채널) · favorite(즐겨찾기) · groups(고른 전용 팔로잉 그룹)
     anniversaryGroups: [],
+    giftExpireDays: Object.freeze([3]), // 선물받은 구독권 만료 며칠 전에 알릴지(7·3·1 중 여러 개). 빈 배열이면 알리지 않는다
     scheduleFound: true, // 대상 채널의 일정을 처음 발견했을 때
     scheduleSoon: true, // 시작 N분 전
     scheduleSoonMin: 10,
@@ -211,6 +220,10 @@
       anniversaryGroups: Array.isArray(s.anniversaryGroups)
         ? [...new Set(s.anniversaryGroups.filter((id) => typeof id === "string" && id && id.length <= 80))].slice(0, 100)
         : [],
+      // 값이 없을 때만 처음 값을 쓴다. 빈 배열은 모두 끈 것이다.
+      giftExpireDays: Array.isArray(s.giftExpireDays)
+        ? GIFT_EXPIRE_DAYS.filter((day) => s.giftExpireDays.some((value) => Number(value) === day))
+        : [...DEFAULTS.giftExpireDays],
       scheduleFound: s.scheduleFound !== false,
       scheduleSoon: s.scheduleSoon !== false,
       scheduleSoonMin: pick(Number(s.scheduleSoonMin), SCHEDULE_SOON_MINUTES, DEFAULTS.scheduleSoonMin),
@@ -384,9 +397,9 @@
   // 제목의 이름은 치지직 수신함 알림('토키노 메...님의 라이브 시작')처럼 빈칸 포함 5자까지만 보인다.
   const ANNIVERSARY_NAME_MAX = 5;
   const ANNIVERSARY_BUNDLE_MAX = 5; // 묶음 본문에 다 보이는 채널 수. 넘으면 '...'
-  function shortAnniversaryName(name) {
+  function shortAnniversaryName(name, max = ANNIVERSARY_NAME_MAX) {
     const chars = Array.from(String(name || ""));
-    return chars.length > ANNIVERSARY_NAME_MAX ? `${chars.slice(0, ANNIVERSARY_NAME_MAX).join("")}...` : chars.join("");
+    return chars.length > max ? `${chars.slice(0, max).join("")}...` : chars.join("");
   }
   // 채널마다 하나. id 에 날짜·당일/전날을 넣어 하루에 한 번만 뜬다. 시각(at)은 비워 '…분 전'을 쓰지 않는다.
   //   이름표 '기념일 · 오늘', 제목 '🎉 이름(5자)님의 생일', 본문 '오늘은 이름님의 생일입니다!'(방송 중이면 '축하하러 가 볼까요?'를 붙인다).
@@ -449,6 +462,64 @@
       });
     }
     return out;
+  }
+
+  // ── 선물받은 구독권 만료 ─────────────────────────────────────────────────
+  const GIFT_EXPIRE_NAME_MAX = 11; // 제목은 한 줄이라 이름이 더 길면 뒤의 '3일 전'이 잘린다
+  // 응답은 content 가 배열이거나 content.data 가 배열이다. 받지 못했으면(로그인 안 함·오류) null.
+  function subscriptionList(body) {
+    if (body?.code !== 200) return null;
+    if (Array.isArray(body.content)) return body.content;
+    return Array.isArray(body.content?.data) ? body.content.data : null;
+  }
+  // 두 시각 사이의 한국 날짜 차이.
+  function kstDaysBetween(from, to) {
+    return Math.floor((to + KST_MS) / DAY_MS) - Math.floor((from + KST_MS) / DAY_MS);
+  }
+  // 구독 한 건이 지금 알릴 것이면 { left: 남은 날, step: 시점, until, lastDay }, 아니면 null.
+  //   실측: 선물 구독은 isGift=true·CANCEL/NON_RENEWAL. 직접 결제(해지 예약 포함)는 isGift=false. isGift 여도
+  //   COMPLETE·AUTO_RENEWAL 이면 정기 결제로 이어져 끝나지 않는다.
+  //   쓸 수 있는 마지막 날은 만료 시각 바로 앞이 속한 날이다(23:59:59 면 그날, 00:00:00 이면 전날).
+  //   지난 시점이 여럿이면 가장 가까운 것 하나만 고른다(그날 접속하지 않았으면 다음에 들어온 날 알린다).
+  function giftExpireWhen(sub, days, now = Date.now()) {
+    if (sub?.isGift !== true) return null;
+    const upper = (value) => String(value || "").toUpperCase();
+    if (upper(sub.status) === "COMPLETE" && upper(sub.renewalType) === "AUTO_RENEWAL") return null;
+    const until = scheduleStartMs(sub.nextPublishYmdt);
+    if (!Number.isFinite(until) || until <= now) return null;
+    const lastDay = until - 1;
+    const left = kstDaysBetween(now, lastDay);
+    const passed = days.filter((day) => day >= left);
+    return passed.length ? { left, step: Math.min(...passed), until, lastDay } : null;
+  }
+  // 채널마다 하나. id 에 만료일·시점을 넣어 시점마다 한 번만 뜨고, 새로 선물받아 만료일이 바뀌면 다시 뜬다.
+  //   카드는 나중에 넣은 것이 맨 앞에 온다 → 먼저 끝나는 구독권을 뒤에 둔다.
+  function giftExpireEntries({ subscriptions, days, now = Date.now() }) {
+    return (Array.isArray(subscriptions) ? subscriptions : []).flatMap((sub) => {
+      const id = String(sub?.channelId || "").toLowerCase();
+      const when = /^[0-9a-f]{32}$/.test(id) ? giftExpireWhen(sub, days, now) : null;
+      if (!when) return [];
+      const day = kstDay(when.lastDay);
+      const [, month, date] = day.split("-").map(Number);
+      const tier = Number(sub.tierNo) || 0;
+      const image = String(sub.channelImageUrl || "");
+      return [{
+        until: when.until,
+        entry: {
+          id: `gift-expire:${id}:${day}:${when.step}`,
+          source: "giftExpire",
+          kind: "giftExpire",
+          channelId: id,
+          label: "구독권 만료",
+          title: `${shortAnniversaryName(sub.channelName || "채널", GIFT_EXPIRE_NAME_MAX)} 구독권 ${when.left > 0 ? `만료 ${when.left}일 전` : "오늘 만료"}`,
+          body: `선물받은 ${tier > 0 ? `${tier}티어 ` : ""}구독권을 ${month}월 ${date}일까지 쓸 수 있습니다`,
+          fullBody: true, // 낱말 가운데서 줄이 끊기지 않게
+          image: /^https:\/\//.test(image) ? `${image}${image.includes("?") ? "&" : "?"}type=f120_120_na` : "",
+          at: 0,
+          url: `https://chzzk.naver.com/${id}`,
+        },
+      }];
+    }).sort((x, y) => y.until - x.until).map(({ entry }) => entry);
   }
 
   // ── 편성표 일정 ─────────────────────────────────────────────────────────
@@ -1574,7 +1645,7 @@
       return lockedRun("cheese-news-toast", task);
     }
 
-    // 지금 보이는 탭만 고른다. 숨은 탭에서 고르면 보지 못한 채 '본 소식'이 된다.
+    // 지금 보이는 탭만 고른다. 숨은 탭에서 고르면 보지 못한 채 '본 소식'이 된다. 실제로 골라 넘겼으면 true.
     async function report(source, entries, { periodMs = 0, combine = null } = {}) {
       await ready; // 설정을 읽기 전에 온 소식을 '꺼짐'으로 버리지 않는다
       // ⚠ 빈 목록도 통과시킨다. 안 읽은 알림이 없을 때도 기준선을 잡아야 첫 알림을 놓치지 않는다.
@@ -1586,8 +1657,10 @@
             ? settings.scheduleFound || settings.scheduleSoon
             : source === "fever"
               ? settings.feverStart
-              : settings[source] !== false;
-      if (!settings.enabled || !sourceOn || document.hidden) return;
+              : source === "giftExpire"
+                ? settings.giftExpireDays.length > 0
+                : settings[source] !== false;
+      if (!settings.enabled || !sourceOn || document.hidden) return false;
       const now = Date.now();
       const returning = now - returnedAt < RETURN_GRACE_MS;
       try {
@@ -1599,7 +1672,8 @@
             entries,
             // 기념일은 하루짜리라 기준선을 잡지 않는다 — 처음 켠 날에도 오늘 기념일을 알린다.
             // 피버타임은 새로 시작한 것만 넘어온다(기준은 feverTime.js 가 잡는다).
-            seenIds: ["anniversary", "schedule", "fever"].includes(source) && !Array.isArray(seen[source]) ? [] : seen[source],
+            // 구독권 만료도 처음 켠 날에 이미 다가온 것을 알린다.
+            seenIds: ["anniversary", "schedule", "fever", "giftExpire"].includes(source) && !Array.isArray(seen[source]) ? [] : seen[source],
             now,
             maxAge: maxAgeMs({ returnMin: settings.returnMin, periodMs, returning }),
           });
@@ -1612,7 +1686,10 @@
           return fresh;
         });
         await deliver(typeof combine === "function" ? combine(fresh) : fresh);
-      } catch {}
+        return true;
+      } catch {
+        return false;
+      }
     }
 
     const inboxWanted = () =>
@@ -1722,6 +1799,73 @@
       } finally {
         anniversaryBusy = false;
       }
+    }
+
+    // 선물받은 구독권 만료: 계정·시점 설정마다 하루 한 번 구독 목록을 받아 알린다. 받는 동안에도 잠금을 쥐어 여러 탭이
+    //   함께 받지 않는다. 기다리던 탭은 차례가 오면 기록을 보고 건너뛴다.
+    // ⚠ 받는 사이 탭이 숨겨지면 report 가 아무것도 하지 않는다. 실제로 넘긴 뒤에만 오늘 확인한 것으로 남겨, 다시 보일 때
+    //   (또는 기다리던 보이는 탭이) 받게 한다.
+    const giftExpireWanted = () => settings.enabled && settings.giftExpireDays.length > 0 && typeof accountId === "function";
+    const giftExpireNow = () => ({ account: String(accountId() || "").toLowerCase(), days: settings.giftExpireDays.join() });
+    let giftExpireBusy = false;
+    let giftExpireAgain = false; // 확인하는 사이 설정이 바뀌거나 탭이 돌아왔으면 끝난 뒤 한 번 더 본다
+    async function pollGiftExpire() {
+      if (!giftExpireWanted() || document.hidden) return;
+      if (giftExpireBusy) {
+        giftExpireAgain = true;
+        return;
+      }
+      giftExpireBusy = true;
+      try {
+        await lockedRun("cheese-news-toast-gift-expire", async () => {
+          if (!giftExpireWanted() || document.hidden) return;
+          const { account, days } = giftExpireNow();
+          if (!/^[0-9a-f]{32}$/.test(account)) return; // 로그인하면 다음 확인 때 받는다
+          const data = await storage.local.get(GIFT_EXPIRE_CHECK_KEY);
+          const last = data?.[GIFT_EXPIRE_CHECK_KEY];
+          const now = Date.now();
+          const day = kstDay(now);
+          if (last && last.account === account && last.days === days) {
+            if (last.ok === true ? last.day === day : Math.abs(now - (Number(last.at) || 0)) < GIFT_EXPIRE_RETRY_MS) return;
+          }
+          const mark = (ok) => storage.local.set({ [GIFT_EXPIRE_CHECK_KEY]: { at: Date.now(), day, account, days, ok } });
+          let timer = 0;
+          const list = await Promise.race([
+            fetchJson(SUBSCRIPTION_API).then(subscriptionList),
+            new Promise((resolve) => {
+              timer = setTimeout(() => resolve(null), GIFT_EXPIRE_TIMEOUT_MS);
+            }),
+          ]).catch(() => null);
+          clearTimeout(timer);
+          if (!list) {
+            await mark(false);
+            return;
+          }
+          const current = giftExpireNow();
+          if (current.account !== account || current.days !== days) return; // 바뀐 계정·설정으로 다시 받는다
+          const entries = giftExpireEntries({ subscriptions: list, days: settings.giftExpireDays });
+          if (await report("giftExpire", entries)) await mark(true);
+        });
+      } catch {
+      } finally {
+        giftExpireBusy = false;
+        if (giftExpireAgain) {
+          giftExpireAgain = false;
+          void pollGiftExpire();
+        }
+      }
+    }
+
+    // 다시 켤 때 본 소식 기록을 지운다. 구독권 만료는 같은 시점을 두 번 알리지 않게 남긴다.
+    async function resetSeen() {
+      try {
+        await withLock(async () => {
+          const data = await storage.local.get(SEEN_KEY);
+          const giftExpire = data?.[SEEN_KEY]?.giftExpire;
+          if (Array.isArray(giftExpire)) await storage.local.set({ [SEEN_KEY]: { giftExpire } });
+          else await storage.local.remove(SEEN_KEY);
+        });
+      } catch {}
     }
 
     // 편성표: 받을 때가 됐으면(30분, 탭끼리 나눠) 팔로잉·일정을 받아 대상 일정을 저장하고 '새 일정'을 알린다.
@@ -1922,6 +2066,7 @@
       void pollInbox();
       void pollDrops({ entry: true });
       void pollAnniversary();
+      void pollGiftExpire();
       void pollSchedule();
       void tickScheduleSoon();
       void pollLiveChange();
@@ -1935,7 +2080,7 @@
       settings = labDraft ? normalizeSettings({ ...savedSettings, ...labDraft }) : savedSettings;
       // 다시 켤 때는 꺼 둔 동안의 소식을 몰아 보여 주지 않도록 기준선을 새로 잡는다.
       if (settings.enabled && !previous.enabled && previous !== initialSettings) {
-        void storage.local.remove(SEEN_KEY);
+        void resetSeen();
       }
       syncInboxTimer();
       if (ready && inboxWanted()) void pollInbox();
@@ -1945,6 +2090,9 @@
       if (ready && anniversaryWanted() && !labDraft && annKey(previous) !== annKey(savedSettings)) {
         void storage.local.remove(ANNIVERSARY_CHECK_KEY).then(() => pollAnniversary());
       }
+      // 시점을 바꾸면 바로 다시 본다(언제 받을지는 확인 기록의 계정·시점으로 가린다).
+      const giftExpireKey = (x) => JSON.stringify([x.enabled, x.giftExpireDays]);
+      if (ready && !labDraft && giftExpireKey(previous) !== giftExpireKey(savedSettings)) void pollGiftExpire();
       const schedKey = (x) => JSON.stringify([x.enabled, x.scheduleFound, x.scheduleSoon, x.scheduleTarget, x.scheduleGroups]);
       if (ready && scheduleWanted() && !labDraft && schedKey(previous) !== schedKey(savedSettings)) {
         void storage.local.remove(SCHEDULE_CHECK_KEY).then(() => pollSchedule());
@@ -1977,6 +2125,8 @@
       void pollDrops({ entry: true });
       void pollAnniversary();
       setInterval(() => void pollAnniversary(), ANNIVERSARY_TIMER_MS);
+      void pollGiftExpire();
+      setInterval(() => void pollGiftExpire(), ANNIVERSARY_TIMER_MS);
       void pollSchedule();
       setInterval(() => void pollSchedule(), ANNIVERSARY_TIMER_MS);
       setInterval(() => void tickScheduleSoon(), SCHEDULE_SOON_TICK_MS);
@@ -2059,6 +2209,11 @@
     shortAnniversaryName,
     anniversaryEntries,
     bundleAnniversaryEntries,
+    GIFT_EXPIRE_DAYS,
+    GIFT_EXPIRE_CHECK_KEY,
+    subscriptionList,
+    giftExpireWhen,
+    giftExpireEntries,
     SCHEDULE_CACHE_KEY,
     SCHEDULE_CHECK_KEY,
     scheduleStartMs,

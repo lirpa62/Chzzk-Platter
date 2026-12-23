@@ -379,9 +379,9 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       check(tab,'news toast tab missing');
       tab.click();
       const panels=[...document.querySelectorAll('[data-panel="newsToast"]')];
-      check(panels.length===9&&panels.every(shown),'news toast groups not shown'); // 브라우저 알림·채널 기념일·편성표 일정·방송 변경·피버타임 묶음 포함
+      check(panels.length===10&&panels.every(shown),'news toast groups not shown'); // 브라우저 알림·채널 기념일·구독권 만료·편성표 일정·방송 변경·피버타임 묶음 포함
       check(!document.querySelector('[data-panel="layout"] [data-news-toast-enabled], [data-panel="layout"] [data-news-toast-child]'),'options left in header tab');
-      check(document.querySelectorAll('[data-panel="newsToast"] [data-news-toast-child]').length===30,'child rows moved');
+      check(document.querySelectorAll('[data-panel="newsToast"] [data-news-toast-child]').length===31,'child rows moved');
       check(!document.querySelector('[data-news-toast-type="other"]'),'unknown notification switch remains');
       check(!row('[data-live-start-notify]').classList.contains('is-locked'),'browser notification stays usable while toast is off');
       // 피버타임 '알릴 채널': 줄 표시에도 쓰므로 토스트를 꺼도 바꿀 수 있다. 처음 값은 즐겨찾기.
@@ -406,7 +406,15 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       check(getComputedStyle(child).paddingLeft==='16px','no indent when settings open in a tab');
       document.documentElement.classList.toggle('settings-tab-view',wasTabView);
       check(document.querySelector('[data-panel="newsToast"]').textContent.includes('조금 차이가 날 수 있습니다'),'delay notice missing');
+      const day=value=>document.querySelector('[data-news-toast-day="'+value+'"]');
+      const pressed=()=>[7,3,1].filter(value=>day(value).getAttribute('aria-pressed')==='true').join();
+      check(row('[data-news-toast-days]').classList.contains('is-locked')&&day(3).disabled&&pressed()==='3','gift expiry begins with 3 days, locked with the toast switch');
       const enabled=document.querySelector('[data-news-toast-enabled]');enabled.click();
+      day(7).click();day(1).click();
+      check(!day(3).disabled&&pressed()==='7,3,1'&&saved.cheeseNewsToast.giftExpireDays.join()==='7,3,1','gift expiry days are picked together');
+      [7,3,1].forEach(value=>day(value).click());
+      check(pressed()===''&&saved.cheeseNewsToast.giftExpireDays.length===0,'gift expiry can be turned off completely');
+      day(3).click();
       const maxRow=document.querySelector('[data-news-toast-max-row]');
       const maxButton=value=>document.querySelector('[data-news-toast-seg="maxMode"] [data-news-toast-value="'+value+'"]');
       check(maxButton('limit').getAttribute('aria-checked')==='true'&&!maxRow.hidden,'limit is the default mode');

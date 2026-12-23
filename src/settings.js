@@ -14969,6 +14969,8 @@
     const xInput = document.querySelector("[data-news-toast-x]");
     const numberInputs = [...document.querySelectorAll("[data-news-toast-number]")];
     const segments = [...document.querySelectorAll("[data-news-toast-seg]")];
+    // 구독권 만료 시점(7·3·1일 전)은 여러 개를 함께 고른다.
+    const giftExpireButtons = [...document.querySelectorAll("[data-news-toast-day]")];
     const cornerOf = ({ vertical, x }) => `${vertical}-${x < 50 ? "left" : "right"}`;
     // 기념일 '그룹 선택': 전용 팔로잉 그룹(cheeseFollowCustomGroups)을 체크 목록으로 고른다.
     // 편성표 일정('그룹 선택')도 같은 체크 목록을 쓴다: [묶음 접두어, 대상 키, 그룹 키].
@@ -15045,6 +15047,11 @@
           button.setAttribute("aria-checked", String(active));
         });
       });
+      giftExpireButtons.forEach((button) => {
+        const on = newsToast.giftExpireDays.includes(Number(button.dataset.newsToastDay));
+        button.classList.toggle("is-active", on);
+        button.setAttribute("aria-pressed", String(on));
+      });
       if (newsToast.max) lastMax = newsToast.max;
       if (maxRow) maxRow.hidden = newsToast.max === 0;
       timeSteppers.forEach((stepper) => {
@@ -15093,6 +15100,13 @@
             save({ [key]: value });
           }
         });
+      });
+    });
+    giftExpireButtons.forEach((button) => {
+      button.addEventListener("click", () => {
+        const day = Number(button.dataset.newsToastDay);
+        const days = newsToast.giftExpireDays;
+        save({ giftExpireDays: days.includes(day) ? days.filter((value) => value !== day) : [...days, day] });
       });
     });
     timeSteppers.forEach((stepper) => {
