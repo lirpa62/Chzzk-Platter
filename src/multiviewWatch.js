@@ -673,6 +673,7 @@
       "cheeseMultiviewBadgeChatCompactPill",
       "cheeseMultiviewBadgeChatHidePillButton",
       "cheeseMultiviewBadgeChatDisplayStyle",
+      "cheeseBadgeChatFontScale",
       "cheeseBadgeChatToast",
       "cheeseBadgeChatToastStyle",
       "cheeseBadgeChatHideEmptyText",
@@ -764,6 +765,9 @@
         const scale = String(percent / 100);
         vodBadgeChatPopover?.style.setProperty("--mv-badge-chat-font-scale", scale);
         vodBadgeChatPopover?.style.setProperty("--mv-vod-chat-scale", scale);
+      },
+      onPick: (percent) => {
+        chrome.storage.local.set({ cheeseBadgeChatFontScale: percent }).catch(() => {});
       },
     });
     const vodBadgeChatHeader = vodBadgeChatPopover?.querySelector(".mv-badge-chat-popover-head");
@@ -1199,6 +1203,8 @@
       if (Object.hasOwn(values, "cheeseMultiviewBadgeChatDisplayStyle"))
         vodBadgeChatSettings.displayStyle =
           values.cheeseMultiviewBadgeChatDisplayStyle === "block" ? "block" : "inline";
+      if (Object.hasOwn(values, "cheeseBadgeChatFontScale"))
+        vodBadgeChatFontScaleControls?.set(values.cheeseBadgeChatFontScale);
       if (Object.hasOwn(values, "cheeseBadgeChatToast"))
         vodBadgeChatSettings.toast = values.cheeseBadgeChatToast === true;
       if (Object.hasOwn(values, "cheeseBadgeChatToastStyle"))

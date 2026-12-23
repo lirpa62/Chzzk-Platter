@@ -709,15 +709,20 @@
   // 알림 버튼 강조색 우선순위(원본과 같다): 방장 > 운영자 > 매니저 > 파트너.
   const PILL_ROLE_PRIORITY = ["streamer", "operator", "manager", "partner"];
   const CHAT_FONT_SCALE_STEPS = Object.freeze([100, 125, 150, 175]);
+  // 모아보기 글자 크기(%). 본 페이지·멀티뷰·별도 창이 같은 값을 쓴다.
+  const BADGE_CHAT_FONT_SCALE_KEY = "cheeseBadgeChatFontScale";
+  const normalizeFontScalePercent = (value) =>
+    CHAT_FONT_SCALE_STEPS.includes(value) ? value : 100;
 
   function createFontScaleControls({
     doc = globalThis.document,
     classPrefix = "mv-badge-chat",
     initial = 100,
-    onChange = () => {},
+    onChange = () => {}, // 크기를 화면에 적용한다(처음·저장값을 읽었을 때·눌렀을 때)
+    onPick = () => {}, // 단추로 직접 바꿨을 때만(저장)
   } = {}) {
     if (!doc?.createElement) return null;
-    let index = Math.max(0, CHAT_FONT_SCALE_STEPS.indexOf(initial));
+    let index = CHAT_FONT_SCALE_STEPS.indexOf(normalizeFontScalePercent(initial));
     const root = doc.createElement("div");
     root.className = `${classPrefix}-font-scale`;
     root.setAttribute("role", "group");
@@ -775,13 +780,21 @@
     down.addEventListener("click", () => {
       index = Math.max(0, index - 1);
       update();
+      onPick(CHAT_FONT_SCALE_STEPS[index]);
     });
     up.addEventListener("click", () => {
       index = Math.min(CHAT_FONT_SCALE_STEPS.length - 1, index + 1);
       update();
+      onPick(CHAT_FONT_SCALE_STEPS[index]);
     });
     update();
-    return { element: root, steps: CHAT_FONT_SCALE_STEPS };
+    const set = (percent) => {
+      const next = CHAT_FONT_SCALE_STEPS.indexOf(normalizeFontScalePercent(percent));
+      if (next === index) return;
+      index = next;
+      update();
+    };
+    return { element: root, steps: CHAT_FONT_SCALE_STEPS, set };
   }
 
   // 읽지 않은 채팅을 닉네임별로 묶는다. 가장 최근에 말한 사람이 앞에 온다.
@@ -3043,6 +3056,7 @@
     let popoverEmpty = null;
     let popoverResize = null;
     let popoverFontScalePercent = 100;
+    let fontScaleControls = null;
     let pill = null;
     let popoverMotion = null;
     let popoverOpen = false;
@@ -3354,6 +3368,7 @@
       "cheeseMultiviewBadgeChatCompactPill",
       "cheeseMultiviewBadgeChatHidePillButton",
       "cheeseMultiviewBadgeChatDisplayStyle",
+      BADGE_CHAT_FONT_SCALE_KEY,
       BADGE_TOAST_STYLE_KEY,
       BADGE_KEEP_SESSION_KEY,
       ...BADGE_EXCLUDE_KEYS,
@@ -3385,6 +3400,10 @@
       if (Object.hasOwn(values, "cheeseMultiviewBadgeChatDisplayStyle"))
         badgeSettings.displayStyle =
           values.cheeseMultiviewBadgeChatDisplayStyle === "block" ? "block" : "inline";
+      if (Object.hasOwn(values, BADGE_CHAT_FONT_SCALE_KEY)) {
+        popoverFontScalePercent = normalizeFontScalePercent(values[BADGE_CHAT_FONT_SCALE_KEY]);
+        fontScaleControls?.set(popoverFontScalePercent);
+      }
       if (Object.hasOwn(values, "cheeseMultiviewBadgeChatHidePillButton"))
         badgeSettings.hidePillButton =
           values.cheeseMultiviewBadgeChatHidePillButton === true;
@@ -4468,7 +4487,7 @@
         event.stopPropagation();
         openDetachedWindow();
       });
-      const fontScaleControls = createFontScaleControls({
+      fontScaleControls = createFontScaleControls({
         doc: document,
         classPrefix: "cheese-mv-badge-chat",
         initial: popoverFontScalePercent,
@@ -4478,6 +4497,11 @@
             "--mv-badge-chat-font-scale",
             String(percent / 100),
           );
+        },
+        onPick: (percent) => {
+          try {
+            storage?.local?.set({ [BADGE_CHAT_FONT_SCALE_KEY]: percent })?.catch?.(() => {});
+          } catch {}
         },
       });
       const closeButton = document.createElement("button");

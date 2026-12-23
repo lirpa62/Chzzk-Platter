@@ -626,6 +626,24 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         time: it.querySelector(".cheese-mv-badge-chat-item-time")?.textContent || "", hl: it.className }; })()`);
     ok(/^\d\d:\d\d$/.test(item.time) && item.order === "item-user,item-time" && /item-highlight-manager/.test(item.hl),
       `블록보기 카드: 닉네임 왼쪽·시간 오른쪽, 채팅창에 시간이 없으면 모은 시각 ${JSON.stringify(item)}`);
+    // 글자 크기: 누르면 저장하고, 다시 만들 때(새로고침) 이어 쓰고, 다른 탭에서 바꾸면 따라간다.
+    const fontScale = () => ev(`(() => { const pop = document.querySelector(".cheese-mv-badge-chat-popover");
+      return pop.querySelector(".cheese-mv-badge-chat-font-scale-value").textContent + " " +
+        pop.style.getPropertyValue("--mv-badge-chat-font-scale") + " " + window.__store.cheeseBadgeChatFontScale; })()`);
+    ok(await ev(`!("cheeseBadgeChatFontScale" in window.__store)`), "글자 크기: 누르기 전에는 저장하지 않는다");
+    await ev(`document.querySelector(".cheese-mv-badge-chat-font-scale-up").click(); true`);
+    await sleep(100);
+    let scaleState = await fontScale();
+    ok(scaleState === "125% 1.25 125", `글자 크기: 누르면 바뀌고 저장한다 ${scaleState}`);
+    await ev(`window.__dispose();
+      window.__dispose = CheeseMultiviewBadgeChat.createRoleHighlighter(window, { rootSelector: "aside#aside-chatting", dockStorageKey: "cheeseBadgeChatPanel" }); true`);
+    await sleep(400);
+    scaleState = await fontScale();
+    ok(scaleState === "125% 1.25 125", `글자 크기: 새로 열어도 저장한 크기다 ${scaleState}`);
+    await ev(`window.__store.cheeseBadgeChatFontScale = 100; window.__areaChange({ cheeseBadgeChatFontScale: 100 }); true`);
+    await sleep(100);
+    scaleState = await fontScale();
+    ok(scaleState === "100% 1 100", `글자 크기: 다른 탭에서 바꾸면 따라간다 ${scaleState}`);
     // 새로고침 직후 설정을 읽는 사이 다른 기능이 저장소에 쓰면(시청 시간·채팅 기록 등 수시로 쓴다)
     // 처음 읽은 배지 설정을 버려 '배지 채팅 없음' 숨기기 같은 설정이 안 먹던 문제.
     await ev(`window.__dispose(); window.__store.cheeseBadgeChatHideEmptyText = true; window.__getDelay = 120;

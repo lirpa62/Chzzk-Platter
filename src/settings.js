@@ -255,6 +255,7 @@
     "cheesePopupPlayerStartWithoutChat16x9",
     "cheesePopupPlayerScroll",
     "cheeseMultiviewBadgeChatDisplayStyle",
+    "cheeseBadgeChatFontScale", // 배지 채팅 모아보기 글자 크기(100·125·150·175)
     "cheeseMultiviewBtnMixer",
     "cheeseMultiviewBtnFilter",
     "cheeseMultiviewBtnSync",
@@ -12293,6 +12294,9 @@
             ? Math.round(Math.min(1, Math.max(0, value.startMainVolume)) * 100) / 100
             : 1,
       };
+    }
+    if (key === "cheeseBadgeChatFontScale") {
+      return [100, 125, 150, 175].includes(value) ? value : undefined;
     }
     if (key === "cheeseMultiviewBadgeChatDisplayStyle") {
       return value === "block" || value === "inline" ? value : undefined;

@@ -33,10 +33,12 @@ class ScaleControlNode {
   click() { this.listeners.click?.(); }
 }
 const fontScaleChanges = [];
+const fontScalePicks = [];
 const fontScale = badgeChat.createFontScaleControls({
   doc: { createElement: () => new ScaleControlNode() },
   classPrefix: "test-badge-chat",
   onChange: (percent) => fontScaleChanges.push(percent),
+  onPick: (percent) => fontScalePicks.push(percent),
 });
 const [fontScaleDown, fontScaleValue, fontScaleUp] = fontScale.element.children;
 assert.equal(fontScaleValue.textContent, "100%");
@@ -49,6 +51,14 @@ assert.equal(fontScaleUp.disabled, true);
 fontScaleDown.click();
 assert.equal(fontScaleValue.textContent, "150%");
 assert.deepEqual(fontScaleChanges, [100, 125, 150, 175, 150]);
+// 저장은 직접 눌렀을 때만. 저장값을 읽어 맞출 때는 화면만 바꾸고, 모르는 값은 100% 로 본다.
+assert.deepEqual(fontScalePicks, [125, 150, 175, 150]);
+fontScale.set(125);
+assert.equal(fontScaleValue.textContent, "125%");
+fontScale.set(130);
+assert.equal(fontScaleValue.textContent, "100%");
+assert.equal(fontScaleDown.disabled, true);
+assert.deepEqual(fontScalePicks, [125, 150, 175, 150]);
 assert.equal(badgeChat.classifyBadgeRole(["_manager_badge_1"]), "manager");
 assert.equal(badgeChat.classifyBadgeRole(["https://example.com/subscription.png"]), "");
 assert.equal(badgeChat.classifyBadgeRole(["채널 관리자", "인증 마크"]), "manager");
