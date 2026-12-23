@@ -96,6 +96,7 @@ for (const key of [
   'cheeseVodPlayerTimeMode',
   'cheeseSidebarScheduleHighlight',
   'cheeseSidebarLeaderboardPopover',
+  'cheeseSidebarLeaderboardPosition',
   'cheeseMultiviewBadgeChatHidePopupBackground',
   'cheeseMultiviewBadgeChatHidePopupBorder',
   'cheeseMultiviewBadgeChatHidePopupTime',
@@ -788,16 +789,25 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       document.querySelector('[data-sidebar-multiview-position-value="top"]').click();
       check(saved.cheeseSidebarMultiviewPosition==='top'&&topIds().endsWith(',multiview'),'top position should add multiview to the order list '+topIds());
       topOrder.querySelector('[data-id="multiview"] button[data-dir="up"]').click();
-      check(topIds()==='lives,clips,category,schedule,following,multiview,cheezefarm'&&JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(topIds().split(',')),'top menu arrow move did not save '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      check(topIds()==='lives,clips,category,schedule,following,multiview,cheezefarm'&&JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify([...topIds().split(','),'leaderboard']),'top menu arrow move did not save '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       const clipsHidden=document.querySelector('[data-feature="sbClips"]');
       clipsHidden.checked=false;clipsHidden.dispatchEvent(new Event('change',{bubbles:true}));
       check(topOrder.querySelector('[data-id="clips"]').classList.contains('is-hidden'),'hidden top menu item not dimmed');
       clipsHidden.checked=true;clipsHidden.dispatchEvent(new Event('change',{bubbles:true}));
       document.querySelector('[data-sidebar-multiview-position-value="services"]').click();
       topOrder.querySelector('[data-id="lives"] button[data-dir="down"]').click();
-      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','category','schedule','following','multiview','cheezefarm']),'reorder without multiview lost its slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','category','schedule','following','multiview','cheezefarm','leaderboard']),'reorder without multiview lost its slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      // 리더보드도 맨 위 메뉴에 둘 때만 목록에. 멀티뷰·리더보드가 함께 숨어 있어도 둘의 자리가 남는다.
+      document.querySelector('[data-sidebar-leaderboard-position-value="top"]').click();
+      check(saved.cheeseSidebarLeaderboardPosition==='top'&&topIds()==='clips,lives,category,schedule,following,cheezefarm,leaderboard','top position should add leaderboard to the order list '+topIds());
+      for(let i=0;i<4;i+=1)topOrder.querySelector('[data-id="leaderboard"] button[data-dir="up"]').click();
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','leaderboard','category','schedule','following','multiview','cheezefarm']),'leaderboard move lost multiview slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      document.querySelector('[data-sidebar-leaderboard-position-value="services"]').click();
+      check(saved.cheeseSidebarLeaderboardPosition==='services'&&!topIds().includes('leaderboard'),'leaderboard should leave the order list');
+      topOrder.querySelector('[data-id="clips"] button[data-dir="down"]').click();
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','leaderboard','clips','category','schedule','following','multiview','cheezefarm']),'reorder lost hidden slots '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       document.querySelector('[data-sidebar-top-menu-order-reset]').click();
-      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','clips','category','schedule','following','cheezefarm','multiview']),'top menu reset failed');
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','clips','category','schedule','following','cheezefarm','multiview','leaderboard']),'top menu reset failed');
       search('비디오 필터 기본 켜짐');
       check(shown(row('[data-video-filter-auto-enable]')),'legacy auto-enable name not searchable');
       search('');

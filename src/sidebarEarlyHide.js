@@ -67,15 +67,17 @@
   // 맨 위 메뉴 순서·멀티뷰 위치 — content.js 의 sidebarTopMenuOrderRules 와 같은 규칙을 먼저 넣어 기본 순서로
   // 잠깐 그려졌다가 바뀌는 깜빡임을 막는다.
   const MV_POSITION_KEY = "cheeseSidebarMultiviewPosition";
+  const LB_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
   const TOP_MENU_ORDER_KEY = "cheeseSidebarTopMenuOrder";
-  const TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview"];
-  function topMenuOrderRules(value, multiviewInTop) {
+  const TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard"];
+  function topMenuOrderRules(value, multiviewInTop, leaderboardInTop = false) {
     const saved = Array.isArray(value)
       ? value.filter((id, index) => TOP_MENU_IDS.includes(id) && value.indexOf(id) === index)
       : [];
     const order = saved.concat(TOP_MENU_IDS.filter((id) => !saved.includes(id)));
-    const ids = order.filter((id) => id !== "multiview" || multiviewInTop);
-    const base = TOP_MENU_IDS.filter((id) => id !== "multiview" || multiviewInTop);
+    const shown = (id) => (id === "multiview" ? multiviewInTop : id === "leaderboard" ? leaderboardInTop : true);
+    const ids = order.filter(shown);
+    const base = TOP_MENU_IDS.filter(shown);
     if (ids.join() === base.join()) return [];
     const list = 'aside#sidebar ul:has(> li > a[href="/lives"])';
     const rules = [list + "{display:flex!important;flex-direction:column!important}", list + ">li{order:100}"];
@@ -84,6 +86,8 @@
       const item =
         id === "multiview"
           ? "li#cheese-sidebar-multiview," + list + ">li#cheese-sidebar-shortcuts"
+          : id === "leaderboard"
+          ? "li#cheese-sidebar-leaderboard"
           : 'li:has(> a[href="/' + id + '"])';
       rules.push(list + ">" + item + "{order:" + index + "!important}");
     });
@@ -136,8 +140,15 @@
       ...topMenuOrderRules(
         data[TOP_MENU_ORDER_KEY],
         data[MV_POSITION_KEY] === "top" && (f.sbMultiview !== true || f.sbShortcuts !== true),
+        data[LB_POSITION_KEY] === "top",
       ),
     );
+    // 맨 위 메뉴로 옮긴 리더보드: 서비스 바로가기의 원래 항목은 숨긴다(content.js applySidebarHidden 과 같은 규칙).
+    if (data[LB_POSITION_KEY] === "top") {
+      rules.push(
+        `aside#sidebar li:not(#cheese-sidebar-leaderboard):has(> a[href^="/leader-board"]){display:none!important}`,
+      );
+    }
     // 3) 전용 팔로잉 목록 ON 이면 원본 팔로우 목록(ul)/더보기를 즉시 숨김.
     //    (content.js 의 html.cheese-cf-on 규칙과 동일 효과를, 클래스 없이 nav 범위로.)
     if (f.sbFollowCustom === true) {
@@ -255,7 +266,7 @@
   window.addEventListener("pagehide", stopLabelObserver, { once: true });
 
   try {
-    chrome.storage.local.get([FEATURE_KEY, MV_POSITION_KEY, TOP_MENU_ORDER_KEY], (data) => {
+    chrome.storage.local.get([FEATURE_KEY, MV_POSITION_KEY, LB_POSITION_KEY, TOP_MENU_ORDER_KEY], (data) => {
       if (chrome.runtime && chrome.runtime.lastError) return;
       const f = data && data[FEATURE_KEY];
       const rules = buildRules(f, data || {});

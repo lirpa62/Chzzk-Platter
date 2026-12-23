@@ -7669,9 +7669,14 @@
               </li>
               <li class="settings-item">
                 <label>
-                  <span class="settings-item-name">서비스 바로가기</span>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="서비스 바로가기 네이버 게임 e스포츠 오리지널 시리즈 PC 게임 치지직 라운지 리더보드"
+                    >서비스 바로가기</span
+                  >
                   <span class="settings-item-desc"
-                    >게임·e스포츠·오리지널·PC게임·라운지</span
+                    >게임·e스포츠·오리지널·PC게임·라운지·리더보드. 끄더라도 맨 위
+                    메뉴로 옮긴 리더보드는 남습니다</span
                   >
                 </label>
                 <label class="settings-switch"
@@ -7779,20 +7784,63 @@
               </li>
               <li
                 class="settings-item settings-item-stacked"
+                data-new-feature="sidebar-leaderboard-position"
+              >
+                <div>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="리더보드 위치 치지직 리더보드 롤 리그 오브 레전드 LoL 티어 랭킹 순위 맨 위 메뉴 서비스 바로가기"
+                    >리더보드 위치</span
+                  >
+                  <span class="settings-item-desc settings-desc-rich"
+                    data-settings-summary="'치지직 리더보드'를 사이드바 맨 위 메뉴로 옮길 수 있습니다"
+                  >
+                    <span class="settings-desc-points">
+                      <span><b>맨 위 메뉴</b>에 두면 서비스 바로가기의 원래 항목은 숨기고, 아래 '맨 위 메뉴 순서'에서 자리를 정합니다.</span>
+                      <span>'서비스 바로가기'를 꺼도 맨 위 메뉴의 리더보드는 <b>남습니다</b>.</span>
+                    </span>
+                  </span>
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-2"
+                  data-sidebar-leaderboard-position
+                  role="radiogroup"
+                  aria-label="리더보드 위치"
+                >
+                  <button
+                    type="button"
+                    data-sidebar-leaderboard-position-value="services"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    서비스 바로가기
+                  </button>
+                  <button
+                    type="button"
+                    data-sidebar-leaderboard-position-value="top"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    맨 위 메뉴
+                  </button>
+                </div>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
                 data-new-feature="sidebar-top-menu-order"
               >
                 <div>
                   <span
                     class="settings-item-name"
-                    data-settings-search-aliases="사이드바 메뉴 순서 전체 방송 인기 클립 카테고리 편성표 팔로잉 치즈팜 멀티뷰 배치"
+                    data-settings-search-aliases="사이드바 메뉴 순서 전체 방송 인기 클립 카테고리 편성표 팔로잉 치즈팜 멀티뷰 리더보드 배치"
                     >맨 위 메뉴 순서</span
                   >
                   <span
                     class="settings-item-desc"
                     data-settings-summary="사이드바 맨 위 메뉴의 표시 순서를 정합니다."
                     >사이드바 맨 위 메뉴(전체 방송·인기
-                    클립·카테고리·편성표·팔로잉·치즈팜, 멀티뷰·확장 바로가기를 맨 위
-                    메뉴에 두면 함께)를 드래그하거나 화살표로 옮겨 표시 순서를
+                    클립·카테고리·편성표·팔로잉·치즈팜, 맨 위 메뉴에 둔
+                    멀티뷰·확장 바로가기와 리더보드)를 드래그하거나 화살표로 옮겨 표시 순서를
                     정합니다. 숨긴 항목은 흐리게 보입니다.</span
                   >
                 </div>

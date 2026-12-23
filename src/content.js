@@ -2857,10 +2857,13 @@
   const SIDEBAR_POPCAT_FARM_ONLY_CLASS = "cheese-sb-popcat-farm-only";
   // 사이드바 멀티뷰 바로가기 위치: "services"(서비스 바로가기 안, 기본) 또는 "top"(맨 위 메뉴 — 전체 방송이 든 목록).
   const SIDEBAR_MULTIVIEW_POSITION_KEY = "cheeseSidebarMultiviewPosition";
-  // 맨 위 메뉴 순서(경로 이름, 멀티뷰는 "multiview"). sidebarEarlyHide.js·settings.js 와 같은 목록이다.
+  // 사이드바 리더보드 위치: "services"(치지직 원래 자리, 기본) 또는 "top"(맨 위 메뉴에 우리 항목을 두고 원래 항목은 숨김).
+  const SIDEBAR_LEADERBOARD_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
+  // 맨 위 메뉴 순서(경로 이름, 우리 항목은 "multiview"·"leaderboard"). sidebarEarlyHide.js·settings.js 와 같은 목록이다.
+  // 새 id 는 맨 뒤에 더한다 — 저장된 예전 순서에서도 뒤에 붙어 이미 정한 자리가 바뀌지 않는다.
   const SIDEBAR_TOP_MENU_ORDER_KEY = "cheeseSidebarTopMenuOrder";
-  const SIDEBAR_TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview"];
-  const normalizeSidebarMultiviewPosition = (value) => (value === "top" ? "top" : "services");
+  const SIDEBAR_TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard"];
+  const normalizeSidebarMultiviewPosition = (value) => (value === "top" ? "top" : "services"); // 리더보드 위치도 같은 값
   // 모르는 값·중복은 빼고, 빠진 항목은 기본 순서대로 뒤에 붙인다.
   const normalizeSidebarTopMenuOrder = (value) => {
     const list = Array.isArray(value)
@@ -2869,6 +2872,7 @@
     return [...list, ...SIDEBAR_TOP_MENU_IDS.filter((id) => !list.includes(id))];
   };
   let sidebarMultiviewPosition = "services";
+  let sidebarLeaderboardPosition = "services";
   let sidebarTopMenuOrder = [...SIDEBAR_TOP_MENU_IDS];
   // 맨 위 메뉴 순서 CSS. ⚠ 치지직 항목(li)은 옮기지 않는다 — React 가 그리는 목록이라 DOM 을 옮기면 다시 그릴 때
   //   어긋난다. 목록(ul, 원래 display:block)을 세로 flex 로 바꾸고 href 마다 order 만 준다(2026-10-30 실측: 펼침·접힘
@@ -2876,9 +2880,11 @@
   //   기본 순서면 규칙을 넣지 않는다(치지직 화면 그대로).
   //   '확장 바로가기'(li#cheese-sidebar-shortcuts)는 멀티뷰와 한 칸을 나눠 쓴다 — 같은 order 를 받고, DOM 에서
   //   멀티뷰 바로 뒤에 있으므로 늘 멀티뷰 아래에 선다. multiviewInTop 은 둘 중 하나라도 맨 위 메뉴에 보이면 true.
-  function sidebarTopMenuOrderRules(order, multiviewInTop) {
-    const ids = order.filter((id) => id !== "multiview" || multiviewInTop);
-    const base = SIDEBAR_TOP_MENU_IDS.filter((id) => id !== "multiview" || multiviewInTop);
+  //   leaderboardInTop 은 리더보드를 맨 위 메뉴로 옮겼으면 true. 우리 항목은 href 가 아니라 li 의 id 로 순서를 준다.
+  function sidebarTopMenuOrderRules(order, multiviewInTop, leaderboardInTop = false) {
+    const shown = (id) => (id === "multiview" ? multiviewInTop : id === "leaderboard" ? leaderboardInTop : true);
+    const ids = order.filter(shown);
+    const base = SIDEBAR_TOP_MENU_IDS.filter(shown);
     if (ids.join() === base.join()) return [];
     const list = 'aside#sidebar ul:has(> li > a[href="/lives"])';
     return [
@@ -2888,6 +2894,8 @@
         (id, index) =>
           (id === "multiview"
             ? `${list} > li#cheese-sidebar-multiview, ${list} > li#cheese-sidebar-shortcuts`
+            : id === "leaderboard"
+            ? `${list} > li#cheese-sidebar-leaderboard`
             : `${list} > li:has(> a[href="/${id}"])`) + ` { order: ${index} !important; }`,
       ),
     ];
@@ -28841,8 +28849,15 @@ aside#sidebar button[aria-controls="navigation"] [class*="_label_"] {
         ...sidebarTopMenuOrderRules(
           sidebarTopMenuOrder,
           sidebarMultiviewPosition === "top" && (!featureFlags.sbMultiview || !featureFlags.sbShortcuts),
+          sidebarLeaderboardPosition === "top",
         ),
       );
+      // 리더보드를 맨 위 메뉴로 옮겼으면 서비스 바로가기의 원래 항목은 숨긴다(치지직 li 는 옮기지 않는다).
+      if (sidebarLeaderboardPosition === "top") {
+        rules.push(
+          `aside#sidebar li:not(#cheese-sidebar-leaderboard):has(> a[href^="/leader-board"]) { display: none !important; }`,
+        );
+      }
     }
     // 헤더 '스튜디오' 버튼 숨김 — 텍스트형/아이콘형 둘 다 href가
     // studio.chzzk.naver.com을 가리키므로 href 기반 CSS로 숨긴다(깜빡임 없음).
@@ -30441,6 +30456,7 @@ html.cheese-sidebar-resizing div#layout-body {
   const LEADERBOARD_POPOVER_KEY = "cheeseSidebarLeaderboardPopover";
   const LEADERBOARD_TAB_KEY = "cheeseSidebarLeaderboardTab"; // 마지막 칩(화면 상태, 백업 안 함)
   const LEADERBOARD_POPOVER_ID = "cheese-leaderboard-popover";
+  const LEADERBOARD_LINK_SELECTOR = 'aside#sidebar a[href^="/leader-board"]';
   const LEADERBOARD_SIZE = 10;
   // id 는 리더보드 페이지 주소의 tab 값, type 은 API 의 rankingType.
   const LEADERBOARD_TABS = [
@@ -30474,7 +30490,7 @@ html.cheese-sidebar-resizing div#layout-body {
 
   const leaderboardPreview = createSidebarPreview({
     id: LEADERBOARD_POPOVER_ID,
-    linkSelector: 'aside#sidebar a[href^="/leader-board"]',
+    linkSelector: LEADERBOARD_LINK_SELECTOR,
     isOn: () => leaderboardPopoverOn,
     open: (link) => openLeaderboardPopover(link),
   });
@@ -30670,7 +30686,11 @@ html.cheese-sidebar-resizing div#layout-body {
 
   function onLeaderboardPopoverClick(event) {
     const popover = event.target?.closest?.(`#${LEADERBOARD_POPOVER_ID}`);
-    if (!popover) return;
+    if (!popover) {
+      // 리더보드 화면에는 사이드바가 없다. 링크를 눌러 옮겨 가면 링크가 통째로 사라져 mouseout 이 오지 않으므로 여기서 닫는다.
+      if (event.target?.closest?.(LEADERBOARD_LINK_SELECTOR)) leaderboardPreview.close();
+      return;
+    }
     const tab = event.target.closest("[data-lb-tab]");
     if (tab) {
       if (tab.dataset.lbTab === leaderboardTabId) return;
@@ -30733,6 +30753,9 @@ html.cheese-sidebar-resizing div#layout-body {
   // 멱등하게 복구한다(제자리에 살아 있으면 아무 것도 하지 않는다).
   const SIDEBAR_MULTIVIEW_ID = "cheese-sidebar-multiview";
   const SIDEBAR_SHORTCUTS_ID = "cheese-sidebar-shortcuts"; // 확장 바로가기(멀티뷰 바로 아래)
+  const SIDEBAR_LEADERBOARD_ID = "cheese-sidebar-leaderboard"; // 맨 위 메뉴로 옮긴 리더보드
+  // 한 목록에 함께 있을 때의 우리 항목 순서(기본 순서면 순서 CSS 없이 DOM 순서대로 보인다).
+  const SIDEBAR_ENTRY_IDS = [SIDEBAR_MULTIVIEW_ID, SIDEBAR_SHORTCUTS_ID, SIDEBAR_LEADERBOARD_ID];
   // lucide panels-top-left
   const MULTIVIEW_ICON_SVG =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" ' +
@@ -30761,10 +30784,19 @@ html.cheese-sidebar-resizing div#layout-body {
     }
   }
 
-  // 사이드바의 치즈 플래터 항목들(멀티뷰 → 확장 바로가기 순서).
+  // 사이드바의 치즈 플래터 항목들(멀티뷰 → 확장 바로가기 → 리더보드 순서).
   function ensureSidebarMultiview() {
     ensureSidebarMultiviewItem();
     ensureSidebarShortcutsItem();
+    ensureSidebarLeaderboardItem();
+  }
+
+  // 목록 끝에 넣되, 뒤에 와야 할 우리 항목이 먼저 들어가 있으면 그 앞에 둔다.
+  function insertSidebarEntry(list, li) {
+    const next = SIDEBAR_ENTRY_IDS.slice(SIDEBAR_ENTRY_IDS.indexOf(li.id) + 1)
+      .map((id) => document.getElementById(id))
+      .find((item) => item?.parentElement === list);
+    list.insertBefore(li, next || null);
   }
 
   function ensureSidebarMultiviewItem() {
@@ -30802,10 +30834,7 @@ html.cheese-sidebar-resizing div#layout-body {
       link.addEventListener("click", openFromIncognito);
       link.addEventListener("auxclick", openFromIncognito);
     }
-    // 확장 바로가기가 먼저 들어가 있으면 그 앞에 둔다(늘 멀티뷰 → 확장 바로가기 순서).
-    const shortcuts = document.getElementById(SIDEBAR_SHORTCUTS_ID);
-    if (shortcuts?.parentElement === list) list.insertBefore(li, shortcuts);
-    else list.appendChild(li);
+    insertSidebarEntry(list, li);
   }
 
   // 사이드바 목록(list)의 원본 항목(li > a)과 같은 모양의 우리 항목을 만든다(목록에 넣지는 않는다).
@@ -30817,8 +30846,7 @@ html.cheese-sidebar-resizing div#layout-body {
     const sampleLi = Array.from(list.children).find(
       (item) =>
         item.tagName === "LI" &&
-        item.id !== SIDEBAR_MULTIVIEW_ID &&
-        item.id !== SIDEBAR_SHORTCUTS_ID &&
+        !SIDEBAR_ENTRY_IDS.includes(item.id) &&
         item.querySelector(":scope > a"),
     );
     const sampleLink = sampleLi?.querySelector(":scope > a");
@@ -30983,7 +31011,42 @@ html.cheese-sidebar-resizing div#layout-body {
       });
     }
     if (mvHere) mvHere.after(li);
-    else list.appendChild(li);
+    else insertSidebarEntry(list, li);
+  }
+
+  // ── 맨 위 메뉴로 옮긴 리더보드 ──
+  // 서비스 바로가기의 원래 항목은 CSS 로 숨기고(applySidebarHidden) 같은 모양의 우리 항목을 맨 위 메뉴에 둔다.
+  // '서비스 바로가기'를 숨겨도 이 항목은 남는다. 미리보기는 주소로 링크를 찾으므로 여기서도 똑같이 뜬다.
+  // 아이콘은 치지직 리더보드 항목과 같다(2026-12-23 실측).
+  const SIDEBAR_LEADERBOARD_ICON_SVG =
+    '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+    '<rect x="6.15" y="12.5" width="1.7" height="6" rx="0.85" fill="currentColor"/>' +
+    '<rect x="11.15" y="5.5" width="1.7" height="13" rx="0.85" fill="currentColor"/>' +
+    '<rect x="16.15" y="9.5" width="1.7" height="9" rx="0.85" fill="currentColor"/>' +
+    '<rect x="3" y="19.65" width="18" height="1.7" rx="0.85" fill="currentColor"/></svg>';
+
+  function ensureSidebarLeaderboardItem() {
+    const existing = document.getElementById(SIDEBAR_LEADERBOARD_ID);
+    const list =
+      !featureFlags.sidebar && sidebarLeaderboardPosition === "top" ? findSidebarTopMenuList() : null;
+    if (!list) {
+      existing?.remove();
+      return;
+    }
+    if (existing?.parentElement === list) return;
+    existing?.remove();
+    const built = buildSidebarEntryLike(list, SIDEBAR_LEADERBOARD_ID, "리더보드", SIDEBAR_LEADERBOARD_ICON_SVG);
+    if (!built) return;
+    const { li, link } = built;
+    link.removeAttribute("title"); // 브라우저 툴팁이 미리보기와 겹친다
+    link.href =
+      document.querySelector('#sidebar a[href^="/leader-board"]')?.getAttribute("href") || "/leader-board/lol";
+    link.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      spaNavigate(link.getAttribute("href"));
+    });
+    insertSidebarEntry(list, li);
   }
 
   function closeSidebarShortcutsMenu() {
@@ -31116,12 +31179,19 @@ html.cheese-sidebar-resizing div#layout-body {
       const list = findSidebarServicesNav()?.querySelector('ul[class*="_list_"]');
       return list ? { list } : null;
     }
-    const list = document.getElementById("sidebar")?.querySelector('li > a[href="/lives"]')?.closest("ul");
+    const list = findSidebarTopMenuList();
     return list ? { list } : null;
   }
 
+  function findSidebarTopMenuList() {
+    return document.getElementById("sidebar")?.querySelector('li > a[href="/lives"]')?.closest("ul") || null;
+  }
+
+  // 멀티뷰·확장 바로가기 위치, 리더보드 위치, 맨 위 메뉴 순서.
   function loadSidebarMultiviewPosition() {
+    const keys = [SIDEBAR_MULTIVIEW_POSITION_KEY, SIDEBAR_LEADERBOARD_POSITION_KEY, SIDEBAR_TOP_MENU_ORDER_KEY];
     const apply = (data) => {
+      sidebarLeaderboardPosition = normalizeSidebarMultiviewPosition(data[SIDEBAR_LEADERBOARD_POSITION_KEY]);
       sidebarMultiviewPosition = normalizeSidebarMultiviewPosition(data[SIDEBAR_MULTIVIEW_POSITION_KEY]);
       sidebarTopMenuOrder = normalizeSidebarTopMenuOrder(data[SIDEBAR_TOP_MENU_ORDER_KEY]);
       // ⚠ 기능 설정을 읽기 전에 숨김 CSS 를 다시 쓰면 기본값(전부 표시)으로 덮여, 조기 숨김이 풀렸다가 다시 숨는다.
@@ -31133,18 +31203,19 @@ html.cheese-sidebar-resizing div#layout-body {
     };
     const current = () => ({
       [SIDEBAR_MULTIVIEW_POSITION_KEY]: sidebarMultiviewPosition,
+      [SIDEBAR_LEADERBOARD_POSITION_KEY]: sidebarLeaderboardPosition,
       [SIDEBAR_TOP_MENU_ORDER_KEY]: sidebarTopMenuOrder,
     });
     try {
-      chrome.storage.local.get([SIDEBAR_MULTIVIEW_POSITION_KEY, SIDEBAR_TOP_MENU_ORDER_KEY], (data) => {
+      chrome.storage.local.get(keys, (data) => {
         if (chrome.runtime.lastError) return;
         apply(data || {});
       });
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== "local") return;
-        if (!changes[SIDEBAR_MULTIVIEW_POSITION_KEY] && !changes[SIDEBAR_TOP_MENU_ORDER_KEY]) return;
+        if (!keys.some((key) => changes[key])) return;
         const next = current();
-        for (const key of [SIDEBAR_MULTIVIEW_POSITION_KEY, SIDEBAR_TOP_MENU_ORDER_KEY]) {
+        for (const key of keys) {
           if (changes[key]) next[key] = changes[key].newValue;
         }
         apply(next);
@@ -34141,10 +34212,10 @@ html.cheese-sidebar-resizing div#layout-body {
         // 우리가 주입한 컨테이너(헤더 네비/헤더 팔로우/전용 팔로잉 목록) 내부 링크는
         // 건너뛴다. 전용 목록의 링크를 클릭하면 이 함수를 부른 그 클릭으로 되돌아와
         // 무한 재진입이 된다(원본 링크는 CSS 로 숨겨져 있을 뿐 DOM 에는 남아 있다).
-        // 검색 결과 '채팅' 버튼, 검색 동영상 팔로잉 목록(우리 카드)도 같은 이유로 건너뛴다(그것들이 이 함수를 부른다).
+        // 검색 결과 '채팅' 버튼, 검색 동영상 팔로잉 목록(우리 카드), 맨 위 메뉴의 리더보드도 같은 이유로 건너뛴다(그것들이 이 함수를 부른다).
         if (
           link.closest(
-            `#${HEADER_NAV_CONTAINER_ID}, #${HEADER_FOLLOW_CONTAINER_ID}, #${CUSTOM_FOLLOW_NAV_ID}, .${SEARCH_CHAT_BUTTON_CLASS}, .cheese-search-follow-list`,
+            `#${HEADER_NAV_CONTAINER_ID}, #${HEADER_FOLLOW_CONTAINER_ID}, #${SIDEBAR_LEADERBOARD_ID}, #${CUSTOM_FOLLOW_NAV_ID}, .${SEARCH_CHAT_BUTTON_CLASS}, .cheese-search-follow-list`,
           )
         )
           continue;

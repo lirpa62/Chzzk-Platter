@@ -1924,6 +1924,7 @@ html.settings-tab-view .settings-item-desc {
 .settings-item:has([data-cf-section-order]),
 .settings-item:has([data-sidebar-top-menu-order]),
 .settings-item:has([data-sidebar-multiview-position]),
+.settings-item:has([data-sidebar-leaderboard-position]),
 .settings-item:has([data-chat-os-position]),
 .settings-item:has([data-tnick-position]),
 .settings-item:has([data-news-toast-seg]),
@@ -2065,6 +2066,7 @@ html.settings-tab-view .settings-item-desc {
 .settings-item [data-settings-tab-order],
 .settings-item [data-sidebar-top-menu-order],
 .settings-item [data-sidebar-multiview-position],
+.settings-item [data-sidebar-leaderboard-position],
 .settings-item [data-update-notice-duration] {
   width: 100%;
 }

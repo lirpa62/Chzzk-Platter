@@ -386,6 +386,7 @@
     "cheeseChatWidth",
     "cheeseSidebarWidth",
     "cheeseSidebarMultiviewPosition",
+    "cheeseSidebarLeaderboardPosition",
     "cheeseSidebarTopMenuOrder",
     "cheeseSidebarShortcutOff", // 사이드바 '확장 바로가기' 메뉴에서 뺀 페이지 id 목록
     "cheeseChatFoldState",
@@ -12248,6 +12249,9 @@
       return ["show", "hide-text", "hide-buttons", "hide-all"].includes(value)
         ? value : undefined;
     }
+    if (key === "cheeseSidebarLeaderboardPosition") {
+      return value === "services" || value === "top" ? value : undefined;
+    }
     if (key === "cheeseSidebarWidth") {
       return typeof value === "number" && Number.isInteger(value) &&
         value >= 240 && value <= 360 ? value : undefined;
@@ -14529,10 +14533,11 @@
     el?.addEventListener("change", saveSyncCooldownCustom),
   );
 
-  // ── 사이드바 멀티뷰 바로가기 위치 + 맨 위 메뉴 순서 ───────────────────────────
-  // 순서는 content.js·sidebarEarlyHide.js 와 같은 id 목록이다. 멀티뷰는 맨 위 메뉴에 둘 때만 목록에 보이고,
-  // 보이지 않을 때 순서를 바꿔도 멀티뷰의 자리(앞 항목 기준)는 그대로 둔다.
+  // ── 사이드바 멀티뷰·리더보드 위치 + 맨 위 메뉴 순서 ───────────────────────────
+  // 순서는 content.js·sidebarEarlyHide.js 와 같은 id 목록이다. 멀티뷰·리더보드는 맨 위 메뉴에 둘 때만 목록에 보이고,
+  // 보이지 않을 때 순서를 바꿔도 그 자리(앞 항목 기준)는 그대로 둔다.
   const SIDEBAR_MV_POSITION_KEY = "cheeseSidebarMultiviewPosition";
+  const SIDEBAR_LB_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
   const SIDEBAR_TOP_MENU_ORDER_KEY = "cheeseSidebarTopMenuOrder";
   const SIDEBAR_TOP_MENU = [
     ["lives", "전체 방송", "sbLives"],
@@ -14542,6 +14547,7 @@
     ["following", "팔로잉", "sbFollowing"],
     ["cheezefarm", "치즈팜", "sbCheezefarm"],
     ["multiview", "멀티뷰", "sbMultiview"],
+    ["leaderboard", "리더보드", ""], // 표시 스위치 없음(위치 설정만)
   ];
   const SIDEBAR_TOP_MENU_IDS = SIDEBAR_TOP_MENU.map(([id]) => id);
   const normalizeSidebarTopMenuOrder = (value) => {
@@ -14559,18 +14565,32 @@
   const sidebarTopMenuList = document.querySelector(
     "[data-sidebar-top-menu-order]",
   );
+  const sidebarLbPositionButtons = Array.from(
+    document.querySelectorAll("[data-sidebar-leaderboard-position-value]"),
+  );
   let sidebarMvPosition = "services";
+  let sidebarLbPosition = "services";
   let sidebarTopMenuOrder = [...SIDEBAR_TOP_MENU_IDS];
   // 스위치는 '켜면 보임'이고 저장값은 숨김이라, 화면 상태를 저장값의 뜻으로 바꿔 읽는다.
   const isFeatureHidden = (flag) => {
     const input = document.querySelector(`[data-feature="${flag}"]`);
     return Boolean(input) && CheeseSettingsUi.storedFromChecked(input);
   };
-  // 목록에 보일 항목(멀티뷰는 맨 위 메뉴에 둘 때만)
+  // 목록에 보일 항목(멀티뷰·리더보드는 맨 위 메뉴에 둘 때만)
   const visibleTopMenuIds = () =>
     sidebarTopMenuOrder.filter(
-      (id) => id !== "multiview" || sidebarMvPosition === "top",
+      (id) =>
+        (id !== "multiview" || sidebarMvPosition === "top") &&
+        (id !== "leaderboard" || sidebarLbPosition === "top"),
     );
+  function reflectSidebarLbPosition() {
+    sidebarLbPositionButtons.forEach((btn) => {
+      const active =
+        btn.dataset.sidebarLeaderboardPositionValue === sidebarLbPosition;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-checked", String(active));
+    });
+  }
   function reflectSidebarMvPosition() {
     sidebarMvPositionButtons.forEach((btn) => {
       const active =
@@ -14585,7 +14605,7 @@
     sidebarTopMenuList.innerHTML = ids
       .map((id, i) => {
         let [, label, flag] = SIDEBAR_TOP_MENU.find(([key]) => key === id);
-        let hidden = isFeatureHidden(flag);
+        let hidden = Boolean(flag) && isFeatureHidden(flag);
         // 멀티뷰 칸은 확장 바로가기와 함께 쓴다(같은 자리, 멀티뷰 바로 아래).
         if (id === "multiview") {
           const scHidden = isFeatureHidden("sbShortcuts");
@@ -14606,17 +14626,17 @@
       })
       .join("");
   }
-  // 보이는 항목의 새 순서를 저장 순서로 바꾼다. 목록에 없는 멀티뷰는 원래 앞에 있던 항목 바로 뒤에 둔다.
+  // 보이는 항목의 새 순서를 저장 순서로 바꾼다. 목록에 없는 항목(멀티뷰·리더보드)은 원래 앞에 있던 항목 바로 뒤에 둔다.
+  // 앞에서부터 하나씩 넣으므로 안 보이는 항목이 잇달아 있어도 서로의 순서가 남는다. 뒤에 보이는 항목이 없었으면
+  // (맨 끝) 끝에 둔다 — 앞 항목 뒤에 두면 그 항목을 옮길 때 함께 끌려간다.
   function commitSidebarTopMenuOrder(visible) {
-    let next = [...visible];
-    if (!next.includes("multiview") && sidebarTopMenuOrder.includes("multiview")) {
-      const at = sidebarTopMenuOrder.indexOf("multiview");
-      const prev = sidebarTopMenuOrder
-        .slice(0, at)
-        .reverse()
-        .find((id) => next.includes(id));
-      next.splice(prev ? next.indexOf(prev) + 1 : 0, 0, "multiview");
-    }
+    const next = [...visible];
+    sidebarTopMenuOrder.forEach((id, at) => {
+      if (next.includes(id)) return;
+      const atEnd = !sidebarTopMenuOrder.slice(at + 1).some((other) => visible.includes(other));
+      const prev = at > 0 ? sidebarTopMenuOrder[at - 1] : null;
+      next.splice(atEnd ? next.length : prev ? next.indexOf(prev) + 1 : 0, 0, id);
+    });
     sidebarTopMenuOrder = normalizeSidebarTopMenuOrder(next);
     renderSidebarTopMenuOrder();
     try {
@@ -14627,8 +14647,11 @@
     try {
       const data = await cachedStorageGet([
         SIDEBAR_MV_POSITION_KEY,
+        SIDEBAR_LB_POSITION_KEY,
         SIDEBAR_TOP_MENU_ORDER_KEY,
       ]);
+      sidebarLbPosition =
+        data?.[SIDEBAR_LB_POSITION_KEY] === "top" ? "top" : "services";
       sidebarMvPosition =
         data?.[SIDEBAR_MV_POSITION_KEY] === "top" ? "top" : "services";
       sidebarTopMenuOrder = normalizeSidebarTopMenuOrder(
@@ -14636,8 +14659,20 @@
       );
     } catch {}
     reflectSidebarMvPosition();
+    reflectSidebarLbPosition();
     renderSidebarTopMenuOrder();
   })();
+  sidebarLbPositionButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      sidebarLbPosition =
+        btn.dataset.sidebarLeaderboardPositionValue === "top" ? "top" : "services";
+      reflectSidebarLbPosition();
+      renderSidebarTopMenuOrder();
+      try {
+        cachedStorageSet({ [SIDEBAR_LB_POSITION_KEY]: sidebarLbPosition });
+      } catch {}
+    });
+  });
   sidebarMvPositionButtons.forEach((btn) => {
     btn.addEventListener("click", () => {
       sidebarMvPosition =
@@ -14671,7 +14706,7 @@
   // 표시 스위치를 바꾸면 목록의 흐림 표시도 바꾼다.
   document.addEventListener("change", (event) => {
     const flag = event.target?.dataset?.feature;
-    if (flag === "sbShortcuts" || SIDEBAR_TOP_MENU.some(([, , key]) => key === flag)) {
+    if (flag === "sbShortcuts" || SIDEBAR_TOP_MENU.some(([, , key]) => key && key === flag)) {
       renderSidebarTopMenuOrder();
     }
     if (flag === "sbMultiview" || flag === "sbShortcuts") reflectSidebarMvPositionLock();
@@ -14679,7 +14714,7 @@
   document
     .querySelector("[data-sidebar-top-menu-order-reset]")
     ?.addEventListener("click", () => {
-      // 기본 순서(멀티뷰는 맨 끝)로 — 목록에 없는 멀티뷰의 자리도 함께 되돌린다.
+      // 기본 순서(멀티뷰·리더보드는 맨 끝)로 — 목록에 없는 항목의 자리도 함께 되돌린다.
       sidebarTopMenuOrder = [];
       commitSidebarTopMenuOrder(SIDEBAR_TOP_MENU_IDS);
     });
