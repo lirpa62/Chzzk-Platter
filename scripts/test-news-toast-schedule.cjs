@@ -79,7 +79,7 @@ check(/setInterval\(\(\) => void tickScheduleSoon\(\), SCHEDULE_SOON_TICK_MS\)/.
 check(/schedKey\(previous\) !== schedKey\(savedSettings\)/.test(MODULE), "편성표 설정이 바뀔 때만 다시 받는다");
 check(/const params = new URLSearchParams\(\{ filterId: "" \}\);/.test(CONTENT) && /for \(let page = 0; page < 4; page \+= 1\)/.test(CONTENT) &&
   /lastAt > Date\.now\(\) \+ NEWS_TOAST_SCHEDULE_HORIZON_MS/.test(CONTENT), "일정은 전체 필터(빈 값)로 최대 4묶음·48시간까지");
-check(/loadSchedules: loadNewsToastSchedules/.test(CONTENT) && /entry\.source === "anniversary" \|\| entry\.source === "schedule"/.test(CONTENT),
+check(/loadSchedules: loadNewsToastSchedules/.test(CONTENT) && /\["anniversary", "schedule", "fever"\]\.includes\(entry\.source\)/.test(CONTENT),
   "content.js 연결, '소식 창 열기'여도 채널을 연다");
 check(/memo\.account === account && memo\.value && Date\.now\(\) - memo\.at < NEWS_TOAST_FOLLOWINGS_FRESH_MS/.test(CONTENT),
   "팔로잉 목록은 10분 동안 기념일·편성표·미리보기가 나눠 쓴다");

@@ -32820,8 +32820,8 @@ html.cheese-sidebar-resizing div#layout-body {
     syncInboxCommunityUnreadFromCache();
   }
   function openNewsToastPanel(entry) {
-    // 기념일·편성표 카드는 열 소식 창이 없어 그 채널을 새 탭으로 연다.
-    if (entry.source === "anniversary" || entry.source === "schedule") {
+    // 기념일·편성표·피버타임 카드는 열 소식 창이 없어 그 채널을 새 탭으로 연다.
+    if (["anniversary", "schedule", "fever"].includes(entry.source)) {
       if (entry.url) window.open(entry.url, "_blank", "noopener");
       return;
     }

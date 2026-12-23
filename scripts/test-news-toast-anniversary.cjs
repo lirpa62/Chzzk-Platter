@@ -101,7 +101,7 @@ check(/loadFollowings: loadNewsToastFollowings/.test(CONTENT) &&
   /customFollowAllList && Date\.now\(\) - customFollowFullRefreshAt < NEWS_TOAST_FOLLOWINGS_FRESH_MS/.test(CONTENT),
   "전용 팔로잉이 10분 안에 받은 목록이 있으면 다시 받지 않는다");
 check(/notification: ch\.personalData\?\.following\?\.notification === true/.test(CONTENT), "팔로잉 목록에서 알림 켬 여부를 받는다");
-check(/if \(entry\.source === "anniversary" \|\| entry\.source === "schedule"\) \{\s*if \(entry\.url\) window\.open/.test(CONTENT), "'소식 창 열기'로 설정해도 기념일 카드는 그 채널을 연다");
+check(/if \(\["anniversary", "schedule", "fever"\]\.includes\(entry\.source\)\) \{\s*if \(entry\.url\) window\.open/.test(CONTENT), "'소식 창 열기'로 설정해도 기념일 카드는 그 채널을 연다");
 for (const key of ["anniversaryToday", "anniversaryTomorrow"]) {
   check(HTML.includes(`data-news-toast-type="${key}"`), `설정 스위치 ${key}`);
 }
