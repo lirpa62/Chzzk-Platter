@@ -15,7 +15,10 @@
 // 저장소(둘 다 보는 동안의 상태라 백업·내보내기에 넣지 않는다)
 //   cheeseFeverTimeState { v: 1, at, channels: { <채널>: { state, roundId, level, at, until? } } }
 //                          until = 대기가 끝나는 시각(IN_COOLTIME 만). 시작 판정에서 마지막으로 아는 때로 쓴다.
-//   cheeseFeverTimeCheck { at, key, fails, restUntil, cool: { <채널>: 대기가 끝나는 시각 } } — 탭끼리 나눠 쓰는 확인 차례
+//   cheeseFeverTimeCheck { at, key, fails, restUntil, cool: { <채널>: 이때까지 묻지 않는다 } } — 탭끼리 나눠 쓰는 확인 차례
+//
+// 확인 주기: 방송 중인 채널을 중요한 순서로 줄 세워 50곳마다 1분, 1분 30초, 2분, 2분 30초, 3분으로 나눈다(251위부터도 3분).
+//   30초마다 차례가 된 채널만 묻고, 한 번에 75곳을 넘으면 다음 차례로 미룬다 → 요청은 1분에 많아도 150번이다.
 (() => {
   "use strict";
   if (globalThis.CheeseFeverTime) return;
@@ -23,12 +26,17 @@
   const API = "https://api.chzzk.naver.com/commercial/v1/channels";
   const STATE_KEY = "cheeseFeverTimeState";
   const CHECK_KEY = "cheeseFeverTimeCheck";
-  const PERIOD_MS = 2 * 60000; // 확인 주기
+  const ROUND_MS = 30000; // 이 간격으로 차례가 된 채널을 묻는다
+  const TIER_SIZE = 50; // 순위를 이만큼씩 묶는다
+  const TIER_MS = [60000, 90000, 120000, 150000, 180000]; // 묶음마다 다시 묻는 간격. 넘는 순위는 마지막 값
+  // 물은 시각은 답을 받은 때라 차례 시작보다 몇 초 늦다. 그만큼 일찍 허락하지 않으면 매번 한 차례(30초)씩 밀린다.
+  const DUE_SLACK_MS = 10000;
+  const RETRY_MS = 60000; // 받지 못했거나 모르는 모양으로 온 채널을 다시 묻기까지
   const TICK_MS = 15000; // 이 간격으로 깨어나 확인할 때가 됐는지 본다
   const STALE_MS = 5 * 60000; // 이보다 오래 확인하지 못한 값은 보이지 않는다
   const REST_MS = 10 * 60000; // 실패가 이어질 때 쉬는 시간
   const FAIL_LIMIT = 3; // 이어서 이만큼 실패하면 쉰다(429 는 바로 쉰다)
-  const MAX_CHANNELS = 100; // 한 번에 묻는 채널 수(실측: 20곳 약 0.2초·14KB). 넘으면 다음 확인과 번갈아 묻는다
+  const MAX_CHANNELS = 75; // 한 차례에 묻는 채널 수(실측: 100곳 약 0.8초·70KB)
   const CONCURRENCY = 3;
   const COOL_MAX_MS = 2 * 3600000; // 대기 시간이 이상하게 길게 와도 이만큼만 믿는다
   const TIMEOUT_MS = 8000;
@@ -92,34 +100,61 @@
     };
   }
 
-  // 지금 확인할 차례인가. key 는 계정과 '알릴 채널' 설정이다 — 바뀌었으면 2분을 기다리지 않는다.
+  // 지금 확인할 차례인가. key 는 계정과 '알릴 채널' 설정이다 — 바뀌었으면 기다리지 않는다.
   function checkDue(check, key, now = Date.now()) {
     if (check.restUntil > now) return false;
     const elapsed = now - check.at;
-    // 다른 탭과 몇 초 어긋나도 한 주기에 한 번만 받게 조금 일찍 허락한다. 음수(시계가 뒤로 감)면 새로 확인한다.
-    return check.key !== key || elapsed < 0 || elapsed >= PERIOD_MS - 3000;
+    // 다른 탭과 몇 초 어긋나도 한 차례에 한 번만 받게 조금 일찍 허락한다. 음수(시계가 뒤로 감)면 새로 확인한다.
+    return check.key !== key || elapsed < 0 || elapsed >= ROUND_MS - 3000;
   }
 
-  // 확인할 채널: 고른 채널 가운데 방송 중인 곳. 대기 중인 곳은 끝날 때까지 빼고, 남은 곳이 한도를 넘으면
-  //   진행 중인 곳 → 즐겨찾기 → 확인한 지 오래된 곳 → 치지직 알림을 켠 채널 → 시청자가 많은 곳 순서로 고른다.
-  //   '오래된 곳'을 앞에 두지 않으면 순서가 늘 같아 뒤쪽 채널은 한 번도 확인하지 못한다.
-  //   돌려주는 live 는 고른 채널 가운데 방송 중인 곳 전부, ask 는 이번에 물을 곳이다.
+  // 순위(0부터)에 맞는 확인 간격.
+  const tierMs = (index) => TIER_MS[Math.min(Math.floor(index / TIER_SIZE), TIER_MS.length - 1)];
+
+  // 확인할 채널: 고른 채널 가운데 방송 중인 곳. 대기 중인 곳은 끝날 때까지 빼고, 남은 곳을
+  //   진행 중인 곳 → 즐겨찾기 → 치지직 알림을 켠 채널 → 시청자가 많은 곳 순서로 줄 세워 순위마다 간격을 정한다.
+  //   차례가 된 채널이 한도를 넘으면 첫 묶음을 먼저, 나머지는 간격에 견주어 많이 늦은 곳부터 고른다. 순위로만
+  //   고르면 뒤쪽 채널은 한 번도 확인하지 못한다.
+  //   돌려주는 live 는 고른 채널 가운데 방송 중인 곳 전부, ask 는 이번에 물을 곳(중요한 순서)이다.
   function pickTargets({ live = [], ids = new Set(), favorites = [], followings = [], cool = {}, known = {}, now = Date.now(), max = MAX_CHANNELS } = {}) {
     const fav = new Set(favorites.map(lower));
     const notify = new Set(followings.filter((ch) => ch?.notification === true).map((ch) => lower(ch.channelId)));
-    // 몇 번 전 확인에서 물었는가. 한 번에 물은 채널끼리는 몇 초 차이가 나도 같은 값이다. 물은 적이 없으면 가장 크다.
-    const missed = (id) => (known[id]?.at > 0 ? Math.max(0, Math.round((now - known[id].at) / PERIOD_MS)) : 9999);
-    const rank = (id) => [known[id]?.state === "RUNNING" ? 0 : 1, fav.has(id) ? 0 : 1, -missed(id), notify.has(id) ? 0 : 1];
+    const rank = (id) => [known[id]?.state === "RUNNING" ? 0 : 1, fav.has(id) ? 0 : 1, notify.has(id) ? 0 : 1];
+    // 간격의 몇 배만큼 지났는가. 물은 적이 없거나 시계가 뒤로 갔으면 가장 크다.
+    const late = (id, every) => {
+      const elapsed = now - (known[id]?.at || 0);
+      return known[id]?.at > 0 && elapsed >= 0 ? elapsed / every : Infinity;
+    };
     const seen = new Map();
     for (const item of live) {
       const id = lower(item?.channelId);
       if (HASH_RE.test(id) && ids.has(id) && !seen.has(id)) seen.set(id, Number(item.countRaw) || 0);
     }
-    const ask = [...seen]
+    const ranked = [...seen]
       .filter(([id]) => !(cool[id] > now))
       .map(([id, viewers]) => ({ id, order: [...rank(id), -viewers] }))
       .sort((a, b) => a.order.reduce((diff, value, i) => diff || value - b.order[i], 0))
+      .map(({ id }, index) => {
+        const every = tierMs(index);
+        const passed = late(id, every);
+        return { id, index, every, late: passed, due: passed >= 1 - DUE_SLACK_MS / every };
+      });
+    const picked = ranked.filter((x) => x.due);
+    // 처음에 한꺼번에 물은 채널은 그 뒤로도 같은 차례에 몰려 한도를 넘기고, 그때마다 뒤쪽이 30초씩 밀린다. 채널이
+    // 많으면 간격마다 한 차례 몫(1분이면 절반)을 채우도록 곧 차례가 될 곳을 당겨 묻는다. 한 번 펴지면 더 당기지 않는다.
+    if (ranked.length > max) {
+      for (const every of TIER_MS) {
+        const tier = ranked.filter((x) => x.every === every);
+        const room = Math.floor((tier.length * ROUND_MS) / every) - tier.filter((x) => x.due).length;
+        const soon = tier.filter((x) => !x.due && x.late * every >= ROUND_MS - DUE_SLACK_MS).sort((a, b) => b.late - a.late);
+        if (room > 0) picked.push(...soon.slice(0, room));
+      }
+    }
+    const first = (x) => x.due && x.index < TIER_SIZE;
+    const ask = picked
+      .sort((a, b) => first(b) - first(a) || b.due - a.due || (first(a) || a.late === b.late ? a.index - b.index : b.late - a.late))
       .slice(0, max)
+      .sort((a, b) => a.index - b.index)
       .map(({ id }) => id);
     return { live: new Set(seen.keys()), ask };
   }
@@ -163,7 +198,8 @@
 
   // 이번 결과를 지난 값에 얹는다. 방송이 끝났거나 고르지 않은 채널은 지우고, 묻지 않았거나 받지 못한 채널은
   //   지난 값을 그대로 둔다(5분이 지나면 runningLevels 가 뺀다). 모르는 모양으로 온 채널은 지운다.
-  function mergeResults({ store, live, results, cool = {}, now = Date.now() }) {
+  //   retry: 값을 얻지 못한 채널. 확인 시각이 그대로라 두면 차례마다 다시 묻게 되므로 1분 동안 뺀다.
+  function mergeResults({ store, live, results, retry = [], cool = {}, now = Date.now() }) {
     const channels = {};
     const nextCool = { ...cool };
     for (const id of live) {
@@ -177,6 +213,7 @@
       channels[id] = { state: got.state, roundId: got.roundId, level: got.level, at: got.at };
       if (got.coolMs) nextCool[id] = channels[id].until = got.at + got.coolMs;
     }
+    for (const id of retry) nextCool[id] = now + RETRY_MS - DUE_SLACK_MS;
     return { store: { v: 1, at: now, channels }, cool: nextCool };
   }
 
@@ -257,29 +294,27 @@
         const [got, live] = await Promise.all([loadTargets(target), loadLive()]);
         if (!got || !Array.isArray(live)) return;
         const before = normalizeStore((await storage.local.get(STATE_KEY))?.[STATE_KEY]);
-        const startedAt = Date.now();
-        const picked = pickTargets({
+        const { live: onAir, ask } = pickTargets({
           live,
           ids: targetIds(target, groups, { followings: got.list, favorites: got.favorites, groups: got.groups }),
           favorites: got.favorites,
           followings: got.list,
           cool: turn.cool,
           known: before.channels,
-          now: startedAt,
         });
-        // '알릴 채널'만 바꾼 확인이면 방금 물은 채널을 다시 묻지 않는다.
-        const ask = turn.key === key
-          ? picked.ask
-          : picked.ask.filter((id) => !(startedAt - (before.channels[id]?.at || 0) < PERIOD_MS - 3000));
+        // 차례가 된 채널도, 방송이 끝나 지울 채널도 없으면 저장소를 쓰지 않는다.
+        if (!ask.length && Object.keys(before.channels).every((id) => onAir.has(id))) return;
         const asked = await askChannels({ ask, fails: turn.fails, fetchState });
         const now = Date.now();
+        // 멈췄으면 10분을 쉬므로 따로 미룰 것이 없다(묻지도 못한 채널이 섞여 있다).
+        const retry = asked.stopped ? [] : ask.filter((id) => !asked.results.get(id));
         let starts = toastOn() ? startedChannels({ before, results: asked.results, now }) : [];
         if (document.hidden) {
           // 묻는 사이 탭을 떠났으면 토스트를 볼 수 없다. 시작한 채널은 받지 않은 것으로 두어 다음 확인 때 알린다.
           for (const { id } of starts) asked.results.delete(id);
           starts = [];
         }
-        const merged = mergeResults({ store: before, live: picked.live, results: asked.results, cool: turn.cool, now });
+        const merged = mergeResults({ store: before, live: onAir, results: asked.results, retry, cool: turn.cool, now });
         await lockedRun("cheese-fever-time-check", async () => {
           const last = normalizeCheck((await storage.local.get(CHECK_KEY))?.[CHECK_KEY], now);
           await storage.local.set({
@@ -346,7 +381,7 @@
   globalThis.CheeseFeverTime = Object.freeze({
     STATE_KEY,
     CHECK_KEY,
-    PERIOD_MS,
+    ROUND_MS,
     STALE_MS,
     REST_MS,
     FAIL_LIMIT,
@@ -356,6 +391,7 @@
     normalizeStore,
     normalizeCheck,
     checkDue,
+    tierMs,
     pickTargets,
     runningLevels,
     askChannels,

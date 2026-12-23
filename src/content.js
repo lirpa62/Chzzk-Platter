@@ -33010,7 +33010,7 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   // ── 피버타임(feverTime.js) ───────────────────────────────────────────────
-  // 확인은 feverTime.js 가 맡고(고른 채널 중 방송 중인 곳만 2분마다, 보이는 탭 하나), 여기서는 전용 팔로잉 줄에 보인다.
+  // 확인은 feverTime.js 가 맡고(고른 채널 중 방송 중인 곳만 순위에 따라 1~3분마다, 보이는 탭 하나), 여기서는 전용 팔로잉 줄에 보인다.
   // 시작 토스트는 newsToast.js 가 띄운다. 둘 중 하나라도 켜져 있으면 확인한다.
   let feverTime = null;
   const customFollowFeverOn = () =>

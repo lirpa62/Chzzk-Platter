@@ -142,16 +142,21 @@ async function browser() {
     const set = (value) => settings.ev(`chrome.storage.local.set(${JSON.stringify(value)})`);
     const get = (key) => settings.ev(`chrome.storage.local.get(${JSON.stringify(key)}).then((d) => d[${JSON.stringify(key)}])`);
     const toast = { enabled: true, feverStart: true, feverTarget: "all", duration: 0, max: 0, arrival: "together", liveTitle: false, liveCategory: false };
-    // 지난 확인을 3분 전으로 돌리고 다시 보게 한다(실제 2분을 기다리지 않는다). 피버타임 표시는 끝까지 꺼 둔다.
+    // 확인할 때가 되도록 지난 확인을 3분 전으로 돌린다(실제로 기다리지 않는다).
+    const expire = async () => {
+      const [last, st] = [await get("cheeseFeverTimeCheck"), await get("cheeseFeverTimeState")];
+      for (const value of Object.values(st?.channels || {})) value.at = Math.min(value.at, Date.now() - 180000);
+      await set({ ...(st ? { cheeseFeverTimeState: st } : {}), cheeseFeverTimeCheck: { ...last, at: Date.now() - 180000 } });
+    };
+    // 피버타임 표시는 끝까지 꺼 둔다.
     let nudge = false;
     const recheck = async (change) => {
-      const last = await get("cheeseFeverTimeCheck");
+      await expire();
       if (change) {
         const st = await get("cheeseFeverTimeState");
         change(st.channels);
         await set({ cheeseFeverTimeState: st });
       }
-      await set({ cheeseFeverTimeCheck: { ...last, at: Date.now() - 180000 } });
       nudge = !nudge;
       await set({ cheeseFeatureHidden: { chatHideInputPlaceholder: nudge } });
       await wait(1500);
