@@ -19579,7 +19579,7 @@ html.theme_dark .cheese-memo-window {
   font-weight: 600;
 }
 
-/* 지운 직후 되돌리기 줄(10초). 창 아래에 떠서 목록 칸 배치를 바꾸지 않는다. */
+/* 지운 직후 되돌리기 줄(5초). 창 아래에 떠서 목록 칸 배치를 바꾸지 않는다. */
 .cheese-memo-undo {
   align-items: center;
   background: var(--memo-text);
@@ -19614,8 +19614,8 @@ html.theme_dark .cheese-memo-window {
 .cheese-memo-undo button:hover {
   background: rgb(127 127 127 / 18%);
 }
-.theme_dark .cheese-memo-undo button,
-html.theme_dark .cheese-memo-undo button {
+.theme_dark .cheese-memo-undo [data-memo-undo],
+html.theme_dark .cheese-memo-undo [data-memo-undo] {
   color: #00a33b;
 }
 
@@ -19747,6 +19747,46 @@ html.theme_dark .cheese-memo-undo button {
   align-items: center;
   background: none;
   border: 0;
+/* 되살리기 · 완전히 삭제. 좁은 창에서는 세로로 쌓는다. */
+.cheese-memo-trash-actions {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 5px;
+  justify-content: flex-end;
+}
+.cheese-memo-list .cheese-memo-trash-actions {
+  max-width: 45%;
+}
+.cheese-memo-trash-bar .cheese-memo-trash-actions {
+  margin-left: auto;
+}
+.cheese-memo-list.cheese-memo-trash :is([data-memo-purge], [data-memo-purge-cancel]) {
+  background: var(--memo-surface);
+  border: 1px solid var(--memo-border);
+  border-radius: 6px;
+  color: var(--memo-text);
+  cursor: pointer;
+  flex: none;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 9px;
+}
+.cheese-memo-trash-actions button.is-danger,
+.cheese-memo-trash-bar .cheese-memo-trash-actions button.is-danger {
+  background: #d92d20;
+  border: 1px solid #d92d20;
+  border-radius: 6px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 5px 9px;
+}
+.cheese-memo-undo [data-memo-undo-close] {
+  color: inherit;
+  padding: 4px 7px;
+}
   border-radius: 5px;
   color: rgba(255, 255, 255, 0.62);
   cursor: pointer;

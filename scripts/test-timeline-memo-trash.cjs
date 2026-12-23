@@ -88,7 +88,9 @@ console.log("연결");
   // 설정 캐시는 SETTINGS_STORAGE_KEYS 만 읽어 둔다 → 캐시로 읽으면 빈 휴지통 위에 써서 기존 기록이 사라졌다.
   check(/async function readMemoTrash\(\) \{[\s\S]{0,120}chrome\.storage\.local\.get\(TIMELINE_MEMO_TRASH_KEY\)/.test(settings),
     "설정은 휴지통을 저장소에서 바로 읽는다(캐시에 없는 키)");
+  check(/performance\.now\(\) - Number\(button\.dataset\.armed\) < 500/.test(settings), "설정의 완전히 삭제도 더블클릭 한 번으로 지워지지 않는다");
   const html = read("settings.html");
+  check(/data-memo-trash-empty/.test(html) && /data-memo-trash-purge=/.test(settings), "설정의 지운 메모에도 완전히 삭제·모두 비우기");
   check(/data-memo-manage-save/.test(html) && /data-memo-trash-list/.test(html) && /data-new-feature="timeline-memo-trash"/.test(html), "설정에 선택 저장·지운 메모 목록·NEW 배지");
 }
 
@@ -96,7 +98,7 @@ console.log("연결");
 const startIdx = CONTENT.indexOf("  // Lucide notebook-pen.");
 const endIdx = CONTENT.indexOf("  function ensureMemoButton() {");
 const pick = (re) => CONTENT.match(re)[0];
-const chunk = CONTENT.slice(startIdx, endIdx).replace("const MEMO_UNDO_MS = 10000;", "const MEMO_UNDO_MS = 1500;");
+const chunk = CONTENT.slice(startIdx, endIdx).replace("const MEMO_UNDO_MS = 5000;", "const MEMO_UNDO_MS = 1500;");
 const helpers = [
   pick(/  function escapeHtml\(value\) \{[\s\S]*?\n  \}\n/),
   pick(/  function escapeAttribute\(value\) \{[\s\S]*?\n  \}\n/),
@@ -315,6 +317,57 @@ const state = (t) => t.evaluate(`({
     await sleep(600);
     s = await state(t);
     check(s.rows.join("|") === "첫 장면|둘째 장면|셋째 장면" && s.trash.length === 0 && s.trashButton === "", "되살리면 원래 자리로, 휴지통이 비면 목록 보기를 닫는다");
+
+    // 완전히 삭제: 한 번 더 눌러야 하고, 더블클릭 한 번으로는 지워지지 않는다.
+    await t.click('[data-memo-del="0"]');
+    await sleep(300);
+    await t.click("[data-memo-trash]");
+    await sleep(200);
+    await t.click(".cheese-memo-trash-row [data-memo-purge]", 2);
+    await sleep(200);
+    check((await state(t)).trash.length === 1 && (await t.evaluate(`!!document.querySelector('.cheese-memo-trash-row [data-memo-purge-ok]')`)), "완전히 삭제: 더블클릭 한 번으로는 지워지지 않고 확인만 뜬다");
+    if (process.env.SHOT) fs.writeFileSync(path.join(process.env.SHOT, "memo-purge-light.png"), Buffer.from((await t.command("Page.captureScreenshot", { format: "png" })).data, "base64"));
+    await sleep(400);
+    await t.click("[data-memo-purge-cancel]");
+    await sleep(100);
+    check((await state(t)).trash.length === 1 && (await t.evaluate(`!!document.querySelector('.cheese-memo-trash-row [data-memo-restore]')`)), "취소하면 그대로");
+    await t.click(".cheese-memo-trash-row [data-memo-purge]");
+    await sleep(600);
+    await t.click("[data-memo-purge-ok]");
+    await sleep(300);
+    s = await state(t);
+    check(s.trash.length === 0 && !s.undo && /지운 메모가 없습니다/.test(await t.evaluate("document.querySelector('.cheese-memo-list').textContent")), "한 번 더 누르면 완전히 지우고 되돌리기 줄도 거둔다");
+    await t.evaluate(`window.__external({ cheeseTimelineMemoTrash: [1, 2, 3].map((n) => ({ id: 't-all' + n, at: Date.now() - n * 1000, kind: 'one', session: { ...window.__store.cheeseTimelineMemoV1[0], id: 'x' + n } })) }); true`);
+    await sleep(300);
+    await t.click(".cheese-memo-trash-bar [data-memo-purge]");
+    await sleep(600);
+    await t.click("[data-memo-purge-ok]");
+    await sleep(300);
+    check((await state(t)).trash.length === 0, "모두 비우기로 지운 메모를 한꺼번에 지운다");
+    await t.click("[data-memo-trash]");
+    await sleep(200);
+
+    // 항목을 지워도 보던 자리 그대로, 되돌리기 줄은 ✕ 로 닫는다.
+    await t.evaluate(`window.__external({ cheeseTimelineMemoV1: [{ ...window.__store.cheeseTimelineMemoV1.find((x) => x.channelId === ${JSON.stringify(CH)}),
+      items: Array.from({ length: 80 }, (_, i) => ({ sec: i * 10, text: '줄 ' + i, at: 1000 + i })) }] }); true`);
+    await sleep(300);
+    const scroll = await t.evaluate(`(() => { const l = document.querySelector('.cheese-memo-list'); l.scrollTop = 900; return l.scrollTop; })()`);
+    const target = await t.evaluate(`(() => { const l = document.querySelector('.cheese-memo-list').getBoundingClientRect();
+      return [...document.querySelectorAll('[data-memo-del]')].find((b) => b.getBoundingClientRect().top > l.top + 40).dataset.memoDel; })()`);
+    await t.click(`[data-memo-del="${target}"]`);
+    await sleep(300);
+    const after = await t.evaluate("document.querySelector('.cheese-memo-list').scrollTop");
+    check(scroll > 500 && Math.abs(after - scroll) < 2, `항목을 지워도 보던 자리 그대로(${scroll} → ${after})`);
+    await t.click("[data-memo-undo-close]");
+    s = await state(t);
+    check(!s.undo && s.trash.join() === "item:1", "되돌리기 줄은 ✕ 로 닫고, 지운 메모는 남는다");
+    await t.click("[data-memo-trash]");
+    await sleep(200);
+    check((await t.evaluate("document.querySelector('.cheese-memo-list').scrollTop")) === 0, "지운 메모 목록은 맨 위부터 보인다");
+    await t.click("[data-memo-restore]");
+    await sleep(600);
+    await t.evaluate(`window.__external({ cheeseTimelineMemoV1: ${JSON.stringify(seed.cheeseTimelineMemoV1)} }); true`);
+    await sleep(300);
 
     // 파일로 저장
     await t.command("Browser.setDownloadBehavior", { behavior: "allow", downloadPath: downloads });

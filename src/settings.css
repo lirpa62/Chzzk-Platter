@@ -3714,7 +3714,7 @@ label.settings-memo-channel:hover {
 .settings-memo-trash-head small {
   color: var(--popup-muted);
 }
-.settings-memo-list [data-memo-trash-restore] {
+.settings-memo-trash :is([data-memo-trash-restore], [data-memo-trash-purge], [data-memo-trash-empty]) {
   background: var(--popup-soft-bg);
   border: 1px solid var(--popup-border);
   border-radius: 6px;
@@ -3727,6 +3727,13 @@ label.settings-memo-channel:hover {
 }
 .settings-memo-list [data-memo-trash-restore]:hover {
   border-color: var(--popup-brand);
+}
+.settings-memo-trash-head [data-memo-trash-empty] {
+  margin-left: auto;
+}
+.settings-memo-trash :is([data-memo-trash-purge], [data-memo-trash-empty]):is(:hover, [data-armed]) {
+  border-color: #d92d20;
+  color: #d92d20;
 }
 [data-memo-trash-list] li {
   align-items: center;

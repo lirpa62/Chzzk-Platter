@@ -37338,7 +37338,7 @@ html.cheese-sidebar-resizing div#layout-body {
   let memoSaveTimer = 0;
   // 지운 메모(휴지통, 30일)와 지운 직후 되돌리기 줄. timelineMemoStore.js 참고.
   const MEMO_TRASH_KEY = "cheeseTimelineMemoTrash";
-  const MEMO_UNDO_MS = 10000;
+  const MEMO_UNDO_MS = 5000;
   // ⚠ 비우기 확인 상태가 된 뒤 이 시간 안의 클릭은 받지 않는다. 예전에는 두 번째 클릭에 하한이 없어
   //   더블클릭 한 번으로 방송 메모가 통째로 지워졌다.
   const MEMO_CLEAR_GUARD_MS = 500;
@@ -37347,6 +37347,7 @@ html.cheese-sidebar-resizing div#layout-body {
   let memoTrashOpen = false;
   let memoUndo = null; // { ids, text, timer }
   let memoClearArmed = null; // { scope, at, timer }
+  let memoPurgeArmed = null; // 지운 메모 완전히 삭제 확인 { id("" = 모두), at, timer }
   // 이 탭이 쓴 값. storage.onChanged 로 돌아온 자기 쓰기를 다른 곳(설정·다른 탭)의 변경과 가른다.
   let memoLastSavedJson = "";
   let memoLastTrashJson = "";
@@ -37532,11 +37533,12 @@ html.cheese-sidebar-resizing div#layout-body {
   function memoUndoHtml() {
     return memoUndo
       ? `<div class="cheese-memo-undo" role="status"><span>${escapeHtml(memoUndo.text)}</span>` +
-          `<button type="button" data-memo-undo>되돌리기</button></div>`
+          `<button type="button" data-memo-undo>되돌리기</button>` +
+          `<button type="button" data-memo-undo-close aria-label="닫기" title="닫기">✕</button></div>`
       : "";
   }
 
-  // 지운 직후 10초 동안 창 아래에 '되돌리기'를 띄운다. 시간이 다 되면 그 줄만 뗀다(입력 중 커서가 튀지 않게).
+  // 지운 직후 5초 동안 창 아래에 '되돌리기'를 띄운다(✕ 로 먼저 닫을 수 있다). 시간이 다 되면 그 줄만 뗀다(입력 중 커서가 튀지 않게).
   function memoShowUndo(ids, text) {
     clearTimeout(memoUndo?.timer);
     memoUndo = null;
@@ -37583,6 +37585,30 @@ html.cheese-sidebar-resizing div#layout-body {
     if (span) span.outerHTML = memoClearHtml();
   }
 
+  // 지운 메모에서 완전히 삭제: 되돌릴 수 없어 한 번 더 누르게 한다. 확인 상태는 5초 뒤 풀린다.
+  function memoSetPurgeArmed(id) {
+    clearTimeout(memoPurgeArmed?.timer);
+    memoPurgeArmed = null;
+    if (id === null) return;
+    const armed = { id, at: performance.now(), timer: 0 };
+    armed.timer = window.setTimeout(() => {
+      if (memoPurgeArmed !== armed) return;
+      memoPurgeArmed = null;
+      if (memoTrashOpen) renderMemoWindow();
+    }, MEMO_CLEAR_ARM_MS);
+    memoPurgeArmed = armed;
+  }
+  // 확인 중에는 [되살리기][완전히 삭제] 자리를 [완전히 삭제][취소] 로 바꿔, 처음 누른 자리(오른쪽 끝)에 '취소'가 오게 한다.
+  function memoPurgeHtml(id, before, label) {
+    if (memoPurgeArmed?.id !== id) {
+      return `${before}<button type="button" data-memo-purge="${escapeAttribute(id)}">${label}</button>`;
+    }
+    return (
+      `<button type="button" data-memo-purge-ok class="is-danger">${id ? "완전히 삭제" : "모두 삭제할까요?"}</button>` +
+      `<button type="button" data-memo-purge-cancel>취소</button>`
+    );
+  }
+
   const memoTrashKindLabel = { one: "방송 비우기", all: "전체 비우기", item: "항목 삭제" };
   function memoTrashWhen(at) {
     const gap = Date.now() - at;
@@ -37610,8 +37636,13 @@ html.cheese-sidebar-resizing div#layout-body {
               `<small>${escapeHtml(memoTrashKindLabel[entry.kind] || "")} · ${escapeHtml(memoTrashWhen(entry.at))} · 메모 ${s.items.length}개</small>` +
               `<p>${escapeHtml(peek)}${s.items.length > 2 ? " …" : ""}</p>` +
               `</div>` +
-              `<button type="button" data-memo-restore="${escapeAttribute(entry.id)}">되살리기</button>` +
-              `</li>`
+              `<div class="cheese-memo-trash-actions">` +
+              memoPurgeHtml(
+                entry.id,
+                `<button type="button" data-memo-restore="${escapeAttribute(entry.id)}">되살리기</button>`,
+                "삭제",
+              ) +
+              `</div></li>`
             );
           })
           .join("")
@@ -37620,6 +37651,7 @@ html.cheese-sidebar-resizing div#layout-body {
       `<div class="cheese-memo-trash-bar">` +
       `<button type="button" data-memo-trash>← 메모로 돌아가기</button>` +
       `<span>지운 메모는 ${days}일 동안 보관합니다.</span>` +
+      (memoTrash.length ? `<div class="cheese-memo-trash-actions">${memoPurgeHtml("", "", "모두 비우기")}</div>` : "") +
       `</div>` +
       `<ul class="cheese-memo-list cheese-memo-trash">${rows}</ul>`
     );
@@ -37809,6 +37841,7 @@ html.cheese-sidebar-resizing div#layout-body {
   function closeMemoWindow() {
     memoPickerOpen = false; // 다음에 열 때 목록이 펼쳐진 채로 뜨지 않게
     memoTrashOpen = false;
+    memoSetPurgeArmed(null);
     clearTimeout(memoClearArmed?.timer);
     memoClearArmed = null;
     clearTimeout(memoUndo?.timer);
@@ -37818,9 +37851,20 @@ html.cheese-sidebar-resizing div#layout-body {
     document.querySelector(`.${MEMO_WINDOW_CLASS}`)?.remove();
   }
 
+  // ⚠ 창을 통째로 다시 그리면 목록이 새 요소가 되어 스크롤이 맨 위로 간다. 예전에는 항목 하나를 지울 때마다 보던 자리를
+  //   잃었다. 같은 목록(같은 방송, 또는 지운 메모)을 다시 그릴 때는 보던 자리로 되돌린다.
   function renderMemoWindow() {
     const win = document.querySelector(`.${MEMO_WINDOW_CLASS}`);
     if (!win) return;
+    const list = win.querySelector(".cheese-memo-list");
+    const before = list ? { view: win.dataset.memoView, top: list.scrollTop } : null;
+    drawMemoWindow(win);
+    win.dataset.memoView = memoTrashOpen ? "trash" : `memo:${memoActiveSession()?.id || ""}`;
+    const next = win.querySelector(".cheese-memo-list");
+    if (next && before?.top && before.view === win.dataset.memoView) next.scrollTop = before.top;
+  }
+
+  function drawMemoWindow(win) {
     const context = memoContext();
     const session = memoActiveSession();
     const view = memoView(session, context);
@@ -37976,8 +38020,15 @@ html.cheese-sidebar-resizing div#layout-body {
         renderMemoWindow();
         return;
       }
+      if (t.closest("[data-memo-undo-close]")) {
+        clearTimeout(memoUndo?.timer);
+        memoUndo = null;
+        win.querySelector(".cheese-memo-undo")?.remove();
+        return;
+      }
       if (t.closest("[data-memo-trash]")) {
         memoTrashOpen = !memoTrashOpen;
+        memoSetPurgeArmed(null);
         memoPickerOpen = false;
         memoSetClearArmed(null);
         renderMemoWindow();
@@ -37985,7 +38036,37 @@ html.cheese-sidebar-resizing div#layout-body {
       }
       const restore = t.closest("[data-memo-restore]");
       if (restore) {
+        memoSetPurgeArmed(null);
         memoRestoreTrash([restore.dataset.memoRestore || ""]);
+        renderMemoWindow();
+        return;
+      }
+      const purge = t.closest("[data-memo-purge]");
+      if (purge) {
+        memoSetPurgeArmed(purge.dataset.memoPurge || "");
+        renderMemoWindow();
+        return;
+      }
+      if (t.closest("[data-memo-purge-cancel]")) {
+        // 더블클릭의 두 번째 클릭이 막 나타난 '취소'에 닿아 확인이 사라지지 않게 한다.
+        if (memoPurgeArmed && performance.now() - memoPurgeArmed.at < MEMO_CLEAR_GUARD_MS) return;
+        memoSetPurgeArmed(null);
+        renderMemoWindow();
+        return;
+      }
+      if (t.closest("[data-memo-purge-ok]")) {
+        const armed = memoPurgeArmed;
+        // 더블클릭의 두 번째 클릭은 받지 않는다.
+        if (!armed || performance.now() - armed.at < MEMO_CLEAR_GUARD_MS) return;
+        memoSetPurgeArmed(null);
+        const gone = memoTrash.filter((entry) => !armed.id || entry.id === armed.id).map((entry) => entry.id);
+        memoTrash = memoTrash.filter((entry) => !gone.includes(entry.id));
+        // 방금 지운 것의 되돌리기 줄이 떠 있으면 함께 거둔다(되돌릴 것이 없다).
+        if (memoUndo?.ids.some((id) => gone.includes(id))) {
+          clearTimeout(memoUndo.timer);
+          memoUndo = null;
+        }
+        saveMemoTrash();
         renderMemoWindow();
         return;
       }
@@ -38061,7 +38142,7 @@ html.cheese-sidebar-resizing div#layout-body {
         }
         return;
       }
-      // 비우기: 확인 줄을 거친다(모달 없이). 지운 것은 휴지통에 30일 남고, 10초 동안 바로 되돌릴 수 있다.
+      // 비우기: 확인 줄을 거친다(모달 없이). 지운 것은 휴지통에 30일 남고, 5초 동안 바로 되돌릴 수 있다.
       const clear = t.closest("[data-memo-clear]");
       if (clear) {
         memoSetClearArmed(clear.dataset.memoClear === "all" ? "all" : "one");

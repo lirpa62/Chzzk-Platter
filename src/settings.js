@@ -9782,12 +9782,40 @@
             `<li><div class="settings-memo-trash-main">` +
             `<span><b>${escapeHtml(name)}</b> · ${escapeHtml(memoManageLabel(x))} 방송</span>` +
             `<small>${escapeHtml(memoTrashKindLabel[entry.kind] || "")} · ${escapeHtml(memoManageLabel({ startAt: entry.at }))} 지움 · 메모 ${x.items.length}개</small>` +
-            `</div><button type="button" data-memo-trash-restore="${escapeHtml(entry.id)}">되살리기</button></li>`
+            `</div><button type="button" data-memo-trash-restore="${escapeHtml(entry.id)}">되살리기</button>` +
+            `<button type="button" data-memo-trash-purge="${escapeHtml(entry.id)}">삭제</button></li>`
           );
         })
         .join("") +
       "</ul>";
   }
+
+  // 지운 메모를 완전히 지운다(하나 또는 모두). 되돌릴 수 없어 한 번 더 눌러야 한다.
+  //   ⚠ 확인 상태가 된 직후 0.5초 안의 클릭은 받지 않는다(더블클릭 한 번으로 지워지지 않게).
+  memoTrashWrap?.addEventListener("click", async (event) => {
+    const button = event.target instanceof Element ? event.target.closest("[data-memo-trash-purge], [data-memo-trash-empty]") : null;
+    if (!button) return;
+    const id = button.dataset.memoTrashPurge;
+    if (button.dataset.armed === undefined) {
+      const label = button.textContent;
+      button.dataset.armed = String(performance.now());
+      button.textContent = id ? "완전히 삭제할까요?" : "모두 완전히 삭제할까요?";
+      setTimeout(() => {
+        if (button.dataset.armed === undefined) return;
+        delete button.dataset.armed;
+        button.textContent = label;
+      }, 3000);
+      return;
+    }
+    if (performance.now() - Number(button.dataset.armed) < 500) return;
+    delete button.dataset.armed;
+    if (!id) button.textContent = "모두 비우기";
+    try {
+      const trash = id ? (await readMemoTrash()).filter((entry) => entry.id !== id) : [];
+      await cachedStorageSet({ [TIMELINE_MEMO_TRASH_KEY]: trash });
+    } catch {}
+    void renderMemoTrash();
+  });
 
   memoTrashList?.addEventListener("click", async (event) => {
     const button = event.target instanceof Element ? event.target.closest("[data-memo-trash-restore]") : null;
