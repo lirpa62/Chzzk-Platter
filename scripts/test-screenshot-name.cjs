@@ -127,8 +127,8 @@ const sliceFn = (source, name) => {
   const manifest = JSON.parse(read("manifest.json"));
   const mainJs = manifest.content_scripts.find((entry) => entry.js.includes("src/audioMixer.js")).js;
   check(mainJs[0] === "src/screenshotName.js" && mainJs.indexOf("src/audioMixer.js") > 0, "치지직 페이지: 플레이어 스크립트보다 먼저");
-  check(mainJs.indexOf("src/vodStartTime.js") > 0 && mainJs.indexOf("src/vodStartTime.js") < mainJs.indexOf("src/audioMixer.js"),
-    "치지직 페이지: 다시보기 시작 시각 모듈도 플레이어 스크립트보다 먼저");
+  check(manifest.content_scripts.some((e) => e.world === "MAIN" && e.run_at === "document_start" && e.js.includes("src/vodStartTime.js")),
+    "치지직 페이지: 다시보기 시작 시각 모듈도 플레이어 스크립트보다 먼저(document_start)");
   {
     const scripts = settingsPageScripts(read);
     check(scripts.indexOf("src/screenshotName.js") >= 0 && scripts.indexOf("src/screenshotName.js") < scripts.indexOf("src/settings.js"), "설정 페이지: settings.js 보다 먼저");

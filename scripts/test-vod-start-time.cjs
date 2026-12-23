@@ -236,9 +236,23 @@ const detailOf = (no, { prev = null, livePv = 777, open = OPEN_TEXT } = {}) => (
     const read = (p) => fs.readFileSync(path.join(ROOT, p), "utf8");
     const manifest = JSON.parse(read("manifest.json"));
     const isolated = manifest.content_scripts.find((e) => e.js.includes("src/content.js")).js;
-    const main = manifest.content_scripts.find((e) => e.js.includes("src/audioMixer.js")).js;
     check(isolated.indexOf("src/vodStartTime.js") >= 0 && isolated.indexOf("src/vodStartTime.js") < isolated.indexOf("src/content.js"), "치지직 페이지(content.js 앞)");
-    check(main.indexOf("src/vodStartTime.js") >= 0 && main.indexOf("src/vodStartTime.js") < main.indexOf("src/audioMixer.js"), "MAIN 월드(스크린샷 이름, audioMixer.js 앞)");
+    check(manifest.content_scripts.some((e) => e.world === "MAIN" && e.run_at === "document_start" && e.js.includes("src/vodStartTime.js")),
+      "MAIN 월드(스크린샷 이름): audioMixer.js(document_idle)보다 먼저 document_start 에 싣는다");
+    {
+      // Chrome 은 같은 파일이 두 월드에 같은 run_at 으로 있으면 한쪽에만 넣는다. 오류가 없어 모르고 지나간다.
+      const seen = new Map();
+      const clash = [];
+      for (const e of manifest.content_scripts) {
+        for (const file of e.js) {
+          const key = `${file}|${e.run_at || "document_idle"}`;
+          const world = e.world || "ISOLATED";
+          if (seen.has(key) && seen.get(key) !== world) clash.push(file);
+          seen.set(key, world);
+        }
+      }
+      check(clash.length === 0, `같은 파일을 두 월드에 같은 실행 시점으로 올리지 않는다${clash.length ? `: ${clash.join()}` : ""}`);
+    }
     for (const page of ["chatArchive.html", "chatRecap.html"]) {
       const html = read(page);
       check(html.indexOf("src/vodStartTime.js") > 0 && html.indexOf("src/vodStartTime.js") < html.indexOf("src/replayPicker.js"), `${page}: replayPicker.js 앞`);
