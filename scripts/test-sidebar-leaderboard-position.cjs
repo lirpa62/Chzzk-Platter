@@ -128,7 +128,7 @@ const RANK = { content: { updatedDate: "2026-12-23 17:23:48", data: [{ rank: 1, 
     const native = ["lives", "clips", "category", "schedule", "following"];
 
     check(await until(MV), "확장이 사이드바에 항목을 넣었다");
-    same([await names(), await original()], [["lives", "clips", "category", "schedule", "leaderboard", "following", "fever"], false], "처음 값: 편성표 아래에 두고 원래 항목은 숨긴다");
+    same([await names(), await original()], [["lives", "clips", "category", "schedule", "following", "leaderboard", "fever"], false], "처음 값: 팔로잉 아래에 두고 원래 항목은 숨긴다");
     // 피버타임은 test-sidebar-fever.cjs 에서 본다
     await set({ cheeseSidebarLeaderboardPosition: "services", cheeseSidebarFeverMenu: false, cheeseSidebarLeaderboardPopover: false });
     same([await names(), await display(), await original(), await ev("!!document.getElementById('cheese-sidebar-leaderboard')"),
@@ -136,17 +136,17 @@ const RANK = { content: { updatedDate: "2026-12-23 17:23:48", data: [{ rank: 1, 
     [native, "block", true, false, false], "서비스 바로가기에 두면 항목도 규칙도 넣지 않는다");
 
     await set({ cheeseSidebarLeaderboardPosition: "top" });
-    same([await names(), await original(), await display()], [["lives", "clips", "category", "schedule", "leaderboard", "following"], false, "flex"], "맨 위 메뉴: 편성표 아래에 우리 항목, 원래 항목은 숨김");
+    same([await names(), await original(), await display()], [["lives", "clips", "category", "schedule", "following", "leaderboard"], false, "flex"], "맨 위 메뉴: 팔로잉 아래에 우리 항목, 원래 항목은 숨김");
     same(await ev(`(() => { const a = document.querySelector('#cheese-sidebar-leaderboard > a'); return [a.className, a.getAttribute('href'), a.textContent, a.hasAttribute('title'), a.querySelectorAll('svg rect').length, a.parentElement.className]; })()`),
       ["_menu_1", "/leader-board/lol", "리더보드", false, 4, "_item_1"], "치지직 항목과 같은 모양·주소·아이콘");
     await shot("pos-expanded");
 
     // 멀티뷰·확장 바로가기도 맨 위 메뉴로: 리더보드보다 앞, 순서 규칙 없이
     await set({ cheeseSidebarMultiviewPosition: "top" });
-    same([await names(), await display()], [["lives", "clips", "category", "schedule", "leaderboard", "following", "multiview", "shortcuts"], "flex"], "멀티뷰·확장 바로가기는 맨 뒤");
+    same([await names(), await display()], [["lives", "clips", "category", "schedule", "following", "leaderboard", "multiview", "shortcuts"], "flex"], "멀티뷰·확장 바로가기는 맨 뒤");
     // 예전에 저장한 순서(leaderboard 없음): 뒤에 붙고 정한 자리는 그대로
     await set({ cheeseSidebarTopMenuOrder: ["multiview", "following", "lives", "clips", "category", "schedule", "cheezefarm"] });
-    same(await names(), ["multiview", "shortcuts", "following", "lives", "clips", "category", "schedule", "leaderboard"], "예전 순서: 리더보드는 편성표 아래, 멀티뷰 자리는 그대로");
+    same(await names(), ["multiview", "shortcuts", "following", "leaderboard", "lives", "clips", "category", "schedule"], "예전 순서: 리더보드는 팔로잉 아래, 멀티뷰 자리는 그대로");
     await set({ cheeseSidebarTopMenuOrder: ["leaderboard", "lives", "multiview"] });
     same(await names(), ["leaderboard", "lives", "multiview", "shortcuts", "clips", "category", "schedule", "following"], "리더보드를 맨 앞으로");
 

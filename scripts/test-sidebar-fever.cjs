@@ -149,9 +149,9 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
     const native = ["lives", "clips", "category", "schedule", "following"];
 
     check(await until(MV), "확장이 사이드바에 항목을 넣었다");
-    same([await names(), asked.length], [["lives", "clips", "category", "schedule", "leaderboard", "following", "fever"], 0], "처음 값: 리더보드는 편성표 아래, 피버타임은 팔로잉 다음(치즈팜 위), 올리기 전에는 받지 않는다");
+    same([await names(), asked.length], [["lives", "clips", "category", "schedule", "following", "leaderboard", "fever"], 0], "처음 값: 팔로잉 → 리더보드 → 피버타임(치즈팜 위), 올리기 전에는 받지 않는다");
     await ev("document.querySelector('#sidebar a[href=\"/following\"]').closest('li').insertAdjacentHTML('afterend', li('/cheezefarm', '치즈팜') + li('/newbanner', '배너'))");
-    same(await names(), ["lives", "clips", "category", "schedule", "leaderboard", "following", "fever", "cheezefarm", "newbanner"], "치즈팜과 모르는 배너보다 위에 선다");
+    same(await names(), ["lives", "clips", "category", "schedule", "following", "leaderboard", "fever", "cheezefarm", "newbanner"], "치즈팜과 모르는 배너보다 위에 선다");
     await set({ cheeseSidebarLeaderboardPosition: "services", cheeseSidebarFeverMenu: false });
     await ev("render(true)");
     await wait(300);

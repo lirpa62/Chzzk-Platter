@@ -814,7 +814,7 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       // 백업 시험이 넣어 둔 값(맨 위 메뉴·사용자 순서)에서 기본으로 돌려 놓고 시작한다.
       document.querySelector('[data-sidebar-multiview-position-value="services"]').click();
       document.querySelector('[data-sidebar-top-menu-order-reset]').click();
-      check(topIds()==='lives,clips,category,schedule,leaderboard,following,fever,cheezefarm','default top menu should place leaderboard under schedule and fever above cheezefarm '+topIds());
+      check(topIds()==='lives,clips,category,schedule,following,leaderboard,fever,cheezefarm','default top menu should place leaderboard under following and fever above cheezefarm '+topIds());
       const feverMenu=document.querySelector('[data-sidebar-fever-menu]'),feverPopover=document.querySelector('[data-sidebar-fever-popover]');
       const leaderboardPopover=document.querySelector('[data-sidebar-leaderboard-popover]');
       check(leaderboardPopover.checked&&feverMenu.checked&&feverPopover.checked&&!feverPopover.disabled&&
@@ -828,25 +828,25 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       document.querySelector('[data-sidebar-multiview-position-value="top"]').click();
       check(saved.cheeseSidebarMultiviewPosition==='top'&&topIds().endsWith(',multiview'),'top position should add multiview to the order list '+topIds());
       topOrder.querySelector('[data-id="multiview"] button[data-dir="up"]').click();
-      check(topIds()==='lives,clips,category,schedule,following,multiview,cheezefarm'&&JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','clips','category','schedule','leaderboard','following','fever','multiview','cheezefarm','services']),'top menu arrow move did not save '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      check(topIds()==='lives,clips,category,schedule,following,multiview,cheezefarm'&&JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','clips','category','schedule','following','leaderboard','fever','multiview','cheezefarm','services']),'top menu arrow move did not save '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       const clipsHidden=document.querySelector('[data-feature="sbClips"]');
       clipsHidden.checked=false;clipsHidden.dispatchEvent(new Event('change',{bubbles:true}));
       check(topOrder.querySelector('[data-id="clips"]').classList.contains('is-hidden'),'hidden top menu item not dimmed');
       clipsHidden.checked=true;clipsHidden.dispatchEvent(new Event('change',{bubbles:true}));
       document.querySelector('[data-sidebar-multiview-position-value="services"]').click();
       topOrder.querySelector('[data-id="lives"] button[data-dir="down"]').click();
-      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','category','schedule','leaderboard','following','fever','multiview','cheezefarm','services']),'reorder without multiview lost its slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','category','schedule','following','leaderboard','fever','multiview','cheezefarm','services']),'reorder without multiview lost its slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       // 리더보드도 맨 위 메뉴에 둘 때만 목록에. 멀티뷰·리더보드가 함께 숨어 있어도 둘의 자리가 남는다.
       document.querySelector('[data-sidebar-leaderboard-position-value="top"]').click();
-      check(saved.cheeseSidebarLeaderboardPosition==='top'&&topIds()==='clips,lives,category,schedule,leaderboard,following,cheezefarm','top position should add leaderboard to the order list '+topIds());
-      for(let i=0;i<2;i+=1)topOrder.querySelector('[data-id="leaderboard"] button[data-dir="up"]').click();
-      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','leaderboard','category','schedule','following','fever','multiview','cheezefarm','services']),'leaderboard move lost multiview slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      check(saved.cheeseSidebarLeaderboardPosition==='top'&&topIds()==='clips,lives,category,schedule,following,leaderboard,cheezefarm','top position should add leaderboard to the order list '+topIds());
+      for(let i=0;i<3;i+=1)topOrder.querySelector('[data-id="leaderboard"] button[data-dir="up"]').click();
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['clips','lives','leaderboard','fever','multiview','category','schedule','following','cheezefarm','services']),'leaderboard move lost multiview slot '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       document.querySelector('[data-sidebar-leaderboard-position-value="services"]').click();
       check(saved.cheeseSidebarLeaderboardPosition==='services'&&!topIds().includes('leaderboard'),'leaderboard should leave the order list');
       topOrder.querySelector('[data-id="clips"] button[data-dir="down"]').click();
-      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','leaderboard','clips','category','schedule','following','fever','multiview','cheezefarm','services']),'reorder lost hidden slots '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','leaderboard','fever','multiview','clips','category','schedule','following','cheezefarm','services']),'reorder lost hidden slots '+JSON.stringify(saved.cheeseSidebarTopMenuOrder));
       document.querySelector('[data-sidebar-top-menu-order-reset]').click();
-      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','clips','category','schedule','leaderboard','following','fever','cheezefarm','multiview','services']),'top menu reset failed');
+      check(JSON.stringify(saved.cheeseSidebarTopMenuOrder)===JSON.stringify(['lives','clips','category','schedule','following','leaderboard','fever','cheezefarm','multiview','services']),'top menu reset failed');
       // 서비스 바로가기도 묶었을 때만 목록에. 표시 스위치를 끄면 흐리게 보이고 모양 단추는 잠긴다.
       // 피버타임은 항목을 켰을 때만 목록에. 미리보기는 항목의 하위 설정이다.
       check(feverPopover.checked&&feverPopover.disabled&&!topIds().includes('fever'),'turning fever menu off should lock its preview');

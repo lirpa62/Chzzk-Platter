@@ -76,10 +76,10 @@
     const saved = Array.isArray(value)
       ? value.filter((id, index) => TOP_MENU_IDS.includes(id) && value.indexOf(id) === index)
       : [];
-    // 저장한 적이 없으면 리더보드는 편성표 바로 아래, 피버타임은 치즈팜 바로 위(content.js normalizeSidebarTopMenuOrder 와 같다).
+    // 저장한 적이 없으면 리더보드는 팔로잉 바로 아래, 피버타임은 치즈팜 바로 위(content.js normalizeSidebarTopMenuOrder 와 같다).
     const placed = (id) => id === "leaderboard" || id === "fever";
     const order = saved.concat(TOP_MENU_IDS.filter((id) => !saved.includes(id) && !placed(id)));
-    if (!saved.includes("leaderboard")) order.splice(order.indexOf("schedule") + 1, 0, "leaderboard");
+    if (!saved.includes("leaderboard")) order.splice(order.indexOf("following") + 1, 0, "leaderboard");
     if (!saved.includes("fever")) order.splice(order.indexOf("cheezefarm"), 0, "fever");
     const ours = { multiview: multiviewInTop, leaderboard: leaderboardInTop, services: servicesInTop, fever: feverInTop };
     const shown = (id) => ours[id] !== false;

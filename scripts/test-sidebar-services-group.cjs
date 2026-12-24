@@ -213,10 +213,10 @@ const RANK = { content: { updatedDate: "2026-12-23 17:23:48", data: [{ rank: 1, 
 
     // 순서: 예전 저장값에는 맨 뒤, 정하면 그 자리
     await set({ cheeseSidebarMultiviewPosition: "top" });
-    same(await names(), ["lives", "clips", "category", "schedule", "leaderboard", "following", "multiview", "shortcuts", "services"], "기본 순서: 멀티뷰·확장 바로가기 다음");
+    same(await names(), ["lives", "clips", "category", "schedule", "following", "leaderboard", "multiview", "shortcuts", "services"], "기본 순서: 멀티뷰·확장 바로가기 다음");
     check(!(await ev(shown("#sidebar nav:nth-of-type(2)"))), "멀티뷰도 맨 위 메뉴면 원래 구역은 통째로 숨는다");
     await set({ cheeseSidebarTopMenuOrder: ["multiview", "following", "lives", "clips", "category", "schedule", "cheezefarm"] });
-    same(await names(), ["multiview", "shortcuts", "following", "lives", "clips", "category", "schedule", "leaderboard", "services"], "예전 순서: 정한 자리는 그대로, 새 항목은 뒤에");
+    same(await names(), ["multiview", "shortcuts", "following", "leaderboard", "lives", "clips", "category", "schedule", "services"], "예전 순서: 정한 자리는 그대로, 새 항목은 뒤에");
     await set({ cheeseSidebarTopMenuOrder: ["services", "lives"] });
     same((await names()).slice(0, 2), ["services", "lives"], "맨 앞으로 옮기기");
 

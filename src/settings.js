@@ -14638,10 +14638,10 @@
             SIDEBAR_TOP_MENU_IDS.includes(id) && value.indexOf(id) === index,
         )
       : [];
-    // 저장한 적이 없으면 리더보드는 편성표 바로 아래, 피버타임은 치즈팜 바로 위에 둔다.
+    // 저장한 적이 없으면 리더보드는 팔로잉 바로 아래, 피버타임은 치즈팜 바로 위에 둔다.
     const placed = (id) => id === "leaderboard" || id === "fever";
     const order = [...list, ...SIDEBAR_TOP_MENU_IDS.filter((id) => !list.includes(id) && !placed(id))];
-    if (!list.includes("leaderboard")) order.splice(order.indexOf("schedule") + 1, 0, "leaderboard");
+    if (!list.includes("leaderboard")) order.splice(order.indexOf("following") + 1, 0, "leaderboard");
     if (!list.includes("fever")) order.splice(order.indexOf("cheezefarm"), 0, "fever");
     return order;
   };

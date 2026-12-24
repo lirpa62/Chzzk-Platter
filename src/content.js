@@ -2881,14 +2881,14 @@
   const normalizeSidebarServicesMode = (value) => (value === "group" ? "group" : "open");
   const normalizeSidebarMultiviewPosition = (value) => (value === "top" ? "top" : "services");
   const normalizeSidebarLeaderboardPosition = (value) => (value === "services" ? "services" : "top");
-  // 모르는 값·중복은 빼고, 빠진 항목은 뒤에 붙인다. 리더보드는 편성표 바로 아래, 피버타임은 치즈팜 바로 위가 처음 자리다.
+  // 모르는 값·중복은 빼고, 빠진 항목은 뒤에 붙인다. 리더보드는 팔로잉 바로 아래, 피버타임은 치즈팜 바로 위가 처음 자리다.
   const normalizeSidebarTopMenuOrder = (value) => {
     const list = Array.isArray(value)
       ? value.filter((id, index) => SIDEBAR_TOP_MENU_IDS.includes(id) && value.indexOf(id) === index)
       : [];
     const placed = (id) => id === "leaderboard" || id === "fever";
     const order = [...list, ...SIDEBAR_TOP_MENU_IDS.filter((id) => !list.includes(id) && !placed(id))];
-    if (!list.includes("leaderboard")) order.splice(order.indexOf("schedule") + 1, 0, "leaderboard");
+    if (!list.includes("leaderboard")) order.splice(order.indexOf("following") + 1, 0, "leaderboard");
     if (!list.includes("fever")) order.splice(order.indexOf("cheezefarm"), 0, "fever");
     return order;
   };
