@@ -177,7 +177,9 @@ section[aria-labelledby="fever-now-collection"]:has(> .cheese-fe-open) li[class*
   height: 40px;
   border-radius: 9px;
 }
-/* 커지고 작아지는 것은 이 판이다. 단추의 자리와 크기는 그대로라 옆 칸이 밀리지 않는다. */
+/* 커지고 작아지는 것은 이 판이다. 단추의 자리와 크기는 그대로라 옆 칸이 밀리지 않는다.
+   transform 만 전환한다 — 모서리와 그림자까지 전환하면 프레임마다 다시 그려 잇달아 누를 때 끊긴다.
+   판은 누름을 받지 않는다 — 작아지는 동안 옆 칸을 덮어, 이어 누른 것이 앞의 이모티콘으로 간다. */
 .cheese-fe-plate {
   position: relative;
   display: grid;
@@ -188,13 +190,14 @@ section[aria-labelledby="fever-now-collection"]:has(> .cheese-fe-open) li[class*
   border: 1px solid transparent;
   border-radius: 9px;
   background: color-mix(in srgb, var(--fe-text) 8%, var(--fe-back));
-  transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.15), border-radius 0.24s, box-shadow 0.24s;
+  pointer-events: none;
+  transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.3, 1);
 }
 .cheese-fe-plate img {
   display: block;
   width: 32px;
   height: 32px;
-  transition: opacity 0.15s, filter 0.15s;
+  transition: opacity 0.15s;
 }
 .is-missing .cheese-fe-plate {
   border: 1px dashed var(--fe-line);
@@ -221,13 +224,13 @@ section[aria-labelledby="fever-now-collection"]:has(> .cheese-fe-open) li[class*
   border-radius: 50%;
   background: var(--fe-back);
   color: var(--fe-sub);
-  transition: transform 0.24s;
+  transition: transform 0.2s;
   transform-origin: 75% 75%;
 }
 /* 작아지는 동안에도 옆 칸 위에 있게 z-index 는 전환이 끝난 뒤에 내린다. */
 .cheese-fe-cell {
   z-index: 0;
-  transition: z-index 0s 0.24s;
+  transition: z-index 0s 0.2s;
 }
 .cheese-fe-cell[aria-pressed="true"] {
   z-index: 3;
@@ -238,6 +241,7 @@ section[aria-labelledby="fever-now-collection"]:has(> .cheese-fe-open) li[class*
   border-color: transparent;
   border-radius: 4px;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+  pointer-events: auto;
   transform: translate(var(--fe-x, 0), var(--fe-y, 0)) scale(var(--fe-scale, 3.4));
 }
 /* 자물쇠까지 커지면 그림을 가린다. */

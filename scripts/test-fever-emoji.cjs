@@ -179,6 +179,11 @@ const api = (url) => {
     same([await size(miss), await size(near)], [40, 136], "다른 것을 누르면 앞의 것은 돌아가고 그것이 커진다");
     await click(cell(near));
     same(await size(near), 40, "한 번 더 누르면 돌아간다");
+    // 작아지는 큰 그림이 옆 칸을 덮고 있어도 누름은 옆 칸으로 간다
+    await ev(`${cell(near)}.click()`);
+    await wait(400);
+    same(await ev(`(() => { ${cell(near)}.click(); const r = ${cell(near - 1)}.getBoundingClientRect(); return ${cell(near - 1)}.contains(document.elementFromPoint(r.left + 20, r.top + 20)); })()`), true, "빠르게 이어 눌러도 옆 칸이 눌린다");
+    await wait(400);
     await ev(`${cell(0)}.scrollIntoView()`);
     await click(cell(0));
     same([await size(0), await inside(0)], [136, true], "맨 위의 것도 잘리지 않는다");

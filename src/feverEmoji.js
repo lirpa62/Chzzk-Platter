@@ -212,17 +212,18 @@
     return big || null;
   }
 
-  // 누른 이모티콘을 제자리에서 키운다. 목록 밖으로 잘리지 않게 가운데를 안쪽으로 옮긴다.
-  function enlarge(cell) {
+  // 누른 이모티콘은 제자리에서 커진다. 목록 밖으로 잘리지 않게 가운데를 얼마나 옮길지 정한다.
+  function aim(cell) {
     const box = cell.closest("[data-fe-list]");
     const view = box.getBoundingClientRect();
     const rect = cell.getBoundingClientRect();
     const half = BIG_PX / 2 + 6;
     const shift = (center, from, size) => Math.max(from + half, Math.min(center, from + size - half)) - center;
-    cell.style.setProperty("--fe-x", `${Math.round(shift(rect.left + rect.width / 2, view.left, box.clientWidth))}px`);
-    cell.style.setProperty("--fe-y", `${Math.round(shift(rect.top + rect.height / 2, view.top, box.clientHeight))}px`);
+    const x = Math.round(shift(rect.left + rect.width / 2, view.left, box.clientWidth));
+    const y = Math.round(shift(rect.top + rect.height / 2, view.top, box.clientHeight));
+    cell.style.setProperty("--fe-x", `${x}px`);
+    cell.style.setProperty("--fe-y", `${y}px`);
     cell.style.setProperty("--fe-scale", String(BIG_PX / CELL_PX));
-    cell.setAttribute("aria-pressed", "true");
   }
 
   function onClick(event) {
@@ -238,7 +239,11 @@
     }
     const cell = target.closest("[data-fe-emoji]");
     if (cell) {
-      if (shrink() !== cell) enlarge(cell);
+      const again = cell.getAttribute("aria-pressed") === "true";
+      // 자리를 먼저 재고 바꾼다(바꾼 뒤에 재면 그때마다 배치를 다시 계산한다).
+      if (!again) aim(cell);
+      shrink();
+      if (!again) cell.setAttribute("aria-pressed", "true");
       return;
     }
     const chip = target.closest("[data-fe-filter]");
