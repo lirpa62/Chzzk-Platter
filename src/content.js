@@ -34210,9 +34210,15 @@ html.cheese-sidebar-resizing div#layout-body {
     const nativeItemClasses = Array.from(anchorItem.classList).filter(
       (name) => !name.startsWith("cheese-"),
     );
-    item.className = [...nativeItemClasses, "cheese-lounge-header-item"].join(
-      " ",
-    );
+    // ⚠ 자리가 모자라 숨긴 표시(HEADER_LOUNGE_RESPONSIVE_HIDDEN_CLASS)는 남긴다. 그 판정은 다음 프레임에 하므로, 여기서
+    //   지우면 한 프레임 동안 버튼이 나타나 왼쪽 버튼들이 밀렸다가 돌아온다. 재생목록 카드가 떠 있으면 이 함수가
+    //   계속 불려 헤더 버튼이 끝없이 깜빡였다.
+    const itemClass = [
+      ...nativeItemClasses,
+      "cheese-lounge-header-item",
+      ...(item.classList.contains(HEADER_LOUNGE_RESPONSIVE_HIDDEN_CLASS) ? [HEADER_LOUNGE_RESPONSIVE_HIDDEN_CLASS] : []),
+    ].join(" ");
+    if (item.className !== itemClass) item.className = itemClass;
     const created = !btn;
     btn ||= document.createElement("button");
     btn.id = LOUNGE_BUTTON_ID;
