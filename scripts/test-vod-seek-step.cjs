@@ -101,19 +101,25 @@ check(/cheese-speed-panel-keys/.test(panel) && /<kbd>&gt;<\/kbd><em>빠르게<\/
   // > < 는 치지직이 처리한다(2026-12 추가). 우리가 막으면 치지직의 배속 표시가 뜨지 않는다. ? 만 우리가 처리한다.
   const at = A.indexOf("if (!isVodSeekPage() || featureFlags.speedButton) return;");
   const body = A.slice(A.lastIndexOf("(e) => {", at), A.indexOf("\n    },\n    true,", at)) + "\n    }";
-  const press = (code, key, extra = {}) => {
+  const press = (code, key, extra = {}, { step = "preset", ad = false } = {}) => {
     const log = [];
     const ctx = vm.createContext({ performance: { now: () => 1000 }, SPEED_NATIVE_KEY_WINDOW_MS: 400, vodSpeedNativeKeyUntil: 0,
       isVodSeekPage: () => true, featureFlags: { speedButton: false }, isTypingTarget: () => false,
-      document: { activeElement: null, querySelector: () => ({}) }, resetPlaybackSpeed: () => log.push("1x"), stepPlaybackSpeed: () => log.push("step") });
+      document: { activeElement: null, querySelector: () => ({}) }, resetPlaybackSpeed: () => log.push("1x"), stepPlaybackSpeed: () => log.push("step"),
+      vodSpeedWheelStep: step, isSpeedAdVisible: () => ad, stepPlaybackSpeedFine: (d) => log.push(`fine${d}`), showSpeedOsd: () => log.push("osd"), speedOsdTimer: 0, hideSpeedOsd() {} });
     vm.runInContext(`this.fn = ${body}`, ctx);
     ctx.fn({ code, key, shiftKey: true, target: null, preventDefault: () => log.push("prevent"), stopPropagation: () => log.push("stop"), ...extra });
     return [log.join(), ctx.vodSpeedNativeKeyUntil];
   };
   assert.deepEqual([press("Period", ">"), press("Comma", "<")], [["", 1400], ["", 1400]]);
   check(true, "Shift + > · < 는 막지 않고 치지직에 맡긴다(바뀐 속도만 이어받는다)");
-  assert.deepEqual([press("Slash", "?"), press("KeyB", "B"), press("Period", ".", { shiftKey: false })], [["1x,prevent,stop", 0], ["", 0], ["", 0]]);
+  assert.deepEqual([press("Slash", "?"), press("KeyB", "B"), press("Period", ".", { shiftKey: false })], [["1x,osd,prevent,stop", 0], ["", 0], ["", 0]]);
   check(true, "Shift + ? 만 우리가 1배속으로 되돌린다");
+  const fine = { step: "fine" };
+  assert.deepEqual([press("Period", ">", {}, fine), press("Comma", "<", {}, fine)], [["fine1,osd,prevent,stop", 0], ["fine-1,osd,prevent,stop", 0]]);
+  check(true, "조절 단위가 0.05배면 단축키도 0.05배씩 바꾸고 배속 표시를 띄운다(치지직이 또 바꾸지 않게 막는다)");
+  assert.deepEqual(press("Period", ">", {}, { step: "fine", ad: true }), ["", 0]);
+  check(true, "0.05배 단위여도 광고 중에는 바꾸지 않는다");
 }
 check(/\.cheese-speed-panel-keys kbd \{/.test(read("src/audioMixer.css")), "단축키 표 모양(CSS)");
 

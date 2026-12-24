@@ -54,6 +54,35 @@
   white-space: nowrap;
   letter-spacing: -0.02em;
 }
+/* 단축키로 바꾼 배속 표시. 치지직 배속·음량 표시(.volume_tooltip)와 같은 자리·모양이다. */
+.cheese-speed-osd {
+  position: absolute;
+  top: 40px;
+  left: 50%;
+  z-index: 3;
+  box-sizing: border-box;
+  min-width: 96px;
+  padding: 10px;
+  transform: translateX(-50%);
+  border-radius: 5px;
+  background: rgba(25, 25, 28, 0.7);
+  color: rgba(255, 255, 255, 0.9);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 20px;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease-in;
+}
+.cheese-speed-osd.is-on {
+  opacity: 1;
+}
+/* 바로 앞에 뜬 치지직 표시가 옛 속도로 겹쳐 보이지 않게 한다. */
+.pzp-pc:has(> .cheese-speed-osd.is-on) .volume_tooltip {
+  visibility: hidden;
+}
+
 /* 재생 속도 호버 패널: 0.05 단위 − / + . 위쪽 여백은 버튼에서 패널로 옮기는 동안 호버가 끊기지 않게 한다. */
 .cheese-speed-panel {
   bottom: 100%;

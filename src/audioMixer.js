@@ -9003,22 +9003,35 @@
   //   Shift + ?  1배속 복귀 → 치지직에 없어 우리가 처리한다.
   // ⚠ > < 를 우리가 가로채면 치지직의 배속 표시가 뜨지 않고, 치지직이 막아 둔 광고 중에도 속도를 바꾸려 든다.
   //   그래서 막지 않고, 바뀐 속도만 이어받는다(adoptNativeSpeedKey).
+  // 조절 단위를 0.05배로 골랐으면 단축키도 0.05배씩 바꾼다. 치지직 단축키는 0.25배씩만 바꾸므로 이때는 우리가
+  // 처리하고, 같은 모양의 배속 표시를 띄운다(showSpeedOsd). 광고 중에는 바꾸지 않는다.
   // ⚠ 자판 배열·조합에 따라 e.key 가 "?" 로 올 수도, "/" 로 올 수도 있어 둘 다 본다.
   document.addEventListener(
     "keydown",
     (e) => {
+      if (speedOsdTimer && !["Shift", "<", ">", "?"].includes(e.key)) hideSpeedOsd();
       if (e.ctrlKey || e.altKey || e.metaKey || !e.shiftKey) return;
       if (!isVodSeekPage() || featureFlags.speedButton) return;
       if (isTypingTarget(e.target) || isTypingTarget(document.activeElement))
         return;
       if (!document.querySelector(".webplayer-internal-video")) return;
       const key = e.key;
-      if (e.code === "Period" || e.code === "Comma") {
+      const direction = e.code === "Period" ? 1 : e.code === "Comma" ? -1 : 0;
+      if (direction && vodSpeedWheelStep === "fine") {
+        if (isSpeedAdVisible()) return;
+        stepPlaybackSpeedFine(direction);
+        showSpeedOsd();
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (direction) {
         vodSpeedNativeKeyUntil = performance.now() + SPEED_NATIVE_KEY_WINDOW_MS;
         return;
       }
       if (key !== "?" && key !== "/" && e.code !== "Slash") return;
       resetPlaybackSpeed();
+      showSpeedOsd();
       e.preventDefault();
       e.stopPropagation();
     },
@@ -11208,6 +11221,32 @@
 
   function resetPlaybackSpeed() {
     applyPlaybackSpeed(SPEED_DEFAULT);
+  }
+
+  // 단축키로 바꾼 속도를 치지직 배속 표시와 같은 자리·모양으로 1.5초 보인다(실측: 위 40px 가운데, 96×40).
+  // 바로 앞에 뜬 치지직 표시가 남아 있으면 옛 속도와 겹치므로 그동안 감춘다. 다른 키(음량 등)를 누르면 바로 치운다.
+  const SPEED_OSD_CLASS = "cheese-speed-osd";
+  let speedOsdTimer = 0;
+  function showSpeedOsd() {
+    const player = findPlayer();
+    if (!player) return;
+    let osd = player.querySelector(`:scope > .${SPEED_OSD_CLASS}`);
+    if (!osd) {
+      osd = document.createElement("div");
+      osd.className = SPEED_OSD_CLASS;
+      osd.setAttribute("aria-hidden", "true");
+      player.appendChild(osd);
+      void osd.offsetWidth; // 처음에도 나타나는 움직임이 보이게
+    }
+    osd.textContent = formatSpeed(currentPlaybackRate());
+    osd.classList.add("is-on");
+    clearTimeout(speedOsdTimer);
+    speedOsdTimer = setTimeout(hideSpeedOsd, 1500);
+  }
+  function hideSpeedOsd() {
+    clearTimeout(speedOsdTimer);
+    speedOsdTimer = 0;
+    document.querySelectorAll(`.${SPEED_OSD_CLASS}.is-on`).forEach((el) => el.classList.remove("is-on"));
   }
 
   // 버튼 클릭: 다음 단계로 순환(2배속 다음은 0.25 로 돌아온다).

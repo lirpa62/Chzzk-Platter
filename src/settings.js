@@ -9732,7 +9732,7 @@
   });
   loadVodAbLoopButton();
 
-  // 재생 속도 휠 조절 단위(기본: 치지직 단계).
+  // 재생 속도 휠·단축키 조절 단위(기본: 치지직 단계).
   const VOD_SPEED_WHEEL_STEP_KEY = "cheeseVodSpeedWheelStep";
   const vodSpeedWheelStepGroup = document.querySelector("[data-vod-speed-wheel-step]");
   function reflectVodSpeedWheelStep(value) {
