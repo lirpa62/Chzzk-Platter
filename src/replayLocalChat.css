@@ -330,3 +330,359 @@ aside#vod-aside .cheese-replay-local-chat-content > .cheese-chat-time {
     14px * var(--cheese-chat-time-size, 0.85) * var(--cheese-replay-local-chat-scale)
   );
 }
+
+/* 내 채팅 줄의 이모티콘. 치지직 채팅 이모티콘 24px × 배율, 이모티콘이 있는 줄높이 25px × 배율(치지직 CSS 실측). */
+aside#vod-aside .cheese-replay-local-chat-text .cheese-replay-local-chat-emoji {
+  display: inline-block;
+  height: calc(24px * var(--cheese-replay-local-chat-scale));
+  margin-right: 1px;
+  object-fit: contain;
+  vertical-align: middle;
+  width: calc(24px * var(--cheese-replay-local-chat-scale));
+}
+
+aside#vod-aside .cheese-replay-local-chat-text.has-emoji {
+  line-height: calc(25px * var(--cheese-replay-local-chat-scale));
+}
+
+/* ── 이모티콘 버튼·미리보기·패널(일반 다시보기·멀티뷰 공용) ──────────────────────
+   멀티뷰에서는 치지직 스타일이 꺼져 있으므로 버튼 초기화까지 여기서 한다.
+   수치는 치지직 이모티콘 창을 따른다(높이 298px, 칸 40px, 그림 32px, 묶음 줄 52px). */
+.cheese-replay-local-chat-emoji-button,
+.cheese-replay-local-chat-emoji-preview,
+.cheese-replay-local-chat-emoji-panel {
+  --cheese-emoji-bg: #fff;
+  --cheese-emoji-border: #d0d1d3;
+  --cheese-emoji-title-bg: #e8e9eb;
+  --cheese-emoji-weak: #f0f1f2;
+  --cheese-emoji-current: #d9dadd;
+  --cheese-emoji-hover: rgba(0, 0, 0, 0.06);
+  --cheese-emoji-text: #2e3033;
+  --cheese-emoji-muted: #6d6e70;
+  --cheese-emoji-brand: #008f5a;
+  --cheese-emoji-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+}
+
+html[data-theme="dark"] .cheese-replay-local-chat-emoji-button,
+html[data-theme="dark"] .cheese-replay-local-chat-emoji-preview,
+html[data-theme="dark"] .cheese-replay-local-chat-emoji-panel,
+html.theme_dark .cheese-replay-local-chat-emoji-button,
+html.theme_dark .cheese-replay-local-chat-emoji-preview,
+html.theme_dark .cheese-replay-local-chat-emoji-panel {
+  --cheese-emoji-bg: #1c1d1f;
+  --cheese-emoji-border: #2e3033;
+  --cheese-emoji-title-bg: #2a2c2f;
+  --cheese-emoji-weak: #202224;
+  --cheese-emoji-current: #4a4d52;
+  --cheese-emoji-hover: rgba(255, 255, 255, 0.09);
+  --cheese-emoji-text: #dfe2ea;
+  --cheese-emoji-muted: #9da5b6;
+  --cheese-emoji-brand: #00ffa3;
+  --cheese-emoji-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+.cheese-replay-local-chat-emoji-button,
+.cheese-replay-local-chat-emoji-panel button {
+  align-items: center;
+  appearance: none;
+  background: transparent;
+  border: 0;
+  box-sizing: border-box;
+  color: var(--cheese-emoji-text);
+  cursor: pointer;
+  display: flex;
+  flex: none;
+  font: inherit;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+}
+
+.cheese-replay-local-chat-emoji-panel [hidden],
+.cheese-replay-local-chat-emoji-panel[hidden],
+.cheese-replay-local-chat-emoji-preview[hidden] {
+  display: none !important;
+}
+
+.cheese-replay-local-chat-emoji-button {
+  align-self: flex-end;
+  border-radius: 6px;
+  height: 28px;
+  margin-left: 4px;
+  /* 입력창 활성 테두리(::before)보다 위에 둔다. */
+  position: relative;
+  width: 28px;
+}
+
+.cheese-replay-local-chat-emoji-button:hover:not(:disabled),
+.cheese-replay-local-chat-emoji-button[aria-expanded="true"] {
+  background: var(--cheese-emoji-hover);
+}
+
+.cheese-replay-local-chat-emoji-button[aria-expanded="true"] {
+  color: var(--cheese-emoji-brand);
+}
+
+.cheese-replay-local-chat-emoji-button:disabled {
+  cursor: not-allowed;
+}
+
+.cheese-replay-local-chat-emoji-button:focus-visible,
+.cheese-replay-local-chat-emoji-panel button:focus-visible {
+  outline: 2px solid var(--cheese-emoji-brand);
+  outline-offset: -2px;
+}
+
+.cheese-replay-local-chat-emoji-preview {
+  align-items: flex-start;
+  background: var(--cheese-emoji-weak);
+  border-radius: 6px;
+  box-sizing: border-box;
+  color: var(--cheese-emoji-text);
+  display: flex;
+  font-size: 13px;
+  gap: 6px;
+  line-height: 24px;
+  max-height: 80px;
+  overflow-y: auto;
+  padding: 4px 8px;
+}
+
+.cheese-replay-local-chat-emoji-preview-label {
+  color: var(--cheese-emoji-muted);
+  flex: none;
+  font-size: 12px;
+}
+
+.cheese-replay-local-chat-emoji-preview-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.cheese-replay-local-chat-emoji-preview .cheese-replay-local-chat-emoji {
+  display: inline-block;
+  height: 24px;
+  object-fit: contain;
+  vertical-align: top;
+  width: 24px;
+}
+
+aside#vod-aside .cheese-replay-local-chat-composer {
+  position: relative;
+}
+
+/* 패널이 열린 동안에만 채팅 목록·떠 있는 버튼 위로 올린다. */
+aside#vod-aside .cheese-replay-local-chat-composer.is-emoji-open,
+.mv-vod-chat-compose.is-emoji-open {
+  z-index: 20;
+}
+
+.cheese-replay-local-chat-emoji-panel {
+  background: var(--cheese-emoji-bg);
+  border: 1px solid var(--cheese-emoji-border);
+  border-radius: 10px;
+  bottom: 100%;
+  box-shadow: var(--cheese-emoji-shadow);
+  box-sizing: border-box;
+  color: var(--cheese-emoji-text);
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  font-size: 14px;
+  height: 298px;
+  left: 10px;
+  line-height: 20px;
+  overflow: hidden;
+  position: absolute;
+  right: 10px;
+  text-align: left;
+}
+
+.cheese-replay-local-chat-emoji-head {
+  align-items: center;
+  display: flex;
+  flex: none;
+  height: 42px;
+  justify-content: space-between;
+  padding: 0 12px 0 19px;
+}
+
+.cheese-replay-local-chat-emoji-head-title {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-close {
+  border-radius: 6px;
+  height: 28px;
+  width: 28px;
+}
+
+.cheese-replay-local-chat-emoji-tabs {
+  align-items: center;
+  border-bottom: 1px solid var(--cheese-emoji-border);
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  height: 52px;
+  padding: 0 9px;
+}
+
+.cheese-replay-local-chat-emoji-tab-list {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 0 4px;
+  position: relative;
+  scrollbar-width: none;
+}
+
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-tab {
+  border-radius: 6px;
+  filter: grayscale(1);
+  height: 32px;
+  width: 32px;
+}
+
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-tab[aria-pressed="true"] {
+  background: var(--cheese-emoji-current);
+  filter: none;
+}
+
+.cheese-replay-local-chat-emoji-tab img {
+  display: block;
+  height: 28px;
+  object-fit: contain;
+  pointer-events: none;
+  width: 28px;
+}
+
+.cheese-replay-local-chat-emoji-tab.is-rounded img {
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-arrow {
+  border-radius: 6px;
+  height: 32px;
+  width: 18px;
+}
+
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-arrow:disabled {
+  cursor: default;
+  opacity: 0.3;
+}
+
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-close:hover,
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-arrow:hover:not(:disabled),
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-tab:hover:not([aria-pressed="true"]),
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-cell:hover {
+  background: var(--cheese-emoji-hover);
+}
+
+.cheese-replay-local-chat-emoji-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 20px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 14px 19px 20px;
+  scrollbar-width: none;
+}
+
+.cheese-replay-local-chat-emoji-tab-list::-webkit-scrollbar,
+.cheese-replay-local-chat-emoji-body::-webkit-scrollbar {
+  display: none;
+}
+
+.cheese-replay-local-chat-emoji-title {
+  background: var(--cheese-emoji-title-bg);
+  border-radius: 6px;
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 20px;
+  overflow: hidden;
+  padding: 3px 8px;
+  position: sticky;
+  text-overflow: ellipsis;
+  top: 0;
+  white-space: nowrap;
+  z-index: 1;
+}
+
+.cheese-replay-local-chat-emoji-grid {
+  display: grid;
+  gap: 6px 5px;
+  grid-template-columns: repeat(auto-fill, 40px);
+  justify-content: space-between;
+  margin-top: 10px;
+  padding: 0 5px;
+}
+
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-cell {
+  border-radius: 6px;
+  height: 40px;
+  width: 40px;
+}
+
+.cheese-replay-local-chat-emoji-cell img {
+  display: block;
+  height: 32px;
+  object-fit: contain;
+  pointer-events: none;
+  width: 32px;
+}
+
+.cheese-replay-local-chat-emoji-status {
+  align-items: center;
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  gap: 12px;
+  justify-content: center;
+}
+
+.cheese-replay-local-chat-emoji-status-text {
+  font-size: 13px;
+  margin: 0;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-retry {
+  background: var(--cheese-emoji-weak);
+  border: 1px solid var(--cheese-emoji-border);
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  height: 32px;
+  padding: 0 14px;
+}
+
+.cheese-replay-local-chat-emoji-note {
+  background: var(--cheese-emoji-text);
+  border-radius: 6px;
+  bottom: 10px;
+  color: var(--cheese-emoji-bg);
+  font-size: 12px;
+  left: 50%;
+  padding: 4px 10px;
+  position: absolute;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+/* 좁은 칸(멀티뷰)에서는 좌우 여백을 줄여 한 줄 칸 수를 지킨다. */
+@container (max-width: 300px) {
+  .cheese-replay-local-chat-emoji-head { padding: 0 8px 0 11px; }
+  .cheese-replay-local-chat-emoji-tabs { padding: 0 3px; }
+  .cheese-replay-local-chat-emoji-body { padding: 12px 11px 16px; }
+  .cheese-replay-local-chat-emoji-grid { padding: 0; }
+}

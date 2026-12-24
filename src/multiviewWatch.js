@@ -1482,12 +1482,14 @@
       while ((match = pattern.exec(raw)) !== null) {
         output += esc(raw.slice(last, match.index));
         const emojiId = String(match[1] || "").trim();
-        const rawUrl = supplied[emojiId] || supplied[`:${emojiId}:`] || vodChatEmojiMap[emojiId];
+        // 내가 쓴 로컬 채팅은 고른 이모티콘만 그리고, 모르는 키는 쓴 글자 그대로 둔다.
+        const rawUrl = supplied[emojiId] ||
+          (message.local ? "" : supplied[`:${emojiId}:`] || vodChatEmojiMap[emojiId]);
         const url = String(rawUrl || "");
         if (/^https:\/\/(?:[a-z0-9-]+\.)*(?:pstatic\.net|naver\.com|navercdn\.com)\//i.test(url)) {
           output += `<img class="mv-vod-chat-emoji" src="${esc(url)}" alt="${esc(emojiId)}" width="22" height="22" loading="lazy" decoding="async" draggable="false">`;
         } else {
-          output += esc(emojiId);
+          output += esc(message.local ? match[0] : emojiId);
         }
         last = pattern.lastIndex;
       }

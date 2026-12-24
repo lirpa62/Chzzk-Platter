@@ -14,7 +14,15 @@
   const USER_STATUS_URL = "https://comm-api.game.naver.com/nng_main/v1/user/getUserStatus";
   const VIDEO_API_BASE = "https://api.chzzk.naver.com/service/v2/videos/";
   const SUBSCRIBE_API_BASE = "https://api.chzzk.naver.com/commercial/v1/subscribe/channels/";
+  const CHANNEL_API_BASE = "https://api.chzzk.naver.com/service/v1/channels/";
+  const MY_INFO_API_BASE = "https://api.chzzk.naver.com/service/v1.1/channels/";
+  const EMOJI_LOAD_TIMEOUT_MS = 12000;
+  // 채팅 글 안의 이모티콘 표기 {:emojiId:}.
+  const EMOJI_TOKEN_RE = /\{:([^:{}]+):\}/g;
   let userStatusRequest = null;
+  let lastChannelId = ""; // 마지막으로 본 다시보기의 채널(치트키 확인에 쓴다)
+  let emojiPacksRequest = null;
+  const availableEmojis = new Map(); // 지금 쓸 수 있는 이모티콘 emojiId → 그림 주소(메모리에만)
   const videoChannelRequests = new Map();
   const subscriptionRequests = new Map();
 
@@ -109,6 +117,7 @@
         ? Promise.resolve(String(knownChannelId).toLowerCase())
         : resolveVideoChannelId(videoNo),
     ]);
+    if (resolvedChannelId) lastChannelId = resolvedChannelId;
     if (!profile) return normalizeIdentity();
     let subscription = null;
     if (profile.loggedIn === true && resolvedChannelId)
@@ -120,6 +129,521 @@
       subscribing: subscription?.subscribing === true,
       lastBadgeImageUrl: subscription?.info?.lastBadgeImageUrl,
     });
+  }
+
+  // ── 이모티콘 ────────────────────────────────────────────────────────────
+  // 이모티콘 팩 API 의 content 에서 지금 쓸 수 있는 것만 팩별로 뽑는다. 판정은 치지직 이모티콘 창과 같다
+  // (번들 실측): 구독 팩은 잠긴 팩(emojiPackLocked)과 잠긴 2티어(emojiTier2Locked)를 빼고, 구독자 공통
+  // 팩(SUBSCRIBER_DEFAULT)은 등급 없이 emojis 를 쓴다. 치트키 팩은 쓸 수 있다고 확인했을 때만 넣는다.
+  function normalizeEmojiPacks(content, { cheatKey = false } = {}) {
+    const packs = [];
+    const seen = new Set();
+    const list = (value) => (Array.isArray(value) ? value : []);
+    const pick = (emojis) => list(emojis).flatMap((emoji) => {
+      const id = String(emoji?.emojiId || "").trim();
+      const url = safeImageUrl(emoji?.imageUrl);
+      return url && id.length <= 120 && /^[^:{}]+$/.test(id) ? [{ id, url }] : [];
+    });
+    const add = (pack, rounded, sections) => {
+      const id = String(pack?.emojiPackId || "");
+      const filled = sections.filter((section) => section.emojis.length);
+      if (!id || seen.has(id) || !filled.length) return;
+      seen.add(id);
+      packs.push({
+        id,
+        name: String(pack.emojiPackName || "").trim() || "이모티콘",
+        imageUrl: safeImageUrl(pack.emojiPackImageUrl) || filled[0].emojis[0].url,
+        rounded,
+        sections: filled,
+      });
+    };
+    const plain = (pack) => {
+      if (!pack || pack.emojiPackLocked) return;
+      add(pack, false, [{ title: String(pack.emojiPackName || "이모티콘"), emojis: pick(pack.emojis) }]);
+    };
+    list(content?.emojiPacks).forEach(plain);
+    if (cheatKey) list(content?.cheatKeyEmojiPacks).forEach(plain);
+    for (const pack of list(content?.subscriptionEmojiPacks)) {
+      if (!pack || pack.emojiPackLocked) continue;
+      const tiered = pack.emojiType !== "SUBSCRIBER_DEFAULT" &&
+        (list(pack.tier1Emojis).length > 0 || list(pack.tier2Emojis).length > 0);
+      if (!tiered) {
+        plain(pack);
+        continue;
+      }
+      const name = String(pack.emojiPackName || "이모티콘");
+      add(pack, true, [
+        { title: `${name} · ${String(pack.tier2BrandName || "2티어")} 전용`, emojis: pack.emojiTier2Locked ? [] : pick(pack.tier2Emojis) },
+        { title: name, emojis: pick(pack.tier1Emojis) },
+      ]);
+    }
+    return packs;
+  }
+
+  // 목록에는 내 계정의 userIdHash 를 넣는다. 보고 있는 채널과 상관없이 같은 목록이라 한 번만 받으면 된다.
+  // 돌려주는 값: { state: "ready", packs } | { state: "login" } | { state: "error" }
+  async function fetchEmojiPacks() {
+    const status = await loadUserStatus();
+    if (!status) return { state: "error" };
+    const accountId = String(status.userIdHash || "").toLowerCase();
+    if (status.loggedIn !== true || !CHANNEL_ID_RE.test(accountId)) return { state: "login" };
+    const content = (await requestJson(`${CHANNEL_API_BASE}${accountId}/emoji-packs`))?.content;
+    if (!Array.isArray(content?.emojiPacks)) return { state: "error" };
+    let cheatKey = false;
+    if (content.cheatKeyEmojiPacks?.length) {
+      const info = await requestJson(`${MY_INFO_API_BASE}${lastChannelId || accountId}/my-info`);
+      cheatKey = info?.content?.cheatKey === true;
+    }
+    const packs = normalizeEmojiPacks(content, { cheatKey });
+    for (const pack of packs)
+      for (const section of pack.sections)
+        for (const { id, url } of section.emojis) if (!availableEmojis.has(id)) availableEmojis.set(id, url);
+    return { state: "ready", packs };
+  }
+
+  // 받은 목록은 페이지를 떠날 때까지 다시 받지 않는다. 받지 못했으면 다음 시도에서 로그인부터 다시 본다.
+  function loadEmojiPacks() {
+    if (!emojiPacksRequest) {
+      let timer = 0;
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ state: "error" }), EMOJI_LOAD_TIMEOUT_MS);
+      });
+      emojiPacksRequest = Promise.race([fetchEmojiPacks().catch(() => ({ state: "error" })), timeout])
+        .then((result) => {
+          clearTimeout(timer);
+          if (result.state !== "ready") {
+            emojiPacksRequest = null;
+            userStatusRequest = null;
+          }
+          return result;
+        });
+    }
+    return emojiPacksRequest;
+  }
+
+  // 글을 글자 조각과 이모티콘 조각으로 나눈다. 모르는 키는 글자 그대로 둔다.
+  function splitMessage(text, urlOf = (id) => availableEmojis.get(id)) {
+    const raw = String(text ?? "");
+    const parts = [];
+    let last = 0;
+    for (const match of raw.matchAll(EMOJI_TOKEN_RE)) {
+      const url = urlOf(match[1]);
+      if (!url) continue;
+      if (match.index > last) parts.push({ text: raw.slice(last, match.index) });
+      parts.push({ text: match[0], id: match[1], url });
+      last = match.index + match[0].length;
+    }
+    if (last < raw.length) parts.push({ text: raw.slice(last) });
+    return parts;
+  }
+
+  // 길이는 치지직처럼 이모티콘 하나를 한 글자로 센다(치지직 번들 실측).
+  function messageLength(text) {
+    return splitMessage(text).reduce((sum, part) => sum + (part.id ? 1 : part.text.length), 0);
+  }
+
+  // 글 앞에서부터 limit 글자까지만 남긴다. 이모티콘 표기와 서로게이트 쌍은 쪼개지 않는다.
+  function truncateMessage(text, limit) {
+    let room = Math.max(0, limit);
+    let output = "";
+    for (const part of splitMessage(text)) {
+      if (!part.id && part.text.length <= room) {
+        output += part.text;
+        room -= part.text.length;
+        continue;
+      }
+      if (part.id) {
+        if (room < 1) return output;
+        output += part.text;
+        room -= 1;
+        continue;
+      }
+      for (const char of part.text) {
+        if (char.length > room) return output;
+        output += char;
+        room -= char.length;
+      }
+    }
+    return output;
+  }
+
+  // ⚠ innerHTML 을 쓰지 않는다(입력한 글이 그대로 들어온다).
+  function appendMessageParts(target, text, urlOf) {
+    let count = 0;
+    for (const part of splitMessage(text, urlOf)) {
+      if (!part.id) {
+        target.append(document.createTextNode(part.text));
+        continue;
+      }
+      const image = document.createElement("img");
+      image.className = "cheese-replay-local-chat-emoji";
+      image.src = part.url;
+      image.alt = part.text;
+      image.decoding = "async";
+      image.draggable = false;
+      target.append(image);
+      count += 1;
+    }
+    return count;
+  }
+
+  // 입력창의 [start, end) 를 text 로 바꾼다. 되돌리기(Ctrl+Z)가 끊기지 않게 브라우저의 편집 명령을 쓴다.
+  function replaceInputRange(input, start, end, text) {
+    input.focus({ preventScroll: true });
+    input.setSelectionRange(start, end);
+    let done = false;
+    try {
+      done = document.execCommand(text ? "insertText" : "delete", false, text);
+    } catch {}
+    if (done) return;
+    input.setRangeText(text, start, end, "end");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+
+  function svgIcon(viewBox, size, paths) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", viewBox);
+    svg.setAttribute("width", size);
+    svg.setAttribute("height", size);
+    svg.setAttribute("aria-hidden", "true");
+    for (const attributes of paths) {
+      const path = document.createElementNS(ns, "path");
+      for (const [name, value] of Object.entries(attributes)) path.setAttribute(name, value);
+      svg.append(path);
+    }
+    return svg;
+  }
+
+  function emojiElement(tag, name, text) {
+    const element = document.createElement(tag);
+    element.className = `cheese-replay-local-chat-emoji-${name}`;
+    if (tag === "button") element.type = "button";
+    if (text) element.textContent = text;
+    return element;
+  }
+
+  // 입력창 오른쪽의 이모티콘 버튼, 입력 중인 이모티콘 미리보기 줄, 고르는 패널.
+  // ⚠ 치지직 이모티콘 창(role=alertdialog · _emoticon_ · #emoji_area)의 표지를 쓰지 않는다. 그 표지로 창을
+  //   찾는 이모티콘 창 정리(emoticonTidy.js)가 이 패널을 치지직 창으로 보고 고치지 않게 하려는 것이다.
+  const PANEL_MAX_HEIGHT = 298; // 치지직 이모티콘 창 높이(실측)
+  function createEmojiPicker({ form, container, input, isBlocked, isComposing }) {
+    const button = emojiElement("button", "button");
+    button.setAttribute("aria-label", "이모티콘");
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("aria-expanded", "false");
+    // 치지직 채팅 입력창의 이모티콘 아이콘.
+    button.append(svgIcon("0 0 19 19", 19, [
+      { fill: "currentColor", d: "M12.2598 10.2808C12.5026 10.5529 12.4788 10.9703 12.2068 11.2131C10.7551 12.5085 9.282 12.5272 8.18617 12.1905C7.65422 12.0271 7.2197 11.7842 6.91996 11.5849C6.76905 11.4846 6.64936 11.3934 6.56536 11.3254C6.52329 11.2913 6.48994 11.2629 6.46589 11.2418L6.42184 11.2022C6.15579 10.9528 6.14228 10.5349 6.39166 10.2689C6.64043 10.0035 7.05682 9.9894 7.32296 10.2369L7.39631 10.299C7.45263 10.3446 7.53898 10.4107 7.65099 10.4852C7.8771 10.6355 8.19594 10.812 8.57404 10.9282C9.29832 11.1508 10.2721 11.1696 11.3276 10.2278C11.5996 9.98501 12.017 10.0088 12.2598 10.2808Z" },
+      { fill: "currentColor", d: "M6.87339 7.50543C6.87339 7.15726 7.15563 6.87501 7.50381 6.87501H7.64119C7.98936 6.87501 8.27161 7.15726 8.27161 7.50543V8.34192C8.27161 8.69009 7.98936 8.97233 7.64119 8.97233H7.50381C7.15563 8.97233 6.87339 8.69009 6.87339 8.34192V7.50543Z" },
+      { fill: "currentColor", d: "M10.3688 7.50543C10.3688 7.15726 10.6511 6.87501 10.9993 6.87501H11.1366C11.4848 6.87501 11.7671 7.15726 11.7671 7.50543V8.34192C11.7671 8.69009 11.4848 8.97233 11.1366 8.97233H10.9993C10.6511 8.97233 10.3688 8.69009 10.3688 8.34192V7.50543Z" },
+      { fill: "currentColor", "fill-rule": "evenodd", "clip-rule": "evenodd", d: "M9.32063 17.0897C13.6107 17.0897 17.0885 13.6119 17.0885 9.32181C17.0885 5.03174 13.6107 1.55396 9.32063 1.55396C5.03054 1.55396 1.55273 5.03174 1.55273 9.32181C1.55273 13.6119 5.03054 17.0897 9.32063 17.0897ZM9.32063 15.7691C12.8814 15.7691 15.768 12.8826 15.768 9.32181C15.768 5.76107 12.8814 2.87449 9.32063 2.87449C5.75983 2.87449 2.87326 5.76107 2.87326 9.32181C2.87326 12.8826 5.75983 15.7691 9.32063 15.7691Z" },
+    ]));
+    container.append(button);
+
+    const preview = emojiElement("div", "preview");
+    preview.hidden = true;
+    const previewText = emojiElement("span", "preview-text");
+    preview.append(emojiElement("span", "preview-label", "미리보기"), previewText);
+    container.before(preview);
+
+    let panel = null;
+    let tabs = null;
+    let tabList = null;
+    let body = null;
+    let note = null;
+    let noteTimer = 0;
+    let packs = [];
+    let packId = "";
+    let opened = false;
+    let request = 0;
+    let sizeObserver = null;
+
+    function updatePreview() {
+      const value = input.value;
+      const show = splitMessage(value).some((part) => part.id);
+      if (show) {
+        previewText.replaceChildren();
+        appendMessageParts(previewText, value);
+      }
+      if (preview.hidden === show) preview.hidden = !show;
+    }
+
+    function showNote(text) {
+      clearTimeout(noteTimer);
+      note.textContent = text;
+      note.hidden = false;
+      noteTimer = setTimeout(() => { note.hidden = true; }, 2500);
+    }
+
+    function insertEmoji(id) {
+      if (isBlocked()) return;
+      // 한글을 조합하던 중이면 글자를 먼저 확정한다(조합 중에 끼우면 글자가 겹치거나 사라진다).
+      if (isComposing()) input.blur();
+      const start = input.selectionStart;
+      const end = input.selectionEnd;
+      const token = `{:${id}:}`;
+      const value = input.value;
+      if (messageLength(value.slice(0, start) + token + value.slice(end)) > MAX_MESSAGE_LENGTH) {
+        showNote(`${MAX_MESSAGE_LENGTH}자까지 입력할 수 있습니다`);
+        return;
+      }
+      replaceInputRange(input, start, end, token);
+    }
+
+    function showStatus(text, onRetry) {
+      tabs.hidden = true;
+      const status = emojiElement("div", "status");
+      status.setAttribute("role", "status");
+      status.append(emojiElement("p", "status-text", text));
+      if (onRetry) {
+        const retry = emojiElement("button", "retry", "다시 시도");
+        retry.addEventListener("click", onRetry);
+        status.append(retry);
+      }
+      body.replaceChildren(status);
+    }
+
+    function selectPack(id) {
+      const pack = packs.find((item) => item.id === id) || packs[0];
+      if (!pack) return;
+      packId = pack.id;
+      for (const tab of tabList.children) {
+        const current = tab.dataset.packId === packId;
+        tab.setAttribute("aria-pressed", String(current));
+        if (!current) continue;
+        // 화면 밖에 걸친 팩은 보이는 곳까지 민다(scrollIntoView 는 페이지까지 움직인다).
+        const left = tab.offsetLeft - tabList.offsetLeft;
+        if (left < tabList.scrollLeft) tabList.scrollLeft = left;
+        else if (left + tab.offsetWidth > tabList.scrollLeft + tabList.clientWidth)
+          tabList.scrollLeft = left + tab.offsetWidth - tabList.clientWidth;
+      }
+      body.replaceChildren(...pack.sections.map((section) => {
+        const group = emojiElement("section", "group");
+        group.append(emojiElement("strong", "title", section.title));
+        const grid = emojiElement("div", "grid");
+        for (const { id: emojiId, url } of section.emojis) {
+          const cell = emojiElement("button", "cell");
+          cell.dataset.emojiId = emojiId;
+          cell.setAttribute("aria-label", emojiId);
+          const image = document.createElement("img");
+          image.src = url;
+          image.alt = "";
+          image.width = 32;
+          image.height = 32;
+          image.loading = "lazy";
+          image.decoding = "async";
+          image.draggable = false;
+          cell.append(image);
+          grid.append(cell);
+        }
+        group.append(grid);
+        return group;
+      }));
+      body.scrollTop = 0;
+    }
+
+    function syncTabArrows() {
+      const max = tabList.scrollWidth - tabList.clientWidth;
+      const [prev, next] = tabs.querySelectorAll(".cheese-replay-local-chat-emoji-arrow");
+      prev.hidden = next.hidden = max <= 1;
+      prev.disabled = tabList.scrollLeft <= 1;
+      next.disabled = tabList.scrollLeft >= max - 1;
+    }
+
+    function renderPacks(nextPacks) {
+      packs = nextPacks;
+      if (!packs.length) {
+        showStatus("쓸 수 있는 이모티콘이 없습니다.");
+        return;
+      }
+      tabList.replaceChildren(...packs.map((pack) => {
+        const tab = emojiElement("button", "tab");
+        tab.classList.toggle("is-rounded", pack.rounded);
+        tab.dataset.packId = pack.id;
+        tab.setAttribute("aria-label", pack.name);
+        const image = document.createElement("img");
+        image.src = pack.imageUrl;
+        image.alt = "";
+        image.width = 28;
+        image.height = 28;
+        image.draggable = false;
+        tab.append(image);
+        return tab;
+      }));
+      tabs.hidden = false;
+      selectPack(packId);
+      syncTabArrows();
+    }
+
+    function load() {
+      const current = ++request;
+      showStatus("이모티콘을 불러오는 중입니다…");
+      void loadEmojiPacks().then((result) => {
+        if (current !== request) return;
+        if (result.state === "ready") {
+          renderPacks(result.packs);
+          updatePreview();
+        } else if (result.state === "login") {
+          showStatus("치지직에 로그인하면 이모티콘을 쓸 수 있습니다.", load);
+        } else {
+          showStatus("이모티콘을 불러오지 못했습니다. 글자는 그대로 입력할 수 있습니다.", load);
+        }
+      });
+    }
+
+    function buildPanel() {
+      panel = emojiElement("div", "panel");
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-label", "이모티콘");
+      panel.hidden = true;
+      const head = emojiElement("div", "head");
+      const closeButton = emojiElement("button", "close");
+      closeButton.setAttribute("aria-label", "이모티콘 닫기");
+      closeButton.append(svgIcon("0 0 20 20", 20, [
+        { d: "M5 5l10 10M15 5L5 15", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round" },
+      ]));
+      closeButton.addEventListener("click", close);
+      head.append(emojiElement("strong", "head-title", "이모티콘"), closeButton);
+
+      tabs = emojiElement("div", "tabs");
+      tabs.hidden = true;
+      tabList = emojiElement("div", "tab-list");
+      const arrow = (label, direction) => {
+        const element = emojiElement("button", "arrow");
+        element.setAttribute("aria-label", label);
+        element.append(svgIcon("0 0 12 12", 12, [
+          { d: direction < 0 ? "M7.5 2.5L4 6l3.5 3.5" : "M4.5 2.5L8 6l-3.5 3.5", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" },
+        ]));
+        element.addEventListener("click", () => {
+          tabList.scrollLeft += direction * Math.max(40, tabList.clientWidth - 40);
+        });
+        return element;
+      };
+      tabs.append(arrow("이전 이모티콘 묶음", -1), tabList, arrow("다음 이모티콘 묶음", 1));
+      tabList.addEventListener("scroll", syncTabArrows, { passive: true });
+      tabList.addEventListener("wheel", (event) => {
+        if (event.ctrlKey || Math.abs(event.deltaY) <= Math.abs(event.deltaX) ||
+            tabList.scrollWidth <= tabList.clientWidth) return;
+        event.preventDefault();
+        tabList.scrollLeft += event.deltaY;
+      }, { passive: false });
+      tabList.addEventListener("click", (event) => {
+        const tab = event.target.closest("[data-pack-id]");
+        if (tab) selectPack(tab.dataset.packId);
+      });
+
+      body = emojiElement("div", "body");
+      body.addEventListener("click", (event) => {
+        const cell = event.target.closest("[data-emoji-id]");
+        if (!cell) return;
+        insertEmoji(cell.dataset.emojiId);
+        // 키보드로 고르면 이어서 고를 수 있게 그 칸에 머문다.
+        if (event.detail === 0) cell.focus({ preventScroll: true });
+      });
+      note = emojiElement("div", "note");
+      note.setAttribute("role", "status");
+      note.hidden = true;
+      panel.append(head, tabs, body, note);
+      panel.addEventListener("mousedown", keepFocus);
+      panel.addEventListener("keydown", keepKeys);
+      container.after(panel);
+    }
+
+    // 눌러도 입력창의 포커스·커서 자리가 그대로 남는다.
+    function keepFocus(event) {
+      event.preventDefault();
+    }
+
+    // 패널 안의 Enter·스페이스·방향키가 플레이어 단축키(재생·이동)로 가지 않게 한다.
+    function keepKeys(event) {
+      if (["Enter", " ", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(event.key))
+        event.stopPropagation();
+    }
+
+    // 채팅창이 낮으면 위가 잘리지 않게 줄인다.
+    function fitHeight() {
+      const host = form.parentElement;
+      if (!host) return;
+      const room = form.getBoundingClientRect().top - host.getBoundingClientRect().top - 8;
+      panel.style.height = `${Math.round(Math.max(96, Math.min(PANEL_MAX_HEIGHT, room)))}px`;
+      if (!tabs.hidden) syncTabArrows();
+    }
+
+    const visible = () => form.isConnected && !form.closest("[hidden]");
+    const onPointerDown = (event) => {
+      if (!form.contains(event.target)) close();
+    };
+    // 멀티뷰의 영상 칸(iframe)을 누르면 이 문서에는 누름이 오지 않고 창이 포커스를 잃는다.
+    const onWindowBlur = () => setTimeout(() => {
+      if (document.activeElement?.tagName === "IFRAME") close();
+    }, 0);
+    // Esc 는 패널만 닫는다. 치지직·멀티뷰의 Esc 처리(넓은 화면·크게 보기 풀기)보다 먼저 받아 멈춘다.
+    const onEscape = (event) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      const wasVisible = visible();
+      const inside = panel.contains(document.activeElement);
+      close();
+      if (!wasVisible) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (inside) input.focus({ preventScroll: true });
+    };
+
+    function open() {
+      if (opened || isBlocked()) return;
+      if (!panel) buildPanel();
+      opened = true;
+      panel.hidden = false;
+      form.classList.add("is-emoji-open");
+      button.setAttribute("aria-expanded", "true");
+      window.addEventListener("keydown", onEscape, true);
+      window.addEventListener("blur", onWindowBlur);
+      document.addEventListener("pointerdown", onPointerDown, true);
+      if (typeof ResizeObserver === "function") {
+        sizeObserver = new ResizeObserver(fitHeight);
+        sizeObserver.observe(form);
+        if (form.parentElement) sizeObserver.observe(form.parentElement);
+      }
+      if (!packs.length) load();
+      fitHeight();
+      input.focus({ preventScroll: true });
+    }
+
+    function close() {
+      if (!opened) return;
+      opened = false;
+      panel.hidden = true;
+      form.classList.remove("is-emoji-open");
+      button.setAttribute("aria-expanded", "false");
+      window.removeEventListener("keydown", onEscape, true);
+      window.removeEventListener("blur", onWindowBlur);
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      sizeObserver?.disconnect();
+      sizeObserver = null;
+    }
+
+    button.addEventListener("mousedown", keepFocus);
+    button.addEventListener("keydown", keepKeys);
+    button.addEventListener("click", () => (opened ? close() : open()));
+    updatePreview();
+
+    return {
+      close,
+      updatePreview,
+      setBlocked(blocked) {
+        button.disabled = blocked;
+        if (blocked) close();
+      },
+      dispose() {
+        close();
+        request += 1;
+        clearTimeout(noteTimer);
+        button.remove();
+        preview.remove();
+        panel?.remove();
+      },
+    };
   }
 
   function applyAvatar(element, value) {
@@ -186,10 +710,13 @@
     function add(text, at) {
       const value = String(text ?? "").trim();
       const time = Number(at);
-      if (!videoNo || !value || value.length > MAX_MESSAGE_LENGTH ||
+      if (!videoNo || !value || messageLength(value) > MAX_MESSAGE_LENGTH ||
           !Number.isFinite(time) || time < 0) {
         return null;
       }
+      // 쓴 이모티콘의 그림 주소를 함께 둔다(멀티뷰의 채팅 줄도 이 값을 본다).
+      const emojis = Object.create(null);
+      for (const part of splitMessage(value)) if (part.id) emojis[part.id] = part.url;
       const messageSequence = ++sequence;
       const message = Object.freeze({
         id: `cheese-local:${videoNo}:${messageSequence}`,
@@ -203,6 +730,7 @@
           ? [{ position: "before", url: identity.subscriptionBadgeUrl, label: "구독 배지" }]
           : [],
         text: value,
+        emojis: Object.freeze(emojis),
         local: true,
       });
       messages.push(message);
@@ -267,23 +795,66 @@
       : null;
     widthObserver?.observe(input);
     let blocked = false;
+    let composing = false;
+    const picker = typeof container?.append === "function"
+      ? createEmojiPicker({
+        form, container, input,
+        isBlocked: () => blocked,
+        isComposing: () => composing,
+      })
+      : null;
     const placeholder = input.placeholder;
-    const update = () => {
+    // ⚠ maxlength 속성은 {:d_2:} 를 6자로 센다. 이모티콘을 한 글자로 세려고 속성 대신 직접 자른다.
+    //   maxlength 처럼 방금 넣은 쪽(커서 앞)의 끝부터 자르고, 한글 조합 중에는 건드리지 않는다.
+    const limitInput = () => {
       const value = input.value;
-      button.disabled = blocked || !value.trim() || value.length > MAX_MESSAGE_LENGTH;
-      input.setAttribute("aria-invalid", String(value.length > MAX_MESSAGE_LENGTH));
+      if (composing || messageLength(value) <= MAX_MESSAGE_LENGTH) return;
+      const caret = Number.isInteger(input.selectionEnd) ? input.selectionEnd : value.length;
+      const tail = value.slice(caret);
+      const head = truncateMessage(value.slice(0, caret), MAX_MESSAGE_LENGTH - messageLength(tail));
+      input.value = head + tail;
+      input.setSelectionRange?.(head.length, head.length);
+    };
+    const update = () => {
+      limitInput();
+      const value = input.value;
+      const tooLong = messageLength(value) > MAX_MESSAGE_LENGTH;
+      button.disabled = blocked || !value.trim() || tooLong;
+      input.setAttribute("aria-invalid", String(tooLong));
+      picker?.updatePreview();
       resizeInput();
+    };
+    const onCompositionStart = () => { composing = true; };
+    const onCompositionEnd = () => {
+      composing = false;
+      update();
     };
     const submit = (event) => {
       event?.preventDefault();
       if (blocked) return;
       const value = input.value.trim();
-      if (!value || value.length > MAX_MESSAGE_LENGTH) return;
+      if (!value || messageLength(value) > MAX_MESSAGE_LENGTH) return;
       onSend(value);
       input.value = "";
       update();
       // 버튼 클릭(폼 submit 이벤트)일 때만 넘긴다. Enter 는 이벤트 없이 부른다.
-      if (event?.type === "submit" && typeof onExit === "function") onExit();
+      if (event?.type === "submit" && typeof onExit === "function") {
+        picker?.close();
+        onExit();
+      }
+    };
+    // 커서 바로 앞(Backspace)·뒤(Delete)의 이모티콘 표기는 하나를 통째로 지운다.
+    const removeEmojiAtCaret = (event) => {
+      const caret = input.selectionStart;
+      if (blocked || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
+          !Number.isInteger(caret) || caret !== input.selectionEnd) return;
+      const back = event.key === "Backspace";
+      const parts = splitMessage(back ? input.value.slice(0, caret) : input.value.slice(caret));
+      const part = back ? parts[parts.length - 1] : parts[0];
+      if (!part?.id) return;
+      event.preventDefault();
+      replaceInputRange(input, back ? caret - part.text.length : caret,
+        back ? caret : caret + part.text.length, "");
     };
     const onKeydown = (event) => {
       // ESC 로 입력창에서 빠져나온다. 한글 조합 중 첫 ESC 는 조합 종료에 쓰이므로 건너뛴다.
@@ -293,6 +864,10 @@
         event.stopPropagation();
         input.blur();
         if (typeof onExit === "function") onExit();
+        return;
+      }
+      if (event.key === "Backspace" || event.key === "Delete") {
+        removeEmojiAtCaret(event);
         return;
       }
       if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
@@ -322,9 +897,12 @@
       input.disabled = blocked;
       input.placeholder = blocked ? reason : placeholder;
       container?.classList.toggle("is-blocked", blocked);
+      picker?.setBlocked(blocked);
       update();
     };
     input.addEventListener("input", update);
+    input.addEventListener("compositionstart", onCompositionStart);
+    input.addEventListener("compositionend", onCompositionEnd);
     input.addEventListener("keydown", onKeydown);
     input.addEventListener("focus", onFocus);
     input.addEventListener("blur", onBlur);
@@ -333,7 +911,10 @@
     update();
     return () => {
       widthObserver?.disconnect();
+      picker?.dispose();
       input.removeEventListener("input", update);
+      input.removeEventListener("compositionstart", onCompositionStart);
+      input.removeEventListener("compositionend", onCompositionEnd);
       input.removeEventListener("keydown", onKeydown);
       input.removeEventListener("focus", onFocus);
       input.removeEventListener("blur", onBlur);
@@ -497,15 +1078,34 @@
     };
     const onClick = () => {
       list.scrollTop = list.scrollHeight;
+      onScroll();
+    };
+    // 입력창이 커지면(여러 줄·이모티콘 미리보기) 목록이 그만큼 낮아져 맨 아래가 가려지고, 32px 를 넘으면
+    // 새 채팅도 따라가지 않는다. 맨 아래를 보던 중이면 높이가 바뀔 때 다시 맨 아래에 맞춘다.
+    // ⚠ 높이가 바뀐 직후의 스크롤 이벤트는 크기 감시보다 먼저 온다. 그때 다시 판정하면 늘 '맨 아래가 아님'이 된다.
+    let stuck = atBottom();
+    let lastHeight = list.clientHeight;
+    const onScroll = () => {
+      if (list.clientHeight === lastHeight) stuck = atBottom();
       update();
     };
-    list.addEventListener("scroll", update, { passive: true });
+    const sizeObserver = typeof ResizeObserver === "function"
+      ? new ResizeObserver(() => {
+        if (list.clientHeight === lastHeight) return;
+        lastHeight = list.clientHeight;
+        if (stuck) list.scrollTop = list.scrollHeight;
+        update();
+      })
+      : null;
+    sizeObserver?.observe(list);
+    list.addEventListener("scroll", onScroll, { passive: true });
     button.addEventListener("click", onClick);
     update();
     return {
       update,
       dispose() {
-        list.removeEventListener("scroll", update);
+        sizeObserver?.disconnect();
+        list.removeEventListener("scroll", onScroll);
         button.removeEventListener("click", onClick);
       },
     };
@@ -585,7 +1185,6 @@
     applyAvatar(avatar, currentIdentity);
     const input = document.createElement("textarea");
     input.className = "cheese-replay-local-chat-input";
-    input.maxLength = MAX_MESSAGE_LENGTH;
     input.rows = 1;
     input.placeholder = "다시보기 채팅 입력";
     input.setAttribute("aria-label", "다시보기 로컬 채팅 입력");
@@ -653,7 +1252,8 @@
 
     const text = document.createElement("span");
     text.className = "cheese-replay-local-chat-text";
-    text.textContent = message.text;
+    if (appendMessageParts(text, message.text, (id) => message.emojis?.[id]))
+      text.classList.add("has-emoji");
     content.append(identity, text);
     row.append(content);
     return row;
@@ -1192,6 +1792,8 @@
     watchStyleClasses,
     bindLatestButton,
     setComposerBlocked: (form, blocked, reason) => form?.[COMPOSER_SET_BLOCKED]?.(blocked, reason),
+    normalizeEmojiPacks,
+    messageLength,
     normalizeIdentity,
     applyAvatar,
     loadIdentity,
