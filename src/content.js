@@ -29870,8 +29870,8 @@ html.cheese-sidebar-resizing div#layout-body {
   const sidebarPreviews = [];
   // 머리줄의 '편성표 열기'·'리더보드 열기'는 새 탭으로 연다: 미리보기는 주로 방송을 보며 열어, 같은 탭이면 보던 방송이 끊긴다.
   // 새 탭 표시 = lucide external-link
-  const previewOpenLinkHtml = (attr, href, label) =>
-    `<a class="cheese-schedule-open" ${attr} href="${href}" target="_blank" rel="noopener">${label}` +
+  const previewOpenLinkHtml = (attr, href, label, className = "cheese-schedule-open") =>
+    `<a class="${className}" ${attr} href="${href}" target="_blank" rel="noopener">${label}` +
     `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>` +
     `<span class="blind">새 탭으로 열림</span></a>`;
 
@@ -30943,7 +30943,7 @@ html.cheese-sidebar-resizing div#layout-body {
   const FEVER_POPOVER_ID = "cheese-fever-popover";
   const FEVER_LINK_SELECTOR = 'aside#sidebar a[href^="/fever-now"]';
   const FEVER_PAGE_URL = "/fever-now";
-  const FEVER_OTHERS_MAX = 10; // '다른 방송'은 이만큼만 보이고 나머지는 모아보기 페이지로 보낸다
+  const FEVER_OTHERS_MAX = 10; // '다른 방송'은 이만큼만 보이고 나머지는 '더 보기'를 누르면 펼친다(이미 받은 목록이라 요청은 없다)
   // 열려 있는 동안 다시 받는 간격. 실측(2026-12-24): 진행 중인 약 30곳 가운데 5초마다 5~14곳의 달성률이 바뀐다.
   const FEVER_REFRESH_MS = 10 * 1000;
   const FEVER_REFRESH_FAILED_MS = 60 * 1000; // 받지 못했으면 이만큼 쉰다
@@ -30953,6 +30953,7 @@ html.cheese-sidebar-resizing div#layout-body {
   const FEVER_ENDED_MAX_MS = 20 * 1000;
   let feverPopoverOn = true;
   let feverPopoverToken = 0;
+  let feverShown = null; // 지금 그린 { entry, mine }. '더 보기'를 누르면 이것으로 바로 펼친다
   const FEVER_REWARD_SPIN_MS = 1200; // 마우스를 올린 줄의 이모티콘을 바꾸는 간격
   const FEVER_CHECK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
@@ -31073,7 +31074,10 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   // mine: 팔로잉 채널 id 집합(소문자). 로그인하지 않았거나 받지 못했으면 null → 나누지 않고 한 목록으로 보인다.
+  // '더 보기'로 펼친 상태는 패널을 닫을 때까지 이어지고, 목록 끝에는 모아보기로 가는 버튼을 둔다.
   function renderFeverList(list, entry, mine) {
+    feverShown = { entry, mine };
+    const all = list.dataset.fvAll === "1";
     // 마우스가 목록 위에 있으면 보이던 순서를 지키고 새로 시작한 곳만 뒤에 붙인다(누르려던 줄이 다른 줄로 바뀌지 않게).
     const shown = list.matches(":hover") ? [...list.querySelectorAll("[data-fv-key]")].map((el) => el.dataset.fvKey) : [];
     const place = new Map(shown.map((id, index) => [id, index]));
@@ -31086,10 +31090,12 @@ html.cheese-sidebar-resizing div#layout-body {
     const rest = others.length - FEVER_OTHERS_MAX;
     patchFeverList(list, rows.length
       ? (mine ? group("팔로잉", following, html(following) || `<p class="cheese-fv-none">진행 중인 곳이 없습니다.</p>`) : "") +
-        (others.length ? group(mine ? "다른 방송" : "진행 중인 방송", others, html(others.slice(0, FEVER_OTHERS_MAX))) : "") +
-        (rest > 0
-          ? `<a class="cheese-fv-more" href="${FEVER_PAGE_URL}" target="_blank" rel="noopener" data-fv-open>${rest}곳 더 보기<span class="blind">새 탭으로 열림</span></a>`
-          : "")
+        (others.length ? group(mine ? "다른 방송" : "진행 중인 방송", others, html(all ? others : others.slice(0, FEVER_OTHERS_MAX))) : "") +
+        (all
+          ? previewOpenLinkHtml("data-fv-open", FEVER_PAGE_URL, "모아보기 열기", "cheese-fv-more")
+          : rest > 0
+            ? `<button type="button" class="cheese-fv-more" data-fv-more>${rest}곳 더 보기</button>`
+            : "")
       : `<p class="cheese-schedule-empty">지금 피버타임이 진행 중인 방송이 없습니다.</p>`);
   }
 
@@ -31239,7 +31245,16 @@ html.cheese-sidebar-resizing div#layout-body {
       if (!popover.querySelector("[data-fv-refresh].is-loading")) void showFever(popover, { force: true });
       return;
     }
-    // 방송 줄·'모아보기 열기'·'더 보기'는 브라우저가 새 탭으로 연다(닫는 까닭은 편성표와 같다).
+    if (event.target.closest("[data-fv-more]")) {
+      const list = popover.querySelector("[data-fv-list]");
+      const count = list.querySelectorAll("[data-fv-key]").length;
+      list.dataset.fvAll = "1";
+      renderFeverList(list, feverShown.entry, feverShown.mine);
+      // 누른 버튼이 사라지므로 키보드 초점은 새로 나온 첫 줄로 옮긴다.
+      list.querySelectorAll("[data-fv-key]")[count]?.focus({ preventScroll: true });
+      return;
+    }
+    // 방송 줄·'모아보기 열기'는 브라우저가 새 탭으로 연다(닫는 까닭은 편성표와 같다).
     if (event.target.closest("[data-fv-open]")) window.setTimeout(feverPreview.close, 0);
   }
 

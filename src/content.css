@@ -22298,13 +22298,23 @@ html.cheese-chat-hide-input-placeholder
 }
 .cheese-fv-more {
   display: block;
+  box-sizing: border-box;
+  width: 100%;
   margin: 4px 0 2px;
   padding: 8px;
+  border: 0;
   border-radius: 6px;
+  background: transparent;
   color: inherit;
+  font: inherit;
+  cursor: pointer;
   font-weight: 700;
   text-align: center;
   text-decoration: none;
+}
+.cheese-fv-more svg {
+  margin-left: 4px;
+  vertical-align: -1px;
 }
 .cheese-fv-more:hover {
   background: var(
