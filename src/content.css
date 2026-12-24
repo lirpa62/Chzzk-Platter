@@ -22385,10 +22385,6 @@ html.cheese-chat-hide-input-placeholder
 .theme_dark .cheese-fv-reward.is-done {
   color: #00d583;
 }
-.cheese-fv-reward > svg {
-  width: 13px;
-  height: 13px;
-}
 .cheese-fv-stack {
   position: relative;
   width: 18px;
@@ -22406,6 +22402,18 @@ html.cheese-chat-hide-input-placeholder
 }
 .cheese-fv-stack img.is-on {
   opacity: 1;
+}
+/* 다 모은 레벨: 흐린 그림 위에 체크. 그림 색과 섞이지 않게 체크 둘레에 패널 색을 두른다. */
+.cheese-fv-reward.is-done .cheese-fv-stack img.is-on {
+  opacity: 0.32;
+}
+.cheese-fv-stack > svg {
+  position: absolute;
+  z-index: 2;
+  inset: 1px;
+  width: 16px;
+  height: 16px;
+  filter: drop-shadow(0 0 1px var(--pv-tip-back)) drop-shadow(0 0 1px var(--pv-tip-back));
 }
 .cheese-fv-stack.is-many {
   margin-right: 4px;

@@ -30977,20 +30977,21 @@ html.cheese-sidebar-resizing div#layout-body {
   function feverRewardHtml(level) {
     const reward = feverEmoji && CheeseFeverEmoji.rewardOf(feverEmoji.rewards, feverEmoji.owned, level - 1);
     if (!reward) return "";
-    const { total, owned, items } = reward;
+    const { total, owned, items, all } = reward;
+    const done = !items.length;
     const many = total > 1;
     const name = `LV.${reward.level} 이모티콘`;
     const count = owned === null ? "" : many ? `${owned} / ${total} 보유` : owned ? "보유" : "아직 없음";
-    const text = !items.length
+    const text = done
       ? many ? "이 레벨의 이모티콘을 모두 모았습니다." : "이미 받은 이모티콘입니다."
       : many ? `지금 끝나면 참여한 사람은 ${total}개 중 1개를 무작위로 받습니다.` : "지금 끝나면 참여한 사람이 받습니다.";
-    const body = items.length
-      ? `<span class="cheese-fv-stack${many ? " is-many" : ""}">${items.map((emoji, index) =>
-          `<img src="${escapeAttribute(emoji.url)}" alt="" width="18" height="18" draggable="false"${index ? "" : ' class="is-on"'}>`).join("")}</span>` +
-        (many && owned !== null ? `${owned}/${total}` : "")
-      : FEVER_CHECK_SVG;
+    // 다 모은 레벨은 그림을 흐리게 하고 그 위에 체크를 얹는다.
+    const body =
+      `<span class="cheese-fv-stack${many ? " is-many" : ""}">${(done ? all : items).map((emoji, index) =>
+        `<img src="${escapeAttribute(emoji.url)}" alt="" width="18" height="18" draggable="false"${index ? "" : ' class="is-on"'}>`).join("")}` +
+      `${done ? FEVER_CHECK_SVG : ""}</span>${many && !done && owned !== null ? `${owned}/${total}` : ""}`;
     return (
-      `<span class="cheese-fv-reward${items.length ? "" : " is-done"}" role="img" aria-label="${name}${count ? ` ${count}` : ""}"` +
+      `<span class="cheese-fv-reward${done ? " is-done" : ""}" role="img" aria-label="${name}${count ? ` ${count}` : ""}"` +
       ` data-pv-tip="${text}" data-pv-tip-name="${name}" data-pv-tip-count="${count}">${body}</span>`
     );
   }
@@ -31001,7 +31002,7 @@ html.cheese-sidebar-resizing div#layout-body {
     const image = customFollowProfileThumb(item.channelImageUrl);
     const left = Math.max(0, endAt - Date.now());
     return (
-      `<a class="cheese-fv-row" href="/live/${escapeAttribute(row.id)}" data-fv-link data-fv-key="${escapeAttribute(row.id)}">` +
+      `<a class="cheese-fv-row" href="/live/${escapeAttribute(row.id)}" target="_blank" rel="noopener" aria-description="새 탭으로 열림" data-fv-open data-fv-link data-fv-key="${escapeAttribute(row.id)}">` +
       `<span class="cheese-lb-profile">${image ? `<img src="${escapeAttribute(image)}" alt="" width="28" height="28" draggable="false">` : ""}</span>` +
       `<span class="cheese-fv-who"><span class="cheese-fv-name"><span class="cheese-lb-name">${escapeHtml(item.channelName)}</span>` +
       (markKind ? `<i class="cheese-lb-mark" data-cheese-mark="${markKind}" role="img" aria-label="${CheeseVerifiedMark.label(markKind)} 인증 마크"></i>` : "") +
@@ -31238,17 +31239,8 @@ html.cheese-sidebar-resizing div#layout-body {
       if (!popover.querySelector("[data-fv-refresh].is-loading")) void showFever(popover, { force: true });
       return;
     }
-    // '모아보기 열기'·'더 보기'는 브라우저가 새 탭으로 연다(닫는 까닭은 편성표와 같다).
-    if (event.target.closest("[data-fv-open]")) {
-      window.setTimeout(feverPreview.close, 0);
-      return;
-    }
-    const target = event.target.closest("[data-fv-link]");
-    if (!target || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
-    event.preventDefault();
-    const href = target.getAttribute("href");
-    feverPreview.close();
-    spaNavigate(href);
+    // 방송 줄·'모아보기 열기'·'더 보기'는 브라우저가 새 탭으로 연다(닫는 까닭은 편성표와 같다).
+    if (event.target.closest("[data-fv-open]")) window.setTimeout(feverPreview.close, 0);
   }
 
   function applyFeverPopoverSetting(on) {

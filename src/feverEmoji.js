@@ -73,14 +73,14 @@
     };
   }
 
-  // 이 레벨에서 끝나면 나오는 보상. items = 아직 없는 것(보유를 모르면 전부), owned = 가진 수(모르면 null).
+  // 이 레벨에서 끝나면 나오는 보상. all = 전부, items = 아직 없는 것(보유를 모르면 전부), owned = 가진 수(모르면 null).
   function rewardOf(rewardList, ownedList, level) {
     const all = list(rewardList).filter((emoji) => emoji.level === level);
     if (!all.length) return null;
-    if (!ownedList) return { level, total: all.length, owned: null, items: all };
+    if (!ownedList) return { level, total: all.length, owned: null, items: all, all };
     const ids = new Set(ownedList.map(({ id }) => id));
     const items = all.filter(({ id }) => !ids.has(id));
-    return { level, total: all.length, owned: all.length - items.length, items };
+    return { level, total: all.length, owned: all.length - items.length, items, all };
   }
 
   // ── 조회(전체 보기와 사이드바 피버타임 미리보기가 함께 쓴다) ──────────────

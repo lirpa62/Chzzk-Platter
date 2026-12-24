@@ -215,8 +215,10 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
     // 레벨 = 번호 + 1(도전 중) → 보상은 번호와 같은 레벨의 것
     const reward = (n) => ev(`(() => { const r = ${row(n)}.querySelector('.cheese-fv-reward'); return r && [r.textContent, r.querySelectorAll('img').length, r.querySelectorAll('.is-on').length, !!r.querySelector('.is-many'), r.classList.contains('is-done')]; })()`);
     same(await Promise.all([1, 4, 5, 6, 9, 10, 11].map(reward)),
-      [["1/5", 4, 1, true, false], ["2/5", 3, 1, true, false], ["1/2", 1, 1, true, false], ["", 0, 0, false, true], ["0/2", 2, 1, true, false], ["", 0, 0, false, true], ["", 1, 1, false, false]],
-      "아직 없는 것과 가진 수/전체, 하나뿐이면 그림만, 다 모으면 체크");
+      [["1/5", 4, 1, true, false], ["2/5", 3, 1, true, false], ["1/2", 1, 1, true, false], ["", 2, 1, true, true], ["0/2", 2, 1, true, false], ["", 1, 1, false, true], ["", 1, 1, false, false]],
+      "아직 없는 것과 가진 수/전체, 하나뿐이면 그림만, 다 모으면 가진 것을 보인다");
+    same(await ev(`(() => { const r = ${row(6)}.querySelector('.cheese-fv-reward'), i = r.querySelector('img.is-on').getBoundingClientRect(), v = r.querySelector('svg').getBoundingClientRect(); return [getComputedStyle(r.querySelector('img.is-on')).opacity, Math.abs(i.left + i.width / 2 - v.left - v.width / 2) < 1, Math.abs(i.top + i.height / 2 - v.top - v.height / 2) < 1, !!${row(4)}.querySelector('.cheese-fv-reward svg')]; })()`),
+      ["0.32", true, true, false], "다 모은 레벨은 흐린 그림 가운데에 체크를 얹는다");
     check(await ev(`${P}.querySelectorAll('[title]').length === 0`), "브라우저 기본 툴팁을 쓰지 않는다");
     const on = () => ev(`[...${P}.querySelectorAll('.cheese-fv-row')].map((r) => [...r.querySelectorAll('.cheese-fv-stack img')].findIndex((x) => x.matches('.is-on')))`);
     const still = await on();
@@ -293,9 +295,12 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
     // 이동
     const rowAt = await ev(`(() => { const r = ${P}.querySelector('.cheese-fv-row').getBoundingClientRect(); return [r.left + 60, r.top + 20]; })()`);
     await move(...rowAt);
+    const path0 = await ev("location.pathname");
     await press(...rowAt);
-    await wait(200);
-    same([await ev("location.pathname"), await ev(`!!${P}`)], [`/live/${hash(5)}`, false], "줄을 누르면 그 방송으로 가고 패널을 닫는다");
+    await wait(600);
+    const opened = (await call("Target.getTargets")).targetInfos.filter((t) => t.type === "page" && t.url.endsWith(`/live/${hash(5)}`));
+    same([opened.length, await ev("location.pathname"), await ev(`!!${P}`)], [1, path0, false], "줄을 누르면 그 방송을 새 탭으로 열고 보던 화면은 그대로 둔다");
+    for (const { targetId } of opened) await call("Target.closeTarget", { targetId });
     await hover();
     await press(...at);
     await wait(200);
