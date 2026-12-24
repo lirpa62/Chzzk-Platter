@@ -1,0 +1,264 @@
+/* 피버타임 모아보기의 '내 피버타임 이모티콘' 전체 보기(feverEmoji.js) */
+.cheese-fe-open {
+  flex: none;
+  /* 치지직이 그림을 나중에 그려 넣어도 늘 구역 끝에 있게 한다. */
+  order: 99;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--sem-color-border-neutral-weak, var(--cheese-platter-border-neutral-base, #35383d));
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+/* 받은 것이 없으면 그림 목록이 없다. 그때도 오른쪽 끝에 둔다. */
+section[aria-labelledby="fever-now-collection"]:not(:has(> ul)) > .cheese-fe-open {
+  margin-left: auto;
+}
+section[aria-labelledby="fever-now-collection"]:has(> .cheese-fe-open) li[class*="_owned_more_"] {
+  border-radius: 8px;
+  cursor: pointer;
+}
+.cheese-fe-open:hover,
+.cheese-fe-close:hover,
+section[aria-labelledby="fever-now-collection"]:has(> .cheese-fe-open) li[class*="_owned_more_"]:hover {
+  background: var(--sem-color-surface-interaction-lighten-hovered, rgba(128, 128, 128, 0.16));
+}
+
+#cheese-fever-emoji {
+  --fe-line: var(--sem-color-border-neutral-weak, var(--cheese-platter-border-neutral-base, #35383d));
+  --fe-back: var(--sem-color-background-neutral-weak, var(--cheese-platter-background-neutral-weak, #202226));
+  --fe-text: var(--sem-color-content-neutral-primary, var(--cheese-platter-content-neutral-primary, #f2f4f5));
+  --fe-sub: var(--sem-color-content-neutral-cool-weak, var(--cheese-platter-content-neutral-cool-weak, #a1a5ab));
+  --fe-brand: var(--sem-color-content-brand-base, var(--cheese-platter-content-brand-base, #00c37a));
+  position: fixed;
+  z-index: 10000;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  overflow: hidden;
+  width: min(432px, calc(100vw - 16px));
+  height: min(528px, calc(100vh - 16px));
+  border: 1px solid var(--fe-line);
+  border-radius: 12px;
+  background: var(--fe-back);
+  color: var(--fe-text);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.34);
+  font-family: Pretendard Variable, Pretendard, "Apple SD Gothic NEO", "Malgun Gothic", sans-serif;
+  font-size: 13px;
+  letter-spacing: -0.3px;
+}
+#cheese-fever-emoji button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+#cheese-fever-emoji button:focus-visible,
+.cheese-fe-open:focus-visible {
+  outline: 2px solid var(--fe-brand, #00c37a);
+  outline-offset: 1px;
+}
+.cheese-fe-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 8px 16px;
+}
+.cheese-fe-head strong {
+  font-size: 14px;
+  font-weight: 700;
+}
+.cheese-fe-head em {
+  color: var(--fe-brand);
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+#cheese-fever-emoji .cheese-fe-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: auto;
+  border-radius: 6px;
+  color: var(--fe-sub);
+}
+.cheese-fe-filters {
+  display: flex;
+  gap: 6px;
+  min-height: 27px;
+  padding: 0 16px 10px;
+  border-bottom: 1px solid var(--fe-line);
+}
+#cheese-fever-emoji .cheese-fe-chip {
+  height: 27px;
+  padding: 0 11px;
+  border: 1px solid var(--fe-line);
+  border-radius: 99px;
+  color: var(--fe-sub);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#cheese-fever-emoji .cheese-fe-chip[aria-pressed="true"] {
+  border-color: var(--fe-brand);
+  color: var(--fe-brand);
+  font-weight: 700;
+}
+.cheese-fe-list {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  padding: 4px 16px 16px;
+  scrollbar-color: var(--fe-line) transparent;
+  scrollbar-width: thin;
+}
+.cheese-fe-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+}
+.cheese-fe-row + .cheese-fe-row,
+.cheese-fe-row + .cheese-fe-group {
+  border-top: 1px solid var(--fe-line);
+}
+.cheese-fe-row b,
+.cheese-fe-group {
+  font-size: 12px;
+  font-weight: 700;
+}
+.cheese-fe-row > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cheese-fe-row > span,
+.cheese-fe-group span {
+  color: var(--fe-sub);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.cheese-fe-group {
+  display: flex;
+  justify-content: space-between;
+  padding: 14px 0 8px;
+}
+.cheese-fe-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 8px 4px;
+}
+.cheese-fe-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.cheese-fe-label {
+  color: var(--fe-sub);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+#cheese-fever-emoji .cheese-fe-cell {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 9px;
+}
+/* 커지고 작아지는 것은 이 판이다. 단추의 자리와 크기는 그대로라 옆 칸이 밀리지 않는다. */
+.cheese-fe-plate {
+  position: relative;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 40px;
+  height: 40px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--fe-text) 8%, var(--fe-back));
+  transition: transform 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.15), border-radius 0.24s, box-shadow 0.24s;
+}
+.cheese-fe-plate img {
+  display: block;
+  width: 32px;
+  height: 32px;
+  transition: opacity 0.15s, filter 0.15s;
+}
+.is-missing .cheese-fe-plate {
+  border: 1px dashed var(--fe-line);
+  background: var(--fe-back);
+}
+.is-missing .cheese-fe-plate img {
+  filter: grayscale(1);
+  opacity: 0.38;
+}
+/* 올리거나 크게 보는 동안에는 원래 색으로 보인다. */
+.is-missing .cheese-fe-cell:is(:hover, :focus-visible, [aria-pressed="true"]) img {
+  filter: none;
+  opacity: 1;
+}
+.cheese-fe-lock {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  padding: 3px;
+  border: 1px solid var(--fe-line);
+  border-radius: 50%;
+  background: var(--fe-back);
+  color: var(--fe-sub);
+  transition: transform 0.24s;
+  transform-origin: 75% 75%;
+}
+/* 작아지는 동안에도 옆 칸 위에 있게 z-index 는 전환이 끝난 뒤에 내린다. */
+.cheese-fe-cell {
+  z-index: 0;
+  transition: z-index 0s 0.24s;
+}
+.cheese-fe-cell[aria-pressed="true"] {
+  z-index: 3;
+  transition-delay: 0s;
+}
+.cheese-fe-cell[aria-pressed="true"] .cheese-fe-plate {
+  /* 점선까지 굵어지지 않게 한다. */
+  border-color: transparent;
+  border-radius: 4px;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.4);
+  transform: translate(var(--fe-x, 0), var(--fe-y, 0)) scale(var(--fe-scale, 3.4));
+}
+/* 자물쇠까지 커지면 그림을 가린다. */
+.cheese-fe-cell[aria-pressed="true"] .cheese-fe-lock {
+  transform: scale(0.42);
+}
+.cheese-fe-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 48px 0;
+  color: var(--fe-sub);
+  text-align: center;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cheese-fe-plate,
+  .cheese-fe-plate img,
+  .cheese-fe-lock,
+  .cheese-fe-cell {
+    transition: none;
+  }
+}

@@ -1644,6 +1644,8 @@
     "searchChatButton",
     // 검색창 한영 오타 제안(koreanTypoHint.js 가 '!== false' 로 읽는다).
     "searchKoreanTypoHint",
+    // 피버타임 모아보기의 이모티콘 전체 보기(feverEmoji.js 가 '!== false' 로 읽는다).
+    "feverEmojiBook",
     // 채팅 자동 복구와 복구 알림(기본 켬, content.js FEATURE_DEFAULT_TRUE 와 맞춘다).
     "chatAutoRecover",
     "chatAutoRecoverNotice",

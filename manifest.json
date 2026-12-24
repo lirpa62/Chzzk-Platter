@@ -135,6 +135,16 @@
         "https://chzzk.naver.com/embed/clip/*",
         "https://chzzk.naver.com/clip-editor*"
       ],
+      "js": ["src/feverEmoji.js"],
+      "css": ["src/feverEmoji.css"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://chzzk.naver.com/*"],
+      "exclude_matches": [
+        "https://chzzk.naver.com/embed/clip/*",
+        "https://chzzk.naver.com/clip-editor*"
+      ],
       "js": ["src/emoticonTidy.js"],
       "css": ["src/emoticonTidy.css"],
       "run_at": "document_idle",
