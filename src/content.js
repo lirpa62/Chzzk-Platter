@@ -30870,6 +30870,11 @@ html.cheese-sidebar-resizing div#layout-body {
   const FEVER_ENDED_MAX_MS = 20 * 1000;
   let feverPopoverOn = true;
   let feverPopoverToken = 0;
+  const FEVER_REWARD_SPIN_MS = 1200; // 마우스를 올린 줄의 이모티콘을 바꾸는 간격
+  const FEVER_TIP_DELAY_MS = 200;
+  const FEVER_CHECK_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
+  let feverEmoji = null; // { rewards, owned } (feverEmoji.js). 받기 전에는 레벨만 보인다
 
   const feverPreview = createSidebarPreview({
     id: FEVER_POPOVER_ID,
@@ -30883,6 +30888,29 @@ html.cheese-sidebar-resizing div#layout-body {
     return sec > 0 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : "확인 중";
   };
 
+  // 레벨 옆의 보상 이모티콘. level 은 도전 중인 레벨이고, 지금 끝나면 하나 아래 레벨의 것을 받는다.
+  // 후보가 여럿이면 그중 하나를 무작위로 받는다 → 겹친 카드로 나타내고 '가진 수/전체'를 적는다(이모티콘 전체 보기와 같은 뜻).
+  function feverRewardHtml(level) {
+    const reward = feverEmoji && CheeseFeverEmoji.rewardOf(feverEmoji.rewards, feverEmoji.owned, level - 1);
+    if (!reward) return "";
+    const { total, owned, items } = reward;
+    const many = total > 1;
+    const name = `LV.${reward.level} 이모티콘`;
+    const count = owned === null ? "" : many ? `${owned} / ${total} 보유` : owned ? "보유" : "아직 없음";
+    const text = !items.length
+      ? many ? "이 레벨의 이모티콘을 모두 모았습니다." : "이미 받은 이모티콘입니다."
+      : many ? `지금 끝나면 참여한 사람은 ${total}개 중 1개를 무작위로 받습니다.` : "지금 끝나면 참여한 사람이 받습니다.";
+    const body = items.length
+      ? `<span class="cheese-fv-stack${many ? " is-many" : ""}">${items.map((emoji, index) =>
+          `<img src="${escapeAttribute(emoji.url)}" alt="" width="18" height="18" draggable="false"${index ? "" : ' class="is-on"'}>`).join("")}</span>` +
+        (many && owned !== null ? `${owned}/${total}` : "")
+      : FEVER_CHECK_SVG;
+    return (
+      `<span class="cheese-fv-reward${items.length ? "" : " is-done"}" role="img" aria-label="${name}${count ? ` ${count}` : ""}"` +
+      ` data-fv-tip="${text}" data-fv-tip-name="${name}" data-fv-tip-count="${count}">${body}</span>`
+    );
+  }
+
   function feverRowHtml(row, endAt) {
     const { item } = row;
     const markKind = CheeseVerifiedMark.kind(item);
@@ -30893,7 +30921,7 @@ html.cheese-sidebar-resizing div#layout-body {
       `<span class="cheese-lb-profile">${image ? `<img src="${escapeAttribute(image)}" alt="" width="28" height="28" draggable="false">` : ""}</span>` +
       `<span class="cheese-fv-who"><span class="cheese-fv-name"><span class="cheese-lb-name">${escapeHtml(item.channelName)}</span>` +
       (markKind ? `<i class="cheese-lb-mark" data-cheese-mark="${markKind}" role="img" aria-label="${CheeseVerifiedMark.label(markKind)} 인증 마크"></i>` : "") +
-      (row.level > 0 ? `<span class="cheese-fv-level">${CUSTOM_FOLLOW_FEVER_SVG}LV.${Number(row.level)}</span>` : "") +
+      (row.level > 0 ? `<span class="cheese-fv-level" data-fv-level="${Number(row.level)}">${CUSTOM_FOLLOW_FEVER_SVG}LV.${Number(row.level)}</span>${feverRewardHtml(Number(row.level))}` : "") +
       `</span><span class="cheese-fv-sub">${row.viewers.toLocaleString("ko-KR")}명${item.title ? ` · ${escapeHtml(item.title)}` : ""}</span>` +
       `<span class="cheese-fv-bar" role="img" aria-label="이번 레벨 달성률 ${Number(row.progress)}%"><i style="width:${Number(row.progress)}%"></i></span></span>` +
       `<span class="cheese-fv-right"><span class="cheese-fv-time${left <= 60000 ? " is-soon" : ""}" data-fv-end="${endAt}">${feverRemainText(left)}</span>` +
@@ -30986,6 +31014,75 @@ html.cheese-sidebar-resizing div#layout-body {
     return new Set([...got.list.map((ch) => ch.channelId), ...customFollowFavorites].map((id) => String(id || "").toLowerCase()));
   }
 
+  // 보상 이모티콘은 목록을 기다리게 하지 않고 따로 받아, 이미 보이는 줄에 끼운다.
+  async function loadFeverRewards(popover, force) {
+    const next = await CheeseFeverEmoji.loadForPreview(force ? { maxAgeMs: 0 } : {}).catch(() => null);
+    if (!next?.rewards || !popover.isConnected) return;
+    if (feverEmoji && feverEmoji.rewards === next.rewards && feverEmoji.owned === next.owned) return;
+    feverEmoji = next;
+    popover.querySelectorAll("[data-fv-level]").forEach((level) => {
+      const old = level.parentElement.querySelector(".cheese-fv-reward");
+      const box = document.createElement("template");
+      box.innerHTML = feverRewardHtml(Number(level.dataset.fvLevel));
+      const reward = box.content.firstChild;
+      if (old && old.dataset.fvTipCount === reward?.dataset.fvTipCount) return; // 가진 수가 그대로면 보이던 그림을 지킨다
+      old?.remove();
+      if (reward) level.after(reward);
+    });
+  }
+
+  // 마우스를 올린 줄만 이모티콘을 차례로 바꾸고, 이모티콘에 올리면 설명을 띄운다.
+  // 목록은 넘치는 것을 자르므로 설명 상자는 패널에 하나만 두고 자리를 옮긴다.
+  function bindFeverRewards(popover) {
+    const tip = popover.querySelector("[data-fv-tip-box]");
+    let row = null;
+    let spin = 0;
+    let target = null;
+    let tipTimer = 0;
+    const step = () => {
+      if (!row?.isConnected) {
+        clearInterval(spin);
+        return;
+      }
+      const images = [...row.querySelectorAll(".cheese-fv-stack img")];
+      if (images.length < 2) return;
+      const next = (images.findIndex((img) => img.classList.contains("is-on")) + 1) % images.length;
+      images.forEach((img, index) => img.classList.toggle("is-on", index === next));
+    };
+    const showTip = () => {
+      if (!target?.isConnected) return;
+      const { fvTip, fvTipName, fvTipCount } = target.dataset;
+      tip.innerHTML = `<strong>${escapeHtml(fvTipName)}${fvTipCount ? `<em>${escapeHtml(fvTipCount)}</em>` : ""}</strong><span>${escapeHtml(fvTip)}</span>`;
+      const box = popover.getBoundingClientRect();
+      const at = target.getBoundingClientRect();
+      const left = at.left + at.width / 2 - box.left - popover.clientLeft - tip.offsetWidth / 2;
+      const below = at.bottom - box.top - popover.clientTop + 6;
+      const fits = below + tip.offsetHeight <= popover.clientHeight - 8;
+      tip.style.left = `${Math.round(Math.max(8, Math.min(left, popover.clientWidth - tip.offsetWidth - 8)))}px`;
+      tip.style.top = `${Math.round(fits ? below : at.top - box.top - popover.clientTop - tip.offsetHeight - 6)}px`;
+      tip.classList.add("is-show");
+    };
+    const aim = (nextRow, nextTarget) => {
+      if (nextRow !== row) {
+        clearInterval(spin);
+        row = nextRow;
+        if (row) {
+          step();
+          spin = window.setInterval(step, FEVER_REWARD_SPIN_MS);
+        }
+      }
+      if (nextTarget !== target) {
+        clearTimeout(tipTimer);
+        tip.classList.remove("is-show");
+        target = nextTarget;
+        if (target) tipTimer = window.setTimeout(showTip, FEVER_TIP_DELAY_MS);
+      }
+    };
+    popover.addEventListener("mouseover", (event) => aim(event.target.closest("a.cheese-fv-row"), event.target.closest("[data-fv-tip]")));
+    popover.addEventListener("mouseleave", () => aim(null, null));
+    popover.querySelector("[data-fv-list]").addEventListener("scroll", () => aim(row, null), { passive: true });
+  }
+
   // force = 갱신 버튼. auto = 열려 있는 동안의 자동 갱신(버튼을 돌리지 않는다).
   // 보이던 목록은 그대로 두고 새로 받은 뒤 바꾼다(실패해도 지우지 않는다).
   async function showFever(popover, { force = false, auto = false } = {}) {
@@ -30998,7 +31095,10 @@ html.cheese-sidebar-resizing div#layout-body {
       list.setAttribute("aria-busy", "true");
       list.innerHTML = feverSkeletonHtml();
     }
-    if (!auto) refresh.classList.add("is-loading");
+    if (!auto) {
+      refresh.classList.add("is-loading");
+      void loadFeverRewards(popover, force);
+    }
     popover.dataset.fvAsked = String(Date.now());
     const [entry, mine] = await Promise.all([
       CheeseFeverTime.loadList(force || auto ? { maxAgeMs: 0 } : {}).catch(() => null),
@@ -31057,9 +31157,11 @@ html.cheese-sidebar-resizing div#layout-body {
       previewOpenLinkHtml("data-fv-open", FEVER_PAGE_URL, "모아보기 열기") +
       `</div><div class="cheese-schedule-list" data-fv-list></div>` +
       `<div class="cheese-lb-foot"><span data-fv-note role="status"></span>` +
-      `<button type="button" class="cheese-lb-refresh" data-fv-refresh aria-label="지금 갱신" data-lb-tip="지금 갱신">${LEADERBOARD_REFRESH_ICON}</button></div>`;
+      `<button type="button" class="cheese-lb-refresh" data-fv-refresh aria-label="지금 갱신" data-lb-tip="지금 갱신">${LEADERBOARD_REFRESH_ICON}</button></div>` +
+      `<div class="cheese-fv-tip" data-fv-tip-box aria-hidden="true"></div>`;
     document.body.appendChild(popover);
     positionSidebarPreview(popover, link);
+    bindFeverRewards(popover);
     void showFever(popover);
     const timer = window.setInterval(() => {
       if (popover.isConnected) tickFeverPopover(popover);

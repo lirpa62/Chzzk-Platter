@@ -48,7 +48,8 @@ check(storageKeys.includes('"cheeseSidebarLeaderboardHighlight"') && /key === "c
   "'관심 채널 순위 강조'는 미리보기의 하위 설정이고 백업에 들어간다");
 // 왼쪽 띠를 쓰지 않는다
 const lbCss = css.slice(css.indexOf("/* ── 사이드바 리더보드 미리보기"), css.indexOf("/* 인증 마크 종류(src/verifiedMark.js"));
-check(lbCss.length > 500 && !/border-left|::before|inset/.test(lbCss), "왼쪽 띠를 쓰지 않는다");
+const feverAt = lbCss.indexOf("/* 피버타임 모아보기 미리보기"); // 뒤쪽 피버타임 줄은 겹친 카드를 ::before 로 그린다
+check(feverAt > 500 && !/::before|inset/.test(lbCss.slice(0, feverAt)) && !/border-left/.test(lbCss), "왼쪽 띠를 쓰지 않는다");
 
 const CH = (n) => n.repeat(32).slice(0, 32);
 const ch = (n, name, extra = {}) => ({ channelId: CH(n), channelName: name, channelImageUrl: null, verifiedMark: false, verifiedMarkType: null, openLive: false, ...extra });

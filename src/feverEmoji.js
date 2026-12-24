@@ -73,37 +73,23 @@
     };
   }
 
-  globalThis.CheeseFeverEmoji = Object.freeze({ parseRewards, parseOwned, group });
-  if (typeof document === "undefined" || globalThis.top !== globalThis) return;
+  // 이 레벨에서 끝나면 나오는 보상. items = 아직 없는 것(보유를 모르면 전부), owned = 가진 수(모르면 null).
+  function rewardOf(rewardList, ownedList, level) {
+    const all = list(rewardList).filter((emoji) => emoji.level === level);
+    if (!all.length) return null;
+    if (!ownedList) return { level, total: all.length, owned: null, items: all };
+    const ids = new Set(ownedList.map(({ id }) => id));
+    const items = all.filter(({ id }) => !ids.has(id));
+    return { level, total: all.length, owned: all.length - items.length, items };
+  }
 
-  // ── 화면 ────────────────────────────────────────────────────────────────
-  const MASTER_ENABLED_KEY = "cheeseMasterEnabled";
-  const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
-  const FEATURE = "feverEmojiBook";
-  const PAGE_PATH = "/fever-now";
-  const SECTION = 'section[aria-labelledby="fever-now-collection"]';
-  const BUTTON_CLASS = "cheese-fe-open";
-  const POPOVER_ID = "cheese-fever-emoji";
-  const ROUTE_CHECK_MS = 700; // 주소가 바뀌었는지만 본다
-  const BIG_PX = 136; // 크게 볼 때 한 변(그림 112px 이 거의 원래 크기로 보인다)
-  const CELL_PX = 40;
-  const LOCK =
-    '<svg class="cheese-fe-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-  const CLOSE =
-    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>';
-  const FILTERS = [["all", "전체"], ["owned", "보유"], ["missing", "아직 없음"]];
-
-  let enabled = false;
-  let onPage = false;
+  // ── 조회(전체 보기와 사이드바 피버타임 미리보기가 함께 쓴다) ──────────────
+  const OWNED_CACHE_MS = 5 * 60 * 1000; // 미리보기는 자주 열려 받은 이모티콘을 이만큼 다시 쓴다
   let rewards = null; // 이 탭에서 한 번 받으면 그대로 쓴다
   let owned = null;
-  let filter = "all";
-  let loadToken = 0;
+  let ownedAt = 0;
+  let ownedAccount = "";
 
-  const escapeText = (value) => String(value).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
-  const popoverEl = () => document.getElementById(POPOVER_ID);
-  const buttonEl = () => document.querySelector(`.${BUTTON_CLASS}`);
   const accountId = () => {
     try {
       const id = String(localStorage.getItem("userStatus.idhash") || "").replace(/"/g, "");
@@ -128,8 +114,52 @@
     ]);
     rewards = nextRewards;
     owned = nextOwned;
+    ownedAt = nextOwned ? Date.now() : 0;
+    ownedAccount = account;
     return Boolean(rewards && owned);
   }
+
+  // 미리보기용. 로그인하지 않았거나 받은 이모티콘을 알 수 없으면 owned 는 null 이다.
+  async function loadForPreview({ maxAgeMs = OWNED_CACHE_MS } = {}) {
+    const account = accountId();
+    if (!account) {
+      rewards ||= await getJson(REWARD_API, "omit").then(parseRewards).catch(() => null);
+      return { rewards, owned: null };
+    }
+    const before = account === ownedAccount ? owned : null;
+    if (!before || Date.now() - ownedAt >= maxAgeMs) await load();
+    return { rewards, owned: owned || before }; // 다시 받지 못하면 보이던 수를 그대로 둔다
+  }
+
+  globalThis.CheeseFeverEmoji = Object.freeze({ parseRewards, parseOwned, group, rewardOf, loadForPreview });
+  if (typeof document === "undefined" || globalThis.top !== globalThis) return;
+
+  // ── 화면 ────────────────────────────────────────────────────────────────
+  const MASTER_ENABLED_KEY = "cheeseMasterEnabled";
+  const FEATURE_HIDDEN_KEY = "cheeseFeatureHidden";
+  const FEATURE = "feverEmojiBook";
+  const PAGE_PATH = "/fever-now";
+  const SECTION = 'section[aria-labelledby="fever-now-collection"]';
+  const BUTTON_CLASS = "cheese-fe-open";
+  const POPOVER_ID = "cheese-fever-emoji";
+  const ROUTE_CHECK_MS = 700; // 주소가 바뀌었는지만 본다
+  const BIG_PX = 136; // 크게 볼 때 한 변(그림 112px 이 거의 원래 크기로 보인다)
+  const CELL_PX = 40;
+  const LOCK =
+    '<svg class="cheese-fe-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const CLOSE =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5 5 19"/></svg>';
+  const FILTERS = [["all", "전체"], ["owned", "보유"], ["missing", "아직 없음"]];
+
+  let enabled = false;
+  let onPage = false;
+  let filter = "all";
+  let loadToken = 0;
+
+  const escapeText = (value) => String(value).replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+  const popoverEl = () => document.getElementById(POPOVER_ID);
+  const buttonEl = () => document.querySelector(`.${BUTTON_CLASS}`);
 
   function cellHtml(emoji, label) {
     const name = emoji.level ? `LV.${emoji.level}` : "지난 보상";

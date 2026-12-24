@@ -47,7 +47,16 @@ let list = Array.from({ length: 14 }, (_, i) => i + 1);
 let status = 200;
 let edit = {}; // 방송 번호 → 바꿀 fevertime 값
 const asked = [];
+// 보상 이모티콘: 레벨 1~4 는 5개, 5~9 는 2개, 그 뒤는 1개. 색을 다르게 칠해 그림으로 쓴다.
+const emojiOf = (level, k) => ({ emojiId: `e${level}_${k}`, imageUrl: `https://nng-phinf.pstatic.net/e/${level * 37 % 360}/${k}.svg` });
+const rewards = Array.from({ length: 50 }, (_, i) => ({ rewardLevel: i + 1, emojis: Array.from({ length: i < 4 ? 5 : i < 9 ? 2 : 1 }, (__, k) => emojiOf(i + 1, k)) }));
+let owned = [emojiOf(1, 0), emojiOf(4, 1), emojiOf(4, 3), emojiOf(5, 0), emojiOf(6, 0), emojiOf(6, 1), emojiOf(10, 0)];
+const askedEmoji = [];
 const api = (url) => {
+  if (/emojis\/fevertime-reward-emojis|emoji-packs/.test(url)) {
+    askedEmoji.push(url.split("/").pop());
+    return { content: url.includes("emoji-packs") ? { fevertimeEmojiPacks: [{ emojis: owned }] } : { rewardLevelEmojis: rewards } };
+  }
   if (url.includes("/fevertime")) {
     asked.push(new URL(url).pathname);
     return { content: { data: list.map((n) => ({
@@ -65,7 +74,7 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), "cheese-sb-fever-"));
   const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-pipe", "--enable-unsafe-extension-debugging",
     `--user-data-dir=${prof}`, "--no-first-run", "--window-size=1280,800"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
-  const deadline = setTimeout(() => { console.error("시간 초과"); chrome.kill(); process.exit(1); }, 80000);
+  const deadline = setTimeout(() => { console.error("시간 초과"); chrome.kill(); process.exit(1); }, 110000);
   let id = 0;
   let buf = Buffer.alloc(0);
   const pending = new Map();
@@ -98,10 +107,11 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
         if (m.sessionId !== sessionId || m.method !== "Fetch.requestPaused") return;
         const { request, requestId, resourceType } = m.params;
         const doc = resourceType === "Document";
-        const body = doc ? PAGE : JSON.stringify(api(request.url));
-        void s("Fetch.fulfillRequest", { requestId, responseCode: request.url.includes("/fevertime") ? status : 200, body: Buffer.from(body).toString("base64"),
-          responseHeaders: [{ name: "Content-Type", value: doc ? "text/html; charset=utf-8" : "application/json" },
-            { name: "Access-Control-Allow-Origin", value: "https://chzzk.naver.com" }, { name: "Access-Control-Allow-Credentials", value: "true" }] }).catch(() => {});
+        const pic = /pstatic\.net\/e\/(\d+)\/(\d)\.svg/.exec(request.url);
+        const body = doc ? PAGE : pic ? `<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112"><rect width="112" height="112" fill="hsl(${Number(pic[1]) + pic[2] * 60},70%,55%)"/></svg>` : JSON.stringify(api(request.url));
+        void s("Fetch.fulfillRequest", { requestId, responseCode: request.url.includes("/fevertime-lives") ? status : 200, body: Buffer.from(body).toString("base64"),
+          responseHeaders: [{ name: "Content-Type", value: doc ? "text/html; charset=utf-8" : pic ? "image/svg+xml" : "application/json" },
+            { name: "Access-Control-Allow-Origin", value: "https://chzzk.naver.com" }, { name: "Access-Control-Allow-Credentials", value: "true" }, { name: "Access-Control-Allow-Headers", value: "*" }] }).catch(() => {});
       });
     }
     await s("Page.navigate", { url });
@@ -195,8 +205,60 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
     same([(await rows()).length > 10, await ev(`${P}.querySelector('[data-fv-note]').textContent`)], [true, "갱신하지 못했습니다"], "갱신에 실패해도 보이던 목록은 남는다");
     status = 200;
 
-    console.log("[실시간]");
+    console.log("[보상 이모티콘]");
     const row = (n) => `${P}.querySelector('[data-fv-key="${hash(n)}"]')`;
+    list = [1, 4, 5, 6, 9, 10, 11];
+    await hover();
+    await ev(`${P}.querySelector('[data-fv-refresh]').click()`);
+    await wait(900);
+    same([askedEmoji.filter((x) => x === "fevertime-reward-emojis").length, askedEmoji.filter((x) => x === "emoji-packs").length <= 5], [1, true], "보상 목록은 한 번만 받는다");
+    // 레벨 = 번호 + 1(도전 중) → 보상은 번호와 같은 레벨의 것
+    const reward = (n) => ev(`(() => { const r = ${row(n)}.querySelector('.cheese-fv-reward'); return r && [r.textContent, r.querySelectorAll('img').length, r.querySelectorAll('.is-on').length, !!r.querySelector('.is-many'), r.classList.contains('is-done')]; })()`);
+    same(await Promise.all([1, 4, 5, 6, 9, 10, 11].map(reward)),
+      [["1/5", 4, 1, true, false], ["2/5", 3, 1, true, false], ["1/2", 1, 1, true, false], ["", 0, 0, false, true], ["0/2", 2, 1, true, false], ["", 0, 0, false, true], ["", 1, 1, false, false]],
+      "아직 없는 것과 가진 수/전체, 하나뿐이면 그림만, 다 모으면 체크");
+    check(await ev(`${P}.querySelectorAll('[title]').length === 0`), "브라우저 기본 툴팁을 쓰지 않는다");
+    const on = () => ev(`[...${P}.querySelectorAll('.cheese-fv-row')].map((r) => [...r.querySelectorAll('.cheese-fv-stack img')].findIndex((x) => x.matches('.is-on')))`);
+    const still = await on();
+    await wait(2600);
+    same(await on(), still, "올리지 않은 줄은 멈춰 있다");
+    const mid = (sel) => ev(`(() => { const r = ${sel}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    const at4 = await mid(`${row(4)}.querySelector('.cheese-fv-bar')`);
+    await move(...at4);
+    await wait(200);
+    const on4 = () => ev(`[...${row(4)}.querySelectorAll('.cheese-fv-stack img')].findIndex((x) => x.matches('.is-on'))`);
+    const turn = [await on4()];
+    await wait(1200);
+    turn.push(await on4());
+    same(turn, [1, 2], "올린 줄은 아직 없는 이모티콘을 차례로 보인다");
+    same((await on()).filter((x) => x > 0).length, 1, "다른 줄은 바뀌지 않는다");
+    const T = `${P}.querySelector('[data-fv-tip-box]')`;
+    const tip = () => ev(`(() => { const t = ${T}, c = getComputedStyle(t), a = t.getBoundingClientRect(), b = ${P}.getBoundingClientRect(); return { show: c.visibility === 'visible' && c.opacity === '1', text: t.innerText.replace(/\\s+/g, ' '), back: c.backgroundColor, color: c.color, inside: a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom }; })()`);
+    same((await tip()).show, false, "이모티콘에 올리기 전에는 설명이 없다");
+    const over4 = async (n) => { await move(...await mid(`${row(n)}.querySelector('.cheese-fv-reward')`)); await wait(500); return tip(); };
+    same(await over4(4), { show: true, text: "LV.4 이모티콘2 / 5 보유 지금 끝나면 참여한 사람은 5개 중 1개를 무작위로 받습니다.", back: "rgb(51, 54, 60)", color: "rgb(242, 244, 245)", inside: true }, "이모티콘에 올리면 어두운 말풍선으로 알려 준다");
+    await shot("fever-reward-dark");
+    await ev("document.documentElement.className = ''");
+    same(await over4(6), { show: true, text: "LV.6 이모티콘2 / 2 보유 이 레벨의 이모티콘을 모두 모았습니다.", back: "rgb(255, 255, 255)", color: "rgb(29, 31, 34)", inside: true }, "밝은 화면에서는 밝은 말풍선");
+    same((await over4(11)).text, "LV.11 이모티콘아직 없음 지금 끝나면 참여한 사람이 받습니다.", "후보가 하나면 무작위라고 하지 않는다");
+    const tone = () => ev(`(() => { const c = getComputedStyle(${P}.querySelector('[data-fv-refresh]'), '::after'); return [c.backgroundColor, c.color]; })()`);
+    same(await tone(), ["rgb(255, 255, 255)", "rgb(29, 31, 34)"], "갱신 버튼의 말풍선도 같은 색(밝은 화면)");
+    await ev("document.documentElement.className = 'theme_dark'");
+    same(await tone(), ["rgb(51, 54, 60)", "rgb(242, 244, 245)"], "갱신 버튼의 말풍선도 같은 색(어두운 화면)");
+    await move(...at4);
+    await wait(250);
+    same((await tip()).show, false, "이모티콘을 벗어나면 설명을 거둔다");
+    owned = [...owned, emojiOf(4, 0)];
+    await ev(`${P}.querySelector('[data-fv-refresh]').click()`);
+    await wait(900);
+    same((await reward(4))[0], "3/5", "갱신 버튼을 누르면 가진 수도 새로 받는다");
+    await ev(`${P}.querySelector('[data-fv-refresh]').click()`);
+    list = Array.from({ length: 14 }, (_, i) => i + 1);
+    await wait(900);
+    await move(...at);
+    asked.length = 2;
+
+    console.log("[실시간]");
     const fresh = async (n = 1) => { const from = asked.length; for (const t = Date.now(); asked.length < from + n && Date.now() - t < 15000; ) await wait(50); await wait(1300); };
     await hover();
     await ev(`${P}.querySelector('[data-fv-refresh]').click()`);
@@ -255,6 +317,7 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
     await ev(`${P}.querySelector('[data-fv-refresh]').click()`);
     await wait(900);
     same(await rows(), ["진행 중인 방송2", "방송14", "방송5"], "로그인하지 않았으면 나누지 않는다");
+    same(await reward(5), ["", 2, 1, true, false], "로그인하지 않았으면 이모티콘만 보이고 가진 수는 적지 않는다");
     if (process.env.SHOT_DIR) {
       await ev("document.documentElement.className = 'theme_light'; document.body.style.background = '#fff'; document.body.style.color = '#222'; document.documentElement.style.cssText = '--sem-color-background-neutral-weak:#fff;--sem-color-content-neutral-primary:#1d1f22;--sem-color-content-neutral-cool-weak:#697183;--sem-color-border-neutral-weak:#d9dce2'");
       await shot("fever-panel-light");
