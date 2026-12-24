@@ -6,6 +6,7 @@
 //   - 줄어든 동안 사이드바가 짧아져 스크롤이 위로 튄다.
 //   - 넓은 화면(T)에서 돌아오면 치지직이 첫 펼침 직후 55 → 5 로 되돌려, 무진전 대기로 1.7초 멈췄다.
 //   - 새 #sidebar 에 숨긴 구역이 30ms 디바운스 동안 표식 없이 보였다.
+//   - 넓은 화면(T)에서 돌아온 뒤 치지직이 목록을 3~10번 다시 받아 283 → 5·55 로 되돌렸다(실측 2026-12-22·25).
 //
 // ⚠ 옵저버 순서·타이밍이 핵심이라 실제 브라우저에서, 원본 함수를 그대로 올려 잰다.
 const { spawn } = require("node:child_process");
@@ -42,6 +43,12 @@ const FNS = [
   "onSidebarScrollCapture",
   "holdFollowListDuringExpand",
   "releaseFollowListHold",
+  "startFollowFirstLoadWatch",
+  "stopFollowFirstLoadWatch",
+  "followListRequestKind",
+  "isFollowFirstLoadPending",
+  "waitFollowFirstLoad",
+  "finishFollowFirstLoadWait",
   "unwatchFollowGrowth",
   "watchFollowGrowth",
   "requestFollowCollapse",
@@ -60,6 +67,8 @@ const FNS = [
   "markChannelProfileRadiusTargets",
   "markChannelLiveRingBefore",
 ];
+
+const FIRST_LOAD_STATE = SRC.match(/^ {2}(?:const|let) (?:FOLLOW_FIRST_LOAD|followFirstLoad)\w* = [^;]*;/gm).join("\n");
 
 const PAGE = `(()=>{
   const FOLLOW_AUTO_EXPANDING_CLASS = "cheese-follow-auto-expanding";
@@ -85,6 +94,7 @@ const PAGE = `(()=>{
   let followAutoExpandWatch = null, followListHold = null, followListFull = null, followListScroll = null;
   let followUserCollapsed = false;
   let sidebarObserver = null, sidebarObservedRoot = null, sidebarObserverTimer = 0, sidebarWasExpanded = false;
+  ${FIRST_LOAD_STATE}
   const noop = () => {};
   const isSidebarExpanded = () => true;
   const isExtensionContextAlive = () => true;
@@ -99,7 +109,7 @@ const PAGE = `(()=>{
   const style = document.createElement("style");
   style.textContent =
     "body{margin:0} aside#sidebar{position:fixed;left:0;top:0;width:240px;height:600px;overflow-y:auto}" +
-    "li{height:30px;margin:0;list-style:none} ul{margin:0;padding:0} .cheese-sb-hide{display:none}" +
+    "li{height:30px;margin:0;list-style:none} ul{margin:0;padding:0} .cheese-sb-hide,nav.cheese-follow-first-load-wait{display:none}" +
     "._is_live_x{position:relative} ._is_live_x::before{content:'';position:absolute;inset:0;" +
     "background-image:linear-gradient(red,blue);-webkit-mask-image:radial-gradient(transparent 60%,#000 61%);mask-image:radial-gradient(transparent 60%,#000 61%)}";
   document.head.appendChild(style);
@@ -157,8 +167,83 @@ const PAGE = `(()=>{
   window.refresh = () => { mock.loaded = 55; render(findSidebarFollowNav()); };
   window.api = {
     ensureSidebarObserver, ensureFollowExpansion, requestFollowCollapse, markChannelProfileRadiusTargets,
-    rememberFollowListFull,
+    rememberFollowListFull, followListRequestKind, isWaiting: () => Boolean(followFirstLoad?.nav),
     state: () => ({ timer: followAutoExpandTimer, tries: followAutoExpandTries, hold: Boolean(followListHold), full: followListFull }),
+  };
+  // ── 치지직 사이드바의 목록 상태(번들 index-BlQmBD2g.js, 2026-12-25 확인)를 그대로 옮긴 것 ──
+  //   - 받기: followings/live → followings?size=505. 응답은 '받기를 만들 때의 줄 수·펼침 상태'로 되돌린다.
+  //   - 펼침 상태가 바뀌면 받기를 새로 만들어 또 요청한다. 마운트 때는 effect 두 개가 겹쳐 두 벌 요청한다.
+  //   - 응답이 바꾼 상태는 다음 작업에서 묶어 그리고, 클릭은 바로 그린다(React 18).
+  window.mountChzzkSidebar = (runs = 2) => {
+    const log = { live: 0, all: 0, to5: 0, frames: [], fullAt: 0, seenAt: 0 };
+    const sb = newSidebar();
+    let state = { all: 0, shown: 0, expanded: false };
+    let made = state; // 받기를 만들 때의 상태
+    let nav = null;
+    const queue = [];
+    let seq = 0;
+    const get = (url) => new Promise((resolve) => {
+      const x = new XMLHttpRequest();
+      x.open("GET", url + "t=" + performance.now() + "-" + (seq += 1)); // 같은 주소면 HTTP 캐시 잠금으로 차례로 간다
+      x.onloadend = () => resolve(Number(x.responseText));
+      x.send();
+    });
+    const load = async () => {
+      const { shown, expanded } = made;
+      log.live += 1;
+      await get("/service/v1/channels/followings/live?");
+      log.all += 1;
+      const all = await get("/service/v1/channels/followings?page=0&size=505&sortType=FOLLOW&");
+      queue.push(() => ({ all, expanded: shown > 5, shown: Math.min(all, expanded ? shown : 5) }));
+      const ch = new MessageChannel();
+      ch.port1.onmessage = flush;
+      ch.port2.postMessage(0);
+    };
+    const flush = () => {
+      if (!queue.length || !sb.isConnected) return;
+      const before = state;
+      while (queue.length) state = queue.shift()(state);
+      if (!nav) {
+        nav = document.createElement("nav");
+        nav.className = "_section_x";
+        nav.setAttribute("aria-label", "팔로우");
+        nav.innerHTML = '<div class="_header_x"><h2 class="_title_x">팔로우</h2></div><ul class="_list_x"></ul>' +
+          '<div class="_box_x"><button class="_more_button_x"></button></div>';
+        nav.querySelector("button").addEventListener("click", () => {
+          queue.push((s) => s.shown < s.all
+            ? { ...s, shown: Math.min(s.all, s.shown + 50), expanded: true }
+            : { ...s, shown: 5, expanded: false });
+          queueMicrotask(flush);
+        });
+        log.seenAt = performance.now();
+      }
+      const ul = nav.querySelector("ul");
+      while (ul.children.length > state.shown) ul.lastElementChild.remove();
+      while (ul.children.length < state.shown) ul.appendChild(li(ul.children.length));
+      nav.querySelector("button").setAttribute("aria-label", state.shown < state.all ? "더보기" : "접기");
+      if (!nav.isConnected) sb.append(nav);
+      if (before.shown > 5 && state.shown === 5) log.to5 += 1;
+      if (state.shown === state.all && !log.fullAt) log.fullAt = performance.now();
+      if (state.expanded !== before.expanded) { made = state; load(); }
+    };
+    for (let i = 0; i < runs; i += 1) load();
+    const tick = () => {
+      if (!sb.isConnected) return;
+      log.frames.push([nav?.querySelectorAll("li").length || 0, nav ? nav.getClientRects().length === 0 : false]);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    api.ensureSidebarObserver(); // 사이드바가 바뀐 순간 바로 옮겨 단다(scheduleInitFromMutations)
+    return (window.chzzk = {
+      report: () => ({
+        live: log.live, all: log.all, to5: log.to5, end: state.shown,
+        partial: log.frames.filter(([n, hidden]) => n > 0 && n < state.all && !hidden).length,
+        hidden: log.frames.filter(([, hidden]) => hidden).length,
+        wait: Math.round(log.fullAt - log.seenAt),
+        left: document.querySelectorAll(".cheese-follow-first-load-wait").length,
+        top: sb.scrollTop,
+      }),
+    });
   };
   // 스크롤 위치를 매 프레임 기록한다(가장 작게 내려간 값을 본다).
   window.trackScroll = () => {
@@ -180,7 +265,17 @@ const PAGE = `(()=>{
 })()`;
 
 // 주소(pathname)를 쓰므로 data: 가 아닌 http 페이지에서 돈다.
-const server = http.createServer((_req, res) => {
+// 팔로잉 목록 요청은 정한 시간 뒤에 답한다. allDelays 는 505 요청 차례대로 쓰고, 다 쓰면 60ms.
+let allDelays = [];
+const server = http.createServer((req, res) => {
+  if (req.url.includes("/channels/followings")) {
+    const ms = req.url.includes("/live") ? 30 : allDelays.shift() ?? 60;
+    setTimeout(() => {
+      res.writeHead(200, { "content-type": "text/plain", "cache-control": "no-store" });
+      res.end("283");
+    }, ms);
+    return;
+  }
   res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
   res.end("<!doctype html><html><head></head><body></body></html>");
 });
@@ -393,6 +488,63 @@ const cleanup = () => {
     const ms = await ev(`until(() => mock.loaded === 283 && !api.state().timer)`);
     ok(ms < 600, `다시 펼침이 짧게 끝난다 (${Math.round(ms)}ms)`);
     ok(await ev(`document.getElementById("sidebar").scrollTop === 3000`), "다 펼친 뒤에도 위치가 그대로다");
+  }
+
+  console.log("\n[다시 받기] 넓은 화면에서 돌아온 뒤 첫 요청이 모두 끝나고 펼쳐 치지직이 목록을 되풀이해 받지 않는다");
+  {
+    // 첫 화면은 펼쳐 둔 상태(높이·스크롤 기억)로 만들고, 넓은 화면에 갔다가 돌아온다.
+    const back = async (delays, { before = "", ms = 1500, runs = 2 } = {}) => {
+      await fresh();
+      await ev(`until(() => mock.loaded === 283 && !api.state().timer)`);
+      await ev(`document.getElementById("sidebar").scrollTop = 3000; true`);
+      await new Promise((r) => setTimeout(r, 100));
+      await ev(`${before} document.getElementById("sidebar").remove(); true`);
+      await new Promise((r) => setTimeout(r, 150));
+      allDelays = [...delays];
+      await ev(`mountChzzkSidebar(${runs}); true`);
+      await new Promise((r) => setTimeout(r, ms));
+      return ev(`chzzk.report()`);
+    };
+    // 실측: 둘째 응답은 첫 응답보다 34~46ms 늦다.
+    const a = await back([60, 100]);
+    ok(a.all === 3 && a.live === 3, `요청은 처음 두 벌과 펼침 한 벌뿐 (live ${a.live}, 505 ${a.all})`);
+    ok(a.to5 === 0, `5개로 되돌아가지 않는다 (${a.to5})`);
+    ok(a.end === 283 && a.left === 0, `끝까지 펼치고 숨김을 푼다 (${a.end}, 숨김 ${a.left})`);
+    ok(a.partial === 0, `덜 펼친 목록이 그려진 프레임이 없다 (${a.partial}, 숨긴 프레임 ${a.hidden})`);
+    ok(a.top === 3000, `빠지기 전 스크롤로 되돌린다 (${a.top})`);
+
+    const slow = await back([60, 800], { ms: 420 });
+    ok(slow.wait >= 280 && slow.wait < 420, `둘째 응답이 늦으면 상한까지만 기다린다 (${slow.wait}ms)`);
+    ok(slow.end === 283 && slow.left === 0 && slow.partial === 0, `상한 뒤에는 바로 펼친다 (${slow.end}, 숨김 ${slow.left})`);
+
+    const none = await back([60, 100], { before: "window.PerformanceObserver = undefined;", ms: 300 });
+    ok(none.hidden === 0 && none.wait < 150, `신호를 받을 수 없으면 기다리지 않는다 (${none.wait}ms, 숨긴 프레임 ${none.hidden})`);
+
+    const one = await back([60], { runs: 1, ms: 700 });
+    ok(one.all === 2 && one.wait < 150, `한 벌만 요청하면 기다리지 않는다 (505 ${one.all}, ${one.wait}ms)`);
+
+    const custom = await back([60, 100], { before: "featureFlags.sbFollowCustom = true;", ms: 300 });
+    ok(custom.hidden === 0, `전용 목록이 켜져 있으면 구역을 숨기지 않는다 (${custom.hidden})`);
+    const off = await back([60, 100], { before: "featureFlags.sbFollowAutoExpand = false;", ms: 500 });
+    ok(off.hidden === 0 && off.end === 5 && off.all === 2, `자동 펼침을 끄면 그대로 둔다 (${off.end}개, 505 ${off.all})`);
+
+    // 기다리는 사이 다시 넓은 화면으로 갔다가 돌아온다.
+    await back([60, 260], { ms: 130 });
+    const waiting = await ev(`api.isWaiting()`);
+    allDelays = [60, 100];
+    await ev(`document.getElementById("sidebar").remove(); mountChzzkSidebar(); true`);
+    await new Promise((r) => setTimeout(r, 1500));
+    const again = await ev(`chzzk.report()`);
+    ok(waiting && again.end === 283 && again.left === 0 && !(await ev(`api.isWaiting()`)), `기다리는 중에 사이드바가 바뀌어도 새 사이드바에서 끝까지 펼친다 (${again.end})`);
+
+    const kinds = await ev(`[
+      "https://api.chzzk.naver.com/service/v1/channels/followings/live",
+      "https://api.chzzk.naver.com/service/v1/channels/followings?page=0&size=505&sortType=FOLLOW",
+      "https://api.chzzk.naver.com/service/v1/channels/followings?page=0&size=1&sortType=FOLLOW",
+      "https://api.chzzk.naver.com/service/v1/channels/following-lives?sortType=RECOMMEND",
+      "https://api.chzzk.naver.com/service/v1/channels/followings",
+    ].map(api.followListRequestKind).join()`);
+    ok(kinds === "live,all,,,", `사이드바 목록 요청만 센다 (${kinds})`);
   }
 
   console.log("\n[페이지 이동] 다른 페이지 기억 위치로는 새 사이드바 스크롤을 옮기지 않는다");

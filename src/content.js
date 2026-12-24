@@ -29622,6 +29622,7 @@ html.cheese-sidebar-resizing div#layout-body {
   // _is_live_ 클래스가 없는 항목(또는 blind "오프라인"). 우리가 렌더한 ul은 라이브만이라
   // 대상이 아님.
   const FOLLOW_AUTO_EXPANDING_CLASS = "cheese-follow-auto-expanding";
+  const FOLLOW_FIRST_LOAD_WAIT_CLASS = "cheese-follow-first-load-wait";
 
   function getNativeFollowList(followNav) {
     return (
@@ -31988,6 +31989,10 @@ html.cheese-sidebar-resizing div#layout-body {
   // 자동 펼치기 옵션(sbFollowAutoExpand)이 켜져 있어도, 사용자가 이번 세션에서 직접
   // '접기'를 눌렀으면 재펼침을 멈춘다(사용자 의사 우선). 페이지 이동/새로고침 시 초기화.
   let followUserCollapsed = false;
+  // 새 #sidebar 에서 치지직이 처음 보낸 목록 요청이 모두 끝났는지 본다(startFollowFirstLoadWatch).
+  const FOLLOW_FIRST_LOAD_MAX_WAIT_MS = 300; // 끝났다는 신호가 오지 않을 때 기다리는 상한
+  const FOLLOW_FIRST_LOAD_START_SLACK_MS = 100; // 요청은 #sidebar 를 본 때보다 조금 먼저 시작한다(실측 22ms)
+  let followFirstLoad = null; // { sidebar, nav, timer, live, all, observer }
 
   // 팔로잉 '모두 펼침'을 원하는 상태인지: 사용자가 직접 더보기를 눌렀거나(followExpandWanted),
   // 자동 펼치기 옵션이 켜졌고 이번 세션에 직접 접지 않았으면 true.
@@ -32046,6 +32051,7 @@ html.cheese-sidebar-resizing div#layout-body {
     followAutoExpandPrevCount = -1; // 다음 펼치기 세션이 깨끗이 시작되도록 리셋
     followAutoExpandNoProgress = 0;
     followCollapseAfterExpand = false;
+    stopFollowFirstLoadWatch();
     unwatchFollowGrowth();
     rememberFollowListFull();
     releaseFollowListHold();
@@ -32095,6 +32101,7 @@ html.cheese-sidebar-resizing div#layout-body {
       releaseFollowListHold();
     }
     if (featureFlags.sbFollowCustom || !nav || !shouldExpandFollow()) return;
+    if (waitFollowFirstLoad(nav)) return;
     if (!followListFull) return;
     const ul = getNativeFollowList(nav);
     if (!ul || followListHold?.ul === ul || !findFollowMoreButton(nav)) return;
@@ -32118,6 +32125,91 @@ html.cheese-sidebar-resizing div#layout-body {
     const hold = followListHold;
     followListHold = null;
     if (hold?.ul) hold.ul.style.minHeight = "";
+  }
+
+  // 넓은 화면(T)에서 돌아오면 #sidebar 가 새로 생기고, 치지직이 목록을 50~100ms 마다 다시 받아
+  // 283 → 5 · → 55 로 되돌리기를 3~10번(길면 약 5초) 되풀이했다. 줄 때마다 우리가 다시 펼쳤다.
+  // 원인: 치지직은 새 사이드바에서 같은 목록을 두 벌 요청한다(followings/live → followings?size=505).
+  //   응답은 '요청할 때의 펼침 상태'로 목록을 되돌리고, 펼침 상태가 바뀌면 목록을 또 요청한다.
+  //   첫 응답으로 5개가 그려지자마자 더보기를 누르면(펼침), 34~46ms 뒤에 온 둘째 응답이 접힘으로
+  //   되돌려 새 요청이 나가고, 우리가 다시 눌러 또 요청이 나가는 일이 이어졌다.
+  // 그래서 새 사이드바의 첫 더보기는 먼저 나간 요청이 모두 끝난 뒤에 누른다. live 가 끝난 수만큼
+  // 목록 요청이 끝나면 다 끝난 것으로 본다. 첫 로드는 로그인 확인 뒤 한 벌만 요청해 해당하지 않는다.
+  function startFollowFirstLoadWatch(sidebar) {
+    stopFollowFirstLoadWatch();
+    if (featureFlags.sbFollowCustom || !shouldExpandFollow() || findSidebarFollowNav()) return;
+    const watch = { sidebar, nav: null, timer: 0, live: 0, all: 0, observer: null };
+    const since = performance.now() - FOLLOW_FIRST_LOAD_START_SLACK_MS;
+    try {
+      watch.observer = new PerformanceObserver((list) => {
+        if (followFirstLoad !== watch) return;
+        for (const entry of list.getEntries()) {
+          if (entry.startTime < since) continue; // 빠진 사이드바가 보낸 요청
+          const kind = followListRequestKind(entry.name);
+          if (kind) watch[kind] += 1;
+        }
+        if (!watch.nav || isFollowFirstLoadPending(watch)) return;
+        // 응답이 치지직 쪽에 먼저 전해지도록 한 차례 넘긴 뒤 누른다.
+        clearTimeout(watch.timer);
+        watch.timer = setTimeout(finishFollowFirstLoadWait, 0);
+      });
+      watch.observer.observe({ type: "resource" });
+    } catch {
+      return; // 신호를 받을 수 없으면 기다리지 않고 바로 펼친다
+    }
+    watch.timer = setTimeout(stopFollowFirstLoadWatch, 10000); // 구역이 끝내 그려지지 않으면 그만 본다
+    followFirstLoad = watch;
+  }
+
+  function stopFollowFirstLoadWatch() {
+    const watch = followFirstLoad;
+    if (!watch) return;
+    followFirstLoad = null;
+    clearTimeout(watch.timer);
+    watch.observer?.disconnect();
+    watch.nav?.classList.remove(FOLLOW_FIRST_LOAD_WAIT_CLASS);
+  }
+
+  // 사이드바가 목록을 받는 두 요청만 가른다. size=1(팔로우 수 확인) 같은 다른 요청은 세지 않는다.
+  function followListRequestKind(url) {
+    if (!url.includes("/channels/followings")) return "";
+    if (/\/channels\/followings\/live(?:[?#]|$)/.test(url)) return "live";
+    const query = url.match(/\/channels\/followings\?([^#]*)/);
+    return query && Number(new URLSearchParams(query[1]).get("size")) >= 100 ? "all" : "";
+  }
+
+  function isFollowFirstLoadPending(watch) {
+    return watch.live > watch.all;
+  }
+
+  // 첫 더보기를 미뤄야 하면 true. 기다리는 동안(실측 4~34ms) 5개짜리 목록이 보이지 않도록 구역을
+  // 아직 붙지 않은 것처럼 숨긴다. 높이·스크롤 붙잡기와 펼침은 끝난 뒤 한 번에 한다.
+  function waitFollowFirstLoad(nav) {
+    const watch = followFirstLoad;
+    if (!watch) return false;
+    if (watch.nav) {
+      if (watch.nav === nav) return true;
+      stopFollowFirstLoadWatch(); // 기다리는 사이 구역이 새로 그려졌다
+      return false;
+    }
+    if (!watch.sidebar.contains(nav) || !findFollowMoreButton(nav)) return false;
+    if (!isFollowFirstLoadPending(watch)) {
+      stopFollowFirstLoadWatch();
+      return false;
+    }
+    clearTimeout(watch.timer);
+    watch.timer = setTimeout(finishFollowFirstLoadWait, FOLLOW_FIRST_LOAD_MAX_WAIT_MS);
+    watch.nav = nav;
+    nav.classList.add(FOLLOW_FIRST_LOAD_WAIT_CLASS);
+    return true;
+  }
+
+  function finishFollowFirstLoadWait() {
+    const nav = followFirstLoad?.nav;
+    stopFollowFirstLoadWatch();
+    if (!nav?.isConnected) return;
+    holdFollowListDuringExpand(nav);
+    ensureFollowExpansion(); // 다 펼친 높이를 기억한 적이 없으면 위에서 시작하지 않는다
   }
 
   function unwatchFollowGrowth() {
@@ -32279,6 +32371,7 @@ html.cheese-sidebar-resizing div#layout-body {
       setFollowAutoExpandVisualState(null, false);
       return;
     }
+    if (waitFollowFirstLoad(nav)) return;
     // '더보기' 버튼이 있으면 아직 펼칠 게 남은 것 → 드라이버 시작(접기 버튼이 함께 있어도).
     // 과도기에 더보기·접기가 동시에 있는데 접기만 보고 종료하면 부분 펼침에서 멈춘다(버그).
     // 더보기가 있고 드라이버가 안 돌고 있으면 시작. 새 펼침 세션이므로 진전/무진전 카운터를
@@ -34651,7 +34744,9 @@ html.cheese-sidebar-resizing div#layout-body {
       clearTimeout(sidebarObserverTimer);
       sidebarObserverTimer = 0;
     }
+    const replaced = Boolean(sidebarObservedRoot);
     sidebarObservedRoot = sidebar;
+    if (replaced) startFollowFirstLoadWatch(sidebar);
     sidebarWasExpanded = isSidebarExpanded(sidebar);
     sidebarObserver = new MutationObserver((mutations) => {
       // 전용 목록의 innerHTML 교체와 헤더 컨트롤 주입은 이 옵저버가 다시 보정할 대상이

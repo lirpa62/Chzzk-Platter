@@ -4030,6 +4030,12 @@ html.cheese-vod-portrait .cheese-search-seek-realtime {
   display: none !important;
 }
 
+/* 새 사이드바에서 첫 목록 요청이 모두 끝날 때까지 팔로우 구역을 아직 붙지 않은 것처럼 둔다
+   (5개짜리 목록이 잠깐 보이고 아래 구역이 두 번 밀리는 것을 막는다). */
+#sidebar nav.cheese-follow-first-load-wait {
+  display: none !important;
+}
+
 /* 자동 갱신 중 React가 접기를 더보기로 교체해도 같은 자리에 접기 모양을 유지한다.
    실제 aria-label은 더보기로 남겨 자동 펼침 드라이버가 계속 사용할 수 있다. */
 #sidebar nav.cheese-follow-auto-expanding button[aria-label="더보기"] {
