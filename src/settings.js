@@ -388,6 +388,8 @@
     "cheeseSidebarMultiviewPosition",
     "cheeseSidebarLeaderboardPosition",
     "cheeseSidebarServicesMode",
+    "cheeseSidebarFeverMenu",
+    "cheeseSidebarFeverPopover",
     "cheeseSidebarTopMenuOrder",
     "cheeseSidebarShortcutOff", // 사이드바 '확장 바로가기' 메뉴에서 뺀 페이지 id 목록
     "cheeseChatFoldState",
@@ -6008,6 +6010,9 @@
     ["[data-sidebar-leaderboard-popover]", "cheeseSidebarLeaderboardPopover", false],
     // 리더보드 미리보기의 관심 채널 강조(기본 켬).
     ["[data-sidebar-leaderboard-highlight]", "cheeseSidebarLeaderboardHighlight", true],
+    // 사이드바 맨 위 메뉴의 '피버타임'(기본 꺼짐)과 그 호버 미리보기(기본 켬).
+    ["[data-sidebar-fever-menu]", "cheeseSidebarFeverMenu", false],
+    ["[data-sidebar-fever-popover]", "cheeseSidebarFeverPopover", true],
   ].forEach(([sel, key, defaultOn]) => {
     const input = document.querySelector(sel);
     if (!input) return;
@@ -12181,6 +12186,7 @@
     if (key === "cheeseChzzkPlaylistPanelCollapsed" || key === "cheeseDiagPillVideoOnly" ||
         key === "cheeseMultiviewKeepMainOnSwap" || key === "cheeseSidebarScheduleHighlight" ||
         key === "cheeseSidebarLeaderboardPopover" || key === "cheeseSidebarLeaderboardHighlight" ||
+        key === "cheeseSidebarFeverMenu" || key === "cheeseSidebarFeverPopover" ||
         key === "cheeseVideoFilterHwNotice") {
       return typeof value === "boolean" ? value : undefined;
     }
@@ -14596,6 +14602,7 @@
   const SIDEBAR_MV_POSITION_KEY = "cheeseSidebarMultiviewPosition";
   const SIDEBAR_LB_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
   const SIDEBAR_SERVICES_MODE_KEY = "cheeseSidebarServicesMode";
+  const SIDEBAR_FEVER_MENU_KEY = "cheeseSidebarFeverMenu";
   const SIDEBAR_TOP_MENU_ORDER_KEY = "cheeseSidebarTopMenuOrder";
   const SIDEBAR_TOP_MENU = [
     ["lives", "전체 방송", "sbLives"],
@@ -14607,6 +14614,7 @@
     ["multiview", "멀티뷰", "sbMultiview"],
     ["leaderboard", "리더보드", ""], // 표시 스위치 없음(위치 설정만)
     ["services", "서비스 바로가기", "sbServices"],
+    ["fever", "피버타임", ""], // 항목 스위치를 켰을 때만
   ];
   const SIDEBAR_TOP_MENU_IDS = SIDEBAR_TOP_MENU.map(([id]) => id);
   const normalizeSidebarTopMenuOrder = (value) => {
@@ -14631,6 +14639,7 @@
     document.querySelectorAll("[data-sidebar-services-mode-value]"),
   );
   let sidebarServicesMode = "open";
+  let sidebarFeverMenu = false;
   let sidebarMvPosition = "services";
   let sidebarLbPosition = "services";
   let sidebarTopMenuOrder = [...SIDEBAR_TOP_MENU_IDS];
@@ -14645,7 +14654,8 @@
       (id) =>
         (id !== "multiview" || sidebarMvPosition === "top") &&
         (id !== "leaderboard" || sidebarLbPosition === "top") &&
-        (id !== "services" || sidebarServicesMode === "group"),
+        (id !== "services" || sidebarServicesMode === "group") &&
+        (id !== "fever" || sidebarFeverMenu),
     );
   function reflectSidebarServicesMode() {
     sidebarServicesModeButtons.forEach((btn) => {
@@ -14721,8 +14731,10 @@
         SIDEBAR_MV_POSITION_KEY,
         SIDEBAR_LB_POSITION_KEY,
         SIDEBAR_SERVICES_MODE_KEY,
+        SIDEBAR_FEVER_MENU_KEY,
         SIDEBAR_TOP_MENU_ORDER_KEY,
       ]);
+      sidebarFeverMenu = data?.[SIDEBAR_FEVER_MENU_KEY] === true;
       sidebarServicesMode =
         data?.[SIDEBAR_SERVICES_MODE_KEY] === "group" ? "group" : "open";
       sidebarLbPosition =
@@ -14788,6 +14800,10 @@
   reflectSidebarMvPositionLock();
   document.addEventListener("cheese-feature-flags-loaded", () => {
     reflectSidebarMvPositionLock();
+    renderSidebarTopMenuOrder();
+  });
+  document.querySelector("[data-sidebar-fever-menu]")?.addEventListener("change", (event) => {
+    sidebarFeverMenu = event.target.checked;
     renderSidebarTopMenuOrder();
   });
   // 표시 스위치를 바꾸면 목록의 흐림 표시도 바꾼다.

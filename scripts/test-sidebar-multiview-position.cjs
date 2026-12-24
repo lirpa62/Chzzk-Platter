@@ -92,6 +92,9 @@ check(/keepMultiviewInServices =\n\s*\(f\.sbMultiview !== true \|\| f\.sbShortcu
       const SIDEBAR_SHORTCUTS_ID = "cheese-sidebar-shortcuts";
       const SIDEBAR_LEADERBOARD_ID = "cheese-sidebar-leaderboard";
       window.sidebarLeaderboardPosition = "services"; // 리더보드는 test-sidebar-leaderboard-position.cjs 에서 본다
+      const SIDEBAR_FEVER_ID = "cheese-sidebar-fever";
+      const feverPreview = { hide() {}, reposition() {}, close() {} };
+      window.sidebarFeverMenu = false; // 피버타임은 test-sidebar-fever.cjs 에서 본다
       const SIDEBAR_SERVICES_ID = "cheese-sidebar-services";
       window.sidebarServicesMode = "open"; // 묶기는 test-sidebar-services-group.cjs 에서 본다
       function closeSidebarServicesMenu() {}
@@ -105,7 +108,7 @@ check(/keepMultiviewInServices =\n\s*\(f\.sbMultiview !== true \|\| f\.sbShortcu
       ${sliceConst(content, "SIDEBAR_TOP_MENU_IDS")}
       ${sliceConst(content, "SIDEBAR_ENTRY_IDS")}
       ${sliceConst(content, "normalizeSidebarTopMenuOrder", "  ", "\n  };\n")}
-      ${["isExtensionContextAlive", "getSidebarNavLabel", "findSidebarServicesNav", "ensureSidebarMultiview", "ensureSidebarMultiviewItem", "buildSidebarEntryLike", "ensureSidebarShortcutsItem", "findSidebarMultiviewPlace", "findSidebarTopMenuList", "insertSidebarEntry", "ensureSidebarLeaderboardItem", "ensureSidebarServicesItem", "buildSidebarMenuEntry", "sidebarTopMenuOrderRules"].map((n) => sliceFn(content, n)).join("\n")}
+      ${["isExtensionContextAlive", "getSidebarNavLabel", "findSidebarServicesNav", "ensureSidebarMultiview", "ensureSidebarMultiviewItem", "buildSidebarEntryLike", "ensureSidebarShortcutsItem", "findSidebarMultiviewPlace", "findSidebarTopMenuList", "insertSidebarEntry", "ensureSidebarLeaderboardItem", "ensureSidebarFeverItem", "ensureSidebarServicesItem", "buildSidebarMenuEntry", "sidebarTopMenuOrderRules"].map((n) => sliceFn(content, n)).join("\n")}
       const earlyRules = (() => {
         ${sliceConst(early, "TOP_MENU_IDS")}
         ${sliceFn(early, "topMenuOrderRules")}

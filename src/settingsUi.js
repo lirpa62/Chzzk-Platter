@@ -133,6 +133,7 @@
     ["[data-badge-chat-toast]", "[data-badge-chat-toast-style]"],
     ["[data-sidebar-schedule-popover]", "[data-sidebar-schedule-highlight]"],
     ["[data-sidebar-leaderboard-popover]", "[data-sidebar-leaderboard-highlight]"],
+    ["[data-sidebar-fever-menu]", "[data-sidebar-fever-popover]"],
     ["[data-chat-history]", "[data-chat-history-limit]"],
     ["[data-chat-recap-enabled]", "[data-chat-recap-retention], [data-recap-manage-list]"],
     ['[data-feature="inboxLiveChange"]', "[data-live-change-days]"],

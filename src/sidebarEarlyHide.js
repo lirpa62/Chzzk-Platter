@@ -69,14 +69,15 @@
   const MV_POSITION_KEY = "cheeseSidebarMultiviewPosition";
   const LB_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
   const SERVICES_MODE_KEY = "cheeseSidebarServicesMode";
+  const FEVER_MENU_KEY = "cheeseSidebarFeverMenu";
   const TOP_MENU_ORDER_KEY = "cheeseSidebarTopMenuOrder";
-  const TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard", "services"];
-  function topMenuOrderRules(value, multiviewInTop, leaderboardInTop = false, servicesInTop = false) {
+  const TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard", "services", "fever"];
+  function topMenuOrderRules(value, multiviewInTop, leaderboardInTop = false, servicesInTop = false, feverInTop = false) {
     const saved = Array.isArray(value)
       ? value.filter((id, index) => TOP_MENU_IDS.includes(id) && value.indexOf(id) === index)
       : [];
     const order = saved.concat(TOP_MENU_IDS.filter((id) => !saved.includes(id)));
-    const ours = { multiview: multiviewInTop, leaderboard: leaderboardInTop, services: servicesInTop };
+    const ours = { multiview: multiviewInTop, leaderboard: leaderboardInTop, services: servicesInTop, fever: feverInTop };
     const shown = (id) => ours[id] !== false;
     const ids = order.filter(shown);
     const base = TOP_MENU_IDS.filter(shown);
@@ -88,7 +89,7 @@
       const item =
         id === "multiview"
           ? "li#cheese-sidebar-multiview," + list + ">li#cheese-sidebar-shortcuts"
-          : id === "leaderboard" || id === "services"
+          : id === "leaderboard" || id === "services" || id === "fever"
           ? "li#cheese-sidebar-" + id
           : 'li:has(> a[href="/' + id + '"])';
       rules.push(list + ">" + item + "{order:" + index + "!important}");
@@ -144,6 +145,7 @@
         data[MV_POSITION_KEY] === "top" && (f.sbMultiview !== true || f.sbShortcuts !== true),
         data[LB_POSITION_KEY] === "top",
         data[SERVICES_MODE_KEY] === "group" && f.sbServices !== true,
+        data[FEVER_MENU_KEY] === true,
       ),
     );
     // 맨 위 메뉴로 옮긴 리더보드: 서비스 바로가기의 원래 항목은 숨긴다(content.js applySidebarHidden 과 같은 규칙).
@@ -269,7 +271,7 @@
   window.addEventListener("pagehide", stopLabelObserver, { once: true });
 
   try {
-    chrome.storage.local.get([FEATURE_KEY, MV_POSITION_KEY, LB_POSITION_KEY, SERVICES_MODE_KEY, TOP_MENU_ORDER_KEY], (data) => {
+    chrome.storage.local.get([FEATURE_KEY, MV_POSITION_KEY, LB_POSITION_KEY, SERVICES_MODE_KEY, FEVER_MENU_KEY, TOP_MENU_ORDER_KEY], (data) => {
       if (chrome.runtime && chrome.runtime.lastError) return;
       const groupServices = data?.[SERVICES_MODE_KEY] === "group";
       const saved = data && data[FEATURE_KEY];

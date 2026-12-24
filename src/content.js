@@ -2867,10 +2867,12 @@
   const SIDEBAR_LEADERBOARD_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
   // 서비스 바로가기 모양: "open"(치지직 그대로, 기본) 또는 "group"(구역을 숨기고 맨 위 메뉴의 항목 하나로 묶음).
   const SIDEBAR_SERVICES_MODE_KEY = "cheeseSidebarServicesMode";
-  // 맨 위 메뉴 순서(경로 이름, 우리 항목은 "multiview"·"leaderboard"·"services"). sidebarEarlyHide.js·settings.js 와 같은 목록이다.
+  // 맨 위 메뉴의 '피버타임'(치지직 피버타임 모아보기로 간다, 기본 꺼짐).
+  const SIDEBAR_FEVER_MENU_KEY = "cheeseSidebarFeverMenu";
+  // 맨 위 메뉴 순서(경로 이름, 우리 항목은 "multiview"·"leaderboard"·"services"·"fever"). sidebarEarlyHide.js·settings.js 와 같은 목록이다.
   // 새 id 는 맨 뒤에 더한다 — 저장된 예전 순서에서도 뒤에 붙어 이미 정한 자리가 바뀌지 않는다.
   const SIDEBAR_TOP_MENU_ORDER_KEY = "cheeseSidebarTopMenuOrder";
-  const SIDEBAR_TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard", "services"];
+  const SIDEBAR_TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard", "services", "fever"];
   const normalizeSidebarServicesMode = (value) => (value === "group" ? "group" : "open");
   const normalizeSidebarMultiviewPosition = (value) => (value === "top" ? "top" : "services"); // 리더보드 위치도 같은 값
   // 모르는 값·중복은 빼고, 빠진 항목은 기본 순서대로 뒤에 붙인다.
@@ -2883,6 +2885,7 @@
   let sidebarMultiviewPosition = "services";
   let sidebarLeaderboardPosition = "services";
   let sidebarServicesMode = "open";
+  let sidebarFeverMenu = false;
   let sidebarTopMenuOrder = [...SIDEBAR_TOP_MENU_IDS];
   // 맨 위 메뉴 순서 CSS. ⚠ 치지직 항목(li)은 옮기지 않는다 — React 가 그리는 목록이라 DOM 을 옮기면 다시 그릴 때
   //   어긋난다. 목록(ul, 원래 display:block)을 세로 flex 로 바꾸고 href 마다 order 만 준다(2026-10-30 실측: 펼침·접힘
@@ -2890,9 +2893,9 @@
   //   기본 순서면 규칙을 넣지 않는다(치지직 화면 그대로).
   //   '확장 바로가기'(li#cheese-sidebar-shortcuts)는 멀티뷰와 한 칸을 나눠 쓴다 — 같은 order 를 받고, DOM 에서
   //   멀티뷰 바로 뒤에 있으므로 늘 멀티뷰 아래에 선다. multiviewInTop 은 둘 중 하나라도 맨 위 메뉴에 보이면 true.
-  //   leaderboardInTop 은 리더보드를 맨 위 메뉴로 옮겼으면, servicesInTop 은 서비스 바로가기를 묶었으면 true. 우리 항목은 href 가 아니라 li 의 id 로 순서를 준다.
-  function sidebarTopMenuOrderRules(order, multiviewInTop, leaderboardInTop = false, servicesInTop = false) {
-    const ours = { multiview: multiviewInTop, leaderboard: leaderboardInTop, services: servicesInTop };
+  //   leaderboardInTop 은 리더보드를 맨 위 메뉴로 옮겼으면, servicesInTop 은 서비스 바로가기를 묶었으면, feverInTop 은 피버타임을 켰으면 true. 우리 항목은 href 가 아니라 li 의 id 로 순서를 준다.
+  function sidebarTopMenuOrderRules(order, multiviewInTop, leaderboardInTop = false, servicesInTop = false, feverInTop = false) {
+    const ours = { multiview: multiviewInTop, leaderboard: leaderboardInTop, services: servicesInTop, fever: feverInTop };
     const shown = (id) => ours[id] !== false;
     const ids = order.filter(shown);
     const base = SIDEBAR_TOP_MENU_IDS.filter(shown);
@@ -2905,7 +2908,7 @@
         (id, index) =>
           (id === "multiview"
             ? `${list} > li#cheese-sidebar-multiview, ${list} > li#cheese-sidebar-shortcuts`
-            : id === "leaderboard" || id === "services"
+            : id === "leaderboard" || id === "services" || id === "fever"
             ? `${list} > li#cheese-sidebar-${id}`
             : `${list} > li:has(> a[href="/${id}"])`) + ` { order: ${index} !important; }`,
       ),
@@ -28903,6 +28906,7 @@ aside#sidebar button[aria-controls="navigation"] [class*="_label_"] {
           sidebarMultiviewPosition === "top" && (!featureFlags.sbMultiview || !featureFlags.sbShortcuts),
           sidebarLeaderboardPosition === "top",
           sidebarServicesMode === "group" && !featureFlags.sbServices,
+          sidebarFeverMenu,
         ),
       );
       // 리더보드를 맨 위 메뉴로 옮겼으면 서비스 바로가기의 원래 항목은 숨긴다(치지직 li 는 옮기지 않는다).
@@ -29851,7 +29855,7 @@ html.cheese-sidebar-resizing div#layout-body {
     row.querySelector(badgeHostSelector)?.append(badges);
   }
 
-  // ── 사이드바 미리보기 공통 여닫기(편성표·리더보드) ──
+  // ── 사이드바 미리보기 공통 여닫기(편성표·리더보드·피버타임) ──
   // 링크에 0.5초 머무르면 열고, 링크와 패널 밖으로 나가면 0.25초 뒤 닫는다. 한 번에 하나만 연다.
   const sidebarPreviews = [];
   // 머리줄의 '편성표 열기'·'리더보드 열기'는 새 탭으로 연다: 미리보기는 주로 방송을 보며 열어, 같은 탭이면 보던 방송이 끊긴다.
@@ -30838,6 +30842,194 @@ html.cheese-sidebar-resizing div#layout-body {
     } catch {}
   }
 
+  // ── 사이드바 피버타임 모아보기 ──────────────────────────────────────────
+  // 맨 위 메뉴의 '피버타임'(기본 꺼짐)은 치지직 피버타임 모아보기(/fever-now)로 가고, 0.5초 올리면 진행 중인 방송을
+  // 팔로잉 채널과 다른 방송으로 나눠 보여 준다. 목록은 feverTime.js 의 loadList 로 받고, 열려 있는 동안만 다시 받는다.
+  // 남은 시간은 이번 레벨의 시간이다. 달성까지 남은 금액은 후원을 권하는 것처럼 보여 비율만 막대로 보인다.
+  const FEVER_POPOVER_KEY = "cheeseSidebarFeverPopover";
+  const FEVER_POPOVER_ID = "cheese-fever-popover";
+  const FEVER_LINK_SELECTOR = 'aside#sidebar a[href^="/fever-now"]';
+  const FEVER_PAGE_URL = "/fever-now";
+  const FEVER_OTHERS_MAX = 10; // '다른 방송'은 이만큼만 보이고 나머지는 모아보기 페이지로 보낸다
+  const FEVER_REFRESH_MS = 60 * 1000;
+  // 남은 시간이 다 된 줄이 있으면 레벨이 올랐는지 끝났는지 다시 받는다. 치지직 페이지의 확인 간격(30초)과 같다.
+  const FEVER_REFRESH_ENDED_MS = 30 * 1000;
+  let feverPopoverOn = true;
+  let feverPopoverToken = 0;
+
+  const feverPreview = createSidebarPreview({
+    id: FEVER_POPOVER_ID,
+    linkSelector: FEVER_LINK_SELECTOR,
+    isOn: () => sidebarFeverMenu && feverPopoverOn,
+    open: (link) => openFeverPopover(link),
+  });
+
+  const feverRemainText = (ms) => {
+    const sec = Math.ceil(ms / 1000);
+    return sec > 0 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : "확인 중";
+  };
+
+  function feverRowHtml(row, endAt) {
+    const { item } = row;
+    const markKind = CheeseVerifiedMark.kind(item);
+    const image = customFollowProfileThumb(item.channelImageUrl);
+    const left = Math.max(0, endAt - Date.now());
+    return (
+      `<a class="cheese-fv-row" href="/live/${escapeAttribute(row.id)}" data-fv-link>` +
+      `<span class="cheese-lb-profile">${image ? `<img src="${escapeAttribute(image)}" alt="" width="28" height="28" draggable="false">` : ""}</span>` +
+      `<span class="cheese-fv-who"><span class="cheese-fv-name"><span class="cheese-lb-name">${escapeHtml(item.channelName)}</span>` +
+      (markKind ? `<i class="cheese-lb-mark" data-cheese-mark="${markKind}" role="img" aria-label="${CheeseVerifiedMark.label(markKind)} 인증 마크"></i>` : "") +
+      (row.level > 0 ? `<span class="cheese-fv-level">${CUSTOM_FOLLOW_FEVER_SVG}LV.${Number(row.level)}</span>` : "") +
+      `</span><span class="cheese-fv-sub">${row.viewers.toLocaleString("ko-KR")}명${item.title ? ` · ${escapeHtml(item.title)}` : ""}</span>` +
+      `<span class="cheese-fv-bar" role="img" aria-label="이번 레벨 달성률 ${Number(row.progress)}%"><i style="width:${Number(row.progress)}%"></i></span></span>` +
+      `<span class="cheese-fv-right"><span class="cheese-fv-time${left <= 60000 ? " is-soon" : ""}" data-fv-end="${endAt}">${feverRemainText(left)}</span>` +
+      `<span class="cheese-fv-sub">${Number(row.progress)}%</span></span></a>`
+    );
+  }
+
+  const feverSkeletonHtml = () =>
+    (
+      `<div class="cheese-fv-row cheese-schedule-skeleton"><span class="cheese-schedule-bone is-lb-profile"></span>` +
+      `<span class="cheese-schedule-bone is-lb-name"></span><span class="cheese-schedule-bone is-lb-record"></span></div>`
+    ).repeat(8);
+
+  // mine: 팔로잉 채널 id 집합(소문자). 로그인하지 않았거나 받지 못했으면 null → 나누지 않고 한 목록으로 보인다.
+  function renderFeverList(list, entry, mine) {
+    const rows = [...entry.rows].sort((a, b) => b.level - a.level || b.viewers - a.viewers);
+    const html = (part) => part.map((row) => feverRowHtml(row, entry.at + row.remainMs)).join("");
+    const group = (title, part, body) => `<div class="cheese-fv-group">${title} <em>${part.length}</em></div>${body}`;
+    const following = mine ? rows.filter((row) => mine.has(row.id)) : [];
+    const others = mine ? rows.filter((row) => !mine.has(row.id)) : rows;
+    const rest = others.length - FEVER_OTHERS_MAX;
+    list.innerHTML = rows.length
+      ? (mine ? group("팔로잉", following, html(following) || `<p class="cheese-fv-none">진행 중인 곳이 없습니다.</p>`) : "") +
+        (others.length ? group(mine ? "다른 방송" : "진행 중인 방송", others, html(others.slice(0, FEVER_OTHERS_MAX))) : "") +
+        (rest > 0
+          ? `<a class="cheese-fv-more" href="${FEVER_PAGE_URL}" target="_blank" rel="noopener" data-fv-open>${rest}곳 더 보기<span class="blind">새 탭으로 열림</span></a>`
+          : "")
+      : `<p class="cheese-schedule-empty">지금 피버타임이 진행 중인 방송이 없습니다.</p>`;
+  }
+
+  async function loadFeverMine() {
+    const got = await loadNewsToastFollowings().catch(() => null);
+    if (!got) return null;
+    return new Set([...got.list.map((ch) => ch.channelId), ...customFollowFavorites].map((id) => String(id || "").toLowerCase()));
+  }
+
+  // force = 갱신 버튼·자동 갱신. 보이던 목록은 그대로 두고 새로 받은 뒤 바꾼다(실패해도 지우지 않는다).
+  async function showFever(popover, { force = false } = {}) {
+    const token = ++feverPopoverToken; // 닫았다 다시 연 패널에 늦은 응답을 그리지 않는다
+    const list = popover.querySelector("[data-fv-list]");
+    const refresh = popover.querySelector("[data-fv-refresh]");
+    const note = popover.querySelector("[data-fv-note]");
+    const keep = !!list.querySelector("[data-fv-link]");
+    if (!keep) {
+      list.setAttribute("aria-busy", "true");
+      list.innerHTML = feverSkeletonHtml();
+    }
+    refresh.classList.add("is-loading");
+    popover.dataset.fvAsked = String(Date.now());
+    const [entry, mine] = await Promise.all([
+      CheeseFeverTime.loadList(force ? { maxAgeMs: 0 } : {}).catch(() => null),
+      loadFeverMine(),
+      force ? new Promise((done) => setTimeout(done, LEADERBOARD_REFRESH_MIN_MS)) : null,
+    ]);
+    if (token !== feverPopoverToken || !popover.isConnected) return;
+    refresh.classList.remove("is-loading");
+    list.removeAttribute("aria-busy");
+    note.textContent = entry ? "시간은 이번 레벨의 남은 시간" : keep ? "갱신하지 못했습니다" : "";
+    if (entry) {
+      popover.dataset.fvAsked = String(entry.at);
+      renderFeverList(list, entry, mine);
+    } else if (!keep) {
+      list.innerHTML =
+        `<div class="cheese-schedule-empty">피버타임 목록을 불러오지 못했습니다.` +
+        `<button type="button" class="cheese-schedule-retry" data-fv-retry>다시 시도</button></div>`;
+    }
+  }
+
+  // 열려 있는 동안 1초마다: 남은 시간을 줄이고, 받은 지 오래됐으면 다시 받는다.
+  function tickFeverPopover(popover) {
+    let ended = false;
+    const now = Date.now();
+    popover.querySelectorAll("[data-fv-end]").forEach((el) => {
+      const left = Math.max(0, Number(el.dataset.fvEnd) - now);
+      const text = feverRemainText(left);
+      if (el.textContent !== text) el.textContent = text;
+      el.classList.toggle("is-soon", left <= 60000);
+      ended ||= !left;
+    });
+    if (document.hidden || !popover.querySelector("[data-fv-link], .cheese-schedule-empty:not(:has([data-fv-retry]))")) return;
+    const age = now - Number(popover.dataset.fvAsked);
+    if (age >= (ended ? FEVER_REFRESH_ENDED_MS : FEVER_REFRESH_MS)) void showFever(popover, { force: true });
+  }
+
+  function openFeverPopover(link) {
+    const popover = document.createElement("div");
+    popover.id = FEVER_POPOVER_ID;
+    popover.className = "cheese-schedule-popover cheese-lb-popover cheese-fv-popover";
+    popover.setAttribute("role", "dialog");
+    popover.setAttribute("aria-label", "피버타임 모아보기 미리보기");
+    popover.innerHTML =
+      `<div class="cheese-schedule-head"><strong>피버타임 모아보기</strong>` +
+      previewOpenLinkHtml("data-fv-open", FEVER_PAGE_URL, "모아보기 열기") +
+      `</div><div class="cheese-schedule-list" data-fv-list></div>` +
+      `<div class="cheese-lb-foot"><span data-fv-note role="status"></span>` +
+      `<button type="button" class="cheese-lb-refresh" data-fv-refresh aria-label="지금 갱신" data-lb-tip="지금 갱신">${LEADERBOARD_REFRESH_ICON}</button></div>`;
+    document.body.appendChild(popover);
+    positionSidebarPreview(popover, link);
+    void showFever(popover);
+    const timer = window.setInterval(() => {
+      if (popover.isConnected) tickFeverPopover(popover);
+      else clearInterval(timer);
+    }, 1000);
+  }
+
+  function onFeverPopoverClick(event) {
+    const popover = event.target?.closest?.(`#${FEVER_POPOVER_ID}`);
+    if (!popover) {
+      // 모아보기 화면에는 사이드바가 없다. 링크가 통째로 사라져 mouseout 이 오지 않으므로 여기서 닫는다.
+      if (event.target?.closest?.(FEVER_LINK_SELECTOR)) feverPreview.close();
+      return;
+    }
+    const refresh = event.target.closest("[data-fv-refresh]");
+    if (refresh || event.target.closest("[data-fv-retry]")) {
+      if (!popover.querySelector("[data-fv-refresh].is-loading")) void showFever(popover, { force: true });
+      return;
+    }
+    // '모아보기 열기'·'더 보기'는 브라우저가 새 탭으로 연다(닫는 까닭은 편성표와 같다).
+    if (event.target.closest("[data-fv-open]")) {
+      window.setTimeout(feverPreview.close, 0);
+      return;
+    }
+    const target = event.target.closest("[data-fv-link]");
+    if (!target || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    const href = target.getAttribute("href");
+    feverPreview.close();
+    spaNavigate(href);
+  }
+
+  function applyFeverPopoverSetting(on) {
+    feverPopoverOn = on !== false;
+    if (!feverPopoverOn) feverPreview.close();
+  }
+
+  if (IS_TOP_FRAME) {
+    document.addEventListener("mouseover", feverPreview.onPointerOver, true);
+    document.addEventListener("mouseout", feverPreview.onPointerOut, true);
+    document.addEventListener("click", onFeverPopoverClick, true);
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") feverPreview.close();
+    });
+    try {
+      chrome.storage?.local?.get(FEVER_POPOVER_KEY).then((data) => applyFeverPopoverSetting(data?.[FEVER_POPOVER_KEY])).catch(() => {});
+      chrome.storage?.onChanged?.addListener((changes, area) => {
+        if (area === "local" && changes[FEVER_POPOVER_KEY]) applyFeverPopoverSetting(changes[FEVER_POPOVER_KEY].newValue);
+      });
+    } catch {}
+  }
+
   // ── 사이드바 멀티뷰 진입 버튼 ────────────────────────────────────────────
   // '서비스 바로가기' nav 안(기본) 또는 맨 위 메뉴(전체 방송·인기 클립…) 끝에 우리 항목을 하나 얹는다
   // (서비스 바로가기를 숨겨도 이 항목은 남는다). 맨 위 메뉴 안의 자리는 순서 CSS(sidebarTopMenuOrderRules)가 정한다. 그 목록의 원본 항목 클래스를
@@ -30847,8 +31039,9 @@ html.cheese-sidebar-resizing div#layout-body {
   const SIDEBAR_SHORTCUTS_ID = "cheese-sidebar-shortcuts"; // 확장 바로가기(멀티뷰 바로 아래)
   const SIDEBAR_LEADERBOARD_ID = "cheese-sidebar-leaderboard"; // 맨 위 메뉴로 옮긴 리더보드
   const SIDEBAR_SERVICES_ID = "cheese-sidebar-services"; // 맨 위 메뉴에 묶은 서비스 바로가기
+  const SIDEBAR_FEVER_ID = "cheese-sidebar-fever"; // 맨 위 메뉴의 피버타임 모아보기
   // 한 목록에 함께 있을 때의 우리 항목 순서(기본 순서면 순서 CSS 없이 DOM 순서대로 보인다).
-  const SIDEBAR_ENTRY_IDS = [SIDEBAR_MULTIVIEW_ID, SIDEBAR_SHORTCUTS_ID, SIDEBAR_LEADERBOARD_ID, SIDEBAR_SERVICES_ID];
+  const SIDEBAR_ENTRY_IDS = [SIDEBAR_MULTIVIEW_ID, SIDEBAR_SHORTCUTS_ID, SIDEBAR_LEADERBOARD_ID, SIDEBAR_SERVICES_ID, SIDEBAR_FEVER_ID];
   // lucide panels-top-left
   const MULTIVIEW_ICON_SVG =
     '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" ' +
@@ -30877,12 +31070,13 @@ html.cheese-sidebar-resizing div#layout-body {
     }
   }
 
-  // 사이드바의 치즈 플래터 항목들(멀티뷰 → 확장 바로가기 → 리더보드 → 서비스 바로가기 순서).
+  // 사이드바의 치즈 플래터 항목들(멀티뷰 → 확장 바로가기 → 리더보드 → 서비스 바로가기 → 피버타임 순서).
   function ensureSidebarMultiview() {
     ensureSidebarMultiviewItem();
     ensureSidebarShortcutsItem();
     ensureSidebarLeaderboardItem();
     ensureSidebarServicesItem();
+    ensureSidebarFeverItem();
   }
 
   // 목록 끝에 넣되, 뒤에 와야 할 우리 항목이 먼저 들어가 있으면 그 앞에 둔다.
@@ -31233,6 +31427,33 @@ html.cheese-sidebar-resizing div#layout-body {
     insertSidebarEntry(list, li);
   }
 
+  // lucide flame
+  const SIDEBAR_FEVER_ICON_SVG = shortcutSvg(
+    '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  );
+  function ensureSidebarFeverItem() {
+    const existing = document.getElementById(SIDEBAR_FEVER_ID);
+    const list = !featureFlags.sidebar && sidebarFeverMenu ? findSidebarTopMenuList() : null;
+    if (!list) {
+      existing?.remove();
+      feverPreview.close();
+      return;
+    }
+    if (existing?.parentElement === list) return;
+    existing?.remove();
+    const built = buildSidebarEntryLike(list, SIDEBAR_FEVER_ID, "피버타임", SIDEBAR_FEVER_ICON_SVG);
+    if (!built) return;
+    const { li, link } = built;
+    link.removeAttribute("title"); // 브라우저 툴팁이 미리보기와 겹친다
+    link.href = FEVER_PAGE_URL;
+    link.addEventListener("click", (event) => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      spaNavigate(FEVER_PAGE_URL);
+    });
+    insertSidebarEntry(list, li);
+  }
+
   // ── 맨 위 메뉴에 묶은 서비스 바로가기 ──
   // 원래 구역은 숨기고(applySidebarSections) 맨 위 메뉴의 항목 하나를 누르면 세로 목록으로 펼친다.
   // 목록은 고정하지 않고 열 때마다 숨은 구역의 링크에서 이름·주소·아이콘을 읽는다(치지직이 더하면 따라간다).
@@ -31423,11 +31644,12 @@ html.cheese-sidebar-resizing div#layout-body {
 
   // 멀티뷰·확장 바로가기 위치, 리더보드 위치, 서비스 바로가기 모양, 맨 위 메뉴 순서.
   function loadSidebarMultiviewPosition() {
-    const keys = [SIDEBAR_MULTIVIEW_POSITION_KEY, SIDEBAR_LEADERBOARD_POSITION_KEY, SIDEBAR_SERVICES_MODE_KEY, SIDEBAR_TOP_MENU_ORDER_KEY];
+    const keys = [SIDEBAR_MULTIVIEW_POSITION_KEY, SIDEBAR_LEADERBOARD_POSITION_KEY, SIDEBAR_SERVICES_MODE_KEY, SIDEBAR_FEVER_MENU_KEY, SIDEBAR_TOP_MENU_ORDER_KEY];
     const apply = (data) => {
       sidebarLeaderboardPosition = normalizeSidebarMultiviewPosition(data[SIDEBAR_LEADERBOARD_POSITION_KEY]);
       sidebarMultiviewPosition = normalizeSidebarMultiviewPosition(data[SIDEBAR_MULTIVIEW_POSITION_KEY]);
       sidebarServicesMode = normalizeSidebarServicesMode(data[SIDEBAR_SERVICES_MODE_KEY]);
+      sidebarFeverMenu = data[SIDEBAR_FEVER_MENU_KEY] === true;
       sidebarTopMenuOrder = normalizeSidebarTopMenuOrder(data[SIDEBAR_TOP_MENU_ORDER_KEY]);
       // ⚠ 기능 설정을 읽기 전에 숨김 CSS 를 다시 쓰면 기본값(전부 표시)으로 덮여, 조기 숨김이 풀렸다가 다시 숨는다.
       //   그 전이면 기능 설정을 읽을 때(applyFeatureFlags) 함께 반영된다.
@@ -31440,6 +31662,7 @@ html.cheese-sidebar-resizing div#layout-body {
       [SIDEBAR_MULTIVIEW_POSITION_KEY]: sidebarMultiviewPosition,
       [SIDEBAR_LEADERBOARD_POSITION_KEY]: sidebarLeaderboardPosition,
       [SIDEBAR_SERVICES_MODE_KEY]: sidebarServicesMode,
+      [SIDEBAR_FEVER_MENU_KEY]: sidebarFeverMenu,
       [SIDEBAR_TOP_MENU_ORDER_KEY]: sidebarTopMenuOrder,
     });
     try {
@@ -34506,10 +34729,10 @@ html.cheese-sidebar-resizing div#layout-body {
         // 우리가 주입한 컨테이너(헤더 네비/헤더 팔로우/전용 팔로잉 목록) 내부 링크는
         // 건너뛴다. 전용 목록의 링크를 클릭하면 이 함수를 부른 그 클릭으로 되돌아와
         // 무한 재진입이 된다(원본 링크는 CSS 로 숨겨져 있을 뿐 DOM 에는 남아 있다).
-        // 검색 결과 '채팅' 버튼, 검색 동영상 팔로잉 목록(우리 카드), 맨 위 메뉴의 리더보드도 같은 이유로 건너뛴다(그것들이 이 함수를 부른다).
+        // 검색 결과 '채팅' 버튼, 검색 동영상 팔로잉 목록(우리 카드), 맨 위 메뉴의 리더보드·피버타임도 같은 이유로 건너뛴다(그것들이 이 함수를 부른다).
         if (
           link.closest(
-            `#${HEADER_NAV_CONTAINER_ID}, #${HEADER_FOLLOW_CONTAINER_ID}, #${SIDEBAR_LEADERBOARD_ID}, #${CUSTOM_FOLLOW_NAV_ID}, .${SEARCH_CHAT_BUTTON_CLASS}, .cheese-search-follow-list`,
+            `#${HEADER_NAV_CONTAINER_ID}, #${HEADER_FOLLOW_CONTAINER_ID}, #${SIDEBAR_LEADERBOARD_ID}, #${SIDEBAR_FEVER_ID}, #${FEVER_POPOVER_ID}, #${CUSTOM_FOLLOW_NAV_ID}, .${SEARCH_CHAT_BUTTON_CLASS}, .cheese-search-follow-list`,
           )
         )
           continue;
