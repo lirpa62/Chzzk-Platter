@@ -183,9 +183,16 @@ async function open({ hidden = {}, theme = "light", height = 900, parent = false
 
 const info = (t, n) => t.evaluate(`(() => {
   const li = document.querySelector('li[data-n="${n}"]'); const b = li.querySelector('.cheese-noti-post-toggle'); const d = li.querySelector('.cheese-noti-post-body');
-  const vis = (el) => !!el && el.getClientRects().length > 0;
+  const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible';
+  const top = (el) => el ? Math.round((el.getBoundingClientRect().top - li.getBoundingClientRect().top) * 10) / 10 : null;
+  const p = d?.querySelector('.cheese-noti-post-text'); let first = null;
+  if (p && vis(d)) { const r = document.createRange(); r.setStart(p.firstChild, 0); r.setEnd(p.firstChild, 1); first = r.getBoundingClientRect(); }
+  const pv = document.createRange(); const pt = li.querySelector('._text_edpns_23').firstChild; pv.setStart(pt, 0); pv.setEnd(pt, Math.min(1, pt.length)); const pr = pv.getBoundingClientRect();
   return { toggle: vis(b), inLink: !!b?.closest('a'), expanded: b?.getAttribute('aria-expanded') ?? null, label: b?.getAttribute('aria-label') ?? null, controls: !!b && document.getElementById(b.getAttribute('aria-controls')) === d,
     body: vis(d), html: d?.innerHTML || '', text: vis(d) ? d.innerText : '', open: li.getAttribute('data-cheese-post-open'), preview: vis(li.querySelector('._text_edpns_23')),
+    at: { title: top(li.querySelector('strong')), photo: top(li.querySelector('._thumbnail_edpns_76')), icon: top(b?.querySelector('svg')) },
+    first: first && [Math.round((first.left - pr.left) * 10) / 10, Math.round((first.top + first.height / 2 - pr.top - pr.height / 2) * 10) / 10],
+    inline: li.hasAttribute('data-cheese-post-inline'), date: vis(li.querySelector('._description_edpns_140')), bodyDate: d?.querySelector('.cheese-noti-post-date')?.textContent ?? null, lift: li.style.length,
     row: Math.round(li.querySelector('a').getBoundingClientRect().height), type: li.dataset.cheeseNotiType || '', post: li.getAttribute('data-cheese-noti-post') };
 })()`);
 const toggle = (t, n) => t.evaluate(`document.querySelector('li[data-n="${n}"] .cheese-noti-post-toggle').click(); true`);
@@ -202,6 +209,7 @@ const toggle = (t, n) => t.evaluate(`document.querySelector('li[data-n="${n}"] .
     ok(s.expanded === "false" && s.controls && !s.body && !s.inLink && s.label === "커뮤니티 글 펼치기", "단추는 링크 밖에 있고 접힌 상태로 시작한다");
     ok(s.row === 80 && (await info(t, 101)).row === 80, `단추가 있어도 알림 높이는 같다(${s.row}px)`);
     ok(t.requests.length === 0, "펼치기 전에는 아무 요청도 보내지 않는다");
+    const closed = JSON.stringify(s.at);
 
     await toggle(t, 102);
     await sleep(80);
@@ -210,6 +218,16 @@ const toggle = (t, n) => t.evaluate(`document.querySelector('li[data-n="${n}"] .
     await sleep(500);
     s = await info(t, 102);
     ok(s.open === "ready" && !s.preview && s.text.includes("끝") && s.text.length > 300, `글 전체를 보여 주고 같은 글의 한 줄 미리보기는 뺀다(${s.text.length}자)`);
+    ok(JSON.stringify(s.at) === closed && s.row === 80, `펼쳐도 제목·프로필·화살표는 움직이지 않는다 ${closed} → ${JSON.stringify(s.at)}`);
+    ok(s.inline && Math.abs(s.first[0]) < 0.6 && Math.abs(s.first[1]) < 0.6, `글은 한 줄 미리보기가 있던 자리에서 이어진다 ${JSON.stringify(s.first)}`);
+    ok(!s.date && s.bodyDate === "12.25", `글이 덮는 날짜는 글 끝에 적는다(${s.bodyDate})`);
+    const over = await t.evaluate(`(() => { const li = document.querySelector('li[data-n="102"]'); const b = li.querySelector('.cheese-noti-post-toggle').getBoundingClientRect();
+      const r = document.createRange(); r.selectNodeContents(li.querySelector('.cheese-noti-post-text')); const icon = li.querySelector('.cheese-noti-post-toggle svg').getBoundingClientRect();
+      const hit = (x, y) => document.elementFromPoint(x, y)?.closest('.cheese-noti-post-toggle, .cheese-noti-post-body, a')?.className.split(' ')[0];
+      const photo = li.querySelector('._thumbnail_edpns_76').getBoundingClientRect();
+      return { text: [...r.getClientRects()].some((x) => x.right > icon.left && x.top < icon.bottom), icon: hit(icon.left + 10, icon.top + 10), photo: hit(photo.left + 30, photo.bottom - 6), body: hit(photo.right + 40, b.bottom + 30) }; })()`);
+    ok(!over.text && over.icon === "cheese-noti-post-toggle" && over.photo === "_link_edpns_6" && over.body === "cheese-noti-post-body",
+      `글이 화살표를 덮지 않고, 프로필 아래쪽은 그대로 알림 링크다 ${JSON.stringify(over)}`);
     ok(s.text.includes("<b>이번 주 안내</b>") && s.text.includes("월요일은 쉽니다 & 화요일 8시\n") && s.text.includes("<script>"), "글 속 태그 모양 글자는 쓴 그대로 보인다(줄바꿈 유지)");
     const safe = await t.evaluate(`(() => { const d = document.querySelector('li[data-n="102"] .cheese-noti-post-body'); return { hacked: window.__hacked ?? null, script: d.querySelectorAll('script, b').length, imgs: [...d.querySelectorAll('img')].map((i) => i.getAttribute('src')), links: [...d.querySelectorAll('a')].map((a) => [a.getAttribute('href'), a.target, a.rel]) }; })()`);
     ok(safe.hacked === null && safe.script === 0 && !safe.imgs.some((x) => /hack|javascript/.test(x)) && !t.requests.some((r) => /hack/.test(r)), "글 속 HTML 은 실행되지 않는다");
@@ -229,7 +247,7 @@ const toggle = (t, n) => t.evaluate(`document.querySelector('li[data-n="${n}"] .
 
     await toggle(t, 102);
     s = await info(t, 102);
-    ok(s.expanded === "false" && !s.body && s.open === null && s.preview, "접으면 처음 모습으로 돌아간다");
+    ok(s.expanded === "false" && !s.body && s.open === null && s.preview && s.date && !s.inline && s.lift === 0 && JSON.stringify(s.at) === closed, "접으면 처음 모습으로 돌아간다");
     await toggle(t, 102);
     s = await info(t, 102);
     ok(s.open === "ready" && t.posts().join() === "1" && (await t.evaluate(`window.__img === document.querySelector('li[data-n="102"] img')`)), "다시 펼치면 받아 둔 글을 쓴다(요청 1번)");
@@ -248,7 +266,7 @@ const toggle = (t, n) => t.evaluate(`document.querySelector('li[data-n="${n}"] .
     ok(s.open === "gone" && s.text.trim() === "지워졌거나 볼 수 없는 글입니다." && s.preview && !/다시 시도/.test(s.text), "지워진 글: 안내만 보이고 알림에 온 한 줄은 남긴다");
     ok((await info(t, 105)).open === "gone", "지운 표시가 온 글도 지워진 글로 본다");
     s = await info(t, 106);
-    ok(s.open === "ready" && /<img class="is-photo"/.test(s.html) && !/cheese-noti-post-text/.test(s.html), "사진만 있는 글은 사진만 보여 준다");
+    ok(s.open === "ready" && /<img class="is-photo"/.test(s.html) && !/cheese-noti-post-text/.test(s.html) && !s.inline && s.date && s.bodyDate === null, "사진만 있는 글은 사진만 보여 주고 알림 줄은 그대로 둔다");
 
     await toggle(t, 104);
     await sleep(200);

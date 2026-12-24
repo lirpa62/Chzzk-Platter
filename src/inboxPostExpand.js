@@ -14,7 +14,9 @@
   const MASTER_ENABLED_KEY = "cheeseMasterEnabled";
   const ON_ATTR = "data-cheese-noti-expand"; // inboxNotifyType.js 가 이걸 보고 글 번호를 붙인다
   const POST_ATTR = "data-cheese-noti-post";
-  const OPEN_ATTR = "data-cheese-post-open"; // 펼친 li: 상태(loading·ready·gone·failed). CSS 가 본다
+  const OPEN_ATTR = "data-cheese-post-open"; // 펼친 li: 상태(loading·ready·gone·failed)
+  const INLINE_ATTR = "data-cheese-post-inline"; // 글을 한 줄 미리보기 자리에서 이어 보여 주는 li. CSS 가 본다
+  const LIFT_VAR = "--cheese-noti-post-lift"; // 치지직 줄 아래끝에서 미리보기 줄 위끝까지(px)
   const POST_RE = /^([0-9a-f]{32})\/(\d{1,20})$/;
   const API_PREFIX = "https://apis.naver.com/nng_main/nng_comment_api/v1/type/CHANNEL_POST/id";
   const REQUEST_TIMEOUT_MS = 12000;
@@ -168,17 +170,20 @@
     return `<div class="cheese-noti-post-attachments">${items.join("")}</div>`;
   }
 
-  // 0 인 항목은 그리지 않는다.
-  function statsHtml(post) {
+  // 0 인 항목은 그리지 않는다. date 는 글이 치지직 날짜 줄을 덮을 때만 온다.
+  function statsHtml(post, date) {
     const stat = (count, name, svg) =>
       count
         ? `<span class="cheese-noti-post-stat">${svg}<span class="cheese-noti-post-a11y">${name} </span>${count.toLocaleString("ko-KR")}</span>`
         : "";
-    const html = stat(post.buffCount, "버프", BUFF_ICON) + stat(post.commentCount, "댓글", COMMENT_ICON);
+    const html =
+      (date ? `<span class="cheese-noti-post-date">${escapeHtml(date)}</span>` : "") +
+      stat(post.buffCount, "버프", BUFF_ICON) +
+      stat(post.commentCount, "댓글", COMMENT_ICON);
     return html ? `<div class="cheese-noti-post-stats">${html}</div>` : "";
   }
 
-  function bodyHtml({ state, post }) {
+  function bodyHtml({ state, post }, date) {
     if (state === "loading") {
       return '<div class="cheese-noti-post-skeleton" role="status" aria-label="글을 불러오는 중"><i></i><i></i><i></i></div>';
     }
@@ -195,8 +200,31 @@
       (post.text ? `<p class="cheese-noti-post-text">${textHtml(post.text)}</p>` : "") +
       attachmentsHtml(post.attachments) +
       (post.text || post.attachments.length ? "" : '<div class="cheese-noti-post-note">여기서 보여 줄 수 없는 글입니다. 알림을 누르면 글 페이지로 갑니다.</div>') +
-      statsHtml(post)
+      statsHtml(post, date)
     );
+  }
+
+  // 글 전체를 한 줄 미리보기가 있던 자리에서 잇는다. 미리보기만 빼면 남은 두 줄(제목·날짜)이 가운데로 모이며 제목이
+  // 내려갔다 → 치지직 줄은 그대로 두고(안 보이게만) 글을 그 위로 끌어올린다. 날짜는 글 끝으로 옮겨 적는다.
+  // 미리보기가 없거나 숨은 화면이라 자리를 잴 수 없으면 0(글을 줄 아래에 둔다).
+  function previewLift(row) {
+    const text = row.querySelector(':scope > a [class*="_text_"]')?.getBoundingClientRect();
+    if (!text?.height) return 0;
+    const box = row.getBoundingClientRect();
+    const lift = Math.round((box.bottom - text.top) * 100) / 100;
+    return lift > 0 && lift < box.height ? lift : 0;
+  }
+
+  function rowDate(row) {
+    const el = row.querySelector(':scope > a [class*="_description_"]');
+    const parts = [...(el?.children || [])].map((part) => part.textContent.trim()).filter(Boolean);
+    return parts.join(" · ") || el?.textContent.trim() || "";
+  }
+
+  function setInline(li, lift) {
+    li.toggleAttribute(INLINE_ATTR, lift > 0);
+    if (lift > 0) li.style.setProperty(LIFT_VAR, `${lift}px`);
+    else li.style.removeProperty(LIFT_VAR);
   }
 
   // 작은 그림을 못 받으면 원본으로 한 번 더 받고, 그래도 안 되면 숨긴다.
@@ -217,6 +245,7 @@
   function removeUi(li) {
     li.querySelectorAll(".cheese-noti-post-toggle, .cheese-noti-post-body").forEach((el) => el.remove());
     li.removeAttribute(OPEN_ATTR);
+    setInline(li, 0);
   }
 
   // li 하나를 지금 글 번호에 맞춘다. 여러 번 불러도 바뀐 것만 고친다.
@@ -252,11 +281,13 @@
     body.hidden = !open;
     if (open) li.setAttribute(OPEN_ATTR, state);
     else li.removeAttribute(OPEN_ATTR);
+    const lift = state === "ready" && entry.post.text ? previewLift(row) : 0;
+    setInline(li, lift);
     // React 가 이 li 를 다른 알림에 다시 쓰면 글 번호가 바뀐다. 그 글의 것이 아닌 내용은 남기지 않는다.
-    const shown = entry && state ? `${key} ${state}` : "";
+    const shown = entry && state ? `${key} ${state}${lift ? " inline" : ""}` : "";
     if (body.dataset.shown === shown || (!shown && body.dataset.shown?.startsWith(`${key} `))) return;
     body.dataset.shown = shown;
-    body.innerHTML = shown ? bodyHtml(entry) : "";
+    body.innerHTML = shown ? bodyHtml(entry, lift ? rowDate(row) : "") : "";
     if (state === "ready") watchImages(body);
   }
 
