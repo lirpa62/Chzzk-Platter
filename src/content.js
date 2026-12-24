@@ -39990,6 +39990,259 @@ html.cheese-sidebar-resizing div#layout-body {
     });
   } catch {}
 
+  // ── 피버타임 모아보기 페이지(/fever-now) 팔로잉·그룹 칩 ─────────────────────────────
+  // 치지직 상태 칩(전체·마감 임박·진행 중·모집 중) 뒤에 '팔로잉' 칩과 전용 팔로잉 '그룹' 메뉴를 둔다. 치지직이 이미
+  // 받은 카드를 숨기기만 한다(방송 목록 요청 없음, 카드의 순서·모양은 그대로). 로그인하지 않았으면 두지 않는다.
+  // 실측(2026-12-25): div._filter_ > (div._status_ > button#ALL·#ENDING_SOON·#RUNNING·#COLLECTING) + div._option_(정렬),
+  //   그 다음 형제 div._content_ > section[aria-labelledby=fever-now-<상태>] > h3(제목·수) + ul > li[data-fever-now-card=채널id].
+  //   ⚠ div._status_ 는 overflow:auto 라 메뉴를 그 안에 두면 잘린다. 폭 620px 쯤에서는 _filter_ 가 세로로 쌓인다.
+  // ⚠ 치지직이 30초마다 목록을 바꾼다. 표시가 없는 카드를 숨기는 쪽으로 두어, 새 카드가 잠깐 보였다 사라지지 않게 한다.
+  const FEVER_NOW_FILTER_KEY = "cheeseFeverNowFollowFilter"; // 칩 표시(기본 켬)
+  const FEVER_NOW_SELECTED_SESSION_KEY = "cheeseFeverNowFollowSelected"; // 고른 칩(탭 세션 동안)
+  const FEVER_NOW_BAR_CLASS = "cheese-fever-now-bar";
+  const FEVER_NOW_EMPTY_CLASS = "cheese-fever-now-empty";
+  const FEVER_NOW_ACTIVE_ATTR = "data-cheese-fever-now-filter"; // <html>. 있으면 표시(SHOW)가 없는 카드를 숨긴다
+  const FEVER_NOW_SHOW_ATTR = "data-cheese-fever-now-show";
+  const FEVER_NOW_COLLECTING_MAX = 100; // 치지직이 모집 중인 방송을 마감이 가까운 순으로 이만큼만 준다
+  const FEVER_NOW_MINE_TTL_MS = 10 * 60 * 1000;
+  const FEVER_NOW_MINE_RETRY_MS = 60 * 1000;
+  let feverNowFilterOn = true;
+  let feverNowMenuOpen = false;
+  let feverNowMine = { account: "", ids: null, at: 0, pending: false };
+  let feverNowObserver = null;
+  let feverNowObserved = null;
+  let feverNowSelected = (() => {
+    try {
+      return sessionStorage.getItem(FEVER_NOW_SELECTED_SESSION_KEY) || "";
+    } catch {
+      return "";
+    }
+  })();
+
+  function loadFeverNowMine(account) {
+    if (feverNowMine.account !== account) feverNowMine = { account, ids: null, at: 0, pending: false };
+    const mine = feverNowMine;
+    if (mine.pending || Date.now() - mine.at < (mine.ids ? FEVER_NOW_MINE_TTL_MS : FEVER_NOW_MINE_RETRY_MS)) return;
+    mine.pending = true;
+    void loadFeverMine().then((ids) => {
+      mine.pending = false;
+      mine.at = Date.now();
+      if (ids) mine.ids = ids; // 받지 못했으면 앞서 받은 목록을 그대로 쓴다
+      ensureFeverNowBar();
+    });
+  }
+
+  // 고를 수 있는 칩. 채널이 없는 묶음(아직 받지 못한 구독 채널)은 고르면 모두 사라지므로 뺀다.
+  function feverNowChoices() {
+    const choices = followingGroupFilterChoices().filter((c) => c.ids.size);
+    if (feverNowMine.ids) choices.unshift({ key: "following", name: "팔로잉", ids: feverNowMine.ids });
+    return choices;
+  }
+
+  function clearFeverNowBar() {
+    feverNowObserver?.disconnect();
+    feverNowObserved = null;
+    feverNowMenuOpen = false;
+    document.documentElement.removeAttribute(FEVER_NOW_ACTIVE_ATTR);
+    document.querySelectorAll(`.${FEVER_NOW_BAR_CLASS}, .${FEVER_NOW_EMPTY_CLASS}`).forEach((el) => el.remove());
+  }
+
+  function setFeverNowSelected(key) {
+    feverNowSelected = key;
+    try {
+      if (key) sessionStorage.setItem(FEVER_NOW_SELECTED_SESSION_KEY, key);
+      else sessionStorage.removeItem(FEVER_NOW_SELECTED_SESSION_KEY);
+    } catch {}
+  }
+
+  const setFeverNowAttr = (el, name, value) => {
+    if (value === null) el.removeAttribute(name);
+    else if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+  };
+
+  // 고른 채널의 카드에 표시를 하고, 구역 제목의 수를 보이는 카드 수로 바꾼다. 치지직 글자는 고치지 않고
+  // 속성만 단다(CSS 가 그 값을 대신 보인다) → 치지직이 다시 그려도 어긋나지 않는다. 돌려주는 값: 보이는 카드 수.
+  function markFeverNowCards(content, ids) {
+    let total = 0;
+    content.querySelectorAll('section[aria-labelledby^="fever-now-"]').forEach((section) => {
+      const cards = [...section.querySelectorAll("li[data-fever-now-card]")];
+      let shown = 0;
+      cards.forEach((card) => {
+        const show = ids.has(String(card.dataset.feverNowCard).toLowerCase());
+        if (show) shown += 1;
+        setFeverNowAttr(card, FEVER_NOW_SHOW_ATTR, show ? "" : null);
+      });
+      total += shown;
+      setFeverNowAttr(section, FEVER_NOW_SHOW_ATTR, shown ? "" : null);
+      const title = section.querySelector("h3");
+      const count = title?.querySelector('[class*="_count_"]');
+      if (count) setFeverNowAttr(count, "data-cheese-fever-now-count", String(shown));
+      if (title) {
+        const cut = section.getAttribute("aria-labelledby") === "fever-now-COLLECTING" && cards.length >= FEVER_NOW_COLLECTING_MAX;
+        setFeverNowAttr(title, "data-cheese-fever-now-note", cut ? `마감이 가까운 ${FEVER_NOW_COLLECTING_MAX}곳 안에서 찾습니다` : null);
+      }
+    });
+    return total;
+  }
+
+  function ensureFeverNowBar() {
+    const account = feverNowFilterOn && IS_TOP_FRAME &&
+      location.pathname.replace(/\/+$/, "") === FEVER_PAGE_URL ? currentClipVaultAccountId() : "";
+    const tab = account ? document.querySelector('button#COLLECTING[role="tab"]') : null;
+    const filter = tab?.closest('div[class*="_filter_"]');
+    const content = filter?.nextElementSibling;
+    if (!content) {
+      if (feverNowObserved || document.querySelector(`.${FEVER_NOW_BAR_CLASS}`)) clearFeverNowBar();
+      return;
+    }
+    loadFeverNowMine(account);
+    const choices = feverNowChoices();
+    if (!choices.length) {
+      clearFeverNowBar();
+      return;
+    }
+    if (feverNowObserved !== content) {
+      feverNowObserver?.disconnect();
+      feverNowObserver ||= new MutationObserver(ensureFeverNowBar);
+      feverNowObserver.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-fever-now-card"] });
+      feverNowObserved = content;
+    }
+
+    // 고른 묶음이 없어졌으면(그룹을 지움) 거르지 않는다. 아직 받는 중일 수 있어 고른 값은 남긴다.
+    const chosen = choices.find((c) => c.key === feverNowSelected) || null;
+    const shownIds = [...content.querySelectorAll("li[data-fever-now-card]")].map((card) => String(card.dataset.feverNowCard).toLowerCase());
+    const countOf = (ids) => shownIds.reduce((n, id) => n + (ids.has(id) ? 1 : 0), 0);
+    const total = chosen ? markFeverNowCards(content, chosen.ids) : 0;
+    setFeverNowAttr(document.documentElement, FEVER_NOW_ACTIVE_ATTR, chosen ? "" : null);
+
+    let bar = filter.querySelector(`:scope > .${FEVER_NOW_BAR_CLASS}`);
+    const status = tab.closest('div[class*="_status_"]');
+    if (!bar) {
+      bar = document.createElement("div");
+      bar.className = FEVER_NOW_BAR_CLASS;
+      bar.setAttribute("role", "group");
+      bar.setAttribute("aria-label", "채널로 거르기");
+    }
+    if (status?.parentElement === filter && status.nextElementSibling !== bar) status.after(bar);
+
+    // 모양은 치지직 상태 칩의 클래스를 그대로 쓴다. 고른 칩의 색은 치지직이 aria-selected 로 정해 우리 CSS 로 따로 칠한다.
+    const native = [...tab.classList].filter((name) => !name.startsWith("cheese-")).join(" ");
+    const mark = (c) => c.key === "fav"
+      ? `<span class="cheese-fever-now-star" aria-hidden="true">${SCHEDULE_MINE_STAR}</span>`
+      : `<span class="cheese-fever-now-dot" aria-hidden="true" style="background:${escapeAttribute(c.color || "")}"></span>`;
+    const groups = choices.filter((c) => c.key !== "following");
+    const group = groups.find((c) => c === chosen);
+    const following = choices.find((c) => c.key === "following");
+    const chip = (attrs, inner, on, zero) =>
+      `<button type="button" class="${escapeAttribute(native)} cheese-fever-now-chip${zero ? " is-zero" : ""}" ${attrs} aria-pressed="${on}">${inner}</button>`;
+    const option = (key, name, icon, count, on) =>
+      `<button type="button" role="menuitemradio" tabindex="-1" data-fever-now-pick="${escapeAttribute(key)}" aria-checked="${on}"${count === 0 ? ' class="is-zero"' : ""}>` +
+      `<i>${icon}</i><span>${escapeHtml(name)}</span>${count === null ? "" : `<em>${count}</em>`}</button>`;
+    const html =
+      (following ? chip('data-fever-now-pick="following"', `팔로잉 ${countOf(following.ids)}`, chosen === following, !countOf(following.ids)) : "") +
+      (groups.length
+        ? `<span class="cheese-fever-now-group">` +
+          chip(`data-fever-now-menu aria-haspopup="menu" aria-expanded="${feverNowMenuOpen}"`,
+            `${group ? `${mark(group)}<span class="cheese-fever-now-name">${escapeHtml(group.name)}</span> ${countOf(group.ids)}` : "그룹"}` +
+              `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`,
+            !!group, false) +
+          (feverNowMenuOpen
+            ? `<span class="cheese-fever-now-menu" role="menu" aria-label="그룹 고르기">` +
+              option("", "모든 채널", "", null, !chosen) +
+              groups.map((c) => option(c.key, c.name, mark(c), countOf(c.ids), c === chosen)).join("") + `</span>`
+            : "") +
+          `</span>`
+        : "");
+    if (bar.dataset.html !== html) {
+      // 목록이 바뀌어 수를 고칠 때 메뉴에서 고르던 자리(초점·스크롤)를 지킨다.
+      const active = bar.contains(document.activeElement) ? document.activeElement : null;
+      const focus = active?.hasAttribute("data-fever-now-menu") ? "[data-fever-now-menu]"
+        : active ? `[data-fever-now-pick="${CSS.escape(active.dataset.feverNowPick)}"]` : "";
+      const scroll = bar.querySelector('[role="menu"]')?.scrollTop || 0;
+      bar.dataset.html = html;
+      bar.innerHTML = html;
+      const font = getComputedStyle(tab).fontFamily;
+      if (bar.style.fontFamily !== font) bar.style.fontFamily = font;
+      const menu = bar.querySelector('[role="menu"]');
+      if (menu) menu.scrollTop = scroll;
+      if (focus) bar.querySelector(focus)?.focus({ preventScroll: true });
+    }
+
+    // 치지직 카드는 있는데 고른 채널이 하나도 없을 때만 안내한다. 카드가 아예 없으면 치지직 안내가 나온다.
+    let empty = content.parentElement.querySelector(`:scope > .${FEVER_NOW_EMPTY_CLASS}`);
+    if (!chosen || total || !shownIds.length) {
+      empty?.remove();
+      return;
+    }
+    if (!empty) {
+      empty = document.createElement("div");
+      empty.className = FEVER_NOW_EMPTY_CLASS;
+      empty.setAttribute("role", "status");
+      empty.style.fontFamily = bar.style.fontFamily;
+    }
+    const emptyHtml =
+      `<strong>${chosen === following ? "팔로잉" : `'${escapeHtml(chosen.name)}'`} 채널 중 해당하는 방송이 없습니다</strong>` +
+      `<p>열어 두면 목록이 새로 바뀔 때 여기에 나타납니다.</p>` +
+      `<button type="button" class="${escapeAttribute(native)} cheese-fever-now-chip" data-fever-now-pick="">모든 채널 보기</button>`;
+    if (empty.dataset.html !== emptyHtml) {
+      empty.dataset.html = emptyHtml;
+      empty.innerHTML = emptyHtml;
+    }
+    if (content.nextElementSibling !== empty) content.after(empty);
+  }
+
+  function setFeverNowMenu(open, focusButton) {
+    if (feverNowMenuOpen === open) return;
+    feverNowMenuOpen = open;
+    ensureFeverNowBar();
+    const bar = document.querySelector(`.${FEVER_NOW_BAR_CLASS}`);
+    if (open) bar?.querySelector('[role="menu"] [aria-checked="true"]')?.focus({ preventScroll: true });
+    else if (focusButton) bar?.querySelector("[data-fever-now-menu]")?.focus({ preventScroll: true });
+  }
+
+  document.addEventListener("click", (event) => {
+    const pick = event.target?.closest?.("[data-fever-now-pick]");
+    if (pick) {
+      const key = pick.dataset.feverNowPick;
+      const inMenu = !!pick.closest('[role="menu"]');
+      // 켜진 '팔로잉' 칩을 다시 누르면 모든 채널로 돌아간다.
+      setFeverNowSelected(!inMenu && key === feverNowSelected ? "" : key);
+      if (inMenu) setFeverNowMenu(false, true);
+      else feverNowMenuOpen = false;
+      ensureFeverNowBar();
+      return;
+    }
+    if (event.target?.closest?.("[data-fever-now-menu]")) setFeverNowMenu(!feverNowMenuOpen, true);
+    else if (feverNowMenuOpen) setFeverNowMenu(false, false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (!feverNowMenuOpen) return;
+    if (event.key === "Escape" || event.key === "Tab") {
+      if (event.key === "Escape") event.preventDefault();
+      setFeverNowMenu(false, true);
+      return;
+    }
+    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
+    const items = [...document.querySelectorAll(`.${FEVER_NOW_BAR_CLASS} [role="menu"] button`)];
+    if (!items.length) return;
+    event.preventDefault();
+    const now = items.indexOf(document.activeElement);
+    const next = event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+      : (now + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+    items[next].focus();
+  });
+  try {
+    chrome.storage?.local?.get(FEVER_NOW_FILTER_KEY).then((data) => {
+      feverNowFilterOn = data?.[FEVER_NOW_FILTER_KEY] !== false;
+      ensureFeverNowBar();
+    }).catch(() => {});
+    chrome.storage?.onChanged?.addListener((changes, area) => {
+      if (area !== "local" || !changes[FEVER_NOW_FILTER_KEY]) return;
+      feverNowFilterOn = changes[FEVER_NOW_FILTER_KEY].newValue !== false;
+      ensureFeverNowBar();
+    });
+  } catch {}
+
   // ── 팔로잉 채널 탭(?tab=CHANNEL) 정렬·상태 필터 ────────────────────────────────
   // 치지직 목록은 최근 팔로우한 순으로 30개씩(스크롤하면 다음 묶음) 그린다(2026-10-30 실측:
   // ul._type_channel_ > li._item_, 다음 묶음 감지 지점 = 목록 바로 뒤 높이 0 빈 div). 카드에 다 있다:
@@ -66603,6 +66856,7 @@ html.cheese-sidebar-resizing div#layout-body {
       ensureLiveTagFilterUi(); // 전체 방송·팔로잉의 제외 필터 관리 버튼 보장
       ensureFollowingGroupBar(); // 팔로잉 화면 그룹 필터 칩(전용 팔로잉 그룹·즐겨찾기)
       ensureSearchVideoFollowBar(); // 검색 동영상 탭 팔로잉·그룹 칩(고르면 검색 결과를 받아 따로 그린다)
+      ensureFeverNowBar(); // 피버타임 모아보기 페이지 팔로잉·그룹 칩(치지직 카드를 숨기기만 한다)
       applyFollowingChannelView(); // 팔로잉 채널 탭 정렬·상태 필터(바뀐 카드만)
       applyCardsPerRow(); // 한 줄당 방송 개수(페이지가 바뀌면 켜고 끈다)
       applyLiveTagFilters(); // 새로 렌더된 라이브 카드에도 제외 필터 즉시 적용

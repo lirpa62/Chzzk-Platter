@@ -168,6 +168,7 @@ for (const key of [
   'cheeseSidebarShortcutOff',
   'cheeseFollowingLiveSectionsSwitch',
   'cheeseSearchVideoFollowFilter',
+  'cheeseFeverNowFollowFilter',
   'cheeseChatTimer',
   'cheeseChatTimerObsBg',
   'cheeseChatTimerObsScale',

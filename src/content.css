@@ -7188,6 +7188,208 @@ section[data-cheese-search-follow] > ul:not(.cheese-search-follow-list) {
   );
   font-size: 13px;
 }
+/* 피버타임 모아보기 페이지(/fever-now) 팔로잉·그룹 칩(content.js ensureFeverNowBar). 크기·모서리는 치지직 상태 칩의
+   클래스를 그대로 쓰고, 여기 값은 그 클래스가 바뀌었을 때의 대비책과 고른 칩의 색이다. */
+.cheese-fever-now-bar,
+.cheese-fever-now-empty {
+  --fvn-on: #141517;
+  --fvn-on-text: #fff;
+  --fvn-off: #e1e1e5;
+  --fvn-off-text: #4d4d4d;
+  --fvn-menu: #fff;
+  --fvn-text: #2e3033;
+  --fvn-sub: #6d6e70;
+  --fvn-line: rgba(0, 0, 0, 0.12);
+  --fvn-hover: rgba(0, 0, 0, 0.06);
+  --fvn-shadow: rgba(0, 0, 0, 0.18);
+  --fvn-point: #168f5c;
+}
+.cheese-fever-now-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  margin-right: auto; /* 치지직 줄은 양끝 정렬이라, 상태 칩 바로 뒤에 붙인다 */
+}
+.theme_dark .cheese-fever-now-bar,
+.theme_dark .cheese-fever-now-empty {
+  --fvn-on: #dfe2ea;
+  --fvn-on-text: #0e0f10;
+  --fvn-off: #2e3033;
+  --fvn-off-text: #9da5b6;
+  --fvn-menu: #26282c;
+  --fvn-text: #dfe2ea;
+  --fvn-sub: #9da5b6;
+  --fvn-line: rgba(255, 255, 255, 0.12);
+  --fvn-hover: rgba(255, 255, 255, 0.08);
+  --fvn-shadow: rgba(0, 0, 0, 0.5);
+  --fvn-point: #00e693;
+}
+.cheese-fever-now-bar::before {
+  width: 1px;
+  height: 16px;
+  margin-right: 12px;
+  background: var(--fvn-line);
+  content: "";
+}
+/* 치지직은 768px 아래에서 줄을 세로로 쌓는다 → 우리 칩이 줄 맨 앞이라 구분선을 뺀다. */
+@media (max-width: 767.98px) {
+  .cheese-fever-now-bar::before {
+    display: none;
+  }
+}
+.cheese-fever-now-bar .cheese-fever-now-chip,
+.cheese-fever-now-empty .cheese-fever-now-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 9px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  font-size: 13px;
+  background: var(--fvn-off);
+  color: var(--fvn-off-text);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cheese-fever-now-bar .cheese-fever-now-chip[aria-pressed="true"] {
+  background: var(--fvn-on);
+  color: var(--fvn-on-text);
+}
+.cheese-fever-now-bar .is-zero:not([aria-pressed="true"], [aria-checked="true"]) {
+  opacity: 0.5;
+}
+.cheese-fever-now-bar button:focus-visible,
+.cheese-fever-now-empty button:focus-visible {
+  outline: 2px solid var(--fvn-point);
+  outline-offset: 1px;
+}
+.cheese-fever-now-name {
+  overflow: hidden;
+  max-width: 120px;
+  text-overflow: ellipsis;
+}
+.cheese-fever-now-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.cheese-fever-now-star {
+  display: inline-flex;
+  color: #f5b400;
+}
+.cheese-fever-now-star svg {
+  width: 12px;
+  height: 12px;
+}
+.cheese-fever-now-group {
+  position: relative;
+}
+.cheese-fever-now-menu {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  box-sizing: border-box;
+  width: 214px;
+  max-height: min(380px, 60vh);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--fvn-line);
+  border-radius: 10px;
+  background: var(--fvn-menu);
+  box-shadow: 0 12px 32px var(--fvn-shadow);
+}
+.cheese-fever-now-menu button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  height: 34px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fvn-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.cheese-fever-now-menu button:hover {
+  background: var(--fvn-hover);
+}
+.cheese-fever-now-menu button[aria-checked="true"] {
+  color: var(--fvn-point);
+}
+.cheese-fever-now-menu i {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: 12px;
+}
+.cheese-fever-now-menu button > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cheese-fever-now-menu em {
+  margin-left: auto;
+  color: var(--fvn-sub);
+  font-style: normal;
+  font-weight: 400;
+}
+/* 고른 동안: 표시가 없는 카드와 빈 구역을 숨기고, 구역 제목의 수를 보이는 카드 수로 바꿔 보인다. */
+html[data-cheese-fever-now-filter] li[data-fever-now-card]:not([data-cheese-fever-now-show]),
+html[data-cheese-fever-now-filter]
+  section[aria-labelledby^="fever-now-"]:has(> ul > li[data-fever-now-card]):not([data-cheese-fever-now-show]) {
+  display: none !important;
+}
+html[data-cheese-fever-now-filter] [data-cheese-fever-now-count] {
+  display: flex; /* 글자 크기 0 의 기준선에 맞춰 수가 위로 뜨지 않게 */
+  align-items: center;
+  font-size: 0;
+}
+html[data-cheese-fever-now-filter] [data-cheese-fever-now-count]::after {
+  font-size: 20px;
+  content: attr(data-cheese-fever-now-count);
+}
+html[data-cheese-fever-now-filter] [data-cheese-fever-now-note]::after {
+  margin-left: 10px;
+  color: #6d6e70;
+  font-size: 12px;
+  font-weight: 400;
+  content: attr(data-cheese-fever-now-note);
+}
+html.theme_dark[data-cheese-fever-now-filter] [data-cheese-fever-now-note]::after {
+  color: #9da5b6;
+}
+.cheese-fever-now-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 64px 20px;
+  border: 1px solid var(--fvn-line);
+  border-radius: 16px;
+  color: var(--fvn-sub);
+  font-size: 13px;
+  text-align: center;
+}
+.cheese-fever-now-empty strong {
+  color: #0e0f10;
+  font-size: 16px;
+}
+.theme_dark .cheese-fever-now-empty strong {
+  color: #fff;
+}
+.cheese-fever-now-empty p {
+  margin: 0;
+}
 /* 팔로잉 채널 탭 정렬·상태 줄. 그룹 칩이 있으면 다음 줄로 내린다. */
 .cheese-following-group-bar-break {
   flex-basis: 100%;
