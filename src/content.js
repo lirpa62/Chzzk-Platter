@@ -40012,15 +40012,15 @@ html.cheese-sidebar-resizing div#layout-body {
   const FEVER_NOW_COLLECTING_MAX = 100; // 치지직이 모집 중인 방송을 마감이 가까운 순으로 이만큼만 준다
   const FEVER_NOW_MINE_TTL_MS = 10 * 60 * 1000;
   const FEVER_NOW_MINE_RETRY_MS = 60 * 1000;
-  const FEVER_NOW_HOLD_KEY = "cheeseFeverNowHold"; // 카드 자리 고정(기본 켬)
+  const FEVER_NOW_HOLD_KEY = "cheeseFeverNowHold"; // 카드 자리 고정(기본 끔)
   const FEVER_NOW_SWITCH_CLASS = "cheese-fever-now-hold"; // 정렬 앞 '자리 고정' 스위치
   const FEVER_NOW_STILL_ATTR = "data-cheese-fever-now-still"; // <html>. 치지직의 미끄러짐·사본을 보이지 않게 한다
   const FEVER_NOW_GAP_ATTR = "data-cheese-fever-now-gap"; // 비어 버린 구역의 자리를 지키는 칸
   const FEVER_NOW_SECTIONS = [["ENDING_SOON", "마감 임박"], ["RUNNING", "진행 중"], ["COLLECTING", "모집 중"]];
   const FEVER_NOW_AWAY_MS = 30 * 1000; // 이만큼 넘게 다른 탭에 있다 오면 자리를 처음부터 다시 정한다
   let feverNowFilterOn = true;
-  let feverNowHoldOn = true;
-  let feverNowReady = false; // 저장값을 읽기 전에는 그리지 않는다(꺼 둔 스위치가 켜졌다 꺼지지 않게)
+  let feverNowHoldOn = false;
+  let feverNowReady = false; // 저장값을 읽기 전에는 그리지 않는다(켜 둔 스위치가 꺼졌다 켜지지 않게)
   let feverNowHold = { scope: null, sections: new Map() }; // 구역 → { slots: 채널 id|null, rows: 줄 높이, width, height }
   const feverNowAreas = new WeakMap(); // 카드 → 정해 둔 grid-area
   let feverNowStillTimer = 0;
@@ -40432,7 +40432,7 @@ html.cheese-sidebar-resizing div#layout-body {
     const FEVER_NOW_KEYS = [FEVER_NOW_FILTER_KEY, FEVER_NOW_HOLD_KEY];
     const readFeverNowSettings = () => chrome.storage.local.get(FEVER_NOW_KEYS).then((data) => {
       feverNowFilterOn = data?.[FEVER_NOW_FILTER_KEY] !== false;
-      feverNowHoldOn = data?.[FEVER_NOW_HOLD_KEY] !== false;
+      feverNowHoldOn = data?.[FEVER_NOW_HOLD_KEY] === true;
       feverNowReady = true;
       ensureFeverNow();
     }).catch(() => {});

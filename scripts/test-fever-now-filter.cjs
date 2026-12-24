@@ -184,7 +184,7 @@ const api = (url) => {
     same([await labels(), (await cards()).split(" ").length], [["팔로잉 4"], 102], "켜진 칩을 다시 누르면 모두 보인다");
 
     console.log("[치지직의 움직임]");
-    await set({ cheeseFeverNowHold: false });
+    same(await ev("[document.querySelector('.cheese-fever-now-hold input').checked, document.querySelectorAll('section [style*=grid]').length]"), [false, 0], "자리 고정은 켜기 전에는 꺼져 있다");
     await ev("draw({ RUNNING: [1, 2, 3, 4, 5, 6] })");
     await wait(900);
     const nativeMove = await motion("draw({ RUNNING: [2, 3, 4, 5, 6] })");
