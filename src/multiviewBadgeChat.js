@@ -3793,10 +3793,11 @@
       `inset 0 12px 14px -8px rgba(255,255,255,.34);` +
       `--pill-hover-shadow:0 6px 18px rgba(31,38,135,.3), inset 0 14px 16px -8px rgba(255,255,255,.42);` +
       `--pill-count-bg:rgba(255,255,255,.2); --pill-count-color:inherit;` +
-      `--pill-count-border:rgba(255,255,255,.28); --pill-backdrop:blur(12px) saturate(120%);` +
+      `--pill-count-border:rgba(255,255,255,.28);` +
       `--pill-roll-color:rgba(255,235,244,.95); --pill-glow-ring-color:rgba(255,255,255,.24);` +
       `align-items:center; background:var(--pill-bg);` +
-      `-webkit-backdrop-filter:var(--pill-backdrop); backdrop-filter:var(--pill-backdrop);` +
+      // ⚠ backdrop-filter 를 쓰지 않는다. 그림자까지 포함한 그리기 범위가 영상과 1px 이라도 겹치면 Chromium(Windows)이
+      // 영상을 따로 처리하지 않아 RTX VSR 이 꺼진다. 채팅창 머리줄의 버튼인데도 그림자가 영상으로 4~28px 넘어갔다.
       `border:1px solid var(--pill-border-color); border-radius:999px; box-shadow:var(--pill-shadow);` +
       `color:var(--pill-text-color); cursor:pointer; display:inline-flex; position:relative;` +
       `font-family:Escoredream,-apple-system,` +
@@ -4516,6 +4517,8 @@
       popoverMotion = null;
       headingResizeObserver?.disconnect();
       headingResizeObserver = null;
+      foldObserver?.disconnect();
+      foldObserver = null;
       popoverHeadingParent?.classList.remove("cheese-mv-badge-chat-heading", "cheese-mv-badge-chat-vod-head");
       popoverAnchor?.remove();
       popover?.remove();
@@ -4543,6 +4546,7 @@
     // 채팅창 폭은 창 크기와 따로 바뀐다(채팅창 넓이 조절·접기). 머리줄 크기가 바뀌면 다시 맞춘다.
     let headingResizeObserver = null;
     let headingResizeFrame = 0;
+    let foldObserver = null; // 채팅 접기 버튼이 늦게 생기거나 바뀌면 알림 버튼 자리를 다시 잡는다
     function pillRoom() {
       if (popoverAnchor.classList.contains("is-inline")) {
         const group = popoverAnchor.parentElement;
@@ -4593,6 +4597,24 @@
         return true;
       }
       return false;
+    }
+    // 라이브 본 페이지 머리줄 왼쪽에는 채팅 접기 버튼(_fold_)이 떠 있다. 그 아이콘 오른쪽에 둔다(없으면 CSS 기본 자리).
+    // 버튼 칸(0~44px)은 아이콘(오른쪽 끝 36px)보다 넓어서, 칸 끝에 붙이면 닉네임 자리가 그만큼 줄었다.
+    // 자리가 바뀌었으면 true.
+    function placePillBesideFold() {
+      if (!popoverAnchor || !popoverHeadingParent) return false;
+      const fold = popoverHeadingParent.querySelector(':scope > [class*="_fold_"]');
+      const foldRect = fold?.getBoundingClientRect();
+      let left = "";
+      if (foldRect?.width) {
+        const headRect = popoverHeadingParent.getBoundingClientRect();
+        const iconRect = fold.querySelector("svg, img")?.getBoundingClientRect();
+        const edge = iconRect?.width ? iconRect.right + 4 : foldRect.right + 2;
+        left = `${Math.round(Math.min(edge, foldRect.right + 2) - headRect.left)}px`;
+      }
+      if (popoverAnchor.style.left === left) return false;
+      popoverAnchor.style.left = left;
+      return true;
     }
     function fitPillToHeading() {
       if (!popoverTrigger || !popoverHeading || !popoverAnchor || fittingPill) return;
@@ -4732,17 +4754,15 @@
       } else {
         popoverHeadingParent.classList.add("cheese-mv-badge-chat-heading");
         popoverHeadingParent.insertBefore(popoverAnchor, heading);
-        // 라이브 본 페이지 머리줄 왼쪽에는 채팅 접기 버튼(_fold_)이 떠 있다. 그 아이콘 오른쪽에 둔다.
-        // 버튼 칸(0~44px)은 아이콘(오른쪽 끝 36px)보다 넓어서, 칸 끝에 붙이면 닉네임 자리가 그만큼 줄었다.
-        const fold = popoverHeadingParent.querySelector(':scope > [class*="_fold_"]');
-        const foldRect = fold?.getBoundingClientRect();
-        if (foldRect?.width) {
-          const headRect = popoverHeadingParent.getBoundingClientRect();
-          const iconRect = fold.querySelector("svg, img")?.getBoundingClientRect();
-          const edge = iconRect?.width ? iconRect.right + 4 : foldRect.right + 2;
-          popoverAnchor.style.left = `${Math.round(Math.min(edge, foldRect.right + 2) - headRect.left)}px`;
-        }
+        placePillBesideFold();
         fitPillToHeading();
+        // ⚠ 새로 연 페이지에서는 접기 버튼이 알림 버튼보다 약 0.2초 늦게 생긴다. 한 번만 재면 알림 버튼이 접기 버튼을 덮었다.
+        if (win.MutationObserver) {
+          foldObserver = new win.MutationObserver(() => {
+            if (placePillBesideFold()) fitPillToHeading();
+          });
+          foldObserver.observe(popoverHeadingParent, { childList: true });
+        }
       }
 
       popover = document.createElement("section");

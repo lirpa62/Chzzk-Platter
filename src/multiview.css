@@ -3187,12 +3187,10 @@ html[data-theme="dark"] {
   --pill-count-bg: rgba(255, 255, 255, 0.2);
   --pill-count-color: var(--popup-text, #fff);
   --pill-count-border: rgba(255, 255, 255, 0.28);
-  --pill-backdrop: blur(12px) saturate(120%);
   --pill-roll-color: rgba(255, 235, 244, 0.95);
   --pill-glow-ring-color: rgba(255, 255, 255, 0.24);
   align-items: center;
-  -webkit-backdrop-filter: var(--pill-backdrop);
-  backdrop-filter: var(--pill-backdrop);
+  /* ⚠ backdrop-filter 를 쓰지 않는다. 그리기 범위가 영상과 겹치면 RTX VSR 이 꺼진다(multiviewBadgeChat.js 와 같다). */
   background: var(--pill-bg);
   border: 1px solid var(--pill-border-color);
   border-radius: 999px;
