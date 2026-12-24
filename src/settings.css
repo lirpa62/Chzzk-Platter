@@ -2001,6 +2001,7 @@ html.settings-tab-view .settings-item-desc {
 .settings-item:has(#followPreviewBadgePos),
 .settings-item:has(#rootToFollowingLogoMode),
 .settings-item:has(#chatRecapClickAction),
+.settings-item:has([data-vod-speed-wheel-step]),
 .settings-item:has(#settingsTabOrderList),
 .settings-item:has([data-update-notice-mode]),
 .settings-item:has([data-update-notice-theme]),
@@ -2020,6 +2021,7 @@ html.settings-tab-view .settings-item-desc {
 .settings-item #searchLiveRerankDefaultSort,
 .settings-item #followPreviewBadgePos,
 .settings-item #chatRecapClickAction,
+.settings-item [data-vod-speed-wheel-step],
 .settings-item #rootToFollowingLogoMode {
   margin-left: auto;
 }
@@ -2033,6 +2035,7 @@ html.settings-tab-view .settings-item-desc {
 .settings-segmented#autoReliveMaxHours,
 .settings-segmented#commentTsClickAction,
 .settings-segmented#chatRecapClickAction,
+.settings-segmented[data-vod-speed-wheel-step],
 .settings-segmented#searchLiveRerankDefaultSort,
 .settings-segmented#integratedSearchClipMatchMode,
 .settings-segmented#integratedSearchClipSourcePreset,
