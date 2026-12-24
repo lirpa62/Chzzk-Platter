@@ -33364,29 +33364,6 @@ html.cheese-sidebar-resizing div#layout-body {
     } catch {}
   }
 
-  // 네이티브 헤더 버튼 툴팁(<span class="_label_… _label_bottom_ _label_center_">)의
-  // 클래스를 가져온다. 해시(_vgt54_)가 바뀌므로 하드코딩하지 않는다. 라벨은 호버 중에만
-  // DOM 에 있어 한 번 구하면 캐시해 둔다(우리 것은 제외해야 자기 자신을 다시 읽지 않음).
-  let loungeLabelClass = "";
-  // 이름 있는 핸들러로 둬야 removeEventListener 로 정리할 수 있다. 클래스를 한 번
-  // 확보하면 더 볼 이유가 없으므로 스스로 떨어져 나간다(헤더 위 포인터 이동마다
-  // 콜백이 도는 비용 제거).
-  function onLoungeLabelHarvest(e) {
-    if (harvestLoungeLabelClass(document.getElementById("header"))) {
-      const box = e.currentTarget;
-      box.removeEventListener("pointerover", onLoungeLabelHarvest, true);
-      delete box.dataset.cheeseLoungeHarvest;
-    }
-  }
-  function harvestLoungeLabelClass(header) {
-    if (loungeLabelClass) return loungeLabelClass;
-    const el = Array.from(
-      (header || document).querySelectorAll('[class*="_label_"]'),
-    ).find((n) => !n.classList.contains("cheese-lounge-label"));
-    if (el) loungeLabelClass = el.className;
-    return loungeLabelClass;
-  }
-
   function closeLoungeModal() {
     document.getElementById(LOUNGE_MODAL_ID)?.remove();
     document.removeEventListener("pointerdown", onLoungeOutsideClick, true);
@@ -33777,13 +33754,6 @@ html.cheese-sidebar-resizing div#layout-body {
       "aria-expanded",
       String(Boolean(document.getElementById(LOUNGE_MODAL_ID))),
     );
-    // 툴팁은 호버 시점에 붙인다 — 네이티브 라벨(<span class="_label_…">)은 호버 중에만
-    // DOM 에 있어서, 버튼 생성 시점에는 클래스를 harvest 할 수 없다. 첫 호버 때 헤더
-    // 어딘가에 떠 있는 라벨에서 클래스를 가져와 우리 것에도 그대로 쓴다.
-    // 못 찾으면 title 속성(브라우저 기본 툴팁)으로 폴백한다.
-    if (!btn.querySelector(".cheese-lounge-label")) {
-      btn.title = "라운지 소식";
-    }
     // Lucide armchair
     if (created || !btn.querySelector(":scope > svg")) {
       btn.innerHTML =
@@ -33794,24 +33764,12 @@ html.cheese-sidebar-resizing div#layout-body {
         `<path d="M3 11v5a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-5a2 2 0 0 0-4 0v2H7v-2a2 2 0 0 0-4 0Z"/>` +
         `<path d="M5 18v2"/><path d="M19 18v2"/></svg>`;
     }
-    // 네이티브와 동일한 툴팁을 재현한다(첫 호버에 클래스 harvest → 이후 재사용).
+    // 말풍선은 치지직 버튼 부품의 것을 쓴다(헤더 버튼은 아래쪽). 예전에는 헤더 안에서 처음 보이는 _label_ 요소의
+    // 클래스를 가져왔는데, 헤더에 글자가 _label_ 인 버튼('연말결산')이 생기자 그 글자 모양을 집어 말풍선이
+    // 버튼 안에서 세로로 줄바꿈되며 아이콘을 밀어냈다.
+    setNativeButtonTip(btn, "라운지 소식", "bottom");
     if (btn.dataset.cheeseLoungeBound !== "1") {
       btn.dataset.cheeseLoungeBound = "1";
-      btn.addEventListener("pointerenter", () => {
-        if (btn.querySelector(".cheese-lounge-label")) return;
-        const cls = harvestLoungeLabelClass(document.getElementById("header"));
-        if (!cls) return; // 아직 못 구했으면 이번 호버는 title 툴팁으로 대체
-        btn.removeAttribute("title"); // 네이티브 툴팁과 중복 표시 방지
-        const label = document.createElement("span");
-        label.className = `${cls} cheese-lounge-label`;
-        label.textContent = "라운지 소식";
-        btn.appendChild(label);
-      });
-      // 네이티브는 호버가 끝나면 라벨을 DOM 에서 없앤다. 우리도 같게 맞춘다
-      // (남겨두면 모달을 연 뒤에도 툴팁이 계속 떠 있다).
-      btn.addEventListener("pointerleave", () => {
-        btn.querySelector(".cheese-lounge-label")?.remove();
-      });
       btn.addEventListener("click", (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -33822,15 +33780,6 @@ html.cheese-sidebar-resizing div#layout-body {
     // 헤더 재렌더나 반응형 재배치 뒤에도 수신함 바로 오른쪽을 다시 보장한다.
     if (item.parentElement !== box || anchorItem.nextElementSibling !== item) {
       anchorItem.insertAdjacentElement("afterend", item);
-    }
-    // 네이티브 버튼에 호버가 스치면 그때 라벨 클래스를 미리 확보해 둔다. 이게 없으면
-    // 우리 버튼에 '처음' 호버할 때는 아직 클래스를 못 구해 title 툴팁으로 나온다.
-    // ⚠ box 는 치지직 소유 요소다. 헤더가 재렌더되면 우리 버튼만 사라지고 box 는 남을
-    // 수 있어, 다음 ensureLoungeButton 에서 리스너가 중복 등록된다(익명 함수라 제거도
-    // 안 됨). 한 번 붙였다는 표시를 box 에 남겨 재등록을 막는다.
-    if (box.dataset.cheeseLoungeHarvest !== "1") {
-      box.dataset.cheeseLoungeHarvest = "1";
-      box.addEventListener("pointerover", onLoungeLabelHarvest, true);
     }
     syncLoungeDot();
     scheduleHeaderNavFit();
@@ -38487,17 +38436,19 @@ html.cheese-sidebar-resizing div#layout-body {
   // 버튼의 _container_ 해시로 스타일시트에서 이름을 찾고, 못 찾으면 떠 있는 네이티브 말풍선에서 읽는다.
   // 둘 다 없으면 title(브라우저 기본 툴팁)으로 대신한다.
   const NATIVE_BUTTON_LABEL_CLASS = "cheese-native-label";
-  const nativeButtonLabelClasses = new Map(); // 해시 → "클래스 …" (못 찾았으면 "")
-  function findNativeButtonLabelClass(button) {
+  const nativeButtonLabelClasses = new Map(); // "해시:방향" → "클래스 …"
+  // side: 말풍선 자리. "top"(액션 버튼) 또는 "bottom"(헤더 버튼).
+  function findNativeButtonLabelClass(button, side = "top") {
     const hash = [...button.classList]
       .map((name) => name.match(/^_container_([a-z0-9]+)_\d+$/i)?.[1])
       .find(Boolean);
     if (!hash) return "";
-    const cached = nativeButtonLabelClasses.get(hash);
+    const cacheKey = `${hash}:${side}`;
+    const cached = nativeButtonLabelClasses.get(cacheKey);
     if (cached) return cached;
-    const want = ["label", "label_top", "label_center"];
+    const want = ["label", `label_${side}`, "label_center"];
     const found = {};
-    const re = new RegExp(`\\._(label(?:_top|_center)?)_${hash}_(\\d+)(?![\\w-])`, "g");
+    const re = new RegExp(`\\._(label(?:_${side}|_center)?)_${hash}_(\\d+)(?![\\w-])`, "g");
     try {
       for (const sheet of document.styleSheets) {
         let rules;
@@ -38520,12 +38471,12 @@ html.cheese-sidebar-resizing div#layout-body {
     } catch {}
     let cls = want.every((k) => found[k]) ? want.map((k) => found[k]).join(" ") : "";
     if (!cls) {
-      const live = [...document.querySelectorAll(`[class*="_label_top_${hash}_"]`)].find(
+      const live = [...document.querySelectorAll(`[class*="_label_${side}_${hash}_"]`)].find(
         (el) => !el.classList.contains(NATIVE_BUTTON_LABEL_CLASS),
       );
       cls = live ? [...live.classList].filter((n) => n.startsWith("_label")).join(" ") : "";
     }
-    if (cls) nativeButtonLabelClasses.set(hash, cls);
+    if (cls) nativeButtonLabelClasses.set(cacheKey, cls);
     return cls;
   }
   // 말풍선 글자는 data-cheese-tip 에 둔다(버튼을 다시 그릴 때마다 바꿀 수 있게).
@@ -38561,7 +38512,7 @@ html.cheese-sidebar-resizing div#layout-body {
     el.style.left = `${Math.round(left - b.left - button.clientLeft)}px`;
     el.style.right = "auto";
   }
-  function setNativeButtonTip(button, text) {
+  function setNativeButtonTip(button, text, side = "top") {
     if (button.dataset.cheeseTip !== text) button.dataset.cheeseTip = text;
     const label = button.querySelector(`:scope > .${NATIVE_BUTTON_LABEL_CLASS}`);
     if (label && label.textContent !== text) {
@@ -38572,7 +38523,7 @@ html.cheese-sidebar-resizing div#layout-body {
     button.dataset.cheeseTipBound = "1";
     button.title = text;
     button.addEventListener("pointerenter", () => {
-      const cls = findNativeButtonLabelClass(button);
+      const cls = findNativeButtonLabelClass(button, side);
       const tip = button.dataset.cheeseTip || "";
       if (!cls || !tip) {
         button.title = tip;

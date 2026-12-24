@@ -11,6 +11,8 @@
 // 증상(2026-11-27): 좁은 화면에서 접은 ⋮ 버튼에 마우스를 올려 두면 화면이 깜빡였다.
 // 원인: 가운데 말풍선이 바깥 스크롤 칸 끝을 넘어 막대가 생기고 줄이 다시 배치돼 버튼이 마우스 밑에서 비켜났다.
 //   떼면 돌아오고 다시 붙는 고리가 약 15ms 마다 돌았다(다시보기 실측 2초 262번). 말풍선을 칸 안으로 당긴다.
+// 증상(2026-12-24): 헤더 라운지 소식 버튼 말풍선이 버튼 안에서 세로로 줄바꿈되고 아이콘이 왼쪽으로 밀렸다.
+// 원인: 헤더에서 처음 보이는 _label_ 요소의 클래스를 빌렸는데, 새로 생긴 '연말결산' 버튼의 글자가 _label_ 이었다.
 const { spawn } = require("node:child_process");
 const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
@@ -122,6 +124,27 @@ const check = (ok, name) => {
   await new Promise((r) => setTimeout(r, 100));
   check(await ev(`!document.querySelector(".cheese-native-label")`), "벗어나면 말풍선을 뗀다");
   check(shown.centered, `칸 안이면 말풍선은 버튼 가운데에 둔다 ${JSON.stringify(shown)}`);
+
+  // 헤더 버튼(라운지 소식): 헤더에 글자가 _label_ 인 다른 버튼이 있어도 그 모양을 집지 않고 아래쪽 말풍선을 쓴다.
+  const head = await ev(`(() => {
+    document.head.insertAdjacentHTML("beforeend", '<style>._label_bottom_zz9q1_609{top:calc(100% + 2px)} ._label_yy7k2_64{position:relative}</style>');
+    document.body.innerHTML =
+      '<header id="header" style="display:flex"><button class="_entrance_yy7k2_24"><span class="_label_yy7k2_64">가상행사</span></button>' +
+      '<button id="lounge" class="_container_zz9q1_2 _only_icon_zz9q1_326"><svg width="28" height="28"></svg></button></header>';
+    const b = document.getElementById("lounge");
+    __tip.setNativeButtonTip(b, "라운지 소식", "bottom");
+    const r = b.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: head.x, y: head.y }, sessionId);
+  await new Promise((r) => setTimeout(r, 150));
+  const below = await ev(`(() => { const b = document.getElementById("lounge"), l = b.querySelector(".cheese-native-label");
+    const lr = l?.getBoundingClientRect();
+    return { cls: l?.className || "", below: lr ? lr.top >= b.getBoundingClientRect().bottom - 1 : false, oneLine: lr ? lr.height < 30 : false }; })()`);
+  check(below.cls === "_label_zz9q1_588 _label_bottom_zz9q1_609 _label_center_zz9q1_615 cheese-native-label" && below.below && below.oneLine,
+    `헤더 버튼 말풍선은 버튼 아래에 한 줄로 뜬다(다른 버튼의 _label_ 글자 모양을 집지 않는다) ${JSON.stringify(below)}`);
+  check(/setNativeButtonTip\(btn, "라운지 소식", "bottom"\)/.test(SRC), "라운지 소식 버튼이 이 말풍선을 쓴다");
+  await call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 700, y: 350 }, sessionId);
 
   // 스크롤 칸 오른쪽 끝 버튼: 말풍선이 칸을 넘으면 막대가 생겨 버튼이 비켜나고, 다시 붙는 고리로 깜빡였다.
   const edge = await ev(`(() => {
