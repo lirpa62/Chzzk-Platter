@@ -246,7 +246,7 @@ const call = (method, params = {}, sessionId) => new Promise((resolve, reject) =
     const dark = await bg();
     await ev("document.documentElement.classList.remove('theme_dark'); true");
     await until("!document.getElementById('cheese-playlist-panel').classList.contains('is-dark')", "라이트");
-    check(light !== dark && light.startsWith("rgba(255, 255, 255") && dark.startsWith("rgba(20, 21, 23"),
+    check(light !== dark && light.startsWith("rgb(255, 255, 255") && dark.startsWith("rgb(20, 21, 23"),
       `치지직 라이트/다크 테마에 맞춰 패널 색이 바뀐다 ${light} → ${dark}`);
 
     // 머리를 끌어 옮기기(제목에서 끌어도 접히지 않는다), 아래 양쪽 모서리로 크기 조절, 다시 열어도 그 자리
