@@ -317,6 +317,36 @@ async function addPlayerCompactDefaultsOnce() {
   await chrome.storage.local.set(update);
 }
 
+// 화질 바꾸기·라디오 모드·스트림 정보의 기본 자리를 설정 앞으로 옮겼다(2026-12-24). 저장값이 없으면 새 기본을 따르고
+// 옮긴 적이 있으면 저장값을 쓴다. 다만 설정의 '위치 초기화'는 그때의 기본값을 저장해 왔기 때문에, 저장값이 옛 기본과
+// 똑같으면 옮기지 않은 것으로 보고 한 번만 지운다(그 뒤에 직접 옛 배치로 옮긴 것은 그대로 둔다).
+const PLAYER_BUTTON_OLD_DEFAULT_ONCE_KEY = "cheesePlayerButtonOldDefaultCleared";
+const PLAYER_BUTTON_OLD_DEFAULT_ORDER = Object.freeze({
+  left: ["rewind", "speed", "sync", "forward"],
+  right: ["tabMute", "screenshot", "commentTs", "chatRecap", "chatGraph", "roleChat", "abLoop", "quality", "radio", "streamStats"],
+});
+function isOldDefaultPlayerButtonSide(value) {
+  if (!value?.side || !value.order || !value.slot) return false;
+  return ["left", "right"].every((grp) => {
+    const order = value.order[grp];
+    if (!Array.isArray(order)) return false;
+    // 그 뒤에 생긴 버튼(구간 반복·라디오 모드)은 저장값에 없을 수 있다.
+    const optional = ["abLoop", "radio"];
+    const expected = PLAYER_BUTTON_OLD_DEFAULT_ORDER[grp].filter((key) => order.includes(key) || !optional.includes(key));
+    const after = grp === "left" ? "pzp-playback-switch" : "custom__shop-button";
+    return order.join() === expected.join() &&
+      order.every((key) => value.side[key] === grp && value.slot[key]?.grp === grp && value.slot[key]?.after === after);
+  });
+}
+async function clearOldDefaultPlayerButtonSideOnce(reason) {
+  const stored = await chrome.storage.local.get([PLAYER_BUTTON_OLD_DEFAULT_ONCE_KEY, PLAYER_BUTTON_SIDE_STORAGE_KEY]);
+  if (stored?.[PLAYER_BUTTON_OLD_DEFAULT_ONCE_KEY] === true) return;
+  if (reason === "update" && isOldDefaultPlayerButtonSide(stored?.[PLAYER_BUTTON_SIDE_STORAGE_KEY])) {
+    await chrome.storage.local.remove(PLAYER_BUTTON_SIDE_STORAGE_KEY);
+  }
+  await chrome.storage.local.set({ [PLAYER_BUTTON_OLD_DEFAULT_ONCE_KEY]: true });
+}
+
 // 타임라인 메모는 2026-12-24 부터 기본 끔이다. 메모를 남긴 적이 있는 이용자는 스위치를 만진 적이 없어도(저장값 없음)
 // 업데이트 때 한 번 켬으로 적어 두어 버튼이 사라지지 않게 한다. 직접 켜거나 끈 값은 그대로 둔다.
 // 메모 창만 열어 본 것은 쓴 것으로 보지 않는다(항목이 있거나 지운 메모가 남아 있어야 한다).
@@ -546,6 +576,13 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     await keepLeaderboardHiddenOnce(details.reason);
   } catch (error) {
     console.warn("리더보드 위치 기본값을 바꾸지 못했습니다.", error);
+  }
+
+  // 위 hideLiveSeekButtonsOnce 가 저장값 유무를 보므로 그 뒤에 한다.
+  try {
+    await clearOldDefaultPlayerButtonSideOnce(details.reason);
+  } catch (error) {
+    console.warn("플레이어 버튼 기본 위치를 바꾸지 못했습니다.", error);
   }
 
   try {

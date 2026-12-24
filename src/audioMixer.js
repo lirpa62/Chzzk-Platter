@@ -212,9 +212,9 @@
       ],
     },
     // 각 우리 버튼이 붙는 네이티브 앵커(그 뒤에 배치). "START"=그룹 맨 앞. 기본은
-    // 우측 샵 버튼 뒤(=클립 버튼 앞, 기존 배치 재현).
+    // 우측 샵 버튼 뒤(=클립 버튼 앞), 화질 바꾸기·라디오 모드·스트림 정보는 설정 앞(PIP 뒤).
     slot: {
-      streamStats: { grp: "right", after: "custom__shop-button" },
+      streamStats: { grp: "right", after: "pzp-pip-button" },
       tabMute: { grp: "right", after: "custom__shop-button" },
       screenshot: { grp: "right", after: "custom__shop-button" },
       rewind: { grp: "left", after: "pzp-playback-switch" },
@@ -225,8 +225,8 @@
       chatRecap: { grp: "right", after: "custom__shop-button" },
       roleChat: { grp: "right", after: "custom__shop-button" },
       chatGraph: { grp: "right", after: "custom__shop-button" },
-      quality: { grp: "right", after: "custom__shop-button" },
-      radio: { grp: "right", after: "custom__shop-button" },
+      quality: { grp: "right", after: "pzp-pip-button" },
+      radio: { grp: "right", after: "pzp-pip-button" },
     },
   };
   // 그룹별 네이티브 앵커 클래스(DOM 순서). arrangePlayerButtons 가 이 순서로 앵커를
@@ -7537,8 +7537,15 @@
             order[i] === "pzp-pc__volume-control"
               ? nativeVolumeControl(controls)
               : controls.querySelector(`:scope > .${order[i]}`);
-          // 설정 앞(샵·클립·PIP 뒤)에 두기로 한 버튼은 그 셋이 모두 없어도 설정 뒤로 넘기지 않고 맨 앞에 둔다.
-          if (el && grp === "right" && i >= settingIdx && startIdx < settingIdx) return null;
+          // 설정 앞(샵·클립·PIP 뒤)에 두기로 한 버튼은 그 앵커가 없어도 설정 뒤로 넘기지 않는다. 앞쪽에서 가장
+          // 가까운 앵커 뒤에 두고, 그것도 없으면 맨 앞에 둔다.
+          if (el && grp === "right" && i >= settingIdx && startIdx < settingIdx) {
+            for (let j = startIdx - 1; j >= 0; j--) {
+              const before = controls.querySelector(`:scope > .${order[j]}`);
+              if (before) return before;
+            }
+            return null;
+          }
           if (el) return el; // 이 네이티브 뒤에 붙인다
         }
       }

@@ -1,6 +1,6 @@
 // 라디오 모드 버튼: 치지직 설정 메뉴의 '라디오 모드' 항목(.setting-radio-mode)을 대신 눌러 바로 켜고 끈다.
 //  - 처음에는 숨겨 두고 켠 사람에게만 보인다(플래그 radioModeButton, true=표시). 멀티뷰·팝업에는 두지 않는다.
-//  - 기본 자리는 화질 바꾸기와 스트림 정보 사이(샵 뒤). 샵·클립·PIP 가 없어도 설정 버튼 뒤로 넘어가지 않는다.
+//  - 기본 자리는 화질 바꾸기와 스트림 정보 사이(설정 앞, PIP 뒤). 샵·클립·PIP 가 없어도 설정 버튼 뒤로 넘어가지 않는다.
 //  - 켜짐은 항목 안 체크박스의 checked 로 본다(aria-checked 는 없다, 2026-12-24 실측).
 "use strict";
 const assert = require("node:assert");
@@ -48,6 +48,8 @@ assert.match(settings, /radio: "라디오 모드",/);
   assert.equal(run(["custom__shop-button", "custom__clip-button", ...tail], "custom__shop-button"), "custom__shop-button");
   assert.equal(run(["pzp-pip-button", ...tail], "custom__shop-button"), "pzp-pip-button", "샵·클립이 없으면 PIP 뒤(설정 앞)");
   assert.equal(run(tail, "custom__shop-button"), null, "앞쪽 버튼이 하나도 없으면 맨 앞(설정 앞)");
+  assert.equal(run(["custom__shop-button", "custom__clip-button", ...tail], "pzp-pip-button"), "custom__clip-button", "PIP 가 없으면 클립 뒤(설정 앞)");
+  assert.equal(run(["custom__shop-button", "custom__clip-button", "pzp-pip-button", ...tail], "pzp-pip-button"), "pzp-pip-button");
   assert.equal(run(tail, "pzp-viewmode-button"), "pzp-viewmode-button", "설정 뒤로 직접 옮긴 버튼은 그대로");
 }
 

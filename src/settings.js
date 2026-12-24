@@ -13734,8 +13734,8 @@
   // ── 플레이어 하단 버튼 순서·위치(좌/우 그룹 + 드래그 순서) ──────────────────
   const PLAYER_BUTTON_SIDE_KEY = "cheesePlayerButtonSide";
   // 배열 순서 = 기본(초기화) 순서(content.js PLAYER_BUTTON_KEYS 와 같다): 왼쪽 되감기·재생 속도·따라잡기·
-  // 앞으로, 오른쪽(샵 뒤) 탭 음소거·스크린샷·댓글 타임스탬프·내 채팅 기록·채팅 활성도·방장·매니저 채팅·
-  // 화질 바꾸기·라디오 모드·스트림 정보.
+  // 앞으로, 오른쪽(샵 뒤) 탭 음소거·스크린샷·댓글 타임스탬프·내 채팅 기록·채팅 활성도·방장·매니저 채팅·구간 반복,
+  // 설정 앞(PIP 뒤) 화질 바꾸기·라디오 모드·스트림 정보.
   const PLAYER_BTN_KEYS = [
     "rewind",
     "speed",
@@ -13946,8 +13946,9 @@
       const outSlot = {};
       for (const k of PLAYER_BTN_KEYS) {
         const grp = side[k] === "left" ? "left" : "right";
+        // 화질 바꾸기·라디오 모드·스트림 정보는 설정 바로 앞(PIP 뒤). 옮긴 적이 있으면 예전 기본(샵 뒤)을 쓴다(content.js 와 같다).
         let after = grp === "right"
-          ? "custom__shop-button"
+          ? !srcSide && ["quality", "radio", "streamStats"].includes(k) ? "pzp-pip-button" : "custom__shop-button"
           : PLAYER_BTN_SEEK_KEYS.includes(k) && !srcSide ? "pzp-playback-switch" : "START";
         const sv =
           savedSlot && typeof savedSlot === "object" ? savedSlot[k] : null;
@@ -14167,7 +14168,8 @@
       });
     });
 
-    // 위치 초기화: 기본값(되감기·따라잡기·앞으로는 재생 뒤, 나머지는 오른쪽 샵 뒤)으로 되돌리고 저장·재렌더.
+    // 위치 초기화: 저장값을 지워 기본값으로 되돌린다. ⚠ 예전에는 그때의 기본값을 저장해서, 나중에 기본 위치가
+    // 바뀌어도 '옮긴 적 있는 사람'으로 남아 따라가지 못했다.
     const resetBtn = buttonOrderRoot.parentElement?.querySelector(
       "[data-player-button-reset]",
     );
@@ -14176,12 +14178,7 @@
         const st = toState(null); // 기본 order/slot
         order = st.order;
         slot = st.slot;
-        const side = {};
-        for (const k of PLAYER_BTN_KEYS)
-          side[k] = slot[k] && slot[k].grp === "left" ? "left" : "right";
-        try {
-          cachedStorageSet({ [PLAYER_BUTTON_SIDE_KEY]: { side, order, slot } });
-        } catch {}
+        cachedStorageRemove(PLAYER_BUTTON_SIDE_KEY);
         render();
       });
     }

@@ -1117,17 +1117,18 @@
       "pzp-pc__fullscreen-button",
     ],
   };
-  // 기본 슬롯: 현재 배치 재현. 우측=클립 버튼 앞(=샵 뒤), 좌측=볼륨 뒤.
+  // 기본 슬롯. 우측=클립 버튼 앞(=샵 뒤), 좌측=볼륨 뒤. 화질 바꾸기·라디오 모드·스트림 정보는 설정 바로 앞(PIP 뒤,
+  // 2026-12-24). 라디오 모드를 켜면 치지직이 PIP 를 숨기는데, PIP 뒤에 있으면 라디오 버튼이 마우스 밑에서 움직이지 않는다.
   const PLAYER_BUTTON_SLOT_DEFAULT = {
-    streamStats: { grp: "right", after: "custom__shop-button" },
+    streamStats: { grp: "right", after: "pzp-pip-button" },
     tabMute: { grp: "right", after: "custom__shop-button" },
     screenshot: { grp: "right", after: "custom__shop-button" },
     rewind: { grp: "left", after: "pzp-playback-switch" },
     speed: { grp: "left", after: "pzp-playback-switch" },
     forward: { grp: "left", after: "pzp-playback-switch" },
     sync: { grp: "left", after: "pzp-playback-switch" },
-    quality: { grp: "right", after: "custom__shop-button" },
-    radio: { grp: "right", after: "custom__shop-button" },
+    quality: { grp: "right", after: "pzp-pip-button" },
+    radio: { grp: "right", after: "pzp-pip-button" },
   };
   // 확장 구조: { side:{key:"left"|"right"}, order:{left:[key...], right:[key...]},
   //   slot:{key:{grp,after}} }. side=소속 그룹, order=같은 앵커 내 상대순서,
@@ -1210,7 +1211,8 @@
       const grp = side[k] === "left" ? "left" : "right";
       // 기본 앵커는 기본 그룹일 때만 쓴다. 저장한 그룹이 다르면 그 그룹의 기본 자리
       // (오른쪽 = 샵 뒤, 왼쪽 = 맨 앞)로 둔다.
-      const def = legacySeek.has(k)
+      // 위치를 옮긴 적이 있는데 그 버튼의 자리가 없으면(그 버튼이 생기기 전 저장) 예전 기본(샵 뒤)을 쓴다.
+      const def = legacySeek.has(k) || (srcSide && PLAYER_BUTTON_SLOT_DEFAULT[k]?.grp === "right")
         ? { grp: "right", after: "custom__shop-button" }
         : PLAYER_BUTTON_SLOT_DEFAULT[k];
       let after = def && def.grp === grp && def.after
