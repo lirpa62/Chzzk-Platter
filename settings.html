@@ -577,8 +577,9 @@
                 <div>
                   <span class="settings-item-name">└ 표시 방식</span>
                   <span class="settings-item-desc"
-                    >상단에 계속 표시하거나 설정한 시간 동안만 상단 또는 선택한
-                    위치의 토스트로 표시합니다</span
+                    >위쪽 가운데에 계속 두거나, 설정한 시간 동안만 위쪽 또는
+                    고른 위치에 표시합니다. 남은 시간은 카드 아래 선으로
+                    보입니다</span
                   >
                 </div>
                 <div
@@ -610,6 +611,54 @@
                     aria-checked="false"
                   >
                     토스트
+                  </button>
+                </div>
+              </li>
+              <li
+                class="settings-item settings-item-stacked"
+                data-update-notice-theme-row
+                data-new-feature="update-notice-theme"
+              >
+                <div>
+                  <span
+                    class="settings-item-name"
+                    data-settings-search-aliases="업데이트 안내 배너 테마 색상 치즈 노랑 민트"
+                    >└ 카드 색</span
+                  >
+                  <span class="settings-item-desc"
+                    >안내 카드의 색을 고릅니다. 기본은 페이지의 라이트·다크
+                    화면을 따릅니다</span
+                  >
+                </div>
+                <div
+                  class="settings-segmented settings-segmented-3"
+                  data-update-notice-theme
+                  role="radiogroup"
+                  aria-label="업데이트 안내 카드 색"
+                >
+                  <button
+                    type="button"
+                    data-update-notice-theme-value="default"
+                    role="radio"
+                    aria-checked="true"
+                  >
+                    <i class="settings-notice-swatch is-default" aria-hidden="true"></i>기본
+                  </button>
+                  <button
+                    type="button"
+                    data-update-notice-theme-value="cheese"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    <i class="settings-notice-swatch is-cheese" aria-hidden="true"></i>치즈색
+                  </button>
+                  <button
+                    type="button"
+                    data-update-notice-theme-value="mint"
+                    role="radio"
+                    aria-checked="false"
+                  >
+                    <i class="settings-notice-swatch is-mint" aria-hidden="true"></i>민트색
                   </button>
                 </div>
               </li>

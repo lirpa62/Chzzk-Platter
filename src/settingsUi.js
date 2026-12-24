@@ -49,7 +49,7 @@
   ];
   // Explicit ownership, not inferred from row order or the decorative branch character.
   const FAMILIES = [
-    ["[data-update-notice-enabled]", "[data-update-notice-mode], [data-update-notice-duration], [data-update-notice-toast-position]"],
+    ["[data-update-notice-enabled]", "[data-update-notice-mode], [data-update-notice-theme], [data-update-notice-duration], [data-update-notice-toast-position]"],
     ["[data-max-quality]", "[data-max-quality-target], [data-max-quality-respect]"],
     ["[data-live-auto-open]", "[data-live-auto-open-mode]"],
     ["[data-live-seek-bar]", "[data-live-seek-bar-bottom]"],

@@ -77,6 +77,7 @@ const UPDATE_NOTICE_ENABLED_KEY = "cheeseUpdateNoticeEnabled";
 const UPDATE_NOTICE_MODE_KEY = "cheeseUpdateNoticeMode";
 const UPDATE_NOTICE_DURATION_KEY = "cheeseUpdateNoticeDurationSec";
 const UPDATE_NOTICE_TOAST_POSITION_KEY = "cheeseUpdateNoticeToastPosition";
+const UPDATE_NOTICE_THEME_KEY = "cheeseUpdateNoticeTheme";
 const UPDATE_NOTICE_DEFAULT_MODE = "fixed";
 const UPDATE_NOTICE_DEFAULT_DURATION_SEC = 3;
 const UPDATE_NOTICE_DEFAULT_TOAST_POSITION = "top-center";
@@ -145,11 +146,28 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
+// 안내 카드에 넣을 확장 아이콘. 페이지는 확장 파일을 직접 읽을 수 없어 data URL 로 넘긴다(실패하면 아이콘 없이 보인다).
+let updateNoticeIconUrl = null;
+async function getUpdateNoticeIconUrl() {
+  if (updateNoticeIconUrl !== null) return updateNoticeIconUrl;
+  try {
+    const response = await fetch(chrome.runtime.getURL("icons/icon-128.png"));
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    updateNoticeIconUrl = `data:image/png;base64,${btoa(binary)}`;
+  } catch {
+    updateNoticeIconUrl = "";
+  }
+  return updateNoticeIconUrl;
+}
+
 async function showRefreshNoticeOnExtensionTabs(reason) {
   const preferences = await chrome.storage.local.get([
     UPDATE_NOTICE_MODE_KEY,
     UPDATE_NOTICE_DURATION_KEY,
     UPDATE_NOTICE_TOAST_POSITION_KEY,
+    UPDATE_NOTICE_THEME_KEY,
   ]);
   const storedMode = preferences?.[UPDATE_NOTICE_MODE_KEY];
   const noticeMode = UPDATE_NOTICE_MODES.has(storedMode)
@@ -165,6 +183,7 @@ async function showRefreshNoticeOnExtensionTabs(reason) {
     : UPDATE_NOTICE_DEFAULT_TOAST_POSITION;
   const tabs = await chrome.tabs.query({ url: REFRESH_NOTICE_URLS });
   const version = chrome.runtime.getManifest().version;
+  const iconUrl = await getUpdateNoticeIconUrl();
   await Promise.allSettled(
     tabs
       .filter((tab) => Number.isInteger(tab.id))
@@ -172,7 +191,10 @@ async function showRefreshNoticeOnExtensionTabs(reason) {
         chrome.scripting.executeScript({
           target: { tabId: tab.id },
           func: showUpdateNotificationBanner,
-          args: [version, reason, noticeMode, toastPosition, durationSec],
+          args: [
+            version, reason, noticeMode, toastPosition, durationSec,
+            preferences?.[UPDATE_NOTICE_THEME_KEY] || "default", iconUrl,
+          ],
         }),
       ),
   );
@@ -691,12 +713,14 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     let noticeMode = UPDATE_NOTICE_DEFAULT_MODE;
     let durationSec = UPDATE_NOTICE_DEFAULT_DURATION_SEC;
     let toastPosition = UPDATE_NOTICE_DEFAULT_TOAST_POSITION;
+    let noticeTheme = "default";
     if (details.reason === "update") {
       const preferences = await chrome.storage.local.get([
         UPDATE_NOTICE_ENABLED_KEY,
         UPDATE_NOTICE_MODE_KEY,
         UPDATE_NOTICE_DURATION_KEY,
         UPDATE_NOTICE_TOAST_POSITION_KEY,
+        UPDATE_NOTICE_THEME_KEY,
       ]);
       if (preferences?.[UPDATE_NOTICE_ENABLED_KEY] === false) return;
       const storedMode = preferences?.[UPDATE_NOTICE_MODE_KEY];
@@ -710,12 +734,14 @@ chrome.runtime.onInstalled.addListener(async (details) => {
       if (UPDATE_NOTICE_TOAST_POSITIONS.has(storedToastPosition)) {
         toastPosition = storedToastPosition;
       }
+      noticeTheme = preferences?.[UPDATE_NOTICE_THEME_KEY] || "default";
     }
 
     const tabs = await chrome.tabs.query({
       url: ["https://chzzk.naver.com/*", "https://studio.chzzk.naver.com/*"],
     });
     const version = chrome.runtime.getManifest().version;
+    const iconUrl = await getUpdateNoticeIconUrl();
 
     await Promise.allSettled(
       tabs
@@ -730,6 +756,8 @@ chrome.runtime.onInstalled.addListener(async (details) => {
               noticeMode,
               toastPosition,
               durationSec,
+              noticeTheme,
+              iconUrl,
             ],
           }),
         ),
@@ -739,205 +767,209 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   }
 });
 
+// 페이지에 주입해 실행한다(바깥 변수를 쓸 수 없다). 상단 고정·잠시 표시는 위쪽 가운데, 토스트는 고른 위치에 같은 카드를 띄운다.
 function showUpdateNotificationBanner(
   version,
   reason,
   requestedMode,
   requestedToastPosition,
   requestedDurationSec,
+  requestedTheme,
+  iconUrl,
 ) {
   const bannerId = "cheese-search-ext-update-banner";
   document.getElementById(bannerId)?.remove();
 
   const requestedDuration = Number(requestedDurationSec);
-  const transientDurationSec = [3, 5, 10, 15].includes(requestedDuration)
-    ? requestedDuration
-    : 3;
-  const transientMs = transientDurationSec * 1000;
+  const durationMs = ([3, 5, 10, 15].includes(requestedDuration) ? requestedDuration : 3) * 1000;
   const mode =
-    reason === "install" ||
-    !["fixed", "temporary", "toast"].includes(requestedMode)
+    reason === "install" || !["fixed", "temporary", "toast"].includes(requestedMode)
       ? "fixed"
       : requestedMode;
-  const isToast = mode === "toast";
   const isTransient = mode !== "fixed";
-  const toastPositions = new Set([
-    "top-left",
-    "top-center",
-    "top-right",
-    "middle-left",
-    "middle-center",
-    "middle-right",
-    "bottom-left",
-    "bottom-center",
-    "bottom-right",
-  ]);
-  const toastPosition = toastPositions.has(requestedToastPosition)
-    ? requestedToastPosition
-    : "top-center";
-  const [toastRow, toastColumn] = toastPosition.split("-");
-  const toastPositionStyles = [
-    toastRow === "top"
-      ? "top:20px"
-      : toastRow === "middle"
-        ? "top:50%"
-        : "bottom:20px",
-    toastColumn === "left"
-      ? "left:20px"
-      : toastColumn === "center"
-        ? "left:50%"
-        : "right:20px",
-  ];
-  const toastAnchorTransform = [
-    toastColumn === "center" ? "translateX(-50%)" : "",
-    toastRow === "middle" ? "translateY(-50%)" : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const toastHiddenOffset =
-    toastRow === "top" ? "translateY(-16px)" : "translateY(16px)";
-  const toastVisibleTransform = `${toastAnchorTransform} scale(1)`.trim();
-  const toastHiddenTransform =
-    `${toastAnchorTransform} ${toastHiddenOffset} scale(.98)`.trim();
-  const banner = document.createElement("div");
-  banner.id = bannerId;
-  banner.setAttribute("role", "status");
-  banner.setAttribute("aria-live", "polite");
-  banner.style.cssText = isToast
-    ? [
-        "position:fixed",
-        ...toastPositionStyles,
-        "z-index:2147483647",
-        "box-sizing:border-box",
-        "width:min(440px,calc(100vw - 32px))",
-        "padding:14px",
-        "border:1px solid rgba(255,255,255,.14)",
-        "border-radius:8px",
-        "background:#24272d",
-        "color:#fff",
-        "font-family:Arial,sans-serif",
-        "font-size:14px",
-        "font-weight:600",
-        "line-height:20px",
-        "text-align:left",
-        "box-shadow:0 8px 28px rgba(0,0,0,.34)",
-        "opacity:0",
-        `transform:${toastHiddenTransform}`,
-        "transition:opacity .25s ease,transform .25s ease",
-      ].join(";")
-    : [
-        "position:fixed",
-        "top:0",
-        "left:0",
-        "right:0",
-        "z-index:2147483647",
-        "box-sizing:border-box",
-        "padding:11px 16px",
-        "background:linear-gradient(90deg,#e4ce00,#168f5c,#4e41db)",
-        "color:#fff",
-        "font-family:Arial,sans-serif",
-        "font-size:14px",
-        "font-weight:600",
-        "line-height:20px",
-        "text-align:center",
-        "box-shadow:0 2px 8px rgba(0,0,0,.2)",
-        "transform:translateY(-100%)",
-        "transition:transform .3s ease",
-      ].join(";");
+  const position =
+    mode === "toast" && /^(top|middle|bottom)-(left|center|right)$/.test(requestedToastPosition)
+      ? requestedToastPosition
+      : "top-center";
+  const [row, column] = position.split("-");
+  const edge = mode === "toast" ? 20 : 10;
 
-  const messageByReason = {
-    install: `치즈 플래터(v${version})가 설치되었습니다. 정상적인 사용을 위해 페이지를 새로고침해 주세요.`,
-    update: `치즈 플래터가 v${version}으로 업데이트되었습니다. 정상적인 사용을 위해 페이지를 새로고침해 주세요.`,
-    "master-enabled":
-      "치즈 플래터 사용을 켰습니다. 이 페이지에 기능을 적용하려면 새로고침해 주세요.",
-    "master-disabled":
-      "치즈 플래터 사용을 중지했습니다. 이 페이지에서 기존 기능을 정리하려면 새로고침해 주세요.",
-    "settings-import":
-      "치즈 플래터 설정을 불러왔습니다. 이 페이지에 새 설정을 적용하려면 새로고침해 주세요.",
+  // 기본 색은 페이지 밝기를 따른다. 치지직은 theme_dark, 그 밖의 페이지(스튜디오·카페 등)는 바탕색으로 판단한다.
+  const isDarkPage = () => {
+    if (document.querySelector(".theme_dark")) return true;
+    for (const el of [document.body, document.documentElement]) {
+      const parts = el && getComputedStyle(el).backgroundColor.match(/[\d.]+/g)?.map(Number);
+      if (!parts || parts.length < 3 || parts[3] === 0) continue;
+      return parts[0] * 0.299 + parts[1] * 0.587 + parts[2] * 0.114 < 128;
+    }
+    return false;
   };
-  const message =
-    messageByReason[reason] ||
-    "치즈 플래터 설정이 변경되었습니다. 이 페이지에 적용하려면 새로고침해 주세요.";
+  const theme = ["cheese", "mint"].includes(requestedTheme)
+    ? requestedTheme
+    : isDarkPage() ? "dark" : "light";
+
+  // 숫자로 끝나는 버전을 읽은 소리에 맞춘다(0·3·6 은 '으로', 나머지는 '로').
+  const versionTo = `v${version}${/[036]$/.test(String(version)) ? "으로" : "로"}`;
+  const [title, detail] = {
+    install: [`치즈 플래터 v${version} 설치를 마쳤습니다`, "새로고침하면 이 페이지에 적용됩니다"],
+    update: [`치즈 플래터 ${versionTo} 업데이트했습니다`, "새로고침하면 이 페이지에 적용됩니다"],
+    "master-enabled": ["치즈 플래터 사용을 켰습니다", "새로고침하면 이 페이지에 기능이 적용됩니다"],
+    "master-disabled": ["치즈 플래터 사용을 중지했습니다", "새로고침하면 이 페이지에 남은 기능이 정리됩니다"],
+    "settings-import": ["치즈 플래터 설정을 불러왔습니다", "새로고침하면 이 페이지에 새 설정이 적용됩니다"],
+  }[reason] || ["치즈 플래터 설정이 바뀌었습니다", "새로고침하면 이 페이지에 적용됩니다"];
   const closeLabel =
-    reason === "install"
-      ? "설치 안내 닫기"
-      : reason === "update"
-        ? "업데이트 안내 닫기"
+    reason === "install" ? "설치 안내 닫기"
+      : reason === "update" ? "업데이트 안내 닫기"
         : "설정 변경 안내 닫기";
 
-  banner.innerHTML = `
-    <div style="display:flex;align-items:center;justify-content:${isToast ? "flex-start" : "center"};gap:10px 12px;flex-wrap:${isToast ? "nowrap" : "wrap"}">
-      <span style="${isToast ? "flex:1;min-width:0" : ""}">${message}</span>
-      <button type="button" data-cheese-search-update-refresh style="border:0;border-radius:5px;padding:5px 10px;background:#fff;color:#087b2b;font-size:13px;font-weight:700;line-height:18px;cursor:pointer">새로고침</button>
-      <button type="button" data-cheese-search-update-close aria-label="${closeLabel}" style="display:inline-flex;align-items:center;justify-content:center;border:0;padding:4px;background:transparent;color:#fff;line-height:1;cursor:pointer">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"></path>
-        </svg>
+  // 페이지의 button·span 규칙이 섞이지 않게 섀도 루트 안에 그린다.
+  const banner = document.createElement("div");
+  banner.id = bannerId;
+  banner.style.cssText = [
+    "all:initial",
+    "position:fixed",
+    "z-index:2147483647",
+    row === "middle" ? "top:50%" : `${row}:${edge}px`,
+    column === "center" ? "left:50%" : `${column}:20px`,
+    `transform:translate(${column === "center" ? "-50%" : "0"},${row === "middle" ? "-50%" : "0"})`,
+  ].join(";");
+  const root = banner.attachShadow({ mode: "open" });
+  root.innerHTML = `
+    <style>
+      .card { --text:#16181c; --sub:#6a717c; --button:#16181c; --button-text:#fff; --hover:rgba(0,0,0,.07);
+        --line:#00c78a; --border:rgba(0,0,0,.08); --bg:#fff; --shadow:0 10px 30px rgba(0,0,0,.16),0 2px 6px rgba(0,0,0,.08);
+        position:relative; display:flex; align-items:center; gap:12px; box-sizing:border-box; width:max-content;
+        max-width:min(520px,calc(100vw - 24px)); padding:10px 10px 10px 14px; overflow:hidden;
+        border:1px solid var(--border); border-radius:14px; background:var(--bg); box-shadow:var(--shadow); color:var(--text);
+        font-family:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+        font-size:14px; font-weight:400; line-height:20px; text-align:left; word-break:keep-all;
+        opacity:0; transform:translateY(${row === "bottom" ? "16px" : "-16px"});
+        transition:opacity .24s ease,transform .32s cubic-bezier(.22,1,.36,1); }
+      .card.is-shown { opacity:1; transform:none; }
+      .card.is-dark { --text:#f4f5f7; --sub:#a5abb6; --button:#00ffa3; --button-text:#08110d; --hover:rgba(255,255,255,.1);
+        --line:#00ffa3; --border:rgba(255,255,255,.1); --bg:#26292f; --shadow:0 12px 32px rgba(0,0,0,.5); }
+      .card.is-cheese { --text:#2a1d00; --sub:#6b4a00; --button:#2a1d00; --button-text:#ffe28a; --hover:rgba(42,29,0,.12);
+        --line:#2a1d00; --border:rgba(42,29,0,.14); --bg:#ffd257; }
+      .card.is-mint { --text:#04261a; --sub:#0a5a3f; --button:#04261a; --button-text:#7dffcf; --hover:rgba(4,38,26,.12);
+        --line:#04261a; --border:rgba(4,38,26,.14); --bg:#4df0b4; }
+      img { display:block; flex:none; width:32px; height:32px; }
+      .text { display:grid; flex:1 1 auto; min-width:0; }
+      strong { font-weight:700; }
+      .text span { color:var(--sub); }
+      button { flex:none; margin:0; border:0; font:inherit; cursor:pointer; }
+      button:focus-visible { outline:2px solid var(--button); outline-offset:2px; }
+      .refresh { display:inline-flex; align-items:center; justify-content:center; gap:6px; box-sizing:border-box;
+        height:32px; margin-left:8px; padding:0 14px; border-radius:8px; background:var(--button); color:var(--button-text);
+        font-size:13px; font-weight:700; white-space:nowrap; }
+      .refresh:hover { filter:brightness(.93); }
+      .refresh:disabled { cursor:default; filter:none; opacity:.8; }
+      .refresh svg { display:none; width:14px; height:14px; }
+      .card.is-loading .refresh svg { display:block; animation:spin .8s linear infinite; }
+      .close { display:grid; place-items:center; width:28px; height:28px; padding:0; border-radius:50%; background:none; color:var(--sub); }
+      .close:hover { background:var(--hover); color:var(--text); }
+      .card.is-loading .close { display:none; }
+      .left { position:absolute; right:0; bottom:0; left:0; height:2px; background:var(--line); transform-origin:left; }
+      .card.is-loading .left { display:none; }
+      @keyframes spin { to { transform:rotate(360deg); } }
+      @media (max-width:480px) { .card { gap:8px; } img { width:26px; height:26px; } .refresh { margin-left:0; } }
+      @media (prefers-reduced-motion:reduce) { .card { transition:none; } .left { display:none; } .card.is-loading .refresh svg { animation-duration:2.4s; } }
+    </style>
+    <div class="card is-${theme}" role="status" aria-live="polite">
+      <img alt="" width="32" height="32">
+      <div class="text"><strong></strong><span></span></div>
+      <button type="button" class="refresh" data-cheese-search-update-refresh>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-6.2-8.6"/></svg><b>새로고침</b>
       </button>
-    </div>
-  `;
+      <button type="button" class="close" data-cheese-search-update-close>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      ${isTransient ? '<i class="left"></i>' : ""}
+    </div>`;
 
-  const root = document.body || document.documentElement;
-  root.appendChild(banner);
+  const card = root.querySelector(".card");
+  const icon = root.querySelector("img");
+  const detailText = root.querySelector(".text span");
+  const refreshButton = root.querySelector(".refresh");
+  const refreshLabel = refreshButton.querySelector("b");
+  const closeButton = root.querySelector(".close");
+  root.querySelector("strong").textContent = title;
+  detailText.textContent = detail;
+  closeButton.setAttribute("aria-label", closeLabel);
+  icon.addEventListener("error", () => icon.remove());
+  if (iconUrl) icon.src = iconUrl;
+  else icon.remove();
 
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      banner.style.transform = isToast
-        ? toastVisibleTransform
-        : "translateY(0)";
-      if (isToast) banner.style.opacity = "1";
-    });
-  });
+  (document.body || document.documentElement).appendChild(banner);
+  requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add("is-shown")));
 
-  const refreshButton = banner.querySelector(
-    "[data-cheese-search-update-refresh]",
-  );
-  const closeButton = banner.querySelector("[data-cheese-search-update-close]");
+  // 남은 시간: 마우스를 올리거나 안에 초점이 있는 동안 멈추고, 벗어나면 남은 만큼 이어서 줄어든다.
+  let remaining = durationMs;
+  let startedAt = 0;
   let dismissTimer = 0;
+  let stopped = !isTransient;
+  const line = root.querySelector(".left")?.animate?.(
+    [{ transform: "scaleX(1)" }, { transform: "scaleX(0)" }],
+    { duration: durationMs, fill: "forwards" },
+  );
+  line?.pause();
 
-  function clearDismissTimer() {
+  function pauseDismiss() {
     if (!dismissTimer) return;
     clearTimeout(dismissTimer);
     dismissTimer = 0;
+    remaining = Math.max(600, remaining - (Date.now() - startedAt));
+    line?.pause();
+  }
+
+  function resumeDismiss() {
+    if (stopped || dismissTimer || !banner.isConnected) return;
+    startedAt = Date.now();
+    dismissTimer = setTimeout(dismiss, remaining);
+    line?.play();
   }
 
   function dismiss() {
-    clearDismissTimer();
-    if (!banner.isConnected) return;
-    if (isToast) {
-      banner.style.opacity = "0";
-      banner.style.transform = toastHiddenTransform;
-    } else {
-      banner.style.transform = "translateY(-100%)";
-    }
-    setTimeout(() => banner.remove(), 300);
-  }
-
-  function scheduleDismiss() {
-    if (!isTransient || !banner.isConnected) return;
-    clearDismissTimer();
-    dismissTimer = setTimeout(dismiss, transientMs);
+    stopped = true;
+    clearTimeout(dismissTimer);
+    dismissTimer = 0;
+    card.classList.remove("is-shown");
+    setTimeout(() => banner.remove(), 320);
   }
 
   refreshButton.addEventListener("click", () => {
-    clearDismissTimer();
+    stopped = true;
+    clearTimeout(dismissTimer);
+    dismissTimer = 0;
+    // 폭을 붙잡아 카드가 튀지 않게 한다. 길어진 버튼은 닫기 버튼 자리를 쓴다.
+    card.style.width = `${card.offsetWidth}px`;
     refreshButton.disabled = true;
-    refreshButton.textContent = "새로고침 중...";
+    refreshLabel.textContent = "새로고침 중";
+    detailText.textContent = "페이지를 다시 불러오는 중입니다";
+    card.classList.add("is-loading");
     location.reload();
+    // '사이트를 새로고침할까요?' 확인 창에서 취소하면 페이지가 그대로 남는다. 다시 누를 수 있게 되돌린다.
+    setTimeout(() => {
+      refreshButton.disabled = false;
+      refreshLabel.textContent = "새로고침";
+      detailText.textContent = detail;
+      card.classList.remove("is-loading");
+      card.style.width = "";
+    }, 10000);
   });
 
   closeButton.addEventListener("click", dismiss);
 
   if (isTransient) {
-    banner.addEventListener("mouseenter", clearDismissTimer);
-    banner.addEventListener("mouseleave", scheduleDismiss);
-    banner.addEventListener("focusin", clearDismissTimer);
-    banner.addEventListener("focusout", () => {
-      setTimeout(() => {
-        if (!banner.contains(document.activeElement)) scheduleDismiss();
-      }, 0);
-    });
-    scheduleDismiss();
+    let hovered = false;
+    const update = () => {
+      if (hovered || root.activeElement) pauseDismiss();
+      else resumeDismiss();
+    };
+    banner.addEventListener("mouseenter", () => { hovered = true; update(); });
+    banner.addEventListener("mouseleave", () => { hovered = false; update(); });
+    root.addEventListener("focusin", update);
+    root.addEventListener("focusout", () => setTimeout(update, 0));
+    resumeDismiss();
   }
 }
 

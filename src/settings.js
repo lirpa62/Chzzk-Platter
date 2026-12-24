@@ -109,6 +109,7 @@
     "cheeseUpdateNoticeMode",
     "cheeseUpdateNoticeDurationSec",
     "cheeseUpdateNoticeToastPosition",
+    "cheeseUpdateNoticeTheme",
     "cheeseAdMiniplayerKeepMuted",
     "cheeseAdMiniplayerUnmute",
     "cheeseAutoReloadOnError",
@@ -813,6 +814,8 @@
   const UPDATE_NOTICE_MODE_KEY = "cheeseUpdateNoticeMode";
   const UPDATE_NOTICE_DURATION_KEY = "cheeseUpdateNoticeDurationSec";
   const UPDATE_NOTICE_TOAST_POSITION_KEY = "cheeseUpdateNoticeToastPosition";
+  const UPDATE_NOTICE_THEME_KEY = "cheeseUpdateNoticeTheme";
+  const UPDATE_NOTICE_THEMES = new Set(["default", "cheese", "mint"]);
   const UPDATE_NOTICE_DEFAULT_MODE = "fixed";
   const UPDATE_NOTICE_DEFAULT_DURATION_SEC = 3;
   const UPDATE_NOTICE_DEFAULT_TOAST_POSITION = "top-center";
@@ -850,6 +853,10 @@
   const updateNoticeToastPositionButtons = Array.from(
     document.querySelectorAll("[data-update-notice-toast-position-value]"),
   );
+  const updateNoticeThemeRow = document.querySelector("[data-update-notice-theme-row]");
+  const updateNoticeThemeButtons = Array.from(
+    document.querySelectorAll("[data-update-notice-theme-value]"),
+  );
   let currentUpdateNoticeEnabled = true;
   let currentUpdateNoticeMode = UPDATE_NOTICE_DEFAULT_MODE;
 
@@ -874,6 +881,15 @@
     const position = normalizeUpdateNoticeToastPosition(positionRaw);
     updateNoticeToastPositionButtons.forEach((button) => {
       const active = button.dataset.updateNoticeToastPositionValue === position;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-checked", String(active));
+    });
+  }
+
+  function reflectUpdateNoticeTheme(themeRaw) {
+    const theme = UPDATE_NOTICE_THEMES.has(themeRaw) ? themeRaw : "default";
+    updateNoticeThemeButtons.forEach((button) => {
+      const active = button.dataset.updateNoticeThemeValue === theme;
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-checked", String(active));
     });
@@ -929,7 +945,8 @@
     currentUpdateNoticeEnabled = enabled;
     if (updateNoticeEnabled) updateNoticeEnabled.checked = enabled;
     updateNoticeModeRow?.classList.toggle("is-locked", !enabled);
-    updateNoticeModeButtons.forEach((button) => {
+    updateNoticeThemeRow?.classList.toggle("is-locked", !enabled);
+    [...updateNoticeModeButtons, ...updateNoticeThemeButtons].forEach((button) => {
       button.disabled = !enabled;
     });
     reflectUpdateNoticeOptionAvailability();
@@ -940,13 +957,16 @@
     let mode = UPDATE_NOTICE_DEFAULT_MODE;
     let duration = UPDATE_NOTICE_DEFAULT_DURATION_SEC;
     let toastPosition = UPDATE_NOTICE_DEFAULT_TOAST_POSITION;
+    let theme = "default";
     try {
       const data = await cachedStorageGet([
         UPDATE_NOTICE_ENABLED_KEY,
         UPDATE_NOTICE_MODE_KEY,
         UPDATE_NOTICE_DURATION_KEY,
         UPDATE_NOTICE_TOAST_POSITION_KEY,
+        UPDATE_NOTICE_THEME_KEY,
       ]);
+      theme = data?.[UPDATE_NOTICE_THEME_KEY];
       enabled = data?.[UPDATE_NOTICE_ENABLED_KEY] !== false;
       mode = normalizeUpdateNoticeMode(data?.[UPDATE_NOTICE_MODE_KEY]);
       duration = normalizeUpdateNoticeDuration(
@@ -960,6 +980,7 @@
     reflectUpdateNoticeMode(mode);
     reflectUpdateNoticeDuration(duration);
     reflectUpdateNoticeToastPosition(toastPosition);
+    reflectUpdateNoticeTheme(theme);
   })();
 
   updateNoticeEnabled?.addEventListener("change", () => {
@@ -976,6 +997,15 @@
       );
       reflectUpdateNoticeMode(mode);
       cachedStorageSet({ [UPDATE_NOTICE_MODE_KEY]: mode });
+    });
+  });
+
+  updateNoticeThemeButtons.forEach((button) => {
+    button.addEventListener("click", () => {
+      if (button.disabled) return;
+      const theme = button.dataset.updateNoticeThemeValue;
+      reflectUpdateNoticeTheme(theme);
+      cachedStorageSet({ [UPDATE_NOTICE_THEME_KEY]: theme });
     });
   });
 
@@ -12069,6 +12099,7 @@
     if (key === "cheeseHeaderFollowRefreshSec") {
       return value === 0 || (Number.isInteger(value) && value >= 10 && value <= 600) ? value : undefined;
     }
+    if (key === "cheeseUpdateNoticeTheme") return UPDATE_NOTICE_THEMES.has(value) ? value : undefined;
     if (key === "cheeseLiveAutoOpenMode") return value === "focus" || value === "background" ? value : undefined;
     if (key === "cheeseSidebarShortcutOff") {
       return Array.isArray(value) && value.every((id) => SHORTCUT_PAGE_IDS.includes(id))

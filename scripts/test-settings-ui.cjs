@@ -30,6 +30,7 @@ for (const key of [
   'cheeseBadgeChatToast',
   'cheeseBadgeChatHideEmptyText',
   'cheeseBadgeChatFontScale',
+  'cheeseUpdateNoticeTheme',
   'cheeseBadgeChatMenu',
   'cheeseBadgeChatPanel',
   'cheeseMultiviewBadgeChatPanel',

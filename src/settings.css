@@ -2003,6 +2003,7 @@ html.settings-tab-view .settings-item-desc {
 .settings-item:has(#chatRecapClickAction),
 .settings-item:has(#settingsTabOrderList),
 .settings-item:has([data-update-notice-mode]),
+.settings-item:has([data-update-notice-theme]),
 .settings-item:has([data-screenshot-action]),
 .settings-item:has([data-multiview-track-memory]),
 .settings-item:has([data-screenshot-name]) {
@@ -2069,6 +2070,7 @@ html.settings-tab-view .settings-item-desc {
 .settings-segmented[data-clip-audio-mixer-gain-max],
 .settings-item [data-screenshot-name],
 .settings-item [data-update-notice-mode],
+.settings-item [data-update-notice-theme],
 .settings-item [data-affinity-order],
 .settings-item [data-cf-section-order],
 .settings-item [data-settings-tab-order],
@@ -4124,4 +4126,22 @@ html.settings-tab-view [data-panel="newsToast"] .settings-item-child {
     animation: none;
     stroke-dashoffset: 0;
   }
+}
+
+/* 업데이트 안내 카드 색 보기 */
+.settings-notice-swatch {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  margin-right: 6px;
+  border: 1px solid rgba(127, 127, 127, 0.5);
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fff 50%, #26292f 50%);
+  vertical-align: -1px;
+}
+.settings-notice-swatch.is-cheese {
+  background: #ffd257;
+}
+.settings-notice-swatch.is-mint {
+  background: #4df0b4;
 }
