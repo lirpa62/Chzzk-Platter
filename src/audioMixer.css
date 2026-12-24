@@ -3080,8 +3080,19 @@ html[data-cheese-live-seek-bar] .pzp-pc__bottom-buttons:hover {
   text-align: left;
   word-break: keep-all;
 }
+/* 플레이어 밖(사이드바 미리보기를 끈 안내 등)에서는 화면 테마를 따른다. 영상 위에서는 늘 어둡다. */
 body > .cheese-button-hidden-notice {
   position: fixed;
+  border-color: rgba(0, 0, 0, 0.14);
+  background: #fff;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.22);
+  color: #1d1f22;
+}
+.theme_dark body > .cheese-button-hidden-notice {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: #2b2e33;
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.5);
+  color: #f2f4f5;
 }
 .cheese-button-hidden-notice-body {
   display: flex;
@@ -3114,4 +3125,17 @@ body > .cheese-button-hidden-notice {
 .cheese-button-hidden-notice-undo:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
+}
+html:not(.theme_dark) body > .cheese-button-hidden-notice .cheese-button-hidden-notice-body span {
+  color: #596070;
+}
+html:not(.theme_dark) body > .cheese-button-hidden-notice .cheese-button-hidden-notice-undo {
+  background: #0b7a4b;
+  color: #fff;
+}
+html:not(.theme_dark) body > .cheese-button-hidden-notice .cheese-button-hidden-notice-undo:hover {
+  background: #096640;
+}
+html:not(.theme_dark) body > .cheese-button-hidden-notice .cheese-button-hidden-notice-undo:focus-visible {
+  outline-color: #1d1f22;
 }

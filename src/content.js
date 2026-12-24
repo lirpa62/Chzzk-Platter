@@ -29916,9 +29916,9 @@ html.cheese-sidebar-resizing div#layout-body {
     popover.addEventListener("scroll", () => aim(null), { capture: true, passive: true });
   }
 
-  // 미리보기 머리줄의 '미리보기 끄기'(lucide eye-off). 설정의 스위치와 같은 값을 끄고, 잘못 눌렀을 때 바로 되돌릴 수 있게 알린다.
+  // 미리보기 머리줄의 '미리보기 끄기'(lucide app-window-x). 설정의 스위치와 같은 값을 끄고, 잘못 눌렀을 때 바로 되돌릴 수 있게 알린다.
   const PREVIEW_OFF_ICON =
-    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>';
+    '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.5 20H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4.5"/><path d="M14 4v4"/><path d="m16.5 14.5 5 5"/><path d="M18 4v4"/><path d="M2 8h20"/><path d="m21.5 14.5-5 5"/></svg>';
   function addPreviewOffButton(popover, { key, name, close }) {
     const button = document.createElement("button");
     button.type = "button";

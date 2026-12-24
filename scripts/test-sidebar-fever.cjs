@@ -350,6 +350,14 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
       same([await ev(`!!${p}`), await stored(key), await ev("document.getElementById('cheese-button-hidden-notice')?.querySelector('strong').textContent")],
         [false, false, `${name} 미리보기를 껐습니다.`], `${name}: 누르면 끄고 알린다`);
       await shot(`off-notice-${panel}`);
+      const notice = () => ev(`[document.getElementById('cheese-button-hidden-notice'), document.querySelector('.cheese-button-hidden-notice-undo')].flatMap((el) => { const c = getComputedStyle(el); return [c.backgroundColor, c.color]; })`);
+      const root = await ev("document.documentElement.className");
+      await ev("document.documentElement.className = 'theme_dark'");
+      const dark = await notice();
+      await shot("off-notice-dark");
+      await ev("document.documentElement.className = ''");
+      same([dark, await notice()], [["rgb(43, 46, 51)", "rgb(242, 244, 245)", "rgb(0, 255, 163)", "rgb(0, 0, 0)"], ["rgb(255, 255, 255)", "rgb(29, 31, 34)", "rgb(11, 122, 75)", "rgb(255, 255, 255)"]], `${name}: 안내와 되돌리기가 화면 테마를 따른다`);
+      await ev(`document.documentElement.className = ${JSON.stringify(root)}`);
       check(!(await openPanel()), `${name}: 끈 뒤에는 올려도 열리지 않는다`);
       await press(...await centerOf("document.querySelector('.cheese-button-hidden-notice-undo')"));
       await wait(400);
