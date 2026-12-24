@@ -421,6 +421,7 @@
     "cheeseFollowingLiveSectionsSwitch", // 라이브 탭 '그룹별로 보기' 스위치 표시(기본 켬)
     "cheeseSearchVideoFollowFilter", // 검색 동영상 탭 팔로잉·그룹 칩(기본 켬)
     "cheeseFeverNowFollowFilter", // 피버타임 모아보기 페이지 팔로잉·그룹 칩(기본 켬)
+    "cheeseFeverNowHold", // 피버타임 모아보기 페이지 카드 자리 고정(기본 켬)
     "cheeseFollowingLiveSectionFav",
     "cheeseFollowingLiveSectionGroup",
     "cheeseFollowingLiveSectionSubscribe",
@@ -6018,6 +6019,8 @@
     ["[data-search-video-follow-filter]", "cheeseSearchVideoFollowFilter", true],
     // 피버타임 모아보기 페이지 팔로잉·그룹 칩(기본 켬). 고른 칩은 content.js 가 탭 세션에만 둔다.
     ["[data-fever-now-follow-filter]", "cheeseFeverNowFollowFilter", true],
+    // 피버타임 모아보기 페이지에서 카드가 빠져도 자리를 지키기(기본 켬).
+    ["[data-fever-now-hold]", "cheeseFeverNowHold", true],
     // 팔로잉 채널 탭 정렬·상태(구독·알림) 칩(기본 켬).
     ["[data-following-channel-tools]", "cheeseFollowingChannelTools", true],
     // 팔로잉 라이브 탭 그룹별로 보기(기본 끔)와 보여 줄 구역(기본 켬).
@@ -12224,7 +12227,7 @@
         key === "cheeseMultiviewKeepMainOnSwap" || key === "cheeseSidebarScheduleHighlight" ||
         key === "cheeseSidebarLeaderboardPopover" || key === "cheeseSidebarLeaderboardHighlight" ||
         key === "cheeseSidebarFeverMenu" || key === "cheeseSidebarFeverPopover" ||
-        key === "cheeseFeverNowFollowFilter" ||
+        key === "cheeseFeverNowFollowFilter" || key === "cheeseFeverNowHold" ||
         key === "cheeseVideoFilterHwNotice") {
       return typeof value === "boolean" ? value : undefined;
     }

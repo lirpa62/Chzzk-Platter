@@ -1,4 +1,5 @@
-// 피버타임 모아보기 페이지(/fever-now)의 팔로잉·그룹 칩: 치지직 카드를 숨기기만 하는지, 목록이 바뀔 때 새 카드가 새지 않는지.
+// 피버타임 모아보기 페이지(/fever-now)의 팔로잉·그룹 칩과 카드 자리 고정: 치지직 카드를 숨기기만 하는지, 목록이 바뀔 때
+// 새 카드가 새지 않는지, 빠진 카드의 사본이 엉뚱한 자리에 뜨지 않는지, 남은 카드가 밀리지 않는지.
 //
 // 실제 확장을 헤드리스 Chrome 에 싣고 가짜 치지직 페이지(2026-12-25 실측 구조)에서 본다.
 // 채널·그룹 이름은 모두 지어낸 값이다. SHOT_DIR 를 주면 화면을 PNG 로 남긴다.
@@ -19,12 +20,13 @@ const check = (ok, label, detail) => {
 const same = (a, b, label) => check(JSON.stringify(a) === JSON.stringify(b), label, a);
 
 // 가짜 페이지: draw(목록) 은 치지직처럼 구역과 카드를 다시 그린다. 상태 칩을 누르면 그 구역만 남긴다.
+// flip() 은 치지직과 같은 차례로 자리를 재서, 남은 카드를 미끄러지게 하고 빠진 카드의 사본을 흐리게 한다(스크립트 실측).
 const hash = (n) => n.toString(16).padStart(32, "0");
 const PAGE = `<!doctype html><html class="theme_dark"><meta charset="utf-8"><title>fake</title><style>
 body{margin:0;background:#0e0f10;color:#dfe2ea;font:14px sans-serif}html:not(.theme_dark) body{background:#f9f9f9;color:#2e3033}h3{font-size:20px}ul{list-style:none;margin:0;padding:0}
 #layout-body{max-width:1200px;margin:0 auto;padding:80px 16px}._filter_1{display:flex;justify-content:space-between;gap:16px;margin-top:30px}._status_1{overflow:auto}._list_2{display:flex;gap:4px}
 ._item_3{height:28px;padding:0 9px;border:0;border-radius:14px;background:#2e3033;color:#9da5b6;font:700 13px serif}._item_3[aria-selected=true]{background:#dfe2ea;color:#0e0f10}
-._option_1{flex:none}._content_1{margin-top:30px}ul._list_1{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}li._card_1{height:120px;border:1px solid #555;border-radius:16px;padding:10px}
+._option_1{flex:none}._content_1{margin-top:30px;position:relative}section._group_1+section._group_1,._group_1+._group_1{margin-top:30px}ul._list_1{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}li._card_1{height:120px;border:1px solid #555;border-radius:16px;padding:10px}
 @media(max-width:640px){._filter_1{flex-direction:column;gap:10px}}</style>
 <div id="root"><header id="header" style="height:60px"></header><aside id="sidebar"></aside><div id="layout-body"><div class="_container_1"><div id="slot"></div></div></div></div>
 <script>
@@ -34,10 +36,20 @@ let tab = "ALL", now = {};
 window.draw = (next = now) => { now = next; const box = document.querySelector("._container_1");
   if (!box.querySelector("._filter_1")) box.innerHTML = '<div class="_filter_1"><div class="_status_1"><div class="_list_2" role="tablist">' + [["ALL", "전체"], ...SEC].map(([id, name]) => '<button type="button" role="tab" id="' + id + '" class="_item_3 _solid_3" aria-selected="' + (id === tab) + '">' + name + '</button>').join("") + '</div></div><div class="_option_1">레벨순</div></div><div class="_content_1"></div>';
   const content = box.querySelector("._content_1"), old = new Map([...content.querySelectorAll("li")].map((li) => [li.dataset.feverNowCard, li]));
-  const keep = SEC.filter(([id]) => (tab === "ALL" || tab === id) && now[id]?.length).map(([id, name]) => { const s = document.createElement("section"); s.setAttribute("aria-labelledby", "fever-now-" + id);
+  const keep = SEC.filter(([id]) => (tab === "ALL" || tab === id) && now[id]?.length).map(([id, name]) => { const s = document.createElement("section"); s.className = "_group_1"; s.setAttribute("aria-labelledby", "fever-now-" + id);
     s.innerHTML = '<div class="_group_header_1"><h3 id="fever-now-' + id + '">' + name + '<span class="_group_count_1">' + now[id].length + '</span></h3></div><ul class="_list_1"></ul>';
     now[id].forEach((n) => { const key = n.toString(16).padStart(32, "0"); let li = old.get(key); if (!li) { li = document.createElement("li"); li.className = "_card_1"; li.dataset.feverNowCard = key; li.innerHTML = "<a href='/live/" + key + "'>방송" + n + "</a>"; } s.querySelector("ul").append(li); }); return s; });
-  content.replaceChildren(...keep); };
+  const same = [...content.children].filter((el) => el.matches("section")); same.forEach((el) => el.remove()); content.append(...keep); flip(content); };
+let last = null;
+function flip(root) {
+  root.querySelectorAll(":scope > li").forEach((el) => el.remove());
+  const base = root.getBoundingClientRect(), at = new Map();
+  root.querySelectorAll("[data-fever-now-card]").forEach((el) => { const r = el.getBoundingClientRect(); at.set(el.dataset.feverNowCard, { el, x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height }); });
+  if (last) { at.forEach((now, id) => { const old = last.get(id); if (old && (old.x !== now.x || old.y !== now.y)) now.el.animate([{ transform: "translate(" + (old.x - now.x) + "px," + (old.y - now.y) + "px)" }, { transform: "none" }], 300); });
+    last.forEach((old, id) => { if (at.has(id)) return; const g = old.el.cloneNode(true); g.removeAttribute("data-fever-now-card"); g.setAttribute("aria-hidden", "true"); g.setAttribute("role", "presentation");
+      Object.assign(g.style, { position: "absolute", left: old.x + "px", top: old.y + "px", width: old.w + "px", height: old.h + "px" }); root.append(g); g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: "forwards" }).onfinish = () => g.remove(); }); }
+  last = at;
+}
 document.addEventListener("click", (e) => { const t = e.target.closest("[role=tab]"); if (!t) return; tab = t.id; document.querySelectorAll("[role=tab]").forEach((b) => b.setAttribute("aria-selected", b === t)); draw(); });
 draw({ ENDING_SOON: [1, 2], RUNNING: [3, 4, 5], COLLECTING: [6, 7] });
 </script></html>`;
@@ -135,6 +147,10 @@ const api = (url) => {
       await wait(80);
     };
     const labels = () => ev(`[...${BAR}.querySelectorAll('.cheese-fever-now-chip')].map((b) => b.textContent.trim() + (b.getAttribute('aria-pressed') === 'true' ? '*' : ''))`);
+    // 0.35초 동안 매 프레임: 보이는 사본의 수와, 제자리에서 벗어나 미끄러지는 카드의 수(가장 많을 때).
+    const motion = (code) => ev(`(async () => { ${code}; let ghosts = 0, slides = 0; for (const t = performance.now(); performance.now() - t < 350; await new Promise(requestAnimationFrame)) {
+      ghosts = Math.max(ghosts, [...document.querySelectorAll('._content_1 > li')].filter((li) => li.getClientRects().length).length);
+      slides = Math.max(slides, [...document.querySelectorAll('li[data-fever-now-card]')].filter((li) => li.getClientRects().length && getComputedStyle(li).transform !== 'none').length); } return [ghosts, slides]; })()`);
     const FOLLOW = ".cheese-fever-now-bar > [data-fever-now-pick=following]";
     const GROUP = "[data-fever-now-menu]";
 
@@ -166,6 +182,58 @@ const api = (url) => {
     same(await ev("document.querySelector('#fever-now-COLLECTING').getAttribute('data-cheese-fever-now-note')"), "마감이 가까운 100곳 안에서 찾습니다", "모집 중이 100곳으로 잘렸을 때만 안내한다");
     await click(FOLLOW);
     same([await labels(), (await cards()).split(" ").length], [["팔로잉 4"], 102], "켜진 칩을 다시 누르면 모두 보인다");
+
+    console.log("[치지직의 움직임]");
+    await set({ cheeseFeverNowHold: false });
+    await ev("draw({ RUNNING: [1, 2, 3, 4, 5, 6] })");
+    await wait(900);
+    const nativeMove = await motion("draw({ RUNNING: [2, 3, 4, 5, 6] })");
+    same(nativeMove, [1, 5], "둘 다 쓰지 않으면 치지직 움직임(빠진 카드의 사본·미끄러짐) 그대로");
+    await wait(400);
+    await click(FOLLOW);
+    same([await motion("draw({ RUNNING: [2, 4, 5, 6] })"), await cards()], [[0, 0], "4"], "거르는 동안 숨긴 카드가 빠져도 사본이 왼쪽 위에 뜨지 않는다");
+    await click(FOLLOW);
+    same(await motion("draw({ RUNNING: [2, 4, 5] })"), [0, 0], "거르기를 푼 뒤 첫 변경에서 카드가 왼쪽 위에서 날아오지 않는다");
+    await wait(600);
+    same(await motion("draw({ RUNNING: [4, 5] })"), [1, 2], "그다음부터는 치지직 움직임으로 돌아온다");
+
+    console.log("[자리 고정]");
+    await set({ cheeseFeverNowHold: true });
+    await ev("draw({ ENDING_SOON: [1, 2], RUNNING: [3, 4, 5, 6, 7], COLLECTING: [8, 9, 10, 11, 12] })");
+    await wait(300);
+    const places = () => ev(`Object.fromEntries([...document.querySelectorAll('li[data-fever-now-card]')].filter((li) => li.getClientRects().length).map((li) => { const r = li.getBoundingClientRect(); return [li.textContent.slice(2), [Math.round(r.left), Math.round(r.top + scrollY)].join()]; }))`);
+    const p0 = await places();
+    const pick = (from, ids) => Object.fromEntries(ids.map((n) => [n, from[n]]));
+    same(await motion("draw({ ENDING_SOON: [1, 2], RUNNING: [4, 5, 7], COLLECTING: [9, 10, 11, 12] })"), [0, 0], "카드가 빠져도 미끄러지지 않는다");
+    same(await places(), pick(p0, [1, 2, 4, 5, 7, 9, 10, 11, 12]), "남은 카드는 모두 제자리");
+    await ev("draw({ ENDING_SOON: [1, 2], RUNNING: [20, 7, 4, 5], COLLECTING: [21, 12, 9, 10, 11, 22] })");
+    await wait(150);
+    const p1 = await places();
+    same([pick(p1, [1, 2, 4, 5, 7, 9, 10, 11, 12]), p1[20], p1[21]], [pick(p0, [1, 2, 4, 5, 7, 9, 10, 11, 12]), p0[3], p0[8]], "순서가 바뀌고 새 방송이 들어와도 제자리, 새 방송은 빈칸부터");
+    await ev("draw({ RUNNING: [7, 4, 5], COLLECTING: [9, 10, 11] })");
+    await wait(150);
+    same([await places(), await ev("document.querySelector('[data-cheese-fever-now-gap] h3')?.textContent")], [pick(p0, [4, 5, 7, 9, 10, 11]), "마감 임박0"], "구역이 비어도 아래 구역이 올라오지 않는다");
+    await shot("fnow-hold");
+    await ev("draw({ RUNNING: [7], COLLECTING: [9] })");
+    await wait(150);
+    await ev("draw({ COLLECTING: [9] })");
+    await wait(150);
+    same([await places(), await ev("[...document.querySelectorAll('[data-cheese-fever-now-gap]')].map((el) => el.dataset.cheeseFeverNowGap).join()")], [pick(p0, [9]), "ENDING_SOON,RUNNING"], "두 구역이 비어도 차례대로 자리를 지킨다");
+    await ev("draw({ ENDING_SOON: [30], RUNNING: [7, 31], COLLECTING: [9] })");
+    await wait(150);
+    const p2 = await places();
+    same([p2[30], p2[9], await ev("document.querySelectorAll('[data-cheese-fever-now-gap]').length")], [p0[1], p0[9], 0], "다시 생기면 그 자리로 들어온다");
+    await ev("draw({ RUNNING: [7, 4, 31, 5] })");
+    await wait(150);
+    same(await ev("[...document.querySelectorAll('[data-cheese-fever-now-gap]')].map((el) => el.dataset.cheeseFeverNowGap).join()"), "ENDING_SOON", "아래에 아무것도 없는 구역의 자리는 남기지 않는다");
+    await click("#ALL");
+    await wait(150);
+    same(await ev("[...document.querySelectorAll('li[data-fever-now-card]')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((li) => li.textContent.slice(2)).join(' ')"), "7 4 31 5", "켜진 칩을 다시 누르면 치지직 순서대로 정리한다");
+    await ev("draw({ RUNNING: [4, 31, 5], COLLECTING: [9] })");
+    await wait(150);
+    await set({ cheeseFeverNowHold: false });
+    same(await ev("document.querySelectorAll('section [style*=grid], [data-cheese-fever-now-gap]').length"), 0, "끄면 정해 둔 자리를 모두 걷는다");
+    await set({ cheeseFeverNowHold: true });
 
     console.log("[그룹]");
     await set({ cheeseFeatureHidden: { sbFollowCustom: true }, cheeseFollowFavorites: [hash(4)], cheeseFollowCustomGroups: [

@@ -169,6 +169,7 @@ for (const key of [
   'cheeseFollowingLiveSectionsSwitch',
   'cheeseSearchVideoFollowFilter',
   'cheeseFeverNowFollowFilter',
+  'cheeseFeverNowHold',
   'cheeseChatTimer',
   'cheeseChatTimerObsBg',
   'cheeseChatTimerObsScale',

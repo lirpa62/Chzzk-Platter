@@ -39990,13 +39990,19 @@ html.cheese-sidebar-resizing div#layout-body {
     });
   } catch {}
 
-  // ── 피버타임 모아보기 페이지(/fever-now) 팔로잉·그룹 칩 ─────────────────────────────
+  // ── 피버타임 모아보기 페이지(/fever-now): 팔로잉·그룹 칩, 카드 자리 고정 ──────────────────
   // 치지직 상태 칩(전체·마감 임박·진행 중·모집 중) 뒤에 '팔로잉' 칩과 전용 팔로잉 '그룹' 메뉴를 둔다. 치지직이 이미
   // 받은 카드를 숨기기만 한다(방송 목록 요청 없음, 카드의 순서·모양은 그대로). 로그인하지 않았으면 두지 않는다.
   // 실측(2026-12-25): div._filter_ > (div._status_ > button#ALL·#ENDING_SOON·#RUNNING·#COLLECTING) + div._option_(정렬),
   //   그 다음 형제 div._content_ > section[aria-labelledby=fever-now-<상태>] > h3(제목·수) + ul > li[data-fever-now-card=채널id].
   //   ⚠ div._status_ 는 overflow:auto 라 메뉴를 그 안에 두면 잘린다. 폭 620px 쯤에서는 _filter_ 가 세로로 쌓인다.
   // ⚠ 치지직이 30초마다 목록을 바꾼다. 표시가 없는 카드를 숨기는 쪽으로 두어, 새 카드가 잠깐 보였다 사라지지 않게 한다.
+  // 자리 고정: 치지직은 시간이 다 된 카드를 바로 빼고 뒤를 당긴다. 실측(2026-12-25, 6분): 2~3초마다 카드 50~110장이 한 칸씩
+  //   밀렸다. 카드마다 grid 자리를 정해 빈칸으로 두고, 새 카드는 빈칸부터 채운다(카드는 옮기지 않고 grid-area 만 단다).
+  // ⚠ 치지직은 목록이 바뀔 때마다 카드 자리를 재서, 남은 카드는 앞서 잰 자리에서 0.3초 동안 미끄러지게 하고 빠진 카드는 사본
+  //   (_content_ 바로 아래 li[aria-hidden][role=presentation])을 그 자리에 붙여 흐리게 한다. 재는 때는 우리가 숨기거나 자리를
+  //   정하기 전이고 숨긴 카드의 자리는 (0,0)이라, 사본의 이모티콘이 화면 왼쪽 위에 깜빡였다 → 거르거나 고정하는 동안(STILL)
+  //   둘 다 보이지 않게 한다. 그만둔 뒤에도 치지직이 자리를 다시 잴 때(다음 변경)까지 이어 간다.
   const FEVER_NOW_FILTER_KEY = "cheeseFeverNowFollowFilter"; // 칩 표시(기본 켬)
   const FEVER_NOW_SELECTED_SESSION_KEY = "cheeseFeverNowFollowSelected"; // 고른 칩(탭 세션 동안)
   const FEVER_NOW_BAR_CLASS = "cheese-fever-now-bar";
@@ -40006,7 +40012,17 @@ html.cheese-sidebar-resizing div#layout-body {
   const FEVER_NOW_COLLECTING_MAX = 100; // 치지직이 모집 중인 방송을 마감이 가까운 순으로 이만큼만 준다
   const FEVER_NOW_MINE_TTL_MS = 10 * 60 * 1000;
   const FEVER_NOW_MINE_RETRY_MS = 60 * 1000;
+  const FEVER_NOW_HOLD_KEY = "cheeseFeverNowHold"; // 카드 자리 고정(기본 켬)
+  const FEVER_NOW_STILL_ATTR = "data-cheese-fever-now-still"; // <html>. 치지직의 미끄러짐·사본을 보이지 않게 한다
+  const FEVER_NOW_GAP_ATTR = "data-cheese-fever-now-gap"; // 비어 버린 구역의 자리를 지키는 칸
+  const FEVER_NOW_SECTIONS = [["ENDING_SOON", "마감 임박"], ["RUNNING", "진행 중"], ["COLLECTING", "모집 중"]];
+  const FEVER_NOW_AWAY_MS = 30 * 1000; // 이만큼 넘게 다른 탭에 있다 오면 자리를 처음부터 다시 정한다
   let feverNowFilterOn = true;
+  let feverNowHoldOn = true;
+  let feverNowHold = { scope: null, sections: new Map() }; // 구역 → { slots: 채널 id|null, rows: 줄 높이, width, height }
+  const feverNowAreas = new WeakMap(); // 카드 → 정해 둔 grid-area
+  let feverNowStillTimer = 0;
+  let feverNowHiddenAt = 0;
   let feverNowMenuOpen = false;
   let feverNowMine = { account: "", ids: null, at: 0, pending: false };
   let feverNowObserver = null;
@@ -40028,7 +40044,7 @@ html.cheese-sidebar-resizing div#layout-body {
       mine.pending = false;
       mine.at = Date.now();
       if (ids) mine.ids = ids; // 받지 못했으면 앞서 받은 목록을 그대로 쓴다
-      ensureFeverNowBar();
+      ensureFeverNow();
     });
   }
 
@@ -40040,11 +40056,19 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function clearFeverNowBar() {
+    feverNowMenuOpen = false;
+    document.querySelectorAll(`.${FEVER_NOW_BAR_CLASS}, .${FEVER_NOW_EMPTY_CLASS}`).forEach((el) => el.remove());
+  }
+
+  function clearFeverNow() {
     feverNowObserver?.disconnect();
     feverNowObserved = null;
-    feverNowMenuOpen = false;
+    clearTimeout(feverNowStillTimer);
+    feverNowStillTimer = 0;
     document.documentElement.removeAttribute(FEVER_NOW_ACTIVE_ATTR);
-    document.querySelectorAll(`.${FEVER_NOW_BAR_CLASS}, .${FEVER_NOW_EMPTY_CLASS}`).forEach((el) => el.remove());
+    document.documentElement.removeAttribute(FEVER_NOW_STILL_ATTR);
+    clearFeverNowBar();
+    clearFeverNowHold(document);
   }
 
   function setFeverNowSelected(key) {
@@ -40085,36 +40109,154 @@ html.cheese-sidebar-resizing div#layout-body {
     return total;
   }
 
-  function ensureFeverNowBar() {
-    const account = feverNowFilterOn && IS_TOP_FRAME &&
-      location.pathname.replace(/\/+$/, "") === FEVER_PAGE_URL ? currentClipVaultAccountId() : "";
-    const tab = account ? document.querySelector('button#COLLECTING[role="tab"]') : null;
+  function clearFeverNowHold(root) {
+    if (!feverNowHold.sections.size) return;
+    feverNowHold = { scope: null, sections: new Map() };
+    root.querySelectorAll(`[${FEVER_NOW_GAP_ATTR}]`).forEach((el) => el.remove());
+    root.querySelectorAll('section[aria-labelledby^="fever-now-"] > ul').forEach((list) => {
+      list.style.removeProperty("grid-template-rows");
+      list.querySelectorAll(":scope > li[data-fever-now-card]").forEach((card) => {
+        card.style.removeProperty("grid-area");
+        feverNowAreas.delete(card);
+      });
+    });
+  }
+
+  // 보이는 카드에 자리를 정한다. scope(상태 칩·정렬·고른 채널)가 바뀌면 치지직 순서대로 처음부터 다시 정한다.
+  function holdFeverNowCards(content, scope, filtered) {
+    if (feverNowHold.scope !== scope) {
+      clearFeverNowHold(content);
+      feverNowHold.scope = scope;
+    }
+    const held = feverNowHold.sections;
+    let below = null; // 바로 아래에 있는 구역(또는 그 자리를 지키는 칸)
+    [...FEVER_NOW_SECTIONS].reverse().forEach(([key, name]) => {
+      const section = content.querySelector(`:scope > section[aria-labelledby="fever-now-${key}"]`);
+      const cards = section
+        ? [...section.querySelectorAll(`:scope > ul > li[data-fever-now-card]${filtered ? `[${FEVER_NOW_SHOW_ATTR}]` : ""}`)]
+        : [];
+      let gap = content.querySelector(`:scope > [${FEVER_NOW_GAP_ATTR}="${key}"]`);
+      const old = held.get(key);
+      if (!cards.length) {
+        // 구역이 비면 치지직은 통째로 빼서 아래 구역이 한 줄 넘게 올라온다. 아래에 다른 구역이 있으면 자리를 지킨다.
+        if (!old || !below) {
+          gap?.remove();
+          held.delete(key);
+          return;
+        }
+        if (!gap) {
+          gap = document.createElement("div");
+          gap.setAttribute(FEVER_NOW_GAP_ATTR, key);
+          gap.className = old.className;
+          gap.innerHTML = `${old.head}<p>지금은 없습니다. 생기면 이 자리에 나타납니다.</p>`;
+          const title = gap.querySelector("h3");
+          title?.removeAttribute("id");
+          title?.removeAttribute("data-cheese-fever-now-note");
+          const count = title?.querySelector('[class*="_count_"]');
+          count?.removeAttribute("data-cheese-fever-now-count");
+          if (count) count.textContent = "0";
+          else if (title) title.textContent = `${name} 0`;
+          gap.style.height = `${old.height}px`;
+        }
+        old.slots.fill(null);
+        if (gap.nextElementSibling !== below) below.before(gap);
+        below = gap;
+        return;
+      }
+      gap?.remove();
+      const list = cards[0].parentElement;
+      const byId = new Map(cards.map((card) => [card.dataset.feverNowCard, card]));
+      const slots = (old?.slots || []).map((id) => (byId.has(id) ? id : null));
+      const placed = new Set(slots);
+      let from = 0;
+      byId.forEach((card, id) => {
+        if (placed.has(id)) return;
+        while (from < slots.length && slots[from] !== null) from += 1;
+        slots[from] = id;
+      });
+      // 맨 아래 구역은 뒤에 밀릴 것이 없으니 끝의 빈칸을 남기지 않는다.
+      if (!below) while (slots.at(-1) === null) slots.pop();
+      const width = list.clientWidth;
+      const cols = getComputedStyle(list).gridTemplateColumns.split(" ").length;
+      let changed = !old || old.width !== width || old.slots.length !== slots.length;
+      slots.forEach((id, index) => {
+        const card = byId.get(id);
+        const area = `${Math.floor(index / cols) + 1} / ${(index % cols) + 1}`;
+        if (!card || feverNowAreas.get(card) === area) return;
+        card.style.setProperty("grid-area", area);
+        feverNowAreas.set(card, area);
+        changed = true;
+      });
+      if (changed) {
+        // 빈 줄이 높이 0 으로 접히지 않게, 한 번 잰 줄 높이를 지킨다. 폭이 바뀌면 다시 잰다.
+        const rows = old?.width === width ? old.rows.slice(0, Math.ceil(slots.length / cols)) : [];
+        const setRows = () => list.style.setProperty("grid-template-rows",
+          Array.from({ length: Math.ceil(slots.length / cols) }, (_, r) => (rows[r] ? `minmax(${rows[r]}px, auto)` : "auto")).join(" "));
+        setRows();
+        const heights = slots.map((id) => byId.get(id)?.offsetHeight || 0);
+        heights.forEach((height, index) => {
+          const row = Math.floor(index / cols);
+          rows[row] = Math.max(rows[row] || 0, height);
+        });
+        setRows();
+        held.set(key, { slots, rows, width, height: section.offsetHeight, className: section.className, head: section.firstElementChild?.outerHTML || "" });
+      } else old.slots = slots;
+      below = section;
+    });
+  }
+
+  // 거르거나 고정하는 동안 치지직의 미끄러짐·사본을 감춘다. 그만둔 뒤에는 치지직이 자리를 다시 잰 다음에 푼다.
+  function stillFeverNow(on, remeasured) {
+    const root = document.documentElement;
+    if (on) {
+      clearTimeout(feverNowStillTimer);
+      feverNowStillTimer = 0;
+      setFeverNowAttr(root, FEVER_NOW_STILL_ATTR, "");
+    } else if (remeasured && !feverNowStillTimer && root.hasAttribute(FEVER_NOW_STILL_ATTR)) {
+      feverNowStillTimer = setTimeout(() => {
+        feverNowStillTimer = 0;
+        root.removeAttribute(FEVER_NOW_STILL_ATTR);
+      }, 400);
+    }
+  }
+
+  function ensureFeverNow(records) {
+    const tab = (feverNowFilterOn || feverNowHoldOn) && IS_TOP_FRAME && location.pathname.replace(/\/+$/, "") === FEVER_PAGE_URL
+      ? document.querySelector('button#COLLECTING[role="tab"]')
+      : null;
     const filter = tab?.closest('div[class*="_filter_"]');
     const content = filter?.nextElementSibling;
     if (!content) {
-      if (feverNowObserved || document.querySelector(`.${FEVER_NOW_BAR_CLASS}`)) clearFeverNowBar();
-      return;
-    }
-    loadFeverNowMine(account);
-    const choices = feverNowChoices();
-    if (!choices.length) {
-      clearFeverNowBar();
+      if (feverNowObserved) clearFeverNow();
       return;
     }
     if (feverNowObserved !== content) {
       feverNowObserver?.disconnect();
-      feverNowObserver ||= new MutationObserver(ensureFeverNowBar);
+      feverNowObserver ||= new MutationObserver(ensureFeverNow);
       feverNowObserver.observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ["data-fever-now-card"] });
       feverNowObserved = content;
     }
-
+    const account = feverNowFilterOn ? currentClipVaultAccountId() : "";
+    if (account) loadFeverNowMine(account);
+    const choices = account ? feverNowChoices() : [];
     // 고른 묶음이 없어졌으면(그룹을 지움) 거르지 않는다. 아직 받는 중일 수 있어 고른 값은 남긴다.
     const chosen = choices.find((c) => c.key === feverNowSelected) || null;
-    const shownIds = [...content.querySelectorAll("li[data-fever-now-card]")].map((card) => String(card.dataset.feverNowCard).toLowerCase());
-    const countOf = (ids) => shownIds.reduce((n, id) => n + (ids.has(id) ? 1 : 0), 0);
     const total = chosen ? markFeverNowCards(content, chosen.ids) : 0;
     setFeverNowAttr(document.documentElement, FEVER_NOW_ACTIVE_ATTR, chosen ? "" : null);
+    if (feverNowHoldOn && (!chosen || total)) {
+      const pressed = [...filter.querySelectorAll('[aria-selected="true"], [aria-pressed="true"], [aria-checked="true"], input:checked')]
+        .filter((el) => !el.closest(`.${FEVER_NOW_BAR_CLASS}`)).map((el) => el.id || el.textContent);
+      holdFeverNowCards(content, [...pressed, chosen?.key || ""].join("|"), !!chosen);
+    } else clearFeverNowHold(content);
+    stillFeverNow(!!chosen || feverNowHoldOn, Array.isArray(records) &&
+      records.some((r) => [...r.addedNodes, ...r.removedNodes].some((n) => n.matches?.("li[data-fever-now-card], section"))));
+    if (choices.length) drawFeverNowBar({ tab, filter, content, choices, chosen, total });
+    else clearFeverNowBar();
+  }
 
+  function drawFeverNowBar({ tab, filter, content, choices, chosen, total }) {
+    const shownIds = [...content.querySelectorAll("li[data-fever-now-card]")].map((card) => String(card.dataset.feverNowCard).toLowerCase());
+    const countOf = (ids) => shownIds.reduce((n, id) => n + (ids.has(id) ? 1 : 0), 0);
     let bar = filter.querySelector(`:scope > .${FEVER_NOW_BAR_CLASS}`);
     const status = tab.closest('div[class*="_status_"]');
     if (!bar) {
@@ -40194,7 +40336,7 @@ html.cheese-sidebar-resizing div#layout-body {
   function setFeverNowMenu(open, focusButton) {
     if (feverNowMenuOpen === open) return;
     feverNowMenuOpen = open;
-    ensureFeverNowBar();
+    ensureFeverNow();
     const bar = document.querySelector(`.${FEVER_NOW_BAR_CLASS}`);
     if (open) bar?.querySelector('[role="menu"] [aria-checked="true"]')?.focus({ preventScroll: true });
     else if (focusButton) bar?.querySelector("[data-fever-now-menu]")?.focus({ preventScroll: true });
@@ -40209,11 +40351,29 @@ html.cheese-sidebar-resizing div#layout-body {
       setFeverNowSelected(!inMenu && key === feverNowSelected ? "" : key);
       if (inMenu) setFeverNowMenu(false, true);
       else feverNowMenuOpen = false;
-      ensureFeverNowBar();
+      ensureFeverNow();
       return;
     }
-    if (event.target?.closest?.("[data-fever-now-menu]")) setFeverNowMenu(!feverNowMenuOpen, true);
-    else if (feverNowMenuOpen) setFeverNowMenu(false, false);
+    if (event.target?.closest?.("[data-fever-now-menu]")) {
+      setFeverNowMenu(!feverNowMenuOpen, true);
+      return;
+    }
+    if (feverNowMenuOpen) setFeverNowMenu(false, false);
+    // 켜져 있는 정렬·상태 단추를 다시 눌러도 치지직 순서대로 다시 정리한다.
+    if (feverNowHold.sections.size && event.target?.closest?.('div[class*="_filter_"] button[role="tab"]')) {
+      feverNowHold.scope = null;
+      ensureFeverNow();
+    }
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) feverNowHiddenAt = Date.now();
+    else if (feverNowHold.sections.size && Date.now() - feverNowHiddenAt > FEVER_NOW_AWAY_MS) {
+      feverNowHold.scope = null;
+      ensureFeverNow();
+    }
+  });
+  window.addEventListener("resize", () => {
+    if (feverNowHold.sections.size) ensureFeverNow();
   });
   document.addEventListener("keydown", (event) => {
     if (!feverNowMenuOpen) return;
@@ -40232,14 +40392,15 @@ html.cheese-sidebar-resizing div#layout-body {
     items[next].focus();
   });
   try {
-    chrome.storage?.local?.get(FEVER_NOW_FILTER_KEY).then((data) => {
+    const FEVER_NOW_KEYS = [FEVER_NOW_FILTER_KEY, FEVER_NOW_HOLD_KEY];
+    const readFeverNowSettings = () => chrome.storage.local.get(FEVER_NOW_KEYS).then((data) => {
       feverNowFilterOn = data?.[FEVER_NOW_FILTER_KEY] !== false;
-      ensureFeverNowBar();
+      feverNowHoldOn = data?.[FEVER_NOW_HOLD_KEY] !== false;
+      ensureFeverNow();
     }).catch(() => {});
-    chrome.storage?.onChanged?.addListener((changes, area) => {
-      if (area !== "local" || !changes[FEVER_NOW_FILTER_KEY]) return;
-      feverNowFilterOn = changes[FEVER_NOW_FILTER_KEY].newValue !== false;
-      ensureFeverNowBar();
+    void readFeverNowSettings();
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === "local" && FEVER_NOW_KEYS.some((key) => changes[key])) void readFeverNowSettings();
     });
   } catch {}
 
@@ -66858,7 +67019,7 @@ html.cheese-sidebar-resizing div#layout-body {
       ensureLiveTagFilterUi(); // 전체 방송·팔로잉의 제외 필터 관리 버튼 보장
       ensureFollowingGroupBar(); // 팔로잉 화면 그룹 필터 칩(전용 팔로잉 그룹·즐겨찾기)
       ensureSearchVideoFollowBar(); // 검색 동영상 탭 팔로잉·그룹 칩(고르면 검색 결과를 받아 따로 그린다)
-      ensureFeverNowBar(); // 피버타임 모아보기 페이지 팔로잉·그룹 칩(치지직 카드를 숨기기만 한다)
+      ensureFeverNow(); // 피버타임 모아보기 페이지 팔로잉·그룹 칩(치지직 카드를 숨기기만 한다)과 카드 자리 고정
       applyFollowingChannelView(); // 팔로잉 채널 탭 정렬·상태 필터(바뀐 카드만)
       applyCardsPerRow(); // 한 줄당 방송 개수(페이지가 바뀌면 켜고 끈다)
       applyLiveTagFilters(); // 새로 렌더된 라이브 카드에도 제외 필터 즉시 적용

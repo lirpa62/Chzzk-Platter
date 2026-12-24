@@ -7349,6 +7349,26 @@ html[data-cheese-fever-now-filter]
   section[aria-labelledby^="fever-now-"]:has(> ul > li[data-fever-now-card]):not([data-cheese-fever-now-show]) {
   display: none !important;
 }
+/* 거르거나 자리를 고정하는 동안: 치지직이 미리 잰 자리에서 미끄러지는 움직임과, 빠진 카드의 사본을 보이지 않게 한다.
+   (Web Animations 는 !important 를 이기지 못한다.) */
+html[data-cheese-fever-now-still] li[data-fever-now-card] {
+  transform: none !important;
+}
+html[data-cheese-fever-now-still] div[class*="_content_"] > li[aria-hidden="true"][role="presentation"] {
+  display: none !important;
+}
+/* 비어 버린 구역의 자리를 지키는 칸(카드 자리 고정). */
+[data-cheese-fever-now-gap] {
+  box-sizing: border-box;
+}
+[data-cheese-fever-now-gap] p {
+  margin: 15px 0 0;
+  color: #6d6e70;
+  font-size: 13px;
+}
+.theme_dark [data-cheese-fever-now-gap] p {
+  color: #9da5b6;
+}
 html[data-cheese-fever-now-filter] [data-cheese-fever-now-count] {
   display: flex; /* 글자 크기 0 의 기준선에 맞춰 수가 위로 뜨지 않게 */
   align-items: center;
