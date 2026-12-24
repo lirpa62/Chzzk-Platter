@@ -1284,6 +1284,17 @@
     }
   }
 
+  // 새로 쓴 로컬 채팅의 시각. 화면에 보이는 가장 최신 채팅의 시각을 쓴다.
+  // ⚠ 치지직은 다시보기 채팅을 재생 시각보다 늦게 그린다(실측: 한산하면 0~0.7초, 초당 11~15개로 몰리면 0.7~1.4초).
+  //   재생 시각을 그대로 쓰면 치지직 채팅이 따라잡을 때까지 로컬 줄만 맨 아래에 붙어 있고 다른 채팅이 그 위로 끼어든다.
+  // 가까운 채팅이 없으면(채팅이 뜸하거나 시각을 못 읽음) 재생 시각을 쓴다. 배속이면 밀리는 만큼도 배로 는다.
+  // shown: 화면에 있는 치지직 채팅과 앞서 쓴 로컬 채팅의 시각(초). 앞서 쓴 것을 빼면 이어 쓴 글의 차례가 뒤집힌다.
+  const NATIVE_CHAT_LAG_SEC = 3;
+  function localMessageTime(now, shown, rate = 1) {
+    const newest = Math.max(...shown.filter((at) => Number.isFinite(at) && at <= now));
+    return now - newest <= NATIVE_CHAT_LAG_SEC * Math.max(1, Number(rate) || 1) ? newest : now;
+  }
+
   // 로컬 채팅 줄을 치지직 채팅 사이 제자리에 둔다. 같은 시각이면 치지직 채팅 뒤에 둔다
   // (보고 나서 입력했으므로). 새 채팅이 아래에 붙으면 로컬 줄도 함께 위로 밀려 올라간다.
   // entries 는 시각 오름차순 [{ row, at }]. 치지직 줄의 시각을 하나도 못 읽으면 최신 쪽에 둔다.
@@ -1699,8 +1710,11 @@
         aside?.querySelector("[class*='vod_chatting_list_container'], [role='log']");
     }
 
+    const playerVideo = () =>
+      document.querySelector("video.webplayer-internal-video, video[class*='webplayer-internal-video']");
+
     function currentTime() {
-      const video = document.querySelector("video.webplayer-internal-video, video[class*='webplayer-internal-video']");
+      const video = playerVideo();
       return Number.isFinite(video?.currentTime) ? Math.max(0, video.currentTime) : 0;
     }
 
@@ -1900,7 +1914,12 @@
         composer?.[COMPOSER_DISPOSE]?.();
         composer?.remove();
         composer = createRegularComposer((text) => {
-          const message = session.add(text, currentTime());
+          const now = currentTime();
+          const shown = [...list.children]
+            .filter((element) => element.matches(ROW_SELECTOR) && !element.hasAttribute(LOCAL_ROW_ATTR))
+            .map(nativeRowTime);
+          const message = session.add(text, localMessageTime(now,
+            [...shown, ...session.visible(now).map(({ at }) => at)], playerVideo()?.playbackRate));
           if (message) {
             pendingRevealMessageId = message.id;
             nativeWaitUntil = 0; // 방금 쓴 채팅은 기다리지 않고 바로 보인다
@@ -2080,6 +2099,7 @@
     bindComposer,
     revealRowAtPosition,
     placeLocalRows,
+    localMessageTime,
     nativeRowEpochBase,
     formatChatClock,
     watchEnabledSetting,

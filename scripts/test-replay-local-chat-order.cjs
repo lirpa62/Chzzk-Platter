@@ -12,7 +12,7 @@ const context = {
 };
 context.globalThis = context;
 vm.runInNewContext(source, context);
-const { placeLocalRows } = context.CheeseReplayLocalChat;
+const { placeLocalRows, localMessageTime } = context.CheeseReplayLocalChat;
 const checks = [];
 function check(condition, label) {
   assert.ok(condition, label);
@@ -167,6 +167,32 @@ const place = (list, entries, bottom, timeOf = (row) => row.at ?? null, reversed
   list.insertBefore(native("c", 5), bottom);
   place(list, entries, bottom);
   check(names(list) === "a,one,b,two,c,bottom", "여러 번 입력해도 각자 시각 자리에 남는다");
+}
+
+// 치지직 채팅은 재생 시각보다 늦게 그려진다(실측 0.7~1.4초). 화면의 가장 최신 채팅 시각으로 쓰면 맨 아래에 붙어 있지 않는다.
+{
+  const now = 101.2;
+  const at = localMessageTime(now, [98, 99.5, 100]);
+  check(at === 100, "화면에 보이는 가장 최신 채팅의 시각을 쓴다");
+  const run = (time) => {
+    const list = makeList();
+    const bottom = { name: "bottom" };
+    const mine = local("mine");
+    list.append(bottom, native("n100", 100), native("n99", 99.5));
+    place(list, [{ row: mine, at: time }], bottom, undefined, true);
+    const first = names(list);
+    list.insertBefore(native("n100b", 100.4), list.children[1]);
+    place(list, [{ row: mine, at: time }], bottom, undefined, true);
+    return `${first}|${names(list)}`;
+  };
+  check(run(at) === "bottom,mine,n100,n99|bottom,n100b,mine,n100,n99", "보내면 맨 아래에 놓이고, 늦게 그려진 다음 채팅부터 바로 함께 올라간다");
+  check(run(now) === "bottom,mine,n100,n99|bottom,mine,n100b,n100,n99", "재생 시각을 그대로 쓰면 늦게 그려진 채팅이 위로 끼어든다(고치기 전 증상)");
+  check(localMessageTime(now, [90]) === now && localMessageTime(now, []) === now && localMessageTime(now, [null, NaN]) === now,
+    "가까운 채팅이 없거나 시각을 못 읽으면 재생 시각을 쓴다");
+  check(localMessageTime(now, [100, 101.5, 130]) === 100, "재생 시각보다 뒤의 채팅은 보지 않는다");
+  check(localMessageTime(now, [100, 101]) === 101, "앞서 쓴 내 채팅보다 이르지 않아 이어 쓴 글의 차례가 지켜진다");
+  check(localMessageTime(now, [97.2], 2) === 97.2 && localMessageTime(now, [97.2], 1) === now && localMessageTime(now, [97.2], 0.5) === now,
+    "배속이면 밀리는 만큼 더 먼 채팅까지 본다");
 }
 
 // 치지직 React props 를 읽으려면 MAIN world 여야 한다.
