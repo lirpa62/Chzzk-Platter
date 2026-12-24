@@ -2863,34 +2863,40 @@
   const SIDEBAR_POPCAT_FARM_ONLY_CLASS = "cheese-sb-popcat-farm-only";
   // 사이드바 멀티뷰 바로가기 위치: "services"(서비스 바로가기 안, 기본) 또는 "top"(맨 위 메뉴 — 전체 방송이 든 목록).
   const SIDEBAR_MULTIVIEW_POSITION_KEY = "cheeseSidebarMultiviewPosition";
-  // 사이드바 리더보드 위치: "services"(치지직 원래 자리, 기본) 또는 "top"(맨 위 메뉴에 우리 항목을 두고 원래 항목은 숨김).
+  // 사이드바 리더보드 위치: "top"(맨 위 메뉴에 우리 항목을 두고 원래 항목은 숨김, 기본) 또는 "services"(치지직 원래 자리).
   const SIDEBAR_LEADERBOARD_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
   // 서비스 바로가기 모양: "open"(치지직 그대로, 기본) 또는 "group"(구역을 숨기고 맨 위 메뉴의 항목 하나로 묶음).
   const SIDEBAR_SERVICES_MODE_KEY = "cheeseSidebarServicesMode";
-  // 맨 위 메뉴의 '피버타임'(치지직 피버타임 모아보기로 간다, 기본 꺼짐).
+  // 맨 위 메뉴의 '피버타임'(치지직 피버타임 모아보기로 간다, 기본 켜짐).
   const SIDEBAR_FEVER_MENU_KEY = "cheeseSidebarFeverMenu";
   // 맨 위 메뉴 순서(경로 이름, 우리 항목은 "multiview"·"leaderboard"·"services"·"fever"). sidebarEarlyHide.js·settings.js 와 같은 목록이다.
+  // 이 목록은 DOM 에 놓이는 순서다(치지직 항목 다음에 우리 항목). 처음 보이는 순서는 normalizeSidebarTopMenuOrder([]) 이다.
   // 새 id 는 맨 뒤에 더한다 — 저장된 예전 순서에서도 뒤에 붙어 이미 정한 자리가 바뀌지 않는다.
   const SIDEBAR_TOP_MENU_ORDER_KEY = "cheeseSidebarTopMenuOrder";
   const SIDEBAR_TOP_MENU_IDS = ["lives", "clips", "category", "schedule", "following", "cheezefarm", "multiview", "leaderboard", "services", "fever"];
   const normalizeSidebarServicesMode = (value) => (value === "group" ? "group" : "open");
-  const normalizeSidebarMultiviewPosition = (value) => (value === "top" ? "top" : "services"); // 리더보드 위치도 같은 값
-  // 모르는 값·중복은 빼고, 빠진 항목은 기본 순서대로 뒤에 붙인다.
+  const normalizeSidebarMultiviewPosition = (value) => (value === "top" ? "top" : "services");
+  const normalizeSidebarLeaderboardPosition = (value) => (value === "services" ? "services" : "top");
+  // 모르는 값·중복은 빼고, 빠진 항목은 뒤에 붙인다. 리더보드는 편성표 바로 아래, 피버타임은 치즈팜 바로 위가 처음 자리다.
   const normalizeSidebarTopMenuOrder = (value) => {
     const list = Array.isArray(value)
       ? value.filter((id, index) => SIDEBAR_TOP_MENU_IDS.includes(id) && value.indexOf(id) === index)
       : [];
-    return [...list, ...SIDEBAR_TOP_MENU_IDS.filter((id) => !list.includes(id))];
+    const placed = (id) => id === "leaderboard" || id === "fever";
+    const order = [...list, ...SIDEBAR_TOP_MENU_IDS.filter((id) => !list.includes(id) && !placed(id))];
+    if (!list.includes("leaderboard")) order.splice(order.indexOf("schedule") + 1, 0, "leaderboard");
+    if (!list.includes("fever")) order.splice(order.indexOf("cheezefarm"), 0, "fever");
+    return order;
   };
   let sidebarMultiviewPosition = "services";
-  let sidebarLeaderboardPosition = "services";
+  let sidebarLeaderboardPosition = "top";
   let sidebarServicesMode = "open";
-  let sidebarFeverMenu = false;
-  let sidebarTopMenuOrder = [...SIDEBAR_TOP_MENU_IDS];
+  let sidebarFeverMenu = true;
+  let sidebarTopMenuOrder = normalizeSidebarTopMenuOrder([]);
   // 맨 위 메뉴 순서 CSS. ⚠ 치지직 항목(li)은 옮기지 않는다 — React 가 그리는 목록이라 DOM 을 옮기면 다시 그릴 때
   //   어긋난다. 목록(ul, 원래 display:block)을 세로 flex 로 바꾸고 href 마다 order 만 준다(2026-10-30 실측: 펼침·접힘
   //   모두 같은 ul 에 li 6개 — 전체 방송·인기 클립·카테고리·편성표·팔로잉·치즈팜). 모르는 새 항목은 원래 순서대로 맨 뒤.
-  //   기본 순서면 규칙을 넣지 않는다(치지직 화면 그대로).
+  //   DOM 순서와 같으면 규칙을 넣지 않는다(치지직 화면 그대로).
   //   '확장 바로가기'(li#cheese-sidebar-shortcuts)는 멀티뷰와 한 칸을 나눠 쓴다 — 같은 order 를 받고, DOM 에서
   //   멀티뷰 바로 뒤에 있으므로 늘 멀티뷰 아래에 선다. multiviewInTop 은 둘 중 하나라도 맨 위 메뉴에 보이면 true.
   //   leaderboardInTop 은 리더보드를 맨 위 메뉴로 옮겼으면, servicesInTop 은 서비스 바로가기를 묶었으면, feverInTop 은 피버타임을 켰으면 true. 우리 항목은 href 가 아니라 li 의 id 로 순서를 준다.
@@ -30554,7 +30560,7 @@ html.cheese-sidebar-resizing div#layout-body {
   const LEADERBOARD_REFRESH_ICON =
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>';
   const LEADERBOARD_DIVISIONS = { I: 1, II: 2, III: 3, IV: 4 };
-  let leaderboardPopoverOn = false;
+  let leaderboardPopoverOn = true;
   let leaderboardHighlightOn = true;
   let leaderboardTabId = "solo";
   let leaderboardRequestToken = 0;
@@ -30806,7 +30812,7 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function applyLeaderboardPopoverSetting(on) {
-    leaderboardPopoverOn = on === true;
+    leaderboardPopoverOn = on !== false;
     if (!leaderboardPopoverOn) leaderboardPreview.close();
   }
 
@@ -30829,11 +30835,11 @@ html.cheese-sidebar-resizing div#layout-body {
       chrome.storage?.local?.get([LEADERBOARD_POPOVER_KEY, LEADERBOARD_TAB_KEY, LEADERBOARD_HIGHLIGHT_KEY]).then((data) => {
         if (LEADERBOARD_TABS.some((tab) => tab.id === data?.[LEADERBOARD_TAB_KEY])) leaderboardTabId = data[LEADERBOARD_TAB_KEY];
         applyLeaderboardHighlightSetting(data?.[LEADERBOARD_HIGHLIGHT_KEY] !== false);
-        applyLeaderboardPopoverSetting(data?.[LEADERBOARD_POPOVER_KEY] === true);
+        applyLeaderboardPopoverSetting(data?.[LEADERBOARD_POPOVER_KEY]);
       }).catch(() => {});
       chrome.storage?.onChanged?.addListener((changes, area) => {
         if (area === "local" && changes[LEADERBOARD_POPOVER_KEY]) {
-          applyLeaderboardPopoverSetting(changes[LEADERBOARD_POPOVER_KEY].newValue === true);
+          applyLeaderboardPopoverSetting(changes[LEADERBOARD_POPOVER_KEY].newValue);
         }
         if (area === "local" && changes[LEADERBOARD_HIGHLIGHT_KEY]) {
           applyLeaderboardHighlightSetting(changes[LEADERBOARD_HIGHLIGHT_KEY].newValue !== false);
@@ -30843,7 +30849,7 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   // ── 사이드바 피버타임 모아보기 ──────────────────────────────────────────
-  // 맨 위 메뉴의 '피버타임'(기본 꺼짐)은 치지직 피버타임 모아보기(/fever-now)로 가고, 0.5초 올리면 진행 중인 방송을
+  // 맨 위 메뉴의 '피버타임'(기본 켜짐)은 치지직 피버타임 모아보기(/fever-now)로 가고, 0.5초 올리면 진행 중인 방송을
   // 팔로잉 채널과 다른 방송으로 나눠 보여 준다. 목록은 feverTime.js 의 loadList 로 받고, 열려 있는 동안만 다시 받는다.
   // 남은 시간은 이번 레벨의 시간이다. 달성까지 남은 금액은 후원을 권하는 것처럼 보여 비율만 막대로 보인다.
   const FEVER_POPOVER_KEY = "cheeseSidebarFeverPopover";
@@ -31718,10 +31724,10 @@ html.cheese-sidebar-resizing div#layout-body {
   function loadSidebarMultiviewPosition() {
     const keys = [SIDEBAR_MULTIVIEW_POSITION_KEY, SIDEBAR_LEADERBOARD_POSITION_KEY, SIDEBAR_SERVICES_MODE_KEY, SIDEBAR_FEVER_MENU_KEY, SIDEBAR_TOP_MENU_ORDER_KEY];
     const apply = (data) => {
-      sidebarLeaderboardPosition = normalizeSidebarMultiviewPosition(data[SIDEBAR_LEADERBOARD_POSITION_KEY]);
+      sidebarLeaderboardPosition = normalizeSidebarLeaderboardPosition(data[SIDEBAR_LEADERBOARD_POSITION_KEY]);
       sidebarMultiviewPosition = normalizeSidebarMultiviewPosition(data[SIDEBAR_MULTIVIEW_POSITION_KEY]);
       sidebarServicesMode = normalizeSidebarServicesMode(data[SIDEBAR_SERVICES_MODE_KEY]);
-      sidebarFeverMenu = data[SIDEBAR_FEVER_MENU_KEY] === true;
+      sidebarFeverMenu = data[SIDEBAR_FEVER_MENU_KEY] !== false;
       sidebarTopMenuOrder = normalizeSidebarTopMenuOrder(data[SIDEBAR_TOP_MENU_ORDER_KEY]);
       // ⚠ 기능 설정을 읽기 전에 숨김 CSS 를 다시 쓰면 기본값(전부 표시)으로 덮여, 조기 숨김이 풀렸다가 다시 숨는다.
       //   그 전이면 기능 설정을 읽을 때(applyFeatureFlags) 함께 반영된다.

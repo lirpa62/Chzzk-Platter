@@ -36,7 +36,7 @@ const moduleSrc = content.slice(modStart, modEnd);
 const storageKeys = settingsJs.slice(settingsJs.indexOf("const SETTINGS_STORAGE_KEYS"), settingsJs.indexOf("];", settingsJs.indexOf("const SETTINGS_STORAGE_KEYS")));
 check(storageKeys.includes('"cheeseSidebarLeaderboardPopover"') && !storageKeys.includes("cheeseSidebarLeaderboardTab"),
   "스위치는 백업에 넣고 마지막 칩은 넣지 않는다");
-check(/\["\[data-sidebar-leaderboard-popover\]", "cheeseSidebarLeaderboardPopover", false\]/.test(settingsJs) &&
+check(/\["\[data-sidebar-leaderboard-popover\]", "cheeseSidebarLeaderboardPopover", true\]/.test(settingsJs) &&
   /key === "cheeseSidebarLeaderboardPopover" \|\|/.test(settingsJs), "설정 스위치·불러오기 값 검사");
 const row = settingsHtml.slice(settingsHtml.indexOf('data-new-feature="sidebar-leaderboard-popover"'), settingsHtml.indexOf("data-sidebar-leaderboard-popover />"));
 check(settingsHtml.indexOf("data-sidebar-schedule-popover") < settingsHtml.indexOf("data-sidebar-leaderboard-popover") &&
@@ -186,11 +186,11 @@ const harness = `(() => {
       live: !!a.querySelector('.cheese-schedule-live'), record: [...a.querySelector('.cheese-lb-record').children].map((x) => x.textContent) }))`);
     const height = () => ev("document.getElementById('cheese-leaderboard-popover').getBoundingClientRect().height");
 
-    await ev("window.__saved = { cheeseSidebarLeaderboardTab: 'nope' }");
+    await ev("window.__saved = { cheeseSidebarLeaderboardTab: 'nope', cheeseSidebarLeaderboardPopover: false }");
     await ev(harness);
     await wait(50);
     await hoverOpen();
-    check(!(await isOpen()) && (await ev("window.__fetches.length")) === 0, "처음 값: 올려도 열리지 않고 아무것도 받지 않는다");
+    check(!(await isOpen()) && (await ev("window.__fetches.length")) === 0, "끄면 올려도 열리지 않고 아무것도 받지 않는다");
 
     await ev("window.__set('cheeseSidebarLeaderboardPopover', true); window.__hold = true");
     await move(900, 780);

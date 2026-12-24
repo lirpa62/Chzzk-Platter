@@ -139,11 +139,17 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
     const native = ["lives", "clips", "category", "schedule", "following"];
 
     check(await until(MV), "확장이 사이드바에 항목을 넣었다");
-    same([await names(), await display(), asked.length], [native, "block", 0], "처음 값: 항목도 순서 규칙도 요청도 없다");
+    same([await names(), asked.length], [["lives", "clips", "category", "schedule", "leaderboard", "following", "fever"], 0], "처음 값: 리더보드는 편성표 아래, 피버타임은 팔로잉 다음(치즈팜 위), 올리기 전에는 받지 않는다");
+    await ev("document.querySelector('#sidebar a[href=\"/following\"]').closest('li').insertAdjacentHTML('afterend', li('/cheezefarm', '치즈팜') + li('/newbanner', '배너'))");
+    same(await names(), ["lives", "clips", "category", "schedule", "leaderboard", "following", "fever", "cheezefarm", "newbanner"], "치즈팜과 모르는 배너보다 위에 선다");
+    await set({ cheeseSidebarLeaderboardPosition: "services", cheeseSidebarFeverMenu: false });
+    await ev("render(true)");
+    await wait(300);
+    same([await names(), await display()], [native, "block"], "둘 다 빼면 순서 규칙 없이 치지직 화면 그대로");
 
     console.log("[메뉴]");
     await set({ cheeseSidebarFeverMenu: true });
-    same([await names(), await display()], [[...native, "fever"], "block"], "켜면 맨 위 메뉴 끝에 넣는다");
+    same([await names(), await display()], [[...native, "fever"], "flex"], "켜면 맨 위 메뉴에 넣는다");
     same(await ev(`(() => { const a = document.querySelector('#cheese-sidebar-fever > a'); return [a.className, a.getAttribute('href'), a.textContent, a.hasAttribute('title'), !!a.querySelector('svg path')]; })()`),
       ["_menu_1", "/fever-now", "피버타임", false, true], "치지직 항목과 같은 모양, 모아보기로 가는 주소");
     await set({ cheeseSidebarTopMenuOrder: ["fever", "lives", "leaderboard"] });

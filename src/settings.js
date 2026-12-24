@@ -6008,12 +6008,12 @@
     ["[data-sidebar-schedule-popover]", "cheeseSidebarSchedulePopover", false],
     // 편성표 미리보기의 관심 채널 강조·'관심 채널만' 칩(기본 켬).
     ["[data-sidebar-schedule-highlight]", "cheeseSidebarScheduleHighlight", true],
-    // 사이드바 '치지직 리더보드' 호버 미리보기(기본 꺼짐).
-    ["[data-sidebar-leaderboard-popover]", "cheeseSidebarLeaderboardPopover", false],
+    // 사이드바 '리더보드' 호버 미리보기(기본 켬).
+    ["[data-sidebar-leaderboard-popover]", "cheeseSidebarLeaderboardPopover", true],
     // 리더보드 미리보기의 관심 채널 강조(기본 켬).
     ["[data-sidebar-leaderboard-highlight]", "cheeseSidebarLeaderboardHighlight", true],
-    // 사이드바 맨 위 메뉴의 '피버타임'(기본 꺼짐)과 그 호버 미리보기(기본 켬).
-    ["[data-sidebar-fever-menu]", "cheeseSidebarFeverMenu", false],
+    // 사이드바 맨 위 메뉴의 '피버타임'과 그 호버 미리보기(둘 다 기본 켬).
+    ["[data-sidebar-fever-menu]", "cheeseSidebarFeverMenu", true],
     ["[data-sidebar-fever-popover]", "cheeseSidebarFeverPopover", true],
   ].forEach(([sel, key, defaultOn]) => {
     const input = document.querySelector(sel);
@@ -14626,7 +14626,12 @@
             SIDEBAR_TOP_MENU_IDS.includes(id) && value.indexOf(id) === index,
         )
       : [];
-    return [...list, ...SIDEBAR_TOP_MENU_IDS.filter((id) => !list.includes(id))];
+    // 저장한 적이 없으면 리더보드는 편성표 바로 아래, 피버타임은 치즈팜 바로 위에 둔다.
+    const placed = (id) => id === "leaderboard" || id === "fever";
+    const order = [...list, ...SIDEBAR_TOP_MENU_IDS.filter((id) => !list.includes(id) && !placed(id))];
+    if (!list.includes("leaderboard")) order.splice(order.indexOf("schedule") + 1, 0, "leaderboard");
+    if (!list.includes("fever")) order.splice(order.indexOf("cheezefarm"), 0, "fever");
+    return order;
   };
   const sidebarMvPositionButtons = Array.from(
     document.querySelectorAll("[data-sidebar-multiview-position-value]"),
@@ -14641,10 +14646,10 @@
     document.querySelectorAll("[data-sidebar-services-mode-value]"),
   );
   let sidebarServicesMode = "open";
-  let sidebarFeverMenu = false;
+  let sidebarFeverMenu = true;
   let sidebarMvPosition = "services";
-  let sidebarLbPosition = "services";
-  let sidebarTopMenuOrder = [...SIDEBAR_TOP_MENU_IDS];
+  let sidebarLbPosition = "top";
+  let sidebarTopMenuOrder = normalizeSidebarTopMenuOrder([]);
   // 스위치는 '켜면 보임'이고 저장값은 숨김이라, 화면 상태를 저장값의 뜻으로 바꿔 읽는다.
   const isFeatureHidden = (flag) => {
     const input = document.querySelector(`[data-feature="${flag}"]`);
@@ -14736,11 +14741,11 @@
         SIDEBAR_FEVER_MENU_KEY,
         SIDEBAR_TOP_MENU_ORDER_KEY,
       ]);
-      sidebarFeverMenu = data?.[SIDEBAR_FEVER_MENU_KEY] === true;
+      sidebarFeverMenu = data?.[SIDEBAR_FEVER_MENU_KEY] !== false;
       sidebarServicesMode =
         data?.[SIDEBAR_SERVICES_MODE_KEY] === "group" ? "group" : "open";
       sidebarLbPosition =
-        data?.[SIDEBAR_LB_POSITION_KEY] === "top" ? "top" : "services";
+        data?.[SIDEBAR_LB_POSITION_KEY] === "services" ? "services" : "top";
       sidebarMvPosition =
         data?.[SIDEBAR_MV_POSITION_KEY] === "top" ? "top" : "services";
       sidebarTopMenuOrder = normalizeSidebarTopMenuOrder(
@@ -14819,9 +14824,9 @@
   document
     .querySelector("[data-sidebar-top-menu-order-reset]")
     ?.addEventListener("click", () => {
-      // 기본 순서(멀티뷰·리더보드·서비스 바로가기는 맨 끝)로 — 목록에 없는 항목의 자리도 함께 되돌린다.
+      // 처음 순서로 — 목록에 없는 항목의 자리도 함께 되돌린다.
       sidebarTopMenuOrder = [];
-      commitSidebarTopMenuOrder(SIDEBAR_TOP_MENU_IDS);
+      commitSidebarTopMenuOrder(normalizeSidebarTopMenuOrder([]));
     });
   if (sidebarTopMenuList) {
     sidebarTopMenuList.addEventListener("click", (event) => {

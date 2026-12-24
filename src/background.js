@@ -317,6 +317,20 @@ async function addPlayerCompactDefaultsOnce() {
   await chrome.storage.local.set(update);
 }
 
+// 사이드바 리더보드는 2026-12-24 부터 맨 위 메뉴가 기본 자리다. '서비스 바로가기'를 숨겨 리더보드도 보지 않던 이용자에게
+// 업데이트 뒤 다시 나타나지 않게, 위치를 고른 적이 없으면 한 번 원래 자리(서비스 바로가기)로 적어 둔다.
+const LEADERBOARD_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
+const LEADERBOARD_TOP_DEFAULT_KEY = "cheeseSidebarLeaderboardTopDefaultApplied";
+async function keepLeaderboardHiddenOnce(reason) {
+  const stored = await chrome.storage.local.get([LEADERBOARD_TOP_DEFAULT_KEY, LEADERBOARD_POSITION_KEY, "cheeseFeatureHidden"]);
+  if (stored?.[LEADERBOARD_TOP_DEFAULT_KEY] === true) return;
+  const update = { [LEADERBOARD_TOP_DEFAULT_KEY]: true };
+  if (reason === "update" && !stored?.[LEADERBOARD_POSITION_KEY] && stored?.cheeseFeatureHidden?.sbServices === true) {
+    update[LEADERBOARD_POSITION_KEY] = "services";
+  }
+  await chrome.storage.local.set(update);
+}
+
 // '실시간 따라잡기 버튼 표시'는 2026-11-28 부터 기본 켬이다. 예전 기본(숨김)이 저장된 기존 이용자도
 // 업데이트 때 한 번 켠다(화질 바꾸기 버튼과 같은 방식). 설정에서 직접 끈 기록(cheeseFeatureUserSet)이
 // 있으면 그대로 둔다. 2026-11-24 전에 직접 끈 것은 기본값과 가릴 기록이 없어 함께 켜진다.
@@ -502,6 +516,12 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     await showLiveSyncButtonOnce(details.reason);
   } catch (error) {
     console.warn("실시간 따라잡기 버튼 기본값을 바꾸지 못했습니다.", error);
+  }
+
+  try {
+    await keepLeaderboardHiddenOnce(details.reason);
+  } catch (error) {
+    console.warn("리더보드 위치 기본값을 바꾸지 못했습니다.", error);
   }
 
   try {

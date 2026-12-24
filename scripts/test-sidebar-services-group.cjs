@@ -140,6 +140,8 @@ const RANK = { content: { updatedDate: "2026-12-23 17:23:48", data: [{ rank: 1, 
     const LINKS = [["네이버 게임", "https://game.naver.com", "_blank", true, true], ["치지직 라운지", "https://game.naver.com/lounge/chzzk/home", "_blank", true, true], ["치지직 리더보드", "/leader-board/lol", "", false, true]];
 
     check(await until(shown("#cheese-sidebar-shortcuts")), "확장이 사이드바에 항목을 넣었다");
+    // 리더보드·피버타임의 처음 자리는 그 시험들에서 본다. 여기서는 서비스 바로가기만 본다.
+    await set({ cheeseSidebarLeaderboardPosition: "services", cheeseSidebarFeverMenu: false });
     same([await names(), await ev(shown(GAME)), await ev(`!!document.querySelector('${ITEM}')`), await ev("document.querySelector('#sidebar [class*=cheese-sb-services-mv-only]') === null")],
       [native, true, false, true], "처음 값: 치지직 화면 그대로");
 
@@ -211,7 +213,7 @@ const RANK = { content: { updatedDate: "2026-12-23 17:23:48", data: [{ rank: 1, 
 
     // 순서: 예전 저장값에는 맨 뒤, 정하면 그 자리
     await set({ cheeseSidebarMultiviewPosition: "top" });
-    same(await names(), [...native, "multiview", "shortcuts", "leaderboard", "services"], "기본 순서: 멀티뷰·확장 바로가기·리더보드 다음");
+    same(await names(), ["lives", "clips", "category", "schedule", "leaderboard", "following", "multiview", "shortcuts", "services"], "기본 순서: 멀티뷰·확장 바로가기 다음");
     check(!(await ev(shown("#sidebar nav:nth-of-type(2)"))), "멀티뷰도 맨 위 메뉴면 원래 구역은 통째로 숨는다");
     await set({ cheeseSidebarTopMenuOrder: ["multiview", "following", "lives", "clips", "category", "schedule", "cheezefarm"] });
     same(await names(), ["multiview", "shortcuts", "following", "lives", "clips", "category", "schedule", "leaderboard", "services"], "예전 순서: 정한 자리는 그대로, 새 항목은 뒤에");
