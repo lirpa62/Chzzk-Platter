@@ -28,6 +28,7 @@
     "src/channelMemo.js",
     "src/diagnostics.js",
     "src/settingsDiagnostics.js",
+    "src/settingsPermission.js",
     "src/settings.js",
   ];
   const REVEAL_FALLBACK_MS = 3000;

@@ -1868,6 +1868,27 @@ html.settings-tab-view .settings-item-desc {
   color: var(--popup-text);
 }
 
+/* 헤더 아래 '꺼진 사이트 권한' 안내. 본문 스크롤 밖이라 어느 탭에서도 보인다. */
+.settings-host-permission {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 10px 0 0;
+  word-break: keep-all;
+}
+
+.settings-host-permission[hidden],
+.settings-host-permission [hidden] {
+  display: none;
+}
+
+.settings-host-permission .settings-transfer-button {
+  flex: none;
+  padding: 7px 14px;
+}
+
 .settings-clip-vault-limit-usage {
   font-variant-numeric: tabular-nums;
 }

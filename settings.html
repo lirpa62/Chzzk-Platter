@@ -174,6 +174,12 @@
         </div>
       </header>
 
+      <!-- 꺼진 사이트 권한 안내(settingsPermission.js 가 꺼진 것이 있을 때만 보인다) -->
+      <div class="settings-notice settings-host-permission" data-host-permission role="status" hidden>
+        <span data-host-permission-text></span>
+        <button type="button" class="settings-transfer-button" data-host-permission-allow>허용</button>
+      </div>
+
       <div class="settings-search">
         <svg
           class="settings-search-icon"
