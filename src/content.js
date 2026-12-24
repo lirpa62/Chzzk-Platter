@@ -25267,10 +25267,10 @@
     document.getElementById(BUTTON_HIDDEN_NOTICE_ID)?.remove();
   }
 
-  function showButtonHiddenNotice(text, { undo = null, keyboard = false } = {}) {
+  function showButtonHiddenNotice(text, { undo = null, keyboard = false, root: host = null } = {}) {
     closeButtonHiddenNotice();
-    // 전체 화면에서도 보이게 플레이어 안에 둔다.
-    const root = [...document.querySelectorAll(".pzp-pc")].find((el) => el.getClientRects().length) || document.body;
+    // 전체 화면에서도 보이게 플레이어 안에 둔다(사이드바 미리보기처럼 플레이어와 상관없는 안내는 자리를 정해 준다).
+    const root = host || [...document.querySelectorAll(".pzp-pc")].find((el) => el.getClientRects().length) || document.body;
     if (root !== document.body && getComputedStyle(root).position === "static") root.style.position = "relative";
     const notice = document.createElement("div");
     notice.id = BUTTON_HIDDEN_NOTICE_ID;
@@ -29734,7 +29734,7 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   // ── 사이드바 편성표 미리보기 ──────────────────────────────────────────────
-  // 사이드바 '편성표'에 마우스를 0.5초 올리면 편성표(/schedule)를 팝오버로 보여 준다(기본 꺼짐).
+  // 사이드바 '편성표'에 마우스를 0.5초 올리면 편성표(/schedule)를 팝오버로 보여 준다(기본 켜짐).
   // 데이터는 편성표 페이지와 같은 공개 API(로그인 불필요): 필터 목록, 일정(커서 없이 부르면 지금 시각
   // 근처부터 30개, 다음은 direction=NEXT + 커서). 알림받기는 로그인·치지직 내부 동작이 필요해 넣지 않고
   // '편성표 열기'로 넘긴다. 사이드바는 다시 그려지므로 문서 위임으로 링크 호버를 잡는다.
@@ -29751,7 +29751,7 @@ html.cheese-sidebar-resizing div#layout-body {
   const SCHEDULE_API = "https://api.chzzk.naver.com/service/v1";
   const SCHEDULE_LINK_SELECTOR = 'aside#sidebar a[href^="/schedule"]';
   const SCHEDULE_MORE_THRESHOLD_PX = 160; // 목록 끝에서 이만큼 남으면 다음 묶음을 받는다
-  let schedulePopoverOn = false;
+  let schedulePopoverOn = true;
   let scheduleFilterId = "";
   let scheduleRequestToken = 0;
   let scheduleFiltersCache = { at: 0, list: null };
@@ -29811,11 +29811,11 @@ html.cheese-sidebar-resizing div#layout-body {
       color,
       key: `${fav ? "f" : ""}${group ? `g${group.color}` : ""}${notify ? "n" : ""}`,
       badgesHtml:
-        (fav ? `<span class="is-fav" title="즐겨찾기 채널">${SCHEDULE_MINE_STAR}</span>` : "") +
+        (fav ? `<span class="is-fav" role="img" aria-label="즐겨찾기 채널" data-pv-tip="즐겨찾기 채널">${SCHEDULE_MINE_STAR}</span>` : "") +
         (group
-          ? `<span class="is-group" title="그룹: ${escapeAttribute(group.name)}" style="--cheese-group-color:${escapeAttribute(group.color)}"></span>`
+          ? `<span class="is-group" role="img" aria-label="그룹: ${escapeAttribute(group.name)}" data-pv-tip="그룹: ${escapeAttribute(group.name)}" style="--cheese-group-color:${escapeAttribute(group.color)}"></span>`
           : "") +
-        (notify ? `<span class="is-notify" title="알림 켠 채널">${SCHEDULE_MINE_BELL}</span>` : ""),
+        (notify ? `<span class="is-notify" role="img" aria-label="알림 켠 채널" data-pv-tip="알림 켠 채널">${SCHEDULE_MINE_BELL}</span>` : ""),
     };
   }
 
@@ -29875,7 +29875,81 @@ html.cheese-sidebar-resizing div#layout-body {
     `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>` +
     `<span class="blind">새 탭으로 열림</span></a>`;
 
-  function createSidebarPreview({ id, linkSelector, isOn, open }) {
+  // 미리보기 안의 말풍선([data-pv-tip], 선택: -name 제목·-count 덧붙임). 브라우저 기본 툴팁은 늦게 뜨고 화면 테마를 따르지 않는다.
+  // 목록은 넘치는 것을 자르므로 상자는 패널에 하나만 두고 자리를 옮긴다.
+  const PREVIEW_TIP_DELAY_MS = 200;
+  function bindPreviewTips(popover) {
+    const tip = document.createElement("div");
+    tip.className = "cheese-preview-tip";
+    tip.setAttribute("aria-hidden", "true");
+    popover.append(tip);
+    let target = null;
+    let timer = 0;
+    const show = () => {
+      if (!target?.isConnected) return;
+      const { pvTip, pvTipName, pvTipCount } = target.dataset;
+      tip.innerHTML =
+        (pvTipName ? `<strong>${escapeHtml(pvTipName)}${pvTipCount ? `<em>${escapeHtml(pvTipCount)}</em>` : ""}</strong>` : "") +
+        `<span>${escapeHtml(pvTip)}</span>`;
+      const box = popover.getBoundingClientRect();
+      const at = target.getBoundingClientRect();
+      const left = at.left + at.width / 2 - box.left - popover.clientLeft - tip.offsetWidth / 2;
+      const below = at.bottom - box.top - popover.clientTop + 6;
+      const fits = below + tip.offsetHeight <= popover.clientHeight - 8;
+      tip.style.left = `${Math.round(Math.max(8, Math.min(left, popover.clientWidth - tip.offsetWidth - 8)))}px`;
+      tip.style.top = `${Math.round(fits ? below : at.top - box.top - popover.clientTop - tip.offsetHeight - 6)}px`;
+      tip.classList.add("is-show");
+    };
+    const aim = (next) => {
+      if (next === target) return;
+      clearTimeout(timer);
+      tip.classList.remove("is-show");
+      target = next;
+      if (target) timer = window.setTimeout(show, PREVIEW_TIP_DELAY_MS);
+    };
+    popover.addEventListener("mouseover", (event) => aim(event.target.closest("[data-pv-tip]")));
+    popover.addEventListener("mouseleave", () => aim(null));
+    popover.addEventListener("focusin", (event) => {
+      if (event.target.matches("[data-pv-tip]:focus-visible")) aim(event.target);
+    });
+    popover.addEventListener("focusout", () => aim(null));
+    popover.addEventListener("scroll", () => aim(null), { capture: true, passive: true });
+  }
+
+  // 미리보기 머리줄의 '미리보기 끄기'(lucide eye-off). 설정의 스위치와 같은 값을 끄고, 잘못 눌렀을 때 바로 되돌릴 수 있게 알린다.
+  const PREVIEW_OFF_ICON =
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49"/><path d="M14.084 14.158a3 3 0 0 1-4.242-4.242"/><path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143"/><path d="m2 2 20 20"/></svg>';
+  function addPreviewOffButton(popover, { key, name, close }) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "cheese-preview-off";
+    button.dataset.pvTip = "미리보기 끄기";
+    button.setAttribute("aria-label", `${name} 미리보기 끄기`);
+    button.innerHTML = PREVIEW_OFF_ICON;
+    button.addEventListener("click", async () => {
+      close();
+      try {
+        const before = (await chrome.storage.local.get(key))?.[key];
+        await chrome.storage.local.set({ [key]: false });
+        showButtonHiddenNotice(
+          { title: `${name} 미리보기를 껐습니다.`, where: "설정 > 사이드바에서 다시 켤 수 있습니다." },
+          {
+            root: document.body,
+            undo: () => (before === undefined ? chrome.storage.local.remove(key) : chrome.storage.local.set({ [key]: before })),
+          },
+        );
+      } catch {
+        showButtonHiddenNotice(
+          { title: "미리보기를 끄지 못했습니다.", detail: "페이지를 새로고침한 뒤 다시 시도해 주세요." },
+          { root: document.body },
+        );
+      }
+    });
+    popover.querySelector(".cheese-schedule-open").after(button);
+  }
+
+  // key·name: 끄기 버튼이 바꿀 설정 키와 안내에 쓸 이름.
+  function createSidebarPreview({ id, key, name, linkSelector, isOn, open }) {
     let openTimer = 0;
     let closeTimer = 0;
     let anchor = null;
@@ -29920,6 +29994,10 @@ html.cheese-sidebar-resizing div#layout-body {
           sidebarPreviews.forEach((other) => other.close());
           anchor = link;
           open(link);
+          const opened = element();
+          if (!opened) return;
+          addPreviewOffButton(opened, { key, name, close: preview.close });
+          bindPreviewTips(opened);
         }, SCHEDULE_POPOVER_OPEN_DELAY_MS);
       },
       onPointerOut(event) {
@@ -29936,6 +30014,8 @@ html.cheese-sidebar-resizing div#layout-body {
 
   const schedulePreview = createSidebarPreview({
     id: SCHEDULE_POPOVER_ID,
+    key: SCHEDULE_POPOVER_KEY,
+    name: "편성표",
     linkSelector: SCHEDULE_LINK_SELECTOR,
     isOn: () => schedulePopoverOn,
     open: (link) => openSchedulePopover(link),
@@ -30177,7 +30257,7 @@ html.cheese-sidebar-resizing div#layout-body {
       )
       .join("") + bones +
       (scheduleHighlightOn
-        ? `<button type="button" class="cheese-schedule-filter cheese-schedule-mine-chip${scheduleMineOnly ? " is-active" : ""}" data-schedule-mine aria-pressed="${String(scheduleMineOnly)}" title="즐겨찾기·그룹·알림 켠 채널 일정만">관심 채널만</button>`
+        ? `<button type="button" class="cheese-schedule-filter cheese-schedule-mine-chip${scheduleMineOnly ? " is-active" : ""}" data-schedule-mine aria-pressed="${String(scheduleMineOnly)}" aria-description="즐겨찾기·그룹·알림 켠 채널 일정만" data-pv-tip="즐겨찾기·그룹·알림 켠 채널 일정만">관심 채널만</button>`
         : "");
     const open = popover.querySelector("[data-schedule-open]");
     if (open) open.setAttribute("href", `/schedule?filterId=${encodeURIComponent(scheduleFilterId || "ALL")}`);
@@ -30498,7 +30578,7 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function applySchedulePopoverSetting(on) {
-    schedulePopoverOn = on === true;
+    schedulePopoverOn = on !== false;
     if (!schedulePopoverOn) closeSchedulePopover();
   }
 
@@ -30517,11 +30597,11 @@ html.cheese-sidebar-resizing div#layout-body {
       chrome.storage?.local?.get([SCHEDULE_POPOVER_KEY, SCHEDULE_POPOVER_FILTER_KEY, SCHEDULE_HIGHLIGHT_KEY]).then((data) => {
         if (typeof data?.[SCHEDULE_POPOVER_FILTER_KEY] === "string") scheduleFilterId = data[SCHEDULE_POPOVER_FILTER_KEY];
         applyScheduleHighlightSetting(data?.[SCHEDULE_HIGHLIGHT_KEY] !== false);
-        applySchedulePopoverSetting(data?.[SCHEDULE_POPOVER_KEY] === true);
+        applySchedulePopoverSetting(data?.[SCHEDULE_POPOVER_KEY]);
       }).catch(() => {});
       chrome.storage?.onChanged?.addListener((changes, area) => {
         if (area === "local" && changes[SCHEDULE_POPOVER_KEY]) {
-          applySchedulePopoverSetting(changes[SCHEDULE_POPOVER_KEY].newValue === true);
+          applySchedulePopoverSetting(changes[SCHEDULE_POPOVER_KEY].newValue);
         }
         if (area === "local" && changes[SCHEDULE_HIGHLIGHT_KEY]) {
           applyScheduleHighlightSetting(changes[SCHEDULE_HIGHLIGHT_KEY].newValue !== false);
@@ -30531,7 +30611,7 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   // ── 사이드바 리더보드 미리보기 ────────────────────────────────────────────
-  // 사이드바 '치지직 리더보드'에 마우스를 0.5초 올리면 롤 랭킹을 칩으로 하나씩, 10위까지 보여 준다(기본 꺼짐).
+  // 사이드바 '치지직 리더보드'에 마우스를 0.5초 올리면 롤 랭킹을 칩으로 하나씩, 10위까지 보여 준다(기본 켜짐).
   // 데이터는 리더보드 페이지와 같은 공개 API(로그인 불필요). 패널을 열거나 칩을 바꿀 때 그 랭킹 하나만 받고
   // 60초 동안 다시 쓴다(주기 확인 없음). 여닫기·자리 잡기·관심 채널 색은 편성표 미리보기와 함께 쓴다.
   const LEADERBOARD_POPOVER_KEY = "cheeseSidebarLeaderboardPopover";
@@ -30573,6 +30653,8 @@ html.cheese-sidebar-resizing div#layout-body {
 
   const leaderboardPreview = createSidebarPreview({
     id: LEADERBOARD_POPOVER_ID,
+    key: LEADERBOARD_POPOVER_KEY,
+    name: "리더보드",
     linkSelector: LEADERBOARD_LINK_SELECTOR,
     isOn: () => leaderboardPopoverOn,
     open: (link) => openLeaderboardPopover(link),
@@ -30620,10 +30702,11 @@ html.cheese-sidebar-resizing div#layout-body {
   function leaderboardChangeHtml(row) {
     const change = Number(row.rankChange) || 0;
     if (row.newRank === true) return `<span class="cheese-lb-change is-new">신규</span>`;
-    if (!change) return `<span class="cheese-lb-change" title="전날과 같은 순위">-</span>`;
+    if (!change) return `<span class="cheese-lb-change" aria-description="전날과 같은 순위" data-pv-tip="전날과 같은 순위">-</span>`;
     const up = change > 0;
+    const text = `전날보다 ${Math.abs(change)}계단 ${up ? "상승" : "하락"}`;
     return (
-      `<span class="cheese-lb-change ${up ? "is-up" : "is-down"}" title="전날보다 ${Math.abs(change)}계단 ${up ? "상승" : "하락"}">` +
+      `<span class="cheese-lb-change ${up ? "is-up" : "is-down"}" aria-description="${text}" data-pv-tip="${text}">` +
       `${up ? "▲" : "▼"}${leaderboardNumber(Math.abs(change))}</span>`
     );
   }
@@ -30871,13 +30954,14 @@ html.cheese-sidebar-resizing div#layout-body {
   let feverPopoverOn = true;
   let feverPopoverToken = 0;
   const FEVER_REWARD_SPIN_MS = 1200; // 마우스를 올린 줄의 이모티콘을 바꾸는 간격
-  const FEVER_TIP_DELAY_MS = 200;
   const FEVER_CHECK_SVG =
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
   let feverEmoji = null; // { rewards, owned } (feverEmoji.js). 받기 전에는 레벨만 보인다
 
   const feverPreview = createSidebarPreview({
     id: FEVER_POPOVER_ID,
+    key: FEVER_POPOVER_KEY,
+    name: "피버타임",
     linkSelector: FEVER_LINK_SELECTOR,
     isOn: () => sidebarFeverMenu && feverPopoverOn,
     open: (link) => openFeverPopover(link),
@@ -30907,7 +30991,7 @@ html.cheese-sidebar-resizing div#layout-body {
       : FEVER_CHECK_SVG;
     return (
       `<span class="cheese-fv-reward${items.length ? "" : " is-done"}" role="img" aria-label="${name}${count ? ` ${count}` : ""}"` +
-      ` data-fv-tip="${text}" data-fv-tip-name="${name}" data-fv-tip-count="${count}">${body}</span>`
+      ` data-pv-tip="${text}" data-pv-tip-name="${name}" data-pv-tip-count="${count}">${body}</span>`
     );
   }
 
@@ -31025,20 +31109,16 @@ html.cheese-sidebar-resizing div#layout-body {
       const box = document.createElement("template");
       box.innerHTML = feverRewardHtml(Number(level.dataset.fvLevel));
       const reward = box.content.firstChild;
-      if (old && old.dataset.fvTipCount === reward?.dataset.fvTipCount) return; // 가진 수가 그대로면 보이던 그림을 지킨다
+      if (old && old.dataset.pvTipCount === reward?.dataset.pvTipCount) return; // 가진 수가 그대로면 보이던 그림을 지킨다
       old?.remove();
       if (reward) level.after(reward);
     });
   }
 
-  // 마우스를 올린 줄만 이모티콘을 차례로 바꾸고, 이모티콘에 올리면 설명을 띄운다.
-  // 목록은 넘치는 것을 자르므로 설명 상자는 패널에 하나만 두고 자리를 옮긴다.
+  // 마우스를 올린 줄만 이모티콘을 차례로 바꾼다.
   function bindFeverRewards(popover) {
-    const tip = popover.querySelector("[data-fv-tip-box]");
     let row = null;
     let spin = 0;
-    let target = null;
-    let tipTimer = 0;
     const step = () => {
       if (!row?.isConnected) {
         clearInterval(spin);
@@ -31049,38 +31129,16 @@ html.cheese-sidebar-resizing div#layout-body {
       const next = (images.findIndex((img) => img.classList.contains("is-on")) + 1) % images.length;
       images.forEach((img, index) => img.classList.toggle("is-on", index === next));
     };
-    const showTip = () => {
-      if (!target?.isConnected) return;
-      const { fvTip, fvTipName, fvTipCount } = target.dataset;
-      tip.innerHTML = `<strong>${escapeHtml(fvTipName)}${fvTipCount ? `<em>${escapeHtml(fvTipCount)}</em>` : ""}</strong><span>${escapeHtml(fvTip)}</span>`;
-      const box = popover.getBoundingClientRect();
-      const at = target.getBoundingClientRect();
-      const left = at.left + at.width / 2 - box.left - popover.clientLeft - tip.offsetWidth / 2;
-      const below = at.bottom - box.top - popover.clientTop + 6;
-      const fits = below + tip.offsetHeight <= popover.clientHeight - 8;
-      tip.style.left = `${Math.round(Math.max(8, Math.min(left, popover.clientWidth - tip.offsetWidth - 8)))}px`;
-      tip.style.top = `${Math.round(fits ? below : at.top - box.top - popover.clientTop - tip.offsetHeight - 6)}px`;
-      tip.classList.add("is-show");
+    const aim = (nextRow) => {
+      if (nextRow === row) return;
+      clearInterval(spin);
+      row = nextRow;
+      if (!row) return;
+      step();
+      spin = window.setInterval(step, FEVER_REWARD_SPIN_MS);
     };
-    const aim = (nextRow, nextTarget) => {
-      if (nextRow !== row) {
-        clearInterval(spin);
-        row = nextRow;
-        if (row) {
-          step();
-          spin = window.setInterval(step, FEVER_REWARD_SPIN_MS);
-        }
-      }
-      if (nextTarget !== target) {
-        clearTimeout(tipTimer);
-        tip.classList.remove("is-show");
-        target = nextTarget;
-        if (target) tipTimer = window.setTimeout(showTip, FEVER_TIP_DELAY_MS);
-      }
-    };
-    popover.addEventListener("mouseover", (event) => aim(event.target.closest("a.cheese-fv-row"), event.target.closest("[data-fv-tip]")));
-    popover.addEventListener("mouseleave", () => aim(null, null));
-    popover.querySelector("[data-fv-list]").addEventListener("scroll", () => aim(row, null), { passive: true });
+    popover.addEventListener("mouseover", (event) => aim(event.target.closest("a.cheese-fv-row")));
+    popover.addEventListener("mouseleave", () => aim(null));
   }
 
   // force = 갱신 버튼. auto = 열려 있는 동안의 자동 갱신(버튼을 돌리지 않는다).
@@ -31157,8 +31215,7 @@ html.cheese-sidebar-resizing div#layout-body {
       previewOpenLinkHtml("data-fv-open", FEVER_PAGE_URL, "모아보기 열기") +
       `</div><div class="cheese-schedule-list" data-fv-list></div>` +
       `<div class="cheese-lb-foot"><span data-fv-note role="status"></span>` +
-      `<button type="button" class="cheese-lb-refresh" data-fv-refresh aria-label="지금 갱신" data-lb-tip="지금 갱신">${LEADERBOARD_REFRESH_ICON}</button></div>` +
-      `<div class="cheese-fv-tip" data-fv-tip-box aria-hidden="true"></div>`;
+      `<button type="button" class="cheese-lb-refresh" data-fv-refresh aria-label="지금 갱신" data-lb-tip="지금 갱신">${LEADERBOARD_REFRESH_ICON}</button></div>`;
     document.body.appendChild(popover);
     positionSidebarPreview(popover, link);
     bindFeverRewards(popover);

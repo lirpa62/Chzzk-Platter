@@ -257,6 +257,12 @@ const harness = `(() => {
     }
     check(tips.length === 5 && tips.every((t) => t.shown && t.text && !t.title && t.inside), `칩·갱신 버튼 말풍선 ${JSON.stringify(tips)}`);
     await shot("lb-tip-refresh");
+    const tone = () => ev(`(() => { const c = getComputedStyle(document.querySelector('[data-lb-refresh]'), '::after'); return [c.backgroundColor, c.color]; })()`);
+    same(await tone(), ["rgb(51, 54, 60)", "rgb(242, 244, 245)"], "말풍선: 어두운 화면");
+    await ev("document.documentElement.classList.remove('theme_dark')");
+    same(await tone(), ["rgb(255, 255, 255)", "rgb(29, 31, 34)"], "말풍선: 밝은 화면");
+    await ev("document.documentElement.classList.add('theme_dark')");
+    check(await ev("document.querySelectorAll('#cheese-leaderboard-popover [title]').length === 0 && document.querySelectorAll('#cheese-leaderboard-popover .cheese-lb-change[data-pv-tip]').length > 0"), "순위 변동·배지도 기본 툴팁을 쓰지 않는다");
 
     // 수동 갱신: 60초 안이어도 새로 받고, 받는 동안 순위를 지우지 않으며, 겹쳐 누르면 한 번만 받는다
     const state = () => ev(`({ n: window.__fetches.length, rows: document.querySelectorAll('.cheese-lb-row[data-lb-link]').length,

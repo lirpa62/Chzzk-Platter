@@ -1,4 +1,4 @@
-// 사이드바 '편성표' 미리보기 팝오버(설정 › 사이드바, 기본 꺼짐).
+// 사이드바 '편성표' 미리보기 팝오버(설정 › 사이드바, 기본 켜짐).
 //
 // 사이드바 '편성표'에 마우스를 0.5초 올리면 편성표 페이지와 같은 공개 API 로 지금 시각 근처부터의 일정을
 // 팝오버로 보여 준다. 필터 칩(전체 + API 필터, 마지막 필터 기억), 날짜 구분, LIVE 표시, 경기 대진,
@@ -34,14 +34,14 @@ assert.ok(modStart > 0 && modEnd > modStart, "모듈 위치");
 const moduleSrc = content.slice(modStart, modEnd);
 
 // 설정
-check(/\["\[data-sidebar-schedule-popover\]", "cheeseSidebarSchedulePopover", false\]/.test(settingsJs) &&
+check(/\["\[data-sidebar-schedule-popover\]", "cheeseSidebarSchedulePopover", true\]/.test(settingsJs) &&
   /"cheeseSidebarSchedulePopover",/.test(settingsJs.slice(settingsJs.indexOf("SETTINGS_STORAGE_KEYS"))) &&
   /data-new-feature="sidebar-schedule-popover"[\s\S]{0,2000}?data-sidebar-schedule-popover/.test(settingsHtml),
-  "설정 › 사이드바 '편성표 미리보기'(기본 꺼짐, NEW, 백업 포함)");
+  "설정 › 사이드바 '편성표 미리보기'(기본 켜짐, NEW, 백업 포함)");
 check(settingsHtml.indexOf('data-feature="sidebarResize"') < settingsHtml.indexOf("data-sidebar-schedule-popover"),
   "사이드바 묶음 끝(폭 조절 아래)");
-check(/SCHEDULE_POPOVER_OPEN_DELAY_MS = 500;/.test(moduleSrc) && /applySchedulePopoverSetting\(data\?\.\[SCHEDULE_POPOVER_KEY\] === true\)/.test(moduleSrc),
-  "호버 지연 0.5초, 저장값이 true 일 때만 켠다");
+check(/SCHEDULE_POPOVER_OPEN_DELAY_MS = 500;/.test(moduleSrc) && /applySchedulePopoverSetting\(data\?\.\[SCHEDULE_POPOVER_KEY\]\)/.test(moduleSrc),
+  "호버 지연 0.5초, 꺼 둔 적이 없으면 켠다");
 
 const NOW = Date.UTC(2026, 9, 27, 3, 0, 0); // KST 10-27 12:00
 const CH = (n) => n.repeat(32).slice(0, 32);
@@ -153,7 +153,7 @@ const harness = `(() => {
     const [sx, sy] = await center("#sched");
     await move(sx, sy);
     await wait(800);
-    check(!(await open()), "기본 꺼짐: 올려도 열리지 않는다");
+    check(!(await open()), "꺼 두면 올려도 열리지 않는다");
 
     await ev("window.__setOn(true); window.__hold = true;");
     await move(900, 400);

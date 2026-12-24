@@ -73,8 +73,8 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
 (async () => {
   const prof = fs.mkdtempSync(path.join(os.tmpdir(), "cheese-sb-fever-"));
   const chrome = spawn(CHROME, ["--headless=new", "--remote-debugging-pipe", "--enable-unsafe-extension-debugging",
-    `--user-data-dir=${prof}`, "--no-first-run", "--window-size=1280,800"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
-  const deadline = setTimeout(() => { console.error("시간 초과"); chrome.kill(); process.exit(1); }, 110000);
+    `--user-data-dir=${prof}`, "--no-first-run", "--host-resolver-rules=MAP * ~NOTFOUND", "--window-size=1280,800"], { stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] });
+  const deadline = setTimeout(() => { console.error("시간 초과"); chrome.kill(); process.exit(1); }, 150000);
   let id = 0;
   let buf = Buffer.alloc(0);
   const pending = new Map();
@@ -232,10 +232,10 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
     turn.push(await on4());
     same(turn, [1, 2], "올린 줄은 아직 없는 이모티콘을 차례로 보인다");
     same((await on()).filter((x) => x > 0).length, 1, "다른 줄은 바뀌지 않는다");
-    const T = `${P}.querySelector('[data-fv-tip-box]')`;
+    const T = `${P}.querySelector('.cheese-preview-tip')`;
     const tip = () => ev(`(() => { const t = ${T}, c = getComputedStyle(t), a = t.getBoundingClientRect(), b = ${P}.getBoundingClientRect(); return { show: c.visibility === 'visible' && c.opacity === '1', text: t.innerText.replace(/\\s+/g, ' '), back: c.backgroundColor, color: c.color, inside: a.left >= b.left && a.right <= b.right && a.top >= b.top && a.bottom <= b.bottom }; })()`);
     same((await tip()).show, false, "이모티콘에 올리기 전에는 설명이 없다");
-    const over4 = async (n) => { await move(...await mid(`${row(n)}.querySelector('.cheese-fv-reward')`)); await wait(500); return tip(); };
+    const over4 = async (n) => { await move(...await mid(`${row(n)}.querySelector('.cheese-fv-reward')`)); await wait(250); await until(`getComputedStyle(${T}).opacity === '1'`, 2000); return tip(); };
     same(await over4(4), { show: true, text: "LV.4 이모티콘2 / 5 보유 지금 끝나면 참여한 사람은 5개 중 1개를 무작위로 받습니다.", back: "rgb(51, 54, 60)", color: "rgb(242, 244, 245)", inside: true }, "이모티콘에 올리면 어두운 말풍선으로 알려 준다");
     await shot("fever-reward-dark");
     await ev("document.documentElement.className = ''");
@@ -322,6 +322,35 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
       await ev("document.documentElement.className = 'theme_light'; document.body.style.background = '#fff'; document.body.style.color = '#222'; document.documentElement.style.cssText = '--sem-color-background-neutral-weak:#fff;--sem-color-content-neutral-primary:#1d1f22;--sem-color-content-neutral-cool-weak:#697183;--sem-color-border-neutral-weak:#d9dce2'");
       await shot("fever-panel-light");
     }
+
+    // 패널의 끄기 버튼(세 미리보기 공통)
+    const stored = (key) => settings.ev(`chrome.storage.local.get(${JSON.stringify(key)}).then((d) => d[${JSON.stringify(key)}] ?? null)`);
+    for (const [name, link, panel, key] of [
+      ["편성표", '#sidebar a[href="/schedule"]', "cheese-schedule-popover", "cheeseSidebarSchedulePopover"],
+      ["리더보드", "#cheese-sidebar-leaderboard a", "cheese-leaderboard-popover", "cheeseSidebarLeaderboardPopover"],
+      ["피버타임", "#cheese-sidebar-fever a", "cheese-fever-popover", "cheeseSidebarFeverPopover"],
+    ]) {
+      if (name === "리더보드") await set({ cheeseSidebarLeaderboardPosition: "top" });
+      const p = `document.getElementById(${JSON.stringify(panel)})`;
+      const centerOf = (sel) => ev(`(() => { const r = ${sel}.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+      const openPanel = async () => { await move(900, 700); await wait(400); await move(...await centerOf(`document.querySelector(${JSON.stringify(link)})`)); return until(`!!${p}`, 2500); };
+      check(await openPanel(), `${name}: 고른 적이 없으면 미리보기가 열린다`);
+      await move(...await centerOf(`${p}.querySelector('.cheese-preview-off')`));
+      await wait(450);
+      same(await ev(`(() => { const t = ${p}.querySelector('.cheese-preview-tip'), a = t.getBoundingClientRect(), b = ${p}.getBoundingClientRect(), h = ${p}.querySelector('.cheese-schedule-head'); return [t.innerText.trim(), t.classList.contains('is-show'), a.right <= b.right, h.scrollWidth <= h.clientWidth, ${p}.querySelectorAll('[title]').length]; })()`),
+        ["미리보기 끄기", true, true, true, 0], `${name}: 끄기 버튼과 말풍선이 패널 안에 있다`);
+      await shot(`off-${panel}`);
+      await press(...await centerOf(`${p}.querySelector('.cheese-preview-off')`));
+      await wait(400);
+      same([await ev(`!!${p}`), await stored(key), await ev("document.getElementById('cheese-button-hidden-notice')?.querySelector('strong').textContent")],
+        [false, false, `${name} 미리보기를 껐습니다.`], `${name}: 누르면 끄고 알린다`);
+      await shot(`off-notice-${panel}`);
+      check(!(await openPanel()), `${name}: 끈 뒤에는 올려도 열리지 않는다`);
+      await press(...await centerOf("document.querySelector('.cheese-button-hidden-notice-undo')"));
+      await wait(400);
+      same([await stored(key), await openPanel()], [null, true], `${name}: 되돌리면 다시 열린다`);
+    }
+    await set({ cheeseSidebarLeaderboardPosition: "services" });
 
     // 끄기
     await set({ cheeseSidebarFeverPopover: false });

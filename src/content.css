@@ -21391,6 +21391,30 @@ html.cheese-chat-hide-input-placeholder
 .cheese-schedule-head .cheese-schedule-open {
   margin-left: auto;
 }
+.cheese-preview-off {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-left: -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(
+    --sem-color-content-neutral-cool-weak,
+    var(--cheese-platter-content-neutral-cool-weak, #a1a5ab)
+  );
+  cursor: pointer;
+}
+.cheese-preview-off:hover {
+  background: var(
+    --sem-color-surface-interaction-lighten-hovered,
+    var(--cheese-platter-surface-interaction-lighten-hovered, rgba(255, 255, 255, 0.08))
+  );
+  color: inherit;
+}
 /* 날짜 버튼: 목록 맨 위에 걸린 날짜 + 달력·화살표 아이콘(치지직 편성표와 같은 모양). */
 .cheese-schedule-date {
   display: inline-flex;
@@ -22303,11 +22327,6 @@ html.cheese-chat-hide-input-placeholder
   left: 50%;
   padding: 5px 8px;
   border-radius: 6px;
-  background: rgba(20, 24, 34, 0.96);
-  box-shadow:
-    0 0 0 1px rgba(255, 255, 255, 0.12),
-    0 4px 14px rgba(0, 0, 0, 0.35);
-  color: #fff;
   content: attr(data-lb-tip);
   font-size: 11px;
   font-weight: 600;
@@ -22405,32 +22424,32 @@ html.cheese-chat-hide-input-placeholder
   inset: 4px -5px 4px 5px;
   opacity: 0.6;
 }
-/* 피버타임 미리보기 안의 말풍선은 밝은 화면에서 밝게, 어두운 화면에서 어둡게 보인다. */
-.cheese-fv-popover {
-  --fv-tip-back: #fff;
-  --fv-tip-text: #1d1f22;
-  --fv-tip-sub: #596070;
-  --fv-tip-line: rgba(0, 0, 0, 0.14);
-  --fv-tip-shadow: rgba(0, 0, 0, 0.18);
+/* 편성표·리더보드·피버타임 미리보기 안의 말풍선은 밝은 화면에서 밝게, 어두운 화면에서 어둡게 보인다. */
+.cheese-schedule-popover {
+  --pv-tip-back: #fff;
+  --pv-tip-text: #1d1f22;
+  --pv-tip-sub: #596070;
+  --pv-tip-line: rgba(0, 0, 0, 0.14);
+  --pv-tip-shadow: rgba(0, 0, 0, 0.18);
 }
-.theme_dark .cheese-fv-popover {
-  --fv-tip-back: #33363c;
-  --fv-tip-text: #f2f4f5;
-  --fv-tip-sub: #bcc1ca;
-  --fv-tip-line: rgba(255, 255, 255, 0.14);
-  --fv-tip-shadow: rgba(0, 0, 0, 0.45);
+.theme_dark .cheese-schedule-popover {
+  --pv-tip-back: #33363c;
+  --pv-tip-text: #f2f4f5;
+  --pv-tip-sub: #bcc1ca;
+  --pv-tip-line: rgba(255, 255, 255, 0.14);
+  --pv-tip-shadow: rgba(0, 0, 0, 0.45);
 }
-.cheese-fv-tip,
-.cheese-fv-popover [data-lb-tip]::after {
-  background: var(--fv-tip-back);
+.cheese-preview-tip,
+.cheese-lb-popover [data-lb-tip]::after {
+  background: var(--pv-tip-back);
   box-shadow:
-    0 0 0 1px var(--fv-tip-line),
-    0 4px 14px var(--fv-tip-shadow);
-  color: var(--fv-tip-text);
+    0 0 0 1px var(--pv-tip-line),
+    0 4px 14px var(--pv-tip-shadow);
+  color: var(--pv-tip-text);
 }
-.cheese-fv-tip {
+.cheese-preview-tip {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   top: 0;
   left: 0;
   display: grid;
@@ -22448,27 +22467,30 @@ html.cheese-chat-hide-input-placeholder
   visibility: hidden;
   word-break: keep-all;
 }
-.cheese-fv-tip.is-show {
+.cheese-preview-tip.is-show {
   opacity: 1;
   visibility: visible;
 }
-.cheese-fv-tip strong {
+.cheese-preview-tip strong {
   font-size: 12px;
   font-weight: 700;
 }
-.cheese-fv-tip em {
+.cheese-preview-tip em {
   margin-left: 6px;
   font-style: normal;
   font-variant-numeric: tabular-nums;
 }
-.cheese-fv-tip em,
-.cheese-fv-tip span {
-  color: var(--fv-tip-sub);
+.cheese-preview-tip em,
+.cheese-preview-tip span {
   font-weight: 500;
+}
+.cheese-preview-tip em,
+.cheese-preview-tip strong + span {
+  color: var(--pv-tip-sub);
 }
 @media (prefers-reduced-motion: reduce) {
   .cheese-fv-stack img,
-  .cheese-fv-tip {
+  .cheese-preview-tip {
     transition: none;
   }
 }

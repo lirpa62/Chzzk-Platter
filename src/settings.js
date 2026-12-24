@@ -6004,8 +6004,8 @@
     ["[data-live-auto-sync]", "cheeseAudioMixer.autoSync", false],
     // 통나무파워 상위 보유 팝업 높이를 표시 개수(최대 10)에 맞춘다(기본 꺼짐).
     ["[data-logpower-popup-auto-height]", "cheeseLogPowerPopupAutoHeight", false],
-    // 사이드바 '편성표' 호버 팝오버(기본 꺼짐).
-    ["[data-sidebar-schedule-popover]", "cheeseSidebarSchedulePopover", false],
+    // 사이드바 '편성표' 호버 팝오버(기본 켬).
+    ["[data-sidebar-schedule-popover]", "cheeseSidebarSchedulePopover", true],
     // 편성표 미리보기의 관심 채널 강조·'관심 채널만' 칩(기본 켬).
     ["[data-sidebar-schedule-highlight]", "cheeseSidebarScheduleHighlight", true],
     // 사이드바 '리더보드' 호버 미리보기(기본 켬).
