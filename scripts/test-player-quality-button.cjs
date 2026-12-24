@@ -89,7 +89,7 @@ assert.ok(/qualityButton: false, \/\/ 화질 바로 바꾸기 버튼 숨김\(tru
 }
 assert.ok((content.match(/flags\.qualityButton = true;/g) || []).length === 2, "멀티뷰·팝업에서는 두지 않는다");
 for (const src of [content, settingsJs]) {
-  assert.ok(/"quality",\n\s*"streamStats",\n/.test(src), "버튼 목록에 quality");
+  assert.ok(/"quality",\n\s*"radio",\n\s*"streamStats",\n/.test(src), "버튼 목록에 quality");
 }
 assert.ok(settingsJs.includes('quality: "화질 바꾸기",'));
 // 업데이트 때 한 번 켠다(예전 기본 숨김이 저장된 사람). 직접 바꾼 기록(cheeseFeatureUserSet)이 있으면 그대로.

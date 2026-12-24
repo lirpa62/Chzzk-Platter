@@ -1,6 +1,6 @@
 // 플레이어 버튼 기본 위치: 되감기·재생 속도·실시간 따라잡기·앞으로는 재생 버튼과 볼륨 사이가 기본이다
 // (재생 속도는 2026-11-28). 오른쪽(샵 뒤) 기본 순서는 탭 음소거·스크린샷·댓글 타임스탬프·내 채팅 기록·
-// 채팅 활성도·방장·매니저 채팅·화질 바꾸기·스트림 정보다.
+// 채팅 활성도·방장·매니저 채팅·화질 바꾸기·라디오 모드·스트림 정보다.
 // 위치를 한 번이라도 옮긴 사람(cheesePlayerButtonSide 저장값이 있음)은 저장값을 그대로 쓰고, 저장값에 이 넷이
 // 빠져 있으면 예전 기본(오른쪽·샵 뒤)을 쓴다. content.js·settings.js·audioMixer.js 가 같은 기본을 쓰는지 본다.
 "use strict";
@@ -36,7 +36,7 @@ vm.runInNewContext(contentCode, ctx);
 const fresh = ctx.normalize(null);
 const LEFT_DEFAULT = "rewind,speed,sync,forward";
 // 2026-11-29: 구간 반복(abLoop, 다시보기)은 방장·매니저 채팅 뒤.
-const RIGHT_DEFAULT = "tabMute,screenshot,commentTs,chatRecap,chatGraph,roleChat,abLoop,quality,streamStats";
+const RIGHT_DEFAULT = "tabMute,screenshot,commentTs,chatRecap,chatGraph,roleChat,abLoop,quality,radio,streamStats";
 check(LEFT_DEFAULT.split(",").every((k) => fresh.side[k] === "left" && fresh.slot[k].after === "pzp-playback-switch") &&
   fresh.order.left.join() === LEFT_DEFAULT, `처음 쓰는 사람: 되감기·재생 속도·따라잡기·앞으로는 재생 뒤(왼쪽) ${JSON.stringify(fresh.order)}`);
 check(fresh.order.right.join() === RIGHT_DEFAULT && RIGHT_DEFAULT.split(",").every((k) => fresh.slot[k].after === "custom__shop-button"),

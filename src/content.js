@@ -1057,7 +1057,7 @@
   const PLAYER_BUTTON_SIDE_KEY = "cheesePlayerButtonSide";
   // 우리 하단 버튼. 되감기(rewind)/앞으로(forward)는 각각 독립 이동.
   // 배열 순서 = 기본(초기화) 순서(2026-11-28): 왼쪽 되감기·재생 속도·따라잡기·앞으로, 오른쪽(샵 뒤)
-  // 탭 음소거·스크린샷·댓글 타임스탬프·내 채팅 기록·채팅 활성도·방장·매니저 채팅·화질 바꾸기·스트림 정보.
+  // 탭 음소거·스크린샷·댓글 타임스탬프·내 채팅 기록·채팅 활성도·방장·매니저 채팅·화질 바꾸기·라디오 모드·스트림 정보.
   // ⚠ settings.js·audioMixer.js 의 목록과 같아야 한다(test-player-button-default).
   const PLAYER_BUTTON_KEYS = [
     "rewind",
@@ -1072,6 +1072,7 @@
     "roleChat",
     "abLoop",
     "quality",
+    "radio",
     "streamStats",
   ];
   // 되감기·재생 속도·실시간 따라잡기·앞으로는 재생 버튼과 볼륨 사이가 기본이다(재생 속도는 2026-11-28).
@@ -1092,6 +1093,7 @@
     forward: "left",
     sync: "left",
     quality: "right",
+    radio: "right",
   };
   const PLAYER_BUTTON_DEFAULT_LEFT_KEYS = ["rewind", "speed", "sync", "forward"];
   // 우리 버튼을 '어떤 네이티브 버튼 뒤'에 끼울지 정하는 앵커(슬롯). 그룹별 허용 앵커 클래스.
@@ -1125,6 +1127,7 @@
     forward: { grp: "left", after: "pzp-playback-switch" },
     sync: { grp: "left", after: "pzp-playback-switch" },
     quality: { grp: "right", after: "custom__shop-button" },
+    radio: { grp: "right", after: "custom__shop-button" },
   };
   // 확장 구조: { side:{key:"left"|"right"}, order:{left:[key...], right:[key...]},
   //   slot:{key:{grp,after}} }. side=소속 그룹, order=같은 앵커 내 상대순서,
@@ -2294,6 +2297,7 @@
     speedButton: false, // 다시보기 '재생 속도' 버튼 숨김(true=숨김, 기본 표시)
     abLoopButton: false, // 다시보기 '구간 반복' 버튼 숨김(true=숨김)
     qualityButton: false, // 플레이어 '화질 바로 바꾸기' 버튼 숨김(true=숨김, 기본 표시)
+    radioModeButton: false, // 플레이어 '라디오 모드' 버튼 표시(체크=켬, 기본 끔)
     networkLagNotice: false, // 라이브 '네트워크 느림' 화질 낮추기 안내 숨김(true=숨김, 기본 표시)
     syncControlsFree: false, // 실시간 따라잡기 동안 재생바를 계속 띄우지 않음(true=평소처럼 숨김, 기본 계속 표시)
     hideBlockedCards: false, // 차단한 유저 카드(_is_block_)를 탐색/검색 목록에서 완전히 숨김
@@ -63878,6 +63882,7 @@ html.cheese-sidebar-resizing div#layout-body {
       flags.screenshotButton = hidden(multiviewBtnScreenshot);
       // 멀티뷰는 상단 화질 패널이 같은 일을 한다.
       flags.qualityButton = true;
+      flags.radioModeButton = false;
       // 구간 반복은 멀티뷰 칸에 두지 않는다(칸이 작고, 다시보기 칸끼리 재생 위치를 맞춘다).
       flags.abLoopButton = true;
       if (isMultiviewReplay()) {
@@ -63903,6 +63908,7 @@ html.cheese-sidebar-resizing div#layout-body {
       flags.screenshotButton = hidden(popupPlayerBtnScreenshot);
       // 팝업 버튼 설정에는 화질 버튼이 없다(좁은 창이라 두지 않는다).
       flags.qualityButton = true;
+      flags.radioModeButton = false;
       // 되감기/앞으로는 치지직 컨트롤에서 한 쌍으로 묶여 있어(liveRewind 하나로 제어)
       // 둘 다 꺼져 있을 때만 기능을 끈다.
       flags.liveRewind = hidden(popupPlayerBtnRewind || popupPlayerBtnForward);
@@ -63964,6 +63970,7 @@ html.cheese-sidebar-resizing div#layout-body {
     screenshot: "cheese-screenshot-button",
     streamStats: "cheese-stream-stats-button",
     quality: "cheese-quality-button",
+    radio: "cheese-radio-mode-button",
   };
   const PLAYER_COMPACT_HIDDEN_CLASS = "cheese-player-compact-hidden";
   // 저장값이 없으면(눈 아이콘을 한 번도 안 건드림) 실시간 따라잡기를 뺀 내 버튼을 숨김 대상으로 본다

@@ -301,8 +301,8 @@ async function addDefaultRoleBotsOnce() {
 // 목록만 써서 새 버튼이 '좁을 때도 표시'로 들어간다. 업데이트 때 한 번만 목록에 더한다(저장값이 없으면 기본 규칙이
 // 이미 숨김이라 손대지 않는다).
 const PLAYER_COMPACT_ADDED_KEY = "cheesePlayerButtonCompactAdded";
-// 재생 속도(speed)는 새 버튼은 아니지만 2026-12-08 부터 '좁을 때 숨김'을 기본으로 한다(저장 목록에 한 번 더한다).
-const PLAYER_COMPACT_TO_ADD = Object.freeze(["abLoop", "speed"]);
+// 라디오 모드(radio)는 2026-12-24 에 생겼다. 재생 속도(speed)는 새 버튼은 아니지만 2026-12-08 부터 '좁을 때 숨김'을 기본으로 한다(저장 목록에 한 번 더한다).
+const PLAYER_COMPACT_TO_ADD = Object.freeze(["abLoop", "speed", "radio"]);
 async function addPlayerCompactDefaultsOnce() {
   const stored = await chrome.storage.local.get([PLAYER_COMPACT_ADDED_KEY, "cheesePlayerButtonCompact"]);
   const done = Array.isArray(stored?.[PLAYER_COMPACT_ADDED_KEY]) ? stored[PLAYER_COMPACT_ADDED_KEY] : [];

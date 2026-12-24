@@ -97,6 +97,7 @@
     speedButton: false, // 재생 속도 버튼 숨김(true=숨김, 기본 표시)
     abLoopButton: false, // 구간 반복 버튼 숨김(true=숨김)
     qualityButton: false, // 화질 바로 바꾸기 버튼 숨김(true=숨김, 기본 표시)
+    radioModeButton: false, // 라디오 모드 버튼 표시(true=표시, 기본 숨김 — 위 값들과 뜻이 반대)
     networkLagNotice: false, // 네트워크 느림 안내 숨김(true=숨김, 기본 표시)
     syncControlsFree: false, // 따라잡는 동안 재생바를 계속 띄우지 않음(true=평소처럼 숨김, 기본 계속 표시)
   };
@@ -174,6 +175,7 @@
     "roleChat",
     "abLoop",
     "quality",
+    "radio",
     "streamStats",
   ];
   // 기본값은 content.js PLAYER_BUTTON_SIDE_DEFAULT 와 같게 둔다(설정을 받기 전 첫 그리기).
@@ -192,6 +194,7 @@
       chatGraph: "right",
       abLoop: "right",
       quality: "right",
+      radio: "right",
     },
     order: {
       left: ["rewind", "speed", "sync", "forward"],
@@ -204,6 +207,7 @@
         "roleChat",
         "abLoop",
         "quality",
+        "radio",
         "streamStats",
       ],
     },
@@ -222,6 +226,7 @@
       roleChat: { grp: "right", after: "custom__shop-button" },
       chatGraph: { grp: "right", after: "custom__shop-button" },
       quality: { grp: "right", after: "custom__shop-button" },
+      radio: { grp: "right", after: "custom__shop-button" },
     },
   };
   // 그룹별 네이티브 앵커 클래스(DOM 순서). arrangePlayerButtons 가 이 순서로 앵커를
@@ -299,6 +304,7 @@
     featureFlags.speedButton = f.speedButton === true;
     featureFlags.abLoopButton = f.abLoopButton === true;
     featureFlags.qualityButton = f.qualityButton === true;
+    featureFlags.radioModeButton = f.radioModeButton === true;
     featureFlags.networkLagNotice = f.networkLagNotice === true;
     featureFlags.syncControlsFree = f.syncControlsFree === true;
     // 따라잡는 중에 끄면 바로 놓는다(켜면 다음 따라잡기부터 계속 띄운다).
@@ -644,6 +650,7 @@
   const AB_LOOP_BUTTON_CLASS = "cheese-ab-loop-button";
   const AB_LOOP_CONTROL_CLASS = "cheese-ab-loop-control";
   const QUALITY_BUTTON_CLASS = "cheese-quality-button";
+  const RADIO_BUTTON_CLASS = "cheese-radio-mode-button";
   const QUALITY_MENU_ID = "cheese-quality-menu";
   // ⚠ 아래 둘은 content.js(ISOLATED)가 만드는 버튼이다. 우리가 만들지는 않지만
   //   arrangePlayerButtons 는 클래스로 찾아 옮기므로 배치 대상에 포함할 수 있다.
@@ -5914,9 +5921,16 @@
       !(height > 0)
     );
   }
+  // 치지직 설정 메뉴의 '라디오 모드' 항목. 메뉴를 열지 않아도 DOM 에 있고 이름이 해시가 아니다(2026-12-24 실측).
+  // 켜짐 여부는 안쪽 체크박스의 checked 에만 있다(aria-checked 는 없다). 방송에 들어온 뒤 조금 늦게 생긴다.
+  function radioModeItem() {
+    const item = findPlayer()?.querySelector(".setting-radio-mode");
+    return item && item.style.display !== "none" ? item : null;
+  }
   function playerRadioModeIsActive() {
     const player = findPlayer();
     if (!player) return false;
+    if (radioModeItem()?.querySelector('input[type="checkbox"]')?.checked) return true;
     const checkedItems = player.querySelectorAll(
       [
         ".pzp-ui-setting-pane-item--checked",
@@ -7449,6 +7463,7 @@
     forward: [FORWARD_BUTTON_CLASS],
     sync: [SYNC_BUTTON_CLASS],
     quality: [QUALITY_BUTTON_CLASS],
+    radio: [RADIO_BUTTON_CLASS],
   };
 
   // 네이티브 볼륨 컨트롤(우리 믹서/필터 래퍼가 아닌 것)만 반환. ⚠ 믹서 버튼 래퍼도
@@ -7511,6 +7526,7 @@
     const order = PLAYER_BTN_ANCHOR_ORDER[grp];
     if (after && after !== "START") {
       const startIdx = order.indexOf(after);
+      const settingIdx = order.indexOf("pzp-setting-button");
       if (startIdx >= 0) {
         for (let i = startIdx; i < order.length; i++) {
           // 볼륨 앵커는 네이티브 볼륨만 겨냥(믹서 래퍼도 pzp-pc__volume-control 이라 제외).
@@ -7518,6 +7534,8 @@
             order[i] === "pzp-pc__volume-control"
               ? nativeVolumeControl(controls)
               : controls.querySelector(`:scope > .${order[i]}`);
+          // 설정 앞(샵·클립·PIP 뒤)에 두기로 한 버튼은 그 셋이 모두 없어도 설정 뒤로 넘기지 않고 맨 앞에 둔다.
+          if (el && grp === "right" && i >= settingIdx && startIdx < settingIdx) return null;
           if (el) return el; // 이 네이티브 뒤에 붙인다
         }
       }
@@ -7610,6 +7628,7 @@
       FORWARD_BUTTON_CLASS,
       SYNC_BUTTON_CLASS,
       QUALITY_BUTTON_CLASS,
+      RADIO_BUTTON_CLASS,
     ].forEach((cls) => {
       document.querySelectorAll(`.${cls}`).forEach((btn) => btn.remove());
     });
@@ -12722,6 +12741,76 @@
       .forEach((b) => b.remove());
   }
 
+  // ── 라디오 모드 바로 켜기 ──────────────────────────────────────────────────
+  // 치지직 설정 메뉴의 '라디오 모드' 항목을 대신 눌러 준다. 전환은 치지직이 하고(실측: 0.5초 안에 바뀜), 여기서는
+  // 플레이어를 건드리지 않는다. 광고 중에는 치지직 메뉴도 쓸 수 없으니 누르지 않는다.
+  function radioButtonWanted() {
+    return featureFlags.radioModeButton && !!getPageKey() && !!radioModeItem();
+  }
+
+  function radioButtonIcon() {
+    return `<svg class="pzp-ui-icon__svg" focusable="false" width="36" height="36" viewBox="0 0 36 36" fill="none" aria-hidden="true"><rect x="8.5" y="14" width="19" height="12" rx="2.5" stroke="currentColor" stroke-width="2"/><path d="m12 14 11-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="14" cy="20" r="2.4" stroke="currentColor" stroke-width="1.8"/><path d="M20 18.2h4M20 21.8h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  }
+
+  function syncRadioButton() {
+    const btn = document.querySelector(`.${RADIO_BUTTON_CLASS}`);
+    if (!btn) return;
+    const on = !!radioModeItem()?.querySelector('input[type="checkbox"]')?.checked;
+    // ⚠ 같은 값이면 쓰지 않는다. tick 마다 불려서, 다시 쓰면 DOM 변경을 보는 옵저버가 계속 깨어난다.
+    if (btn.getAttribute("aria-pressed") === String(on)) return;
+    btn.setAttribute("aria-pressed", String(on));
+    btn.classList.toggle("is-active", on);
+    const tooltip = btn.querySelector(".pzp-button__tooltip");
+    if (tooltip) tooltip.textContent = on ? "라디오 모드 끄기" : "라디오 모드 켜기";
+  }
+
+  let radioButtonTimer = 0;
+  function ensureRadioButton() {
+    if (!radioButtonWanted()) {
+      document.querySelectorAll(`.${RADIO_BUTTON_CLASS}`).forEach((b) => b.remove());
+      return;
+    }
+    const player = findPlayer();
+    const controls = player && sideControls(player, "radio");
+    if (!controls) return;
+    if (!player.querySelector(`.${RADIO_BUTTON_CLASS}`)) {
+      const btn = document.createElement("button");
+      btn.className = `${RADIO_BUTTON_CLASS} pzp-pc__setting-button pzp-button pzp-pc-ui-button`;
+      btn.type = "button";
+      btn.setAttribute("aria-label", "라디오 모드");
+      btn.innerHTML =
+        `<span class="pzp-button__tooltip pzp-button__tooltip--top"></span>` +
+        `<span class="pzp-ui-icon">${radioButtonIcon()}</span>`;
+      const rightAnchor = controls.querySelector(".custom__clip-button") || controls.firstChild;
+      controls.insertBefore(btn, insertAnchorFor(controls, "radio", rightAnchor));
+    }
+    syncRadioButton();
+    // 치지직 메뉴에서 바꾸거나 방송이 바뀌어 풀린 것도 따라오게 가볍게 다시 읽는다(체크박스 하나만 본다).
+    if (!radioButtonTimer) {
+      radioButtonTimer = window.setInterval(() => {
+        if (!document.querySelector(`.${RADIO_BUTTON_CLASS}`)) {
+          window.clearInterval(radioButtonTimer);
+          radioButtonTimer = 0;
+          return;
+        }
+        if (!document.hidden) syncRadioButton();
+      }, 1000);
+    }
+  }
+
+  document.addEventListener("click", (e) => {
+    // 치지직 메뉴에서 직접 바꾼 것도 바로 버튼에 비친다.
+    if (e.target.closest?.(".setting-radio-mode")) window.setTimeout(syncRadioButton, 50);
+    const btn = e.target.closest?.(`.${RADIO_BUTTON_CLASS}`);
+    if (!btn) return;
+    e.preventDefault();
+    e.stopPropagation();
+    btn.blur();
+    if (isSpeedAdVisible()) return;
+    radioModeItem()?.click();
+    window.setTimeout(syncRadioButton, 50);
+  }, true);
+
   function closeQualityMenu() {
     const menu = document.getElementById(QUALITY_MENU_ID);
     if (!menu) return;
@@ -14519,6 +14608,8 @@
         : !has(QUALITY_BUTTON_CLASS)
     )
       return false;
+    // 라디오 모드(치지직 항목이 생기면 붙는다)
+    if (radioButtonWanted() !== has(RADIO_BUTTON_CLASS)) return false;
     // 라이브 전용: 따라잡기 / 되감기 버튼
     if (isLive) {
       if (
@@ -14759,6 +14850,8 @@
     ensureAbLoopButton();
     // 화질 바로 바꾸기(라이브·다시보기). 내부에서 설정을 판정한다.
     ensureQualityButton();
+    // 라디오 모드(라이브·다시보기). 내부에서 설정과 치지직 항목 유무를 판정한다.
+    ensureRadioButton();
     // 우리 버튼들을 order 대로 정렬(순서 이미 맞으면 no-op). 재렌더로 순서가 흐트러져도
     // 다음 tick 에서 복구된다.
     arrangePlayerButtons();

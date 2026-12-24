@@ -13735,7 +13735,7 @@
   const PLAYER_BUTTON_SIDE_KEY = "cheesePlayerButtonSide";
   // 배열 순서 = 기본(초기화) 순서(content.js PLAYER_BUTTON_KEYS 와 같다): 왼쪽 되감기·재생 속도·따라잡기·
   // 앞으로, 오른쪽(샵 뒤) 탭 음소거·스크린샷·댓글 타임스탬프·내 채팅 기록·채팅 활성도·방장·매니저 채팅·
-  // 화질 바꾸기·스트림 정보.
+  // 화질 바꾸기·라디오 모드·스트림 정보.
   const PLAYER_BTN_KEYS = [
     "rewind",
     "speed",
@@ -13749,6 +13749,7 @@
     "roleChat",
     "abLoop",
     "quality",
+    "radio",
     "streamStats",
   ];
   // 오른쪽 그룹에만 놓을 수 있는 버튼. 댓글 타임스탬프·내 채팅 기록·방장·매니저 채팅·채팅 활성도는
@@ -13768,6 +13769,7 @@
     forward: "앞으로",
     sync: "실시간 따라잡기",
     quality: "화질 바꾸기",
+    radio: "라디오 모드",
   };
   // 네이티브(이동 불가) 칩: [클래스, 라벨, noAnchor?]. 우리 버튼을 이 칩들 사이로 끼운다.
   // 믹서/필터는 우리 버튼이지만 볼륨 래핑·좌측 고정이라 이동 불가 칩으로만 노출.

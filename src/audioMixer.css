@@ -17,6 +17,12 @@
   display: none;
 }
 
+/* 라디오 모드 버튼: 켜져 있으면 민트 */
+.cheese-radio-mode-button.is-active .pzp-ui-icon,
+.cheese-radio-mode-button.is-active .pzp-ui-icon__svg {
+  color: #00ffa3;
+}
+
 /* 탭 음소거 버튼: 음소거 상태면 강조색 */
 .cheese-tab-mute-button.is-muted {
   color: #ff5454;
@@ -2663,6 +2669,7 @@ html[data-cheese-live-seek-bar] .pzp-pc__bottom-buttons:hover {
 .pzp-pc__bottom-buttons-left .cheese-screenshot-button .pzp-button__tooltip,
 .pzp-pc__bottom-buttons-left .cheese-speed-button .pzp-button__tooltip,
 .pzp-pc__bottom-buttons-left .cheese-quality-button .pzp-button__tooltip,
+.pzp-pc__bottom-buttons-left .cheese-radio-mode-button .pzp-button__tooltip,
 .pzp-pc__bottom-buttons-left .cheese-live-rewind-button .pzp-button__tooltip,
 .pzp-pc__bottom-buttons-left .cheese-live-forward-button .pzp-button__tooltip,
 .pzp-pc__bottom-buttons-left .cheese-live-sync-button .pzp-button__tooltip {
