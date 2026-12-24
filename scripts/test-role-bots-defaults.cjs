@@ -12,7 +12,7 @@ const listOf = (source, re) => JSON.parse(`[${source.match(re)[1].replace(/,\s*$
 const storeList = listOf(read("src/chatRecapStore.js"), /const DEFAULT_VOD_ROLE_CHAT_BOTS = Object\.freeze\(\[([\s\S]*?)\]\);/);
 const settingsList = listOf(read("src/settings.js"), /const DEFAULT_ROLE_BOTS = \[([\s\S]*?)\];/);
 assert.deepEqual(settingsList, storeList, "설정 화면과 content 쪽 기본 봇 목록이 같다");
-assert.ok(storeList.includes("아티 봇"), "기본 봇 목록에 '아티 봇'");
+for (const name of ["아티 봇", "잼쿠봇"]) assert.ok(storeList.includes(name), `기본 봇 목록에 '${name}'`);
 
 const background = read("src/background.js");
 const block = background.match(/const ROLE_BOTS_ADDED_KEY = [\s\S]*?\nasync function addDefaultRoleBotsOnce\(\) \{[\s\S]*?\n\}\n/)[0];
@@ -34,20 +34,23 @@ async function run(initial) {
 
 (async () => {
   let store = await run({ cheeseVodRoleChatBots: ["빵떡", "내봇"] });
-  assert.deepEqual(store.cheeseVodRoleChatBots, ["빵떡", "내봇", "아티 봇"], "고친 목록 끝에 더한다");
-  assert.deepEqual(store.cheeseVodRoleChatBotsAdded, ["아티 봇"], "더했다고 기록한다");
+  assert.deepEqual(store.cheeseVodRoleChatBots, ["빵떡", "내봇", "아티 봇", "잼쿠봇"], "고친 목록 끝에 더한다");
+  assert.deepEqual(store.cheeseVodRoleChatBotsAdded, ["아티 봇", "잼쿠봇"], "더했다고 기록한다");
 
-  store = await run({ cheeseVodRoleChatBots: ["빵떡"], cheeseVodRoleChatBotsAdded: ["아티 봇"] });
+  store = await run({ cheeseVodRoleChatBots: ["빵떡"], cheeseVodRoleChatBotsAdded: ["아티 봇", "잼쿠봇"] });
   assert.deepEqual(store.cheeseVodRoleChatBots, ["빵떡"], "한 번 더한 뒤(직접 지웠어도) 다시 넣지 않는다");
 
-  store = await run({ cheeseVodRoleChatBots: ["아티봇"] });
-  assert.deepEqual(store.cheeseVodRoleChatBots, ["아티봇"], "공백만 다른 이름이 있으면 더하지 않는다");
+  store = await run({ cheeseVodRoleChatBots: ["빵떡"], cheeseVodRoleChatBotsAdded: ["아티 봇"] });
+  assert.deepEqual(store.cheeseVodRoleChatBots, ["빵떡", "잼쿠봇"], "예전에 더한 봇(지웠을 수 있음)은 두고 새 봇만 더한다");
+
+  store = await run({ cheeseVodRoleChatBots: ["아티봇", "잼쿠 봇"] });
+  assert.deepEqual(store.cheeseVodRoleChatBots, ["아티봇", "잼쿠 봇"], "공백만 다른 이름이 있으면 더하지 않는다");
 
   store = await run({});
   assert.equal(store.cheeseVodRoleChatBots, undefined, "저장값이 없으면(기본 목록을 쓰는 중) 손대지 않는다");
 
   store = await run({ cheeseVodRoleChatBots: [] });
-  assert.deepEqual(store.cheeseVodRoleChatBots, ["아티 봇"], "전부 지운 목록에도 새 봇은 한 번 더한다");
+  assert.deepEqual(store.cheeseVodRoleChatBots, ["아티 봇", "잼쿠봇"], "전부 지운 목록에도 새 봇은 한 번 더한다");
   console.log("전부 통과");
 })().catch((error) => {
   console.error(error);
