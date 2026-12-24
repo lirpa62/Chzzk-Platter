@@ -617,6 +617,12 @@
   function createVodChatPane({ feed, statusBox, suffix = "" }) {
     const q = (id) => feed.querySelector(`#${CSS.escape(id + suffix)}`);
     let disposed = false;
+    // 문서·저장소에 건 감시는 칸을 지워도 남아, 배치를 바꿀 때마다 쌓인다. dispose() 에서 한꺼번에 푼다.
+    const paneLife = new AbortController();
+    const onStorageChanged = (listener) => {
+      chrome.storage.onChanged.addListener(listener);
+      paneLife.signal.addEventListener("abort", () => chrome.storage.onChanged.removeListener(listener));
+    };
     let vodChatSourceId = "";
     let vodTnickMarkOn = false;
     let vodTnickPosition = "message";
@@ -1244,7 +1250,7 @@
         applyMultiviewBadgeChatSettings(fresh);
       })
       .catch(() => {});
-    chrome.storage.onChanged.addListener((changes, areaName) => {
+    onStorageChanged((changes, areaName) => {
       if (areaName !== "local") return;
       const values = {};
       MULTIVIEW_BADGE_CHAT_SETTINGS.forEach((key) => {
@@ -1308,7 +1314,7 @@
     chrome.storage.local.get(VOD_HIGHLIGHT_KEYS)
       .then((values) => applyVodHighlightSettings(values))
       .catch(() => {});
-    chrome.storage.onChanged.addListener((changes, areaName) => {
+    onStorageChanged((changes, areaName) => {
       if (areaName !== "local") return;
       const values = {};
       VOD_HIGHLIGHT_KEYS.forEach((key) => {
@@ -1372,11 +1378,11 @@
     document.addEventListener("pointerdown", (event) => {
       if (vodBadgeChatOpen && !vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatAnchor?.contains(event.target))
         closeVodBadgeChatPopover();
-    });
+    }, { signal: paneLife.signal });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && vodBadgeChatOpen && !vodBadgeChatSettings.keepPopupOpen)
         closeVodBadgeChatPopover();
-    });
+    }, { signal: paneLife.signal });
     const vodChatTimeModeButton = q("mvVodChatTimeMode");
     vodChatTimeModeButton?.addEventListener("click", () => {
       vodChatTimeMode = vodChatTimeMode === "playback" ? "broadcast" : "playback";
@@ -1430,7 +1436,7 @@
     chrome.storage.local.get(VOD_CHAT_DISPLAY_SETTINGS)
       .then(applyVodChatDisplaySettings)
       .catch(() => {});
-    chrome.storage.onChanged.addListener((changes, areaName) => {
+    onStorageChanged((changes, areaName) => {
       if (areaName !== "local") return;
       const values = {};
       for (const key of VOD_CHAT_DISPLAY_SETTINGS) {
@@ -1939,6 +1945,7 @@
       resetBadge,
       dispose() {
         if (disposed) return;
+        paneLife.abort();
         stopWatchingAccount();
         stopWatchingEnabled();
         unbindComposer();
