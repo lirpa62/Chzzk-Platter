@@ -302,7 +302,7 @@ async function showQualityButtonOnce(reason) {
 // 고친 이용자는 저장된 목록(cheeseVodRoleChatBots)을 써서 기본값이 바뀌어도 들어가지 않으므로, 업데이트 때 한 번만
 // 더한다. 저장값이 없으면 기본 목록을 그대로 쓰니 손대지 않는다. 공백·대소문자만 다른 이름이 있으면 더하지 않는다.
 const ROLE_BOTS_ADDED_KEY = "cheeseVodRoleChatBotsAdded";
-const ROLE_BOTS_TO_ADD = Object.freeze(["아티 봇", "잼쿠봇"]);
+const ROLE_BOTS_TO_ADD = Object.freeze(["아티 봇", "잼쿠봇", "프젝아봇"]);
 async function addDefaultRoleBotsOnce() {
   const stored = await chrome.storage.local.get([ROLE_BOTS_ADDED_KEY, "cheeseVodRoleChatBots"]);
   const done = Array.isArray(stored?.[ROLE_BOTS_ADDED_KEY]) ? stored[ROLE_BOTS_ADDED_KEY] : [];

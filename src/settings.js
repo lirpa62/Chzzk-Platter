@@ -10670,6 +10670,7 @@
     "인챈트 봇",
     "아티 봇",
     "잼쿠봇",
+    "프젝아봇",
   ];
   const vodRoleChatInput = document.querySelector("[data-vod-role-chat]");
   const roleBotRow = document.querySelector("[data-role-bot-row]");
