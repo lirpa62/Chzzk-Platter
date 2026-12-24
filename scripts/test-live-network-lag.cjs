@@ -166,7 +166,29 @@ check(/function netLagWatchWanted\(\) \{[\s\S]*?window\.top === window &&[\s\S]*
 check(/const reason = applyPlayerQualityChoice\(step\.next\.value\);/.test(mixer), "화질 버튼과 같은 경로로 바꿔 직접 고른 화질로 기록한다");
 check(/netLagDismissedPage = currentPageKey;/.test(mixer) && /if \(netLagDismissedPage === currentPageKey\) return;/.test(mixer),
   "닫으면 그 방송에서는 다시 띄우지 않는다");
-check(/featureFlags\.networkLagNotice = f\.networkLagNotice === true;\n\s*ensureNetLagWatch\(\);/.test(mixer), "설정을 바꾸면 바로 반영한다");
+{
+  // 설정 수신부에서 감시를 갱신하는 지점까지 실행한다. 중간에 다른 설정도 바뀔 수 있다.
+  const receiver = [...mixer.matchAll(/window\.addEventListener\("message", \(e\) => \{([\s\S]*?)^  \}\);/gm)]
+    .find((match) => match[1].includes('"cheese-feature-flags"'))?.[1];
+  const update = receiver?.match(/^[\s\S]*?\bensureNetLagWatch\(\);/)?.[0];
+  assert.ok(update, "기능 설정 메시지를 받을 때 네트워크 감시를 갱신한다");
+  const window = {};
+  window.top = window;
+  const calls = [];
+  const receive = vm.runInNewContext(`
+    "use strict";
+    ${fnSrc("netLagWatchWanted")}
+    function ensureNetLagWatch() { calls.push(netLagWatchWanted()); }
+    (e) => { ${update} }
+  `, { window, calls, featureFlags: {}, featureFlagsReceived: false, liveRewindRestricted: false,
+    multiviewSlotId: "", location: { pathname: "/live/test" } });
+  for (const hidden of [true, false]) {
+    calls.length = 0;
+    receive({ source: window, data: { source: "cheese-feature-flags", flags: { networkLagNotice: hidden } } });
+    check(calls.length === 1 && calls[0] === !hidden,
+      hidden ? "안내를 끄면 즉시 감시를 멈춘다" : "안내를 켜면 즉시 감시를 시작한다");
+  }
+}
 check(content.includes("networkLagNotice: false,"), "content.js 기본값은 표시");
 check(/data-feature="networkLagNotice"\s+data-feature-inverted/.test(settingsHtml), "설정 화면: 표시 스위치(숨김 값 반전)");
 check(settingsHtml.includes('data-new-feature="network-lag-notice"'), "설정 화면 NEW 표시");

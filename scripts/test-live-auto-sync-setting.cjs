@@ -18,20 +18,21 @@ const check = (condition, label) => {
   checks.push(label);
 };
 
-const toggle = html.indexOf("data-live-auto-sync");
-const sensitivity = html.indexOf("실시간 따라잡기 민감도");
-// 사이에는 채널별 자동 따라잡기 목록(자동 따라잡기에 딸린 행)만 둔다.
-const channelList = html.indexOf("data-auto-sync-channels-list");
-check(toggle > 0 && toggle < sensitivity && toggle < channelList && channelList < sensitivity &&
-  sensitivity - channelList < 600 && channelList - toggle < 1200 &&
-  /<h2 class="settings-group-title">실시간 따라잡기<\/h2>/.test(html.slice(toggle - 1200, toggle)),
-  "설정 > 실시간 따라잡기: '실시간 따라잡기 민감도' 바로 위에 '자동 따라잡기' 스위치(+채널별 목록)");
 // 따라잡기 옵션이 많아 플레이어 탭에서 떼어 바로 아래 '실시간 따라잡기' 탭으로 옮겼다.
 {
   const tabs = [...html.matchAll(/data-tab="([^"]+)"/g)].map((m) => m[1]);
   const at = html.indexOf('data-panel="catchup"');
   const section = html.slice(at, html.indexOf("</section>", at));
-  const titles = [...section.matchAll(/class="settings-group-title"[^>]*>\s*([^<]+?)\s*</g)].map((m) => m[1]);
+  const headings = [...section.matchAll(/<h2\b[^>]*class="settings-group-title"[^>]*>\s*([^<]+?)\s*<\/h2>/g)];
+  const titles = headings.map((m) => m[1]);
+  // 채널별 목록 뒤에 재생바 표시 설정도 있다. 설명 길이 대신 민감도 앞 묶음의 행 순서를 본다.
+  const group = section.slice(headings[0]?.index, headings[1]?.index);
+  const list = group.match(/<ul\b[^>]*>([\s\S]*?)<\/ul>/)?.[1] || "";
+  const rows = list.match(/<li\b[^>]*>[\s\S]*?<\/li>/g) || [];
+  check(titles[0] === "실시간 따라잡기" && titles[1] === "실시간 따라잡기 민감도" &&
+    /<input\b(?=[^>]*\stype="checkbox")[^>]*\sdata-live-auto-sync(?=[\s=/>])/.test(rows[0]) &&
+    /<div\b[^>]*\sdata-auto-sync-channels-list(?=[\s=/>])/.test(rows[1]),
+    "민감도 바로 위 실시간 따라잡기 묶음은 자동 따라잡기 스위치와 채널별 목록으로 시작한다");
   check(tabs[tabs.indexOf("player") + 1] === "catchup" &&
     (html.match(/data-panel="catchup"/g) || []).length === 1 &&
     JSON.stringify(titles) === JSON.stringify(["실시간 따라잡기", "실시간 따라잡기 민감도", "따라잡기 방식", "따라잡기 배속", "지연이 클 때", "자동 따라잡기 쿨다운", "버퍼링 시 기준 늦추기"]) &&

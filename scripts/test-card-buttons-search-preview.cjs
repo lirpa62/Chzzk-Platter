@@ -1,12 +1,12 @@
 // 카드 버튼(다시보기 보관함·재생목록·클립 별표): 통합검색에도 달고, 미리보기 재생에 덮이지 않게.
 //
 // - 통합검색(/search)의 동영상·클립 카드에는 버튼이 없었다. 카드 버튼을 다는 페이지 판정에 통합검색이 빠져
-//   있었다(보관함 패널을 두는 목록만 봤다). 클립은 우리가 그리는 카드의 표지 링크(빈 a)에 단다.
+//   있었다(보관함 패널을 두는 목록만 봤다). 클립은 치지직 검색 결과 카드에 단다.
 // - /videos 는 썸네일에 마우스를 올리면 링크 안에 미리보기 플레이어 상자(position:absolute; z-index:5)를 끼워
 //   넣는다(실측). 버튼 z-index 가 2~3 이라 덮여서 사라진 것처럼 보였다. 버튼을 6 으로 올린다.
 // - 통합검색 동영상 카드는 위쪽 배지('N회 시청된 라이브' 등)가 길어 오른쪽 위 버튼과 겹쳐, 왼쪽 아래에 둔다.
-// - 통합검색 클립 카드는 목록을 그린 즉시 버튼을 단다(유휴 패스를 기다리면 한참 뒤에 붙었다).
 const assert = require("node:assert/strict");
+const vm = require("node:vm");
 const { spawn } = require("node:child_process");
 const { mkdtempSync, rmSync, readFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
@@ -26,9 +26,24 @@ const sliceFn = (name) => {
   return content.slice(at, content.indexOf("\n  }\n", at) + 4);
 };
 
-check(/function isVideoVaultCardPage\(\) \{\s*return isVideoVaultListPage\(\) \|\| isIntegratedSearchCardPage\(\);/.test(content) &&
-  /return location\.pathname === "\/search";/.test(sliceFn("isIntegratedSearchCardPage")),
-  "다시보기 카드 버튼 페이지에 통합검색(/search)을 넣는다");
+// 사이드바 복구 중에는 주소 끝에 / 가 잠깐 붙는다. 검색과 일반 목록의 버튼 대상을 각각 확인한다.
+const pageSource = [
+  "getCategoryVideoContext", "isVideoVaultListPage", "isIntegratedSearchCardPage", "isVideoVaultCardPage",
+  "isClipsListPage", "isChannelClipsListPage", "isClipCardListPage",
+].map(sliceFn).join("\n");
+const location = new URL("https://example.test/");
+const page = vm.runInNewContext(`${pageSource}
+  ({ video: isVideoVaultCardPage, clip: isClipCardListPage, list: isVideoVaultListPage, search: isIntegratedSearchCardPage })`,
+  { location, URLSearchParams });
+for (const pathname of ["/search", "/search/"]) {
+  location.pathname = pathname;
+  check(page.search() && page.video() && page.clip() && !page.list(),
+    `${pathname}에는 다시보기·클립 카드 버튼만 달고 보관함 패널은 두지 않는다`);
+}
+for (const [pathname, video, clip] of [["/videos", true, false], ["/clips", false, true], ["/search/other", false, false]]) {
+  location.pathname = pathname;
+  check(!page.search() && page.video() === video && page.clip() === clip, `${pathname}의 카드 버튼 대상을 구분한다`);
+}
 check(/if \(!isVideoVaultCardPage\(\)\) return \[\];/.test(sliceFn("videoVaultCardLinks")) &&
   /!isVideoVaultCardPage\(\)\) \{\s*clearVideoVaultCardDecorations/.test(sliceFn("ensureVideoVaultCardButtons")) &&
   /if \(isVideoVaultCardPage\(\)\) \{\s*for \(const link of videoVaultCardLinks\(\)\)/.test(sliceFn("ensurePlaylistCardButtons")),
@@ -38,8 +53,7 @@ check(/markCardButtonsPlacement\(link\);/.test(sliceFn("ensureVideoVaultCardButt
   "보관함·재생목록 버튼 모두 통합검색 동영상 카드에 왼쪽 아래 표시를 남긴다");
 check(!/isIntegratedSearchCardPage|isVideoVaultCardPage/.test(sliceFn("findVideoVaultHost")),
   "보관함 패널(목록 위 버튼)은 통합검색에 두지 않는다");
-check(/location\.pathname === "\/search"/.test(sliceFn("isClipCardListPage")) &&
-  !sliceFn("clipVaultCardLinks").includes("cheese-search-integrated-clips-list"),
+check(!sliceFn("clipVaultCardLinks").includes("cheese-search-integrated-clips-list"),
   "클립 별표·재생목록 버튼은 치지직 검색 클립 카드에 단다(지운 통합검색 클립 보강 목록은 찾지 않는다)");
 
 const zOf = (selector) => {
@@ -119,25 +133,24 @@ for (const sel of [".cheese-video-vault-archive", ".cheese-clip-vault-star", ".c
     // 동영상 카드는 통합 탭이 작은 가로형(_horizontal_), 동영상 탭이 큰 세로형(_vertical_).
     const real = await ev(`(() => {
       const CLIP_VAULT_PANEL_ID = "cheese-clip-vault-panel";
-      const isIntegratedSearchCardPage = () => true;
+      const VIDEO_VAULT_PANEL_ID = "cheese-video-vault-panel";
+      const location = new URL("https://example.test/search/");
       const CARD_BUTTONS_PLACE_ATTR = "data-cheese-card-buttons";
-      // about:blank 은 origin 이 없어 주소 해석 함수 대신 같은 뜻의 간단한 것을 쓴다(선택자·자리 판단을 본다).
-      const clipUidFromHref = (href) => (String(href || "").match(/^\\/clips\\/([^/?#]+)/) || [])[1] || "";
-      const videoNoFromHref = (href) => (String(href || "").match(/^\\/video\\/(\\d+)/) || [])[1] || "";
-      ${["clipVaultCardLinks", "markCardButtonsPlacement"].map(sliceFn).join("\n")}
+      ${pageSource}
+      ${["clipUidFromHref", "videoNoFromHref", "clipVaultCardLinks", "videoVaultCardLinks", "markCardButtonsPlacement"].map(sliceFn).join("\n")}
       document.body.innerHTML =
         '<section id="search-panel-recommend"><section><ul class="_list_1sxyy_1"><li><a class="_link_1sxyy_18" href="/clips/n8cgu2JFZp"><div class="_container_2rytm_6 _is_vertical_2rytm_25"><strong class="_title_2rytm_104">클립</strong></div></a></li></ul>' +
         '<ul class="_list_anvim_53"><li class="_item_anvim_72"><div class="_container_195e3_2 _horizontal_195e3_14 _is_search_195e3_230"><a class="_thumbnail_195e3_10" href="/video/15840761" id="small"></a></div></li></ul></section></section>' +
         '<section id="search-panel-clip"><section><ul class="_list_1sxyy_1"><li><a class="_link_1sxyy_18" href="/clips/AbC_12-xyz"></a></li></ul></section></section>' +
         '<section id="search-panel-video"><section><ul class="_list_anvim_53 _is_dense_anvim_69"><li class="_item_anvim_72"><div class="_container_195e3_2 _vertical_195e3_20 _is_search_195e3_230"><a class="_thumbnail_195e3_10" href="/video/14268083" id="big"></a></div></li></ul></section></section>';
-      const clips = clipVaultCardLinks().map((a) => a.getAttribute("href"));
-      markCardButtonsPlacement(document.getElementById("small"));
-      markCardButtonsPlacement(document.getElementById("big"));
-      return { clips, small: document.getElementById("small").getAttribute(CARD_BUTTONS_PLACE_ATTR), big: document.getElementById("big").getAttribute(CARD_BUTTONS_PLACE_ATTR) };
+      const clips = isClipCardListPage() && clipVaultCardLinks().map((a) => a.getAttribute("href"));
+      const videos = videoVaultCardLinks();
+      videos.forEach(markCardButtonsPlacement);
+      return { clips, videos: videos.map((a) => [a.id, a.getAttribute(CARD_BUTTONS_PLACE_ATTR)]) };
     })()`);
     check(JSON.stringify(real.clips) === JSON.stringify(["/clips/n8cgu2JFZp", "/clips/AbC_12-xyz"]),
       `치지직 검색 통합·클립 탭의 클립 카드에 별표·재생목록 버튼을 단다 ${JSON.stringify(real.clips)}`);
-    check(real.small === "bottom-left" && real.big === null,
+    check(JSON.stringify(real.videos) === JSON.stringify([["small", "bottom-left"], ["big", null]]),
       `검색 동영상 카드: 통합 탭의 작은 가로형은 왼쪽 아래, 동영상 탭의 큰 카드는 원래 자리(오른쪽 위) ${JSON.stringify(real)}`);
   } finally {
     browser.kill();

@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 
 const root = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(root, file), "utf8");
@@ -20,14 +21,42 @@ check(/roleMessages\.forEach\(\(message, index\) => \{/.test(live) &&
   /popoverList\.scrollTop = popoverList\.scrollHeight;/.test(live) &&
   /`\.cheese-mv-badge-chat-list \{ display:flex; flex:1 1 auto; flex-direction:column;/.test(live),
   "라이브: 쌓인 순서(과거→최신)로 그리고 맨 아래(최신)를 따라간다");
-const vodRender = watch.slice(watch.indexOf("function renderVodBadgeChat("),
-  watch.indexOf("function openVodBadgeChatPopover("));
-check(/vodBadgeChatList\.innerHTML = vodBadgeChatPopupItems\s*\.map/.test(vodRender) &&
-  !/vodBadgeChatPopupItems\.slice\(\)\.reverse\(\)/.test(vodRender),
-  "다시보기: 최신을 먼저 뒤집어 넣지 않는다(과거→최신)");
-check(/const nearBottom = vodBadgeChatList\.scrollHeight - vodBadgeChatList\.scrollTop -\s*vodBadgeChatList\.clientHeight < 32;/.test(vodRender) &&
-  /if \(nearBottom\) vodBadgeChatList\.scrollTop = vodBadgeChatList\.scrollHeight;/.test(vodRender),
-  "다시보기: 맨 아래를 보던 중에만 새 채팅을 따라가고, 과거를 보는 중이면 위치를 둔다");
+{
+  // 원본 렌더러에 시간순이 아닌 채팅을 건넨다. 카드 내용은 ID로 줄이고 목록에 붙은 순서를 읽는다.
+  const vodRender = watch.slice(watch.indexOf("function renderVodBadgeChat("),
+    watch.indexOf("function openVodBadgeChatPopover("));
+  const list = {
+    scrollHeight: 300, clientHeight: 100, scrollTop: 169,
+    replaceChildren(fragment) { this.rows = fragment.rows; },
+  };
+  const document = {
+    documentElement: { dataset: {} },
+    createDocumentFragment: () => ({ rows: [], append(node) { this.rows.push(node.textContent); } }),
+    createElement: (tag) => tag === "template"
+      ? { content: { children: [] }, set innerHTML(id) { this.content.textContent = id; } }
+      : { setAttribute() {} },
+  };
+  const snapshot = { videoNo: "101", currentTime: 40 };
+  const render = vm.runInNewContext(`"use strict";\n${vodRender}\nrenderVodBadgeChat`, {
+    document, q: () => null, vodChatSession: { snapshot: () => snapshot },
+    vodBadgeChatList: list, vodBadgeChatStore: new Map(), vodBadgeChatStoreVideo: snapshot.videoNo,
+    vodBadgeChatSeenIds: new Set(), vodBadgeChatViewing: () => true, BADGE_CHAT_LIMIT: 150,
+    isVodBadgeChatEntry: () => true, vodBadgeChatRoles: () => [], renderVodBadgeItem: (message) => message.id,
+    vodBadgeChatDock: null, vodBadgeChatSenderFilter: null, vodBadgeChatPill: null, vodBadgeChatTrigger: null,
+    vodBadgeChatSettings: {}, vodBadgeChatSignature: "", vodBadgeChatHasBaseline: false,
+    vodBadgeChatLatestId: "", vodBadgeChatPopupItems: [],
+    vodBadgeChatLastPlaybackTime: null, vodChatTimeMode: "broadcast", vodChatShowTime: false,
+    vodChatTimeFormat: "24h", vodChatEmojiRevision: 0,
+  });
+  render([{ id: "new", at: 30 }, { id: "old", at: 10 }, { id: "mid", at: 20 }]);
+  check(list.rows.join(",") === "old,mid,new", "다시보기: 도착 순서와 무관하게 과거부터 최신까지 그린다");
+  check(list.scrollTop === list.scrollHeight, "다시보기: 맨 아래에서 31px 이내면 최신 채팅을 따라간다");
+  list.scrollTop = 168;
+  snapshot.currentTime = 15;
+  render([{ id: "first", at: 5 }]);
+  check(list.rows.join(",") === "first,old,지금 위치,mid,new", "다시보기: 되감아도 재생 시각 순서와 지금 위치를 지킨다");
+  check(list.scrollTop === 168, "다시보기: 맨 아래에서 32px 이상 떨어져 과거를 보는 중이면 위치를 둔다");
+}
 check(/if \(vodBadgeChatList\) vodBadgeChatList\.scrollTop = vodBadgeChatList\.scrollHeight;/.test(watch),
   "다시보기: 새로 열면 최신(맨 아래)에서 시작한다");
 check(/\.mv-badge-chat-list \{[^}]*flex-direction: column;/.test(css) && !/column-reverse/.test(css),
@@ -64,10 +93,11 @@ check(/\.mv-badge-chat-list \{[^}]*flex-direction: column;/.test(css) && !/colum
   check(/orderRowsOldestFirst\(collect\.map\(\(entry\) => entry\.row\), win\)/.test(live) &&
     !/orderRowsOldestFirst\(pendingRows/.test(live),
     "라이브: 모을 줄만 넣기 전에 오래된 순으로 정렬한다(모든 채팅 줄의 위치를 읽지 않는다)");
-  // 다른 확장이 채팅창 안 위 칸(#tbc-clone__chzzkui)에 복사해 둔 채팅 줄은 같은 채팅의 사본이라 다시 모으지 않는다.
-  check(/const OTHER_COPY_SELECTOR = "\.cheese-mv-badge-chat-popover, #tbc-clone__chzzkui";/.test(live) &&
+  const copies = live.match(/const OTHER_COPY_SELECTOR\s*=\s*"([^"]+)"/)?.[1].split(",").map((s) => s.trim());
+  check([".cheese-mv-badge-chat-popover", ".cheese-mv-badge-chat-toast-stack", "#tbc-clone__chzzkui"]
+    .every((selector) => copies?.includes(selector)) &&
     /!row\.closest\(OTHER_COPY_SELECTOR\)\) pendingRows\.add\(row\)/.test(live),
-    "우리 패널 카드·다른 확장의 채팅 사본은 모으지 않는다");
+    "패널·토스트·다른 확장에 복사된 채팅은 다시 모으지 않는다");
 }
 
 // ── 다시보기: 목록이 위에서부터 채워진다 ────────────────────────────────

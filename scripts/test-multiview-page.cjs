@@ -340,6 +340,27 @@ const checks = [];
     `window.check=(v,m)=>{if(!v)throw Error(m)};` +
       `window.wait=ms=>new Promise(r=>setTimeout(r,ms));`,
   );
+  // Chrome 159에서는 flex-end의 계산값이 flow-end다. 줄이 나뉘어도 각 줄의
+  // 마지막 버튼이 검색칸 오른쪽 끝에 맞는지 실제 위치로 확인한다.
+  await evaluate(`
+    window.checkVideoSearchAlignment=(controls,input)=>{
+      const edge=input.getBoundingClientRect().right;
+      const gap=parseFloat(getComputedStyle(controls).columnGap)||0;
+      const rows=new Map();
+      for(const kind of ['sort','time','period']){
+        const button=controls.querySelector('[data-video-search-trigger="'+kind+'"]');
+        const rect=button?.getBoundingClientRect();
+        check(rect?.width>0 && rect.height>0,input.id+' 검색 버튼이 보이지 않는다: '+kind);
+        const previous=rows.get(rect.top);
+        if(previous!==undefined)
+          check(Math.abs(rect.left-previous-gap)<1,input.id+' 검색 버튼이 한쪽에 모이지 않는다: '+kind);
+        rows.set(rect.top,rect.right);
+      }
+      for(const right of rows.values()){
+        check(Math.abs(right-edge)<1,input.id+' 검색 버튼이 오른쪽 끝에 맞지 않는다: '+right+' / '+edge);
+      }
+    };
+  `);
 
   assert.deepEqual(await evaluate("errors"), [], "페이지 로드 중 오류 발생");
   checks.push("페이지가 오류 없이 로드된다");
@@ -1114,8 +1135,7 @@ const checks = [];
        rerankControls.querySelector('[data-video-search-trigger="time"]')&&
        !rerankControls.querySelector('.cheese-search-options'),
        '다시보기 검색 정렬·길이 고르기가 표시되지 않는다(예전 재정렬 설정은 없어야 한다)');
-     check(getComputedStyle(rerankControls).justifyContent==='flex-end',
-       '재정렬 정렬/설정 컨트롤이 오른쪽 끝에 정렬되지 않는다');
+     checkVideoSearchAlignment(rerankControls,document.getElementById('mvVideoRerankSearchInput'));
      const rerankInput=document.getElementById('mvVideoRerankSearchInput');rerankInput.value='검색어';rerankInput.dispatchEvent(new Event('input',{bubbles:true}));await wait(350);
      const rerankCard=list.querySelector('[data-mv-pick="video:901"]');
      check(rerankCard?.querySelector('.mv-card-live')?.textContent==='업로드',
@@ -2234,8 +2254,7 @@ const checks = [];
        quickRerankControls.querySelector('[data-video-search-trigger="time"]')&&
        !quickRerankControls.querySelector('.cheese-search-options'),
        'Quick 다시보기 검색 정렬·길이 고르기가 표시되지 않는다');
-     check(getComputedStyle(quickRerankControls).justifyContent==='flex-end',
-       'Quick 재정렬 컨트롤이 오른쪽 끝에 정렬되지 않는다');
+     checkVideoSearchAlignment(quickRerankControls,document.getElementById('mvQuickVideoRerankSearchInput'));
      const rerank=document.getElementById('mvQuickVideoRerankSearchInput');rerank.value='검색어';rerank.dispatchEvent(new Event('input',{bubbles:true}));await wait(350);
      check(document.getElementById('mvQuickVideoChannelSearchInput').value==='채널',
        'Quick 재정렬 검색어가 채널 검색칸을 덮어쓴다');
