@@ -5927,10 +5927,13 @@
     const item = findPlayer()?.querySelector(".setting-radio-mode");
     return item && item.style.display !== "none" ? item : null;
   }
+  function radioModeOn() {
+    return !!radioModeItem()?.querySelector('input[type="checkbox"]')?.checked;
+  }
   function playerRadioModeIsActive() {
     const player = findPlayer();
     if (!player) return false;
-    if (radioModeItem()?.querySelector('input[type="checkbox"]')?.checked) return true;
+    if (radioModeOn()) return true;
     const checkedItems = player.querySelectorAll(
       [
         ".pzp-ui-setting-pane-item--checked",
@@ -12700,9 +12703,14 @@
     if (tooltip && tooltip.textContent !== tipText) tooltip.textContent = tipText;
   }
 
+  // 라디오 모드에서는 치지직도 '해상도' 메뉴를 숨기고, 화질을 골라도 바뀌지 않는다(2026-12-24 실측) → 버튼도 뺀다.
+  function qualityButtonWanted() {
+    return !featureFlags.qualityButton && !radioModeOn();
+  }
+
   let qualityButtonTimer = 0;
   function ensureQualityButton() {
-    if (featureFlags.qualityButton || !getPageKey()) {
+    if (!qualityButtonWanted() || !getPageKey()) {
       removeQualityButton();
       return;
     }
@@ -12755,7 +12763,7 @@
   function syncRadioButton() {
     const btn = document.querySelector(`.${RADIO_BUTTON_CLASS}`);
     if (!btn) return;
-    const on = !!radioModeItem()?.querySelector('input[type="checkbox"]')?.checked;
+    const on = radioModeOn();
     // ⚠ 같은 값이면 쓰지 않는다. tick 마다 불려서, 다시 쓰면 DOM 변경을 보는 옵저버가 계속 깨어난다.
     if (btn.getAttribute("aria-pressed") === String(on)) return;
     btn.setAttribute("aria-pressed", String(on));
@@ -12798,9 +12806,16 @@
     }
   }
 
+  // 라디오 모드가 바뀐 뒤: 버튼 색을 맞추고, 화질 바꾸기 버튼을 빼거나 되돌린다.
+  function onRadioModeChanged() {
+    syncRadioButton();
+    ensureQualityButton();
+    arrangePlayerButtons();
+  }
+
   document.addEventListener("click", (e) => {
-    // 치지직 메뉴에서 직접 바꾼 것도 바로 버튼에 비친다.
-    if (e.target.closest?.(".setting-radio-mode")) window.setTimeout(syncRadioButton, 50);
+    // 치지직 메뉴에서 직접 바꾼 것도 바로 버튼에 비친다(버튼이 대신 누른 것도 이 길로 온다).
+    if (e.target.closest?.(".setting-radio-mode")) window.setTimeout(onRadioModeChanged, 50);
     const btn = e.target.closest?.(`.${RADIO_BUTTON_CLASS}`);
     if (!btn) return;
     e.preventDefault();
@@ -12808,7 +12823,6 @@
     btn.blur();
     if (isSpeedAdVisible()) return;
     radioModeItem()?.click();
-    window.setTimeout(syncRadioButton, 50);
   }, true);
 
   function closeQualityMenu() {
@@ -14603,9 +14617,9 @@
       return false;
     // 화질 바로 바꾸기
     if (
-      featureFlags.qualityButton
-        ? has(QUALITY_BUTTON_CLASS)
-        : !has(QUALITY_BUTTON_CLASS)
+      qualityButtonWanted()
+        ? !has(QUALITY_BUTTON_CLASS)
+        : has(QUALITY_BUTTON_CLASS)
     )
       return false;
     // 라디오 모드(치지직 항목이 생기면 붙는다)

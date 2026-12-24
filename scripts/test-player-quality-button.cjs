@@ -76,7 +76,7 @@ const choices = [
 assert.ok(mixer.includes('const reason = applyPlayerQualityChoice(data.quality, { multiview: true });'),
   "멀티뷰 화질 패널도 같은 함수를 쓴다");
 assert.ok(mixer.includes("    ensureQualityButton();"), "tick 이 버튼을 맞춘다");
-assert.ok(mixer.includes("featureFlags.qualityButton\n        ? has(QUALITY_BUTTON_CLASS)"), "안정 판정에 버튼 유무");
+assert.ok(mixer.includes("qualityButtonWanted()\n        ? !has(QUALITY_BUTTON_CLASS)"), "안정 판정에 버튼 유무");
 assert.ok(mixer.includes("quality: [QUALITY_BUTTON_CLASS],"), "버튼 순서·위치 대상");
 // 2026-11-24 부터 기본 표시: 숨김 기본 목록(FEATURE_DEFAULT_TRUE·설정 DEFAULT_CHECKED)에서 빠지고, 플래그가 없으면 보인다.
 assert.ok(mixer.includes("featureFlags.qualityButton = f.qualityButton === true;"), "플래그가 없으면 보인다");

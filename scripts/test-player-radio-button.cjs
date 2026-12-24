@@ -54,7 +54,7 @@ assert.match(settings, /radio: "라디오 모드",/);
 // ── 상태 읽기·누르기 ──
 {
   const input = { checked: false };
-  const item = { style: { display: "block" }, clicks: 0, click() { this.clicks += 1; input.checked = !input.checked; }, querySelector: () => input };
+  const item = { style: { display: "block" }, clicks: 0, click() { this.clicks += 1; input.checked = !input.checked; press(".setting-radio-mode"); }, querySelector: () => input };
   let present = true;
   let ad = false;
   let writes = 0;
@@ -68,20 +68,23 @@ assert.match(settings, /radio: "라디오 모드",/);
     blur() {},
   };
   let onClick = null;
+  let changed = 0;
   const ctx = {
     RADIO_BUTTON_CLASS: "cheese-radio-mode-button",
     featureFlags: { radioModeButton: true },
     getPageKey: () => "live:x",
     findPlayer: () => ({ querySelector: (s) => (s === ".setting-radio-mode" && present ? item : null), querySelectorAll: () => [] }),
     isSpeedAdVisible: () => ad,
+    ensureQualityButton: () => { changed += 1; },
+    arrangePlayerButtons: () => {},
     document: { querySelector: () => btn, addEventListener: (type, f) => { onClick = f; } },
     window: { setTimeout: (f) => f() },
   };
   vm.createContext(ctx);
   const at = mixer.indexOf('  document.addEventListener("click", (e) => {\n    // 치지직 메뉴에서 직접');
   assert.ok(at > 0);
-  vm.runInContext(fn(mixer, "radioModeItem") + fn(mixer, "playerRadioModeIsActive") + fn(mixer, "radioButtonWanted") + fn(mixer, "syncRadioButton") +
-    mixer.slice(at, mixer.indexOf("\n  }, true);\n", at) + 14) + "\nthis.wanted = radioButtonWanted; this.sync = syncRadioButton; this.active = playerRadioModeIsActive;", ctx);
+  vm.runInContext(fn(mixer, "radioModeItem") + fn(mixer, "radioModeOn") + fn(mixer, "qualityButtonWanted") + fn(mixer, "onRadioModeChanged") + fn(mixer, "playerRadioModeIsActive") + fn(mixer, "radioButtonWanted") + fn(mixer, "syncRadioButton") +
+    mixer.slice(at, mixer.indexOf("\n  }, true);\n", at) + 14) + "\nthis.wanted = radioButtonWanted; this.sync = syncRadioButton; this.active = playerRadioModeIsActive; this.quality = qualityButtonWanted;", ctx);
   ctx.sync();
   assert.ok(ctx.wanted() && attrs["aria-pressed"] === "false" && tooltip.textContent === "라디오 모드 켜기");
   const before = writes;
@@ -90,10 +93,14 @@ assert.match(settings, /radio: "라디오 모드",/);
   const press = (sel) => onClick({ target: { closest: (s) => (s === sel ? btn : null) }, preventDefault() {}, stopPropagation() {} });
   press(".cheese-radio-mode-button");
   assert.ok(item.clicks === 1 && attrs["aria-pressed"] === "true" && btn.classList.on && tooltip.textContent === "라디오 모드 끄기", "누르면 켜지고 표시가 바뀐다");
+  assert.ok(changed === 1 && ctx.quality() === false, "라디오 모드에서는 화질 바꾸기 버튼을 뺀다(치지직도 해상도 메뉴를 숨긴다)");
   assert.equal(ctx.active(), true, "최대 화질 자동 고정도 체크박스로 라디오 모드를 안다");
   input.checked = false;
   press(".setting-radio-mode");
   assert.ok(item.clicks === 1 && attrs["aria-pressed"] === "false", "치지직 메뉴에서 바꾼 것은 표시만 따라간다");
+  assert.ok(changed === 2 && ctx.quality() === true, "라디오 모드를 끄면 화질 바꾸기 버튼이 돌아온다");
+  ctx.featureFlags.qualityButton = true;
+  assert.equal(ctx.quality(), false, "직접 숨긴 화질 버튼은 라디오 모드를 꺼도 나오지 않는다");
   ad = true;
   press(".cheese-radio-mode-button");
   assert.equal(item.clicks, 1, "광고 중에는 누르지 않는다");
