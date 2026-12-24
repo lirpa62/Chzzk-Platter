@@ -9704,14 +9704,15 @@
     }
   })();
 
-  // 타임라인 메모(라이브·다시보기 메모 → 다시보기 댓글 붙여넣기). 기본 켜짐.
+  // 타임라인 메모(라이브·다시보기 메모 → 다시보기 댓글 붙여넣기). 기본 끔(2026-12-24 부터,
+  // 메모를 남긴 적이 있으면 업데이트 때 background.js 가 켬으로 적어 둔다).
   const TIMELINE_MEMO_KEY = "cheeseTimelineMemoOn";
   const timelineMemoInput = document.querySelector("[data-timeline-memo]");
   async function loadTimelineMemo() {
-    let on = true;
+    let on = false;
     try {
       const d = await cachedStorageGet(TIMELINE_MEMO_KEY);
-      on = d?.[TIMELINE_MEMO_KEY] !== false;
+      on = d?.[TIMELINE_MEMO_KEY] === true;
     } catch {}
     if (timelineMemoInput) timelineMemoInput.checked = on;
   }
@@ -13304,6 +13305,15 @@
           ...currentChatSize,
           ...(imported[MULTIVIEW_CHAT_SIZE_KEY] || appearanceChatSize),
         };
+      }
+      // 타임라인 메모가 기본 켬이던 때의 백업에는 켬이 적혀 있지 않다. 메모만 들어오면 버튼이 꺼진 채라 켠다.
+      if (
+        typeof imported.cheeseTimelineMemoOn !== "boolean" &&
+        Array.isArray(imported.cheeseTimelineMemoV1) &&
+        imported.cheeseTimelineMemoV1.some((session) => session?.items?.length > 0) &&
+        typeof (await chrome.storage.local.get("cheeseTimelineMemoOn"))?.cheeseTimelineMemoOn !== "boolean"
+      ) {
+        imported.cheeseTimelineMemoOn = true;
       }
       await chrome.storage.local.set(imported);
       if (storageCacheData) {

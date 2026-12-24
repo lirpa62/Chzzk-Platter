@@ -317,6 +317,30 @@ async function addPlayerCompactDefaultsOnce() {
   await chrome.storage.local.set(update);
 }
 
+// 타임라인 메모는 2026-12-24 부터 기본 끔이다. 메모를 남긴 적이 있는 이용자는 스위치를 만진 적이 없어도(저장값 없음)
+// 업데이트 때 한 번 켬으로 적어 두어 버튼이 사라지지 않게 한다. 직접 켜거나 끈 값은 그대로 둔다.
+// 메모 창만 열어 본 것은 쓴 것으로 보지 않는다(항목이 있거나 지운 메모가 남아 있어야 한다).
+const TIMELINE_MEMO_ON_KEY = "cheeseTimelineMemoOn";
+const TIMELINE_MEMO_DEFAULT_OFF_KEY = "cheeseTimelineMemoDefaultOffApplied";
+async function keepTimelineMemoOnce(reason) {
+  const stored = await chrome.storage.local.get([
+    TIMELINE_MEMO_DEFAULT_OFF_KEY,
+    TIMELINE_MEMO_ON_KEY,
+    "cheeseTimelineMemoV1",
+    "cheeseTimelineMemoTrash",
+  ]);
+  if (stored?.[TIMELINE_MEMO_DEFAULT_OFF_KEY] === true) return;
+  const update = { [TIMELINE_MEMO_DEFAULT_OFF_KEY]: true };
+  if (reason === "update" && typeof stored?.[TIMELINE_MEMO_ON_KEY] !== "boolean") {
+    const list = (value) => (Array.isArray(value) ? value : []);
+    const used =
+      list(stored?.cheeseTimelineMemoV1).some((session) => list(session?.items).length > 0) ||
+      list(stored?.cheeseTimelineMemoTrash).length > 0;
+    if (used) update[TIMELINE_MEMO_ON_KEY] = true;
+  }
+  await chrome.storage.local.set(update);
+}
+
 // 사이드바 리더보드는 2026-12-24 부터 맨 위 메뉴가 기본 자리다. '서비스 바로가기'를 숨겨 리더보드도 보지 않던 이용자에게
 // 업데이트 뒤 다시 나타나지 않게, 위치를 고른 적이 없으면 한 번 원래 자리(서비스 바로가기)로 적어 둔다.
 const LEADERBOARD_POSITION_KEY = "cheeseSidebarLeaderboardPosition";
@@ -522,6 +546,12 @@ chrome.runtime.onInstalled.addListener(async (details) => {
     await keepLeaderboardHiddenOnce(details.reason);
   } catch (error) {
     console.warn("리더보드 위치 기본값을 바꾸지 못했습니다.", error);
+  }
+
+  try {
+    await keepTimelineMemoOnce(details.reason);
+  } catch (error) {
+    console.warn("타임라인 메모 기본값을 바꾸지 못했습니다.", error);
   }
 
   try {

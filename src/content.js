@@ -37671,7 +37671,8 @@ html.cheese-sidebar-resizing div#layout-body {
   // Lucide notebook-pen.
   const MEMO_ICON = `<svg class="cheese-memo-svg lucide" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4"/><path d="M2 6h4M2 10h4M2 14h4M2 18h4"/><path d="M18.4 2.6a2 2 0 0 1 3 3L16 11l-4 1 1-4Z"/></svg>`;
   const MEMO_ENABLED_KEY = "cheeseTimelineMemoOn";
-  let memoButtonOn = true; // 설정(기본 켜짐)
+  // 설정(2026-12-24 부터 기본 끔). 메모를 남긴 적이 있는 이용자는 background.js keepTimelineMemoOnce 가 켬으로 적어 둔다.
+  let memoButtonOn = false;
 
   // ── 타임라인 메모 ──────────────────────────────────────────────────────────
   // 라이브·다시보기를 보며 "시각 + 내용"을 모아 두었다가, 다시보기 댓글에 한 번에
@@ -64641,7 +64642,7 @@ html.cheese-sidebar-resizing div#layout-body {
       volumePct = data?.[VOLUME_PCT_KEY] !== false; // 미설정=기본 ON
       wheelVolume = data?.[WHEEL_VOLUME_KEY] === true; // 미설정=기본 OFF
       wheelVolumeRightClick = data?.[WHEEL_VOLUME_RIGHTCLICK_KEY] === true; // 기본 OFF
-      memoButtonOn = data?.[MEMO_ENABLED_KEY] !== false; // 기본 켜짐
+      memoButtonOn = data?.[MEMO_ENABLED_KEY] === true; // 기본 끔
       wheelVolumeScope = WHEEL_VOLUME_SCOPES.includes(
         data?.[WHEEL_VOLUME_SCOPE_KEY],
       )
@@ -65042,7 +65043,7 @@ html.cheese-sidebar-resizing div#layout-body {
           changes[WHEEL_VOLUME_RIGHTCLICK_KEY].newValue === true;
       }
       if (changes[MEMO_ENABLED_KEY]) {
-        memoButtonOn = changes[MEMO_ENABLED_KEY].newValue !== false;
+        memoButtonOn = changes[MEMO_ENABLED_KEY].newValue === true;
         ensureMemoButton();
         if (!memoButtonOn) closeMemoWindow();
       }
