@@ -825,6 +825,14 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
       const sidebarRows=[...document.querySelectorAll('.settings-item')];
       const rowAt=selector=>sidebarRows.indexOf(document.querySelector(selector).closest('.settings-item'));
       check(rowAt('[data-sidebar-fever-menu]')===rowAt('[data-sidebar-leaderboard-highlight]')+1&&rowAt('[data-sidebar-fever-popover]')===rowAt('[data-sidebar-fever-menu]')+1,'fever settings should follow the leaderboard preview settings');
+      const groupOf=selector=>{const group=document.querySelector(selector).closest('.settings-group');return group.dataset.panel+':'+group.getAttribute('aria-label');};
+      check(['[data-sidebar-schedule-popover]','[data-sidebar-leaderboard-highlight]','[data-sidebar-fever-popover]'].every(s=>groupOf(s)==='sidebar:사이드바 미리보기')&&
+        ['[data-fever-now-follow-filter]','[data-fever-now-hold]'].every(s=>groupOf(s)==='liveFollowing:피버타임 모아보기 페이지')&&groupOf('[data-feature="sidebar"]')==='sidebar:사이드바 배치','sidebar previews and fever page settings should have their own groups');
+      const sidebarOff=document.querySelector('[data-feature="sidebar"]');
+      sidebarOff.checked=true;sidebarOff.dispatchEvent(new Event('change',{bubbles:true}));
+      check(document.querySelector('[data-sidebar-schedule-popover]').disabled,'sidebar previews should lock while the sidebar is hidden');
+      sidebarOff.checked=false;sidebarOff.dispatchEvent(new Event('change',{bubbles:true}));
+      check(!document.querySelector('[data-sidebar-schedule-popover]').disabled&&!document.querySelector('[data-sidebar-leaderboard-highlight]').disabled,'sidebar previews should unlock with the sidebar');
       document.querySelector('[data-sidebar-leaderboard-position-value="services"]').click();
       feverMenu.checked=false;feverMenu.dispatchEvent(new Event('change',{bubbles:true}));
       check(saved.cheeseSidebarLeaderboardPosition==='services'&&saved.cheeseSidebarFeverMenu===false&&topIds()==='lives,clips,category,schedule,following,cheezefarm','top menu order should list native items only '+topIds());

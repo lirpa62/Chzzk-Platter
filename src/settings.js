@@ -3293,6 +3293,7 @@
     '[data-feature="sidebar"]',
     prereqTargets([], {
       groups: [
+        '[aria-label="사이드바 미리보기"]',
         '[aria-label="사이드바 항목"]',
         '[aria-label="팔로우 채널 갱신"]',
       ],
