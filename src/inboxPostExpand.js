@@ -315,11 +315,16 @@
     else paintPost(key);
   }
 
-  function openImage(raw) {
-    const url = normalizeAttachment({ attachType: "PHOTO", attachValue: raw })?.url;
+  // 같은 글의 사진을 함께 넘겨 크게 보는 화면에서 넘겨 볼 수 있게 한다.
+  function openImage(photo) {
+    const url = photo.dataset.imageUrl;
     if (!url) return;
-    if (window.top === window) window.open(url, "_blank", "noopener");
-    else window.top.postMessage({ source: IMAGE_MESSAGE_SOURCE, type: "open", url }, "https://chzzk.naver.com");
+    if (window.top === window) {
+      window.open(url, "_blank", "noopener");
+      return;
+    }
+    const urls = [...photo.parentElement.querySelectorAll(".cheese-noti-post-photo:not([hidden])")].map((el) => el.dataset.imageUrl);
+    window.top.postMessage({ source: IMAGE_MESSAGE_SOURCE, type: "open", url, urls }, "https://chzzk.naver.com");
   }
 
   // 문서 캡처 단계에서 먼저 받아, 우리 단추·글을 누른 것이 치지직(React, #root) 처리기까지 가지 않게 한다.
@@ -338,7 +343,7 @@
     const photo = event.target.closest(".cheese-noti-post-photo");
     if (photo) {
       event.preventDefault();
-      openImage(photo.dataset.imageUrl);
+      openImage(photo);
     } else if (event.target.closest(".cheese-noti-post-retry")) {
       event.preventDefault();
       li.querySelector(".cheese-noti-post-toggle")?.focus({ preventScroll: true }); // 누른 단추는 곧 사라진다

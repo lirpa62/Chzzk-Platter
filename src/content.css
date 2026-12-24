@@ -13371,6 +13371,7 @@ html.cheese-inbox-community-lightbox-open {
 }
 
 .cheese-inbox-community-lightbox {
+  --cheese-lightbox-side: 40px;
   position: fixed;
   inset: 0;
   z-index: 2147483647;
@@ -13381,12 +13382,17 @@ html.cheese-inbox-community-lightbox-open {
   background: rgba(0, 0, 0, 0.82);
 }
 
+/* 사진을 넘기는 단추(44px) 자리만큼 양옆을 비운다. */
+.cheese-inbox-community-lightbox.is-multiple {
+  --cheese-lightbox-side: 72px;
+}
+
 .cheese-inbox-community-lightbox-dialog {
   display: flex;
   flex-direction: column;
   gap: 8px;
   min-width: 240px;
-  max-width: calc(100vw - 80px);
+  max-width: calc(100vw - 2 * var(--cheese-lightbox-side));
   max-height: calc(100vh - 80px);
 }
 
@@ -13404,7 +13410,7 @@ html.cheese-inbox-community-lightbox-open {
   place-items: center;
   min-width: 240px;
   min-height: 180px;
-  max-width: calc(100vw - 80px);
+  max-width: calc(100vw - 2 * var(--cheese-lightbox-side));
   max-height: calc(100vh - 124px);
 }
 
@@ -13412,7 +13418,7 @@ html.cheese-inbox-community-lightbox-open {
   display: none;
   width: auto;
   height: auto;
-  max-width: calc(100vw - 80px);
+  max-width: calc(100vw - 2 * var(--cheese-lightbox-side));
   max-height: calc(100vh - 124px);
   object-fit: contain;
   user-select: none;
@@ -13428,12 +13434,87 @@ html.cheese-inbox-community-lightbox-open {
   line-height: 20px;
 }
 
+.cheese-inbox-community-lightbox.is-loaded .cheese-inbox-community-lightbox-loading,
+.cheese-inbox-community-lightbox.is-error .cheese-inbox-community-lightbox-dots {
+  display: none;
+}
+
+/* 불러오는 동안은 점 세 개만 보이고 문구는 읽어 주기에만 쓴다. 실패 문구는 보인다. */
+.cheese-inbox-community-lightbox:not(.is-error) .cheese-inbox-community-lightbox-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.cheese-inbox-community-lightbox-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cheese-inbox-community-lightbox-dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: cheese-clb-pulse 1s ease-in-out infinite;
+}
+
+.cheese-inbox-community-lightbox-dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.cheese-inbox-community-lightbox-dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cheese-inbox-community-lightbox-dots i {
+    animation: none;
+    opacity: 0.7;
+  }
+}
+
+/* 사진 크기가 달라도 움직이지 않게 화면 가장자리에 고정한다. */
+.cheese-inbox-community-lightbox-step {
+  position: absolute;
+  top: calc(50% - 22px);
+  width: 44px;
+  height: 44px;
+}
+
+.cheese-inbox-community-lightbox-step[data-lightbox-step="-1"] {
+  left: 14px;
+}
+
+.cheese-inbox-community-lightbox-step[data-lightbox-step="1"] {
+  right: 14px;
+}
+
+.cheese-inbox-community-lightbox-count {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  color: #fff;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 20px;
+  transform: translateX(-50%);
+}
+
 .cheese-inbox-community-lightbox-close {
+  width: 36px;
+  height: 36px;
+}
+
+.cheese-inbox-community-lightbox-close,
+.cheese-inbox-community-lightbox-step {
   display: grid;
   place-items: center;
   box-sizing: border-box;
-  width: 36px;
-  height: 36px;
   padding: 0;
   color: #fff;
   background: rgba(14, 15, 16, 0.72);
@@ -13442,29 +13523,33 @@ html.cheese-inbox-community-lightbox-open {
   cursor: pointer;
 }
 
-.cheese-inbox-community-lightbox-close:hover {
+.cheese-inbox-community-lightbox-close:hover,
+.cheese-inbox-community-lightbox-step:hover {
   background: rgba(14, 15, 16, 0.9);
 }
 
-.cheese-inbox-community-lightbox-close:focus-visible {
+.cheese-inbox-community-lightbox-close:focus-visible,
+.cheese-inbox-community-lightbox-step:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
 }
 
-.cheese-inbox-community-lightbox-close svg {
+.cheese-inbox-community-lightbox-close svg,
+.cheese-inbox-community-lightbox-step svg {
   width: 20px;
   height: 20px;
 }
 
 @media (max-width: 640px) {
-  .cheese-inbox-community-lightbox {
+  .cheese-inbox-community-lightbox,
+  .cheese-inbox-community-lightbox.is-multiple {
+    --cheese-lightbox-side: 16px;
     padding: 16px;
   }
 
-  .cheese-inbox-community-lightbox-dialog,
-  .cheese-inbox-community-lightbox-stage,
-  .cheese-inbox-community-lightbox img {
-    max-width: calc(100vw - 32px);
+  /* 아래쪽 장수 자리. */
+  .cheese-inbox-community-lightbox.is-multiple {
+    padding-bottom: 40px;
   }
 
   .cheese-inbox-community-lightbox-dialog {
@@ -13474,6 +13559,11 @@ html.cheese-inbox-community-lightbox-open {
   .cheese-inbox-community-lightbox-stage,
   .cheese-inbox-community-lightbox img {
     max-height: calc(100vh - 76px);
+  }
+
+  .is-multiple .cheese-inbox-community-lightbox-stage,
+  .cheese-inbox-community-lightbox.is-multiple img {
+    max-height: calc(100vh - 100px);
   }
 }
 

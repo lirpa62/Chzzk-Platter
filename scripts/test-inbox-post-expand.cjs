@@ -341,7 +341,13 @@ const toggle = (t, n) => t.evaluate(`document.querySelector('li[data-n="${n}"] .
     await run(`document.querySelector('li[data-n="106"] .cheese-noti-post-photo').click()`);
     await sleep(200);
     const msgs = await p.evaluate("window.__msgs");
-    ok(JSON.stringify(msgs) === JSON.stringify([["https://game.naver.com", { source: "cheese-inbox-community-image", type: "open", url: `${PHOTO}5.png` }]]), `iframe 안에서는 바깥 페이지에 원본 주소를 넘긴다 ${JSON.stringify(msgs)}`);
+    ok(JSON.stringify(msgs) === JSON.stringify([["https://game.naver.com", { source: "cheese-inbox-community-image", type: "open", url: `${PHOTO}5.png`, urls: [`${PHOTO}5.png`] }]]), `iframe 안에서는 바깥 페이지에 원본 주소를 넘긴다 ${JSON.stringify(msgs)}`);
+    await run(`document.querySelector('li[data-n="102"] .cheese-noti-post-toggle').click()`);
+    await sleep(700);
+    await run(`document.querySelectorAll('li[data-n="102"] .cheese-noti-post-photo')[1].click()`);
+    await sleep(200);
+    const many = (await p.evaluate("window.__msgs"))[1]?.[1];
+    ok(many?.url === `${PHOTO}2.png?type=w1` && many.urls.join() === `${PHOTO}1.png,${PHOTO}2.png?type=w1`, `여러 장이면 같은 글의 사진 주소를 함께 넘긴다(스티커는 뺀다) ${JSON.stringify(many?.urls)}`);
     ok(/event\.data\?\.source === INBOX_COMMUNITY_IMAGE_MESSAGE_SOURCE &&/.test(read("src/content.js")), "바깥 페이지(content.js)가 그 신호를 받는다");
     await p.close();
 

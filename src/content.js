@@ -56,7 +56,10 @@
     "mouseup",
     "click",
   ];
+  const INBOX_COMMUNITY_LIGHTBOX_MAX = 10;
   let inboxCommunityLightboxReturnFocus = null;
+  let inboxCommunityLightboxPhotos = []; // [{ url, image }]. image 는 처음 볼 때 만든다
+  let inboxCommunityLightboxIndex = 0;
 
   function normalizeInboxCommunityImageUrl(raw) {
     try {
@@ -97,10 +100,13 @@
     // 치지직 수신함은 상위 문서의 바깥 클릭을 감지해 레이어를 닫는다. 라이트박스
     // 안의 이벤트는 window 캡처 단계에서 소비해 그 핸들러까지 전달하지 않는다.
     event.stopImmediatePropagation();
-    if (
-      event.type === "click" &&
-      (event.target === overlay ||
-        event.target.closest(".cheese-inbox-community-lightbox-close"))
+    if (event.type !== "click") return;
+    const step = event.target.closest("[data-lightbox-step]");
+    if (step) {
+      stepInboxCommunityLightbox(Number(step.dataset.lightboxStep));
+    } else if (
+      event.target === overlay ||
+      event.target.closest(".cheese-inbox-community-lightbox-close")
     ) {
       closeInboxCommunityLightbox();
     }
@@ -110,15 +116,17 @@
     const overlay = document.getElementById(INBOX_COMMUNITY_LIGHTBOX_ID);
     if (!overlay) return;
     overlay.remove();
+    inboxCommunityLightboxPhotos = [];
     document.documentElement.classList.remove(
       "cheese-inbox-community-lightbox-open",
     );
     document.documentElement.style.removeProperty(
       "--cheese-inbox-community-scrollbar-gap",
     );
-    document.removeEventListener(
+    window.removeEventListener(
       "keydown",
       handleInboxCommunityLightboxKeydown,
+      true,
     );
     INBOX_COMMUNITY_LIGHTBOX_POINTER_EVENTS.forEach((eventName) => {
       window.removeEventListener(
@@ -133,30 +141,105 @@
     inboxCommunityLightboxReturnFocus = null;
   }
 
+  // ⚠ window 캡처에서 먼저 받아 멈춘다. 뒤에 있는 플레이어가 방향키로 되감거나 Esc 로 다른 패널을 닫지 않게 한다.
   function handleInboxCommunityLightboxKeydown(event) {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (!["Escape", "Tab", "ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
     if (event.key === "Escape") {
       closeInboxCommunityLightbox();
-      return;
-    }
-    if (event.key === "Tab") {
-      const closeButton = document.querySelector(
-        `#${INBOX_COMMUNITY_LIGHTBOX_ID} .cheese-inbox-community-lightbox-close`,
-      );
-      if (!closeButton) return;
-      event.preventDefault();
-      closeButton.focus({ preventScroll: true });
+    } else if (event.key === "Tab") {
+      const buttons = [
+        ...document.querySelectorAll(`#${INBOX_COMMUNITY_LIGHTBOX_ID} button`),
+      ];
+      const at = buttons.indexOf(document.activeElement);
+      const next = at < 0 ? 0 : at + (event.shiftKey ? -1 : 1);
+      buttons[(next + buttons.length) % buttons.length]?.focus({ preventScroll: true });
+    } else {
+      stepInboxCommunityLightbox(event.key === "ArrowRight" ? 1 : -1);
     }
   }
 
-  function openInboxCommunityLightbox(rawUrl) {
+  function inboxCommunityLightboxImage(index) {
+    const photo = inboxCommunityLightboxPhotos[index];
+    if (!photo.image) {
+      const image = document.createElement("img");
+      const total = inboxCommunityLightboxPhotos.length;
+      image.alt = `커뮤니티 첨부 이미지${total > 1 ? ` ${index + 1}/${total}` : ""}`;
+      image.draggable = false;
+      const settle = (failed) => {
+        if (failed) photo.image = null; // 다시 넘겨 오면 새로 받는다
+        if (image.isConnected) reflectInboxCommunityLightbox(failed);
+      };
+      image.addEventListener("load", () => settle(false), { once: true });
+      image.addEventListener("error", () => settle(true), { once: true });
+      image.src = photo.url;
+      photo.image = image;
+    }
+    return photo.image;
+  }
+
+  function reflectInboxCommunityLightbox(failed = false) {
+    const overlay = document.getElementById(INBOX_COMMUNITY_LIGHTBOX_ID);
+    const stage = overlay?.querySelector(".cheese-inbox-community-lightbox-stage");
+    const image = stage?.querySelector("img");
+    if (!image) return;
+    const loaded = !failed && image.complete && image.naturalWidth > 0;
+    overlay.classList.toggle("is-loaded", loaded);
+    overlay.classList.toggle("is-error", failed);
+    overlay.querySelector(".cheese-inbox-community-lightbox-status").textContent =
+      failed ? "이미지를 불러오지 못했습니다." : loaded ? "" : "이미지 불러오는 중";
+    if (loaded || failed) stage.style.minWidth = stage.style.minHeight = "";
+  }
+
+  function showInboxCommunityLightboxPhoto(index) {
+    const overlay = document.getElementById(INBOX_COMMUNITY_LIGHTBOX_ID);
+    const stage = overlay?.querySelector(".cheese-inbox-community-lightbox-stage");
+    if (!stage) return;
+    const total = inboxCommunityLightboxPhotos.length;
+    inboxCommunityLightboxIndex = (index + total) % total;
+    const old = stage.querySelector("img");
+    if (old && overlay.classList.contains("is-loaded")) {
+      // 다음 사진을 받는 동안 창이 줄었다 늘지 않게 지금 크기를 지킨다.
+      const { width, height } = stage.getBoundingClientRect();
+      stage.style.minWidth = `${width}px`;
+      stage.style.minHeight = `${height}px`;
+    }
+    old?.remove();
+    stage.appendChild(inboxCommunityLightboxImage(inboxCommunityLightboxIndex));
+    reflectInboxCommunityLightbox();
+    const count = overlay.querySelector(".cheese-inbox-community-lightbox-count");
+    if (count) count.textContent = `${inboxCommunityLightboxIndex + 1} / ${total}`;
+  }
+
+  function stepInboxCommunityLightbox(step) {
+    const total = inboxCommunityLightboxPhotos.length;
+    if (total < 2) return;
+    showInboxCommunityLightboxPhoto(inboxCommunityLightboxIndex + step);
+    // 넘겨 보기 시작했으면 같은 방향의 다음 사진 하나를 미리 받는다.
+    inboxCommunityLightboxImage((inboxCommunityLightboxIndex + step + total) % total);
+  }
+
+  function openInboxCommunityLightbox(rawUrl, rawUrls) {
     const imageUrl = normalizeInboxCommunityImageUrl(rawUrl);
     if (!IS_TOP_FRAME || !imageUrl) return;
     closeInboxCommunityLightbox({ restoreFocus: false });
     inboxCommunityLightboxReturnFocus = document.activeElement;
+    let urls = (Array.isArray(rawUrls) ? rawUrls : [])
+      .slice(0, INBOX_COMMUNITY_LIGHTBOX_MAX)
+      .map(normalizeInboxCommunityImageUrl)
+      .filter(Boolean);
+    if (!urls.includes(imageUrl)) urls = [imageUrl];
+    inboxCommunityLightboxPhotos = urls.map((url) => ({ url, image: null }));
+    const multiple = urls.length > 1;
+    const stepButton = (step, label, path) =>
+      `<button type="button" class="cheese-inbox-community-lightbox-step" data-lightbox-step="${step}" aria-label="${label}" title="${label}">` +
+      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"></path></svg></button>`;
 
     const overlay = document.createElement("div");
     overlay.id = INBOX_COMMUNITY_LIGHTBOX_ID;
-    overlay.className = "cheese-inbox-community-lightbox";
+    overlay.className = `cheese-inbox-community-lightbox${multiple ? " is-multiple" : ""}`;
     overlay.innerHTML =
       '<div class="cheese-inbox-community-lightbox-dialog" role="dialog" aria-modal="true" aria-label="커뮤니티 첨부 이미지 확대 보기">' +
       '<div class="cheese-inbox-community-lightbox-toolbar">' +
@@ -164,31 +247,17 @@
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 6-12 12"></path><path d="m6 6 12 12"></path></svg>' +
       "</button></div>" +
       '<div class="cheese-inbox-community-lightbox-stage">' +
-      '<div class="cheese-inbox-community-lightbox-loading" aria-live="polite">이미지 불러오는 중</div>' +
-      '<img alt="커뮤니티 첨부 이미지" draggable="false">' +
-      "</div></div>";
+      '<div class="cheese-inbox-community-lightbox-loading">' +
+      '<span class="cheese-inbox-community-lightbox-dots" aria-hidden="true"><i></i><i></i><i></i></span>' +
+      '<span class="cheese-inbox-community-lightbox-status" role="status"></span></div>' +
+      "</div>" +
+      (multiple
+        ? stepButton(-1, "이전 사진", "m15 18-6-6 6-6") +
+          stepButton(1, "다음 사진", "m9 18 6-6-6-6") +
+          '<div class="cheese-inbox-community-lightbox-count" aria-live="polite"></div>'
+        : "") +
+      "</div>";
 
-    const image = overlay.querySelector("img");
-    const loading = overlay.querySelector(
-      ".cheese-inbox-community-lightbox-loading",
-    );
-    image.addEventListener(
-      "load",
-      () => {
-        overlay.classList.add("is-loaded");
-        loading?.remove();
-      },
-      { once: true },
-    );
-    image.addEventListener(
-      "error",
-      () => {
-        overlay.classList.add("is-error");
-        if (loading) loading.textContent = "이미지를 불러오지 못했습니다.";
-      },
-      { once: true },
-    );
-    image.src = imageUrl;
     INBOX_COMMUNITY_LIGHTBOX_POINTER_EVENTS.forEach((eventName) => {
       window.addEventListener(
         eventName,
@@ -197,6 +266,7 @@
       );
     });
     document.body.appendChild(overlay);
+    showInboxCommunityLightboxPhoto(urls.indexOf(imageUrl));
 
     const scrollbarGap =
       window.innerWidth - document.documentElement.clientWidth;
@@ -207,7 +277,7 @@
     document.documentElement.classList.add(
       "cheese-inbox-community-lightbox-open",
     );
-    document.addEventListener("keydown", handleInboxCommunityLightboxKeydown);
+    window.addEventListener("keydown", handleInboxCommunityLightboxKeydown, true);
     overlay
       .querySelector(".cheese-inbox-community-lightbox-close")
       ?.focus({ preventScroll: true });
@@ -225,7 +295,7 @@
         event.data?.source === INBOX_COMMUNITY_IMAGE_MESSAGE_SOURCE &&
         event.data?.type === "open"
       ) {
-        openInboxCommunityLightbox(event.data?.url);
+        openInboxCommunityLightbox(event.data?.url, event.data?.urls);
       }
     });
   }
