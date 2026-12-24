@@ -33039,7 +33039,7 @@ html.cheese-sidebar-resizing div#layout-body {
   }
   // 방제·카테고리 변경 확인(newsToast.js, 1분마다)에 쓸 팔로잉 라이브 목록. 전용 팔로잉·헤더 팔로잉이 1분 안에
   // 받아 둔 목록이 있으면 그것을 쓰고 따로 요청하지 않는다. 없으면 같은 API 를 한 번 받는다(화면은 건드리지 않는다).
-  // 피버타임 확인(feverTime.js)도 같은 목록을 쓴다 → 여기서 받은 것도 그동안 나눠 쓴다(계정이 바뀌면 다시).
+  // 여기서 받은 것도 그동안 나눠 쓴다(계정이 바뀌면 다시).
   const LIVE_CHANGE_REUSE_MS = 55 * 1000;
   let liveChangeListMemo = { at: 0, account: "", list: null, job: null };
   function loadLiveChangeList() {
@@ -33113,12 +33113,12 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   // ── 피버타임(feverTime.js) ───────────────────────────────────────────────
-  // 확인은 feverTime.js 가 맡고(고른 채널 중 방송 중인 곳만 순위에 따라 1~3분마다, 보이는 탭 하나), 여기서는 전용 팔로잉 줄에 보인다.
+  // 확인은 feverTime.js 가 맡고(치지직 피버타임 모아보기 목록을 1분마다 한 번, 보이는 탭 하나), 여기서는 전용 팔로잉 줄에 보인다.
   // 시작 토스트는 newsToast.js 가 띄운다. 둘 중 하나라도 켜져 있으면 확인한다.
   let feverTime = null;
   const customFollowFeverOn = () =>
     featureFlags.sbFollowCustom && featureFlags.sbFollowCustomFever && !featureFlags.sidebar;
-  // 확인할 채널을 고를 재료. 즐겨찾기만 볼 때는 팔로잉 전체가 필요 없어 받지 않는다.
+  // 받은 목록에서 고른 채널만 남길 재료. 즐겨찾기만 볼 때는 팔로잉 전체가 필요 없어 받지 않는다.
   async function loadFeverTimeTargets(target) {
     const data = await chrome.storage.local.get([CUSTOM_FOLLOW_FAVORITES_KEY, CUSTOM_FOLLOW_GROUPS_KEY]);
     const favs = data?.[CUSTOM_FOLLOW_FAVORITES_KEY];
@@ -33135,7 +33135,6 @@ html.cheese-sidebar-resizing div#layout-body {
       // 사이드바가 없는 화면(멀티뷰 시청·리더보드)에서는 줄이 없으므로, 시작 토스트를 켰을 때만 확인한다.
       wanted: () => featureFlagsLoaded && customFollowFeverOn() && !!document.getElementById("sidebar"),
       loadTargets: loadFeverTimeTargets,
-      loadLive: loadLiveChangeList,
       accountId: currentClipVaultAccountId,
       onLevels: patchCustomFollowFever,
       onChecked: (result) => newsToast?.reportFever(result),

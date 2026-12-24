@@ -929,7 +929,7 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
         return JSON.parse(await downloadedBlobs[before].text());
       };
       // 피버타임: 줄 표시와 '알릴 채널'은 내보내고, 확인 상태는 내보내지 않는다.
-      saved.cheeseFeverTimeState={v:1,at:1,channels:{}};saved.cheeseFeverTimeCheck={at:1};
+      saved.cheeseFeverTimeState={v:2,at:1,channels:{},rounds:{}};saved.cheeseFeverTimeCheck={at:1};
       const regular=await exportPayload('[data-settings-export]');
       const full=await exportPayload('[data-settings-export-full]');
       check(JSON.stringify(regular.appearance.multiviewChatSize)==='{"w":430,"h":320,"topH":240}','settings export omitted multiview chat size');

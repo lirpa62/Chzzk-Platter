@@ -32,15 +32,15 @@ const T = ctx.CheeseNewsToast;
 
 async function unit() {
   console.log("[시작 판정]");
-  const run = (roundId, level = 1) => ({ state: "RUNNING", roundId, level });
-  const idle = (ago, state = "IDLE", extra = {}) => ({ state, roundId: "r1", level: 0, at: NOW - ago, ...extra });
-  const started = (last, got) => F.startedChannels({ before: F.normalizeStore({ channels: last ? { [hash(1)]: last } : {} }), results: new Map([[hash(1), got]]), now: NOW }).length;
-  same([started(null, run("r2")), started(idle(2 * MIN), run("r2")), started(idle(2 * MIN, "COLLECTING"), run("r2")), started(idle(10 * MIN + 1), run("r2"))], [0, 1, 1, 0], "처음 확인·10분 넘은 확인은 기준만, 그 밖에는 시작으로 본다");
-  same([started(idle(2 * MIN, "RUNNING"), run("r1", 9)), started(idle(2 * MIN, "RUNNING"), run("r2"))], [0, 1], "같은 회차는 레벨이 올라도 다시 알리지 않고, 새 회차는 알린다");
-  same([started(idle(50 * MIN, "IN_COOLTIME", { until: NOW - 2 * MIN }), run("r2")), started(idle(90 * MIN, "IN_COOLTIME", { until: NOW - 30 * MIN }), run("r2"))], [1, 0], "대기로 건너뛴 채널은 대기가 끝난 때부터 10분을 센다");
-  same([started(idle(MIN), idle(0)), started(idle(MIN), null)], [0, 0], "진행 중이 아니거나 모르는 응답은 시작이 아니다");
-  const merged = F.mergeResults({ store: F.normalizeStore(null), live: new Set([hash(1)]), results: new Map([[hash(1), { state: "IN_COOLTIME", roundId: "r1", level: 0, coolMs: 5000, at: NOW }]]), now: NOW });
-  same(F.normalizeStore(merged.store).channels[hash(1)].until, NOW + 5000, "대기가 끝나는 시각을 상태에도 적는다");
+  const row = (n, roundId) => ({ id: hash(n), roundId, level: 1, viewers: 1, item: {} });
+  const before = (ago, rounds = {}) => F.normalizeStore({ v: 2, at: NOW - ago, channels: {}, rounds });
+  const started = (store, roundId) => F.startedRows({ before: store, picked: [row(1, roundId)], now: NOW }).length;
+  same([started(F.normalizeStore(null), "r2"), started(before(MIN), "r2"), started(before(10 * MIN), "r2"), started(before(10 * MIN + 1), "r2")], [0, 1, 1, 0], "처음 확인·10분 넘은 확인은 기준만, 그 밖에는 시작으로 본다");
+  same([started(before(MIN, { r1: NOW - MIN }), "r1"), started(before(MIN, { r1: NOW - MIN }), "r2"), started(before(MIN), "")], [0, 1, 0], "같은 회차는 다시 알리지 않고, 새 회차는 알리고, 회차를 모르면 알리지 않는다");
+  const kept = F.nextStore({ before: before(MIN), rows: [row(1, "r1"), row(2, "r2")], picked: [row(1, "r1")], now: NOW });
+  same(F.startedRows({ before: kept, picked: [row(2, "r2"), row(3, "r3")], now: NOW + MIN }).map(({ roundId }) => roundId), ["r3"], "이미 진행 중이던 채널을 새로 골라도 '시작'으로 알리지 않는다");
+  const missed = F.nextStore({ before: before(MIN), rows: [row(1, "r1")], picked: [row(1, "r1")], missed: [row(1, "r1")], now: NOW });
+  same(F.startedRows({ before: missed, picked: [row(1, "r1")], now: NOW + MIN }).length, 1, "탭을 떠나 보여 주지 못한 시작은 다음 확인 때 알린다");
 
   console.log("[카드]");
   const item = { channelName: "지어낸채널", title: "시험 방송", channelImageUrl: "https://example.com/a.png" };
@@ -65,11 +65,13 @@ async function browser() {
   const fever = { [ID.long]: ["RUNNING", 9, "1"] };
   const asked = [];
   const api = async (url) => {
-    const m = /\/commercial\/v1\/channels\/([0-9a-f]{32})\/fevertime\/state/.exec(url);
-    if (m) {
-      asked.push(m[1]);
-      const [state, currentLevel, roundId] = fever[m[1]] || ["IDLE", 0, ""];
-      return [200, { code: 200, content: { state, roundId, currentLevel, remainingDurationMilli: 200000 } }];
+    if (url.includes("/fevertime")) {
+      asked.push(url);
+      // 치지직처럼 진행 중·모집 중인 곳만 온다. 회차 번호는 채널마다 다르다.
+      const list = [...Object.entries(fever), [hash(0xbeef), ["RUNNING", 3, "9"]]].filter(([, [state]]) => ["RUNNING", "COLLECTING"].includes(state));
+      return [200, { code: 200, content: { data: list.map(([channelId, [state, currentLevel, roundId]]) => ({
+        liveInfo: { liveTitle: "시험 방송 제목", concurrentUserCount: 10, channel: CHANNELS.find((ch) => ch.channelId === channelId) || { channelId, channelName: "팔로우하지 않은 채널", channelImageUrl: "" } },
+        fevertime: { state, roundId: `${channelId.slice(-4)}-${roundId}`, currentLevel, remainingDurationMilli: 200000 } })) } }];
     }
     if (url.includes("/followings/live")) {
       return [200, { code: 200, content: { followingList: LIVE.map((ch, i) => ({ channelId: ch.channelId, channel: ch, liveInfo: { liveTitle: "시험 방송 제목", concurrentUserCount: 1000 - i, liveCategoryValue: "시험" } })) } }];
@@ -145,7 +147,7 @@ async function browser() {
     // 확인할 때가 되도록 지난 확인을 3분 전으로 돌린다(실제로 기다리지 않는다).
     const expire = async () => {
       const [last, st] = [await get("cheeseFeverTimeCheck"), await get("cheeseFeverTimeState")];
-      for (const value of Object.values(st?.channels || {})) value.at = Math.min(value.at, Date.now() - 180000);
+      if (st) st.at = Math.min(st.at, Date.now() - 180000);
       await set({ ...(st ? { cheeseFeverTimeState: st } : {}), cheeseFeverTimeCheck: { ...last, at: Date.now() - 180000 } });
     };
     // 피버타임 표시는 끝까지 꺼 둔다.
@@ -154,7 +156,7 @@ async function browser() {
       await expire();
       if (change) {
         const st = await get("cheeseFeverTimeState");
-        change(st.channels);
+        change(st);
         await set({ cheeseFeverTimeState: st });
       }
       nudge = !nudge;
@@ -170,14 +172,14 @@ async function browser() {
     same(asked.length, 0, "표시와 시작 알림이 모두 꺼져 있으면 요청 0");
     await set({ cheeseNewsToast: toast });
     await wait(2500);
-    same([asked.length, new Set(asked).size, await titles(a)], [6, 6, []], "켜면 사이드바가 없는 화면에서도 확인하고, 이미 진행 중이던 곳은 알리지 않는다");
+    same([asked.length, await titles(a)], [1, []], "켜면 사이드바가 없는 화면에서도 확인하고, 이미 진행 중이던 곳은 알리지 않는다");
 
     const b = await open("https://chzzk.naver.com/following", true);
     await wait(3000);
     asked.length = 0;
     fever[ID.zero] = ["RUNNING", 0, "2"];
     await recheck();
-    same([await titles(a), await titles(b), asked.length], [[card("zero")], [card("zero")], 6], "시작하면 카드 하나를 두 탭이 함께 보이고, 확인은 한 번만 한다");
+    same([await titles(a), await titles(b), asked.length], [[card("zero")], [card("zero")], 1], "시작하면 카드 하나를 두 탭이 함께 보이고, 확인은 한 번만 한다");
     if (process.env.SHOT_DIR) {
       const { data } = await a.s("Page.captureScreenshot", { format: "png" });
       fs.writeFileSync(path.join(process.env.SHOT_DIR, "fever-toast.png"), Buffer.from(data, "base64"));
@@ -209,12 +211,14 @@ async function browser() {
 
     console.log("[기준]");
     fever[ID.cool] = ["RUNNING", 1, "4"];
+    await recheck();
+    same(await titles(b), [card("cool")], "끝난 뒤 새 회차가 시작되면 다시 알린다");
     fever[ID.other] = ["RUNNING", 1, "4"];
-    await recheck((channels) => {
-      channels[ID.cool] = { state: "IN_COOLTIME", roundId: "1", level: 0, at: Date.now() - 50 * MIN, until: Date.now() - MIN };
-      channels[ID.other].at = Date.now() - 11 * MIN;
-    });
-    same(await titles(b), [card("cool")], "대기가 막 끝난 채널은 알리고, 10분 넘게 확인하지 못한 채널은 알리지 않는다");
+    await recheck((st) => { st.at = Date.now() - 11 * MIN; });
+    same(await titles(b), [card("cool")], "10분 넘게 확인하지 못한 사이 시작한 것은 알리지 않는다");
+    await a.ev(`document.querySelector('.mv-cell')?.remove()`);
+    await recheck();
+    same(await titles(a), [card("cool")], "그 뒤 확인에서도 새로 시작한 것으로 보지 않는다");
     await set({ cheeseNewsToast: { ...toast, feverStart: false } });
     await wait(900);
     same([await titles(a), await titles(b)], [[], []], "시작 알림을 끄면 떠 있는 카드도 거둔다");
@@ -225,7 +229,6 @@ async function browser() {
     console.log("[이미 진행 중이던 피버타임]");
     const running = (key) => card(key).replace("시작", "진행 중");
     fever[ID.zero] = ["IDLE", 0, ""];
-    await a.ev(`document.querySelector('.mv-cell').remove()`);
     await set({ cheeseNewsToast: { ...toast, feverStart: false, feverOngoing: true } });
     asked.length = 0;
     await recheck();

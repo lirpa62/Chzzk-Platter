@@ -1,7 +1,7 @@
 // 피버타임 확인(feverTime.js)과 전용 팔로잉 줄 표시.
 //
-// 실측(2026-12-23): commercial/v1/channels/<채널>/fevertime/state 의 content.state 는 IDLE·COLLECTING·RUNNING·IN_COOLTIME.
-// 채널마다 따로 물어야 하므로 고른 채널 중 방송 중인 곳만 순위에 따라 1~3분마다, 보이는 탭 하나에서만 묻는다.
+// 실측(2026-12-24): service/v1/fevertime-lives 한 번에 진행 중인 채널이 모두 온다(liveInfo + fevertime).
+// 1분마다, 보이는 탭 하나에서만 받아 고른 채널만 남긴다.
 // 앞은 순수 함수, 뒤는 실제 확장을 헤드리스 Chrome 에 싣고 가짜 치지직 페이지(사이드바 실측 구조)에서 본다.
 // SHOT_DIR 를 주면 화면을 PNG 로 남긴다. 채널 이름은 모두 지어낸 값이다.
 "use strict";
@@ -32,116 +32,65 @@ const F = ctx.CheeseFeverTime;
 const plain = (v) => JSON.parse(JSON.stringify(v));
 
 async function unit() {
-  console.log("[응답]");
-  const body = (content) => ({ code: 200, content });
-  same(F.parseState(body({ state: "RUNNING", roundId: "r1", currentLevel: 8, remainingDurationMilli: 1000, donationLeaderUserIdHash: hash(9), donationLeaderAmount: 5 })),
-    { state: "RUNNING", roundId: "r1", level: 9, coolMs: 0 }, "네 값만 고른다(후원자 해시·금액은 버린다)");
-  same(plain(F.parseState(body({ state: "IN_COOLTIME", roundId: "r1", remainingDurationMilli: 1800000 }))), { state: "IN_COOLTIME", roundId: "r1", level: 0, coolMs: 1800000 }, "대기: 남은 시간을 읽는다");
-  check(F.parseState(body({ state: "IN_COOLTIME", remainingDurationMilli: 9e12 })).coolMs === 2 * 3600000, "이상하게 긴 대기는 2시간까지만 믿는다");
-  check([body({ state: "NEW_STATE" }), body({}), body(null), {}, null, "x", []].every((v) => F.parseState(v) === null), "모르는 state·빈 content 는 버린다");
-  same([-3, "7", null, "x", 1.9].map((v) => F.parseState(body({ state: "RUNNING", currentLevel: v })).level), [0, 8, 0, 0, 2], "치지직 배너처럼 도전 중인 레벨(달성한 레벨 + 1), 이상한 값은 0");
-  same([F.parseState(body({ state: "RUNNING", currentLevel: 0 })).level, F.parseState(body({ state: "RUNNING", currentLevel: 4, nextLevel: 7 })).level], [1, 7], "시작 직후는 LV.1, nextLevel 이 오면 그 값");
+  const live = (n, state = "RUNNING", fever = {}, info = {}) => ({
+    liveInfo: { liveTitle: `방송 ${n}`, concurrentUserCount: n, channel: { channelId: hash(n), channelName: `지어낸채널${n}`, channelImageUrl: "https://example.com/a.png" }, ...info },
+    fevertime: { state, roundId: `r${n}`, currentLevel: 0, points: 5, activationUserCount: 3, remainingDurationMilli: 90000, nextLevelFilledPoints: 25, nextLevelTargetPoints: 100, ...fever },
+  });
+  const body = (data) => ({ code: 200, content: { page: 1, size: data.length, data } });
+  const parse = (...data) => plain(F.parseList(body(data)));
 
-  console.log("[대상 고르기]");
-  const live = Array.from({ length: 130 }, (_, i) => ({ channelId: hash(i + 1), countRaw: i }));
-  const all = new Set(live.map((x) => x.channelId));
-  const base = { live, ids: all, now: NOW };
-  const picked = F.pickTargets({ ...base, favorites: [hash(1), hash(2)], followings: [{ channelId: hash(3), notification: true }, { channelId: hash(130), notification: false }] });
-  same([picked.ask.length, picked.live.size], [75, 130], "한 차례에 75곳까지만 묻는다");
-  same(picked.ask.slice(0, 5), [hash(2), hash(1), hash(3), hash(130), hash(129)], "처음에는 즐겨찾기 → 알림 켠 채널 → 시청자 많은 순");
-  same([0, 49, 50, 100, 150, 200, 249, 250, 999].map((i) => F.tierMs(i) / 1000), [60, 60, 90, 120, 150, 180, 180, 180, 180], "50곳마다 1분·1분 30초·2분·2분 30초·3분, 251위부터도 3분");
-  // 30초 차례를 40분 이어 가며 채널마다 다시 묻기까지 걸린 시간과 요청 수를 본다. 답은 차례 시작보다 0~2초 늦게 온다.
-  const run = (size, fever = 0, minutes = 40) => {
-    const list = Array.from({ length: size }, (_, i) => ({ channelId: hash(i + 1), countRaw: size - i }));
-    const known = {};
-    const gaps = list.map(() => 0);
-    let asks = 0;
-    let peak = 0;
-    for (let round = 0; round < minutes * 2; round += 1) {
-      const now = NOW + round * 30000 + (round % 3) * 200;
-      const { ask } = F.pickTargets({ live: list, ids: new Set(list.map((x) => x.channelId)), known, now });
-      peak = Math.max(peak, ask.length);
-      ask.forEach((id, k) => {
-        const i = parseInt(id, 16) - 1;
-        if (round >= 20) {
-          asks += 1;
-          gaps[i] = Math.max(gaps[i], now - known[id].at);
-        }
-        known[id] = { state: i === fever - 1 ? "RUNNING" : "IDLE", at: now + k * 25 };
-      });
-    }
-    const worst = [];
-    for (let i = 0; i < size; i += 50) worst.push(Math.round(Math.max(...gaps.slice(i, i + 50)) / 30000) * 30);
-    return { worst, perHour: Math.round((asks / (minutes - 10)) * 60), peak, gaps, seen: Object.keys(known).length };
-  };
-  const runs = Object.fromEntries([50, 100, 150, 200, 250, 400].map((size) => [size, run(size)]));
-  if (process.env.SHOW_RUNS) for (const [size, r] of Object.entries(runs)) console.log(size, r.worst, r.perHour, r.peak);
-  same([50, 100, 150, 200].map((size) => runs[size].worst), [[60], [60, 90], [60, 90, 120], [60, 90, 120, 150]], "순위 묶음마다 정한 간격을 지킨다");
-  check(Object.entries(runs).every(([size, r]) => r.peak <= 75 && r.perHour <= 9000 && r.seen === Number(size)), "한 차례 75곳·시간당 9,000번을 넘지 않고 빠지는 채널이 없다", Object.values(runs).map((r) => [r.peak, r.perHour]));
-  check(runs[250].worst[0] === 60 && Math.max(...runs[250].worst) <= 180 && runs[400].worst[0] === 60 && Math.max(...runs[400].worst) <= 300, "채널이 많아 밀려도 첫 묶음은 1분, 250곳은 3분 안, 400곳도 5분(표시 기한) 안", [runs[250].worst, runs[400].worst]);
-  check(run(250, 240).gaps[239] <= 60500, "뒤쪽 채널도 진행 중이면 1분마다 묻는다");
-  same(F.pickTargets({ ...base, ids: new Set([hash(5), hash(999)]) }).ask, [hash(5)], "고른 채널 중 방송 중인 곳만");
-  const cooled = F.pickTargets({ ...base, ids: new Set([hash(5), hash(6), hash(7)]), cool: { [hash(5)]: NOW + 1000, [hash(6)]: NOW - 1 } });
-  same([cooled.ask, cooled.live.size], [[hash(7), hash(6)], 3], "대기 중인 채널은 끝날 때까지 묻지 않는다");
+  console.log("[응답]");
+  same(parse(live(1, "RUNNING", { currentLevel: 8 }), live(2, "COLLECTING")), [{ id: hash(1), roundId: "r1", level: 9, viewers: 1, remainMs: 90000, progress: 25, item: { channelName: "지어낸채널1", channelImageUrl: "https://example.com/a.png", title: "방송 1", verifiedMark: false, verifiedMarkType: null } }],
+    "진행 중인 채널만, 필요한 값만 고른다");
+  same([-3, "7", null, "x", 1.9].map((currentLevel) => parse(live(1, "RUNNING", { currentLevel }))[0].level), [0, 8, 0, 0, 2], "치지직 배너처럼 도전 중인 레벨(달성한 레벨 + 1), 이상한 값은 0");
+  same([parse(live(1))[0].level, parse(live(1, "RUNNING", { currentLevel: 4, nextLevel: 7 }))[0].level], [1, 7], "시작 직후는 LV.1, nextLevel 이 오면 그 값");
+  same([parse(), parse(live(1, "COLLECTING")), parse(live(1, "NEW_STATE"), null, {}, { liveInfo: {} })], [[], [], []], "진행 중인 곳이 없으면 빈 목록, 모르는 항목은 건너뛴다");
+  check([{}, null, "x", [], { code: 500, content: { data: [] } }, { code: 200, content: null }, body([{}, { id: 1 }])].every((v) => F.parseList(v) === null), "모르는 모양이면 실패로 본다");
+
+  console.log("[고른 채널만]");
+  const rows = parse(...[1, 2, 3, 4, 5].map((n) => live(n)));
+  const pick = (ids, extra = {}) => F.pickRows({ rows, ids: new Set(ids.map(hash)), ...extra }).map(({ id }) => parseInt(id, 16));
+  same(pick([1, 2, 3, 4, 9], { favorites: [hash(1)], followings: [{ channelId: hash(2), notification: true }, { channelId: hash(3), notification: false }] }), [1, 2, 4, 3], "고른 채널만 남기고 즐겨찾기 → 알림 켠 채널 → 시청자 많은 순");
   const targetIds = (target) => [...ctx.CheeseLiveChange.targetIds(target, ["g"], { followings: [{ channelId: hash(1), notification: true }, { channelId: hash(2) }], favorites: [hash(3)], groups: [{ id: "g", channelIds: [hash(4)] }] })].map((id) => parseInt(id, 16));
   same(["favnotify", "all", "notify", "favorite", "groups"].map(targetIds), [[3, 1], [1, 2], [1], [3], [4]], "'알릴 채널' 규칙은 방송 변경과 같다");
 
   console.log("[확인 차례]");
   const c = (value) => F.normalizeCheck(value, NOW);
-  same([F.checkDue(c({ at: NOW - 15000, key: "k" }), "k", NOW), F.checkDue(c({ at: NOW - 30000, key: "k" }), "k", NOW), F.checkDue(c({ at: NOW - 1000, key: "k" }), "다른 설정", NOW), F.checkDue(c({ at: NOW + 9 * MIN, key: "k" }), "k", NOW)],
-    [false, true, true, true], "30초마다, 설정이 바뀌면 바로, 시계가 뒤로 가도 멈추지 않는다");
+  same([F.checkDue(c({ at: NOW - 30000, key: "k" }), "k", NOW), F.checkDue(c({ at: NOW - MIN, key: "k" }), "k", NOW), F.checkDue(c({ at: NOW - 1000, key: "k" }), "다른 설정", NOW), F.checkDue(c({ at: NOW + 9 * MIN, key: "k" }), "k", NOW)],
+    [false, true, true, true], "1분마다, 설정이 바뀌면 바로, 시계가 뒤로 가도 멈추지 않는다");
   check(!F.checkDue(c({ at: 0, key: "k", restUntil: NOW + 1000 }), "k", NOW) && F.checkDue(c({ at: 0, restUntil: NOW + 99 * MIN }), "k", NOW), "쉬는 동안에는 묻지 않고, 지나치게 먼 값은 믿지 않는다");
-  same(plain(c({ cool: { [hash(1)]: NOW + 1, [hash(2)]: NOW - 1, [hash(3)]: NOW + 9e9, x: NOW + 1 } }).cool), { [hash(1)]: NOW + 1 }, "끝난 대기는 버린다");
 
   console.log("[요청]");
-  const ask = live.slice(0, 20).map((x) => x.channelId);
-  let flying = 0;
-  let peak = 0;
-  let calls = 0;
-  const fake = (reply) => async (id) => {
-    calls += 1;
-    flying += 1;
-    peak = Math.max(peak, flying);
-    await wait(1);
-    flying -= 1;
-    return reply(id);
+  const ask = async (reply, fails) => {
+    const got = await F.askList({ fails, fetchList: async () => (typeof reply === "function" ? reply() : reply) });
+    return [got.rows?.length ?? null, got.fails, got.restMs / MIN];
   };
-  const ok = { status: 200, body: body({ state: "RUNNING", roundId: "r", currentLevel: 1 }) };
-  const good = await F.askChannels({ ask, fails: 2, now: () => NOW, fetchState: fake(() => ok) });
-  same([calls, peak, good.results.size, good.fails, good.stopped], [20, 3, 20, 0, false], "동시에 3곳까지만 묻고, 되면 실패 수를 지운다");
-  calls = 0;
-  const limited = await F.askChannels({ ask, fetchState: fake(() => ({ status: 429, body: null })) });
-  check(limited.stopped && calls <= 3, "429 면 남은 채널을 묻지 않고 쉰다", calls);
-  calls = 0;
-  const broken = await F.askChannels({ ask, fetchState: fake(() => { throw new Error("offline"); }) });
-  check(broken.stopped && calls <= 5 && broken.results.size === 0, "실패가 이어지면 쉰다", calls);
-  const one = await F.askChannels({ ask: ask.slice(0, 1), fails: 1, fetchState: fake(() => ({ status: 500, body: null })) });
-  same([one.fails, one.stopped, (await F.askChannels({ ask: ask.slice(0, 1), fails: one.fails, fetchState: fake(() => ({ status: 500 })) })).stopped], [2, false, true], "채널이 적으면 다음 확인까지 이어서 센다");
-  same((await F.askChannels({ ask: ask.slice(0, 1), fetchState: fake(() => ({ status: 200, body: { code: 500, content: null } })) })).fails, 1, "200 이어도 오류 코드면 실패로 센다");
+  same([await ask({ status: 200, body: body([live(1)]) }, 2), await ask({ status: 200, body: body([]) }, 2)], [[1, 0, 0], [0, 0, 0]], "받으면 실패 수를 지운다(진행 중인 곳이 없어도)");
+  same([await ask({ status: 500, body: null }, 0), await ask(() => { throw new Error("offline"); }, 1), await ask({ status: 200, body: { code: 500 } }, 2), await ask({ status: 500 }, 3), await ask({ status: 500 }, 9)],
+    [[null, 1, 1], [null, 2, 2], [null, 3, 3], [null, 4, 5], [null, 10, 5]], "이어서 실패하면 1분 → 2분 → 3분 → 5분 쉬고, 그 뒤로는 5분");
+  same(await ask({ status: 429, body: null }, 0), [null, 1, 10], "429 면 바로 10분 쉰다");
+  same([[{ nextLevelFilledPoints: 7, nextLevelTargetPoints: 0 }], [{ nextLevelFilledPoints: 300, nextLevelTargetPoints: 100 }], [{ nextLevelTargetPoints: "x" }]].map(([v]) => parse(live(1, "RUNNING", v))[0].progress), [0, 100, 0], "달성률은 0~100, 이상한 값은 0");
+  let lists = 0;
+  const fetchList = async () => { lists += 1; await wait(5); return { status: 200, body: body([live(1)]) }; };
+  const [one, two] = await Promise.all([F.loadList({ fetchList }), F.loadList({ fetchList })]);
+  same([lists, one.rows.length, one === two, await F.loadList({ fetchList }) === one, lists], [1, 1, true, true, 1], "미리보기 목록은 함께 부르거나 1분 안에 다시 부르면 한 번만 받는다");
+  same([(await F.loadList({ fetchList, maxAgeMs: 0 })).rows.length, lists, await F.loadList({ maxAgeMs: 0, fetchList: async () => ({ status: 500 }) }), (await F.loadList({ fetchList })).rows.length], [1, 2, null, 1], "갱신은 새로 받고, 실패해도 받아 둔 것은 남는다");
 
-  console.log("[결과 합치기]");
-  const row = (state, level = 0, at = NOW - MIN) => ({ state, roundId: "r", level, at });
-  const store = F.normalizeStore({ at: 1, channels: { [hash(1)]: row("RUNNING", 3), [hash(2)]: row("RUNNING", 4), [hash(3)]: row("RUNNING", 5), [hash(4)]: row("IN_COOLTIME") } });
-  const got = { state: "RUNNING", roundId: "r", level: 6, coolMs: 0, at: NOW };
-  const merged = plain(F.mergeResults({ store, live: new Set([hash(1), hash(2), hash(4), hash(5)]), now: NOW, cool: { [hash(4)]: NOW + 5 },
-    results: new Map([[hash(1), got], [hash(5), { ...got, state: "IN_COOLTIME", coolMs: 9000 }], [hash(4), null]]) }));
-  same([merged.store.channels[hash(1)].level, merged.store.channels[hash(2)].level, merged.store.channels[hash(3)] === undefined, merged.store.channels[hash(4)] === undefined], [6, 4, true, true],
-    "새 값, 받지 못한 채널은 지난 값, 방송이 끝났거나 모르는 모양이면 지운다");
-  same(merged.cool, { [hash(5)]: NOW + 9000 }, "대기가 끝나는 시각을 적는다");
-  same(Object.keys(merged.store.channels[hash(1)]), ["state", "roundId", "level", "at"], "저장하는 값은 상태·회차·레벨·확인 시각뿐");
-  const retried = plain(F.mergeResults({ store, live: new Set([hash(1), hash(2)]), now: NOW, results: new Map([[hash(2), null]]), retry: [hash(1), hash(2)] }));
-  const again = (at) => F.pickTargets({ live: [{ channelId: hash(1) }, { channelId: hash(2) }], ids: new Set([hash(1), hash(2)]), cool: retried.cool, known: {}, now: at }).ask.length;
-  same([again(NOW + 30000), again(NOW + MIN)], [0, 2], "값을 얻지 못한 채널은 다음 차례에 바로 묻지 않고 1분 뒤에 묻는다");
-  const levels = (at) => [...F.runningLevels(F.normalizeStore({ channels: { [hash(1)]: row("RUNNING", 3, at), [hash(2)]: row("COLLECTING", 0, at) } }), NOW)];
-  same([levels(NOW - 5 * MIN), levels(NOW - 5 * MIN - 1)], [[[hash(1), 3]], []], "진행 중만, 5분 넘게 확인하지 못한 값은 보이지 않는다");
-  same(plain(F.normalizeStore({ channels: { x: row("RUNNING"), [hash(1)]: { state: "?" }, [hash(2)]: null } }).channels), {}, "망가진 저장값은 버린다");
+  console.log("[저장]");
+  const store = plain(F.nextStore({ before: F.normalizeStore({ v: 2, at: NOW - MIN, channels: {}, rounds: { old: NOW - 61 * MIN, gone: NOW - 5 * MIN } }), rows, picked: rows.slice(0, 1), missed: [rows[1]], now: NOW }));
+  same([store.at === NOW, store.channels], [true, { [hash(1)]: { roundId: "r1", level: 1 } }], "고른 채널의 회차와 레벨만 적는다");
+  same([Object.keys(store.rounds).sort(), JSON.stringify(store).includes(hash(3))], [["gone", "r1", "r3", "r4", "r5"], false], "고르지 않은 곳은 회차 번호만 남고, 보여 주지 못한 시작과 1시간 지난 회차는 적지 않는다");
+  const levels = (at) => [...F.runningLevels(F.normalizeStore({ ...store, at }), NOW)];
+  same([levels(NOW - 5 * MIN), levels(NOW - 5 * MIN - 1), levels(0)], [[[hash(1), 1]], [], []], "5분 넘게 확인하지 못한 값은 보이지 않는다");
+  same(plain(F.normalizeStore({ v: 1, at: NOW, channels: { [hash(1)]: { state: "RUNNING", level: 3 } } })), { v: 2, at: 0, channels: {}, rounds: {} }, "예전 저장값은 버리고 처음부터 잡는다");
+  same(plain(F.normalizeStore({ v: 2, at: "x", channels: { x: {}, [hash(1)]: null }, rounds: { a: "?", "": 1 } })), { v: 2, at: 0, channels: {}, rounds: {} }, "망가진 저장값은 버린다");
 
   console.log("[설정·원본]");
   const T = ctx.CheeseNewsToast;
   same([T.normalizeSettings(null).feverTarget, T.normalizeSettings({ feverTarget: "x" }).feverTarget, T.normalizeSettings({ feverTarget: "groups" }).feverTarget, plain(T.normalizeSettings({ feverGroups: ["a", "a", 3, ""] }).feverGroups)],
     ["favorite", "favorite", "groups", ["a"]], "'알릴 채널' 처음 값은 즐겨찾기, 모르는 값은 버린다");
   const src = read("src/feverTime.js").replace(/^\s*\/\/.*$/gm, "");
-  check(/credentials: "omit"/.test(src) && !/LeaderUserIdHash|Amount/.test(src), "쿠키를 보내지 않고 후원 정보를 읽지 않는다");
+  check(/credentials: "omit"/.test(src) && !/Leader|Amount|commercial/.test(src), "쿠키를 보내지 않고 후원 정보를 읽지 않는다");
   const settings = read("src/settings.js");
   const css = read("src/settings.css");
   check(/data-news-toast-seg="feverTarget"\] button,\n[^{}]*data-news-toast-seg="liveChangeTarget"\] button \{/.test(css), "'알릴 채널' 버튼은 방송 변경과 같은 모양");
@@ -182,18 +131,16 @@ async function browser() {
   let status = 200;
   const asked = [];
   const counts = { live: 0, all: 0 };
-  let flying = 0;
-  let peak = 0;
-  const api = async (url) => {
-    const m = /\/commercial\/v1\/channels\/([0-9a-f]{32})\/fevertime\/state/.exec(url);
-    if (m) {
-      asked.push(m[1]);
-      flying += 1;
-      peak = Math.max(peak, flying);
-      await wait(60);
-      flying -= 1;
-      const [state, currentLevel] = fever[m[1]] || ["IDLE", 0];
-      return [status, { code: 200, content: { state, roundId: "1", currentLevel: currentLevel ? currentLevel - 1 : currentLevel, remainingDurationMilli: state === "IN_COOLTIME" ? 1800000 : 200000 } }];
+  let cookies = 0;
+  const api = async (url, headers = {}) => {
+    if (url.includes("/fevertime")) {
+      asked.push(new URL(url).pathname);
+      if (Object.keys(headers).some((name) => /^cookie$/i.test(name))) cookies += 1;
+      // 치지직처럼 진행 중·모집 중인 곳만 온다. 팔로우하지 않은 채널도 섞여 있다.
+      const list = [...Object.entries(fever), [hash(0xbeef), ["RUNNING", 3]]].filter(([, [state]]) => ["RUNNING", "COLLECTING"].includes(state));
+      return [status, { code: 200, content: { data: list.map(([channelId, [state, level]]) => ({
+        liveInfo: { liveTitle: "시험 방송", concurrentUserCount: 10, channel: { channelId, channelName: "시험채널", channelImageUrl: "" } },
+        fevertime: { state, roundId: `r-${channelId.slice(-4)}`, currentLevel: level ? level - 1 : level, remainingDurationMilli: 200000 } })) } }];
     }
     if (url.includes("/followings/live")) {
       counts.live += 1;
@@ -246,7 +193,7 @@ async function browser() {
         if (m.sessionId !== sessionId || m.method !== "Fetch.requestPaused") return;
         const { request, requestId, resourceType } = m.params;
         const doc = resourceType === "Document";
-        const [code, body] = doc ? [200, PAGE] : await api(request.url);
+        const [code, body] = doc ? [200, PAGE] : await api(request.url, request.headers);
         void s("Fetch.fulfillRequest", { requestId, responseCode: code, body: Buffer.from(doc ? body : JSON.stringify(body)).toString("base64"),
           responseHeaders: [{ name: "Content-Type", value: doc ? "text/html; charset=utf-8" : "application/json" },
             { name: "Access-Control-Allow-Origin", value: "https://chzzk.naver.com" }, { name: "Access-Control-Allow-Credentials", value: "true" }] }).catch(() => {});
@@ -276,7 +223,7 @@ async function browser() {
     // 확인할 때가 되도록 지난 확인을 3분 전으로 돌린다(실제로 기다리지 않는다).
     const expire = async () => {
       const [last, st] = [await get("cheeseFeverTimeCheck"), await get("cheeseFeverTimeState")];
-      for (const value of Object.values(st?.channels || {})) value.at = Math.min(value.at, Date.now() - 180000);
+      if (st) st.at = Math.min(st.at, Date.now() - 180000);
       await set({ ...(st ? { cheeseFeverTimeState: st } : {}), cheeseFeverTimeCheck: { ...last, at: Date.now() - 180000 } });
     };
     let nudge = false;
@@ -311,9 +258,8 @@ async function browser() {
     await wait(300);
     same(await badges(), { long: "피버타임 진행 중 · LV.9", zero: "피버타임 진행 중", nocat: "피버타임 진행 중 · LV.12" }, "진행 중인 고른 채널에만 말풍선 문구와 함께 보인다");
     same(await ev(`["long","zero"].map((k) => document.querySelector('#cheese-custom-follow li[data-channel-id="' + ${JSON.stringify(ID)}[k] + '"] .cheese-cf-fever').textContent)`), ["LV.9", ""], "레벨을 읽지 못하면 불꽃만");
-    same([...asked].sort(), ["long", "zero", "collect", "cool", "nocat"].map((k) => ID[k]).sort(), "즐겨찾기 중 방송 중인 곳만 한 번씩 묻는다");
-    check(peak <= 3, "동시에 3개까지", peak);
-    same(counts.live - liveBefore <= 1, true, "라이브 목록은 받아 둔 것을 쓰거나 한 번만 받는다");
+    same([asked, cookies], [["/service/v1/fevertime-lives"], 0], "채널이 몇 곳이든 목록 하나만, 쿠키 없이 받는다");
+    same(counts.live - liveBefore, 0, "라이브 목록은 따로 받지 않는다");
     check(await ev(`[...document.querySelectorAll('#cheese-custom-follow li')].every((el) => el.dataset.same === "1")`), "목록을 다시 그리지 않고 줄만 고친다");
     // 카테고리가 없던 줄(일곱째)은 둘째 줄이 생겨 다른 방송 중 줄과 같은 높이가 된다.
     const nocatAt = await ev(`[...document.querySelectorAll('#cheese-custom-follow li')].indexOf(${li("nocat")})`);
@@ -337,10 +283,10 @@ async function browser() {
     await ev(`${li("long")}.querySelector('.cheese-cf-fever').dataset.kept = "1"`);
     await recheck();
     same(await badges(), { long: "피버타임 진행 중 · LV.10", collect: "피버타임 진행 중 · LV.1", nocat: "피버타임 진행 중 · LV.12" }, "레벨이 바뀌고, 끝난 채널은 사라지고, 시작한 채널은 나타난다");
-    check(!asked.includes(ID.cool) && asked.length === 4, "대기 중인 채널은 묻지 않는다", asked.length);
+    same(asked.length, 1, "확인 한 번에 요청 하나");
     same(await ev(`[${li("long")}.querySelector('.cheese-cf-fever').dataset.kept, [...document.querySelectorAll('#cheese-custom-follow li')].every((el) => el.dataset.same === "1"), document.querySelectorAll('.cheese-cf-fever-mark').length]`), ["1", true, 3], "레벨만 바뀌면 배지도 그대로 두고 글자만 고친다");
     const store = await get("cheeseFeverTimeState");
-    same(Object.keys(store.channels[ID.long]).sort(), ["at", "level", "roundId", "state"], "저장하는 값은 네 가지뿐");
+    same([Object.keys(store.channels).sort(), Object.keys(store.channels[ID.long]).sort(), JSON.stringify(store).includes(hash(0xbeef))], [[ID.long, ID.collect, ID.nocat].sort(), ["level", "roundId"], false], "고른 채널의 회차와 레벨만 저장한다");
 
     asked.length = 0;
     fever[ID.nocat] = ["IDLE", 0];
@@ -350,7 +296,7 @@ async function browser() {
     asked.length = 0;
     await set({ cheeseNewsToast: { feverTarget: "notify" } });
     await wait(1800);
-    same([asked, await badges()], [[ID.other], { other: "피버타임 진행 중 · LV.5" }], "'알릴 채널'을 바꾸면 바로 그 채널을 확인한다(토스트가 꺼져 있어도)");
+    same([asked.length, await badges()], [1, { other: "피버타임 진행 중 · LV.5" }], "'알릴 채널'을 바꾸면 바로 그 채널을 확인한다(토스트가 꺼져 있어도)");
     await set({ cheeseNewsToast: { feverTarget: "favorite" } });
     await wait(1800);
 
@@ -384,7 +330,7 @@ async function browser() {
       fs.writeFileSync(path.join(process.env.SHOT_DIR, "fever-preview.png"), Buffer.from(data, "base64"));
     }
     const live = await get("cheeseFeverTimeState");
-    await set({ cheeseFeverTimeState: { ...live, channels: { ...live.channels, [ID.long]: { ...live.channels[ID.long], state: "IDLE" } } } });
+    await set({ cheeseFeverTimeState: { ...live, channels: Object.fromEntries(Object.entries(live.channels).filter(([id]) => id !== ID.long)) } });
     check(await until(`!!document.querySelector('#cheese-follow-preview') && !${flame}`, 1500), "보는 동안 끝나면 불꽃만 사라진다");
     await set({ cheeseFeverTimeState: live });
     check(await until(`!!${flame}`, 1500), "보는 동안 시작하면 불꽃이 붙는다");
@@ -398,7 +344,7 @@ async function browser() {
     asked.length = 0;
     fever[ID.long] = ["RUNNING", 11];
     await recheck();
-    check(asked.length > 0 && new Set(asked).size === asked.length, "보이는 탭이 둘이어도 채널마다 한 번만 묻는다", asked.length);
+    same(asked.length, 1, "보이는 탭이 둘이어도 한 번만 묻는다");
     const tip = `document.querySelector('#cheese-custom-follow li[data-channel-id="${ID.long}"] .cheese-cf-fever')?.dataset.cfTip`;
     same([await ev(tip), await b.ev(tip)], ["피버타임 진행 중 · LV.11", "피버타임 진행 중 · LV.11"], "두 탭에 같은 값이 보인다");
 
@@ -407,12 +353,12 @@ async function browser() {
     await recheck();
     const rest = await get("cheeseFeverTimeCheck");
     const askedLimited = asked.length;
-    check(askedLimited <= 3 && rest.restUntil - Date.now() > 9 * 60000, "429 면 멈추고 10분 쉰다", askedLimited);
+    check(askedLimited === 1 && rest.restUntil - Date.now() > 9 * 60000, "429 면 멈추고 10분 쉰다", askedLimited);
     await recheck();
     same([asked.length, Object.keys(await badges()).length], [askedLimited, 2], "쉬는 동안에는 묻지 않고, 5분 안의 값은 그대로 둔다");
     status = 200;
     const st = await get("cheeseFeverTimeState");
-    for (const value of Object.values(st.channels)) value.at -= 6 * 60000;
+    st.at -= 6 * 60000;
     await set({ cheeseFeverTimeState: st });
     await wait(400);
     same(await badges(), {}, "5분 넘게 확인하지 못하면 숨긴다");
