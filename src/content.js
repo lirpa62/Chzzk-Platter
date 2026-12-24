@@ -40177,6 +40177,14 @@ html.cheese-sidebar-resizing div#layout-body {
       // 맨 아래 구역은 뒤에 밀릴 것이 없으니 끝의 빈칸을 남기지 않는다.
       if (!below) while (slots.at(-1) === null) slots.pop();
       const width = list.clientWidth;
+      if (old && old.width !== width) {
+        // ⚠ 정해 둔 자리를 먼저 걷고 열을 센다. 좁아졌는데 4번째 열에 둔 카드가 남아 있으면 그 열이 함께 세어져
+        //   열이 줄지 않고 카드가 화면 밖으로 넘쳤다.
+        cards.forEach((card) => {
+          card.style.removeProperty("grid-area");
+          feverNowAreas.delete(card);
+        });
+      }
       const cols = getComputedStyle(list).gridTemplateColumns.split(" ").length;
       let changed = !old || old.width !== width || old.slots.length !== slots.length;
       slots.forEach((id, index) => {
