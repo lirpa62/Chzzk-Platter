@@ -1095,8 +1095,9 @@
           // 마크는 토스트 이름 주인 것: 보낸 사람 마크, 보낸 사람에게 역할·마크가 없어 받는 사람으로 모은 선물이면 받는 사람 마크.
           // ⚠ vodBadgeChatMark 는 받는 사람 마크도 돌려줘, 매니저가 파트너에게 준 선물에 매니저 이름 + 파트너 마크가 붙는다.
           const actorMark = newest.mark || (!vodBadgeChatSenderBadged(newest) ? newest.donation?.receiverMark || "" : "");
-          vodBadgeChatToast?.show({ nickname: vodBadgeChatActorName(newest), text: newest.text || newest.message || "", role,
-            markVariant: actorMark });
+          const toastText = newest.text || newest.message || "";
+          vodBadgeChatToast?.show({ nickname: vodBadgeChatActorName(newest), text: toastText, role,
+            parts: vodChatTextParts({ ...newest, text: toastText }), markVariant: actorMark });
         }
       }
       if (vodBadgeChatSettings.keepPopupOpen && !vodBadgeChatSettings.hidePillButton && entries.length &&
@@ -1491,6 +1492,15 @@
         last = pattern.lastIndex;
       }
       return output + esc(raw.slice(last));
+    }
+
+    // 토스트에 넘길 글·이모티콘 조각({ t } | { e, a }). 채팅 줄과 같은 규칙으로 그린 결과에서 뽑는다.
+    function vodChatTextParts(message) {
+      const template = document.createElement("template");
+      template.innerHTML = renderVodChatText(message);
+      return [...template.content.childNodes].map((node) => node.nodeName === "IMG"
+        ? { e: node.getAttribute("src"), a: node.getAttribute("alt") || "" }
+        : { t: node.textContent });
     }
 
     function renderVodChatSpecialCard(message, identity, options = {}) {
