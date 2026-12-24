@@ -45,13 +45,14 @@ const hash = (n) => n.toString(16).padStart(32, "0");
 // 진행 중인 방송 번호. 레벨은 번호 + 1, 남은 시간은 넉넉히 둔다. 1·5 번은 팔로잉 채널이다.
 let list = Array.from({ length: 14 }, (_, i) => i + 1);
 let status = 200;
+let edit = {}; // 방송 번호 → 바꿀 fevertime 값
 const asked = [];
 const api = (url) => {
   if (url.includes("/fevertime")) {
     asked.push(new URL(url).pathname);
     return { content: { data: list.map((n) => ({
       liveInfo: { liveTitle: `제목 <b>${n}</b>`, concurrentUserCount: 1000 + n, channel: { channelId: hash(n), channelName: `방송${n}`, channelImageUrl: "", verifiedMark: n === 5 } },
-      fevertime: { state: "RUNNING", roundId: `r${n}`, currentLevel: n, remainingDurationMilli: 200000 + n * 1000, nextLevelFilledPoints: 50, nextLevelTargetPoints: 100 } })) } };
+      fevertime: { state: "RUNNING", roundId: `r${n}`, currentLevel: n, remainingDurationMilli: 200000 + n * 1000, nextLevelFilledPoints: 50, nextLevelTargetPoints: 100, ...edit[n] } })) } };
   }
   if (url.includes("/channels/followings?")) {
     return { code: 200, content: { totalPage: 1, followingList: [1, 5, 77].map((n) => ({ channelId: hash(n), channel: { channelId: hash(n), channelName: `방송${n}`, channelImageUrl: "" }, streamer: { openLive: true } })) } };
@@ -187,6 +188,39 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
     await wait(900);
     same([(await rows()).length > 10, await ev(`${P}.querySelector('[data-fv-note]').textContent`)], [true, "갱신하지 못했습니다"], "갱신에 실패해도 보이던 목록은 남는다");
     status = 200;
+
+    console.log("[실시간]");
+    const row = (n) => `${P}.querySelector('[data-fv-key="${hash(n)}"]')`;
+    const fresh = async (n = 1) => { const from = asked.length; for (const t = Date.now(); asked.length < from + n && Date.now() - t < 15000; ) await wait(50); await wait(1300); };
+    await hover();
+    await ev(`${P}.querySelector('[data-fv-refresh]').click()`);
+    await wait(900);
+    await ev(`(${row(5)}.__kept = 1, ${row(5)}.querySelector('.cheese-fv-bar i').__kept = 1)`);
+    edit = { 5: { nextLevelFilledPoints: 80 }, 1: { currentLevel: 2, nextLevelFilledPoints: 5, remainingDurationMilli: 299000 } };
+    let from = Date.now();
+    await fresh();
+    check(Date.now() - from < 13000, "열려 있으면 10초마다 스스로 받는다", Date.now() - from);
+    same(await ev(`(() => { const a = ${row(5)}, b = ${row(1)}; return [a.__kept, a.querySelector('.cheese-fv-bar i').__kept, a.querySelector('.cheese-fv-bar i').style.width, a.querySelector('.cheese-fv-right .cheese-fv-sub').textContent, b.querySelector('.cheese-fv-level').textContent, b.querySelector('.cheese-fv-level').classList.contains('is-up'), b.querySelector('.cheese-fv-bar i').style.width, /^4:5/.test(b.querySelector('.cheese-fv-time').textContent)]; })()`),
+      [1, 1, "80%", "80%", "LV.3", true, "5%", true], "줄을 새로 만들지 않고 달성률·레벨·남은 시간만 바꾼다");
+    check(!await ev(`!!${P}.querySelector('.is-loading')`), "스스로 받을 때는 갱신 버튼이 돌지 않는다");
+    // 마우스가 목록 위에 있으면 순서를 지킨다
+    const over = await ev(`(() => { const r = ${row(13)}.getBoundingClientRect(); return [r.left + 60, r.top + 20]; })()`);
+    await move(...over);
+    edit = { ...edit, 13: { currentLevel: 40 } };
+    await fresh();
+    same((await rows()).slice(3, 7), ["다른 방송12", "방송14", "방송13", "방송12"], "마우스를 올려 둔 동안 레벨이 올라도 줄이 자리를 바꾸지 않는다");
+    await move(...at);
+    await fresh();
+    same((await rows()).slice(3, 6), ["다른 방송12", "방송13", "방송14"], "마우스가 목록을 벗어나면 레벨 순으로 다시 선다");
+    // 시간이 다 된 줄
+    edit = { ...edit, 14: { remainingDurationMilli: 1500 } };
+    await fresh();
+    list = list.filter((n) => n !== 14);
+    await until(`${row(14)}?.querySelector('.cheese-fv-time').textContent === '확인 중'`, 6000);
+    from = Date.now();
+    check(await until(`!${row(14)}`, 12000) && Date.now() - from < 7000, "시간이 다 되면 몇 초 안에 다시 받아 끝난 방송을 뺀다", Date.now() - from);
+    list = [...list, 14];
+    edit = {};
 
     // 이동
     const rowAt = await ev(`(() => { const r = ${P}.querySelector('.cheese-fv-row').getBoundingClientRect(); return [r.left + 60, r.top + 20]; })()`);

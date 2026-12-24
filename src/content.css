@@ -22205,6 +22205,24 @@ html.cheese-chat-hide-input-placeholder
   height: 100%;
   border-radius: 2px;
   background: #f0590f;
+  transition: width 0.8s ease-out;
+}
+/* 레벨이 오른 줄의 배지를 한 번 튀긴다. */
+.cheese-fv-level.is-up {
+  animation: cheese-fv-level-up 0.6s ease-out;
+}
+@keyframes cheese-fv-level-up {
+  35% {
+    transform: scale(1.28);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cheese-fv-bar i {
+    transition: none;
+  }
+  .cheese-fv-level.is-up {
+    animation: none;
+  }
 }
 .theme_dark .cheese-fv-bar i {
   background: #ff8b3d;

@@ -30851,9 +30851,13 @@ html.cheese-sidebar-resizing div#layout-body {
   const FEVER_LINK_SELECTOR = 'aside#sidebar a[href^="/fever-now"]';
   const FEVER_PAGE_URL = "/fever-now";
   const FEVER_OTHERS_MAX = 10; // '다른 방송'은 이만큼만 보이고 나머지는 모아보기 페이지로 보낸다
-  const FEVER_REFRESH_MS = 60 * 1000;
-  // 남은 시간이 다 된 줄이 있으면 레벨이 올랐는지 끝났는지 다시 받는다. 치지직 페이지의 확인 간격(30초)과 같다.
-  const FEVER_REFRESH_ENDED_MS = 30 * 1000;
+  // 열려 있는 동안 다시 받는 간격. 실측(2026-12-24): 진행 중인 약 30곳 가운데 5초마다 5~14곳의 달성률이 바뀐다.
+  const FEVER_REFRESH_MS = 10 * 1000;
+  const FEVER_REFRESH_FAILED_MS = 60 * 1000; // 받지 못했으면 이만큼 쉰다
+  // 남은 시간이 다 된 줄은 2초 뒤부터 4초마다 확인한다(레벨이 올랐거나 끝났다). 20초가 지나도 그대로면 평소 간격으로 돌아간다.
+  const FEVER_ENDED_FIRST_MS = 2 * 1000;
+  const FEVER_ENDED_REFRESH_MS = 4 * 1000;
+  const FEVER_ENDED_MAX_MS = 20 * 1000;
   let feverPopoverOn = true;
   let feverPopoverToken = 0;
 
@@ -30875,7 +30879,7 @@ html.cheese-sidebar-resizing div#layout-body {
     const image = customFollowProfileThumb(item.channelImageUrl);
     const left = Math.max(0, endAt - Date.now());
     return (
-      `<a class="cheese-fv-row" href="/live/${escapeAttribute(row.id)}" data-fv-link>` +
+      `<a class="cheese-fv-row" href="/live/${escapeAttribute(row.id)}" data-fv-link data-fv-key="${escapeAttribute(row.id)}">` +
       `<span class="cheese-lb-profile">${image ? `<img src="${escapeAttribute(image)}" alt="" width="28" height="28" draggable="false">` : ""}</span>` +
       `<span class="cheese-fv-who"><span class="cheese-fv-name"><span class="cheese-lb-name">${escapeHtml(item.channelName)}</span>` +
       (markKind ? `<i class="cheese-lb-mark" data-cheese-mark="${markKind}" role="img" aria-label="${CheeseVerifiedMark.label(markKind)} 인증 마크"></i>` : "") +
@@ -30895,19 +30899,75 @@ html.cheese-sidebar-resizing div#layout-body {
 
   // mine: 팔로잉 채널 id 집합(소문자). 로그인하지 않았거나 받지 못했으면 null → 나누지 않고 한 목록으로 보인다.
   function renderFeverList(list, entry, mine) {
-    const rows = [...entry.rows].sort((a, b) => b.level - a.level || b.viewers - a.viewers);
+    // 마우스가 목록 위에 있으면 보이던 순서를 지키고 새로 시작한 곳만 뒤에 붙인다(누르려던 줄이 다른 줄로 바뀌지 않게).
+    const shown = list.matches(":hover") ? [...list.querySelectorAll("[data-fv-key]")].map((el) => el.dataset.fvKey) : [];
+    const place = new Map(shown.map((id, index) => [id, index]));
+    const placeOf = (row) => place.get(row.id) ?? shown.length;
+    const rows = [...entry.rows].sort((a, b) => placeOf(a) - placeOf(b) || b.level - a.level || b.viewers - a.viewers);
     const html = (part) => part.map((row) => feverRowHtml(row, entry.at + row.remainMs)).join("");
+  // 이미 보이는 줄에 새 값을 넣는다. 줄을 새로 만들지 않아야 막대가 이어서 움직이고, 누르는 중인 줄이 바뀌지 않는다.
+  function patchFeverRow(old, next) {
+    const pick = (root, selector) => root.querySelector(selector);
+    const time = pick(old, "[data-fv-end]");
+    const end = pick(next, "[data-fv-end]").dataset.fvEnd;
+    // 응답이 오가는 시간만큼 끝나는 때가 조금씩 다르다 → 그 차이로 초가 되돌아가지 않게 한다.
+    if (Math.abs(Number(end) - Number(time.dataset.fvEnd)) > 1500) time.dataset.fvEnd = end;
+    const bar = pick(old, ".cheese-fv-bar i");
+    const width = pick(next, ".cheese-fv-bar i").style.width;
+    if (bar.style.width !== width) {
+      // 레벨이 올라 줄어들 때는 뒤로 미끄러지지 않고 바로 새 레벨의 자리에서 시작한다.
+      const back = parseFloat(width) < parseFloat(bar.style.width);
+      if (back) bar.style.transition = "none";
+      bar.style.width = width;
+      if (back) {
+        void bar.offsetWidth;
+        bar.style.transition = "";
+      }
+      bar.parentElement.setAttribute("aria-label", pick(next, ".cheese-fv-bar").getAttribute("aria-label"));
+    }
+    const level = pick(old, ".cheese-fv-level");
+    const nextLevel = pick(next, ".cheese-fv-level");
+    if (level?.textContent !== nextLevel?.textContent) {
+      pick(old, ".cheese-fv-name").replaceWith(pick(next, ".cheese-fv-name"));
+      pick(old, ".cheese-fv-level")?.classList.add("is-up");
+    }
+    const subs = next.querySelectorAll(".cheese-fv-sub");
+    old.querySelectorAll(".cheese-fv-sub").forEach((el, index) => {
+      if (el.textContent !== subs[index].textContent) el.textContent = subs[index].textContent;
+    });
+  }
+
+  // 새 목록을 지금 목록에 맞춰 넣는다. 자리가 그대로인 줄은 떼었다 붙이지 않는다(떼면 막대의 움직임이 끊긴다).
+  function patchFeverList(list, html) {
+    const box = document.createElement("template");
+    box.innerHTML = html;
+    const old = new Map([...list.querySelectorAll("[data-fv-key]")].map((el) => [el.dataset.fvKey, el]));
+    const nodes = [...box.content.children].map((next) => {
+      const row = next.dataset.fvKey && old.get(next.dataset.fvKey);
+      if (!row) return next;
+      patchFeverRow(row, next);
+      return row;
+    });
+    const keep = new Set(nodes);
+    [...list.childNodes].forEach((node) => {
+      if (!keep.has(node)) node.remove();
+    });
+    nodes.forEach((node, index) => {
+      if (list.children[index] !== node) list.insertBefore(node, list.children[index] || null);
+    });
+  }
+
     const group = (title, part, body) => `<div class="cheese-fv-group">${title} <em>${part.length}</em></div>${body}`;
     const following = mine ? rows.filter((row) => mine.has(row.id)) : [];
     const others = mine ? rows.filter((row) => !mine.has(row.id)) : rows;
     const rest = others.length - FEVER_OTHERS_MAX;
-    list.innerHTML = rows.length
+    patchFeverList(list, rows.length
       ? (mine ? group("팔로잉", following, html(following) || `<p class="cheese-fv-none">진행 중인 곳이 없습니다.</p>`) : "") +
         (others.length ? group(mine ? "다른 방송" : "진행 중인 방송", others, html(others.slice(0, FEVER_OTHERS_MAX))) : "") +
         (rest > 0
           ? `<a class="cheese-fv-more" href="${FEVER_PAGE_URL}" target="_blank" rel="noopener" data-fv-open>${rest}곳 더 보기<span class="blind">새 탭으로 열림</span></a>`
           : "")
-      : `<p class="cheese-schedule-empty">지금 피버타임이 진행 중인 방송이 없습니다.</p>`;
+      : `<p class="cheese-schedule-empty">지금 피버타임이 진행 중인 방송이 없습니다.</p>`);
   }
 
   async function loadFeverMine() {
@@ -30916,52 +30976,64 @@ html.cheese-sidebar-resizing div#layout-body {
     return new Set([...got.list.map((ch) => ch.channelId), ...customFollowFavorites].map((id) => String(id || "").toLowerCase()));
   }
 
-  // force = 갱신 버튼·자동 갱신. 보이던 목록은 그대로 두고 새로 받은 뒤 바꾼다(실패해도 지우지 않는다).
-  async function showFever(popover, { force = false } = {}) {
+  // force = 갱신 버튼. auto = 열려 있는 동안의 자동 갱신(버튼을 돌리지 않는다).
+  // 보이던 목록은 그대로 두고 새로 받은 뒤 바꾼다(실패해도 지우지 않는다).
+  async function showFever(popover, { force = false, auto = false } = {}) {
     const token = ++feverPopoverToken; // 닫았다 다시 연 패널에 늦은 응답을 그리지 않는다
     const list = popover.querySelector("[data-fv-list]");
     const refresh = popover.querySelector("[data-fv-refresh]");
     const note = popover.querySelector("[data-fv-note]");
     const keep = !!list.querySelector("[data-fv-link]");
-    if (!keep) {
+    if (!keep && !auto) {
       list.setAttribute("aria-busy", "true");
       list.innerHTML = feverSkeletonHtml();
     }
-    refresh.classList.add("is-loading");
+    if (!auto) refresh.classList.add("is-loading");
     popover.dataset.fvAsked = String(Date.now());
     const [entry, mine] = await Promise.all([
-      CheeseFeverTime.loadList(force ? { maxAgeMs: 0 } : {}).catch(() => null),
+      CheeseFeverTime.loadList(force || auto ? { maxAgeMs: 0 } : {}).catch(() => null),
       loadFeverMine(),
       force ? new Promise((done) => setTimeout(done, LEADERBOARD_REFRESH_MIN_MS)) : null,
     ]);
     if (token !== feverPopoverToken || !popover.isConnected) return;
     refresh.classList.remove("is-loading");
     list.removeAttribute("aria-busy");
-    note.textContent = entry ? "시간은 이번 레벨의 남은 시간" : keep ? "갱신하지 못했습니다" : "";
+    popover.dataset.fvFailed = entry ? "" : "1";
+    const text = entry ? "시간은 이번 레벨의 남은 시간" : keep ? "갱신하지 못했습니다" : "";
+    if (note.textContent !== text) note.textContent = text;
     if (entry) {
-      popover.dataset.fvAsked = String(entry.at);
+      // 받아 둔 목록을 다시 쓴 것이면 그때부터 센다.
+      popover.dataset.fvAsked = String(Math.min(Number(popover.dataset.fvAsked), entry.at));
       renderFeverList(list, entry, mine);
-    } else if (!keep) {
+      tickFeverTimes(popover);
+    } else if (!keep && !auto) {
       list.innerHTML =
         `<div class="cheese-schedule-empty">피버타임 목록을 불러오지 못했습니다.` +
         `<button type="button" class="cheese-schedule-retry" data-fv-retry>다시 시도</button></div>`;
     }
   }
 
-  // 열려 있는 동안 1초마다: 남은 시간을 줄이고, 받은 지 오래됐으면 다시 받는다.
-  function tickFeverPopover(popover) {
-    let ended = false;
+  // 남은 시간 글자를 맞춘다. 돌려주는 값: 시간이 방금(2~20초 전) 다 된 줄이 있는가.
+  function tickFeverTimes(popover) {
     const now = Date.now();
     popover.querySelectorAll("[data-fv-end]").forEach((el) => {
-      const left = Math.max(0, Number(el.dataset.fvEnd) - now);
+      const left = Number(el.dataset.fvEnd) - now;
       const text = feverRemainText(left);
       if (el.textContent !== text) el.textContent = text;
+    let ended = false;
       el.classList.toggle("is-soon", left <= 60000);
-      ended ||= !left;
+      ended ||= -left >= FEVER_ENDED_FIRST_MS && -left <= FEVER_ENDED_MAX_MS;
     });
-    if (document.hidden || !popover.querySelector("[data-fv-link], .cheese-schedule-empty:not(:has([data-fv-retry]))")) return;
-    const age = now - Number(popover.dataset.fvAsked);
-    if (age >= (ended ? FEVER_REFRESH_ENDED_MS : FEVER_REFRESH_MS)) void showFever(popover, { force: true });
+    return ended;
+  }
+
+  // 열려 있는 동안 1초마다: 남은 시간을 줄이고, 받은 지 오래됐으면 다시 받는다.
+  function tickFeverPopover(popover) {
+    const ended = tickFeverTimes(popover);
+    // 처음 받는 중이거나 실패 안내가 떠 있으면 자동으로 받지 않는다('다시 시도'를 누르면 받는다).
+    if (document.hidden || popover.querySelector("[data-fv-refresh].is-loading, [data-fv-retry]")) return;
+    const period = popover.dataset.fvFailed ? FEVER_REFRESH_FAILED_MS : ended ? FEVER_ENDED_REFRESH_MS : FEVER_REFRESH_MS;
+    if (Date.now() - Number(popover.dataset.fvAsked) >= period) void showFever(popover, { auto: true });
   }
 
   function openFeverPopover(link) {
