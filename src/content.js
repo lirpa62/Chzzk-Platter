@@ -61881,7 +61881,7 @@ html.cheese-sidebar-resizing div#layout-body {
       const open = playlistHoverListOpen;
       const listButton = playlistPanelButton("hover-list", "list", open ? "목록 접기" : "목록 펼치기", ` aria-expanded="${open}" aria-controls="cheese-playlist-hover-list"`);
       card.innerHTML =
-        playlistMiniHtml(list, session, listButton + playlistPanelButton("restore", "expand", "패널 열기"), { drag: false }) +
+        playlistMiniHtml(list, session, listButton + playlistPanelButton("restore", "popout", "패널 열기"), { drag: false }) +
         // 목록은 접힌 채로 그려 두고 grid 행 높이(0fr ↔ 1fr)를 바꿔 펼치고 접는다.
         `<div class="cheese-playlist-hover-list${open ? " is-open" : ""}" id="cheese-playlist-hover-list"><div>${playlistItemsHtml(list)}</div></div>`;
       tickPlaylistPanel();
@@ -62002,6 +62002,8 @@ html.cheese-sidebar-resizing div#layout-body {
     minimize: '<path d="M5 12h14"/>',
     list: '<path d="M3 6h.01"/><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M8 6h13"/><path d="M8 12h13"/><path d="M8 18h13"/>',
     expand: '<path d="m6 9 6 6 6-6"/>',
+    // lucide square-arrow-up-right-exit: 접힌 카드에서 떠 있는 패널로 꺼낸다('목록 펼치기'의 아래 화살표와 구별).
+    popout: '<path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/><path d="m21 3-9 9"/><path d="M15 3h6v6"/>',
     close: '<path d="M18 6 6 18"/><path d="m6 6 12 12"/>',
   };
   const playlistPanelSvg = (name) =>
@@ -63073,7 +63075,7 @@ html.cheese-sidebar-resizing div#layout-body {
       const open = playlistHoverListOpen;
       const listButton = playlistPanelButton("hover-list", "list", open ? "목록 접기" : "목록 펼치기", ` aria-expanded="${open}" aria-controls="cheese-playlist-hover-list"`);
       card.innerHTML =
-        chzzkPlaylistMiniHtml(view, listButton + playlistPanelButton("restore", "expand", "패널 열기"), { drag: false }) +
+        chzzkPlaylistMiniHtml(view, listButton + playlistPanelButton("restore", "popout", "패널 열기"), { drag: false }) +
         `<div class="cheese-playlist-hover-list${open ? " is-open" : ""}" id="cheese-playlist-hover-list"><div>${chzzkPlaylistItemsHtml(view)}</div></div>`;
       tickChzzkPlaylistPanel();
       if (open) card.querySelector(".is-current")?.scrollIntoView?.({ block: "nearest" });
