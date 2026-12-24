@@ -17,12 +17,24 @@
   const CHANNEL_API_BASE = "https://api.chzzk.naver.com/service/v1/channels/";
   const MY_INFO_API_BASE = "https://api.chzzk.naver.com/service/v1.1/channels/";
   const EMOJI_LOAD_TIMEOUT_MS = 12000;
+  const EMOJI_RETRY_MS = 30 * 1000; // 받지 못했을 때 입력하는 동안 저절로 다시 받아 보는 간격
+  const EMOJI_FRESH_MS = 10 * 60 * 1000; // 구독이 끝나거나 등급이 바뀔 수 있어 이보다 오래된 목록은 다시 받는다
+  const RECENT_PACK_ID = "cheese:recent";
+  const FEVER_PACK_ID = "cheese:fever";
   // 채팅 글 안의 이모티콘 표기 {:emojiId:}.
   const EMOJI_TOKEN_RE = /\{:([^:{}]+):\}/g;
   let userStatusRequest = null;
-  let lastChannelId = ""; // 마지막으로 본 다시보기의 채널(치트키 확인에 쓴다)
-  let emojiPacksRequest = null;
-  const availableEmojis = new Map(); // 지금 쓸 수 있는 이모티콘 emojiId → 그림 주소(메모리에만)
+  let userStatusAccount = "";
+  let userStatusAt = 0;
+  // 다시보기 번호 → { at, triedAt, account, accountId, ready, request, packs, urls, known }. urls 는 마지막으로 받은 목록에서 쓸 수 있는
+  // emojiId → 그림 주소이고, 받은 지 10분이 지나거나 계정이 바뀌면(emojiPacksUsable) 그림으로 쓰지 않는다.
+  // ⚠ 영상끼리 섞지 않는다. 한데 쌓아 두면 다른 영상의 목록에서 잠긴 이모티콘도 글자로 쓰면 그림이 된다.
+  const emojiPacksByVideo = new Map();
+  const RECENT_EMOJI_MAX = 50;
+  const RECENT_REPLY_TIMEOUT_MS = 2000;
+  // 이 계정이 다시보기 채팅에서 최근에 쓴 이모티콘(최근 것이 앞). unsaved 는 아직 저장됐다는 답을 받지 못한 것이다.
+  let recentEmojis = { accountId: "", ids: [], unsaved: [] };
+  let recentRequestId = 0;
   const videoChannelRequests = new Map();
   const subscriptionRequests = new Map();
 
@@ -44,6 +56,8 @@
     const subscribing = value?.subscribing === true;
     return Object.freeze({
       nickname,
+      // 이 정보의 계정. null 이면 아직 모름(받기 전·받지 못함), "" 이면 로그인하지 않음.
+      accountId: typeof value?.accountId === "string" ? value.accountId : null,
       profileImageUrl: safeImageUrl(value?.profileImageUrl, true),
       loggedIn: value?.loggedIn === true,
       subscribing,
@@ -68,8 +82,41 @@
     }
   }
 
+  // 치지직이 로그인·로그아웃 때 바꿔 두는 계정 표시(읽기만 한다). 다른 탭에서 계정을 바꿔도 요청 없이 안다.
+  function accountHint() {
+    try {
+      return String(globalThis.localStorage?.getItem("userStatus.idhash") || "");
+    } catch {
+      return "";
+    }
+  }
+
+  // 계정이 바뀌면 앞 계정으로 받아 둔 것을 버리고 알린다. 다른 탭에서 바꾸면 storage 이벤트로 바로 알고,
+  // 놓친 때를 위해 창으로 돌아올 때와 채팅을 보내기 직전에도 확인한다.
+  const accountWatchers = new Set();
+  let seenAccount = accountHint();
+  function checkAccount() {
+    const next = accountHint();
+    if (next === seenAccount) return;
+    seenAccount = next;
+    userStatusRequest = null;
+    subscriptionRequests.clear();
+    for (const watcher of [...accountWatchers]) watcher(next);
+  }
+  function watchAccount(watcher) {
+    if (!accountWatchers.size && typeof window !== "undefined") {
+      window.addEventListener?.("storage", checkAccount);
+      window.addEventListener?.("focus", checkAccount);
+    }
+    accountWatchers.add(watcher);
+    return () => accountWatchers.delete(watcher);
+  }
+
   function loadUserStatus() {
+    if (userStatusAccount !== accountHint() || Date.now() - userStatusAt >= EMOJI_FRESH_MS) userStatusRequest = null;
     if (!userStatusRequest) {
+      userStatusAccount = accountHint();
+      userStatusAt = Date.now();
       userStatusRequest = requestJson(USER_STATUS_URL).then((payload) => {
         if (!payload) userStatusRequest = null;
         return payload?.content || null;
@@ -96,11 +143,13 @@
     return videoChannelRequests.get(video);
   }
 
-  function loadSubscription(channelId) {
-    const id = String(channelId || "").toLowerCase();
-    if (!CHANNEL_ID_RE.test(id)) return Promise.resolve(null);
+  // 구독 정보는 계정마다 다르다. 채널만으로 기억하면 계정을 바꿔도 앞 계정의 구독 배지가 붙는다.
+  function loadSubscription(channelId, accountId) {
+    const channel = String(channelId || "").toLowerCase();
+    if (!CHANNEL_ID_RE.test(channel)) return Promise.resolve(null);
+    const id = `${accountId}:${channel}`;
     if (!subscriptionRequests.has(id)) {
-      const request = requestJson(`${SUBSCRIBE_API_BASE}${encodeURIComponent(id)}`)
+      const request = requestJson(`${SUBSCRIBE_API_BASE}${encodeURIComponent(channel)}`)
         .then((payload) => {
           if (!payload) subscriptionRequests.delete(id);
           return payload?.content || null;
@@ -111,18 +160,21 @@
   }
 
   async function loadIdentity(videoNo, knownChannelId = "") {
+    const known = String(knownChannelId || "").toLowerCase();
+    // 이미 아는 채널이면 이모티콘 목록을 받을 때도 다시 묻지 않는다.
+    if (CHANNEL_ID_RE.test(known) && /^\d+$/.test(String(videoNo || "")))
+      videoChannelRequests.set(String(videoNo), Promise.resolve(known));
     const [profile, resolvedChannelId] = await Promise.all([
       loadUserStatus(),
-      CHANNEL_ID_RE.test(String(knownChannelId || ""))
-        ? Promise.resolve(String(knownChannelId).toLowerCase())
-        : resolveVideoChannelId(videoNo),
+      CHANNEL_ID_RE.test(known) ? Promise.resolve(known) : resolveVideoChannelId(videoNo),
     ]);
-    if (resolvedChannelId) lastChannelId = resolvedChannelId;
     if (!profile) return normalizeIdentity();
     let subscription = null;
+    const accountId = profile.loggedIn === true ? String(profile.userIdHash || "").toLowerCase() : "";
     if (profile.loggedIn === true && resolvedChannelId)
-      subscription = await loadSubscription(resolvedChannelId);
+      subscription = await loadSubscription(resolvedChannelId, accountId);
     return normalizeIdentity({
+      accountId,
       nickname: profile.nickname,
       profileImageUrl: profile.profileImageUrl,
       loggedIn: profile.loggedIn,
@@ -134,8 +186,10 @@
   // ── 이모티콘 ────────────────────────────────────────────────────────────
   // 이모티콘 팩 API 의 content 에서 지금 쓸 수 있는 것만 팩별로 뽑는다. 판정은 치지직 이모티콘 창과 같다
   // (번들 실측): 구독 팩은 잠긴 팩(emojiPackLocked)과 잠긴 2티어(emojiTier2Locked)를 빼고, 구독자 공통
-  // 팩(SUBSCRIBER_DEFAULT)은 등급 없이 emojis 를 쓴다. 치트키 팩은 쓸 수 있다고 확인했을 때만 넣는다.
-  function normalizeEmojiPacks(content, { cheatKey = false } = {}) {
+  // 팩(SUBSCRIBER_DEFAULT)은 등급 없이 emojis 를 쓴다. 구독 팩은 열렸다고 분명히 온 것만 넣고(값이 없으면 잠김),
+  // 등급별 목록 없이 emojis 만 온 채널 팩은 어느 것이 2티어인지 알 수 없어 2티어까지 열렸을 때만 넣는다. 치트키 팩은 쓸 수 있다고 확인했을 때만 넣는다.
+  // 차례는 피버타임 보상 → 지금 채널 팩(팩 ID = 채널 ID, 쓸 수 있을 때만) → 기본·치트키 → 다른 구독 팩이다.
+  function normalizeEmojiPacks(content, { cheatKey = false, channelId = "" } = {}) {
     const packs = [];
     const seen = new Set();
     const list = (value) => (Array.isArray(value) ? value : []);
@@ -144,7 +198,7 @@
       const url = safeImageUrl(emoji?.imageUrl);
       return url && id.length <= 120 && /^[^:{}]+$/.test(id) ? [{ id, url }] : [];
     });
-    const add = (pack, rounded, sections) => {
+    const add = (pack, group, sections) => {
       const id = String(pack?.emojiPackId || "");
       const filled = sections.filter((section) => section.emojis.length);
       if (!id || seen.has(id) || !filled.length) return;
@@ -153,76 +207,156 @@
         id,
         name: String(pack.emojiPackName || "").trim() || "이모티콘",
         imageUrl: safeImageUrl(pack.emojiPackImageUrl) || filled[0].emojis[0].url,
-        rounded,
+        group: channelId && id === channelId ? "channel" : group,
         sections: filled,
       });
     };
-    const plain = (pack) => {
+    const plain = (pack, group) => {
       if (!pack || pack.emojiPackLocked) return;
-      add(pack, false, [{ title: String(pack.emojiPackName || "이모티콘"), emojis: pick(pack.emojis) }]);
+      add(pack, group, [{ title: String(pack.emojiPackName || "이모티콘"), emojis: pick(pack.emojis) }]);
     };
-    list(content?.emojiPacks).forEach(plain);
-    if (cheatKey) list(content?.cheatKeyEmojiPacks).forEach(plain);
+    list(content?.emojiPacks).forEach((pack) => plain(pack, "base"));
+    if (cheatKey) list(content?.cheatKeyEmojiPacks).forEach((pack) => plain(pack, "base"));
     for (const pack of list(content?.subscriptionEmojiPacks)) {
-      if (!pack || pack.emojiPackLocked) continue;
-      const tiered = pack.emojiType !== "SUBSCRIBER_DEFAULT" &&
-        (list(pack.tier1Emojis).length > 0 || list(pack.tier2Emojis).length > 0);
-      if (!tiered) {
-        plain(pack);
+      if (pack?.emojiPackLocked !== false) continue;
+      const common = pack.emojiType === "SUBSCRIBER_DEFAULT";
+      if (common || (!list(pack.tier1Emojis).length && !list(pack.tier2Emojis).length)) {
+        if (common || pack.emojiTier2Locked === false) plain(pack, "subscription");
         continue;
       }
       const name = String(pack.emojiPackName || "이모티콘");
-      add(pack, true, [
-        { title: `${name} · ${String(pack.tier2BrandName || "2티어")} 전용`, emojis: pack.emojiTier2Locked ? [] : pick(pack.tier2Emojis) },
+      add(pack, "subscription", [
+        { title: `${name} · ${String(pack.tier2BrandName || "2티어")} 전용`, emojis: pack.emojiTier2Locked === false ? pick(pack.tier2Emojis) : [] },
         { title: name, emojis: pick(pack.tier1Emojis) },
       ]);
     }
-    return packs;
+    // 피버타임 보상은 여러 팩으로 와도 한 묶음으로 보인다.
+    const fever = new Map(list(content?.fevertimeEmojiPacks)
+      .filter((pack) => pack && !pack.emojiPackLocked)
+      .flatMap((pack) => pick(pack.emojis)).map((emoji) => [emoji.id, emoji]));
+    if (fever.size) packs.push(feverPack([...fever.values()]));
+    const order = ["fever", "channel", "base", "subscription"];
+    return packs.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
   }
 
-  // 목록에는 내 계정의 userIdHash 를 넣는다. 보고 있는 채널과 상관없이 같은 목록이라 한 번만 받으면 된다.
+  function feverPack(emojis) {
+    return {
+      id: FEVER_PACK_ID, name: "피버타임 보상 이모티콘", group: "fever",
+      sections: [{ title: "피버타임 보상 이모티콘", emojis, empty: "아직 받은 피버타임 이모티콘이 없습니다." }],
+    };
+  }
+
+  // 치지직처럼 보고 있는 다시보기의 채널로 받는다(지금 채널 팩이 함께 온다). 채널을 모르면 내 userIdHash 로 받는다.
   // 돌려주는 값: { state: "ready", packs } | { state: "login" } | { state: "error" }
-  async function fetchEmojiPacks() {
-    const status = await loadUserStatus();
+  async function fetchEmojiPacks(videoNo) {
+    const [status, videoChannelId] = await Promise.all([loadUserStatus(), resolveVideoChannelId(videoNo)]);
     if (!status) return { state: "error" };
     const accountId = String(status.userIdHash || "").toLowerCase();
     if (status.loggedIn !== true || !CHANNEL_ID_RE.test(accountId)) return { state: "login" };
-    const content = (await requestJson(`${CHANNEL_API_BASE}${accountId}/emoji-packs`))?.content;
+    const channelId = videoChannelId || accountId;
+    const content = (await requestJson(`${CHANNEL_API_BASE}${channelId}/emoji-packs`))?.content;
     if (!Array.isArray(content?.emojiPacks)) return { state: "error" };
     let cheatKey = false;
     if (content.cheatKeyEmojiPacks?.length) {
-      const info = await requestJson(`${MY_INFO_API_BASE}${lastChannelId || accountId}/my-info`);
+      const info = await requestJson(`${MY_INFO_API_BASE}${channelId}/my-info`);
       cheatKey = info?.content?.cheatKey === true;
     }
-    const packs = normalizeEmojiPacks(content, { cheatKey });
-    for (const pack of packs)
-      for (const section of pack.sections)
-        for (const { id, url } of section.emojis) if (!availableEmojis.has(id)) availableEmojis.set(id, url);
-    return { state: "ready", packs };
+    return { state: "ready", accountId, packs: normalizeEmojiPacks(content, { cheatKey, channelId }) };
   }
 
-  // 받은 목록은 페이지를 떠날 때까지 다시 받지 않는다. 받지 못했으면 다음 시도에서 로그인부터 다시 본다.
-  function loadEmojiPacks() {
-    if (!emojiPacksRequest) {
-      let timer = 0;
-      const timeout = new Promise((resolve) => {
-        timer = setTimeout(() => resolve({ state: "error" }), EMOJI_LOAD_TIMEOUT_MS);
-      });
-      emojiPacksRequest = Promise.race([fetchEmojiPacks().catch(() => ({ state: "error" })), timeout])
-        .then((result) => {
-          clearTimeout(timer);
-          if (result.state !== "ready") {
-            emojiPacksRequest = null;
-            userStatusRequest = null;
-          }
-          return result;
-        });
+  const emojiPacksOf = (videoNo) => emojiPacksByVideo.get(String(videoNo || ""));
+  const isFresh = (entry) => Boolean(entry) &&
+    Date.now() - entry.at < EMOJI_FRESH_MS && entry.account === accountHint();
+  // 지금 이 목록으로 그림을 보여도 되는지. 다시 받는 중이거나 오래됐거나 계정이 바뀌었으면 안 된다.
+  const emojiPacksUsable = (videoNo) => {
+    const entry = emojiPacksOf(videoNo);
+    return isFresh(entry) && entry.ready;
+  };
+
+  // 받은 목록은 같은 계정에서 10분 동안 다시 쓴다. 받지 못한 뒤에는 로그인부터 다시 본다.
+  function loadEmojiPacks(videoNo) {
+    const key = String(videoNo || "");
+    const saved = emojiPacksByVideo.get(key);
+    if (isFresh(saved)) return saved.request;
+    let timer = 0;
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => resolve({ state: "error" }), EMOJI_LOAD_TIMEOUT_MS);
+    });
+    // 앞에서 받은 키(known)는 쓰던 글의 길이를 세는 데만 남긴다. 그림으로 쓰는 것은 새로 받은 목록(urls)뿐이다.
+    const entry = {
+      at: Date.now(), triedAt: Date.now(), account: accountHint(), accountId: "",
+      ready: false, packs: null, urls: new Map(), known: new Map(saved?.known),
+    };
+    entry.request = Promise.race([
+      fetchEmojiPacks(key).catch(() => ({ state: "error" })), timeout,
+    ]).then((result) => {
+      clearTimeout(timer);
+      if (result.state === "ready") {
+        entry.ready = true;
+        entry.accountId = result.accountId;
+        entry.packs = result.packs;
+        entry.urls = new Map(result.packs.flatMap((pack) =>
+          pack.sections.flatMap((section) => section.emojis.map(({ id, url }) => [id, url]))));
+        for (const [id, url] of entry.urls) entry.known.set(id, url);
+      } else {
+        entry.at = -Infinity;
+        userStatusRequest = null;
+      }
+      return result;
+    });
+    emojiPacksByVideo.set(key, entry);
+    return entry.request;
+  }
+
+  // usable: 지금 그림으로 쓸 수 있는 이모티콘의 주소. known: 이 영상에서 한 번이라도 받은 이모티콘(글자 수 세기·통째로 지우기).
+  // ⚠ 길이를 usable 로 세면, 목록이 오래되거나 잠긴 순간 이모티콘 하나가 6자로 늘어 쓰던 글의 끝이 잘린다.
+  const emojiUrlFinders = (getVideoNo) => ({
+    usable: (id) => {
+      const videoNo = getVideoNo?.();
+      return emojiPacksUsable(videoNo) ? emojiPacksOf(videoNo).urls.get(id) || "" : "";
+    },
+    known: (id) => emojiPacksOf(getVideoNo?.())?.known.get(id) || "",
+  });
+
+  // 이 계정이 최근에 쓴 이모티콘(vodChatRecentEmoji.js)을 읽는다. added 가 있으면 맨 앞에 더한다.
+  // ⚠ 저장소는 늦거나 실패할 수 있다(확장을 다시 불러온 뒤 새로 고치지 않은 페이지에서는 늘 실패한다). 답을 기다리지
+  //   않고 먼저 더해 두고, 실패하면 알던 목록을 지우지 않으며, 저장하지 못한 것은 다음 요청에 함께 보낸다.
+  async function syncRecentEmojis(accountId, added = []) {
+    if (!accountId) return;
+    if (recentEmojis.accountId !== accountId) recentEmojis = { accountId, ids: [], unsaved: [] };
+    const recent = recentEmojis;
+    const merge = (first, rest) => [...new Set([...first, ...rest])].slice(0, RECENT_EMOJI_MAX);
+    recent.unsaved = merge(added, recent.unsaved);
+    recent.ids = merge(recent.unsaved, recent.ids);
+    const sent = recent.unsaved;
+    const apply = (ids) => {
+      if (!Array.isArray(ids)) return;
+      recent.unsaved = recent.unsaved.filter((id) => !sent.includes(id));
+      recent.ids = merge(recent.unsaved, ids.filter((id) => typeof id === "string"));
+    };
+    const store = globalThis.CheeseVodChatRecentEmoji;
+    if (store) {
+      apply(await store.add(accountId, sent));
+      return;
     }
-    return emojiPacksRequest;
+    // 이 스크립트가 MAIN world 이면 확장 저장소가 없어 postMessage 로 묻는다. 기다리는 시간이 지난 뒤에 온 답도 반영한다.
+    await new Promise((resolve) => {
+      const requestId = ++recentRequestId;
+      const timer = setTimeout(resolve, RECENT_REPLY_TIMEOUT_MS);
+      window.addEventListener("message", function onMessage(event) {
+        if (event.source !== window || event.data?.source !== "cheese-vod-recent-emoji" ||
+            event.data.requestId !== requestId) return;
+        window.removeEventListener("message", onMessage);
+        clearTimeout(timer);
+        apply(event.data.ids);
+        resolve();
+      });
+      window.postMessage({ source: "cheese-vod-recent-emoji-request", requestId, accountId, add: sent }, "*");
+    });
   }
 
-  // 글을 글자 조각과 이모티콘 조각으로 나눈다. 모르는 키는 글자 그대로 둔다.
-  function splitMessage(text, urlOf = (id) => availableEmojis.get(id)) {
+  // 글을 글자 조각과 이모티콘 조각으로 나눈다. urlOf 가 모르는 키는 글자 그대로 둔다.
+  function splitMessage(text, urlOf = () => "") {
     const raw = String(text ?? "");
     const parts = [];
     let last = 0;
@@ -238,15 +372,15 @@
   }
 
   // 길이는 치지직처럼 이모티콘 하나를 한 글자로 센다(치지직 번들 실측).
-  function messageLength(text) {
-    return splitMessage(text).reduce((sum, part) => sum + (part.id ? 1 : part.text.length), 0);
+  function messageLength(text, urlOf) {
+    return splitMessage(text, urlOf).reduce((sum, part) => sum + (part.id ? 1 : part.text.length), 0);
   }
 
   // 글 앞에서부터 limit 글자까지만 남긴다. 이모티콘 표기와 서로게이트 쌍은 쪼개지 않는다.
-  function truncateMessage(text, limit) {
+  function truncateMessage(text, limit, urlOf) {
     let room = Math.max(0, limit);
     let output = "";
-    for (const part of splitMessage(text)) {
+    for (const part of splitMessage(text, urlOf)) {
       if (!part.id && part.text.length <= room) {
         output += part.text;
         room -= part.text.length;
@@ -326,8 +460,24 @@
   // 입력창 오른쪽의 이모티콘 버튼, 입력 중인 이모티콘 미리보기 줄, 고르는 패널.
   // ⚠ 치지직 이모티콘 창(role=alertdialog · _emoticon_ · #emoji_area)의 표지를 쓰지 않는다. 그 표지로 창을
   //   찾는 이모티콘 창 정리(emoticonTidy.js)가 이 패널을 치지직 창으로 보고 고치지 않게 하려는 것이다.
-  const PANEL_MAX_HEIGHT = 298; // 치지직 이모티콘 창 높이(실측)
-  function createEmojiPicker({ form, container, input, isBlocked, isComposing }) {
+  const PREVIEW_ROW_HEIGHT = 34;
+  const PANEL_MAX_HEIGHT = 298 + PREVIEW_ROW_HEIGHT; // 치지직 이모티콘 창 높이(실측) + 아래 미리보기 줄
+  // 치지직 이모티콘 창의 최근·피버타임 탭 아이콘.
+  const TAB_ICONS = {
+    recent: () => svgIcon("0 0 32 32", 28, [
+      { d: "M16 8a8 8 0 1 0 0 16a8 8 0 0 0 0-16Z", fill: "none", stroke: "currentColor", "stroke-width": "2" },
+      { d: "M16 13v3.4h2.3", fill: "none", stroke: "currentColor", "stroke-width": "1.6", "stroke-linecap": "round", "stroke-linejoin": "round" },
+    ]),
+    fever: () => svgIcon("0 0 24 24", 24, [
+      { fill: "none", stroke: "currentColor", "stroke-width": "1.611", d: "M9.676 8.202h4.727c.833 0 1.508.675 1.508 1.507v4.728c0 .832-.675 1.507-1.508 1.507H9.676a1.507 1.507 0 0 1-1.508-1.507V9.709c0-.832.675-1.507 1.508-1.507Z" },
+      { fill: "currentColor", d: "M12.046 12.581c.646 0 1.17-.505 1.17-1.128s-.524-1.128-1.17-1.128-1.169.505-1.169 1.128.523 1.128 1.169 1.128" },
+      { fill: "currentColor", d: "M12.074 11.463h-.062a.71.71 0 0 0-.707.708v.954c0 .39.316.707.707.707h.062c.39 0 .707-.317.707-.707v-.954a.71.71 0 0 0-.707-.708" },
+      { fill: "none", stroke: "currentColor", "stroke-width": "1.611", "stroke-linecap": "round", d: "M2.05 12.63h6.118M15.91 12.63h6.118" },
+      { fill: "none", stroke: "currentColor", "stroke-width": "1.611", d: "M2.054 11.516V8.074A4.615 4.615 0 0 1 6.67 3.459h10.767a4.615 4.615 0 0 1 4.615 4.615v3.442M2.054 11.352v5.886A3.46 3.46 0 0 0 5.515 20.7H18.59a3.46 3.46 0 0 0 3.461-3.46v-5.887" },
+    ]),
+  };
+  // getVideoNo: 지금 보는 다시보기 번호(그 채널의 이모티콘을 받는다). onToggle: 패널이 열리고 닫힌 뒤.
+  function createEmojiPicker({ form, container, input, isBlocked, isComposing, getVideoNo, finders, onToggle }) {
     const button = emojiElement("button", "button");
     button.setAttribute("aria-label", "이모티콘");
     button.setAttribute("aria-haspopup", "dialog");
@@ -353,18 +503,29 @@
     let body = null;
     let note = null;
     let noteTimer = 0;
-    let packs = [];
-    let packId = "";
+    let packs = []; // 그려 둔 탭(최근·피버타임 포함)
+    let source = null; // 지금 그린 목록의 출처. 그대로면 다시 그리지 않는다.
+    let chosenId = ""; // 이번에 연 뒤 직접 고른 탭
     let opened = false;
     let request = 0;
     let sizeObserver = null;
 
+    // 닫혀 있으면 입력칸 위에, 열려 있으면 패널 맨 아래의 한 줄에 보인다.
+    // ⚠ 열린 동안 입력칸 위에 두면 입력창이 높아져 패널이 밀려 올라가고, 이어서 누르던 이모티콘이 자리를 옮긴다.
     function updatePreview() {
       const value = input.value;
-      const show = splitMessage(value).some((part) => part.id);
+      const hasEmoji = splitMessage(value, finders.usable).some((part) => part.id);
+      const show = opened ? !tabs.hidden : hasEmoji;
       if (show) {
         previewText.replaceChildren();
-        appendMessageParts(previewText, value);
+        appendMessageParts(previewText, value, finders.usable);
+        previewText.classList.toggle("is-empty", opened && !value);
+        if (opened) {
+          // 커서 쪽이 보이게 민다(글 끝이면 맨 끝).
+          const caret = Number.isInteger(input.selectionEnd) ? input.selectionEnd : value.length;
+          const ratio = messageLength(value.slice(0, caret), finders.usable) / Math.max(1, messageLength(value, finders.usable));
+          previewText.scrollLeft = ratio * previewText.scrollWidth - previewText.clientWidth * (ratio < 1 ? 0.5 : 0);
+        }
       }
       if (preview.hidden === show) preview.hidden = !show;
     }
@@ -378,21 +539,40 @@
 
     function insertEmoji(id) {
       if (isBlocked()) return;
+      // 창을 오래 열어 뒀거나 계정이 바뀌었으면 목록을 다시 받고, 여전히 쓸 수 있을 때만 넣는다.
+      if (!emojiPacksUsable(getVideoNo?.())) {
+        void load().then(() => { if (opened && finders.usable(id)) insertEmoji(id); });
+        return;
+      }
+      // 화면에 남은 칸이라도 지금 목록에 없는 이모티콘이면 넣지 않고 창을 지금 목록으로 맞춘다.
+      if (!finders.usable(id)) {
+        void load();
+        return;
+      }
       // 한글을 조합하던 중이면 글자를 먼저 확정한다(조합 중에 끼우면 글자가 겹치거나 사라진다).
       if (isComposing()) input.blur();
       const start = input.selectionStart;
       const end = input.selectionEnd;
       const token = `{:${id}:}`;
       const value = input.value;
-      if (messageLength(value.slice(0, start) + token + value.slice(end)) > MAX_MESSAGE_LENGTH) {
+      if (messageLength(value.slice(0, start) + token + value.slice(end), finders.known) > MAX_MESSAGE_LENGTH) {
         showNote(`${MAX_MESSAGE_LENGTH}자까지 입력할 수 있습니다`);
         return;
       }
       replaceInputRange(input, start, end, token);
+      // 치지직처럼 누르는 순간 최근 목록에 넣는다. 열린 창은 다시 그리지 않아 이어서 누르던 칸이 자리를 옮기지 않는다.
+      const { accountId } = emojiPacksOf(getVideoNo?.());
+      if (recentEmojis.accountId !== accountId || recentEmojis.ids[0] !== id) void syncRecentEmojis(accountId, [id]);
+      // 스크립트로 넣은 글은 브라우저가 커서까지 스크롤해 주지 않는다. 글 안의 비율로 줄을 어림한다.
+      const lines = Math.round(input.scrollHeight / 20);
+      const line = Math.ceil((input.selectionEnd / Math.max(1, input.value.length)) * lines);
+      input.scrollTop = line * 20 - input.clientHeight;
     }
 
     function showStatus(text, onRetry) {
+      source = null;
       tabs.hidden = true;
+      updatePreview();
       const status = emojiElement("div", "status");
       status.setAttribute("role", "status");
       status.append(emojiElement("p", "status-text", text));
@@ -406,8 +586,7 @@
 
     function selectPack(id) {
       const pack = packs.find((item) => item.id === id) || packs[0];
-      if (!pack) return;
-      packId = pack.id;
+      const packId = pack.id;
       for (const tab of tabList.children) {
         const current = tab.dataset.packId === packId;
         tab.setAttribute("aria-pressed", String(current));
@@ -421,6 +600,10 @@
       body.replaceChildren(...pack.sections.map((section) => {
         const group = emojiElement("section", "group");
         group.append(emojiElement("strong", "title", section.title));
+        if (!section.emojis.length) {
+          group.append(emojiElement("p", "empty", section.empty));
+          return group;
+        }
         const grid = emojiElement("div", "grid");
         for (const { id: emojiId, url } of section.emojis) {
           const cell = emojiElement("button", "cell");
@@ -451,17 +634,35 @@
       next.disabled = tabList.scrollLeft >= max - 1;
     }
 
-    function renderPacks(nextPacks) {
-      packs = nextPacks;
-      if (!packs.length) {
+    // 맨 앞은 늘 최근 → 피버타임 탭이다. 둘은 비어 있어도 보여 다른 탭의 자리가 바뀌지 않는다.
+    // 창을 열면 늘 최근 탭부터 보인다(비었으면 안내).
+    function renderPacks(nextPacks, accountId) {
+      const recentIds = recentEmojis.accountId === accountId ? recentEmojis.ids : [];
+      const recentKey = recentIds.join("\n");
+      if (source?.packs === nextPacks && source.recentKey === recentKey) return;
+      if (!nextPacks.length) {
         showStatus("쓸 수 있는 이모티콘이 없습니다.");
         return;
       }
+      source = { packs: nextPacks, recentKey, accountId };
+      const usable = new Map(nextPacks.flatMap((pack) =>
+        pack.sections.flatMap((section) => section.emojis.map((emoji) => [emoji.id, emoji]))));
+      const recent = recentIds.flatMap((id) => usable.get(id) || []);
+      packs = [{
+        id: RECENT_PACK_ID, name: "최근 사용한 이모티콘", group: "recent",
+        sections: [{ title: "최근 사용한 이모티콘", emojis: recent, empty: "다시보기 채팅에서 최근 사용한 이모티콘이 없습니다." }],
+      }, ...nextPacks];
+      if (!packs.some((pack) => pack.group === "fever"))
+        packs.splice(1, 0, feverPack([]));
       tabList.replaceChildren(...packs.map((pack) => {
         const tab = emojiElement("button", "tab");
-        tab.classList.toggle("is-rounded", pack.rounded);
+        tab.classList.toggle("is-rounded", pack.group === "channel" || pack.group === "subscription");
         tab.dataset.packId = pack.id;
         tab.setAttribute("aria-label", pack.name);
+        if (TAB_ICONS[pack.group]) {
+          tab.append(TAB_ICONS[pack.group]());
+          return tab;
+        }
         const image = document.createElement("img");
         image.src = pack.imageUrl;
         image.alt = "";
@@ -472,18 +673,34 @@
         return tab;
       }));
       tabs.hidden = false;
-      selectPack(packId);
+      showFirst();
+      updatePreview();
       syncTabArrows();
+    }
+
+    // 직접 고른 탭이 없으면 첫 탭·맨 위로 되돌린다.
+    function showFirst() {
+      if (!chosenId) tabList.scrollLeft = 0;
+      selectPack(chosenId || RECENT_PACK_ID);
     }
 
     function load() {
       const current = ++request;
-      showStatus("이모티콘을 불러오는 중입니다…");
-      void loadEmojiPacks().then((result) => {
-        if (current !== request) return;
+      const videoNo = String(getVideoNo?.() || "");
+      // ⚠ 창 밖(입력·전송)에서 목록을 새로 받았을 수 있다. 권한이 유효한지만 보면 창이 기억한 앞 계정의 목록이
+      //   최근 목록을 읽는 동안 잠깐 보인다. 지금 쓰는 바로 그 목록일 때만 먼저 그린다.
+      if (source && emojiPacksUsable(videoNo) && source.packs === emojiPacksOf(videoNo).packs) {
+        renderPacks(source.packs, source.accountId);
+        showFirst();
+      } else showStatus("이모티콘을 불러오는 중입니다…");
+      return loadEmojiPacks(videoNo).then(async (result) => {
+        if (result.state === "ready") await syncRecentEmojis(result.accountId);
+        if (current !== request || !opened) return;
+        // 기다리는 동안 영상이나 계정이 바뀌었으면(알림 없이 바뀐 때도) 받은 목록을 그리지 않고 다시 받는다.
+        if (videoNo !== String(getVideoNo?.() || "") || (result.state === "ready" &&
+            !(emojiPacksUsable(videoNo) && emojiPacksOf(videoNo).packs === result.packs))) return load();
         if (result.state === "ready") {
-          renderPacks(result.packs);
-          updatePreview();
+          renderPacks(result.packs, result.accountId);
         } else if (result.state === "login") {
           showStatus("치지직에 로그인하면 이모티콘을 쓸 수 있습니다.", load);
         } else {
@@ -530,7 +747,9 @@
       }, { passive: false });
       tabList.addEventListener("click", (event) => {
         const tab = event.target.closest("[data-pack-id]");
-        if (tab) selectPack(tab.dataset.packId);
+        if (!tab) return;
+        chosenId = tab.dataset.packId;
+        selectPack(chosenId);
       });
 
       body = emojiElement("div", "body");
@@ -566,7 +785,9 @@
       const host = form.parentElement;
       if (!host) return;
       const room = form.getBoundingClientRect().top - host.getBoundingClientRect().top - 8;
-      panel.style.height = `${Math.round(Math.max(96, Math.min(PANEL_MAX_HEIGHT, room)))}px`;
+      const height = Math.round(Math.max(96, Math.min(PANEL_MAX_HEIGHT, room)));
+      panel.style.height = `${height}px`;
+      panel.classList.toggle("is-low", height < 200);
       if (!tabs.hidden) syncTabArrows();
     }
 
@@ -594,7 +815,9 @@
       if (opened || isBlocked()) return;
       if (!panel) buildPanel();
       opened = true;
+      chosenId = "";
       panel.hidden = false;
+      note.before(preview);
       form.classList.add("is-emoji-open");
       button.setAttribute("aria-expanded", "true");
       window.addEventListener("keydown", onEscape, true);
@@ -605,8 +828,10 @@
         sizeObserver.observe(form);
         if (form.parentElement) sizeObserver.observe(form.parentElement);
       }
-      if (!packs.length) load();
+      load();
+      updatePreview();
       fitHeight();
+      onToggle?.();
       input.focus({ preventScroll: true });
     }
 
@@ -621,6 +846,10 @@
       document.removeEventListener("pointerdown", onPointerDown, true);
       sizeObserver?.disconnect();
       sizeObserver = null;
+      note.hidden = true;
+      container.before(preview);
+      updatePreview();
+      onToggle?.();
     }
 
     button.addEventListener("mousedown", keepFocus);
@@ -629,7 +858,13 @@
     updatePreview();
 
     return {
+      open,
       close,
+      isOpen: () => opened,
+      // 창 밖에서 목록을 다시 받았으면 열려 있는 창도 그 목록으로 맞춘다.
+      refresh() {
+        if (opened) void load();
+      },
       updatePreview,
       setBlocked(blocked) {
         button.disabled = blocked;
@@ -667,6 +902,7 @@
 
   function createSession() {
     let videoNo = "";
+    const finders = emojiUrlFinders(() => videoNo);
     let sequence = 0;
     let messages = [];
     let identity = normalizeIdentity();
@@ -688,6 +924,7 @@
     function setIdentity(value) {
       const next = normalizeIdentity(value);
       if (next.nickname === identity.nickname &&
+          next.accountId === identity.accountId &&
           next.profileImageUrl === identity.profileImageUrl &&
           next.loggedIn === identity.loggedIn &&
           next.subscribing === identity.subscribing &&
@@ -697,8 +934,13 @@
       const badges = identity.subscriptionBadgeUrl
         ? [{ position: "before", url: identity.subscriptionBadgeUrl, label: "구독 배지" }]
         : [];
-      messages = messages.map((message) => Object.freeze({
+      // 다른 계정으로 쓴 채팅은 그때의 이름·배지로 둔다. 이름을 받기 전(또는 받지 못한 동안)에 쓴 것은 쓸 때의
+      // 계정 표시(writtenBy)가 이 계정일 때만 채운다. 표시가 없는 곳(확장 페이지)은 지금도 없을 때만 같은 계정으로 본다.
+      const isMine = ({ accountId, writtenBy }) => accountId !== null ? accountId === identity.accountId
+        : identity.accountId === null || writtenBy === identity.accountId || (!writtenBy && !accountHint());
+      messages = messages.map((message) => !isMine(message) ? message : Object.freeze({
         ...message,
+        accountId: identity.accountId,
         nickname: identity.nickname,
         profileImageUrl: identity.profileImageUrl,
         subscriptionBadgeUrl: identity.subscriptionBadgeUrl,
@@ -710,19 +952,21 @@
     function add(text, at) {
       const value = String(text ?? "").trim();
       const time = Number(at);
-      if (!videoNo || !value || messageLength(value) > MAX_MESSAGE_LENGTH ||
+      if (!videoNo || !value || messageLength(value, finders.known) > MAX_MESSAGE_LENGTH ||
           !Number.isFinite(time) || time < 0) {
         return null;
       }
       // 쓴 이모티콘의 그림 주소를 함께 둔다(멀티뷰의 채팅 줄도 이 값을 본다).
       const emojis = Object.create(null);
-      for (const part of splitMessage(value)) if (part.id) emojis[part.id] = part.url;
+      for (const part of splitMessage(value, finders.usable)) if (part.id) emojis[part.id] = part.url;
       const messageSequence = ++sequence;
       const message = Object.freeze({
         id: `cheese-local:${videoNo}:${messageSequence}`,
         sequence: messageSequence,
         videoNo,
         at: time,
+        accountId: identity.accountId,
+        writtenBy: accountHint().toLowerCase(),
         nickname: identity.nickname,
         profileImageUrl: identity.profileImageUrl,
         subscriptionBadgeUrl: identity.subscriptionBadgeUrl,
@@ -764,7 +1008,8 @@
 
   // onExit: ESC 로 빠져나오거나 '채팅' 버튼으로 보낸 뒤 포커스를 넘길 곳(선택).
   //   Enter 전송은 이어서 입력하도록 입력창에 그대로 둔다.
-  function bindComposer({ form, input, button, onSend, onExit }) {
+  // getVideoNo: 지금 보는 다시보기 번호(이모티콘 목록을 받을 채널을 찾는다).
+  function bindComposer({ form, input, button, onSend, onExit, getVideoNo }) {
     if (!form || !input || !button || typeof onSend !== "function") return () => {};
     const container = input.closest(
       ".cheese-replay-local-chat-input-container, .mv-vod-chat-compose-input-container",
@@ -773,6 +1018,11 @@
     //   접히면 빈 입력창이 40·60px 로 커졌다(광고 중 잠금 문구는 길어 보통 폭에서도). 비어
     //   있으면 한 줄로 두고(안내 문구는 한 줄을 넘으면 잘린다), 글자가 있을 때만 내용에 맞춘다.
     const resizeInput = () => {
+      // 이모티콘 패널이 열린 동안에는 높이를 그대로 두고 안에서 밀리게 한다(높아지면 패널이 따라 올라간다).
+      if (picker?.isOpen()) {
+        input.style.overflowY = "auto";
+        return;
+      }
       if (!input.value) {
         input.style.height = "20px";
         input.style.overflowY = "hidden";
@@ -796,29 +1046,43 @@
     widthObserver?.observe(input);
     let blocked = false;
     let composing = false;
-    const picker = typeof container?.append === "function"
-      ? createEmojiPicker({
-        form, container, input,
+    const finders = emojiUrlFinders(getVideoNo);
+    let disposed = false;
+    let picker = null;
+    if (typeof container?.append === "function") {
+      picker = createEmojiPicker({
+        form, container, input, getVideoNo, finders,
+        onToggle: () => resizeInput(),
         isBlocked: () => blocked,
         isComposing: () => composing,
-      })
-      : null;
+      });
+    }
     const placeholder = input.placeholder;
     // ⚠ maxlength 속성은 {:d_2:} 를 6자로 센다. 이모티콘을 한 글자로 세려고 속성 대신 직접 자른다.
     //   maxlength 처럼 방금 넣은 쪽(커서 앞)의 끝부터 자르고, 한글 조합 중에는 건드리지 않는다.
     const limitInput = () => {
       const value = input.value;
-      if (composing || messageLength(value) <= MAX_MESSAGE_LENGTH) return;
+      if (composing || messageLength(value, finders.known) <= MAX_MESSAGE_LENGTH) return;
       const caret = Number.isInteger(input.selectionEnd) ? input.selectionEnd : value.length;
       const tail = value.slice(caret);
-      const head = truncateMessage(value.slice(0, caret), MAX_MESSAGE_LENGTH - messageLength(tail));
+      const head = truncateMessage(value.slice(0, caret), MAX_MESSAGE_LENGTH - messageLength(tail, finders.known), finders.known);
       input.value = head + tail;
       input.setSelectionRange?.(head.length, head.length);
     };
+    // 쓴 글에 이모티콘이 있는데 목록이 오래됐거나 계정이 바뀌었으면 다시 받아야 한다.
+    const needsRefresh = () => !emojiPacksUsable(getVideoNo?.()) &&
+      splitMessage(input.value, finders.known).some((part) => part.id);
+    const refreshEmojis = () => loadEmojiPacks(getVideoNo?.()).then(() => {
+      if (disposed) return;
+      picker?.refresh();
+      update();
+    });
     const update = () => {
       limitInput();
+      if (needsRefresh() &&
+          Date.now() - emojiPacksOf(getVideoNo?.()).triedAt >= EMOJI_RETRY_MS) void refreshEmojis();
       const value = input.value;
-      const tooLong = messageLength(value) > MAX_MESSAGE_LENGTH;
+      const tooLong = messageLength(value, finders.known) > MAX_MESSAGE_LENGTH;
       button.disabled = blocked || !value.trim() || tooLong;
       input.setAttribute("aria-invalid", String(tooLong));
       picker?.updatePreview();
@@ -831,17 +1095,34 @@
     };
     const submit = (event) => {
       event?.preventDefault();
-      if (blocked) return;
+      send(event?.type === "submit");
+    };
+    const send = (byButton) => {
+      if (blocked || disposed) return;
+      checkAccount();
       const value = input.value.trim();
-      if (!value || messageLength(value) > MAX_MESSAGE_LENGTH) return;
+      if (!value || messageLength(value, finders.known) > MAX_MESSAGE_LENGTH) return;
+      // 이모티콘을 쓸 수 있는지 다시 확인한 뒤에 보낸다. 확인하지 못하면 보내지 않고 패널에 까닭을 보인다.
+      if (needsRefresh()) {
+        const videoNo = getVideoNo?.();
+        void refreshEmojis().then(() => {
+          // 확인하는 동안 글을 고쳤으면 보내지 않는다(쓰던 글이 그대로 나가 버린다).
+          if (disposed || videoNo !== getVideoNo?.() || input.value.trim() !== value) return;
+          if (needsRefresh()) picker?.open();
+          else send(byButton);
+        });
+        return;
+      }
       onSend(value);
+      // 방금 쓴 이모티콘을 최근 목록 앞에 둔다(마지막에 쓴 것이 맨 앞).
+      const used = splitMessage(value, finders.usable).flatMap((part) => part.id || []).reverse();
+      if (picker && used.length)
+        void syncRecentEmojis(emojiPacksOf(getVideoNo?.())?.accountId, [...new Set(used)]);
       input.value = "";
+      picker?.close();
       update();
       // 버튼 클릭(폼 submit 이벤트)일 때만 넘긴다. Enter 는 이벤트 없이 부른다.
-      if (event?.type === "submit" && typeof onExit === "function") {
-        picker?.close();
-        onExit();
-      }
+      if (byButton && typeof onExit === "function") onExit();
     };
     // 커서 바로 앞(Backspace)·뒤(Delete)의 이모티콘 표기는 하나를 통째로 지운다.
     const removeEmojiAtCaret = (event) => {
@@ -849,7 +1130,7 @@
       if (blocked || event.isComposing || event.altKey || event.ctrlKey || event.metaKey ||
           !Number.isInteger(caret) || caret !== input.selectionEnd) return;
       const back = event.key === "Backspace";
-      const parts = splitMessage(back ? input.value.slice(0, caret) : input.value.slice(caret));
+      const parts = splitMessage(back ? input.value.slice(0, caret) : input.value.slice(caret), finders.known);
       const part = back ? parts[parts.length - 1] : parts[0];
       if (!part?.id) return;
       event.preventDefault();
@@ -908,8 +1189,14 @@
     input.addEventListener("blur", onBlur);
     form.addEventListener("submit", submit);
     document.addEventListener("keydown", onShortcut, true);
+    const stopWatchingAccount = watchAccount(() => {
+      picker?.refresh();
+      update();
+    });
     update();
     return () => {
+      disposed = true;
+      stopWatchingAccount();
       widthObserver?.disconnect();
       picker?.dispose();
       input.removeEventListener("input", update);
@@ -1173,7 +1460,7 @@
     if (player instanceof HTMLElement) player.focus({ preventScroll: true });
   }
 
-  function createRegularComposer(onSend, currentIdentity) {
+  function createRegularComposer(onSend, currentIdentity, getVideoNo) {
     const form = document.createElement("form");
     form.className = "cheese-replay-local-chat-composer";
     form.setAttribute("aria-label", "다시보기 로컬 채팅 입력");
@@ -1211,7 +1498,7 @@
     tools.append(indicator, button);
     form.append(inputContainer, tools);
     form[COMPOSER_DISPOSE] = bindComposer({
-      form, input, button, onSend, onExit: focusRegularPlayer,
+      form, input, button, onSend, getVideoNo, onExit: focusRegularPlayer,
     });
     return form;
   }
@@ -1391,6 +1678,14 @@
         }
       });
     }
+
+    // 계정이 바뀌면 앞 계정의 이름·프로필·배지를 바로 거두고 새로 받는다.
+    watchAccount((account) => {
+      if (!activeVideoNo || account === session.getIdentity().accountId) return;
+      if (session.setIdentity({})) removeRows();
+      loadPageIdentity(activeVideoNo);
+      scheduleReconcile();
+    });
 
     function routeVideoNo() {
       const match = /^\/video\/(\d+)(?:\/|$)/.exec(location.pathname);
@@ -1611,7 +1906,7 @@
             nativeWaitUntil = 0; // 방금 쓴 채팅은 기다리지 않고 바로 보인다
             scheduleReconcile();
           }
-        }, session.getIdentity());
+        }, session.getIdentity(), () => session.snapshot().videoNo);
         const container = composerContainer(aside);
         if (!container.querySelector(".live_chatting_area")) container.append(composer);
         // 광고 중에 새로 붙는 경우도 있다. 붙이자마자 한 번 맞춘다.
@@ -1797,6 +2092,7 @@
     normalizeIdentity,
     applyAvatar,
     loadIdentity,
+    watchAccount,
   });
 
   startRegularVod();

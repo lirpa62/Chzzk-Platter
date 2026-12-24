@@ -491,7 +491,7 @@ aside#vod-aside .cheese-replay-local-chat-composer.is-emoji-open,
   display: flex;
   flex-direction: column;
   font-size: 14px;
-  height: 298px;
+  height: 332px;
   left: 10px;
   line-height: 20px;
   overflow: hidden;
@@ -592,7 +592,9 @@ aside#vod-aside .cheese-replay-local-chat-composer.is-emoji-open,
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 14px 19px 20px;
+  /* 위 여백은 padding 이 아니라 margin 으로 둔다. padding 이면 붙어 있는 제목 위로 지나가는 그림이 비쳐 보인다. */
+  margin-top: 12px;
+  padding: 0 19px 20px;
   scrollbar-width: none;
 }
 
@@ -604,6 +606,8 @@ aside#vod-aside .cheese-replay-local-chat-composer.is-emoji-open,
 .cheese-replay-local-chat-emoji-title {
   background: var(--cheese-emoji-title-bg);
   border-radius: 6px;
+  /* 둥근 모서리 밖과 바로 아래로 지나가는 그림을 가린다. */
+  box-shadow: 0 0 0 5px var(--cheese-emoji-bg);
   display: block;
   font-size: 12px;
   font-weight: 700;
@@ -669,7 +673,7 @@ aside#vod-aside .cheese-replay-local-chat-composer.is-emoji-open,
 .cheese-replay-local-chat-emoji-note {
   background: var(--cheese-emoji-text);
   border-radius: 6px;
-  bottom: 10px;
+  bottom: 44px;
   color: var(--cheese-emoji-bg);
   font-size: 12px;
   left: 50%;
@@ -679,10 +683,53 @@ aside#vod-aside .cheese-replay-local-chat-composer.is-emoji-open,
   white-space: nowrap;
 }
 
+.cheese-replay-local-chat-emoji-empty {
+  color: var(--cheese-emoji-muted);
+  font-size: 13px;
+  margin: 28px 0 0;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.cheese-replay-local-chat-emoji-tab svg {
+  display: block;
+  pointer-events: none;
+}
+
+/* 패널 안의 미리보기는 늘 한 줄이다. 길면 끝(방금 넣은 쪽)이 보이게 옆으로 민다. */
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-preview {
+  border-radius: 0;
+  border-top: 1px solid var(--cheese-emoji-border);
+  flex: none;
+  height: 34px;
+  overflow: hidden;
+}
+
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-preview-text {
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+
+.cheese-replay-local-chat-emoji-panel .cheese-replay-local-chat-emoji-preview-text.is-empty::before {
+  color: var(--cheese-emoji-muted);
+  content: "고른 이모티콘이 여기에 보입니다";
+  font-size: 12px;
+}
+
+.cheese-replay-local-chat-emoji-panel.is-low .cheese-replay-local-chat-emoji-preview {
+  display: none;
+}
+
+/* 패널이 열린 동안 입력칸 높이를 묶어 두므로 안에서 밀린다. 좁은 한 줄에 스크롤 막대는 보이지 않게 한다. */
+.is-emoji-open textarea {
+  scrollbar-width: none;
+}
+
 /* 좁은 칸(멀티뷰)에서는 좌우 여백을 줄여 한 줄 칸 수를 지킨다. */
 @container (max-width: 300px) {
   .cheese-replay-local-chat-emoji-head { padding: 0 8px 0 11px; }
   .cheese-replay-local-chat-emoji-tabs { padding: 0 3px; }
-  .cheese-replay-local-chat-emoji-body { padding: 12px 11px 16px; }
+  .cheese-replay-local-chat-emoji-body { padding: 0 11px 16px; }
   .cheese-replay-local-chat-emoji-grid { padding: 0; }
 }

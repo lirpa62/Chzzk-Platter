@@ -7242,7 +7242,7 @@ const MULTIVIEW_HOST_URL = "https://chzzk.naver.com/lives";
 const MULTIVIEW_HOST_STORE = "cheeseMultiviewHostTabs";
 const MULTIVIEW_SETUP_PAGE = "multiview.html";
 // 시청 화면 스크립트. chatRecapStore·channelAffinity(Data)·multiviewSync·achievementBadgeMap·
-// multiviewBadgeChat 은 치지직 페이지 content script 로 이미 들어 있어 넣지 않는다.
+// multiviewBadgeChat·vodChatRecentEmoji 는 치지직 페이지 content script 로 이미 들어 있어 넣지 않는다.
 const MULTIVIEW_HOST_SCRIPTS = [
   "src/multiviewTheme.js",
   "src/followSectionOrder.js",

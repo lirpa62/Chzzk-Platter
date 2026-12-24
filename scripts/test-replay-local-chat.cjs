@@ -125,8 +125,10 @@ assert.doesNotMatch(localChatCss, /--sem-color-/,
   "local replay chat colors do not inherit page theme token values");
 assert.doesNotMatch(source, /XMLHttpRequest|runtime\.sendMessage|send_chat_or_donate/,
   "로컬 채팅 메시지는 실제 채팅 전송 경로를 사용하지 않는다");
-assert.doesNotMatch(source, /chrome\.storage|localStorage|sessionStorage/,
+assert.doesNotMatch(source, /chrome\.storage|sessionStorage|\.(?:setItem|removeItem)\(/,
   "로컬 채팅은 저장소에 기록하지 않는다");
+assert.deepEqual(source.match(/localStorage\S*/g), ['localStorage?.getItem("userStatus.idhash")'],
+  "페이지 저장소에서는 치지직이 둔 계정 표시만 읽는다");
 
 const watch = fs.readFileSync("src/multiviewWatch.js", "utf8");
 assert.match(watch, /vodLocalChatSession\.visible\(snapshot\.currentTime, 120\)/);

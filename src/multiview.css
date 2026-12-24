@@ -4358,6 +4358,15 @@ html.cheese-vod-local-chat-hide-bg
   display: block;
   line-height: calc(20px * var(--mv-vod-chat-scale, 1));
 }
+/* 이모티콘(22px)이 있는 줄. 줄이 그림보다 낮으면 줄 상자만 커지고 위에 붙인 닉네임이 그림보다 올라간다. */
+.mv-vod-chat-inline.has-emoji {
+  line-height: calc(25px * var(--mv-vod-chat-scale, 1));
+}
+/* vertical-align: middle 은 한글 글자의 가운데보다 약 1px 낮다(실측 1.3px). */
+.mv-vod-chat-inline.has-emoji .mv-vod-chat-emoji {
+  position: relative;
+  top: calc(-1px * var(--mv-vod-chat-scale, 1));
+}
 .mv-vod-chat-inline time,
 .mv-vod-chat-special-head time {
   color: var(--popup-muted, #9aa1a9);

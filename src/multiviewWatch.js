@@ -712,16 +712,17 @@
     // 끄면 입력창과 이미 입력한 로컬 채팅을 모두 감춘다(입력 내용은 남겨 다시 켜면 보인다).
     let vodLocalChatEnabled = false;
     if (vodLocalChatForm) vodLocalChatForm.hidden = true;
-    globalThis.CheeseReplayLocalChat.watchEnabledSetting((enabled) => {
+    const stopWatchingEnabled = globalThis.CheeseReplayLocalChat.watchEnabledSetting((enabled) => {
       vodLocalChatEnabled = enabled;
       if (vodLocalChatForm) vodLocalChatForm.hidden = !enabled;
       if (!enabled) pendingVodLocalRevealId = "";
       renderVodChat();
     });
-    globalThis.CheeseReplayLocalChat.bindComposer({
+    const unbindComposer = globalThis.CheeseReplayLocalChat.bindComposer({
       form: vodLocalChatForm,
       input: q("mvVodChatComposeInput"),
       button: q("mvVodChatComposeSend"),
+      getVideoNo: () => vodLocalChatSession.snapshot().videoNo,
       onSend: (text) => {
         if (!vodLocalChatEnabled) return;
         const playback = vodChatSession.snapshot();
@@ -1657,10 +1658,13 @@
         ? ` data-cheese-hl="${hl.role}"${hl.variant ? ` data-cheese-hl-mark="${hl.variant}"` : ""}` +
           `${hl.role === "mark" && !message.transparentNick ? " data-cheese-hl-nick" : ""}`
         : "";
+      const text = message.text ? renderVodChatText(message) : "";
+      // 이모티콘이 있는 줄은 줄높이를 그림에 맞춘다(그림이 줄보다 커서 닉네임만 위로 올라붙는다).
+      const emojiClass = text.includes('class="mv-vod-chat-emoji"') ? " has-emoji" : "";
       return `<article class="mv-vod-chat-row${roleClass}${localClass}${popupClasses}"${hlAttrs} data-chat-id="${esc(message.id)}" data-chat-time="${message.at}">` +
-        `<div class="mv-vod-chat-inline">${tnickSlot.time || ""}${time}${tnickSlot.badge || ""}${identity}${tnickSlot.message || ""}` +
+        `<div class="mv-vod-chat-inline${emojiClass}">${tnickSlot.time || ""}${time}${tnickSlot.badge || ""}${identity}${tnickSlot.message || ""}` +
         (message.text ? `<span class="mv-vod-chat-message"${roleMessageColor
-          ? ` style="color:${esc(roleMessageColor)}"` : ""}>${renderVodChatText(message)}</span>` : "") +
+          ? ` style="color:${esc(roleMessageColor)}"` : ""}>${text}</span>` : "") +
         `</div></article>`;
     }
 
@@ -1872,25 +1876,43 @@
       );
       if (videoChannel?.videoNo) {
         vodChatSession.start(videoChannel.videoNo, 0);
-        const identityRequestId = ++vodLocalIdentityRequestId;
-        void globalThis.CheeseReplayLocalChat.loadIdentity(
-          videoChannel.videoNo, videoChannel.ownerChannelId,
-        ).then((identity) => {
-          if (identityRequestId !== vodLocalIdentityRequestId ||
-              vodChatSourceId !== selectedId ||
-              vodChatSession.snapshot().videoNo !== videoChannel.videoNo) return;
-          if (vodLocalChatSession.setIdentity(identity)) {
-            globalThis.CheeseReplayLocalChat.applyAvatar(vodLocalChatAvatar, identity);
-            vodChatRenderSignature = "";
-            renderVodChat();
-          }
-        });
+        loadVodLocalIdentity(videoChannel, selectedId);
       }
       void loadVodChatEmojiMap().then(renderVodChat);
       void loadVodNicknameColorCodes();
       renderVodChat();
       syncVodFeed(selectedId);
     }
+
+    // 내 채팅에 붙일 이름·프로필·구독 배지를 받는다.
+    function loadVodLocalIdentity(videoChannel, selectedId) {
+      const identityRequestId = ++vodLocalIdentityRequestId;
+      void globalThis.CheeseReplayLocalChat.loadIdentity(
+        videoChannel.videoNo, videoChannel.ownerChannelId,
+      ).then((identity) => {
+        if (identityRequestId !== vodLocalIdentityRequestId ||
+            vodChatSourceId !== selectedId ||
+            vodChatSession.snapshot().videoNo !== videoChannel.videoNo) return;
+        if (vodLocalChatSession.setIdentity(identity)) {
+          globalThis.CheeseReplayLocalChat.applyAvatar(vodLocalChatAvatar, identity);
+          vodChatRenderSignature = "";
+          renderVodChat();
+        }
+      });
+    }
+
+    // 계정이 바뀌면 앞 계정의 이름·프로필·배지를 바로 거두고 새로 받는다.
+    const stopWatchingAccount = globalThis.CheeseReplayLocalChat.watchAccount((account) => {
+      const videoChannel = state.chosen.find((item) => item.channelId === vodChatSourceId);
+      if (!videoChannel?.videoNo || account === vodLocalChatSession.getIdentity().accountId) return;
+      vodLocalChatSession.setIdentity({});
+      globalThis.CheeseReplayLocalChat.applyAvatar(
+        vodLocalChatAvatar, vodLocalChatSession.getIdentity(),
+      );
+      vodChatRenderSignature = "";
+      renderVodChat();
+      loadVodLocalIdentity(videoChannel, vodChatSourceId);
+    });
 
     // '다시 시도': 받기를 다시 하고, 받을 것이 없으면 영상 칸에 재생 위치를 다시 보내 달라고 한다.
     function retry() {
@@ -1917,6 +1939,10 @@
       resetBadge,
       dispose() {
         if (disposed) return;
+        stopWatchingAccount();
+        stopWatchingEnabled();
+        unbindComposer();
+        vodChatLatest.dispose();
         closeVodBadgeChatPopover(true);
         vodBadgeChatToast?.hide();
         stopVodChat();
