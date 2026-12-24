@@ -35,7 +35,7 @@ check(/\["\[data-vod-speed-panel\]", "cheeseVodSpeedPanel", true\]/.test(setting
 check(/현재 배속을 표시하는 버튼을\s+추가합니다\(기본 꺼짐\)/.test(settingsHtml), "설정: 재생 속도 버튼 기본값 문구가 코드와 같다");
 check(/if \(!on && speedControlHovered\) return;/.test(mixer), "말풍선 시간이 끝나도 버튼 위에 있으면 컨트롤 바를 놓지 않는다");
 
-const FUNCTIONS = ["setPlaybackRate", "currentPlaybackRate", "normalizeVodSpeedRate", "applyPlaybackSpeed", "nextPresetSpeed", "nextFineSpeed",
+const FUNCTIONS = ["setPlaybackRate", "currentPlaybackRate", "normalizeVodSpeedRate", "applyPlaybackSpeed", "adoptNativeSpeedKey", "nextPresetSpeed", "nextFineSpeed",
   "stepPlaybackSpeed", "stepPlaybackSpeedFine", "resetPlaybackSpeed", "cyclePlaybackSpeed", "onSpeedWheel", "createSpeedPanel",
   "positionSpeedPanel", "isSpeedAdVisible", "speedTargetVideo", "applyRememberedSpeed", "watchSpeedVideos", "createSpeedButton", "syncSpeedButton", "ensureSpeedButton", "removeSpeedButton"];
 
@@ -82,7 +82,8 @@ const FUNCTIONS = ["setPlaybackRate", "currentPlaybackRate", "normalizeVodSpeedR
       window.addEventListener('message', (e) => { if (e.data?.source === 'cheese-vod-speed') window.__msgs.push(e.data); });
       ${sliceConst("SPEED_BUTTON_CLASS")}${sliceConst("SPEED_CONTROL_CLASS")}${sliceConst("SPEED_STEPS")}${sliceConst("SPEED_DEFAULT")}
       ${sliceConst("SPEED_REAPPLY_WINDOW_MS")}${sliceConst("SPEED_AD_MARKER_SEL")}${sliceConst("speedWatchedVideos")}${sliceConst("SPEED_FINE_STEP")}${sliceConst("SPEED_MIN")}${sliceConst("SPEED_MAX")}${sliceConst("roundSpeed")}${sliceConst("formatSpeed")}
-      let vodSpeedPanel = true, speedControlHovered = false;
+      let vodSpeedPanel = true, speedControlHovered = false, vodSpeedNativeKeyUntil = 0;
+      window.nativeKey = () => { vodSpeedNativeKeyUntil = performance.now() + 400; };
       window.__keep = [];
       const keepControlsAlive = (on) => window.__keep.push(on);
       let vodSpeedWheelStep = "preset", vodSpeedRemember = false, vodSpeedRate = null, vodSpeedAppliedVideo = null, vodSpeedAppliedPath = "";
@@ -224,6 +225,14 @@ const FUNCTIONS = ["setPlaybackRate", "currentPlaybackRate", "normalizeVodSpeedR
     await ev(`(() => { const v = document.querySelector('#p video'); v.playbackRate = 1.5; return 1; })()`);
     await sleep(40);
     check(await rate() === 1.25, "잠시 동안은 되돌림으로 본다");
+    await ev(`window.__msgs.length = 0; nativeKey(); document.querySelector('#p video').playbackRate = 1.5; 1`);
+    await sleep(40);
+    check(await rate() === 1.5 && await ev(`getRemembered()`) === 1.5 && same(await ev(`window.__msgs.map((m) => m.rate)`), [1.5]),
+      "치지직 단축키(Shift + > <)로 바꾼 속도는 되돌리지 않고 기억한다");
+    await ev(`nativeKey(); document.querySelector('#p video').playbackRate = 1.25; 1`);
+    await sleep(40);
+    check(await rate() === 1.25 && await ev(`getRemembered()`) === 1.25, "이어서 눌러도 따라간다");
+    await sleep(450); // 단축키로 볼 시간이 지난 뒤
     await ev(`(() => { const v = document.querySelector('#p video'); const now = performance.now.bind(performance); performance.now = () => now() + 4000; v.playbackRate = 1.5; return 1; })()`);
     await sleep(40);
     check(await rate() === 1.5, "그 뒤에는 치지직 메뉴로 바꾼 속도를 덮어쓰지 않는다");

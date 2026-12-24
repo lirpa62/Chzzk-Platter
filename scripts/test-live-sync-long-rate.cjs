@@ -49,11 +49,11 @@ const constants = () => ({
   SYNC_JUMP_ADJUST_STEP_S: constValue("SYNC_JUMP_ADJUST_STEP_S"),
 });
 
-function run({ source, longRate = "off", mode = "rate", lat = 33, jumpCfg = 12, enable = 3 }) {
+function run({ source, longRate = "off", mode = "rate", lat = 33, jumpCfg = 12, enable = 3, userRate = 1 }) {
   const ctx = vm.createContext({ Date, Math, Number, ...constants(),
     SYNC_CATCH_UP_CHECK_MS: 250, SYNC_RATE: 1.5, SYNC_MODE: mode, syncLongRate: longRate, syncJumpCfgS: jumpCfg,
     syncCfg: { enable, target: 2 }, syncAdaptBoost: 0, syncSkipMode: false, syncIntendedRate: 1, syncCatchUp: null,
-    jumped: 0, video: { paused: false, seeking: false, readyState: 4, playbackRate: 1, addEventListener() {} },
+    jumped: 0, video: { paused: false, seeking: false, readyState: 4, playbackRate: userRate, addEventListener() {} },
     window: { setTimeout: () => 1 },
   });
   vm.runInContext(`
@@ -66,7 +66,7 @@ function run({ source, longRate = "off", mode = "rate", lat = 33, jumpCfg = 12, 
     function findPlayer() { return null; } function keepControlsVisible() {} function updateSyncButtonState() {} function diagEvent() {}
     function isSyncBufferStarved() { return false; } function raiseSyncAdapt() {} function stopSyncCatchUp() {}
     ${fnSrc("startSyncCatchUp")}
-    this.go = () => { startSyncCatchUp(${source ? `{ source: "${source}" }` : ""}); return { jumped, rate: video.playbackRate, max: syncCatchUp && syncCatchUp.maxDurationMs }; };`, ctx);
+    this.go = () => { startSyncCatchUp(${source ? `{ source: "${source}" }` : ""}); return { jumped, rate: video.playbackRate, max: syncCatchUp && syncCatchUp.maxDurationMs, back: syncCatchUp && syncCatchUp.originalRate }; };`, ctx);
   return ctx.go();
 }
 
@@ -83,6 +83,21 @@ check(run({ source: "manual", longRate: "off" }).jumped === 1, "'라이브로 �
 check(run({ source: "manual", longRate: "all", mode: "jump" }).jumped === 1, "'즉시 라이브로 이동' 방식이면 범위와 관계없이 즉시 이동한다");
 const small = run({ source: "manual", lat: 8 });
 check(small.jumped === 0 && small.max === constValue("SYNC_MAX_DURATION_MS"), "기준보다 작은 지연은 예전처럼 배속(최대 시간 30초 그대로)");
+
+// ── 사용자가 배속을 골라 보는 중(치지직 타임머신 배속 단축키) ──────────────────
+const fast = run({ source: "manual", lat: 8, userRate: 2 });
+check(fast.rate === 2 && fast.back === 1, "2배속에서 누르면 1.5배속으로 내리지 않고 2배속으로 따라잡고, 끝나면 1배속으로 둔다");
+const slow = run({ source: "manual", lat: 8, userRate: 0.75 });
+check(slow.rate === 1.5 && slow.back === 0.75, "느리게 보던 중에 누르면 따라잡은 뒤 고른 속도로 되돌린다");
+{
+  const auto = (playbackRate) => {
+    const ctx = vm.createContext({ Date, Math, hlsSeekLocked: false, autoCatchUpPauseUntil: 0, SYNC_USER_RATE_EPS: constValue("SYNC_USER_RATE_EPS"),
+      findVideo: () => ({ paused: false, seeking: false, readyState: 4, playbackRate }) });
+    return vm.runInContext(`${fnSrc("canAutoCatchUpBase")}\ncanAutoCatchUpBase()`, ctx);
+  };
+  check([0.5, 0.75, 1.25, 2].every((rate) => auto(rate) === false), "사용자가 고른 배속으로 보는 중에는 자동으로 따라잡지 않는다");
+  check([1, 1.03, 0].every((rate) => auto(rate) === true), "1배속·치지직 자체 따라잡기(1.03)·붙잡아 둔 상태(0)에서는 예전과 같다");
+}
 
 // ── 즉시 이동 기준 ──────────────────────────────────────────────────────
 check(run({ source: "manual", lat: 15, jumpCfg: 20 }).jumped === 0, "기준을 20초로 늘리면 지연 15초는 배속으로 따라잡는다");

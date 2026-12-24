@@ -660,6 +660,8 @@
   const SPEED_DEFAULT = 1;
   const SPEED_FINE_STEP = 0.05;
   const SPEED_REAPPLY_WINDOW_MS = 3000;
+  // 치지직 배속 단축키(Shift + > <)를 누른 뒤 이 시간 안의 속도 변화는 사용자가 고른 속도로 본다.
+  const SPEED_NATIVE_KEY_WINDOW_MS = 400;
   const SPEED_MIN = SPEED_STEPS[0];
   const SPEED_MAX = SPEED_STEPS[SPEED_STEPS.length - 1];
   let vodSpeedWheelStep = "preset"; // 휠 단위: preset(치지직 단계, 기본) | fine(0.05)
@@ -691,6 +693,7 @@
   const SYNC_MENU_ID = "cheese-live-sync-menu";
   const SYNC_CHECK_MS = 1000; // 버튼 활성/비활성 갱신 주기
   const SYNC_CATCH_UP_CHECK_MS = 250;
+  const SYNC_USER_RATE_EPS = 0.05; // 1배속에서 이만큼 넘게 벗어나면 사용자가 고른 배속(치지직 자체 따라잡기 1.03 은 제외)
   let SYNC_RATE = 1.5; // 따라잡기 배속(설정으로 변경 가능: 1.2/1.5/2/3)
   // 따라잡기 방식: "rate"=배속으로 서서히(기본) | "jump"=라이브 엣지로 즉시 점프.
   // 따라잡기 방식은 배속과 라이브 엣지 즉시 이동을 지원한다.
@@ -8996,8 +8999,11 @@
   );
 
   // 재생 속도 단축키(다시보기 전용). 유튜브와 같은 키를 쓴다.
-  //   Shift + >  빠르게 / Shift + <  느리게 / Shift + ?  1배속 복귀
-  // ⚠ 자판 배열·조합에 따라 e.key 가 ">" 로 올 수도, "." 로 올 수도 있어 둘 다 본다.
+  //   Shift + >  빠르게 / Shift + <  느리게 → 치지직이 처리한다(2026-12 추가. 단계와 계산이 우리와 같다).
+  //   Shift + ?  1배속 복귀 → 치지직에 없어 우리가 처리한다.
+  // ⚠ > < 를 우리가 가로채면 치지직의 배속 표시가 뜨지 않고, 치지직이 막아 둔 광고 중에도 속도를 바꾸려 든다.
+  //   그래서 막지 않고, 바뀐 속도만 이어받는다(adoptNativeSpeedKey).
+  // ⚠ 자판 배열·조합에 따라 e.key 가 "?" 로 올 수도, "/" 로 올 수도 있어 둘 다 본다.
   document.addEventListener(
     "keydown",
     (e) => {
@@ -9007,17 +9013,12 @@
         return;
       if (!document.querySelector(".webplayer-internal-video")) return;
       const key = e.key;
-      let handled = true;
-      if (key === ">" || key === "." || e.code === "Period") {
-        stepPlaybackSpeed(1);
-      } else if (key === "<" || key === "," || e.code === "Comma") {
-        stepPlaybackSpeed(-1);
-      } else if (key === "?" || key === "/" || e.code === "Slash") {
-        resetPlaybackSpeed();
-      } else {
-        handled = false;
+      if (e.code === "Period" || e.code === "Comma") {
+        vodSpeedNativeKeyUntil = performance.now() + SPEED_NATIVE_KEY_WINDOW_MS;
+        return;
       }
-      if (!handled) return;
+      if (key !== "?" && key !== "/" && e.code !== "Slash") return;
+      resetPlaybackSpeed();
       e.preventDefault();
       e.stopPropagation();
     },
@@ -11103,6 +11104,11 @@
     const video = findVideo();
     if (!video) return false;
     if (video.paused || video.seeking || video.readyState < 3) return false;
+    // 사용자가 배속을 골라 보는 중이면 끌어당기지 않는다. ⚠ 치지직이 타임머신 라이브에 배속 단축키를 넣은 뒤로,
+    // 0.5배속으로 보면 지연이 늘어 8초 만에 1.5배속으로 바뀌고 38초 뒤 라이브로 건너뛰었다(실측 2026-12-25).
+    // 치지직 자체 따라잡기(1.03배)와 재생을 붙잡아 둔 상태(0)는 사용자가 고른 속도가 아니다.
+    const rate = video.playbackRate;
+    if (rate > 0 && Math.abs(rate - 1) > SYNC_USER_RATE_EPS) return false;
     return true;
   }
 
@@ -11161,6 +11167,17 @@
       window.postMessage({ source: "cheese-vod-speed", type: "save", rate: vodSpeedRate }, BRIDGE_ORIGIN);
     }
     return applied;
+  }
+
+  // 치지직 배속 단축키로 바뀐 속도를 기억한다. 맞으면 true(되돌림으로 보고 다시 맞추지 않는다).
+  let vodSpeedNativeKeyUntil = 0;
+  function adoptNativeSpeedKey(video) {
+    if (performance.now() > vodSpeedNativeKeyUntil || !(video.playbackRate > 0)) return false;
+    if (vodSpeedRemember && normalizeVodSpeedRate(video.playbackRate) !== vodSpeedRate) {
+      vodSpeedRate = normalizeVodSpeedRate(video.playbackRate);
+      window.postMessage({ source: "cheese-vod-speed", type: "save", rate: vodSpeedRate }, BRIDGE_ORIGIN);
+    }
+    return true;
   }
 
   // ⚠ 가장 가까운 단계에서 출발하지 않는다. 0.05 단위로 맞춘 1.15 에서는 가까운 1.25 를 건너뛰어 1.5 로 갔다.
@@ -11313,6 +11330,7 @@
         return;
       }
       if (!vodSpeedRemember || vodSpeedRate == null || video.playbackRate === 0 || isSpeedAdVisible()) return;
+      if (adoptNativeSpeedKey(video)) return;
       if (Math.abs(video.playbackRate - vodSpeedRate) >= 0.001) setPlaybackRate(findCorePlayer(), video, vodSpeedRate);
     };
     video.addEventListener("ratechange", reapply);
@@ -11327,7 +11345,10 @@
       speedWatchedVideos.add(video);
       for (const type of ["loadedmetadata", "playing", "ratechange"]) {
         video.addEventListener(type, () => {
-          if (isVodSeekPage() && !featureFlags.speedButton) applyRememberedSpeed(findPlayer());
+          if (isVodSeekPage() && !featureFlags.speedButton) {
+            if (type === "ratechange" && !isSpeedAdVisible()) adoptNativeSpeedKey(video);
+            applyRememberedSpeed(findPlayer());
+          }
           if (type === "ratechange") syncSpeedButton();
         });
       }
@@ -12941,18 +12962,23 @@
       return;
     }
 
-    const originalRate = video.playbackRate || 1;
-    setPlaybackRate(core, video, SYNC_RATE);
-    if (video.playbackRate !== SYNC_RATE) return; // 배속 적용 실패
+    // ⚠ 타임머신에서 이미 더 빠르게 보는 중이면 그 속도로 따라잡고, 닿으면 1배속으로 둔다. 예전에는 2배속에서 누르면
+    //   1.5배속으로 내려간 뒤 '사용자가 느리게 돌림' 조건에 바로 걸려 1.5배속으로 남았다.
+    const userRate = video.playbackRate || 1;
+    const originalRate = Math.min(1, userRate);
+    const rate = Math.max(SYNC_RATE, userRate);
+    if (userRate !== rate) setPlaybackRate(core, video, rate);
+    if (video.playbackRate !== rate) return; // 배속 적용 실패
     // 우리가 마지막으로 '의도한' 배속. 다른 확장(Video Speed Controller 등)이
     // playbackRate 를 덮어써도, 원복 여부를 이 값으로 판단하지 않기 위해 남긴다.
-    syncIntendedRate = SYNC_RATE;
-    diagEvent("catchup-start", { source, mode: "rate", v: lat, rate: SYNC_RATE });
+    syncIntendedRate = rate;
+    diagEvent("catchup-start", { source, mode: "rate", v: lat, rate });
     const now = Date.now();
     syncCatchUp = {
       core,
       source,
       longRate,
+      rate,
       originalRate,
       startedAt: now,
       video,
@@ -12962,7 +12988,7 @@
       maxDurationMs: longRate
         ? Math.max(
           SYNC_MAX_DURATION_MS,
-          ((lat - syncTargetS()) / Math.max(0.1, SYNC_RATE - 1)) * 1000 * SYNC_LONG_RATE_TIME_MARGIN,
+          ((lat - syncTargetS()) / Math.max(0.1, rate - 1)) * 1000 * SYNC_LONG_RATE_TIME_MARGIN,
         )
         : SYNC_MAX_DURATION_MS,
     };
@@ -13007,9 +13033,9 @@
       //   느리게 돌림' 조건에 걸려 따라잡기가 끝나고(이어 하기도 걸리지 않음) 지연 41초에서 1배속으로 남았다.
       //   → 우리 seek 직후에 내려간 배속은 다시 올린다.
       if (Date.now() < (session.ownSeekUntil || 0) && video.playbackRate > 0 &&
-          video.playbackRate < SYNC_RATE - 0.01) {
-        setPlaybackRate(session.core, video, SYNC_RATE);
-        diagEvent("catchup-rate-restore", { rate: SYNC_RATE });
+          video.playbackRate < session.rate - 0.01) {
+        setPlaybackRate(session.core, video, session.rate);
+        diagEvent("catchup-rate-restore", { rate: session.rate });
       }
       const cur = getLiveLatencySeconds(syncCatchUp.core);
       const tnow = Date.now();
