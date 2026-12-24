@@ -278,6 +278,9 @@ const cleanup = () => {
     await until(`document.querySelectorAll('#caList .ca-row').length === 5`);
     await ev(`document.querySelector('[data-date-picker="from"] [data-action="date-toggle"]').click()`);
     ok(await ev(`!document.querySelector('[data-date-picker="from"] .popup-calendar').hidden && document.querySelectorAll('[data-date-picker="from"] .popup-calendar-day').length === 42`), "시작일은 확장 공용 달력으로 고른다");
+    // 달력은 오늘이 있는 달로 열린다. 시험 자료가 있는 2026년 11월까지 옮긴다.
+    await ev(`(() => { const q = (s) => document.querySelector('[data-date-picker="from"] ' + s); const at = () => q('.popup-calendar-day:nth-child(15)').dataset.date.slice(0, 7);
+      for (let i = 0; i < 240 && at() !== "2026-11"; i += 1) q('[data-calendar-action="' + (at() > "2026-11" ? "prev" : "next") + '"]').click(); })()`);
     await ev(`document.querySelector('[data-date-picker="from"] [data-date="2026-11-01"]').click()`);
     ok(await ev(`document.querySelectorAll('#caList .ca-row').length === 4 && document.querySelector('[data-date-label="from"]').textContent === '2026-11-01' && document.querySelector('[data-date-picker="from"] .popup-calendar').hidden`), "시작일로 거르고 달력을 닫는다");
     await ev(`document.querySelector('[data-date-picker="from"] [data-action="date-toggle"]').click(); document.querySelector('[data-date-picker="from"] [data-calendar-action="clear"]').click()`);
