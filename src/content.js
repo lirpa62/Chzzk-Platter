@@ -30897,14 +30897,6 @@ html.cheese-sidebar-resizing div#layout-body {
       `<span class="cheese-schedule-bone is-lb-name"></span><span class="cheese-schedule-bone is-lb-record"></span></div>`
     ).repeat(8);
 
-  // mine: 팔로잉 채널 id 집합(소문자). 로그인하지 않았거나 받지 못했으면 null → 나누지 않고 한 목록으로 보인다.
-  function renderFeverList(list, entry, mine) {
-    // 마우스가 목록 위에 있으면 보이던 순서를 지키고 새로 시작한 곳만 뒤에 붙인다(누르려던 줄이 다른 줄로 바뀌지 않게).
-    const shown = list.matches(":hover") ? [...list.querySelectorAll("[data-fv-key]")].map((el) => el.dataset.fvKey) : [];
-    const place = new Map(shown.map((id, index) => [id, index]));
-    const placeOf = (row) => place.get(row.id) ?? shown.length;
-    const rows = [...entry.rows].sort((a, b) => placeOf(a) - placeOf(b) || b.level - a.level || b.viewers - a.viewers);
-    const html = (part) => part.map((row) => feverRowHtml(row, entry.at + row.remainMs)).join("");
   // 이미 보이는 줄에 새 값을 넣는다. 줄을 새로 만들지 않아야 막대가 이어서 움직이고, 누르는 중인 줄이 바뀌지 않는다.
   function patchFeverRow(old, next) {
     const pick = (root, selector) => root.querySelector(selector);
@@ -30957,6 +30949,14 @@ html.cheese-sidebar-resizing div#layout-body {
     });
   }
 
+  // mine: 팔로잉 채널 id 집합(소문자). 로그인하지 않았거나 받지 못했으면 null → 나누지 않고 한 목록으로 보인다.
+  function renderFeverList(list, entry, mine) {
+    // 마우스가 목록 위에 있으면 보이던 순서를 지키고 새로 시작한 곳만 뒤에 붙인다(누르려던 줄이 다른 줄로 바뀌지 않게).
+    const shown = list.matches(":hover") ? [...list.querySelectorAll("[data-fv-key]")].map((el) => el.dataset.fvKey) : [];
+    const place = new Map(shown.map((id, index) => [id, index]));
+    const placeOf = (row) => place.get(row.id) ?? shown.length;
+    const rows = [...entry.rows].sort((a, b) => placeOf(a) - placeOf(b) || b.level - a.level || b.viewers - a.viewers);
+    const html = (part) => part.map((row) => feverRowHtml(row, entry.at + row.remainMs)).join("");
     const group = (title, part, body) => `<div class="cheese-fv-group">${title} <em>${part.length}</em></div>${body}`;
     const following = mine ? rows.filter((row) => mine.has(row.id)) : [];
     const others = mine ? rows.filter((row) => !mine.has(row.id)) : rows;
@@ -31016,11 +31016,11 @@ html.cheese-sidebar-resizing div#layout-body {
   // 남은 시간 글자를 맞춘다. 돌려주는 값: 시간이 방금(2~20초 전) 다 된 줄이 있는가.
   function tickFeverTimes(popover) {
     const now = Date.now();
+    let ended = false;
     popover.querySelectorAll("[data-fv-end]").forEach((el) => {
       const left = Number(el.dataset.fvEnd) - now;
       const text = feverRemainText(left);
       if (el.textContent !== text) el.textContent = text;
-    let ended = false;
       el.classList.toggle("is-soon", left <= 60000);
       ended ||= -left >= FEVER_ENDED_FIRST_MS && -left <= FEVER_ENDED_MAX_MS;
     });
