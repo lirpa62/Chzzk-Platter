@@ -6,7 +6,7 @@
   const LOCAL_ROW_ATTR = "data-cheese-replay-local-chat";
   const ROW_SELECTOR = "[class*='_item_']";
   const COMPOSER_DISPOSE = Symbol("replayLocalChatDispose");
-  // 입력 잠금(광고·채팅 불러오는 중). form[COMPOSER_SET_BLOCKED](true|false)
+  // 입력 잠금(광고·채팅 불러오는 중). form[COMPOSER_SET_BLOCKED](true|false, 입력칸에 적을 까닭)
   const COMPOSER_SET_BLOCKED = Symbol("replayLocalChatSetBlocked");
   const BLOCKED_PLACEHOLDER = "채팅을 불러오는 동안에는 입력할 수 없습니다";
   const CHANNEL_ID_RE = /^[0-9a-f]{32}$/i;
@@ -314,13 +314,13 @@
       input.focus();
     };
     // 입력 중이던 글자는 지우지 않는다(잠금이 풀리면 이어서 보낼 수 있다).
-    form[COMPOSER_SET_BLOCKED] = (next) => {
+    form[COMPOSER_SET_BLOCKED] = (next, reason = BLOCKED_PLACEHOLDER) => {
       const value = next === true;
       if (value === blocked) return;
       blocked = value;
       if (blocked && document.activeElement === input) input.blur();
       input.disabled = blocked;
-      input.placeholder = blocked ? BLOCKED_PLACEHOLDER : placeholder;
+      input.placeholder = blocked ? reason : placeholder;
       container?.classList.toggle("is-blocked", blocked);
       update();
     };
@@ -1191,7 +1191,7 @@
     watchHideToolsSetting,
     watchStyleClasses,
     bindLatestButton,
-    setComposerBlocked: (form, blocked) => form?.[COMPOSER_SET_BLOCKED]?.(blocked),
+    setComposerBlocked: (form, blocked, reason) => form?.[COMPOSER_SET_BLOCKED]?.(blocked, reason),
     normalizeIdentity,
     applyAvatar,
     loadIdentity,

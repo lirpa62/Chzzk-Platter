@@ -733,6 +733,12 @@
         }
       },
     });
+    // 광고 중에는 영상이 멈춰 있어 쓴 채팅의 시각이 맞지 않는다. 치지직 다시보기처럼 입력을 잠근다.
+    function syncVodComposerAd() {
+      globalThis.CheeseReplayLocalChat.setComposerBlocked(vodLocalChatForm,
+        Boolean(vodChatSourceId) && cells.get(vodChatSourceId)?.dataset.adPlaying === "true",
+        "광고 중에는 입력할 수 없습니다");
+    }
     const vodBadgeChatAnchor = q("mvVodBadgeChatAnchor");
     const vodBadgeChatTrigger = q("mvVodBadgeChatTrigger");
     const vodBadgeChatPopover = q("mvVodBadgeChatPopover");
@@ -1846,6 +1852,7 @@
       vodBadgeChatDock?.refresh();
       vodChatSourceId = selectedId;
       vodChatRenderSignature = "";
+      syncVodComposerAd();
       const videoChannel = state.chosen.find((item) => item.channelId === selectedId);
       vodLocalChatSession.setVideo(videoChannel?.videoNo || "");
       globalThis.CheeseReplayLocalChat.applyAvatar(
@@ -1892,6 +1899,7 @@
       start,
       stop: stopVodChat,
       render: renderVodChat,
+      syncAd: syncVodComposerAd,
       updatePlayback: updateVodChatPlayback,
       retry,
       resetBadge,
@@ -10427,6 +10435,7 @@
       if (!cell) return;
       cell.dataset.adPlaying = String(data.adPlaying);
       cell.dataset.wideScreenOn = String(data.wideScreenOn);
+      for (const pane of vodPanes) if (pane.sourceId() === channelId) pane.syncAd();
       if (data.wideScreenOn) {
         cell.dataset.widePromptPending = "false";
       } else if (data.adPlaying) {
