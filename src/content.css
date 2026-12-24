@@ -7349,6 +7349,116 @@ html[data-cheese-fever-now-filter]
   section[aria-labelledby^="fever-now-"]:has(> ul > li[data-fever-now-card]):not([data-cheese-fever-now-show]) {
   display: none !important;
 }
+/* 정렬 앞 '자리 고정' 스위치. 치지직 '새 이모티콘만' 스위치의 크기·색(2026-12-25 실측: 31×16, 막대 12, 손잡이 16). */
+.cheese-fever-now-hold {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  color: var(--sem-color-content-neutral-cool-weak, #697183);
+  font-family: "Sandoll Nemony2", "Apple SD Gothic NEO", "Helvetica Neue", Helvetica, "Malgun Gothic", "맑은 고딕", sans-serif;
+  font-size: 14px;
+  line-height: 15px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.cheese-fever-now-hold:has(input:checked) {
+  color: var(--sem-color-content-neutral-cool-strong, #4d5468);
+}
+.theme_dark .cheese-fever-now-hold:has(input:checked) {
+  color: var(--sem-color-content-neutral-cool-strong, #c9cedc);
+}
+.cheese-fever-now-hold input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+.cheese-fever-now-hold i {
+  position: relative;
+  width: 31px;
+  height: 12px;
+  margin: 2px 0;
+  border-radius: 6px;
+  background: var(--sem-color-surface-neutral-strong, #9da5b6);
+  transition: background-color 0.4s ease-in-out;
+}
+.cheese-fever-now-hold i::before {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px 1px rgba(0, 0, 0, 0.12), 0 1px 1px rgba(0, 0, 0, 0.2);
+  transform: translateY(-50%);
+  transition: transform 0.4s;
+  content: "";
+}
+.cheese-fever-now-hold input:checked + i {
+  background: var(--sem-color-surface-brand-strong, #00c37d);
+}
+.cheese-fever-now-hold input:checked + i::before {
+  transform: translate(100%, -50%);
+}
+.cheese-fever-now-hold input:focus-visible + i {
+  outline: 2px solid var(--sem-color-surface-brand-strong, #00c37d);
+  outline-offset: 4px;
+}
+.cheese-fever-now-hold::after {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 9px);
+  right: 0;
+  padding: 7px 10px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+  color: #1d1f22;
+  font-size: 12px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s;
+  visibility: hidden;
+  content: attr(data-tip);
+}
+.theme_dark .cheese-fever-now-hold::after {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: #33363c;
+  color: #f2f4f5;
+}
+.cheese-fever-now-hold:hover::after,
+.cheese-fever-now-hold:has(input:focus-visible)::after {
+  opacity: 1;
+  transition-delay: 0.4s;
+  visibility: visible;
+}
+@media (max-width: 767.98px) {
+  .cheese-fever-now-hold::after {
+    right: auto;
+    left: 0;
+  }
+}
+/* 칩과 스위치가 늘어 한 줄에 다 들어가지 않으면 정렬 쪽을 다음 줄로 내린다(치지직 상태 칩이 잘리지 않게). */
+@media (min-width: 768px) {
+  .cheese-fever-now-row {
+    flex-wrap: wrap;
+    row-gap: 10px !important;
+  }
+  .cheese-fever-now-row > div[class*="_option_"] {
+    margin-left: auto;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cheese-fever-now-hold i,
+  .cheese-fever-now-hold i::before {
+    transition: none;
+  }
+}
 /* 거르거나 자리를 고정하는 동안: 치지직이 미리 잰 자리에서 미끄러지는 움직임과, 빠진 카드의 사본을 보이지 않게 한다.
    (Web Animations 는 !important 를 이기지 못한다.) */
 html[data-cheese-fever-now-still] li[data-fever-now-card] {

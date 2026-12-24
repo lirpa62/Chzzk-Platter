@@ -40013,12 +40013,14 @@ html.cheese-sidebar-resizing div#layout-body {
   const FEVER_NOW_MINE_TTL_MS = 10 * 60 * 1000;
   const FEVER_NOW_MINE_RETRY_MS = 60 * 1000;
   const FEVER_NOW_HOLD_KEY = "cheeseFeverNowHold"; // 카드 자리 고정(기본 켬)
+  const FEVER_NOW_SWITCH_CLASS = "cheese-fever-now-hold"; // 정렬 앞 '자리 고정' 스위치
   const FEVER_NOW_STILL_ATTR = "data-cheese-fever-now-still"; // <html>. 치지직의 미끄러짐·사본을 보이지 않게 한다
   const FEVER_NOW_GAP_ATTR = "data-cheese-fever-now-gap"; // 비어 버린 구역의 자리를 지키는 칸
   const FEVER_NOW_SECTIONS = [["ENDING_SOON", "마감 임박"], ["RUNNING", "진행 중"], ["COLLECTING", "모집 중"]];
   const FEVER_NOW_AWAY_MS = 30 * 1000; // 이만큼 넘게 다른 탭에 있다 오면 자리를 처음부터 다시 정한다
   let feverNowFilterOn = true;
   let feverNowHoldOn = true;
+  let feverNowReady = false; // 저장값을 읽기 전에는 그리지 않는다(꺼 둔 스위치가 켜졌다 꺼지지 않게)
   let feverNowHold = { scope: null, sections: new Map() }; // 구역 → { slots: 채널 id|null, rows: 줄 높이, width, height }
   const feverNowAreas = new WeakMap(); // 카드 → 정해 둔 grid-area
   let feverNowStillTimer = 0;
@@ -40060,6 +40062,31 @@ html.cheese-sidebar-resizing div#layout-body {
     document.querySelectorAll(`.${FEVER_NOW_BAR_CLASS}, .${FEVER_NOW_EMPTY_CLASS}`).forEach((el) => el.remove());
   }
 
+  // 정렬 앞 '자리 고정' 스위치. 설정과 같은 값을 바꾼다. 로그인하면 그 자리에 나오는 치지직 '새 이모티콘만' 스위치와
+  // 같은 모양이다(로그인하지 않으면 그 스위치가 없어 클래스를 빌리지 못하므로 우리 CSS 로 그린다).
+  function drawFeverNowSwitch(filter) {
+    const option = filter.querySelector(':scope > div[class*="_option_"]');
+    if (!option) return;
+    let label = option.querySelector(`:scope > .${FEVER_NOW_SWITCH_CLASS}`);
+    if (!label) {
+      label = document.createElement("label");
+      label.className = FEVER_NOW_SWITCH_CLASS;
+      label.dataset.tip = "방송이 빠져도 카드가 밀리지 않습니다";
+      label.innerHTML = `<span>자리 고정</span><input type="checkbox" role="switch" aria-description="${label.dataset.tip}"><i aria-hidden="true"></i>`;
+      label.querySelector("input").addEventListener("change", (event) => {
+        feverNowHoldOn = event.target.checked;
+        ensureFeverNow();
+        try {
+          void chrome.storage.local.set({ [FEVER_NOW_HOLD_KEY]: feverNowHoldOn }).catch(() => {});
+        } catch {}
+      });
+      option.prepend(label);
+    }
+    const input = label.querySelector("input");
+    if (input.checked !== feverNowHoldOn) input.checked = feverNowHoldOn;
+    filter.classList.add("cheese-fever-now-row");
+  }
+
   function clearFeverNow() {
     feverNowObserver?.disconnect();
     feverNowObserved = null;
@@ -40069,6 +40096,7 @@ html.cheese-sidebar-resizing div#layout-body {
     document.documentElement.removeAttribute(FEVER_NOW_STILL_ATTR);
     clearFeverNowBar();
     clearFeverNowHold(document);
+    document.querySelectorAll(`.${FEVER_NOW_SWITCH_CLASS}`).forEach((el) => el.remove());
   }
 
   function setFeverNowSelected(key) {
@@ -40229,7 +40257,7 @@ html.cheese-sidebar-resizing div#layout-body {
   }
 
   function ensureFeverNow(records) {
-    const tab = (feverNowFilterOn || feverNowHoldOn) && IS_TOP_FRAME && location.pathname.replace(/\/+$/, "") === FEVER_PAGE_URL
+    const tab = feverNowReady && IS_TOP_FRAME && location.pathname.replace(/\/+$/, "") === FEVER_PAGE_URL
       ? document.querySelector('button#COLLECTING[role="tab"]')
       : null;
     const filter = tab?.closest('div[class*="_filter_"]');
@@ -40253,11 +40281,12 @@ html.cheese-sidebar-resizing div#layout-body {
     setFeverNowAttr(document.documentElement, FEVER_NOW_ACTIVE_ATTR, chosen ? "" : null);
     if (feverNowHoldOn && (!chosen || total)) {
       const pressed = [...filter.querySelectorAll('[aria-selected="true"], [aria-pressed="true"], [aria-checked="true"], input:checked')]
-        .filter((el) => !el.closest(`.${FEVER_NOW_BAR_CLASS}`)).map((el) => el.id || el.textContent);
+        .filter((el) => !el.closest(`.${FEVER_NOW_BAR_CLASS}, .${FEVER_NOW_SWITCH_CLASS}`)).map((el) => el.id || el.textContent);
       holdFeverNowCards(content, [...pressed, chosen?.key || ""].join("|"), !!chosen);
     } else clearFeverNowHold(content);
     stillFeverNow(!!chosen || feverNowHoldOn, Array.isArray(records) &&
       records.some((r) => [...r.addedNodes, ...r.removedNodes].some((n) => n.matches?.("li[data-fever-now-card], section"))));
+    drawFeverNowSwitch(filter);
     if (choices.length) drawFeverNowBar({ tab, filter, content, choices, chosen, total });
     else clearFeverNowBar();
   }
@@ -40404,6 +40433,7 @@ html.cheese-sidebar-resizing div#layout-body {
     const readFeverNowSettings = () => chrome.storage.local.get(FEVER_NOW_KEYS).then((data) => {
       feverNowFilterOn = data?.[FEVER_NOW_FILTER_KEY] !== false;
       feverNowHoldOn = data?.[FEVER_NOW_HOLD_KEY] !== false;
+      feverNowReady = true;
       ensureFeverNow();
     }).catch(() => {});
     void readFeverNowSettings();

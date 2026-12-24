@@ -24,10 +24,10 @@ const same = (a, b, label) => check(JSON.stringify(a) === JSON.stringify(b), lab
 const hash = (n) => n.toString(16).padStart(32, "0");
 const PAGE = `<!doctype html><html class="theme_dark"><meta charset="utf-8"><title>fake</title><style>
 body{margin:0;background:#0e0f10;color:#dfe2ea;font:14px sans-serif}html:not(.theme_dark) body{background:#f9f9f9;color:#2e3033}h3{font-size:20px}ul{list-style:none;margin:0;padding:0}
-#layout-body{max-width:1200px;margin:0 auto;padding:80px 16px}._filter_1{display:flex;justify-content:space-between;gap:16px;margin-top:30px}._status_1{overflow:auto}._list_2{display:flex;gap:4px}
+#layout-body{max-width:1200px;margin:0 auto;padding:80px 16px}._filter_1{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:30px}._status_1{overflow:auto}._list_2{display:flex;gap:4px}
 ._item_3{height:28px;padding:0 9px;border:0;border-radius:14px;background:#2e3033;color:#9da5b6;font:700 13px serif}._item_3[aria-selected=true]{background:#dfe2ea;color:#0e0f10}
-._option_1{flex:none}._content_1{margin-top:30px;position:relative}section._group_1+section._group_1,._group_1+._group_1{margin-top:30px}ul._list_1{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}li._card_1{height:120px;border:1px solid #555;border-radius:16px;padding:10px}
-@media(max-width:640px){._filter_1{flex-direction:column;gap:10px}}</style>
+._option_1{display:flex;gap:15px;align-items:center;flex:none}._content_1{margin-top:30px;position:relative}section._group_1+section._group_1,._group_1+._group_1{margin-top:30px}ul._list_1{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:14px}li._card_1{height:120px;border:1px solid #555;border-radius:16px;padding:10px}
+@media(max-width:767.98px){._filter_1{flex-direction:column;align-items:stretch;gap:10px}}</style>
 <div id="root"><header id="header" style="height:60px"></header><aside id="sidebar"></aside><div id="layout-body"><div class="_container_1"><div id="slot"></div></div></div></div>
 <script>
 ${"LOGIN"}
@@ -231,8 +231,30 @@ const api = (url) => {
     same(await ev("[...document.querySelectorAll('li[data-fever-now-card]')].sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((li) => li.textContent.slice(2)).join(' ')"), "7 4 31 5", "켜진 칩을 다시 누르면 치지직 순서대로 정리한다");
     await ev("draw({ RUNNING: [4, 31, 5], COLLECTING: [9] })");
     await wait(150);
+    const wide = await places();
+    const colsAt = async (width) => {
+      await s("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false });
+      await wait(400);
+      return ev("[new Set([...document.querySelectorAll('li[data-fever-now-card]')].map((li) => Math.round(li.getBoundingClientRect().left))).size, document.documentElement.scrollWidth <= innerWidth]");
+    };
+    same([await colsAt(700), await colsAt(420)], [[2, true], [1, true]], "창을 좁히면 열이 줄고 카드가 넘치지 않는다");
+    await s("Emulation.clearDeviceMetricsOverride");
+    await wait(400);
+    same(await places(), wide, "다시 넓히면 처음 자리로 돌아온다");
+    const SWITCH = "document.querySelector('._option_1 > .cheese-fever-now-hold input')";
+    const saved = () => settings.ev("chrome.storage.local.get('cheeseFeverNowHold').then((v) => v.cheeseFeverNowHold)");
+    same(await ev(`[${SWITCH}.checked, document.querySelector('._option_1').firstElementChild.className]`), [true, "cheese-fever-now-hold"], "정렬 앞에 '자리 고정' 스위치를 둔다");
+    await shot("fnow-switch");
+    await click(".cheese-fever-now-hold");
+    await wait(200);
+    same([await ev("document.querySelectorAll('section [style*=grid], [data-cheese-fever-now-gap]').length"), await saved(), await ev(`${SWITCH}.checked`)], [0, false, false], "끄면 정해 둔 자리를 모두 걷고 설정에도 남긴다");
+    await ev(`${SWITCH}.focus()`);
+    await s("Input.dispatchKeyEvent", { type: "keyDown", key: " ", code: "Space", text: " ", windowsVirtualKeyCode: 32 });
+    await s("Input.dispatchKeyEvent", { type: "keyUp", key: " ", code: "Space", windowsVirtualKeyCode: 32 });
+    await wait(300);
+    same([await ev("document.querySelectorAll('section li[style*=grid]').length > 0"), await saved()], [true, true], "키보드로 다시 켠다");
     await set({ cheeseFeverNowHold: false });
-    same(await ev("document.querySelectorAll('section [style*=grid], [data-cheese-fever-now-gap]').length"), 0, "끄면 정해 둔 자리를 모두 걷는다");
+    same(await ev(`${SWITCH}.checked`), false, "설정에서 바꾸면 스위치도 따라간다");
     await set({ cheeseFeverNowHold: true });
 
     console.log("[그룹]");
@@ -269,7 +291,7 @@ const api = (url) => {
     await s("Page.reload");
     check(await until("[...document.querySelectorAll('li[data-fever-now-card]')].filter((li) => li.getClientRects().length).length === 2"), "새로고침해도 고른 그룹을 지킨다");
     await ev("history.pushState({}, '', '/lives'); document.querySelector('#layout-body').append(document.createElement('p'))");
-    check(await until(`!${BAR} && !document.documentElement.hasAttribute('data-cheese-fever-now-filter')`), "다른 페이지로 가면 걷는다");
+    check(await until(`!${BAR} && !${SWITCH} && !document.documentElement.hasAttribute('data-cheese-fever-now-filter')`), "다른 페이지로 가면 걷는다");
     await ev("history.pushState({}, '', '/fever-now'); document.querySelector('#layout-body').append(document.createElement('p'))");
     check(await until(`!!${BAR}`), "돌아오면 다시 붙는다");
     await set({ cheeseFeverNowFollowFilter: false });
@@ -284,7 +306,7 @@ const api = (url) => {
     login = false;
     const guest = await open(URL_NOW, true);
     await wait(2000);
-    same(await guest.ev(`!!${BAR}`), false, "로그인하지 않았으면 두지 않는다");
+    same(await guest.ev(`[!!${BAR}, !!${SWITCH}]`), [false, true], "로그인하지 않았으면 칩은 두지 않고, 자리 고정 스위치는 둔다");
   } finally {
     clearTimeout(deadline);
     const closed = new Promise((r) => chrome.once("exit", r));
