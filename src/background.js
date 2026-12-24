@@ -498,6 +498,32 @@ async function moveCommunityToastToPost(reason) {
   await chrome.storage.local.set({ cheeseNewsToast: next });
 }
 
+// 수신함 '커뮤니티 소식' 탭을 없앴다(치지직 알림 탭의 커뮤니티 새 글을 펼쳐 읽는다). 남은 저장값을 지운다.
+// ⚠ moveCommunityToastToPost 가 inboxCommunityNews 를 읽으므로 반드시 그 뒤에 부른다.
+const REMOVED_INBOX_COMMUNITY_KEYS = [
+  "cheeseInboxCommunityCache",
+  "cheeseInboxCommunityReadMap",
+  "cheeseInboxCommunityOpenNewTab",
+  "cheeseInboxCommunityRefreshMin",
+];
+const REMOVED_INBOX_COMMUNITY_FLAGS = ["inboxCommunityNews", "inboxCommunityNewsDot"];
+
+async function removeInboxCommunityLeftovers(reason) {
+  if (reason !== "update") return;
+  await chrome.storage.local.remove(REMOVED_INBOX_COMMUNITY_KEYS);
+  const mapKeys = [FEATURE_HIDDEN_STORAGE_KEY, "cheeseFeatureUserSet"];
+  const stored = await chrome.storage.local.get(mapKeys);
+  const update = {};
+  for (const key of mapKeys) {
+    const map = stored?.[key];
+    if (!map || typeof map !== "object" || Array.isArray(map)) continue;
+    if (!REMOVED_INBOX_COMMUNITY_FLAGS.some((flag) => flag in map)) continue;
+    update[key] = { ...map };
+    for (const flag of REMOVED_INBOX_COMMUNITY_FLAGS) delete update[key][flag];
+  }
+  if (Object.keys(update).length) await chrome.storage.local.set(update);
+}
+
 const REMOVED_SEARCH_RERANK_KEYS = [
   "cheeseSearchRerank",
   "cheeseSearchRerankPoolMax",
@@ -572,8 +598,10 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 
   try {
     await moveCommunityToastToPost(details.reason);
+    // 옮기지 못했으면 옛 값을 남겨 다음 업데이트에서 다시 옮긴다.
+    await removeInboxCommunityLeftovers(details.reason);
   } catch (error) {
-    console.warn("커뮤니티 새 글 토스트 설정을 옮기지 못했습니다.", error);
+    console.warn("커뮤니티 새 글 설정을 정리하지 못했습니다.", error);
   }
 
   try {

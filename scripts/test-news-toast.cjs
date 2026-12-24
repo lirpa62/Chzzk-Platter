@@ -95,15 +95,12 @@ console.log("\n[수신함] 응답 해석");
   ] } } };
   const extra = T.inboxEntries(more, on);
   check(extra.map((e) => `${e.kind}:${e.label}`).join() === "post:커뮤니티,dropsWon:드롭스 획득", "치지직 알림의 커뮤니티 새 글·드롭스 획득도 띄운다");
-  check(extra[0].url === `https://chzzk.naver.com/${CH}/community/detail/123456` && extra[0].channelId === CH && extra[0].commentId === "123456",
-    "커뮤니티 글: 글 주소와 채널·글 번호(치즈 플래터 커뮤니티 읽음 기록용)");
+  check(extra[0].url === `https://chzzk.naver.com/${CH}/community/detail/123456` && !("channelId" in extra[0]) && !("commentId" in extra[0]),
+    "커뮤니티 글: 글 주소만 담는다(없앤 커뮤니티 소식 탭의 읽음 기록용 값은 두지 않는다)");
   check(extra[1].url === "https://game.naver.com/profile#drops" && extra[1].title === "드롭스 획득! 테스트 게임",
     "드롭스 획득: 상대 주소를 네이버 게임 프로필 드롭스 화면으로 푼다(치지직 주소가 아니다)");
   check(T.inboxEntries(more, T.normalizeSettings({ post: false })).map((e) => e.kind).join() === "dropsWon" &&
     T.inboxEntries(more, T.normalizeSettings({ dropsWon: false })).map((e) => e.kind).join() === "post", "두 종류를 따로 끌 수 있다");
-  check(T.postKey({ url: `https://chzzk.naver.com/${CH}/community/detail/123456` }) === `${CH}:123456` &&
-    T.postKey({ url: `https://chzzk.naver.com/${CH}/community/detail/${encodeURIComponent("12:34")}` }) === `${CH}:12:34` &&
-    T.postKey({ url: "https://chzzk.naver.com/live/abc" }) === "", "같은 글 찾기: 채널·글 번호로 맞춘다");
   check(T.relativeTime(1000, 1000 + 86400000) === "1일 전" && T.relativeTime(1000, 1000 + 3600000) === "1시간 전", "오래 떠 있는 카드는 일 단위까지 표시한다");
   check(entries[0].at === Date.UTC(2026, 10, 5, 13, 41, 48), "시간대 +09 를 읽는다");
   check(entries[0].source === "inbox", "소식 창은 수신함을 연다");
@@ -192,34 +189,23 @@ console.log("\n[효과] 나타나고 사라지는 애니메이션");
 console.log("\n[읽음] 눌러서 연 글의 빨간 점");
 {
   const fn = CONTENT.slice(CONTENT.indexOf("function markNewsToastRead"), CONTENT.indexOf("function openNewsToastPanel"));
-  const run = (readMap, items, entry, latestMap = {}) => {
-    const out = { writes: [], synced: 0, lounge: [] };
-    const box = {
-      inboxCommunityReadMap: readMap,
-      INBOX_COMMUNITY_READ_KEY: "readKey",
+  const run = (entry, latestMap = {}) => {
+    const out = { writes: [], lounge: [] };
+    vm.runInNewContext(`${fn}\nmarkNewsToastRead(${JSON.stringify(entry)})`, {
       loungeLatestMap: latestMap,
       markLoungeTabRead: (id) => out.lounge.push(id),
-      makeInboxCommunityReadBaseline: () => { const b = {}; items.forEach((i) => { if (b[i.channelId] == null) b[i.channelId] = i.commentId; }); return b; },
-      syncInboxCommunityUnreadFromCache: () => { out.synced += 1; },
       chrome: { storage: { local: { set: (v) => out.writes.push(v) } } },
-    };
-    vm.runInNewContext(`${fn}\nmarkNewsToastRead(${JSON.stringify(entry)})`, box);
-    out.map = box.inboxCommunityReadMap;
+    });
     return out;
   };
-  const items = [{ channelId: "a", commentId: "a2" }, { channelId: "a", commentId: "a1" }, { channelId: "b", commentId: "b1" }];
-  const opened = run({ a: "a1", b: "b0" }, items, { source: "inbox", kind: "post", channelId: "a", commentId: "a2" });
-  check(opened.map.a === "a2" && opened.map.b === "b0", "최신 글을 열면 그 채널만 읽음으로 기록한다(다른 채널 점은 남는다)");
-  check(opened.writes[0]?.readKey?.a === "a2" && opened.synced === 1, "저장하고 빨간 점을 바로 다시 계산한다");
-  const older = run({ a: "a0" }, items, { source: "inbox", kind: "post", channelId: "a", commentId: "a1" });
-  check(older.map.a === "a0" && older.writes.length === 0, "더 새 글이 있으면 읽음으로 기록하지 않는다");
-  check(run(null, items, { source: "inbox", kind: "post", channelId: "a", commentId: "a2" }).writes.length === 0, "기준선이 없으면 기록하지 않는다");
-  check(run({ a: "a2" }, items, { source: "inbox", kind: "post", channelId: "a", commentId: "a2" }).writes.length === 0, "이미 읽었으면 다시 저장하지 않는다");
-  check(run({}, items, { source: "lounge", boardId: "n", feedId: 7 }, { n: 7 }).lounge.join() === "n", "라운지 최신 글을 열면 게시판을 읽음 처리한다");
-  check(run({}, items, { source: "lounge", boardId: "n", feedId: 6 }, { n: 7 }).lounge.length === 0, "라운지도 더 새 글이 있으면 그대로 둔다");
-  check(run({}, items, { source: "inbox", id: "1" }).writes.length === 0, "수신함 알림은 치지직 읽음 상태라 건드리지 않는다");
+  check(run({ source: "lounge", boardId: "n", feedId: 7 }, { n: 7 }).lounge.join() === "n", "라운지 최신 글을 열면 게시판을 읽음 처리한다");
+  check(run({ source: "lounge", boardId: "n", feedId: 6 }, { n: 7 }).lounge.length === 0, "라운지도 더 새 글이 있으면 그대로 둔다");
+  for (const kind of ["live", "post"]) {
+    const out = run({ source: "inbox", kind, id: "1" }, { n: 7 });
+    check(out.writes.length === 0 && out.lounge.length === 0, `수신함 알림(${kind})은 치지직 읽음 상태라 건드리지 않는다`);
+  }
   check(/onOpen: markNewsToastRead/.test(CONTENT) && !/notification\/read/.test(CONTENT.slice(CONTENT.indexOf("function markNewsToastRead"), CONTENT.indexOf("function openNewsToastPanel"))), "카드 열기에 연결하고 읽음 API 는 부르지 않는다");
-  check(/Object\.assign\(entry, \{ channelId, commentId \}\)/.test(MODULE) && /boardId: tab\.id,\s*feedId: item\.feedId/.test(CONTENT), "카드에 읽음 기록에 필요한 값을 담는다");
+  check(/boardId: tab\.id,\s*feedId: item\.feedId/.test(CONTENT), "카드에 읽음 기록에 필요한 값을 담는다");
 }
 
 console.log("\n[쌓기] 겹침과 펼침");
@@ -302,7 +288,7 @@ console.log("\n[연결]");
   check(!/"cheeseNewsToastSeen"/.test(SETTINGS), "본 소식 기록은 내보내지 않는다");
   check(/\["\[data-news-toast-enabled\]", "\[data-news-toast-child\]"\]/.test(read("src/settingsUi.js")), "전체 스위치를 끄면 하위 설정을 잠근다");
   check(/!IS_TOP_FRAME \|\| location\.hostname !== "chzzk\.naver\.com" \|\| isStandaloneChatPopup\(\)/.test(CONTENT), "칸·스튜디오·독립 채팅 창에는 띄우지 않는다");
-  check(!/reportInboxCommunityToast|report\(\s*"community"/.test(CONTENT), "커뮤니티 새 글은 치지직 수신함 알림으로만 띄운다(수신함 커뮤니티 소식 탭에서는 띄우지 않는다)");
+  check(!/reportInboxCommunityToast|report\(\s*"community"/.test(CONTENT), "커뮤니티 새 글은 치지직 수신함 알림으로만 띄운다");
   check(/if \(firstSeen\) saveLoungeRead\(\);\s*syncLoungeDot\(\);[\s\S]{0,200}newsToast\?\.report\(\s*"lounge"/.test(CONTENT), "라운지 확인 뒤 알린다");
   const code = MODULE.split("\n").filter((line) => !line.trim().startsWith("//")).join("\n");
   check(!/notification\/read|READ_KEY|ReadMap/.test(code), "읽음 상태를 건드리지 않는다");

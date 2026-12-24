@@ -695,28 +695,26 @@ const deadline = setTimeout(() => browser.kill('SIGTERM'), 45000);
     `);
     await test('news display toggles unlock their own options without changing stored polarity',`
       const lounge=document.querySelector('[data-feature="loungeNews"]');
-      const community=document.querySelector('[data-feature="inboxCommunityNews"]');
       const logPower=document.querySelector('[data-feature="inboxLogPower"]');
       const loungeChildren=[...document.querySelectorAll('[data-feature="loungeNewsDot"], [data-lounge-refresh]')];
-      const communityChildren=[...document.querySelectorAll('[data-feature="inboxCommunityNewsDot"], [data-inbox-community-new-tab], [data-inbox-community-refresh]')];
       const logPowerChildren=[document.querySelector('[data-feature="inboxLogPowerDot"]')];
-      check(!lounge.checked&&!community.checked&&logPower.checked,'default display states are wrong');
-      check(loungeChildren.every(el=>el.disabled)&&communityChildren.every(el=>el.disabled),
+      check(!lounge.checked&&logPower.checked,'default display states are wrong');
+      check(loungeChildren.length===6&&loungeChildren.every(el=>el.disabled),
         'hidden news options must start locked');
       check(logPowerChildren.every(el=>!el.disabled),'visible log power options must start unlocked');
       const set=(input,checked)=>{input.checked=checked;input.dispatchEvent(new Event('change',{bubbles:true}));};
-      set(lounge,true);set(community,true);
-      check(saved.cheeseFeatureHidden.loungeNews===false&&saved.cheeseFeatureHidden.inboxCommunityNews===false,
+      set(lounge,true);
+      check(saved.cheeseFeatureHidden.loungeNews===false,
         'display on did not preserve hidden=false');
-      check(loungeChildren.every(el=>!el.disabled)&&communityChildren.every(el=>!el.disabled),
+      check(loungeChildren.every(el=>!el.disabled),
         'display on did not unlock refresh and notification options');
       set(logPower,false);
       check(saved.cheeseFeatureHidden.inboxLogPower===true&&logPowerChildren.every(el=>el.disabled),
         'log power display off did not lock its options');
-      set(lounge,false);set(community,false);set(logPower,true);
-      check(saved.cheeseFeatureHidden.loungeNews===true&&saved.cheeseFeatureHidden.inboxCommunityNews===true&&
+      set(lounge,false);set(logPower,true);
+      check(saved.cheeseFeatureHidden.loungeNews===true&&
         saved.cheeseFeatureHidden.inboxLogPower===false,'display off/on did not preserve legacy flags');
-      check(loungeChildren.every(el=>el.disabled)&&communityChildren.every(el=>el.disabled)&&
+      check(loungeChildren.every(el=>el.disabled)&&
         logPowerChildren.every(el=>!el.disabled),'child locks did not follow parent display states');
       search('라운지 소식 숨김');check(shown(row('[data-feature="loungeNews"]')),
         'old lounge setting name is no longer searchable');search('');

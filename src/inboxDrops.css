@@ -331,7 +331,7 @@ a.cheese-inbox-drops-status.is-highlight:hover {
   cursor: pointer;
 }
 
-/* 불러오는 동안: 치지직 알림 목록 스켈레톤과 같은 모양(커뮤니티 소식 탭과 같은 값). */
+/* 불러오는 동안: 치지직 알림 목록 스켈레톤과 같은 모양. */
 .cheese-inbox-drops-skeleton {
   display: flex;
   flex-direction: column;

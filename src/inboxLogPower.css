@@ -1,6 +1,5 @@
 /* 수신함 '통나무파워' 탭.
-   ⚠ 이 문서에는 content.css 가 주입되지 않는다(game.naver.com). 여기서 쓰는 색은
-   커뮤니티 소식 탭(inboxCommunity.css)과 같은 방식으로 자체 정의한다. */
+   ⚠ 이 문서에는 content.css 가 주입되지 않는다(game.naver.com). 여기서 쓰는 색은 자체 정의한다. */
 /* 우리 탭에서는 섹션 안에서만 스크롤해 헤더와 탭 바를 고정하고 iframe 문서의
    별도 스크롤바를 막는다. */
 html.cheese-inbox-logpower-active,
@@ -161,7 +160,7 @@ html.cheese-inbox-logpower-active #root {
   line-height: 1.6;
 }
 
-/* 우리 탭이 활성인 동안 치지직 원래 섹션을 숨긴다(커뮤니티 소식 탭과 같은 방식). */
+/* 우리 탭이 활성인 동안 치지직 원래 섹션을 숨긴다. */
 .cheese-inbox-logpower-native-hidden {
   display: none !important;
 }
@@ -197,7 +196,7 @@ html.cheese-inbox-logpower-active #root {
 }
 
 /* 새 적립 알림 점. 헤더가 아니라 수신함 '통나무파워' 탭에만 붙는다.
-   커뮤니티 소식 탭(inboxCommunity.css)과 같은 모양·위치로 맞춘다. */
+   방송 변경 탭도 같은 모양·위치로 맞춘다. */
 #cheese-inbox-logpower-tab {
   position: relative;
 }

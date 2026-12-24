@@ -11,8 +11,8 @@ const path = require("node:path");
 const ROOT = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
 const helper = read("src/inboxSkeleton.js");
-const tabScripts = ["src/inboxCommunity.js", "src/inboxLogPower.js", "src/inboxDrops.js", "src/liveChangeStore.js", "src/inboxLiveChange.js"].map(read);
-const css = ["src/inboxCommunity.css", "src/inboxLogPower.css", "src/inboxDrops.css", "src/inboxLiveChange.css"].map(read).join("\n");
+const tabScripts = ["src/inboxLogPower.js", "src/inboxDrops.js", "src/liveChangeStore.js", "src/inboxLiveChange.js"].map(read);
+const css = ["src/inboxSkeleton.css", "src/inboxLogPower.css", "src/inboxDrops.css", "src/inboxLiveChange.css"].map(read).join("\n");
 const ME = "a".repeat(32), OTHER = "f".repeat(32);
 const C1 = "1".repeat(32), C2 = "2".repeat(32), C3 = "3".repeat(32), C4 = "4".repeat(32);
 
@@ -159,9 +159,9 @@ const view = (t) => t.evaluate(`({
       ok(order === "알림,게임사 메시지,통나무파워,드롭스", `기본은 방송 변경 탭이 없다 (${order})`);
       await t.close();
     }
-    const t = await open({ hidden: { inboxCommunityNews: false, inboxDrops: false, inboxLiveChange: false } });
+    const t = await open({ hidden: { inboxDrops: false, inboxLiveChange: false } });
     const order = await tabOrder(t);
-    ok(order === "알림,게임사 메시지,커뮤니티 소식,방송 변경,통나무파워,드롭스", `켜면 커뮤니티 소식 다음에 붙는다 (${order})`);
+    ok(order === "알림,게임사 메시지,방송 변경,통나무파워,드롭스", `켜면 게임사 메시지 다음에 붙는다 (${order})`);
     await t.evaluate("document.getElementById('cheese-inbox-livechange-tab').click(); true");
     await sleep(300);
     let v = await view(t);

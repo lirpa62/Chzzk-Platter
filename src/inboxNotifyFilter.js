@@ -42,7 +42,7 @@
     const nativeTabs = [...tabList.querySelectorAll("button[role='tab']")].filter(
       (btn) => !String(btn.id || "").startsWith("cheese-"),
     );
-    // 확장 탭(커뮤니티 소식·통나무파워·드롭스)의 section 도 같은 부모 아래에 있다. 치지직이 목록 칸을 새로 그리면
+    // 확장 탭(방송 변경·통나무파워·드롭스)의 section 도 같은 부모 아래에 있다. 치지직이 목록 칸을 새로 그리면
     // 그 뒤에 붙을 수 있어 '탭 줄 바로 다음'이 아니라 확장 것이 아닌 section 을 고른다.
     const section =
       [...(tabList.parentElement?.querySelectorAll(":scope > section") || [])].find(

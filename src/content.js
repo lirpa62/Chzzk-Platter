@@ -45,10 +45,9 @@
   // 동작하되, 전용 팔로잉 목록의 네트워크 갱신만 이 값을 게이트로 사용한다.
   const IS_TOP_FRAME = window.top === window;
   // 치지직 스튜디오(studio.chzzk.naver.com)도 같은 header#header 구조라, 치지직 헤더용 버튼(바로가기·팔로우 목록·
-  // 재생목록·라운지 소식·수신함 점)과 헤더 자동 숨김이 스튜디오 헤더에도 붙었다 → 스튜디오에서는 헤더를 건드리지 않는다.
+  // 재생목록·라운지 소식)과 헤더 자동 숨김이 스튜디오 헤더에도 붙었다 → 스튜디오에서는 헤더를 건드리지 않는다.
   const IS_CHZZK_STUDIO = location.hostname === "studio.chzzk.naver.com";
   const INBOX_COMMUNITY_IMAGE_MESSAGE_SOURCE = "cheese-inbox-community-image";
-  const INBOX_COMMUNITY_STATE_MESSAGE_SOURCE = "cheese-inbox-community-state";
   const INBOX_COMMUNITY_LIGHTBOX_ID = "cheese-inbox-community-lightbox";
   const INBOX_COMMUNITY_LIGHTBOX_POINTER_EVENTS = [
     "pointerdown",
@@ -58,7 +57,6 @@
     "click",
   ];
   let inboxCommunityLightboxReturnFocus = null;
-  let inboxCommunityHeaderUnread = false;
 
   function normalizeInboxCommunityImageUrl(raw) {
     try {
@@ -228,15 +226,6 @@
         event.data?.type === "open"
       ) {
         openInboxCommunityLightbox(event.data?.url);
-        return;
-      }
-      if (event.data?.source !== INBOX_COMMUNITY_STATE_MESSAGE_SOURCE) {
-        return;
-      }
-      if (event.data?.type === "unread") {
-        syncHeaderInboxCommunityDot(event.data?.unread === true);
-      } else if (event.data?.type === "refresh") {
-        void refreshInboxCommunityLatest({ force: true });
       }
     });
   }
@@ -773,9 +762,6 @@
     // 라운지 소식은 '숨김'이 기본(원하는 사람만 켠다 — 헤더에 버튼이 하나 더 늘고
     // 주기적으로 라운지 API 를 호출하므로 opt-in 이 맞다).
     "loungeNews",
-    // 네이버 게임 수신함 안의 팔로잉 커뮤니티 탭도 채널별 API 요청이 필요하므로
-    // 기존 사용자에게 자동으로 켜지지 않게 기본 숨김으로 둔다.
-    "inboxCommunityNews",
     // 수신함 드롭스 탭도 탭 줄을 넓히므로 원하는 사람만 켠다.
     "inboxDrops",
     // 수신함 방송 변경 탭도 1분마다 팔로잉 라이브 목록을 받으므로 원하는 사람만 켠다.
@@ -2255,8 +2241,6 @@
     chatSplitNickname: false, // 일반 채팅의 닉네임 줄과 메시지 줄 분리
     loungeNews: false, // 헤더 치지직 라운지 소식 버튼(숨김 플래그 — true=숨김)
     loungeNewsDot: false, // 헤더 라운지 소식 새 글 알림 점 숨김
-    inboxCommunityNews: false, // 수신함 팔로잉 커뮤니티 탭(숨김 플래그)
-    inboxCommunityNewsDot: false, // 헤더 수신함·커뮤니티 탭 새 글 알림 점 숨김
     inboxLogPower: false, // 수신함 통나무파워 탭(숨김 플래그 — true=숨김)
     inboxDrops: false, // 수신함 드롭스 탭(숨김 플래그 — 기본 숨김은 FEATURE_DEFAULT_TRUE)
     inboxLiveChange: false, // 수신함 방송 변경 탭(숨김 플래그 — 기본 숨김은 FEATURE_DEFAULT_TRUE)
@@ -2400,24 +2384,7 @@
   const LOUNGE_REFRESH_KEY = "cheeseLoungeRefreshMin";
   const LOUNGE_REFRESH_PRESETS = [3, 5, 10, 30, 60];
   const LOUNGE_REFRESH_DEFAULT_MIN = 10;
-  const INBOX_COMMUNITY_CACHE_KEY = "cheeseInboxCommunityCache";
-  const INBOX_COMMUNITY_READ_KEY = "cheeseInboxCommunityReadMap";
-  const INBOX_COMMUNITY_POST_API_PREFIX =
-    "https://apis.naver.com/nng_main/nng_comment_api/v1/type/CHANNEL_POST/id";
-  const INBOX_COMMUNITY_MAX_ITEMS = 300;
-  const INBOX_COMMUNITY_ITEM_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-  const INBOX_COMMUNITY_CONCURRENCY = 4;
-  const INBOX_COMMUNITY_REQUEST_TIMEOUT_MS = 12000;
-  const INBOX_COMMUNITY_CACHE_VERSION = 4;
-  const INBOX_COMMUNITY_CONTENT_MAX_LENGTH = 50000;
-  const INBOX_COMMUNITY_ATTACHMENT_MAX = 10;
-  // 커뮤니티 소식은 라운지와 요청 비용이 완전히 다르다: 라운지는 보드 7개 고정이지만
-  // 커뮤니티는 '팔로잉 채널 수'만큼 요청한다(목록 1 + 채널당 1). 같은 주기로 묶으면
-  // 라운지를 빨리 보려고 주기를 줄일 때 커뮤니티 요청량이 같이 폭증한다 → 키를 분리한다.
-  // 미설정이면 라운지 값을 물려받아(=기존 동작 유지) 업데이트 직후 체감 변화가 없다.
-  const INBOX_COMMUNITY_REFRESH_KEY = "cheeseInboxCommunityRefreshMin";
   let loungeRefreshMin = LOUNGE_REFRESH_DEFAULT_MIN;
-  let inboxCommunityRefreshMin = null; // null = 라운지 값 따름
   const LOUNGE_FEED_LIMIT = 25;
   const LOUNGE_TABS = [
     { id: 1, name: "공지사항" },
@@ -2437,17 +2404,9 @@
   let loungeFeedCache = {}; // { boardId: {at, items} }
   let loungeActiveTab = LOUNGE_TABS[0].id;
   let loungeRefreshTimer = 0;
-  let inboxCommunityRefreshTimer = 0;
   let loungeLastFetchAt = 0; // 마지막 전체 보드 확인 시각(중복 요청 억제)
   let loungeVisibilityBound = false; // visibilitychange 리스너 1회만 등록
   let loungeLoadSeq = 0;
-  let inboxCommunityLastFetchAt = 0;
-  let inboxCommunityRefreshPromise = null;
-  let inboxCommunityAbortController = null;
-  let inboxCommunityItems = [];
-  let inboxCommunityCacheLoaded = false;
-  let inboxCommunityCacheLoadPromise = null;
-  let inboxCommunityReadMap = null;
   const FOLLOWING_LIVE_API_URL =
     "https://api.chzzk.naver.com/service/v1/channels/followings/live";
   const HEADER_FOLLOW_COUNT_KEY = "cheeseHeaderFollowCount";
@@ -20737,28 +20696,16 @@
       featureFlags.hideBlockedCards === true,
     );
     if (featureFlags.hideBlockedCards) markBlockedUserSearchCards();
-    // 수신함 팝오버 폭 확장 게이트. 커뮤니티 소식·통나무파워를 함께 켰을 때 500px, 드롭스까지
-    // 세 탭 모두면 560px 로 넓힌다. 실측(18px 글자·좌우 15px): 알림 63·게임사 메시지 133px →
-    // 커뮤니티 소식 약 133·통나무파워 약 115·드롭스 약 81px, 탭 줄 좌우 여백 10px. 둘 이하는 450·500px 에 들어간다.
+    // 수신함 팝오버 폭 확장 게이트. 켠 탭 폭을 더해 치지직 기본 450px 에 안 들어가면 560px 로 넓힌다.
+    // 실측(18px 글자·좌우 15px): 알림 63·게임사 메시지 133px → 방송 변경 약 103·통나무파워 약 115·드롭스 약 81px,
+    // 탭 줄 좌우 여백 10px. 둘까지는 450px 에 들어가고, 셋 모두면 약 525px 다.
     // ⚠ 모두 숨김 플래그다(true=숨김).
     {
-      const community = featureFlags.inboxCommunityNews !== true;
       const logPower = featureFlags.inboxLogPower !== true;
       const drops = featureFlags.inboxDrops !== true;
       const liveChange = featureFlags.inboxLiveChange === false;
-      let wide = community && logPower;
-      let wider = community && logPower && drops;
-      let widest = false;
-      // 방송 변경 탭(약 103px)까지 켜면 켠 탭 폭을 더해 고른다(네 탭 모두면 탭 줄 약 638px → 660px).
-      if (liveChange) {
-        const need = 206 + 103 + (community ? 133 : 0) + (logPower ? 115 : 0) + (drops ? 81 : 0) + 20;
-        widest = need > 560;
-        wider = need > 500;
-        wide = need > 450;
-      }
-      document.documentElement.classList.toggle("cheese-inbox-wide", wide);
-      document.documentElement.classList.toggle("cheese-inbox-wider", wider);
-      document.documentElement.classList.toggle("cheese-inbox-widest", widest);
+      const need = 206 + (liveChange ? 103 : 0) + (logPower ? 115 : 0) + (drops ? 81 : 0) + 20;
+      document.documentElement.classList.toggle("cheese-inbox-wide", need > 450);
     }
     // 전용 팔로잉 즐겨찾기 구분(별표 고정/테두리·배경) — <html> 게이트 클래스로 CSS 처리.
     document.documentElement.classList.toggle(
@@ -32981,439 +32928,6 @@ html.cheese-sidebar-resizing div#layout-body {
     return { items, totalCount: Number(json?.content?.totalCount) || 0 };
   }
 
-  function parseInboxCommunityDate(raw) {
-    const value = String(raw || "");
-    if (!/^\d{14}$/.test(value)) return 0;
-    const year = Number(value.slice(0, 4));
-    const month = Number(value.slice(4, 6)) - 1;
-    const day = Number(value.slice(6, 8));
-    const hour = Number(value.slice(8, 10));
-    const minute = Number(value.slice(10, 12));
-    const second = Number(value.slice(12, 14));
-    // 치지직 날짜 문자열은 한국 시각이다. 정렬·보관 기한 판정에만 쓰므로 KST를 명시해
-    // 브라우저가 다른 시간대에 있어도 같은 결과가 나오게 한다.
-    return Date.UTC(year, month, day, hour - 9, minute, second);
-  }
-
-  function makeInboxCommunityContent(raw) {
-    const holder = document.createElement("div");
-    holder.innerHTML = String(raw || "").replace(/<br\s*\/?>/gi, "\n");
-    return decodeHtmlEntities(holder.textContent || holder.innerText || raw)
-      .replace(/\u00a0/g, " ")
-      .replace(/\r\n?/g, "\n")
-      .replace(/[ \t]+\n/g, "\n")
-      .replace(/\n{3,}/g, "\n\n")
-      .trim()
-      .slice(0, INBOX_COMMUNITY_CONTENT_MAX_LENGTH);
-  }
-
-  function makeInboxCommunityExcerpt(raw) {
-    return String(raw || "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, 240);
-  }
-
-  function normalizeInboxCommunityAttachment(raw) {
-    const type = String(raw?.type || raw?.attachType || "").toUpperCase();
-    if (type !== "PHOTO" && type !== "STICKER") return null;
-    const url = String(raw?.url || raw?.attachValue || "").trim();
-    try {
-      if (new URL(url).protocol !== "https:") return null;
-    } catch {
-      return null;
-    }
-    let extra = {};
-    try {
-      extra =
-        typeof raw?.extraJson === "string"
-          ? JSON.parse(raw.extraJson)
-          : raw?.extraJson || {};
-    } catch {}
-    const width = Number(raw?.width ?? extra?.width);
-    const height = Number(raw?.height ?? extra?.height);
-    return {
-      type,
-      url,
-      width: Number.isFinite(width) && width > 0 ? Math.round(width) : 0,
-      height: Number.isFinite(height) && height > 0 ? Math.round(height) : 0,
-    };
-  }
-
-  // 카운트는 음수·소수·문자열이 섞여 올 수 있다. 0 이상 정수만 통과시키고 나머지는 0.
-
-  function toInboxCommunityCount(value) {
-    const n = Math.floor(Number(value));
-
-    return Number.isFinite(n) && n > 0 ? n : 0;
-  }
-
-  function normalizeInboxCommunityItem(raw) {
-    const channelId = String(raw?.channelId || "").trim();
-    const commentId = String(raw?.commentId || "").trim();
-    const createdDate = String(raw?.createdDate || "").trim();
-    if (
-      !/^[0-9a-f]{32}$/i.test(channelId) ||
-      !commentId ||
-      !/^\d{14}$/.test(createdDate)
-    ) {
-      return null;
-    }
-    const attachments = (
-      Array.isArray(raw?.attachments)
-        ? raw.attachments
-        : Array.isArray(raw?.attaches)
-          ? raw.attaches
-          : []
-    )
-      .map(normalizeInboxCommunityAttachment)
-      .filter(Boolean)
-      .slice(0, INBOX_COMMUNITY_ATTACHMENT_MAX);
-    const content = String(raw?.content || raw?.excerpt || "")
-      .trim()
-      .slice(0, INBOX_COMMUNITY_CONTENT_MAX_LENGTH);
-    return {
-      id: `${channelId}:${commentId}`,
-      channelId,
-      channelName: String(raw?.channelName || "").trim() || "채널",
-      channelImageUrl: String(raw?.channelImageUrl || "").trim(),
-      commentId,
-      excerpt: makeInboxCommunityExcerpt(raw?.excerpt || content),
-      content,
-      createdDate,
-      attachments,
-      hasAttachment: attachments.length > 0 || raw?.hasAttachment === true,
-      ...CheeseVerifiedMark.fields(raw),
-      buffCount: toInboxCommunityCount(raw?.buffCount),
-      childObjectCount: toInboxCommunityCount(raw?.childObjectCount),
-      link: `https://chzzk.naver.com/${channelId}/community/detail/${encodeURIComponent(commentId)}`,
-    };
-  }
-
-  function normalizeInboxCommunityCache(raw) {
-    const items = Array.isArray(raw?.items)
-      ? raw.items.map(normalizeInboxCommunityItem).filter(Boolean)
-      : [];
-    const seen = new Set();
-    return items
-      .sort((a, b) => b.createdDate.localeCompare(a.createdDate))
-      .filter((item) => {
-        if (seen.has(item.id)) return false;
-        seen.add(item.id);
-        return true;
-      })
-      .slice(0, INBOX_COMMUNITY_MAX_ITEMS);
-  }
-
-  function makeInboxCommunityReadBaseline() {
-    const baseline = {};
-    inboxCommunityItems.forEach((item) => {
-      if (baseline[item.channelId] == null) {
-        baseline[item.channelId] = item.commentId;
-      }
-    });
-    return baseline;
-  }
-
-  function hasInboxCommunityUnread() {
-    if (!inboxCommunityReadMap) return false;
-    const latest = makeInboxCommunityReadBaseline();
-    return Object.entries(latest).some(
-      ([channelId, commentId]) =>
-        inboxCommunityReadMap[channelId] !== commentId,
-    );
-  }
-
-  function syncInboxCommunityUnreadFromCache() {
-    syncHeaderInboxCommunityDot(hasInboxCommunityUnread());
-  }
-
-  async function fetchInboxCommunityJson(url, parentSignal) {
-    const controller = new AbortController();
-    const abort = () => controller.abort();
-    if (parentSignal?.aborted) controller.abort();
-    else parentSignal?.addEventListener("abort", abort, { once: true });
-    const timer = window.setTimeout(
-      () => controller.abort(),
-      INBOX_COMMUNITY_REQUEST_TIMEOUT_MS,
-    );
-    try {
-      const response = await fetch(url, {
-        credentials: "include",
-        headers: { accept: "application/json" },
-        signal: controller.signal,
-      });
-      if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return await response.json();
-    } finally {
-      clearTimeout(timer);
-      parentSignal?.removeEventListener("abort", abort);
-    }
-  }
-
-  async function fetchInboxCommunityFollowings(signal) {
-    const fetchPage = async (page) => {
-      const query = new URLSearchParams({
-        size: "100",
-        page: String(page),
-        sortType: "FOLLOW",
-      });
-      const json = await fetchInboxCommunityJson(
-        `https://api.chzzk.naver.com/service/v1/channels/followings?${query}`,
-        signal,
-      );
-      return {
-        list: Array.isArray(json?.content?.followingList)
-          ? json.content.followingList
-          : [],
-        totalPage: Math.max(1, Number(json?.content?.totalPage) || 1),
-      };
-    };
-
-    const first = await fetchPage(0);
-    const all = [...first.list];
-    // 전체 팔로잉 페이지는 세 개씩만 가져와 초기 요청량을 제한한다.
-    for (let page = 1; page < first.totalPage; page += 3) {
-      const pages = Array.from(
-        { length: Math.min(3, first.totalPage - page) },
-        (_, index) => page + index,
-      );
-      const chunks = await Promise.allSettled(pages.map(fetchPage));
-      chunks.forEach((result) => {
-        if (result.status === "fulfilled") all.push(...result.value.list);
-      });
-      if (signal.aborted) throw new DOMException("Aborted", "AbortError");
-    }
-
-    const seen = new Set();
-    return all
-      .map((item) => item?.channel)
-      .filter((channel) => {
-        const channelId = String(channel?.channelId || "");
-        if (
-          !channelId ||
-          seen.has(channelId) ||
-          channel?.personalData?.following?.notification !== true
-        ) {
-          return false;
-        }
-        seen.add(channelId);
-        return true;
-      })
-      .map((channel) => ({
-        channelId: String(channel.channelId),
-        channelName: String(channel.channelName || "").trim() || "채널",
-        channelImageUrl: String(channel.channelImageUrl || "").trim(),
-        ...CheeseVerifiedMark.fields(channel),
-      }));
-  }
-
-  async function fetchInboxCommunityLatest(channel, signal) {
-    const query = new URLSearchParams({
-      limit: "10",
-      offset: "0",
-      orderType: "DESC",
-      pagingType: "PAGE",
-    });
-    try {
-      const json = await fetchInboxCommunityJson(
-        `${INBOX_COMMUNITY_POST_API_PREFIX}/${encodeURIComponent(channel.channelId)}/comments?${query}`,
-        signal,
-      );
-      const rows = Array.isArray(json?.content?.comments?.data)
-        ? json.content.comments.data
-        : [];
-      // 최신 댓글이 시청자 글이어도 뒤쪽의 가장 최근 스트리머 글을 찾는다.
-      const row = rows.find((item) => item?.user?.userRoleCode === "streamer");
-      const comment = row?.comment;
-      if (!comment?.commentId || !/^\d{14}$/.test(comment?.createdDate || "")) {
-        return null;
-      }
-      const content = makeInboxCommunityContent(comment.content);
-      return normalizeInboxCommunityItem({
-        ...channel,
-        commentId: comment.commentId,
-        excerpt: makeInboxCommunityExcerpt(content),
-        content,
-        createdDate: comment.createdDate,
-        attaches: comment.attaches,
-        // 댓글 수는 comment 안, 버프 수는 형제 객체 buffNerf 안에 있다(단건 API 실측:
-        // content.comment.childObjectCount=12, content.buffNerf.buffCount=78).
-        // 목록 API 도 행마다 같은 모양({comment, user, buffNerf})으로 내려온다.
-        buffCount: row?.buffNerf?.buffCount,
-        childObjectCount: comment.childObjectCount,
-      });
-    } catch (error) {
-      if (error?.name === "AbortError") throw error;
-      return null;
-    }
-  }
-
-  async function mapInboxCommunityChannels(channels, signal) {
-    const results = new Array(channels.length);
-    let cursor = 0;
-    const worker = async () => {
-      while (!signal.aborted) {
-        const index = cursor;
-        cursor += 1;
-        if (index >= channels.length) return;
-        results[index] = await fetchInboxCommunityLatest(
-          channels[index],
-          signal,
-        );
-      }
-    };
-    await Promise.all(
-      Array.from(
-        { length: Math.min(INBOX_COMMUNITY_CONCURRENCY, channels.length) },
-        worker,
-      ),
-    );
-    return results.filter(Boolean);
-  }
-
-  async function saveInboxCommunityCache({ loading, error = false } = {}) {
-    try {
-      await chrome.storage.local.set({
-        [INBOX_COMMUNITY_CACHE_KEY]: {
-          version: INBOX_COMMUNITY_CACHE_VERSION,
-          updatedAt: inboxCommunityLastFetchAt || Date.now(),
-          loading: loading === true,
-          error: error === true,
-          items: inboxCommunityItems,
-        },
-      });
-    } catch {}
-  }
-
-  async function ensureInboxCommunityCacheLoaded() {
-    if (inboxCommunityCacheLoaded) return;
-    if (inboxCommunityCacheLoadPromise) return inboxCommunityCacheLoadPromise;
-    inboxCommunityCacheLoadPromise = (async () => {
-      try {
-        const data = await chrome.storage.local.get([
-          INBOX_COMMUNITY_CACHE_KEY,
-          INBOX_COMMUNITY_READ_KEY,
-        ]);
-        const stored = data?.[INBOX_COMMUNITY_CACHE_KEY];
-        const cacheIsCurrent =
-          Number(stored?.version) === INBOX_COMMUNITY_CACHE_VERSION;
-        // 요약과 첨부 유무만 저장하던 이전 캐시는 펼침 본문·이미지를 복원할 수 없다.
-        // 이전 항목을 그대로 보여주지 않고 한 번 새로 수집해 완전한 캐시로 교체한다.
-        inboxCommunityItems = cacheIsCurrent
-          ? normalizeInboxCommunityCache(stored)
-          : [];
-        // 이전 탭이 수집 도중 닫혀 loading 상태만 남았으면 최근 캐시로 보지 않고
-        // 즉시 다시 확인한다.
-        inboxCommunityLastFetchAt =
-          !cacheIsCurrent || stored?.loading === true
-            ? 0
-            : Number(stored?.updatedAt) || 0;
-        const storedRead = data?.[INBOX_COMMUNITY_READ_KEY];
-        inboxCommunityReadMap =
-          storedRead &&
-          typeof storedRead === "object" &&
-          !Array.isArray(storedRead)
-            ? { ...storedRead }
-            : null;
-        if (!inboxCommunityReadMap && inboxCommunityItems.length) {
-          inboxCommunityReadMap = makeInboxCommunityReadBaseline();
-          await chrome.storage.local.set({
-            [INBOX_COMMUNITY_READ_KEY]: inboxCommunityReadMap,
-          });
-        }
-      } catch {
-        inboxCommunityItems = [];
-        inboxCommunityLastFetchAt = 0;
-        inboxCommunityReadMap = null;
-      } finally {
-        inboxCommunityCacheLoaded = true;
-        inboxCommunityCacheLoadPromise = null;
-        syncInboxCommunityUnreadFromCache();
-      }
-    })();
-    return inboxCommunityCacheLoadPromise;
-  }
-
-  async function refreshInboxCommunityLatest({ force = false } = {}) {
-    if (
-      !IS_TOP_FRAME ||
-      location.hostname !== "chzzk.naver.com" ||
-      featureFlags.inboxCommunityNews ||
-      document.hidden
-    ) {
-      return;
-    }
-    if (inboxCommunityRefreshPromise) return inboxCommunityRefreshPromise;
-
-    inboxCommunityAbortController?.abort();
-    const controller = new AbortController();
-    inboxCommunityAbortController = controller;
-    const promise = (async () => {
-      try {
-        await ensureInboxCommunityCacheLoaded();
-        if (controller.signal.aborted) {
-          throw new DOMException("Aborted", "AbortError");
-        }
-        if (
-          !force &&
-          Date.now() - inboxCommunityLastFetchAt < loungeRefreshMin * 60 * 1000
-        ) {
-          return;
-        }
-        inboxCommunityLastFetchAt = Date.now();
-        if (force || !inboxCommunityItems.length) {
-          await saveInboxCommunityCache({ loading: true });
-        }
-        const channels = await fetchInboxCommunityFollowings(controller.signal);
-        const eligibleIds = new Set(channels.map((item) => item.channelId));
-        const latestItems = await mapInboxCommunityChannels(
-          channels,
-          controller.signal,
-        );
-        const cutoff = Date.now() - INBOX_COMMUNITY_ITEM_TTL_MS;
-        const merged = new Map();
-        // 알림을 끄거나 팔로우를 해제한 채널의 이전 글은 다음 갱신에서 정리한다.
-        inboxCommunityItems.forEach((item) => {
-          if (
-            eligibleIds.has(item.channelId) &&
-            parseInboxCommunityDate(item.createdDate) >= cutoff
-          ) {
-            merged.set(item.id, item);
-          }
-        });
-        latestItems.forEach((item) => merged.set(item.id, item));
-        inboxCommunityItems = [...merged.values()]
-          .sort((a, b) => b.createdDate.localeCompare(a.createdDate))
-          .slice(0, INBOX_COMMUNITY_MAX_ITEMS);
-        const needsReadBaseline =
-          !inboxCommunityReadMap && inboxCommunityItems.length > 0;
-        await saveInboxCommunityCache({ loading: false });
-        if (needsReadBaseline) {
-          inboxCommunityReadMap = makeInboxCommunityReadBaseline();
-          await chrome.storage.local.set({
-            [INBOX_COMMUNITY_READ_KEY]: inboxCommunityReadMap,
-          });
-        }
-      } catch (error) {
-        if (error?.name !== "AbortError") {
-          await saveInboxCommunityCache({ loading: false, error: true });
-        }
-      } finally {
-        if (inboxCommunityAbortController === controller) {
-          inboxCommunityAbortController = null;
-        }
-      }
-    })();
-    const trackedPromise = promise.finally(() => {
-      if (inboxCommunityRefreshPromise === trackedPromise) {
-        inboxCommunityRefreshPromise = null;
-      }
-    });
-    inboxCommunityRefreshPromise = trackedPromise;
-    return trackedPromise;
-  }
-
   function loungeTabHasNew(boardId) {
     const latest = loungeLatestMap[boardId];
     if (!latest) return false;
@@ -33490,24 +33004,11 @@ html.cheese-sidebar-resizing div#layout-body {
 
   // 새 소식 토스트. 치지직의 보이는 일반 페이지에만 띄운다(칸·독립 채팅 창 제외).
   let newsToast = null;
-  // 카드를 눌러 연 글은 읽은 것으로 기록한다. 글마다가 아니라 채널·게시판의 최신 글 하나만 기록하는 구조라,
-  // 그보다 새 글이 이미 있으면 그대로 둔다(아직 안 읽은 새 글의 빨간 점이 꺼지면 안 된다).
+  // 카드를 눌러 연 라운지 글은 읽은 것으로 기록한다. 글마다가 아니라 게시판의 최신 글 하나만 기록하는 구조라,
+  // 그보다 새 글이 이미 있으면 그대로 둔다(아직 안 읽은 새 글의 빨간 점이 꺼지면 안 된다). 수신함 알림의 읽음은
+  // 치지직이 정한다.
   function markNewsToastRead(entry) {
-    if (entry.source === "lounge") {
-      if (loungeLatestMap[entry.boardId] === entry.feedId) markLoungeTabRead(entry.boardId);
-      return;
-    }
-    // 치지직 알림의 커뮤니티 새 글을 열면 수신함 커뮤니티 소식 탭에도 읽음을 남긴다.
-    const isPost = entry.source === "inbox" && entry.kind === "post";
-    if (!isPost || !inboxCommunityReadMap || !entry.channelId) return;
-    const latest = makeInboxCommunityReadBaseline()[entry.channelId];
-    if (latest != null && latest !== entry.commentId) return;
-    if (inboxCommunityReadMap[entry.channelId] === entry.commentId) return;
-    inboxCommunityReadMap = { ...inboxCommunityReadMap, [entry.channelId]: entry.commentId };
-    try {
-      chrome.storage.local.set({ [INBOX_COMMUNITY_READ_KEY]: inboxCommunityReadMap });
-    } catch {}
-    syncInboxCommunityUnreadFromCache();
+    if (entry.source === "lounge" && loungeLatestMap[entry.boardId] === entry.feedId) markLoungeTabRead(entry.boardId);
   }
   function openNewsToastPanel(entry) {
     // 기념일·편성표·피버타임·구독권 만료 카드는 열 소식 창이 없어 그 채널을 새 탭으로 연다.
@@ -33713,19 +33214,8 @@ html.cheese-sidebar-resizing div#layout-body {
     return LOUNGE_REFRESH_PRESETS.includes(n) ? n : LOUNGE_REFRESH_DEFAULT_MIN;
   }
 
-  // 커뮤니티 주기는 미설정(null)이면 라운지 값을 따른다 — 기존 사용자에게 동작 변화 없음.
-  function normalizeInboxCommunityRefreshMin(raw) {
-    if (raw == null || raw === "") return null;
-    const n = Number(raw);
-    return LOUNGE_REFRESH_PRESETS.includes(n) ? n : null;
-  }
-
   function loungePeriodMs() {
     return loungeRefreshMin * 60 * 1000;
-  }
-
-  function inboxCommunityPeriodMs() {
-    return (inboxCommunityRefreshMin ?? loungeRefreshMin) * 60 * 1000;
   }
 
   function saveLoungeRead() {
@@ -34091,10 +33581,6 @@ html.cheese-sidebar-resizing div#layout-body {
       buttons.find((button) => button.querySelector("svg mask"));
     if (sure && sure.dataset.cheeseInboxButton !== "1") sure.dataset.cheeseInboxButton = "1";
     return (
-      // 커뮤니티 붉은 점을 붙였던 버튼이면 이미 수신함으로 확인된 대상이다.
-      buttons.find((button) =>
-        button.classList.contains("cheese-inbox-community-header-target"),
-      ) ||
       sure ||
       buttons.find((button) => button.dataset.cheeseInboxButton === "1") ||
       // 캐시(#cash) 링크와 같은 묶음에 있는 버튼
@@ -34130,27 +33616,25 @@ html.cheese-sidebar-resizing div#layout-body {
   // 수신함을 열면 치지직은 iframe(game.naver.com/notify)을 불러오는 약 1초 동안 그 위를 덮개 스켈레톤으로
   // 가린다(실측: iframe 옆 칸 div._layer_ 안 … > div._tab_bar_ > div._tab_list_ > div._tab_ >
   // div._tab_label_, '알림'·'게임사 메시지' 막대 둘). 이 덮개는 iframe 안이 아니라 바깥 페이지에 있어
-  // iframe 쪽(inboxSkeleton.js)에서는 보이지 않았다. 커뮤니티 소식·통나무파워·드롭스 탭을 켜 두었으면 그 자리 막대도
+  // iframe 쪽(inboxSkeleton.js)에서는 보이지 않았다. 방송 변경·통나무파워·드롭스 탭을 켜 두었으면 그 자리 막대도
   // 붙인다(치지직 막대를 복제 — 클래스 해시가 바뀌어도 모양이 같다). 덮개가 걷히면 함께 사라진다.
   // ⚠ 채팅 등으로 문서가 자주 바뀌므로 상시 감시하지 않는다. 수신함 버튼을 누른 뒤 3초만 본다.
   const INBOX_LAYER_SKELETON_ATTR = "data-cheese-skeleton-tab";
   // [탭, 막대 폭(px)] — 탭 이름 폭에 가깝게(치지직 '알림' 44px, '게임사 메시지' 110px). inboxSkeleton.js 와 같다.
-  const INBOX_LAYER_SKELETON_TABS = [["community", 84], ["livechange", 66], ["logpower", 66], ["drops", 50]];
+  const INBOX_LAYER_SKELETON_TABS = [["livechange", 66], ["logpower", 66], ["drops", 50]];
   const INBOX_LAYER_SKELETON_WATCH_MS = 3000;
   let inboxLayerSkeletonObserver = null;
   let inboxLayerSkeletonTimer = 0;
 
   function inboxLayerSkeletonTabs() {
     if (!featureFlagsLoaded) return [];
-    // ⚠ 모두 숨김 플래그다(true=숨김). 커뮤니티 소식·드롭스는 기본 숨김이라 직접 켠(false) 경우만.
+    // ⚠ 모두 숨김 플래그다(true=숨김). 드롭스·방송 변경은 기본 숨김이라 직접 켠(false) 경우만.
     return INBOX_LAYER_SKELETON_TABS.filter(([key]) =>
-      key === "community"
-        ? featureFlags.inboxCommunityNews === false
-        : key === "drops"
-          ? featureFlags.inboxDrops === false
-          : key === "livechange"
-            ? featureFlags.inboxLiveChange === false
-            : featureFlags.inboxLogPower !== true,
+      key === "drops"
+        ? featureFlags.inboxDrops === false
+        : key === "livechange"
+          ? featureFlags.inboxLiveChange === false
+          : featureFlags.inboxLogPower !== true,
     );
   }
 
@@ -34185,7 +33669,7 @@ html.cheese-sidebar-resizing div#layout-body {
         // '게임사 메시지' 의 넓은 막대 클래스는 떼고 우리 탭 이름 폭으로 둔다.
         label.className = [...label.classList].filter((name) => !name.startsWith("_tab_label_wide_")).join(" ");
         label.style.width = `${width}px`;
-        list.appendChild(clone); // 표 순서(커뮤니티 소식 → 방송 변경 → 통나무파워 → 드롭스)대로 붙는다
+        list.appendChild(clone); // 표 순서(방송 변경 → 통나무파워 → 드롭스)대로 붙는다
       }
     }
   }
@@ -34218,44 +33702,11 @@ html.cheese-sidebar-resizing div#layout-body {
   document.addEventListener("pointerdown", onInboxButtonOpenIntent, true);
   document.addEventListener("keydown", onInboxButtonOpenIntent, true);
 
-  function syncHeaderInboxCommunityDot(unread = inboxCommunityHeaderUnread) {
-    inboxCommunityHeaderUnread = unread === true;
-    const header = document.getElementById("header");
-    if (!header) return;
-    header.querySelectorAll(".cheese-lounge-header-item").forEach((wrapper) => {
+  // 헤더가 다시 그려지면서 라운지 버튼을 잃은 칸을 걷는다.
+  function removeEmptyLoungeItems() {
+    document.querySelectorAll("#header .cheese-lounge-header-item").forEach((wrapper) => {
       if (!wrapper.querySelector(`#${LOUNGE_BUTTON_ID}`)) wrapper.remove();
     });
-    const inboxButton = findHeaderInboxButton(header);
-    const shouldShow =
-      featureFlagsLoaded &&
-      featureFlags.inboxCommunityNews === false &&
-      featureFlags.inboxCommunityNewsDot !== true &&
-      inboxCommunityHeaderUnread &&
-      inboxButton;
-
-    header
-      .querySelectorAll(".cheese-inbox-community-header-dot")
-      .forEach((dot) => {
-        if (!shouldShow || dot.parentElement !== inboxButton) dot.remove();
-      });
-    header
-      .querySelectorAll(".cheese-inbox-community-header-target")
-      .forEach((button) => {
-        if (!shouldShow || button !== inboxButton) {
-          button.classList.remove("cheese-inbox-community-header-target");
-        }
-      });
-    if (!shouldShow) return;
-
-    inboxButton.classList.add("cheese-inbox-community-header-target");
-    if (
-      !inboxButton.querySelector(":scope > .cheese-inbox-community-header-dot")
-    ) {
-      const dot = document.createElement("span");
-      dot.className = "cheese-inbox-community-header-dot";
-      dot.setAttribute("aria-hidden", "true");
-      inboxButton.appendChild(dot);
-    }
   }
 
   function ensureLoungeButton() {
@@ -34267,7 +33718,7 @@ html.cheese-sidebar-resizing div#layout-body {
       !featureFlags.loungeNews,
     );
     syncPeriodicNewsRefresh();
-    syncHeaderInboxCommunityDot();
+    removeEmptyLoungeItems();
     if (featureFlags.loungeNews) {
       removeLoungeButton();
       closeLoungeModal();
@@ -34361,26 +33812,11 @@ html.cheese-sidebar-resizing div#layout-body {
     return featureFlags.loungeNews !== true;
   }
 
-  function shouldRefreshInboxCommunityNews() {
-    return featureFlags.inboxCommunityNews !== true;
-  }
-
-  // 라운지·커뮤니티는 주기가 서로 다를 수 있으므로 타이머를 따로 돌린다.
   // (force=true 는 해당 타이머의 tick — 자기 주기가 찼다는 뜻이라 즉시 확인한다.)
   function refreshLoungeIfDue({ force = false } = {}) {
     if (document.hidden || !shouldRefreshLoungeNews()) return;
     if (force || Date.now() - loungeLastFetchAt > loungePeriodMs()) {
       void refreshLoungeLatest();
-    }
-  }
-
-  function refreshInboxCommunityIfDue({ force = false } = {}) {
-    if (document.hidden || !shouldRefreshInboxCommunityNews()) return;
-    if (
-      force ||
-      Date.now() - inboxCommunityLastFetchAt > inboxCommunityPeriodMs()
-    ) {
-      void refreshInboxCommunityLatest({ force });
     }
   }
 
@@ -34394,15 +33830,7 @@ html.cheese-sidebar-resizing div#layout-body {
     }
     if (shouldRefreshLoungeNews()) startLoungeRefresh();
     else stopLoungeRefresh();
-
-    if (shouldRefreshInboxCommunityNews()) {
-      startInboxCommunityRefresh();
-    } else {
-      stopInboxCommunityRefresh();
-      inboxCommunityAbortController?.abort();
-      inboxCommunityAbortController = null;
-    }
-    // 어느 쪽이든 켜져 있으면 복귀 감지를 걸어 둔다(둘 다 꺼지면 해제).
+    // 켜져 있으면 복귀 감지를 걸어 둔다(꺼지면 해제).
     syncPeriodicNewsVisibility();
   }
 
@@ -34411,7 +33839,7 @@ html.cheese-sidebar-resizing div#layout-body {
   // — 붉은 점을 확인하려는 바로 그 순간이 가장 오래된 상태가 된다.
   // (백그라운드 타이머는 브라우저가 스로틀링해 실제로는 더 늦어질 수 있다.)
   function syncPeriodicNewsVisibility() {
-    const want = !!(loungeRefreshTimer || inboxCommunityRefreshTimer);
+    const want = !!loungeRefreshTimer;
     if (want === loungeVisibilityBound) return;
     loungeVisibilityBound = want;
     if (want) document.addEventListener("visibilitychange", onLoungeVisible);
@@ -34430,25 +33858,14 @@ html.cheese-sidebar-resizing div#layout-body {
     }, loungePeriodMs());
   }
 
-  function startInboxCommunityRefresh() {
-    if (inboxCommunityRefreshTimer) return;
-    refreshInboxCommunityIfDue();
-    inboxCommunityRefreshTimer = window.setInterval(() => {
-      if (document.hidden) return;
-      refreshInboxCommunityIfDue({ force: true });
-    }, inboxCommunityPeriodMs());
-  }
-
   function onLoungeVisible() {
     if (document.hidden) return;
     if (loungeRefreshTimer) refreshLoungeIfDue();
-    if (inboxCommunityRefreshTimer) refreshInboxCommunityIfDue();
   }
 
   // 주기가 바뀌면 타이머를 새 간격으로 다시 건다(설정 즉시 반영).
   function restartLoungeRefresh() {
     stopLoungeRefresh();
-    stopInboxCommunityRefresh();
     syncPeriodicNewsRefresh();
   }
 
@@ -34456,14 +33873,6 @@ html.cheese-sidebar-resizing div#layout-body {
     if (loungeRefreshTimer) {
       clearInterval(loungeRefreshTimer);
       loungeRefreshTimer = 0;
-    }
-    syncPeriodicNewsVisibility();
-  }
-
-  function stopInboxCommunityRefresh() {
-    if (inboxCommunityRefreshTimer) {
-      clearInterval(inboxCommunityRefreshTimer);
-      inboxCommunityRefreshTimer = 0;
     }
     syncPeriodicNewsVisibility();
   }
@@ -64101,7 +63510,6 @@ html.cheese-sidebar-resizing div#layout-body {
         HEADER_FOLLOW_REFRESH_KEY,
         LOUNGE_READ_KEY,
         LOUNGE_REFRESH_KEY,
-        INBOX_COMMUNITY_REFRESH_KEY,
       ]);
       const v = data?.[HEADER_NAV_KEY];
       headerNavConfig = v && typeof v === "object" ? v : {};
@@ -64114,15 +63522,11 @@ html.cheese-sidebar-resizing div#layout-body {
       const read = data?.[LOUNGE_READ_KEY];
       loungeReadMap = read && typeof read === "object" ? read : {};
       loungeRefreshMin = normalizeLoungeRefreshMin(data?.[LOUNGE_REFRESH_KEY]);
-      inboxCommunityRefreshMin = normalizeInboxCommunityRefreshMin(
-        data?.[INBOX_COMMUNITY_REFRESH_KEY],
-      );
     } catch {
       headerNavConfig = {};
       headerFollowPageSize = HEADER_FOLLOW_DEFAULT_COUNT;
       loungeReadMap = {};
       loungeRefreshMin = LOUNGE_REFRESH_DEFAULT_MIN;
-      inboxCommunityRefreshMin = null;
     }
     initNewsToast();
     // 페이지 본문 요청과 회선을 나눠 쓰지 않게, 확인은 본문 요청이 끝난 뒤에 시작한다.
@@ -65187,7 +64591,6 @@ html.cheese-sidebar-resizing div#layout-body {
       HEADER_FOLLOW_REFRESH_KEY,
       LOUNGE_READ_KEY,
       LOUNGE_REFRESH_KEY,
-      INBOX_COMMUNITY_REFRESH_KEY,
       CHAT_HISTORY_ENABLED_KEY,
       CHAT_HISTORY_LIMIT_KEY,
       CHAT_HISTORY_PANEL_HEIGHT_KEY,
@@ -66923,31 +66326,6 @@ html.cheese-sidebar-resizing div#layout-body {
           changes[LOUNGE_REFRESH_KEY].newValue,
         );
         restartLoungeRefresh(); // 새 간격으로 타이머 재설정
-      }
-      if (changes[INBOX_COMMUNITY_REFRESH_KEY]) {
-        inboxCommunityRefreshMin = normalizeInboxCommunityRefreshMin(
-          changes[INBOX_COMMUNITY_REFRESH_KEY].newValue,
-        );
-        restartLoungeRefresh();
-      }
-      if (IS_TOP_FRAME && changes[INBOX_COMMUNITY_CACHE_KEY]) {
-        const stored = changes[INBOX_COMMUNITY_CACHE_KEY].newValue;
-        if (Number(stored?.version) === INBOX_COMMUNITY_CACHE_VERSION) {
-          inboxCommunityItems = normalizeInboxCommunityCache(stored);
-          inboxCommunityCacheLoaded = true;
-        } else {
-          inboxCommunityItems = [];
-          inboxCommunityCacheLoaded = false;
-        }
-        syncInboxCommunityUnreadFromCache();
-      }
-      if (IS_TOP_FRAME && changes[INBOX_COMMUNITY_READ_KEY]) {
-        const stored = changes[INBOX_COMMUNITY_READ_KEY].newValue;
-        inboxCommunityReadMap =
-          stored && typeof stored === "object" && !Array.isArray(stored)
-            ? { ...stored }
-            : null;
-        syncInboxCommunityUnreadFromCache();
       }
     });
   }

@@ -316,13 +316,14 @@
     {
       "matches": ["https://game.naver.com/notify*"],
       "js": ["src/inboxSkeleton.js"],
+      "css": ["src/inboxSkeleton.css"],
       "run_at": "document_start",
       "all_frames": true
     },
     {
       "matches": ["https://game.naver.com/notify*"],
-      "js": ["src/verifiedMark.js", "src/inboxCommunity.js", "src/inboxLogPower.js", "src/inboxDrops.js", "src/liveChangeStore.js", "src/inboxLiveChange.js", "src/inboxNotifyFilter.js", "src/inboxPostExpand.js"],
-      "css": ["src/inboxCommunity.css", "src/inboxLogPower.css", "src/inboxDrops.css", "src/inboxLiveChange.css", "src/inboxNotifyFilter.css", "src/inboxPostExpand.css"],
+      "js": ["src/verifiedMark.js", "src/inboxLogPower.js", "src/inboxDrops.js", "src/liveChangeStore.js", "src/inboxLiveChange.js", "src/inboxNotifyFilter.js", "src/inboxPostExpand.js"],
+      "css": ["src/inboxLogPower.css", "src/inboxDrops.css", "src/inboxLiveChange.css", "src/inboxNotifyFilter.css", "src/inboxPostExpand.css"],
       "run_at": "document_idle",
       "all_frames": true
     },

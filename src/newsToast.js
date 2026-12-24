@@ -4,7 +4,7 @@
 // 설정 정규화와 새 소식 고르기는 순수 함수이고(설정 화면도 쓴다), 화면은 create() 를 부른 페이지에만 생긴다.
 // ⚠ 토스트를 띄우는 것만으로는 읽음 상태를 바꾸지 않는다. 수신함 목록은 GET 으로 읽어도 읽음 처리되지
 //   않는다(실측: 읽기 전후 unReadCount 같음). notification/read 는 부르지 않는다.
-//   라운지·수신함 커뮤니티 소식 탭의 빨간 점은 확장이 기록하는 값이라, 카드를 눌러 열면 onOpen 으로 읽음 처리한다.
+//   라운지 소식의 빨간 점은 확장이 기록하는 값이라, 카드를 눌러 열면 onOpen 으로 읽음 처리한다.
 // ⚠ 새 소식은 보고 있는 탭이 고르고(본 소식 기록은 저장소, Web Locks 로 한 번에 한 탭), 카드 목록도 저장소에 둔다.
 //   모든 치지직 탭이 같은 목록을 그리므로 탭마다 카드가 따로 생기지 않는다.
 (() => {
@@ -25,8 +25,6 @@
   const INBOX_LABELS = Object.freeze({ live: "라이브", video: "동영상", gift: "구독권", post: "커뮤니티", dropsWon: "드롭스 획득" });
   // 상대 주소의 기준. 드롭스 획득 알림은 "/profile#drops" 처럼 네이버 게임 주소로 온다(2026-11-12 실측).
   const INBOX_ORIGINS = Object.freeze({ dropsWon: "https://game.naver.com" });
-  // 커뮤니티 글 주소. 채널·글 번호를 꺼내 수신함 커뮤니티 소식 탭의 읽음 기록과 맞춘다.
-  const POST_URL_RE = /^https:\/\/chzzk\.naver\.com\/([0-9a-f]{32})\/community\/detail\/([^/?#]+)/i;
   // 드롭스: 네이버 게임 프로필 드롭스 화면과 같은 GET 두 개만 쓴다(쿠폰 코드·신청 요청은 부르지 않는다 — inboxDrops.js).
   const DROPS_API = "https://api.chzzk.naver.com/commercial/v2/drops/rewards";
   const DROPS_URL = "https://game.naver.com/profile#drops";
@@ -276,17 +274,6 @@
     return "";
   }
 
-  // 커뮤니티 글이면 "채널:글 번호", 아니면 "".
-  function postKey(entry) {
-    const m = POST_URL_RE.exec(String(entry?.url || ""));
-    if (!m) return "";
-    let id = m[2];
-    try {
-      id = decodeURIComponent(id);
-    } catch {}
-    return `${m[1].toLowerCase()}:${id}`;
-  }
-
   // 응답 주소는 "/live/…" 처럼 상대 경로이거나 전체 주소로 온다. 현재 탭 이동에 쓰이므로 https 만 받는다.
   function inboxUrl(value, origin = INBOX_ORIGIN) {
     try {
@@ -313,7 +300,7 @@
         const kind = inboxKind(item?.notificationType);
         if (!kind || !item?.notificationId || item.read === true || settings[kind] === false) return [];
         const url = inboxUrl(item.landingPcUrl || item.landingUrl, INBOX_ORIGINS[kind]);
-        const entry = {
+        return [{
           id: String(item.notificationId),
           source: "inbox",
           kind,
@@ -323,14 +310,7 @@
           image: String(item.mainImageUrl || ""),
           at: inboxDate(item.createdDate),
           url,
-        };
-        // 커뮤니티 글은 눌렀을 때 치즈 플래터 커뮤니티 소식에도 읽음을 남길 수 있게 채널·글 번호를 함께 둔다.
-        const post = kind === "post" ? postKey(entry) : "";
-        if (post) {
-          const [channelId, commentId] = [post.slice(0, 32), post.slice(33)];
-          Object.assign(entry, { channelId, commentId });
-        }
-        return [entry];
+        }];
       });
   }
 
@@ -2217,7 +2197,6 @@
     inboxEntries,
     inboxDate,
     inboxUrl,
-    postKey,
     dropsActive,
     dropsEntries,
     DROPS_CHECK_KEY,

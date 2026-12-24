@@ -352,12 +352,8 @@
     "cheeseFollowPreviewVolume",
     "cheeseFollowRefreshSec",
     "cheeseLoungeRefreshMin",
-    "cheeseInboxCommunityRefreshMin",
-    "cheeseInboxCommunityOpenNewTab",
     // 탭별 '읽음' 기준 feedId. 복원하면 다른 기기에서도 읽은 글이 새 글로 뜨지 않는다.
     "cheeseLoungeRead",
-    // 라운지 읽음 상태와 같은 성격(마지막으로 본 글 표식)이라 함께 옮긴다.
-    "cheeseInboxCommunityReadMap",
     "cheeseFollowCustomSort",
     "cheeseFollowFavSortMode",
     "cheeseFollowStarModeFavorites",
@@ -1707,8 +1703,6 @@
     "sbFollowPageFavSearch",
     // 저장값은 기존 숨김 플래그 그대로 둔다. 화면의 표시 토글만 반대로 보여 준다.
     "loungeNews",
-    // 수신함 커뮤니티 소식도 채널별 요청이 필요하므로 opt-in 으로 둔다.
-    "inboxCommunityNews",
     // 수신함 드롭스 탭도 탭 줄을 넓히므로 opt-in.
     "inboxDrops",
     // 수신함 방송 변경 탭도 1분마다 팔로잉 라이브 목록을 받으므로 opt-in.
@@ -12116,6 +12110,9 @@
     return out;
   }
 
+  // 없앤 기능의 스위치. 예전 설정 파일·백업에 남아 있어도 다시 저장하지 않는다.
+  const REMOVED_FEATURE_FLAGS = new Set(["inboxCommunityNews", "inboxCommunityNewsDot"]);
+
   function normalizeImportedSettingValue(key, value) {
     if (key === "cheeseLiveAutoOpenChannels") return normalizeLiveAutoOpenChannels(value);
     if (key === "cheeseLiveStartNotify") return typeof value === "boolean" ? value : undefined;
@@ -12319,9 +12316,15 @@
       if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
       const out = {};
       for (const [k, v] of Object.entries(value)) {
+        if (REMOVED_FEATURE_FLAGS.has(k)) continue;
         if (v === true && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(k)) out[k] = true;
       }
       return out;
+    }
+    if (key === "cheeseFeatureHidden") {
+      const flags = cloneSafeTransferValue(value);
+      if (flags && typeof flags === "object") REMOVED_FEATURE_FLAGS.forEach((flag) => delete flags[flag]);
+      return flags;
     }
     if (key === "cheeseVodSeekStepS") {
       return typeof value === "number" && Number.isFinite(value) && value >= 1 && value <= 120
@@ -15300,7 +15303,6 @@
     void cachedStorageGet(LIVE_START_NOTIFY_KEY).then((data) => reflectLiveStartNotify(data?.[LIVE_START_NOTIFY_KEY])).catch(() => {});
   }
 
-  const INBOX_COMMUNITY_OPEN_NEW_TAB_KEY = "cheeseInboxCommunityOpenNewTab";
   const LOUNGE_REFRESH_PRESETS = [3, 5, 10, 30, 60];
   const LOUNGE_REFRESH_DEFAULT = 10;
   const loungeRefreshButtons = Array.from(
@@ -15310,13 +15312,7 @@
   const inboxLogPowerInput = document.querySelector(
     '[data-feature="inboxLogPower"]',
   );
-  const inboxCommunityNewsInput = document.querySelector(
-    '[data-feature="inboxCommunityNews"]',
-  );
-  const inboxCommunityNewTabInput = document.querySelector(
-    "[data-inbox-community-new-tab]",
-  );
-  // 저장값은 숨김 플래그지만, 이 세 체크박스는 체크=표시다.
+  // 저장값은 숨김 플래그지만, 이 두 체크박스는 체크=표시다.
   // 각 하위 옵션은 자기 기능의 표시를 껐을 때만 잠근다.
   // '즐겨찾기 자동 펼치기'·'그룹 자동 펼치기'는 '팔로잉 목록 자동 펼치기' 옆에 두어 하위 옵션이 아니지만,
   // 즐겨찾기·그룹을 쓰지 않으면 의미가 없어 잠근다(하위 옵션 잠금과 같은 모양: is-locked + disabled).
@@ -15344,9 +15340,6 @@
     // ⚠ 기능 플래그 로더(load())도 이 함수를 부른다. 그 시점에 아래쪽 const 들이 아직
     // 초기화 전일 수 있으므로(TDZ) 캡처된 변수를 쓰지 않고 DOM 에서 직접 찾는다.
     const loungeInput = document.querySelector('[data-feature="loungeNews"]');
-    const communityInput = document.querySelector(
-      '[data-feature="inboxCommunityNews"]',
-    );
     const disabled = loungeInput?.checked !== true;
     document.querySelectorAll("[data-lounge-refresh]").forEach((btn) => {
       btn.disabled = disabled;
@@ -15364,34 +15357,6 @@
         .closest(".settings-item")
         ?.classList.toggle("is-locked", disabled);
     }
-    const communityDisabled = communityInput?.checked !== true;
-    const communityDotInput = document.querySelector(
-      '[data-feature="inboxCommunityNewsDot"]',
-    );
-    if (communityDotInput) {
-      communityDotInput.disabled = communityDisabled;
-      communityDotInput
-        .closest(".settings-item")
-        ?.classList.toggle("is-locked", communityDisabled);
-    }
-    document
-      .querySelectorAll("[data-inbox-community-refresh]")
-      .forEach((btn) => {
-        btn.disabled = communityDisabled;
-      });
-    document
-      .getElementById("inboxCommunityRefresh")
-      ?.closest(".settings-item")
-      ?.classList.toggle("is-locked", communityDisabled);
-    const newTabInput = document.querySelector(
-      "[data-inbox-community-new-tab]",
-    );
-    if (newTabInput) {
-      newTabInput.disabled = communityDisabled;
-      newTabInput
-        .closest(".settings-item")
-        ?.classList.toggle("is-locked", communityDisabled);
-    }
     const logPowerDisabled =
       document.querySelector('[data-feature="inboxLogPower"]')?.checked !==
       true;
@@ -15406,29 +15371,10 @@
     }
   }
   loungeNewsInput?.addEventListener("change", reflectLoungeRefreshAvailability);
-  inboxCommunityNewsInput?.addEventListener(
-    "change",
-    reflectLoungeRefreshAvailability,
-  );
   inboxLogPowerInput?.addEventListener(
     "change",
     reflectLoungeRefreshAvailability,
   );
-  (async () => {
-    let enabled = false;
-    try {
-      const data = await cachedStorageGet(INBOX_COMMUNITY_OPEN_NEW_TAB_KEY);
-      enabled = data?.[INBOX_COMMUNITY_OPEN_NEW_TAB_KEY] === true;
-    } catch {}
-    if (inboxCommunityNewTabInput) {
-      inboxCommunityNewTabInput.checked = enabled;
-    }
-  })();
-  inboxCommunityNewTabInput?.addEventListener("change", () => {
-    cachedStorageSet({
-      [INBOX_COMMUNITY_OPEN_NEW_TAB_KEY]: inboxCommunityNewTabInput.checked,
-    });
-  });
   function reflectLoungeRefresh(minRaw) {
     const n = Number(minRaw);
     const min = LOUNGE_REFRESH_PRESETS.includes(n) ? n : LOUNGE_REFRESH_DEFAULT;
@@ -15457,47 +15403,6 @@
     });
   });
   loadLoungeRefresh();
-
-  // ── 커뮤니티 새 글 확인 주기(라운지와 별도) ────────────────────────────────
-  // 미설정이면 라운지 값을 그대로 따른다(기존 사용자 동작 유지). 그래서 초기 표시도
-  // 라운지 값을 읽어 보여 준다 — 사용자가 한 번 고르면 그때부터 독립한다.
-  const INBOX_COMMUNITY_REFRESH_KEY = "cheeseInboxCommunityRefreshMin";
-  const inboxCommunityRefreshButtons = Array.from(
-    document.querySelectorAll("[data-inbox-community-refresh]"),
-  );
-  function reflectInboxCommunityRefresh(minRaw) {
-    const n = Number(minRaw);
-    const min = LOUNGE_REFRESH_PRESETS.includes(n) ? n : LOUNGE_REFRESH_DEFAULT;
-    inboxCommunityRefreshButtons.forEach((btn) => {
-      const active = Number(btn.dataset.inboxCommunityRefresh) === min;
-      btn.classList.toggle("is-active", active);
-      btn.setAttribute("aria-checked", String(active));
-    });
-  }
-  async function loadInboxCommunityRefresh() {
-    let min = LOUNGE_REFRESH_DEFAULT;
-    try {
-      const data = await cachedStorageGet([
-        INBOX_COMMUNITY_REFRESH_KEY,
-        LOUNGE_REFRESH_KEY,
-      ]);
-      const own = data?.[INBOX_COMMUNITY_REFRESH_KEY];
-      if (own != null) min = own;
-      else if (data?.[LOUNGE_REFRESH_KEY] != null)
-        min = data[LOUNGE_REFRESH_KEY];
-    } catch {}
-    reflectInboxCommunityRefresh(min);
-  }
-  inboxCommunityRefreshButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const min = Number(btn.dataset.inboxCommunityRefresh);
-      reflectInboxCommunityRefresh(min);
-      try {
-        cachedStorageSet({ [INBOX_COMMUNITY_REFRESH_KEY]: min });
-      } catch {}
-    });
-  });
-  loadInboxCommunityRefresh();
 
   // 인기 카테고리 / 다가오는 방송 일정도 함께 갱신(기본 OFF). 팔로우 갱신 주기에 얹힘.
   function bindSectionRefreshToggle(sel, key) {

@@ -8,7 +8,7 @@ html.cheese-inbox-lc-active #root {
   overflow: hidden;
 }
 
-/* 읽지 않은 변경이 있으면 탭에 빨간 점(통나무파워·커뮤니티 소식 탭과 같은 모양·위치). */
+/* 읽지 않은 변경이 있으면 탭에 빨간 점(통나무파워 탭과 같은 모양·위치). */
 #cheese-inbox-livechange-tab {
   position: relative;
 }

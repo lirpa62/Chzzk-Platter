@@ -64,7 +64,7 @@ check(VM.icon("partner").endsWith("/icon_partner_mark.png") && VM.icon("challeng
 
 // ── 데이터를 만드는 곳: verifiedMark 만 떼어 옮기던 곳이 남지 않았다 ──
 const DATA_FILES = ["src/content.js", "src/background.js", "src/chatRecap.js", "src/multiviewSources.js", "src/multiviewWatch.js",
-  "src/logPowerPrediction.js", "src/logPowerStats.js", "src/inboxLogPower.js", "src/inboxCommunity.js", "src/settings.js"];
+  "src/logPowerPrediction.js", "src/logPowerStats.js", "src/inboxLogPower.js", "src/settings.js"];
 const leftovers = DATA_FILES.flatMap((file) => (read(file).match(/^\s*verifiedMark:\s*[\w?.]+\.verifiedMark(?: === true)?,$/gm) || []).map((l) => `${file}: ${l.trim()}`));
 check(leftovers.length === 0, `verifiedMark 만 옮기던 줄이 없다(타입도 함께) ${JSON.stringify(leftovers)}`);
 

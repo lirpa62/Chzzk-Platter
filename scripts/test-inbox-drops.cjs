@@ -1,5 +1,5 @@
 // 수신함 '드롭스' 탭(inboxDrops.js): 가짜 수신함(game.naver.com/notify)에서 실제 탭 스크립트를 돌린다.
-//  - 켰을 때만 탭을 붙이고, 커뮤니티 소식 → 통나무파워 → 드롭스 차례를 지킨다
+//  - 켰을 때만 탭을 붙이고, 통나무파워 → 드롭스 차례를 지킨다
 //  - 최신 획득·도전 중 표시가 네이버 게임 프로필 드롭스 화면의 규칙과 같다
 //  - 읽기 전용: 쿠폰 코드(coupon-code)·신청(claim PUT) 요청을 한 번도 보내지 않는다
 //  - 다른 탭을 누르면 서로 내려간다
@@ -12,8 +12,8 @@ const path = require("node:path");
 const ROOT = path.join(__dirname, "..");
 const read = (file) => fs.readFileSync(path.join(ROOT, file), "utf8");
 const helper = read("src/inboxSkeleton.js");
-const tabScripts = ["src/inboxCommunity.js", "src/inboxLogPower.js", "src/inboxDrops.js"].map(read);
-const css = ["src/inboxCommunity.css", "src/inboxLogPower.css", "src/inboxDrops.css"].map(read).join("\n");
+const tabScripts = ["src/inboxLogPower.js", "src/inboxDrops.js"].map(read);
+const css = ["src/inboxSkeleton.css", "src/inboxLogPower.css", "src/inboxDrops.css"].map(read).join("\n");
 
 const campaign = (no, extra = {}) => ({
   campaignNo: no, title: `테스트 캠페인 ${no}`, state: "RUNNING", serviceId: "test",
@@ -173,9 +173,9 @@ const rows = (t) => t.evaluate(`[...document.querySelectorAll('#cheese-inbox-dro
     }
 
     // ── 켬: 탭 차례와 최신 획득 ──
-    const t = await open({ hidden: { inboxCommunityNews: false, inboxLogPower: false, inboxDrops: false } });
+    const t = await open({ hidden: { inboxLogPower: false, inboxDrops: false } });
     const order = await tabOrder(t);
-    ok(order === "알림,게임사 메시지,커뮤니티 소식,통나무파워,드롭스", `켜면 커뮤니티 소식 → 통나무파워 → 드롭스 차례로 붙는다 (${order})`);
+    ok(order === "알림,게임사 메시지,통나무파워,드롭스", `켜면 통나무파워 → 드롭스 차례로 붙는다 (${order})`);
     ok(!t.requests.some((u) => u.includes("/drops/")), "탭을 열기 전에는 드롭스 목록을 받지 않는다");
 
     await t.evaluate("document.getElementById('cheese-inbox-drops-tab').click(); true");

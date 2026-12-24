@@ -116,9 +116,20 @@ check(/liveHistoryOn: \(\) => featureFlagsLoaded && featureFlags\.inboxLiveChang
   /\(liveChangeToastOn\(\) \|\| liveHistoryOn\?\.\(\) === true\)/.test(TOAST), "토스트를 꺼도 수신함 탭이 켜져 있으면 기록한다");
 check(/"inboxLiveChange",/.test(CONTENT) && /inboxLiveChange: false, \/\/ 수신함 방송 변경 탭/.test(CONTENT) && /"inboxLiveChange",/.test(SETTINGS),
   "수신함 방송 변경 탭은 기본 숨김");
-check(/html\.cheese-inbox-widest[\s\S]{0,120}width: 660px !important;/.test(read("src/content.css")) &&
-  /const need = 206 \+ 103 \+ \(community \? 133 : 0\) \+ \(logPower \? 115 : 0\) \+ \(drops \? 81 : 0\) \+ 20;/.test(CONTENT),
-  "네 탭을 모두 켜면 수신함을 660px 로(켠 탭 폭을 더해 고른다)");
+{
+  const start = CONTENT.indexOf("      const logPower = featureFlags.inboxLogPower !== true;");
+  const code = CONTENT.slice(start, CONTENT.indexOf("\n    }\n", start));
+  const width = (flags) => {
+    const on = new Set();
+    new Function("featureFlags", "document", code)(flags, { documentElement: { classList: { toggle: (name, value) => (value ? on.add(name) : on.delete(name)) } } });
+    return on.has("cheese-inbox-wide") ? 560 : 450;
+  };
+  const f = (liveChange, logPower, drops) => width({ inboxLiveChange: !liveChange, inboxLogPower: !logPower, inboxDrops: !drops });
+  check(f(1, 1, 1) === 560 && f(1, 0, 1) === 450 && f(1, 1, 0) === 450 && f(0, 1, 1) === 450 && f(0, 0, 0) === 450,
+    "세 탭을 모두 켜면 수신함을 560px 로, 둘까지는 치지직 기본 450px 그대로(켠 탭 폭을 더해 고른다)");
+  check(/html\.cheese-inbox-wide\s[\s\S]{0,120}width: 560px !important;/.test(read("src/content.css")) && !/cheese-inbox-wide(?:r|st)/.test(CONTENT + read("src/content.css")),
+    "쓰지 않게 된 500px·660px 단계는 남기지 않는다");
+}
 const contentJs = MANIFEST.content_scripts.find((cs) => cs.js.includes("src/content.js")).js;
 const notify = MANIFEST.content_scripts.find((cs) => cs.js.includes("src/inboxDrops.js"));
 check(contentJs.indexOf("src/liveChangeStore.js") >= 0 && contentJs.indexOf("src/liveChangeStore.js") < contentJs.indexOf("src/newsToast.js") &&

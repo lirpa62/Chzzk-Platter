@@ -33,7 +33,6 @@
     ["fav-enabled", '[data-feature="sbFollowFavEnabled"]'],
     ["group-enabled", '[data-feature="sbFollowGroupEnabled"]'],
     ["lounge-news", '[data-feature="loungeNews"]'],
-    ["inbox-community", '[data-feature="inboxCommunityNews"]'],
     ["inbox-logpower", '[data-feature="inboxLogPower"]'],
     ["chat-time", '[data-feature="chatShowTime"]'],
     ["chat-device", '[data-feature="chatShowOsIcon"]'],
@@ -101,7 +100,6 @@
     ['[data-feature="sbFollow"]', '[data-feature="sbFollowOffline"], [data-feature="sbFollowAutoExpand"], [data-feature="sbFollowRecover"]'],
     ['[data-feature="headerFollow"]', "#headerFollowCount, #headerFollowRefresh"],
     ['[data-feature="loungeNews"]', '[data-feature="loungeNewsDot"], #loungeRefresh'],
-    ['[data-feature="inboxCommunityNews"]', '[data-feature="inboxCommunityNewsDot"], [data-inbox-community-new-tab], #inboxCommunityRefresh'],
     ['[data-feature="inboxLogPower"]', '[data-feature="inboxLogPowerDot"]'],
     // ⚠ 자동 펼치기도 즐겨찾기 사용의 하위다. 예전에는 두 개수 옵션 '사이에'
     //   끼어 있어 화면상으로는 자동 펼치기의 하위처럼 보였다(잠기지 않는다는

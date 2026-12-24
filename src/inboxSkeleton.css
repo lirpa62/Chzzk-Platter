@@ -1,0 +1,35 @@
+/* 탭 줄 막대(inboxSkeleton.js placeholder): 치지직 탭 줄 스켈레톤과 같은 모양. 실제 탭 줄 안에 두므로
+   치지직 탭 버튼과 같은 안쪽 여백(12px 15px)을 준다. */
+.cheese-inbox-skeleton-tab {
+  --cheese-skeleton-color: #f0f1f2;
+  display: flex;
+  align-items: center;
+  padding: 12px 15px;
+  opacity: 0.3;
+  animation: cheese-inbox-skeleton-pulse 0.5s ease-out infinite alternate;
+  list-style: none;
+}
+
+.cheese-inbox-skeleton-tab.is-dark {
+  --cheese-skeleton-color: #202224;
+}
+
+.cheese-inbox-skeleton-label {
+  display: block;
+  height: 16px;
+  border-radius: 8px;
+  background-color: var(--cheese-skeleton-color);
+}
+
+@keyframes cheese-inbox-skeleton-pulse {
+  to {
+    opacity: 0.5;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cheese-inbox-skeleton-tab {
+    opacity: 0.5;
+    animation: none;
+  }
+}

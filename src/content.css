@@ -14427,24 +14427,6 @@ html.cheese-player-hide-liveRewind
   pointer-events: none;
 }
 
-#header .cheese-inbox-community-header-target {
-  position: relative;
-}
-
-#header .cheese-inbox-community-header-dot {
-  position: absolute;
-  top: 6px;
-  right: 8px;
-  width: 8px;
-  height: 8px;
-  border: 2px solid var(--cheese-platter-background-neutral-base);
-  border-radius: 50%;
-  box-sizing: content-box;
-  background: #e02020;
-  z-index: 1;
-  pointer-events: none;
-}
-
 #cheese-lounge-modal {
   position: fixed;
   z-index: 2147483600;
@@ -18353,14 +18335,14 @@ a[data-cheese-video-vault]:hover .cheese-video-vault-archive,
 }
 
 /* ── 수신함 팝오버 폭 확장 ────────────────────────────────────────────────
-   통나무파워 탭이 붙으면 탭이 하나 늘고 내역 항목도 길어져 치지직 기본 450px 로는
-   좁다. 폭을 정하는 건 iframe 이 아니라 그 부모 레이어다(실측: div._layer_ = 450px,
+   방송 변경·통나무파워·드롭스를 모두 켜면 탭 줄이 약 525px 라 치지직 기본 450px 로는
+   좁다(content.js 게이트 참고). 폭을 정하는 건 iframe 이 아니라 그 부모 레이어다(실측: div._layer_ = 450px,
    iframe 은 그 폭을 채울 뿐) → 부모를 넓히면 iframe 도 따라 커진다.
 
    ⚠ 예전엔 :has(> iframe[src*="notify"]) 로 레이어를 지목했는데, 치지직은 레이어를
    먼저 그리고 iframe 을 나중에 넣는다. 그동안은 :has 가 성립하지 않아 450px 로 한 번
    보였다가 넓어졌다(열 때 폭이 튄다). iframe 을 조건에서 빼고, 폭이 450px 인
-   레이어를 직접 지목해 처음부터 500px 로 그린다. */
+   레이어를 직접 지목해 처음부터 560px 로 그린다. */
 /* ⚠ div[class*="_layer_"] 만 쓰면 사이트 곳곳의 다른 레이어까지 걸린다. 수신함
    팝오버는 헤더 아이콘 묶음(_box_ > _item_) 안에 있고 폭이 450px 로 고정돼 있어,
    그 두 조건으로 좁힌다(해시가 아니라 구조·폭으로 지목 → 빌드가 바뀌어도 유지). */
@@ -18368,23 +18350,7 @@ html.cheese-inbox-wide
   div[class*="_box_"]
   > div[class*="_item_"]
   > div[class*="_layer_"] {
-  width: 500px !important;
-}
-
-/* 커뮤니티 소식·통나무파워·드롭스를 모두 켜면 탭 줄이 약 545px 라 더 넓힌다(content.js 게이트 참고). */
-html.cheese-inbox-wider
-  div[class*="_box_"]
-  > div[class*="_item_"]
-  > div[class*="_layer_"] {
   width: 560px !important;
-}
-
-/* 방송 변경 탭까지 네 탭을 모두 켜면 탭 줄이 약 638px 라 더 넓힌다(content.js 게이트 참고). */
-html.cheese-inbox-widest
-  div[class*="_box_"]
-  > div[class*="_item_"]
-  > div[class*="_layer_"] {
-  width: 660px !important;
 }
 
 /* iframe 은 부모 폭을 그대로 채운다(치지직이 450px 을 직접 지정해 두는 경우 대비). */

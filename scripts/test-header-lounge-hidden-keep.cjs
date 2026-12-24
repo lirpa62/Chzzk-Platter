@@ -30,7 +30,7 @@ let button = null;
 const ctx = vm.createContext({ Array, Boolean, String, HEADER_LOUNGE_RESPONSIVE_HIDDEN_CLASS: HIDDEN, LOUNGE_BUTTON_ID: "lounge", LOUNGE_MODAL_ID: "modal",
   featureFlagsLoaded: true, featureFlags: { loungeNews: false },
   document: { documentElement: el(), getElementById: (id) => (id === "header" ? el() : id === "lounge" ? button : null), createElement: () => el() },
-  findHeaderInboxButton: () => inbox, isInsideProfilePopover: () => false, syncPeriodicNewsRefresh() {}, syncHeaderInboxCommunityDot() {}, removeLoungeButton() {},
+  findHeaderInboxButton: () => inbox, isInsideProfilePopover: () => false, syncPeriodicNewsRefresh() {}, removeEmptyLoungeItems() {}, removeLoungeButton() {},
   closeLoungeModal() {}, openLoungeModal() {}, setNativeButtonTip() {}, syncLoungeDot() {}, scheduleHeaderNavFit() {} });
 vm.runInContext(`${fn}\nthis.ensure = ensureLoungeButton;`, ctx);
 

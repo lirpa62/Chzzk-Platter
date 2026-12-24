@@ -2,7 +2,7 @@
 // 치지직은 통나무파워를 언제 얼마나 받았는지 볼 방법을 주지 않는다. content.js 가
 // 1시간 시청 보상을 획득하는 순간 storage 에 남겨 둔 기록을, 여기서 수신함 탭으로 보여 준다.
 //
-// ⚠ 커뮤니티 소식 탭(inboxCommunity.js)과 같은 문서에서 함께 돈다. 서로의 DOM 을 건드리지
+// ⚠ 방송 변경·드롭스 탭과 같은 문서에서 함께 돈다. 서로의 DOM 을 건드리지
 // 않도록 탭/섹션 id 를 분리하고, 활성 탭 전환은 각자 자기 것만 책임진다.
 (() => {
   "use strict";
@@ -235,7 +235,7 @@
     void saveReadAt(at);
   }
 
-  // 커뮤니티 소식 탭과 같은 방식: 노드를 붙이지 않고 has-new 클래스 + ::after.
+  // 노드를 붙이지 않고 has-new 클래스 + ::after.
   function syncTabDot() {
     // 탭이 열려 있는 동안에는 점을 띄우지 않는다(이미 보고 있는 내용이다).
     const show = enabled && !dotHidden && !active && hasUnread();
@@ -610,29 +610,6 @@
     });
   }
 
-  // 커뮤니티 소식 탭도 같은 문서에서 자기 섹션을 관리한다. 우리가 활성화될 때
-  // 그쪽 탭이 켜져 있으면 꺼 줘야 두 패널이 겹치지 않는다(반대 방향은 그쪽에서
-  // 우리 탭 클릭을 감지해 처리한다 — 아래 document 클릭 리스너).
-  const COMMUNITY_TAB_ID = "cheese-inbox-community-tab";
-  const COMMUNITY_SECTION_ID = "cheese-inbox-community-section";
-
-  function deactivateCommunityTab() {
-    const cTab = document.getElementById(COMMUNITY_TAB_ID);
-    const cSection = document.getElementById(COMMUNITY_SECTION_ID);
-    if (cTab) cTab.setAttribute("aria-selected", "false");
-    if (cSection) {
-      cSection.classList.remove("is-active");
-      cSection.setAttribute("aria-hidden", "true");
-    }
-    document.documentElement.classList.remove("cheese-inbox-community-active");
-    // 커뮤니티 탭이 숨겨 둔 치지직 원래 섹션을 되살린다.
-    document
-      .querySelectorAll(".cheese-inbox-community-native-hidden")
-      .forEach((n) =>
-        n.classList.remove("cheese-inbox-community-native-hidden"),
-      );
-  }
-
   // 새 탭 열기 버튼은 위임으로 처리한다. 목록이 다시 그려져도 유지되고,
   // once 를 쓰면 재렌더 뒤 버튼이 죽는다.
   // 기간 버튼. 섹션이 통째로 다시 그려지므로 위임으로 받는다.
@@ -661,7 +638,6 @@
     const section = document.getElementById(SECTION_ID);
     if (!tab || !section) return;
     const { tabList, nativeSection } = getNativeNodes();
-    if (active) deactivateCommunityTab();
     // 우리 탭이 활성이면 다른 탭의 aria 를 내린다(치지직 상태는 React 가 복구한다).
     tabList?.querySelectorAll("button[role='tab']").forEach((btn) => {
       if (btn !== tab && active) btn.setAttribute("aria-selected", "false");
@@ -669,7 +645,7 @@
     tab.setAttribute("aria-selected", String(active));
     section.setAttribute("aria-hidden", String(!active));
     section.classList.toggle("is-active", active);
-    // 우리 탭이 활성인 동안에는 치지직 원래 섹션을 숨긴다(커뮤니티 탭과 같은 방식).
+    // 우리 탭이 활성인 동안에는 치지직 원래 섹션을 숨긴다.
     nativeSection?.classList.toggle(
       "cheese-inbox-logpower-native-hidden",
       active,
@@ -690,7 +666,7 @@
     });
   }
 
-  // 다른 탭(치지직 기본 또는 커뮤니티 소식)을 누르면 우리 탭을 내린다.
+  // 다른 탭(치지직 기본·방송 변경·드롭스)을 누르면 우리 탭을 내린다.
   document.addEventListener(
     "click",
     (e) => {
@@ -743,7 +719,7 @@
         applyActiveState();
       });
       item.appendChild(tab);
-      // 탭 줄 막대(placeholder)가 있으면 그 자리, 없으면 커뮤니티 소식 탭 뒤(마지막).
+      // 탭 줄 막대(placeholder)가 있으면 그 자리, 없으면 마지막.
       if (SKELETON) SKELETON.take("logpower", tabList, item);
       else tabList.appendChild(item);
     }
