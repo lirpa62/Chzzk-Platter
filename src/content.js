@@ -15832,7 +15832,8 @@
     return out;
   }
 
-  function renderRecapMessageHtml(text, emojis) {
+  // mine: 내가 쓴 채팅(지금 쓸 수 있다고 확인되지 않은 유료 이모티콘은 이름으로 보인다).
+  function renderRecapMessageHtml(text, emojis, mine = false) {
     const raw = String(text || "");
     const map = emojis && typeof emojis === "object" ? emojis : null;
     let out = "";
@@ -15848,8 +15849,11 @@
       //   이 값을 비워 보내는 경우가 많고(실측 {}), 리캡 '가져오기'로 저장된
       //   기록에는 아예 없다 → 구독 중인데도 글자로 보였다.
       //   라이브 대화상자와 같은 저장 사전(dlgEmojiMap)을 함께 본다.
-      const url = (map && map[key]) || dlgEmojiMap[key];
-      if (key in dlgLockedEmojis) {
+      const url = (map && map[key]) || dlgEmojiMap[key] || dlgLimitedEmojis.get(key);
+      if (
+        key in dlgLockedEmojis ||
+        (mine && !CheeseEmojiAccess.usable(key, url, dlgEmojiAccess))
+      ) {
         // 미구독 이모티콘은 이미지나 별도 잠금 UI 없이 이름만 표시한다.
         if (previousWasTextEmoji && !between) out += " ";
         out += escapeHtml(key);
@@ -16179,7 +16183,7 @@
         if (badge) message.append(badge);
         message.insertAdjacentHTML(
           "beforeend",
-          renderRecapMessageHtml(item.text, item.emojis),
+          renderRecapMessageHtml(item.text, item.emojis, true),
         );
         button.append(time, message);
         row.append(button);
@@ -16872,12 +16876,19 @@
   // { 키: URL } 과 잠긴 것 { 키: 채널UID } 두 벌.
   let dlgEmojiMap = Object.create(null);
   let dlgLockedEmojis = Object.create(null);
+  // 팩은 열려 있지만 등급·치트키 때문에 지금 못 쓰는 것(키 → 주소). 내 채팅에만 적용한다. 방장·매니저 채팅에도 적용하면
+  // 치지직 채팅창에서 그림으로 보이는 다른 사람의 2티어·치트키 이모티콘까지 이름으로 바뀐다.
+  let dlgLimitedEmojis = new Map();
+  // 팩으로 확인한 지금 권한. 확인 전이거나 실패했으면 null(내 채팅은 기본 이모티콘만 그림으로 보인다).
+  let dlgEmojiAccess = null;
 
   async function loadDialogEmojiMap(accountId) {
     const store = chatHistoryStore();
     if (!store || !accountId) return;
     dlgEmojiMap = Object.create(null);
     dlgLockedEmojis = Object.create(null);
+    dlgLimitedEmojis = new Map();
+    dlgEmojiAccess = null;
     try {
       const stored = await store.get([
         CHAT_RECAP_EMOJI_KEY,
@@ -16896,67 +16907,12 @@
     } catch {}
     // 구독 여부는 팩에서 확인한다(사전에 URL 이 남아 있어도 만료면 못 쓴다).
     try {
-      const res = await fetch(
-        `https://api.chzzk.naver.com/service/v1/channels/${accountId}/emoji-packs`,
-        { credentials: "include", headers: { accept: "application/json" } },
-      );
-      if (!res.ok) return;
-      const content = (await res.json())?.content;
-      const locked = Object.create(null);
-      const allowedSubscription = new Set();
-      const subscribedChannels = new Set();
-      for (const group of [
-        "emojiPacks",
-        "cheatKeyEmojiPacks",
-        "subscriptionEmojiPacks",
-      ]) {
-        for (const pack of Array.isArray(content?.[group])
-          ? content[group]
-          : []) {
-          const emojis = Array.isArray(pack?.emojis) ? pack.emojis : [];
-          let ch = [
-            pack?.channelId,
-            pack?.channel?.channelId,
-            pack?.ownerChannelId,
-            pack?.creatorChannelId,
-            pack?.emojiPackId,
-          ]
-            .map((value) => String(value || "").toLowerCase())
-            .find((value) => /^[0-9a-f]{32}$/.test(value));
-          if (!ch) {
-            ch = emojis
-              .map((emoji) =>
-                recapSubscriptionEmojiChannelFromUrl(
-                  emoji?.emojiImageUrl ||
-                    emoji?.imageUrl ||
-                    emoji?.emojiUrl ||
-                    "",
-                ),
-              )
-              .find(Boolean);
-          }
-          if (
-            group === "subscriptionEmojiPacks" &&
-            pack?.emojiPackLocked !== true &&
-            ch
-          ) {
-            subscribedChannels.add(ch);
-          }
-          for (const e of emojis) {
-            const key = String(e?.emojiId || "");
-            if (!key) continue;
-            if (pack?.emojiPackLocked === true) {
-              const url = e?.emojiImageUrl || e?.imageUrl || e?.emojiUrl || "";
-              const channelId = ch || recapSubscriptionEmojiChannelFromUrl(url);
-              if (channelId) locked[key] = channelId;
-            } else if (group === "subscriptionEmojiPacks") {
-              allowedSubscription.add(key);
-            }
-          }
-        }
-      }
+      const access = await CheeseEmojiAccess.load(accountId, () => currentRecapChannelId());
+      if (!access) return;
+      const { locked, limited, allowedSubscription, subscribedChannels } = access;
+      for (const key of limited.keys()) delete locked[key];
       for (const [key, channelId] of Object.entries(dlgLockedEmojis)) {
-        if (allowedSubscription.has(key)) continue;
+        if (allowedSubscription.has(key) || limited.has(key)) continue;
         if (key in locked) {
           if (!locked[key] && channelId) locked[key] = channelId;
           continue;
@@ -16968,12 +16924,14 @@
       // 함께 본다. 현재 허용 목록에 없는 구독 이모티콘은 텍스트로만 표시한다.
       for (const [key, url] of Object.entries(dlgEmojiMap)) {
         const channelId = recapSubscriptionEmojiChannelFromUrl(url);
-        if (channelId && !allowedSubscription.has(key)) {
+        if (channelId && !allowedSubscription.has(key) && !limited.has(key)) {
           delete dlgEmojiMap[key];
           if (!subscribedChannels.has(channelId)) locked[key] = channelId;
         }
       }
       dlgLockedEmojis = locked;
+      dlgLimitedEmojis = limited;
+      dlgEmojiAccess = access;
     } catch {}
   }
 
@@ -16992,7 +16950,10 @@
       }
       const key = String(match[1] || "").trim();
       const url = dlgEmojiMap[key];
-      if (key in dlgLockedEmojis) {
+      if (
+        key in dlgLockedEmojis ||
+        !CheeseEmojiAccess.usable(key, url, dlgEmojiAccess)
+      ) {
         // 잠금 판정을 먼저 적용해 과거 URL이 남아 있어도 이미지를 만들지 않는다.
         if (previousWasTextEmoji && !between) {
           target.append(document.createTextNode(" "));

@@ -170,7 +170,8 @@
     return channels;
   }
 
-  async function loadEmojiMaps(accountId) {
+  // getChannelId: 치트키 이용 여부를 물을, 채팅한 적이 있는 채널.
+  async function loadEmojiMaps(accountId, getChannelId) {
     try {
       const stored = await chrome.storage.local.get([EMOJI_KEY, LOCKED_EMOJI_KEY]);
       const mine = stored?.[EMOJI_KEY]?.[accountId];
@@ -184,71 +185,15 @@
       state.emojiMap = Object.create(null);
       state.lockedEmojis = Object.create(null);
     }
-    await applyEmojiPackAccess(accountId);
+    await applyEmojiPackAccess(accountId, getChannelId);
   }
-
-  const subscriptionEmojiChannel = (url) => {
-    const match = String(url || "").match(/\/subscription\/(?:emoji|emoticon)\/([0-9a-f]{32})(?:\/|$)/i);
-    return match ? match[1].toLowerCase() : "";
-  };
 
   // 지금 쓸 수 있는 이모티콘인지는 내 이모티콘 팩으로 다시 정한다(프로필 '내 채팅 기록'과 같은 규칙).
   // ⚠ 저장된 잠금 목록만 믿으면, 예전에 구독이 끊겨 잠겼다가 다시 구독한 채널의 이모티콘이 이름으로만
-  //   보였다. 반대로 사전에 URL 이 남아 있어도 지금 구독하지 않은 채널의 구독 이모티콘은 이름만 보인다.
-  async function applyEmojiPackAccess(accountId) {
-    try {
-      const res = await fetch(`${API_BASE}/service/v1/channels/${accountId}/emoji-packs`, {
-        credentials: "include",
-        headers: { accept: "application/json" },
-      });
-      if (!res.ok) return;
-      const content = (await res.json())?.content;
-      const locked = Object.create(null);
-      const allowedSubscription = new Set();
-      const subscribedChannels = new Set();
-      for (const group of ["emojiPacks", "cheatKeyEmojiPacks", "subscriptionEmojiPacks"]) {
-        for (const pack of Array.isArray(content?.[group]) ? content[group] : []) {
-          const emojis = Array.isArray(pack?.emojis) ? pack.emojis : [];
-          let ch = [pack?.channelId, pack?.channel?.channelId, pack?.ownerChannelId, pack?.creatorChannelId, pack?.emojiPackId]
-            .map((value) => String(value || "").toLowerCase())
-            .find((value) => HASH_RE.test(value));
-          if (!ch) {
-            ch = emojis
-              .map((emoji) => subscriptionEmojiChannel(emoji?.emojiImageUrl || emoji?.imageUrl || emoji?.emojiUrl || ""))
-              .find(Boolean);
-          }
-          if (group === "subscriptionEmojiPacks" && pack?.emojiPackLocked !== true && ch) subscribedChannels.add(ch);
-          for (const emoji of emojis) {
-            const key = String(emoji?.emojiId || "");
-            if (!key) continue;
-            const url = emoji?.emojiImageUrl || emoji?.imageUrl || emoji?.emojiUrl || "";
-            if (pack?.emojiPackLocked === true) {
-              const channelId = ch || subscriptionEmojiChannel(url);
-              if (channelId) locked[key] = channelId;
-            } else {
-              if (group === "subscriptionEmojiPacks") allowedSubscription.add(key);
-              // 사전에 아직 없는 쓸 수 있는 이모티콘은 팩의 주소로 채운다(보기 전용, 저장하지 않는다).
-              if (url && EMOJI_HOST_RE.test(url) && !state.emojiMap[key]) state.emojiMap[key] = url;
-            }
-          }
-        }
-      }
-      for (const [key, channelId] of Object.entries(state.lockedEmojis)) {
-        if (allowedSubscription.has(key) || key in locked) continue;
-        if (channelId && subscribedChannels.has(channelId)) continue;
-        locked[key] = channelId;
-      }
-      const map = { ...state.emojiMap };
-      for (const [key, url] of Object.entries(map)) {
-        const channelId = subscriptionEmojiChannel(url);
-        if (channelId && !allowedSubscription.has(key)) {
-          delete map[key];
-          if (!subscribedChannels.has(channelId)) locked[key] = channelId;
-        }
-      }
-      state.emojiMap = map;
-      state.lockedEmojis = locked;
-    } catch {}
+  //   보였다. 반대로 사전에 URL 이 남아 있어도 지금 쓸 수 있다고 확인되지 않은 유료 이모티콘은 이름만 보인다.
+  async function applyEmojiPackAccess(accountId, getChannelId) {
+    const access = await CheeseEmojiAccess.load(accountId, getChannelId);
+    Object.assign(state, CheeseEmojiAccess.apply(state, access));
   }
 
   async function loadStars(accountId) {
@@ -1205,8 +1150,12 @@
       state.meta = new Map();
     }
     state.accountId = account.accountId;
-    await Promise.all([loadEmojiMaps(account.accountId), loadStars(account.accountId)]);
-    const catalog = await loadCatalog(account.accountId);
+    const catalogReady = loadCatalog(account.accountId);
+    await Promise.all([
+      loadEmojiMaps(account.accountId, async () => Object.keys(await catalogReady)[0]),
+      loadStars(account.accountId),
+    ]);
+    const catalog = await catalogReady;
     const loaded = await loadRows(account.accountId, catalog, revision);
     if (!loaded || revision !== state.loadRevision) return;
     state.rows = loaded.rows;

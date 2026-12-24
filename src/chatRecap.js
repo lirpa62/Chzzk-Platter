@@ -520,12 +520,7 @@
   // 치지직 이미지 호스트만 허용한다(응답에 임의 URL 이 섞여도 나가지 않게).
   const EMOJI_HOST =
     /^https:\/\/(?:[a-z0-9-]+\.)*(?:pstatic\.net|naver\.net|navercdn\.com)\//i;
-  function subscriptionEmojiChannelFromUrl(value) {
-    const match = String(value || "").match(
-      /\/subscription\/(?:emoji|emoticon)\/([0-9a-f]{32})(?:\/|$)/i,
-    );
-    return match ? match[1].toLowerCase() : "";
-  }
+  const subscriptionEmojiChannelFromUrl = CheeseEmojiAccess.channelFromUrl;
   function normalizeLockedEmojiMap(value) {
     const out = Object.create(null);
     if (!value || typeof value !== "object") return out;
@@ -597,102 +592,28 @@
   // ⚠ 다시보기 채팅 API 는 extras.emojis 를 비워 보내는 경우가 있다(실측: {}).
   //   그러면 가져오기로 받은 이모티콘은 URL 을 알 수 없어 {:d_49:} 로 남는다.
   //   내가 쓸 수 있는 이모티콘 팩을 따로 받아 사전을 채운다.
-  //   구조는 Cheemoticon-Cleaner 에서 확인: content 아래 세 묶음이 있고
-  //   (emojiPacks / cheatKeyEmojiPacks / subscriptionEmojiPacks),
-  //   각 팩의 emojis[] 안에 emojiId 와 이미지 URL 이 들어 있다.
-  const EMOJI_PACK_GROUPS = [
-    "emojiPacks",
-    "cheatKeyEmojiPacks",
-    "subscriptionEmojiPacks",
-  ];
-
-  // out: 쓸 수 있는 이모티콘 { 키: URL }
-  // locked: 구독이 없어 못 쓰는 이모티콘 { 키: 채널UID }
-  // ⚠ 구독 이모티콘은 유료 기능이다. 구독하지 않은(=잠긴) 이모티콘을 이미지로
+  //   쓸 수 있는지는 emojiAccess.js 가 정한다.
+  // ⚠ 구독·치트키 이모티콘은 유료 기능이다. 지금 쓸 수 없는 이모티콘을 이미지로
   //   보여 주면 스트리머·플랫폼의 유료 정책을 우회하게 된다 → 보여주지 않는다.
   //   대신 이름만 표시한다. 채널 UID 는 현재 구독 중인 채널의 교체된 키와
   //   실제 미구독 키를 구분하는 내부 판정에만 사용한다.
-  function emojiPackChannelId(pack) {
-    for (const value of [
-      pack?.channelId,
-      pack?.channel?.channelId,
-      pack?.ownerChannelId,
-      pack?.creatorChannelId,
-      pack?.emojiPackId,
-    ]) {
-      const channelId = String(value || "").toLowerCase();
-      if (/^[0-9a-f]{32}$/.test(channelId)) return channelId;
-    }
-    return "";
-  }
-
-  function emojiImageUrl(emoji) {
-    return String(
-      emoji?.emojiImageUrl || emoji?.imageUrl || emoji?.emojiUrl || "",
-    );
-  }
-
-  function harvestEmojiPacks(content, out, locked, subscribedChannels) {
-    for (const group of EMOJI_PACK_GROUPS) {
-      const packs = content?.[group];
-      if (!Array.isArray(packs)) continue;
-      for (const pack of packs) {
-        const isLocked = pack?.emojiPackLocked === true;
-        const emojis = Array.isArray(pack?.emojis) ? pack.emojis : [];
-        let channelId = emojiPackChannelId(pack);
-        if (!channelId) {
-          channelId = emojis
-            .map((emoji) =>
-              subscriptionEmojiChannelFromUrl(emojiImageUrl(emoji)),
-            )
-            .find(Boolean);
-        }
-        if (group === "subscriptionEmojiPacks" && !isLocked && channelId) {
-          subscribedChannels.add(channelId);
-        }
-        for (const emoji of emojis) {
-          const key = String(emoji?.emojiId || "");
-          if (!key) continue;
-          const url = emojiImageUrl(emoji);
-          const emojiChannelId =
-            channelId || subscriptionEmojiChannelFromUrl(url);
-          if (isLocked) {
-            // 이미지 사전에는 넣지 않고 내부 잠금 판정만 남겨 이름으로 표시한다.
-            if (emojiChannelId) locked[key] = emojiChannelId;
-            continue;
-          }
-          if (url) out[key] = url;
-        }
-      }
-    }
-  }
-
-  async function fetchEmojiPacks(accountId) {
-    const out = Object.create(null);
-    const locked = Object.create(null);
-    const subscribedChannels = new Set();
-    let ok = false;
-    try {
-      const res = await fetch(`${API_CHANNELS}/${accountId}/emoji-packs`, {
-        credentials: "include",
-        headers: { accept: "application/json" },
-      });
-      if (!res.ok) return { out, locked, subscribedChannels, ok };
-      const content = (await res.json())?.content;
-      harvestEmojiPacks(content, out, locked, subscribedChannels);
-      ok = true;
-    } catch {}
-    return { out, locked, subscribedChannels, ok };
-  }
 
   // 사전에 없는 토큰이 있으면 팩을 한 번 받아 채운다(매번 받지 않는다).
   let emojiPacksTried = false;
+  // 팩으로 확인한 지금 권한과 그 계정. 확인 전이거나 실패했으면 null(기본 이모티콘만 그림으로 보인다).
+  let emojiAccess = null;
+  let emojiAccessAccount = "";
   // 이모티콘이 하나라도 쓰였으면 팩을 확인한다.
   // ⚠ '사전에 없는 것'만 볼 수는 없다. 구독이 끊긴 이모티콘은 예전 URL 이
   //   사전에 남아 있어 '없음' 판정이 안 되고, 그러면 만료 뒤에도 계속 보인다.
   //   페이지를 열 때 한 번(그리고 새로고침마다) 팩으로 현재 권한을 맞춘다.
   async function fillMissingEmojis(accountId, items, subscribedChannelRows) {
-    if (emojiPacksTried || !accountId) return;
+    if (!accountId) return;
+    if (emojiAccessAccount !== accountId) {
+      emojiAccess = null;
+      emojiPacksTried = false;
+    }
+    if (emojiPacksTried) return;
     let hasEmoji = false;
     for (const it of items) {
       if (String(it.m || "").includes("{:")) {
@@ -703,14 +624,20 @@
     if (!hasEmoji) return;
     emojiPacksTried = true;
     const previousLocked = lockedEmojis;
-    const { out, locked, subscribedChannels, ok } =
-      await fetchEmojiPacks(accountId);
-    // ⚠ 조회에 실패하면 아무것도 잠그지 않는다. 실패를 '구독 없음'으로 읽으면
-    //   멀쩡한 이모티콘이 전부 글자로 바뀐다.
-    if (!ok) {
+    const access = await CheeseEmojiAccess.load(
+      accountId,
+      () => items[items.length - 1]?.channelId,
+    );
+    emojiAccess = access;
+    emojiAccessAccount = accountId;
+    // ⚠ 조회에 실패하면 저장된 사전과 잠금은 건드리지 않는다. 실패를 '구독 없음'으로
+    //   읽어 주소를 지우면 다음에 성공해도 그림이 돌아오지 않는다. 화면에는 확인되지
+    //   않은 유료 이모티콘을 이름으로만 보인다(appendMessageParts).
+    if (!access) {
       emojiPacksTried = false; // 다음 기회에 다시 시도한다
       return;
     }
+    const { available: out, locked, subscribedChannels } = access;
     for (const row of Array.isArray(subscribedChannelRows)
       ? subscribedChannelRows
       : []) {
@@ -720,7 +647,6 @@
       }
     }
     const nextLocked = { ...locked };
-    for (const key of Object.keys(out)) delete nextLocked[key];
     // 잠긴 팩이 응답에서 통째로 빠져도 이전에 확인한 채널 UID 는 유지한다.
     // 다만 현재 구독 중인 채널에서 교체되어 사라진 키는 잠금으로 보지 않는다.
     for (const [key, channelId] of Object.entries(previousLocked)) {
@@ -736,6 +662,11 @@
     // 과거 URL 이 현재 팩에 없으면 이미지는 제거한다. 채널을 여전히 구독 중이면
     // 삭제된 이모티콘이므로 원문 토큰으로, 미구독이면 채널 링크로 표시한다.
     for (const [key, url] of Object.entries(emojiMap)) {
+      // 치트키가 끝나 잠긴 것은 채널이 없어 잠금 목록에 저장되지 않는다. 주소를 지워 두어야 다른 화면에서도 이름으로 보인다.
+      if (key in locked) {
+        removeKeys.add(key);
+        continue;
+      }
       const channelId = subscriptionEmojiChannelFromUrl(url);
       if (!channelId || key in out) continue;
       removeKeys.add(key);
@@ -799,7 +730,11 @@
         // 미구독 이모티콘 이미지가 다시 나타나지 않게 하되 별도 잠금 UI 없이
         // 사람이 읽을 수 있는 이름만 표시한다.
         target.append(document.createTextNode(key));
-      } else if (typeof url === "string" && EMOJI_HOST.test(url)) {
+      } else if (
+        typeof url === "string" &&
+        EMOJI_HOST.test(url) &&
+        CheeseEmojiAccess.usable(key, url, emojiAccess)
+      ) {
         const img = document.createElement("img");
         img.src = url;
         img.alt = "";
@@ -8597,7 +8532,8 @@
     const subscribedChannelRows = await subscribed;
     expiredSubscribedRows = await expiredSubscribed;
     // 사전에 없는 이모티콘이 있으면 팩에서 채운다(첫 조회 때 한 번).
-    await fillMissingEmojis(accountId, data.items, subscribedChannelRows);
+    // 후원 글에만 이모티콘이 있을 수도 있다.
+    await fillMissingEmojis(accountId, [...data.donations, ...data.items], subscribedChannelRows);
     // ⚠ 후원·구독만 있고 채팅이 없을 수도 있다(가져오기만 한 경우) → 둘 다 본다.
     const has = data.items.length > 0 || data.donations.length > 0;
     setHidden("crcEmpty", has);

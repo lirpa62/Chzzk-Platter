@@ -73,7 +73,7 @@ const rows = [
   // 내 구독 알림 채팅은 통계 대상이 아니다.
   { c: C1, t: NOW - 4 * H, m: "", d: { kind: "SUBSCRIPTION", month: 11, tier: 1, src: "chat" } },
 ];
-const seed = { chatRecapEmojis: { [ACC]: { d_1: "https://nng-phinf.pstatic.net/emoji/one.png" } } };
+const seed = { chatRecapEmojis: { [ACC]: { d_1: "https://ssl.pstatic.net/static/nng/glive/icon/one.png" } } };
 const catalog = {};
 for (const r of rows) {
   const key = `chatRecap:${ACC}:${r.c}:${monthKey(r.t)}`;

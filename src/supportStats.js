@@ -239,7 +239,8 @@
   // 같은 선물받은 구독권이 여러 줄로 남은 경우 한 번만 센다(채팅 리캡·보관함과 같은 규칙, chatRecapStore 설명 참고).
   const dropRepeatedGiftReceived = (rows) => STORE_API.collapseRepeatedGiftReceived(rows, (row) => row.c);
 
-  async function loadEmojiMaps(accountId) {
+  // getChannelId: 치트키 이용 여부를 물을, 후원·구독한 적이 있는 채널.
+  async function loadEmojiMaps(accountId, getChannelId) {
     try {
       const stored = await chrome.storage.local.get([EMOJI_KEY, LOCKED_EMOJI_KEY]);
       const mine = stored?.[EMOJI_KEY]?.[accountId];
@@ -253,6 +254,9 @@
       state.emojiMap = Object.create(null);
       state.lockedEmojis = Object.create(null);
     }
+    // 저장된 사전은 예전 권한이다. 구독 등급이 낮아졌거나 치트키가 끝났으면 이름만 보이게 지금 권한으로 맞춘다(권한을 못 받으면 기본 이모티콘만 그림이다).
+    const access = await CheeseEmojiAccess.load(accountId, getChannelId);
+    Object.assign(state, CheeseEmojiAccess.apply(state, access));
   }
 
   async function fetchSubscriptionList(path) {
@@ -526,10 +530,7 @@
   }
 
   // 채팅 글자: {:키:} 는 이모티콘. 잠겼거나 지금 구독하지 않은 채널의 구독 이모티콘은 이름만 보인다.
-  function subscriptionEmojiChannel(url) {
-    const match = String(url || "").match(/\/subscription\/(?:emoji|emoticon)\/([0-9a-f]{32})(?:\/|$)/i);
-    return match ? match[1].toLowerCase() : "";
-  }
+  const subscriptionEmojiChannel = CheeseEmojiAccess.channelFromUrl;
 
   function appendMessage(target, text) {
     const raw = String(text || "");
@@ -1385,7 +1386,11 @@
     let rows = [];
     let subs = { ok: false, rows: [] };
     try {
-      [rows, subs] = await Promise.all([loadRecords(account.accountId), loadSubscriptions(), loadEmojiMaps(account.accountId)]);
+      const records = loadRecords(account.accountId);
+      [rows, subs] = await Promise.all([
+        records, loadSubscriptions(),
+        loadEmojiMaps(account.accountId, async () => state.channel || (await records)[0]?.c),
+      ]);
     } catch {
       if (revision === state.loadRevision) setState("기록을 읽지 못했습니다. 새로고침해 주세요.");
       return;

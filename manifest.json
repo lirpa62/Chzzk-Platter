@@ -84,6 +84,7 @@
         "src/searchQuery.js",
         "src/categoryAutocomplete.js",
         "src/chatRecapStore.js",
+        "src/emojiAccess.js",
         "src/chatActivityAnalysis.js",
         "src/channelAffinity.js",
         "src/channelAffinityData.js",

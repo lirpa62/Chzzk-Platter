@@ -43,7 +43,7 @@ const items = {
 };
 const seed = {
   [`chatRecapCatalog:${ACC}`]: { complete: true, channels: { [C1]: ["2026-10", "2026-11"], [C2]: ["2026-11"], [C3]: ["2026-09"] } },
-  chatRecapEmojis: { [ACC]: { d_1: "https://nng-phinf.pstatic.net/emoji/fake.png" } },
+  chatRecapEmojis: { [ACC]: { d_1: "https://ssl.pstatic.net/static/nng/glive/icon/fake.png" } },
   // 예전에 구독이 끊겨 잠긴 것으로 저장된 이모티콘. 지금은 다시 구독 중이다(내 이모티콘 팩에 열려 있다).
   chatRecapLockedEmojis: { [ACC]: { d_sub: C1 } },
 };
@@ -129,7 +129,7 @@ const cleanup = () => {
           { channelId: C2, purchaseDate: "2026-11-13 11:00:00", donationType: "CHAT", payAmount: 3000, donationText: "둘에게 후원" },
         ] : [] } };
       } else if (/gift\/subscription/.test(u)) body = { code: 200, content: { totalPages: 1, data: [] } };
-      else if (/\/emoji-packs/.test(u)) body = { code: 200, content: { emojiPacks: [], cheatKeyEmojiPacks: [], subscriptionEmojiPacks: [{ channelId: C1, emojiPackLocked: false, emojis: [{ emojiId: "d_sub", imageUrl: `https://nng-phinf.pstatic.net/glive/subscription/emoji/${C1}/sub.png` }] }] } };
+      else if (/\/emoji-packs/.test(u)) body = { code: 200, content: { emojiPacks: [], cheatKeyEmojiPacks: [], subscriptionEmojiPacks: [{ channelId: C1, emojiPackLocked: false, emojiTier2Locked: true, tier1Emojis: [{ emojiId: "d_sub", imageUrl: `https://nng-phinf.pstatic.net/glive/subscription/emoji/${C1}/sub.png` }] }] } };
       else if (/\/videos\?/.test(u)) {
         replayListCalls += 1;
         body = { code: 200, content: { page: 0, size: 50, totalCount: REPLAYS.length, totalPages: 1, data: u.includes(C1) ? REPLAYS : [] } };
