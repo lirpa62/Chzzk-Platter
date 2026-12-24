@@ -358,6 +358,14 @@ const MENU = "document.getElementById('cheese-sidebar-fever')";
       same(await ev(`(() => { const t = ${p}.querySelector('.cheese-preview-tip'), a = t.getBoundingClientRect(), b = ${p}.getBoundingClientRect(), h = ${p}.querySelector('.cheese-schedule-head'); return [t.innerText.trim(), t.classList.contains('is-show'), a.right <= b.right, h.scrollWidth <= h.clientWidth, ${p}.querySelectorAll('[title]').length]; })()`),
         ["미리보기 끄기", true, true, true, 0], `${name}: 끄기 버튼과 말풍선이 패널 안에 있다`);
       await shot(`off-${panel}`);
+      const offTone = () => ev(`(() => { const c = getComputedStyle(${p}.querySelector('.cheese-preview-off')); return [c.color, c.backgroundColor]; })()`);
+      const theme = await ev("document.documentElement.className");
+      await ev("document.documentElement.className = 'theme_dark'");
+      const offDark = await offTone();
+      if (name === "피버타임") await shot("off-hover-dark");
+      await ev("document.documentElement.className = ''");
+      same([offDark, await offTone()], [["rgb(255, 107, 107)", "rgba(255, 107, 107, 0.16)"], ["rgb(217, 45, 45)", "rgba(217, 45, 45, 0.1)"]], `${name}: 끄기 버튼에 올리면 붉게 보인다`);
+      await ev(`document.documentElement.className = ${JSON.stringify(theme)}`);
       await press(...await centerOf(`${p}.querySelector('.cheese-preview-off')`));
       await wait(400);
       same([await ev(`!!${p}`), await stored(key), await ev("document.getElementById('cheese-button-hidden-notice')?.querySelector('strong').textContent")],
