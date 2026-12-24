@@ -3289,17 +3289,34 @@
   //     '팔로잉 새 탭으로 열기'는 사이드바가 아니라 방송 시청 중 동작이라 제외.
   //     자동 갱신도 잠근다 — clickFollowRefresh 가 featureFlags.sidebar 에서
   //     즉시 빠져나오므로 실제로도 동작하지 않는다.
-  const syncSidebarLock = bindPrereqLock(
-    '[data-feature="sidebar"]',
-    prereqTargets([], {
-      groups: [
-        '[aria-label="사이드바 미리보기"]',
-        '[aria-label="사이드바 항목"]',
-        '[aria-label="팔로우 채널 갱신"]',
-      ],
-    }),
-    { invert: true },
-  );
+  const sidebarLockGroups = prereqTargets([], {
+    groups: [
+      '[aria-label="사이드바 미리보기"]',
+      '[aria-label="사이드바 항목"]',
+      '[aria-label="팔로우 채널 갱신"]',
+    ],
+  });
+  const syncSidebarRowsLock = bindPrereqLock('[data-feature="sidebar"]', sidebarLockGroups, { invert: true });
+  // 잠긴 까닭을 그룹마다 제목 아래에 적는다. 왼쪽 메뉴나 검색으로 바로 오면 '사이드바 숨김'이 화면에 없어 고장처럼 보였다.
+  const sidebarLockNotices = sidebarLockGroups.map((group) => {
+    const notice = document.createElement("p");
+    notice.className = "settings-notice";
+    notice.dataset.sidebarLockNotice = "";
+    notice.innerHTML = "사이드바를 숨긴 동안에는 쓸 수 없습니다. <b>사이드바</b> 탭에서 <b>사이드바 숨김</b>을 먼저 꺼 주세요.";
+    notice.hidden = true;
+    group.querySelector(".settings-group-title")?.after(notice);
+    return notice;
+  });
+  const syncSidebarLockNotices = () => {
+    sidebarLockNotices.forEach((notice) => {
+      notice.hidden = sidebarHiddenInput?.checked !== true;
+    });
+  };
+  sidebarHiddenInput?.addEventListener("change", syncSidebarLockNotices);
+  const syncSidebarLock = () => {
+    syncSidebarRowsLock();
+    syncSidebarLockNotices();
+  };
 
   // (3) 전용 팔로잉 목록을 끄면 그 아래 설정 전부가 의미를 잃는다.
   //     자동 갱신 주기도 startCustomFollowRefreshTimer 가 sbFollowCustom 을

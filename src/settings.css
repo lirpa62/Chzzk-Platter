@@ -2097,13 +2097,25 @@ html.settings-tab-view .settings-item-desc {
   display: none;
 }
 
-/* 사이드바가 보여 헤더 팔로우를 쓸 수 없을 때: 까닭을 적고 아래 설정을 흐리게 한다. */
-#headerFollowSidebarNotice {
+/* 다른 설정 때문에 그룹을 통째로 쓸 수 없을 때(헤더 팔로우, 사이드바를 숨긴 동안의 사이드바 설정):
+   제목 아래에 까닭을 적고 나머지를 흐리게 한다. */
+#headerFollowSidebarNotice,
+[data-sidebar-lock-notice] {
   margin: 0 0 8px;
 }
 
-.settings-group.is-locked > #headerFollowSidebarNotice ~ .settings-list {
+.settings-group.is-locked > :not(.settings-group-title, .settings-notice) {
   opacity: 0.5;
+}
+
+/* 안쪽에서 따로 잠긴 줄이 두 번 흐려지지 않게 한다. */
+.settings-group.is-locked .settings-item.is-locked {
+  opacity: 1;
+}
+
+.settings-group.is-locked :disabled,
+.settings-group.is-locked .settings-switch {
+  cursor: not-allowed;
 }
 
 /* 헤더 팔로우의 표시 개수·갱신 주기: 버튼 네 개와 커스텀 입력칸이 한 줄이면 글자가 세로로 눌린다 → 아래로 내린다. */
