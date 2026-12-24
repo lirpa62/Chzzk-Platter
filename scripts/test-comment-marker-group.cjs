@@ -86,4 +86,8 @@ test("묶음 숫자는 재생바 누름 영역 위에 두고 구간은 누름을
   assert.ok(range.includes("pointer-events: none") && range.includes("min-width: 8px"));
 });
 
+test("마커 레이어의 z-index 를 재생바 안에 가둬 단추 말풍선을 덮지 않는다", () => {
+  assert.match(source, /sliderRoot\.style\.isolation = "isolate";/);
+});
+
 console.log(`\n전부 통과(${passed}개)`);

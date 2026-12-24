@@ -11309,6 +11309,9 @@
     const sliderRoot = slider.closest(".pzp-ui-slider__wrap");
     if (sliderRoot) {
       sliderRoot.style.overflow = "visible";
+      // 마커 레이어의 z-index 를 재생바 안에 가둔다. 그러지 않으면 재생바 위로 올린 묶음 숫자가
+      // 아래 단추들의 말풍선(z-index 없음, 재생바보다 뒤에 그려짐)을 덮는다.
+      sliderRoot.style.isolation = "isolate";
       // ⚠ AI 챕터 영상은 첫 세그(slider)가 재생바 폭의 일부(첫 챕터 비율)라, 레이어를
       // 세그 안에 두면 left% 가 그 좁은 폭 기준으로 왜곡된다. 전체 폭인 wrap 루트에
       // 부착한다(일반 영상도 세그=전체 폭이라 동작 동일).
