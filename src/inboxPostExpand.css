@@ -1,0 +1,237 @@
+/* 수신함 '알림' 탭의 커뮤니티 새 글 펼쳐 읽기(inboxPostExpand.js).
+   ⚠ 이 문서(game.naver.com/notify)에는 content.css 가 들어오지 않는다. 색·글자 크기는 치지직 알림 항목에 맞춘다.
+   치지직 줄 실측: a 안쪽 여백 10px 20px, 프로필 60px + 간격 12px, 제목 13px·글 15px·날짜 12px. */
+li[data-cheese-noti-post] > div:first-child {
+  position: relative;
+}
+
+/* 단추 자리만큼 한 줄 미리보기를 줄인다(치지직 규칙은 클래스 셋이라 속성 넷으로 이긴다). */
+html[data-cheese-noti-expand] li[data-cheese-noti-type][data-cheese-noti-post] > div:first-child > a[href] {
+  padding-right: 52px;
+}
+
+/* 글 전체를 보여 줄 때만 같은 글의 한 줄 미리보기를 뺀다. 받는 중·지워진 글·실패에서는 그대로 둔다. */
+li[data-cheese-post-open="ready"] > div:first-child > a [class*="_text_"] {
+  display: none;
+}
+
+.cheese-noti-post-toggle,
+.cheese-noti-post-body {
+  --np-text: #2e3033;
+  --np-subtle: #6d6e70;
+  --np-chip: rgba(0, 0, 0, 0.05);
+  --np-chip-hover: rgba(0, 0, 0, 0.09);
+  --np-link: #1a66c9;
+  --np-focus: #00b26b;
+}
+
+.cheese-noti-post-toggle.is-dark,
+.cheese-noti-post-body.is-dark {
+  --np-text: #c9cedc;
+  --np-subtle: #9da5b6;
+  --np-chip: rgba(255, 255, 255, 0.08);
+  --np-chip-hover: rgba(255, 255, 255, 0.14);
+  --np-link: #7db7ff;
+  --np-focus: #00e693;
+}
+
+.cheese-noti-post-toggle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--np-subtle);
+  cursor: pointer;
+}
+
+.cheese-noti-post-toggle:hover {
+  color: var(--np-text);
+}
+
+.cheese-noti-post-toggle svg {
+  width: 20px;
+  height: 20px;
+  transition: transform 160ms ease;
+}
+
+.cheese-noti-post-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.cheese-noti-post-toggle:focus-visible,
+.cheese-noti-post-body button:focus-visible,
+.cheese-noti-post-body a:focus-visible {
+  outline: 2px solid var(--np-focus);
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+/* 글은 제목 줄에 맞춘다(왼쪽 20 + 프로필 60 + 간격 12). */
+.cheese-noti-post-body {
+  box-sizing: border-box;
+  padding: 2px 20px 16px 92px;
+  color: var(--np-text);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.cheese-noti-post-body[hidden],
+.cheese-noti-post-photo[hidden],
+.cheese-noti-post-body img[hidden] {
+  display: none !important;
+}
+
+.cheese-noti-post-text {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.cheese-noti-post-text a {
+  color: var(--np-link);
+  text-decoration: underline;
+}
+
+.cheese-noti-post-attachments {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-items: start;
+}
+
+.cheese-noti-post-text + .cheese-noti-post-attachments {
+  margin-top: 10px;
+}
+
+.cheese-noti-post-attachments > :only-child {
+  grid-column: 1 / -1;
+}
+
+.cheese-noti-post-photo {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: var(--np-chip);
+  cursor: zoom-in;
+}
+
+.cheese-noti-post-photo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.cheese-noti-post-body img.is-sticker {
+  display: block;
+  width: 100px;
+  height: 100px;
+  object-fit: contain;
+  justify-self: start;
+}
+
+.cheese-noti-post-stats {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  color: var(--np-subtle);
+  font-size: 13px;
+  line-height: 16px;
+}
+
+.cheese-noti-post-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cheese-noti-post-stat svg {
+  width: 14px;
+  height: 14px;
+}
+
+.cheese-noti-post-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--np-subtle);
+}
+
+.cheese-noti-post-retry {
+  height: 30px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 15px;
+  background: var(--np-chip);
+  color: var(--np-text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cheese-noti-post-retry:hover {
+  background: var(--np-chip-hover);
+}
+
+.cheese-noti-post-skeleton i {
+  display: block;
+  width: 100%;
+  height: 14px;
+  margin-top: 7px;
+  border-radius: 7px;
+  background: var(--np-chip-hover);
+  animation: cheese-noti-post-pulse 0.5s ease-out infinite alternate;
+}
+
+.cheese-noti-post-skeleton i:first-child {
+  width: 92%;
+  margin-top: 0;
+}
+
+.cheese-noti-post-skeleton i:last-child {
+  width: 46%;
+}
+
+@keyframes cheese-noti-post-pulse {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* 이 문서에는 치지직의 .blind 가 없어 읽어 주기 전용 글자를 따로 둔다. */
+.cheese-noti-post-a11y {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cheese-noti-post-toggle svg {
+    transition: none;
+  }
+
+  .cheese-noti-post-skeleton i {
+    animation: none;
+  }
+}

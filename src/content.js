@@ -2261,6 +2261,7 @@
     inboxDrops: false, // 수신함 드롭스 탭(숨김 플래그 — 기본 숨김은 FEATURE_DEFAULT_TRUE)
     inboxLiveChange: false, // 수신함 방송 변경 탭(숨김 플래그 — 기본 숨김은 FEATURE_DEFAULT_TRUE)
     inboxNotifyFilter: false, // 수신함 알림 탭 종류별 칩(숨김 플래그, 기본 켬 — inboxNotifyFilter.js 가 직접 읽음)
+    inboxPostExpand: false, // 수신함 커뮤니티 알림 펼쳐 보기(숨김 플래그, 기본 켬 — inboxPostExpand.js 가 직접 읽음)
     chatRestoreBlind: false, // 가려진(클린봇/블라인드) 채팅 원문 복원(chatTimestamp.js)
     chatAutoRecover: true, // 죽은 채팅 연결을 치지직 채팅 관리자로 다시 붙임(chatRecovery.js, FEATURE_DEFAULT_TRUE)
     chatAutoRecoverNotice: true, // └ 다시 붙인 뒤 안내 토스트(FEATURE_DEFAULT_TRUE)
