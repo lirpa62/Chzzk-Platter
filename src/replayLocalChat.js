@@ -895,8 +895,43 @@
       }
     }
 
+    // 재생 위치를 옮기면 치지직은 채팅 목록을 비우고 새로 받는다(실측: 0.2~3.3초 비어 있고, 로딩
+    // 표시가 사라진 뒤에도 최대 1.7초 더 비어 있다). 그동안 로컬 줄만 남지 않게 함께 거둔다.
+    // ⚠ 치지직 줄이 없다는 것만으로 거두면 채팅이 없는 다시보기에서 내 채팅이 계속 안 보인다.
+    //   로딩 표시가 없고 이만큼 지나도 비어 있으면 채팅이 없는 구간으로 보고 다시 보인다.
+    const NATIVE_WAIT_MS = 4000;
+    let nativeWaitUntil = 0;
+    let nativeWaitTimer = 0;
+    function waitForNativeRows() {
+      nativeWaitUntil = Date.now() + NATIVE_WAIT_MS;
+    }
+    function isNativeChatLoading() {
+      return !!activeAside?.isConnected &&
+        !!activeAside.querySelector("[class*='_loading_image_']");
+    }
+    function shouldHoldLocalRows() {
+      const hasNative = [...activeList.children].some((element) =>
+        element.matches(ROW_SELECTOR) && !element.hasAttribute(LOCAL_ROW_ATTR));
+      if (hasNative) return false;
+      if (isNativeChatLoading()) waitForNativeRows();
+      const left = nativeWaitUntil - Date.now();
+      if (left <= 0) return false;
+      // 멈춰 둔 영상에서는 timeupdate 가 오지 않으므로 기다린 뒤 직접 다시 맞춘다.
+      if (!nativeWaitTimer) {
+        nativeWaitTimer = window.setTimeout(() => {
+          nativeWaitTimer = 0;
+          scheduleReconcile();
+        }, left + 50);
+      }
+      return true;
+    }
+
     function reconcileRows() {
       if (!activeList?.isConnected) return;
+      if (shouldHoldLocalRows()) {
+        removeRows();
+        return;
+      }
       const time = currentTime();
       const visible = session.visible(time).sort((a, b) => a.at - b.at ||
         a.sequence - b.sequence);
@@ -973,6 +1008,7 @@
           const message = session.add(text, currentTime());
           if (message) {
             pendingRevealMessageId = message.id;
+            nativeWaitUntil = 0; // 방금 쓴 채팅은 기다리지 않고 바로 보인다
             scheduleReconcile();
           }
         }, session.getIdentity());
@@ -1057,9 +1093,7 @@
     // ⚠ 문서 변화마다 찾지 않고 0.2초에 한 번으로 묶는다(채팅이 몰려도 부하가 늘지 않게).
     let availabilityTimer = 0;
     function updateComposerAvailability() {
-      const loading = !!activeAside?.isConnected &&
-        !!activeAside.querySelector("[class*='_loading_image_']");
-      composer?.[COMPOSER_SET_BLOCKED]?.(loading);
+      composer?.[COMPOSER_SET_BLOCKED]?.(isNativeChatLoading());
     }
     function scheduleAvailabilityCheck() {
       if (availabilityTimer) return;
@@ -1094,6 +1128,7 @@
       setReplayScrollList(null);
       clearReplayScrollLockTimer();
       if (replaySeekLockTimer) clearTimeout(replaySeekLockTimer);
+      if (nativeWaitTimer) clearTimeout(nativeWaitTimer);
       session.clear();
       removeRows();
       composer?.[COMPOSER_DISPOSE]?.();
@@ -1103,9 +1138,11 @@
       if (enabled && activeList) fn();
     };
     document.addEventListener("seeking", whileAttached(() => {
+      waitForNativeRows();
       resetReplayScrollForSeek();
       scheduleReconcile();
     }), true);
+    document.addEventListener("seeked", whileAttached(waitForNativeRows), true);
     document.addEventListener("seeked", whileAttached(resetReplayScrollForSeek), true);
     document.addEventListener("seeked", whileAttached(scheduleReconcile), true);
     document.addEventListener("timeupdate", whileAttached(scheduleReconcile), true);

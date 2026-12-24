@@ -109,7 +109,7 @@ async function runWatch(stored, change, api = "watchEnabledSetting") {
   check(/let vodLocalChatEnabled = false;\s*if \(vodLocalChatForm\) vodLocalChatForm\.hidden = true;/.test(watch) &&
     /watchEnabledSetting\(\(enabled\) => \{[\s\S]*?vodLocalChatForm\.hidden = !enabled;[\s\S]*?renderVodChat\(\);/.test(watch),
     "멀티뷰 시청: 설정을 읽기 전엔 숨기고, 바뀌면 입력창과 채팅을 다시 그린다");
-  check(/const local = vodLocalChatEnabled\s*\?\s*vodLocalChatSession\.visible/.test(watch),
+  check(/const local = vodLocalChatEnabled(?: && !loadingArchived)?\s*\?\s*vodLocalChatSession\.visible/.test(watch),
     "멀티뷰 시청: 꺼지면 입력한 로컬 채팅도 감춘다(분리 채팅에도 같은 목록이 간다)");
   check(/onSend: \(text\) => \{\s*if \(!vodLocalChatEnabled\) return;/.test(watch),
     "멀티뷰 시청: 꺼져 있으면 입력을 받지 않는다");

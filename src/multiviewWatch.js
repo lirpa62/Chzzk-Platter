@@ -1737,7 +1737,9 @@
           : "실제 방송 시각으로 전환");
       }
       const archived = vodChatSession.visible(snapshot.currentTime, 120);
-      const local = vodLocalChatEnabled
+      // 재생 위치를 옮기면 받아 둔 채팅을 비우고 새로 받는다. 그동안 내 채팅만 남지 않게 함께 거둔다.
+      const loadingArchived = snapshot.status === "loading" && !archived.length;
+      const local = vodLocalChatEnabled && !loadingArchived
         ? vodLocalChatSession.visible(snapshot.currentTime, 120)
         : [];
       const visible = [...archived, ...local]
